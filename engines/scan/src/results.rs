@@ -114,7 +114,8 @@ const CODE: [&str; 62] = [
     "jl", "dart", "ex", "exs", "zig", "scala", "clj", "hs", "sh", "bash", "ps1", "bat", "cmd",
     "sql", "graphql", "proto", "glsl", "wgsl", "tf", "gd", "tex", "diff",
 ];
-fn changed_kind(name: &str) -> Option<&'static str> {
+/// What a file is, by its name. Nothing for one that nobody knows.
+pub fn changed_kind(name: &str) -> Option<&'static str> {
     kind(name).or_else(|| {
         let end = name.rsplit_once('.').map_or(name, |x| x.1).to_ascii_lowercase();
         match end.as_str() {

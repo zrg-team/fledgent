@@ -1,5 +1,7 @@
 //! The few rules of JavaScript that an answer depends on. Our programs were written in it, and what
 //! they say and keep has to stay the same: how numbers look, the order of keys, and how long a text is.
+pub mod words;
+
 pub use regex::{Captures, Regex};
 use serde::Serialize;
 use serde_json::{ser::Formatter, Map, Number, Value};

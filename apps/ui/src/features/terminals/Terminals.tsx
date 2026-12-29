@@ -8,6 +8,7 @@ import { ToolButton } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { pageKey } from '../../lib/screen'
 import { useNarrow } from '../../lib/useNarrow'
+import { useWanted } from '../../lib/wanted'
 import { BringIn } from './BringIn'
 import { type Find, FindContext } from './find'
 import { focusTerminal } from './focus'
@@ -71,6 +72,11 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
   const looks = useMemo(() => ({ find, set: setFind }), [find])
   // Whoever goes to another session starts anew when they come back.
   useEffect(() => setFind((old) => (old?.of === named ? old : undefined)), [named])
+  // It comes after the line above, which would forget it.
+  useWanted('said', (find) => {
+    setView('one')
+    setFind(find)
+  })
 
   // The list is done as soon as something else is on the page, or when it has its own place.
   useEffect(() => pick(false), [all, narrow, active, spot])

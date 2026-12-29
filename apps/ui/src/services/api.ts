@@ -3,6 +3,10 @@ import type {
   Ask,
   AskReply,
   Evaluations,
+  FindAsk,
+  FoundFiles,
+  FoundLines,
+  FoundName,
   Guides,
   Live,
   Machine,
@@ -47,6 +51,7 @@ import type {
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
 import type * as Sample from '../demo'
+import { namesWith } from '../lib/namesWith'
 import { Latest } from '../lib/news'
 
 export const native = '__TAURI_INTERNALS__' in window
@@ -63,6 +68,7 @@ export async function prepare() {
   storage = sample.sampleStorage
   memory = sample.sampleMemory
   preview = sample.samplePreview
+  finder = sample.sampleFinder
 }
 
 let token = location.hash.slice(1)
@@ -245,6 +251,18 @@ const memories = {
     ask<StoredSession | null>({ op: 'memorySession', client, key }),
 }
 export let memory: typeof memories = memories
+
+type Find<K extends FindAsk['op']> = Omit<Extract<FindAsk, { op: K }>, 'op'>
+/** The search of the app. Without a `project`, files are looked for in all of them. */
+const finds = {
+  /** Which of these names fit, the best first. Only the page knows them in the language of the user. */
+  names: (q: Find<'findNames'>) =>
+    ask<FoundName[]>({ op: 'findNames', ...q }).catch(() => namesWith(q.text, q.names, q.count)),
+  files: (q: Find<'findFiles'>) => ask<FoundFiles>({ op: 'findFiles', ...q }),
+  /** Files that have the words in their text, with the best lines of each. */
+  lines: (q: Find<'findLines'>) => ask<FoundLines>({ op: 'findLines', ...q }),
+}
+export let finder: typeof finds = finds
 
 /** The skill market. The sample has a list of its own and never uses the network. */
 export const market = async (question: Extract<MarketAsk, { op: 'market' }>): Promise<Market> =>

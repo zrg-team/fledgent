@@ -9,7 +9,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools` or `engines/app` those of the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
+`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find` or `engines/app` those of the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
 
 ```sh
 # macOS and Linux
@@ -51,6 +51,7 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `engines/live` | Rust program that shows which sessions, sub-agents, workflows and commands run in a folder |
 | `engines/memory` | Rust program that finds what the clients remember, and adds, changes and removes it where each of them looks for it. It also finds what can be better there |
 | `engines/disk` | Rust program that lists sessions with their size, and compresses, deletes and cleans up |
+| `engines/find` | Rust program behind the search: it finds files by their name and their text, and ranks everything that has a name, see [Search](#search) |
 | `engines/term` | Rust program that runs a command in a terminal and keeps what it shows. Each terminal has its own process, so an agent goes on while the app is closed |
 | `engines/wait` | Rust program that waits in place of the larger `fledgent-app`, for work in the background and for open sessions |
 | `engines/tools` | Rust program with the 91 built-in MCP servers. Each only reads the project it is started in |
@@ -124,6 +125,17 @@ The colors explain what belongs together. Each hub has a hue (`features/memory/h
 - **Add a request:** describe it in `packages/contracts`, run `npm run build`, add it to `service/asks.rs`, and answer it in `service/`.
 - **Ask a client something:** use `Run::ask` in `learning/runs`, and give the question a name with `about`. Then everybody sees in **Sessions** and on the **Running** page what is asked and answered, and can stop it. The function that starts the client is private there, so nothing can ask in secret. See [the record of a run](docs/ENGINES.md#the-record-of-a-run).
 - **Saved data keeps its form.** Older versions and other programs read the same database, so fields stay in the order of `packages/contracts`.
+
+### Search
+
+`features/search` is the box behind Ctrl+K, and `engines/find` does the comparing. It uses [frizbee](https://github.com/saghen/frizbee) for names and the file walker of [ripgrep](https://github.com/BurntSushi/ripgrep). [PERFORMANCE.md](docs/PERFORMANCE.md#the-search) has the trial that chose them.
+
+- **Names** that only the page knows, in the language of the user, are collected in `useKnown.tsx` and sent along with the question. To make something new findable, add it there.
+- **Files** are found by `files.rs` and `lines.rs`. The page only names the project, and `service/find.rs` of `engines/app` adds the folder. So no request can look into another folder.
+- **The order** comes from `fit.rs`, where a score of 1 is a good hit. It is the same for files and names, so `rank.ts` only puts the group with the best hit first. What takes longer is always below, so nothing moves while somebody reads.
+- **Opening a hit:** `open.ts` goes to the page, and `want()` in `lib/wanted.ts` tells that page which entry to show. A page takes it with `useWanted()`.
+
+`tests/search.test.mjs` checks the whole way with real folders, and the unit tests in `engines/find` the order of the hits.
 
 ### Memory
 

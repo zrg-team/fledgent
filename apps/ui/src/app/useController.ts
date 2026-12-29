@@ -583,8 +583,11 @@ export function useController() {
     mapKey,
     showMap,
     submit,
-    /** From the map on, also when a page of another agent is open. */
-    openAgent: (next: string) => switchTo(next),
+    /** From the map on, or on this page of it. */
+    openAgent(next: string, to: Page = 'home') {
+      if (next === a?.id && !isMain(page)) go(to)
+      else switchTo(next, to)
+    },
     swapTo,
     error,
     clearError: () => fail(''),

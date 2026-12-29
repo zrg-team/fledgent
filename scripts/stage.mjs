@@ -16,6 +16,7 @@ const programs = [
   'disk',
   'memory',
   'tools',
+  'find',
 ].map((name) => 'fledgent-' + name + exe)
 const files = ['NOTICES.txt', 'model.js', 'engine.pyz', 'freehand.pyz', ...programs]
 // During development the window takes the programs from `dist`, so a change there needs no new

@@ -15,7 +15,7 @@ execFileSync(
 mkdirSync('dist/ui', { recursive: true })
 await writeTools()
 await writeContracts()
-const engines = ['app', 'scan', 'meter', 'skills', 'live', 'term', 'wait', 'disk', 'memory', 'tools']
+const engines = ['app', 'scan', 'meter', 'skills', 'live', 'term', 'wait', 'disk', 'memory', 'tools', 'find']
 const program = (name) => 'dist/fledgent-' + name + (process.platform === 'win32' ? '.exe' : '')
 // An open window starts its programs again when the app has a new date, and it needs all of them from
 // the same build. So everything is built first, and that date is set when the last one is in place.

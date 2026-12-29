@@ -6,6 +6,7 @@ import { Notice } from '../../components/Notice'
 import type { ShelfPart } from '../../components/shelf/ShelfHead'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useAsk } from '../../lib/useAsk'
+import { useWanted } from '../../lib/wanted'
 import { FreehandOff } from '../freehand/FreehandOff'
 import type { Dialog } from './catalog'
 import { Discover } from './Discover'
@@ -34,6 +35,7 @@ export function Mcp({ ctx }: { ctx: Ctx }) {
     show('installed')
     open(key)
   }
+  useWanted('server', reveal)
   // A server from the list is started right after it is added, to download and check it.
   useEffect(() => {
     const r = rows.find((x) => x.preset === added && x.localId && x.enabled)

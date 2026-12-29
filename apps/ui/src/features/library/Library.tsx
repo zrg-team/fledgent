@@ -21,6 +21,7 @@ import { Prompt } from '../../components/Prompt'
 import { useI18n } from '../../i18n/I18nProvider'
 import { learnsAlone } from '../../lib/evaluation'
 import { kitOf } from '../../lib/kit'
+import { useWanted } from '../../lib/wanted'
 import { AutoTag } from '../grow/AutoTag'
 import { grownOf, originOf } from '../grown/model'
 import { SkillDetails } from '../grown/SkillDetails'
@@ -43,6 +44,8 @@ export function Library({ ctx }: { ctx: Ctx }) {
     [undoing, undo] = useState(false),
     [testing, test] = useState<string[]>()
   const close = useCallback(() => open(undefined), [])
+  useWanted('rule', (key) => open({ pane: 'rule', key }))
+  useWanted('command', (key) => open({ pane: 'command', key }))
   const has = (pane: Open['pane'], key: string) => opened?.pane === pane && opened.key === key
   // What is open can be gone after a change.
   const skill = skills.find((g) => has('skill', g.s.name)),

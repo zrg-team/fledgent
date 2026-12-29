@@ -141,23 +141,49 @@ test('every panel at the right stands in the same frame', () => {
   assert.deepEqual(beside, ['components/details/Beside.tsx'])
 })
 
-test('the best hits come first, and a name counts more than what stands beside it', async () => {
-  const { rank, rate } = await load('features/search/rank')
-  const all = [
-    { group: 'agents', text: 'notes', note: 'C:/work/costs' },
-    { group: 'go', text: 'Cost' },
-    { group: 'go', text: 'Accost' },
-    { group: 'sessions', text: 'Show the cost of a day' },
-    { group: 'theme', text: 'Paper' },
-  ]
+test('the group with the best hit comes first, and each shows only its first rows', async () => {
+  const { rank, settle, shorten, within } = await load('features/search/rank')
+  const row = (group, score) => ({ group, score })
+  const all = [row('files', 0.7), row('sessions', 0.9), row('go', 0.9), row('files', 1.2)]
+  assert.deepEqual(rank(all), [all[3], all[0], all[1], all[2]])
+
+  // A guessed typo only counts as long as nothing fits as it is.
+  const typo = { ...row('go', 0.9), loose: true }
+  assert.deepEqual(settle([row('files', 1), typo]), [row('files', 1)])
+  assert.deepEqual(settle([row('files', 0.7), typo]).length, 2)
+
+  const files = Array.from({ length: 9 }, () => row('files', 1)),
+    parts = (n, ...opened) => shorten([...files.slice(0, n), row('go', 1)], new Set(opened))
   assert.deepEqual(
-    rank(all, ['cost'], 9).map((x) => x.text),
-    ['Cost', 'Accost', 'Show the cost of a day', 'notes'],
+    parts(9).map((x) => [x.group, x.rows.length, x.more]),
+    [
+      ['files', 7, true],
+      ['go', 1, false],
+    ],
   )
-  assert.equal(rank(all, ['cost'], 2).length, 2)
-  assert.equal(rate({ group: 'go', text: 'Cost' }, ['cost', 'day']), 0)
-  // Without accents, too.
-  assert.ok(rate({ group: 'go', text: 'Bộ nhớ' }, ['bo']) > 0)
+  assert.equal(parts(8)[0].rows.length, 8, 'a row that says so would take the place of the last one')
+  assert.deepEqual([parts(9, 'files')[0].rows.length, parts(9, 'files')[0].more], [9, false])
+
+  // The marks of a path are shown on its name and on its folder.
+  assert.deepEqual(within([[2, 6]], 4), [[0, 2]])
+  assert.deepEqual(within([[2, 6]], 0, 4), [[2, 4]])
+  assert.deepEqual(within([[0, 3]], 3), [])
+})
+
+test('without the program for it, names are still found', async () => {
+  const { namesWith } = await load('lib/namesWith')
+  const names = [
+    { text: 'notes', note: 'C:/work/costs' },
+    { text: 'Cost' },
+    { text: 'Accost' },
+    { text: 'Show the cost of a day' },
+    { text: 'Bộ nhớ' },
+  ]
+  const find = (text) => namesWith(text, names, 9).map((x) => names[x.at].text)
+  assert.deepEqual(find('cost'), ['Cost', 'Show the cost of a day', 'Accost', 'notes'])
+  assert.deepEqual(find('cost day'), ['Show the cost of a day'])
+  assert.deepEqual(find('bo'), ['Bộ nhớ'])
+  assert.equal(namesWith('cost', names, 2).length, 2)
 })
 
 test('nobody is told about work on the page that shows it', async () => {

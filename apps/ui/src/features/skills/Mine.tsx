@@ -34,12 +34,24 @@ export function worthOf(s: InstalledSkill) {
 }
 
 /** The installed skills: how good they are, who uses them and which ones can go. */
-export function Mine({ ctx, kit, show }: { ctx: Ctx; kit: Kit; show: (part: ShelfPart) => void }) {
+export function Mine({
+  ctx,
+  kit,
+  show,
+  chosen,
+  open,
+}: {
+  ctx: Ctx
+  kit: Kit
+  show: (part: ShelfPart) => void
+  /** The skill whose details are open. */
+  chosen?: string
+  open: (id?: string) => void
+}) {
   const { t, fmt } = useI18n()
   const { send, working, doing, reading } = ctx
   const [filter, select] = useState<Filter>('filterAll'),
     [query, search] = useState(''),
-    [chosen, open] = useState<string>(),
     [cleaning, clean] = useState<string[]>(),
     [testing, test] = useState<string[]>()
   const list = kit.skills

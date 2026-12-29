@@ -4,6 +4,7 @@ mod apps;
 pub mod asks;
 mod attachments;
 mod changes;
+mod find;
 mod learn;
 mod memory;
 mod moves;
@@ -160,6 +161,7 @@ pub struct Service {
     storage: Storage,
     memory: memory::Memory,
     search: Search,
+    finds: find::Finds,
     moves: Moves,
     previews: Previews,
     listed: Changes,
@@ -187,6 +189,7 @@ impl Service {
             storage: Storage::new(&world),
             memory: memory::Memory::new(&world),
             search: Search::new(&world),
+            finds: find::Finds::new(&world),
             moves: Moves::default(),
             previews: Previews::new(&world),
             listed: Changes::default(),
@@ -208,6 +211,7 @@ impl Service {
         self.vault.lock().lock();
         self.moves.close();
         self.search.close();
+        self.finds.close();
         self.storage.disk.close();
         self.memory.close();
         self.watcher.close();
@@ -454,6 +458,9 @@ impl Service {
         if op.starts_with("terminal") {
             let (q, known): (TerminalAsk, _) = asks::read("TerminalAsk", raw)?;
             return told(&self.ask_terminal(q, &known)?);
+        }
+        if op.starts_with("find") {
+            return told(&self.finds.ask(self, crate::schema::check("FindAsk", raw)?)?);
         }
         if op.starts_with("market") {
             let q = crate::schema::check("MarketAsk", raw)?;

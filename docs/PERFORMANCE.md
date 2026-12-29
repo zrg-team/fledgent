@@ -142,6 +142,34 @@ Measured with a made-up home of 12 projects and 720 sessions, when this program 
 
 **Plan limits are the slowest question, and nothing waits for it.** Claude Code took 4 to 6 seconds for its usage command, 3.9 of them processor time (December 29, 2026, with 68 sessions in the last week). So the clients are asked only while somebody sees the **Cost** page: at once when it opens, and then every 30 minutes, which is 2.2 ms/s. Who opens the page again and again cannot start them each time. A client that told something or was asked in the last 5 minutes is left alone, also when it did not answer, and the page has its figures after 0.2 seconds. How long it is left alone is `PAUSE` in `engines/meter/src/plans/mod.rs`, and how soon an open page asks again is `pace` in `features/costs/useLimits.ts`.
 
+### The search
+
+A search has to answer before the next letter. Measured on December 29, 2026, with four real projects of 160, 1,487, 57,500 and 61,900 files:
+
+| Question | Time |
+| --- | --- |
+| Names of files in one project of 1,487 files | 0.3 ms |
+| Names of files in all four projects | 6 to 17 ms |
+| 300 names of the page | 1.1 ms |
+| Text of all files in a project of 1,487 files | 28 to 38 ms |
+| Text of all files in a project of 61,900 files | 174 to 193 ms, and 1.2 s when Windows has read none of them yet |
+| First answer, with the start of the program | 24 ms |
+| First list of a project of 61,900 files | 361 ms |
+
+The program needs 43 MB with all four lists, which is over the budget. It ends 30 seconds after the last search.
+
+**The package was chosen by a trial:** 44 searches with a known right file, such as short forms, typos and words in another order, in lists of 1,475 and 61,761 paths.
+
+| Way to compare | Right file first | In the first five | Time for 61,761 files |
+| --- | --- | --- | --- |
+| Before: all letters of a word side by side | 26 | 30 | 5.2 ms |
+| nucleo-matcher | 34 | 38 | 2.2 ms |
+| kartta-fuzz | 37 | 40 | 1.0 ms |
+| frizbee, whole path, with typos | 35 | 40 | 2.5 ms |
+| **frizbee, name before folder** | **40** | **43** | **2.0 ms** |
+
+These searches were also used to tune the order. With 30 new ones, the right file was first in 26 and among the first five in 28. A project can have the same name in several folders, so not every other file at the top is a mistake.
+
 ### The project list
 
 With real data of 4 projects, the list takes 12 to 16 ms and is 216 KB large. That is only a third faster than with Node, because most of the time is not lost in the language:

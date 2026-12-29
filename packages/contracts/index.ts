@@ -17,6 +17,7 @@ export * from './storage'
 export * from './memory'
 export * from './tidy'
 export * from './preview'
+export * from './find'
 export * from './review'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import type { RouteTool } from './freehand'
@@ -33,6 +34,7 @@ import {
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
+import type { FindAsk, FoundFiles, FoundLines, FoundName } from './find'
 import type { Machine } from './programs'
 import {
   storageRequests,
@@ -632,6 +634,7 @@ export type Ask =
   | StorageAsk
   | MemoryAsk
   | PreviewAsk
+  | FindAsk
 export type AskReply = {
   ok: true
   data:
@@ -661,6 +664,9 @@ export type AskReply = {
     | MemoryReply
     | Results
     | ResultText
+    | FoundName[]
+    | FoundFiles
+    | FoundLines
     | string
     | null
 }

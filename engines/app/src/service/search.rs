@@ -5,7 +5,7 @@ use super::{
     Service,
 };
 use crate::{fault::Res, history::live::Finder, home::World};
-use fledgent_js as js;
+use fledgent_js::{self as js, words::fold};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
 use std::{
@@ -14,7 +14,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use unicode_normalization::UnicodeNormalization;
 
 /// So many rows of one conversation, and of each one when all are searched.
 const MANY: usize = 500;
@@ -26,11 +25,6 @@ const NEXT: (usize, f64) = (300, 1e9);
 /// What runs is only known after the first look at everything. No search waits for that.
 const PATIENCE: Duration = Duration::from_millis(500);
 
-/// Letters the way they are compared: small, and without their accents.
-fn fold(text: &str) -> String {
-    let bare: String = text.nfd().collect();
-    js::pattern!(r"\p{M}").replace_all(&bare, "").replace(['đ', 'Đ'], "d").to_lowercase()
-}
 /// Whether a text has all words of another one, in any order.
 fn has_words(text: &str, words: &str) -> bool {
     let all = fold(text);

@@ -25,7 +25,59 @@ const own = [
   result('site/src/basket.ts', 'code', 3, 640),
   result('site/styles.css', 'code', 5, 2100),
 ]
-const code: Record<string, string> = {
+/** What is in the code files of the sample. The search looks through it as well. */
+export const code: Record<string, string> = {
+  'src/api/client.ts': `/** Every request of the app goes through here. */
+export async function get<T>(path: string): Promise<T> {
+  const reply = await fetch('/api' + path)
+  if (!reply.ok) throw new Error(reply.statusText)
+  return reply.json()
+}
+`,
+  'src/api/projects.ts': `import { get } from './client'
+
+export type Project = { id: string; name: string; status: 'draft' | 'active' }
+
+/** One page of the project list. */
+export async function listProjects(page = 1) {
+  return get<Project[]>('/projects?page=' + page)
+}
+
+/** The search asks for every project. */
+export const allProjects = () => get<Project[]>('/projects')
+`,
+  'src/pages/ProjectList.tsx': `import { useEffect, useState } from 'react'
+import { listProjects, type Project } from '../api/projects'
+
+/** The project list. It keeps its place when the user comes back. */
+export function ProjectList() {
+  const [projects, show] = useState<Project[]>([])
+  useEffect(() => void listProjects().then(show), [])
+  return projects.map((p) => <a key={p.id}>{p.name}</a>)
+}
+`,
+  'src/pages/SearchPage.tsx': `import { allProjects } from '../api/projects'
+
+/** Finds a project by its name. */
+export async function search(text: string) {
+  return (await allProjects()).filter((p) => p.name.includes(text))
+}
+`,
+  'src/lib/session.ts': `/** Nobody has to sign in again within this time. */
+const days = 30
+
+export const expires = () => Date.now() + days * 86_400_000
+`,
+  'src/payments/refund.ts': `import { inCents } from './money'
+
+/** Gives money back, once for each payment. */
+export async function refund(payment: string, amount: number) {
+  return { payment, cents: inCents(amount) }
+}
+`,
+  'src/payments/money.ts': `/** Amounts are counted in cents, so that nothing is lost. */
+export const inCents = (amount: number) => Math.round(amount * 100)
+`,
   'site/src/basket.ts': `import { money } from './money'
 
 /** One kind of bread in the basket. */

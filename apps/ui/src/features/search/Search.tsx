@@ -1,32 +1,71 @@
-import { wordsOf } from '@fledgent/contracts'
-import { Search as Glass } from 'lucide-react'
+import { Globe, LoaderCircle, Search as Glass } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { isMain } from '../../app/context'
 import type { useController } from '../../app/useController'
+import { Choices } from '../../components/Choices'
 import { Layer } from '../../components/Layer'
 import { Marked } from '../../components/Marked'
 import { useI18n } from '../../i18n/I18nProvider'
-import { escapeKey } from '../../lib/keys'
+import { escapeKey, tabKey } from '../../lib/keys'
+import { AgentAvatar } from '../agents/AgentAvatars'
 import type { Group } from './rank'
-import { useThings, type Thing } from './useThings'
+import { useThings, type Scope, type Thing } from './useThings'
 
-/** Finds everything in the app by its name, and opens it. Ctrl K shows it on every page. */
+/** Where the user has looked last. In a project that is its own things, until they choose the other. */
+let last: Scope = 'project'
+
+/**
+ * Finds everything by its name, and files and conversations also by what is in them: in the open
+ * project, or in the whole app. Ctrl K shows it on every page.
+ */
 export function Search({ app, close }: { app: ReturnType<typeof useController>; close: () => void }) {
-  const { t } = useI18n()
-  const [text, look] = useState(''),
-    [at, move] = useState(0)
-  const list = useId(),
-    box = useRef<HTMLDivElement>(null)
-  const things = useThings(app, text),
-    words = wordsOf(text)
+  const { t, fmt } = useI18n()
+  const [text, type] = useState(''),
+    [at, move] = useState(0),
+    [scope, setScope] = useState(last),
+    /** The groups that show more than their first rows. */
+    [opened, setOpened] = useState<ReadonlySet<Group>>(new Set()),
+    /** The user has pressed Enter before the answer was there. */
+    [waits, setWaits] = useState(false)
+  const id = useId(),
+    box = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLInputElement>(null)
+  const project = isMain(app.page) ? undefined : app.ctx.a
+  const { parts, words, first, behind, busy, cut } = useThings(app, text, scope, opened, {
+    open: (group) => setOpened((old) => new Set(old).add(group)),
+    everywhere: () => lookIn('all'),
+  })
+  const things = parts.flatMap((p) => p.rows)
   // Sessions come and go while the list is open.
-  const chosen = Math.min(at, things.length - 1)
+  const chosen = Math.min(at, things.length - 1),
+    current = things[chosen]
   useEffect(() => {
     box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [chosen, text])
+  }, [chosen, text, scope])
+  useEffect(() => {
+    if (!waits || behind) return
+    setWaits(false)
+    open(current)
+  }, [waits, behind])
 
+  /** Starts again from the first row. */
+  function anew() {
+    move(0)
+    setWaits(false)
+    setOpened(new Set())
+  }
+  function lookIn(next: Scope) {
+    setScope(next)
+    anew()
+    input.current?.focus()
+  }
+  function choose(next: Scope) {
+    last = next
+    lookIn(next)
+  }
   function open(x?: Thing) {
     if (!x) return
-    close()
+    if (!x.stays) close()
     x.run()
   }
   function key(e: KeyboardEvent) {
@@ -34,66 +73,114 @@ export function Search({ app, close }: { app: ReturnType<typeof useController>; 
     if (e.nativeEvent.isComposing) return
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) move((chosen + step + things.length) % (things.length || 1))
-    else if (e.key === 'Enter') open(things[chosen])
+    else if (e.key === 'Enter') behind ? setWaits(true) : open(current)
+    else if (e.key === 'Tab' && !e.shiftKey && project) choose(scope === 'all' ? 'project' : 'all')
     else return
     e.preventDefault()
   }
-  const nameOf = (group: Group) => (group === 'here' ? app.ctx.a.name : t(`search.group_${group}`))
-  const parts: { group: Group; rows: { x: Thing; i: number }[] }[] = []
-  things.forEach((x, i) => {
-    if (parts.at(-1)?.group !== x.group) parts.push({ group: x.group, rows: [] })
-    parts.at(-1)!.rows.push({ x, i })
-  })
+  function nameOf(group: Group) {
+    if (group === 'here' && project) return project.name
+    return t(group === 'files' && first ? 'search.group_recent' : `search.group_${group}`)
+  }
+  const only = scope === 'project' && project
+  const none = !busy && !things.some((x) => x.group !== 'keep' && x.group !== 'wide')
+  let n = 0
   return (
     <Layer close={close} label={t('app.search')} name="palette" light>
-      <label>
-        <Glass />
+      <div className="foundBar">
+        <span className="foundGlass" data-busy={busy}>
+          <Glass />
+          <LoaderCircle className="turning" />
+        </span>
         <input
+          ref={input}
           role="combobox"
           aria-expanded="true"
-          aria-controls={list}
-          aria-activedescendant={things[chosen] && list + chosen}
+          aria-controls={id}
+          aria-activedescendant={current && id + chosen}
           aria-label={t('app.search')}
-          placeholder={t('search.hint')}
+          placeholder={only ? t('search.hintIn', { name: only.name }) : t('search.hint')}
           autoComplete="off"
           spellCheck={false}
+          maxLength={200}
           value={text}
           onKeyDown={key}
           onChange={(e) => {
-            look(e.target.value)
-            move(0)
+            type(e.target.value)
+            anew()
           }}
         />
-        <kbd>{escapeKey}</kbd>
-      </label>
-      <div className="found" id={list} role="listbox" aria-label={t('app.search')} ref={box}>
-        {parts.map(({ group, rows }) => (
+        {project ? (
+          <Choices
+            label={t('search.scope')}
+            chosen={scope}
+            choose={choose}
+            items={[
+              {
+                id: 'project',
+                name: (
+                  <>
+                    <AgentAvatar id={project.id} />
+                    <span className="cut">{project.name}</span>
+                  </>
+                ),
+                tip: t('search.inProject', { name: project.name }),
+              },
+              { id: 'all', icon: Globe, tip: t('search.everywhere') },
+            ]}
+          />
+        ) : (
+          <kbd>{escapeKey}</kbd>
+        )}
+      </div>
+      <div className="found" id={id} role="listbox" aria-label={t('app.search')} ref={box}>
+        {none && !!text.trim() && (
+          <p>
+            {only
+              ? t('search.noneIn', { text: text.trim(), name: only.name })
+              : t('search.none', { text: text.trim() })}
+          </p>
+        )}
+        {parts.map(({ group, rows, total }) => (
           <div key={group} role="group" aria-label={nameOf(group)}>
-            <h3 aria-hidden="true">{nameOf(group)}</h3>
-            {rows.map(({ x, i }) => (
-              <div
-                key={x.key}
-                id={list + i}
-                role="option"
-                aria-selected={i === chosen}
-                onPointerMove={() => move(i)}
-                onClick={() => open(x)}
-              >
-                <span className="foundFace">{x.face}</span>
-                <span className="cut">
-                  <Marked text={x.text} words={group === 'keep' ? [] : words} />
-                  {x.part && (
-                    <span className="foundPart">
-                      <Marked text={x.part} words={words} />
-                    </span>
+            {group !== 'wide' && (
+              <h3 aria-hidden="true">
+                {nameOf(group)}
+                {total && <em>{fmt.number(total)}</em>}
+              </h3>
+            )}
+            {rows.map((x) => {
+              const i = n++
+              return (
+                <div
+                  key={x.key}
+                  id={id + i}
+                  role="option"
+                  aria-selected={i === chosen}
+                  data-line={x.line}
+                  onPointerMove={() => move(i)}
+                  onClick={() => open(x)}
+                >
+                  <span className="foundFace">{x.face}</span>
+                  <span className="cut">
+                    <Marked text={x.text} words={words} marks={x.marks} />
+                    {x.part && (
+                      <span className="foundPart">
+                        <Marked text={x.part} words={words} marks={x.partMarks} />
+                      </span>
+                    )}
+                  </span>
+                  {x.note && (
+                    <small className="cut">
+                      <Marked text={x.note} marks={x.noteMarks} />
+                    </small>
                   )}
-                </span>
-                {x.note && <small className="cut">{x.note}</small>}
-              </div>
-            ))}
+                </div>
+              )
+            })}
           </div>
         ))}
-        {!things.length && <p>{t('search.none', { text: text.trim() })}</p>}
+        {cut && <small className="foundCut">{t('search.cut')}</small>}
       </div>
       <footer>
         <span>
@@ -105,6 +192,12 @@ export function Search({ app, close }: { app: ReturnType<typeof useController>; 
           <kbd>↵</kbd>
           {t('search.open')}
         </span>
+        {project && (
+          <span>
+            <kbd>{tabKey}</kbd>
+            {t(only ? 'search.lookAll' : 'search.lookHere')}
+          </span>
+        )}
       </footer>
     </Layer>
   )

@@ -1,6 +1,7 @@
 // All that the page needs to work without a computer behind it. Only the demo loads it.
 export { sampleMachine } from './apps'
 export { sampleNearby } from './documents'
+export { sampleFinder } from './find'
 export { sampleGuides } from './guides'
 export { sampleLive } from './live'
 export { sampleDetail, sampleMarket, sampleNotes } from './market'

@@ -33,7 +33,7 @@ To look around with sample data only, run `npm run demo`.
 
 The main menu is on the left. The button beside the logo collapses it to its icons, and the round button on its edge brings it back. Ctrl+B does both. It collapses by itself when you open a project. On all pages of the main menu it stays as you left it.
 
-- **Search**, at the top, leads to any session, project, memory, page or theme, wherever you are. Ctrl+K opens it too. If you type a sentence, it offers to remember it.
+- **Search**, at the top, leads to anything in the app, wherever you are. Ctrl+K opens it too. See [Searching](#searching).
 - **Projects** lists your projects, each with its folder. Select one to open it, or **Add project** to choose another folder. The **…** menu of a card changes its icon or deletes the project. See [Deleting a project](#deleting-a-project).
 - **Sessions** is where your agents work, as many at the same time as you like. A number shows how many run, and it turns orange when one needs you. See [Working with agents](#working-with-agents).
 - **Memory** shows what your clients remember, for all projects and for each of them. See [Memory](#memory).
@@ -131,6 +131,18 @@ Good to know:
 - Fledgent never installs programs. If one is missing, the page shows the command for it. You can set up the app first.
 - Videos, slides, pages and pictures are drawn with the Chrome or Edge on your computer, without a window. Voices, music and the text of a recording are made on your computer, too. Their files are downloaded the first time they are needed, up to a few hundred MB, and the agent is told to name the size first.
 - See what came out on the **Results** tab.
+
+## Searching
+
+Open **Search** at the top of the main menu, or press Ctrl+K on any page. Use the arrow keys to choose and Enter to open.
+
+- **Where it looks.** Inside a project, it looks only there at first. The switch at the right end of the field, or the Tab key, changes to everywhere and back. The last row, **Search everywhere for …**, does it once. On the pages of the main menu it always looks everywhere.
+- **What it finds.** Sessions, files by their name, skills, MCP servers, rules, commands and pages come first. A moment later come earlier sessions, memories, lines of your files and what was said in conversations. Everywhere, it also finds projects, the pages of the main menu, themes and languages. Before you type, an open project shows the files that changed last.
+- **How it compares.** All words have to fit, in any order. Capital letters and accents do not matter. A name can be shortened, so `sesslist` finds `SessionList.tsx`, and a small typo is forgiven. The best match is at the top: a name counts more than its folder, and a line that defines something more than one that uses it.
+- **What it opens.** A file opens on the **Results** tab, at the line that was found. A conversation opens at the place where the words were said.
+- **What it leaves out.** Hidden files, packages such as `node_modules`, and everything that the project names in `.gitignore`. Files over 1 MB are only found by their name.
+
+If you type more than one word, it also offers to remember them.
 
 ## Results
 
