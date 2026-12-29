@@ -18,7 +18,7 @@ import {
   type ViewRow,
 } from '@fledgent/contracts'
 import { AppError, createTranslator, matchLocale } from '@fledgent/i18n'
-import { sampleLive } from './live'
+import { sampleLive, stopSample } from './live'
 import { localizeSample } from './localize'
 import { dropRun, dropRuns, listedRuns, pageOfRun, rowsOfRun, stopRun } from './runs'
 import { sampleStorage, storedSession } from './storage'
@@ -180,15 +180,41 @@ const tests = ` RUN  v4.0.8 /web-dashboard
 const pace = 4000
 const rowsOf = (n: number): ViewRow[] =>
   (n
-    ? talk[(n - 1) % talk.length]!(born + (n - 7) * pace, 'row' + (n - 1))
+    ? talk[n <= talk.length ? n - 1 : 1 + ((n - 1 - talk.length) % (talk.length - 1))]!(born + (n - 7) * pace, 'row' + (n - 1))
     : [{ id: 'ask', at: born - 7 * pace, kind: 'ask' as const, text: '{{demo.talkAsk}}' }]
   ).map((r) => ({ ...r, place: n }))
 /** It is as long as this at the moment. */
 const long = () => Math.min(61, 7 + Math.floor((Date.now() - born) / pace))
-function sampleTalk(from: number): TerminalPage {
-  const to = long()
-  const rows = Array.from({ length: Math.max(0, to - from) }, (_, i) => rowsOf(from + i)).flat()
-  return { from, to, more: false, start: from, end: to, rows }
+/** Every session has its own conversation. It grows while the session works, or when somebody writes. */
+const said = new Map<string, { rows: ViewRow[][]; next: number }>()
+function talkOf(key: string, first?: string, state?: string, last?: string) {
+  const all = said.get(key) ?? { rows: [], next: 0 }
+  said.set(key, all)
+  const grows = !state || state === 'working'
+  const until = grows ? long() : 7
+  while (all.next < until) {
+    const place = all.rows.length
+    const rows = rowsOf(all.next).map((r) => ({ ...r, place, id: r.id + '-' + place }))
+    all.rows.push(first && !all.next ? rows.map((r) => ({ ...r, text: first }) as ViewRow) : rows)
+    all.next++
+  }
+  if (last && all.rows.length === 7)
+    all.rows.push([{ id: 'last', place: 7, at: Date.now(), kind: 'say', text: last }])
+  return all
+}
+function sayIn(key: string, text: string) {
+  const { rows } = talkOf(key),
+    at = Date.now(),
+    place = rows.length
+  rows.push([{ id: 'you-' + place, place, at, kind: 'ask', text }])
+  setTimeout(() => {
+    const place = rows.length
+    rows.push([{ id: 'it-' + place, place, at: Date.now(), kind: 'say', text: '{{demo.termReply}}' }])
+  }, 1600)
+}
+function sampleTalk(from: number, key = '', first?: string, state?: string, last?: string): TerminalPage {
+  const { rows } = talkOf(key, first, state, last)
+  return { from, to: rows.length, more: false, start: from, end: rows.length, rows: rows.slice(from).flat() }
 }
 /** The words of the user are in their language, so the sample has to be, too. */
 const inLanguage = () => createTranslator(matchLocale([document.documentElement.lang]))
@@ -222,7 +248,7 @@ function sampleOutput(from: number): TerminalPage {
 const task = (id: string, kind: TerminalTask['kind'], ago: number, about: Partial<TerminalTask>) => ({
   ...{ id, kind, title: '', since: born - ago * minute, parent: null, detail: null, until: null },
   ...{ model: null, context: 0, doing: null, beat: [], phases: [], done: 0, of: 0, load: null },
-  ...{ line: null, reads: kind !== 'server', ...about },
+  ...{ line: null, port: null, reads: kind !== 'server', ...about },
 })
 const runs = (state: TerminalLook['state'], ago: number, tasks: TerminalTask[]): TerminalLook => ({
   ...{ state, since: born - ago * minute, name: null, title: null, prompt: null, doing: null },
@@ -297,6 +323,8 @@ export const sampleTerminals = {
   },
   async write(id: string, text: string) {
     const x = find(id)
+    const plain = text.replace(/\x1b\[20[01]~/g, '')
+    if (x.live && plain.trim()) sayIn(x.live, plain.trim())
     x.text += text.replaceAll('\r', '\r\n\r\n {{demo.termReply}}\r\n\r\n').replaceAll('\x7f', '\b \b')
     return null
   },
@@ -306,7 +334,9 @@ export const sampleTerminals = {
   },
   async stop(id: string) {
     if (stopRun(id)) return null
-    find(id).ended = { at: Date.now(), code: 1, stopped: true }
+    const x = find(id)
+    x.ended = { at: Date.now(), code: 1, stopped: true }
+    if (x.live) stopSample(x.live)
     return null
   },
   async start({ agent, client, resume, size: room, files, optimize, ...first }: Start) {
@@ -334,7 +364,9 @@ export const sampleTerminals = {
     const tasks = [...(live?.tasks ?? []), ...(live?.past ?? []), ...(other?.tasks ?? [])]
     const kind = tasks.find((t) => t.id === task)?.kind
     if (task && !kind) throw new AppError('viewGone')
-    return !task || kind === 'agent' ? sampleTalk(from) : sampleOutput(from)
+    if (task) return kind === 'agent' ? sampleTalk(from, key + task) : sampleOutput(from)
+    const last = live?.state === 'waiting' ? live.doing?.label : undefined
+    return sampleTalk(from, key, live?.title ?? undefined, live?.state, last)
   },
   async find({ key, task, text, tools }: Omit<Extract<TerminalAsk, { op: 'terminalFind' }>, 'op'>) {
     return sampleFind(text, tools, rowsOfRun(key, task))

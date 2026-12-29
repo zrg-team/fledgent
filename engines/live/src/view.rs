@@ -375,7 +375,7 @@ pub fn opened(path: &Path, id: &str) -> rusqlite::Result<Option<(Connection, Str
 /// A part of a message of OpenCode. Without `part` it is only the message.
 pub struct OpenPart {
     pub role: String,
-    message: String,
+    pub message: String,
     pub data: String,
     /// The number or the ID of the part.
     number: String,

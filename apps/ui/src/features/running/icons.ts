@@ -45,3 +45,5 @@ export const kinds: Record<LiveTask['kind'], LucideIcon> = {
   server: Cable,
   program: Unplug,
 }
+/** What answers at an address is a website or another server, whatever has started it. */
+export const iconOf = (task: Pick<LiveTask, 'kind' | 'port'>) => (task.port ? Globe : kinds[task.kind])

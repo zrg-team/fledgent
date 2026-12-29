@@ -60,7 +60,11 @@ export function sessionOf(run: LiveRun, t: Translator, now = Date.now()): LiveSe
     ...{ id, client, since, load, terminal: id, started: since, state: 'working' },
     ...{ title: taskOf(run.op, t), name: 'Fledgent', prompt: null, key: null, pid: null },
     ...{ model: null, effort: null, context: 0, window: null },
-    ...{ branch: null, folder: null, tree: null, past: [] },
+    ...{ branch: null, folder: null, tree: null, past: [], closes: true },
+    // Its programs come and go with each question, so they are one line.
+    processes: load.count
+      ? [{ ...load, pid: 0, parent: null, name: client, command: client, task: null }]
+      : [],
     doing: doingIn(run, t),
     steps: answered.map((q) => ({
       ...{ act: 'ask', label: questionName(q, t), at: q.since },
@@ -74,7 +78,17 @@ export function sessionOf(run: LiveRun, t: Translator, now = Date.now()): LiveSe
       (q): LiveTask => ({
         ...{ ...none, id: q.id, kind: 'question', title: questionName(q, t) },
         ...{ since: q.since, load: q.load },
-        ...{ doing: null, steps: [], beat: [], phases: [], done: 0, of: 0, output: null, line: null },
+        ...{
+          doing: null,
+          steps: [],
+          beat: [],
+          phases: [],
+          done: 0,
+          of: 0,
+          output: null,
+          line: null,
+          port: null,
+        },
       }),
     ),
   }

@@ -346,11 +346,11 @@ pub fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> 
         };
         let program = programs.iter().find(here).or(programs.first());
         s.pid = program.map(|p| p.0);
+        // Only a program that shows this one thread and nothing else can be stopped for it.
+        let list: Vec<_> = programs.iter().filter(here).collect();
+        s.closes = matches!(list[..], [p] if !serves(&w.procs.all[&p.0].args));
         if let Some(place) = &mut s.place {
-            // Only a program that shows this one thread and nothing else can be stopped for it.
-            let list: Vec<_> = programs.iter().filter(here).collect();
-            let alone = matches!(list[..], [p] if !serves(&w.procs.all[&p.0].args));
-            place.host = if alone { Host::Terminal } else { Host::App };
+            place.host = if s.closes { Host::Terminal } else { Host::App };
         }
         s.id = format!("codex-{}", x.id);
         s.key = Some(x.id);

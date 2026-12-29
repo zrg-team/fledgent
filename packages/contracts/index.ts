@@ -22,7 +22,7 @@ export * from './review'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import type { RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
-import type { Live } from './live'
+import type { Live, LiveAsk, LiveChanged, LiveUsual, LiveWorks } from './live'
 import {
   ToldMemory,
   maxTold,
@@ -625,6 +625,7 @@ export type Ask =
   /** `live` first asks the clients for their plan limits, unless that was minutes ago. It takes seconds. */
   | { op: 'usage'; live?: boolean }
   | { op: 'live'; id: string }
+  | LiveAsk
   | { op: 'evaluation'; id: string }
   | { op: 'machine' }
   | NearbyAsk
@@ -642,6 +643,9 @@ export type AskReply = {
     | Progress[]
     | Usage
     | Live
+    | LiveWorks
+    | LiveUsual
+    | LiveChanged
     | Machine
     | Guides
     | Nearby[]

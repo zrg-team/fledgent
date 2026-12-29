@@ -4,11 +4,13 @@ import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { elapsed } from '../../lib/elapsed'
 import { Elapsed } from './Elapsed'
-import { kinds } from './icons'
+import { iconOf } from './icons'
 import type { Task } from './model'
 import { taskPort, type Open } from './nodes'
 import { Phases } from './Phases'
+import { SiteLink } from './SiteLink'
 import { NowLine } from './StepLine'
+import { canStop, StopTask } from './StopTask'
 
 type Props = {
   session: string
@@ -22,28 +24,33 @@ type Props = {
   open: Open
 }
 
-/** Something a session runs: a sub-agent, a workflow, a command, a timer. */
+/** Something a session runs: a sub-agent, a workflow, a website, a command, a timer. */
 export function TaskNode({ session, task, kids = '', depth, trees, port, open }: Props) {
-  const { t } = useI18n()
-  const Icon = task.ended ? Check : kinds[task.kind]
+  const { t, fmt } = useI18n()
+  const Icon = task.ended ? Check : iconOf(task)
   const tree = task.tree && trees.find((x) => x.id === task.tree)
+  const title = task.title || t(`running.one_${task.kind}`)
   return (
-    <button
+    <div
       className="node rnTask"
       data-kind={task.kind}
       data-ended={!!task.ended}
       style={depth ? { marginLeft: depth * 16 } : undefined}
       {...port(taskPort(session, task.id), kids)}
       data-move={depth === undefined ? undefined : taskPort(session, task.id)}
-      onClick={() => open({ pane: 'task', session, id: task.id })}
     >
+      <button
+        className="rnOpen"
+        aria-label={title}
+        onClick={() => open({ pane: 'task', session, id: task.id })}
+      />
       <i className="tile">
         <Icon />
       </i>
       <span className="rnWhat">
         <span className="rnName">
           <b className="cut" title={task.title}>
-            {task.title || t(`running.one_${task.kind}`)}
+            {title}
           </b>
           {tree && (
             <small className="rnTree" title={tree.path}>
@@ -55,6 +62,7 @@ export function TaskNode({ session, task, kids = '', depth, trees, port, open }:
         {task.kind === 'workflow' && !task.ended && <Phases list={task.phases} />}
         <span className="rnSub">
           <Line task={task} />
+          {task.load && !task.ended && <small className="rnLoad">{fmt.bytes(task.load.memory)}</small>}
           {task.ended ? (
             <time>{elapsed(t, task.ended - task.since)}</time>
           ) : (
@@ -62,7 +70,13 @@ export function TaskNode({ session, task, kids = '', depth, trees, port, open }:
           )}
         </span>
       </span>
-    </button>
+      {!task.ended && (
+        <span className="rnActs">
+          {task.port && <SiteLink port={task.port} />}
+          {canStop(task) && <StopTask session={session} task={task} />}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -74,7 +88,7 @@ function Line({ task }: { task: Task }) {
   if (task.kind === 'workflow')
     return <small>{task.of > 0 && t('running.agentsDone', { done: task.done, of: task.of })}</small>
   if (task.kind === 'timer') return <small className="cut">{task.detail ?? t('running.wakes')}</small>
-  if (task.kind === 'program') return <small>{t('running.leftRunning')}</small>
+  if (task.kind === 'program') return <small className="cut">{t('running.leftRunning')}</small>
   // The newest line of output, the way a terminal shows it.
   const text = task.line ?? task.detail
   return text ? (

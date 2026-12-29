@@ -1,17 +1,16 @@
 //! fledgent-meter: what the local agents used, what it cost and what their plans still allow.
 //! Reads one JSON request on stdin and writes one JSON response on stdout.
 mod plans;
-mod rates;
 mod receipt;
 mod store;
 mod usage;
 
+use fledgent_meter::rates::{self, Book, Custom};
 use fledgent_scan::{
     places::{Places, Repo},
     progress,
 };
 use plans::{Live, Plan, Source};
-use rates::{Book, Custom};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{

@@ -12,6 +12,8 @@ pub struct Live {
     /// Running in this folder, but not started by a session above.
     pub programs: Vec<Program>,
     pub trees: Vec<Tree>,
+    /// The memory of the whole computer.
+    pub room: u64,
     /// Clients whose sessions could not be read. Their programs are still listed.
     pub unread: Vec<&'static str>,
 }
@@ -56,6 +58,10 @@ pub struct Session {
     pub steps: Vec<Step>,
     pub beat: Vec<u16>,
     pub load: Load,
+    /// The client itself and all that it has started. Their sum is what the session takes.
+    pub processes: Vec<Process>,
+    /// It runs in a terminal of its own, so it can be closed there.
+    pub closes: bool,
     pub tasks: Vec<Task>,
     /// Sub-agents and background work that ended, newest first.
     pub past: Vec<Past>,
@@ -150,6 +156,8 @@ pub struct Task {
     /// Where a command writes, and the last line it wrote.
     pub output: Option<String>,
     pub line: Option<String>,
+    /// Where it answers on this computer, when a browser can open it.
+    pub port: Option<u16>,
 }
 impl Task {
     pub fn new(id: impl Into<String>, kind: Kind, title: impl Into<String>, since: i64) -> Self {
@@ -173,9 +181,26 @@ impl Task {
             load: None,
             output: None,
             line: None,
+            port: None,
         }
     }
 }
+/// One program. Its memory is what it has for itself, so nothing is counted twice in a sum.
+#[derive(Serialize, Clone, Debug)]
+pub struct Process {
+    pub pid: u32,
+    /// Only when that one is in the same list.
+    pub parent: Option<u32>,
+    pub name: String,
+    pub command: String,
+    /// The task it belongs to, or [`NOW`]. Absent for the client and what is part of it.
+    pub task: Option<String>,
+    pub threads: u32,
+    pub cpu: f32,
+    pub memory: u64,
+}
+/// Stands for the command that the agent waits for. It is a step and no task.
+pub const NOW: &str = "now";
 /// Work of a session that has ended. What it said or wrote can still be read.
 #[derive(Serialize, Clone, Debug)]
 pub struct Past {
@@ -207,6 +232,7 @@ pub struct Load {
     pub cpu: f32,
     pub memory: u64,
     pub count: usize,
+    pub threads: u32,
 }
 /// Work that Fledgent gives to a client itself, one question after the other.
 #[derive(Serialize, Clone, Default)]
@@ -264,7 +290,11 @@ pub struct Program {
     /// Started by a session that has ended.
     pub left: bool,
     pub since: i64,
+    pub port: Option<u16>,
     pub load: Load,
+    /// All programs in it.
+    #[serde(skip)]
+    pub pids: Vec<u32>,
 }
 #[derive(Serialize, Clone, Debug)]
 pub struct Tree {

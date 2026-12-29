@@ -267,14 +267,22 @@ While Fledgent works on a project, for example while it tests a skill, stop that
 The **Running** page is a live map of everything that runs in the project's folder, also when you started it outside Fledgent. It reads from left to right:
 
 - **Places.** The project folder, and each subfolder or linked worktree in which a session works.
-- **Sessions.** Those of every client. Each one is working, waiting for you or resting. You see its current step, its activity in the last ten minutes and the tokens in its context.
-- **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers and MCP servers. A line connects each one to its session.
+- **Sessions.** Those of every client. Each one is working, waiting for you or resting. You see its current step, its activity in the last ten minutes, how complex its work is, its tokens, and the processor time and memory it takes.
+- **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers, MCP servers and the files it has changed. A line connects each one to its session.
 - **What Fledgent itself asks,** such as the test of a skill. It looks like a session with the name **Fledgent**. Questions that are open at the same time hang on lines beside it. See [What Fledgent itself asks](#what-fledgent-itself-asks).
 - **Not started by an agent.** Other programs that run in the folder, such as a dev server from your terminal, programs that an ended session left behind, and helpers of your code editor.
 
-Select anything to see its details, for example the model, the process ID, the last steps or the command that opens the session again. A session that runs in Fledgent also has a button that opens its terminal, and one that runs elsewhere has **Move here**. The number on the tab counts the sessions that work. It turns orange and counts the sessions that wait for you when there are any.
+Select anything to open it beside the map. What you can do depends on what it is:
 
-On this page Fledgent only looks, unless you select **Move here**, or **Stop** at a run of its own. It doesn't stop other programs or answer an agent for you. The clients record different things, so one session can show more than another.
+- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** is what you and the agent wrote. A session that runs in Fledgent also has a button that opens its terminal, and one that runs elsewhere has **Move here**.
+- **A command or a server** can be stopped. If a browser can open it, you see its page in the panel and can open it in your browser.
+- **Changed files** are sorted by folder, and the same small change in many files is one line. Select a file to see the lines that this session has changed.
+
+**Complexity** compares a session with the last ones in the same project: requests, thinking, working time, tokens, changed files, sub-agents and failed steps. It says nothing about how good the work is. **Memory** is what the programs of a session use for themselves. Memory that several programs share is left out, because it would be counted several times.
+
+Orange means that something waits for you or needs a look, for example when two sessions change the same file or the same command fails again and again. The number on the tab counts the sessions that work. It turns orange and counts the sessions that wait for you when there are any.
+
+On this page Fledgent only looks, unless you select **Move here** or **Stop**. Before it stops something, it says what ends and what stays. A session that another app has started can only be closed there. Fledgent never answers an agent for you. The clients record different things, so one session can show more than another.
 
 ## Grown
 

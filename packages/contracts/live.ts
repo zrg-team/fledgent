@@ -1,4 +1,57 @@
-import type { Client, Request } from './index'
+import { z } from 'zod'
+import type { Request } from './index'
+import { Resume, type PatchLine } from './terminal'
+
+const Client = z.enum(['claude', 'codex', 'opencode'])
+type Client = z.infer<typeof Client>
+const id = z.string().min(1).max(100)
+const port = z.number().int().min(1).max(65535)
+/** A session of a client, by the ID that the client gave it. `runs` means that its client is open. */
+const LiveOf = z.object({ client: Client, key: Resume, runs: z.boolean().optional() }).strict()
+export type LiveOf = z.infer<typeof LiveOf>
+/** So many sessions can be asked about at once. */
+export const maxLive = 100
+/** More about what runs in the folder of an agent, and how it is ended. */
+export const LiveAsk = z.discriminatedUnion('op', [
+  /** How much work there is in each session, which files it has changed, and what needs a look. */
+  z.object({ op: z.literal('liveWork'), id, sessions: z.array(LiveOf).max(maxLive) }).strict(),
+  /** What the first of the sessions has changed in a file. The others decide whose change it is. */
+  z
+    .object({
+      op: z.literal('liveFile'),
+      id,
+      sessions: z.array(LiveOf).min(1).max(maxLive),
+      path: z.string().min(1).max(1000),
+    })
+    .strict(),
+  /** The figures of the last sessions of the project. They tell what is usual in it. */
+  z.object({ op: z.literal('liveUsual'), id }).strict(),
+  /** Ends the programs of a task of a session. */
+  z
+    .object({
+      op: z.literal('liveEndTask'),
+      id,
+      session: z.string().min(1).max(200),
+      task: z.string().min(1).max(500),
+    })
+    .strict(),
+  /** Ends a program that no session has started. `since` tells it from a later one with this number. */
+  z
+    .object({
+      op: z.literal('liveEndProgram'),
+      id,
+      pid: z.number().int().min(1),
+      since: z.number().int(),
+    })
+    .strict(),
+  /** Closes the client that shows a session in a terminal outside of the app. */
+  z.object({ op: z.literal('liveEndSession'), id, client: Client, key: Resume }).strict(),
+  /** Answers with an address that shows the website at a port in a frame of the app. */
+  z.object({ op: z.literal('livePage'), id, port }).strict(),
+  /** Opens something that answers on this computer in the browser. */
+  z.object({ op: z.literal('liveShow'), id, port }).strict(),
+])
+export type LiveAsk = z.infer<typeof LiveAsk>
 
 /** What runs in the folder of an agent at this moment. Read by engines/live and never stored. */
 export type Live = {
@@ -11,6 +64,8 @@ export type Live = {
   programs: LiveProgram[]
   /** Linked worktrees of the repo. */
   trees: LiveTree[]
+  /** The memory of the whole computer. */
+  room: number
   /** Clients whose sessions could not be read. */
   unread: Client[]
 }
@@ -45,6 +100,13 @@ export type LiveSession = {
   /** Activity in periods of 20 seconds, oldest first. */
   beat: number[]
   load: LiveLoad
+  /**
+   * Every program that belongs to the session: the client itself, and all that it has started. Their sum
+   * is what the session takes from the computer.
+   */
+  processes: LiveProcess[]
+  /** It runs in a terminal of its own, so it can be closed from here. */
+  closes: boolean
   tasks: LiveTask[]
   /** Sub-agents and background work that ended, newest first. */
   past: PastTask[]
@@ -132,7 +194,87 @@ export type LiveTask = {
   /** Where a command writes, and the last line it wrote. */
   output: string | null
   line: string | null
+  /** Where it answers on this computer, when a browser can open it. */
+  port: number | null
 }
+/** One program. `memory` is what it has for itself, so nothing is counted twice in a sum. */
+export type LiveProcess = {
+  pid: number
+  /** Only when that one is in the same list. */
+  parent: number | null
+  name: string
+  command: string
+  /**
+   * The task that it belongs to, or `now` for the command that the agent waits for. Null for the client
+   * and what is a part of it.
+   */
+  task: string | null
+  threads: number
+  cpu: number
+  memory: number
+}
+/** What the log of a session says about the work in it. `null` means that its client does not record it. */
+export type LiveWork = {
+  turns: number
+  /** Blocks of thinking, and how many tokens went into them. */
+  thinking: number | null
+  thought: number | null
+  /** How long it has really worked, without the time in which it waited or rested. */
+  active: number
+  fresh: number
+  written: number
+  read: number
+  out: number
+  /** The part of fresh, written and out that its sub-agents have used. */
+  helped: number
+  helpers: number | null
+  failed: number | null
+  /** By the list prices. Null when the price of one of its models is not known. */
+  usd: number | null
+}
+/** `more` and `less` are lines. They are null when nobody knows them, as for a picture. */
+export type LiveFile = {
+  path: string
+  how: 'new' | 'changed' | 'gone'
+  more: number | null
+  less: number | null
+  at: number
+  /** A program wrote it, like a lock file or a build. */
+  made: boolean
+  /** The log only names the file, so the lines are all that changed since the last commit. */
+  sinceCommit: boolean
+  /** The same small change was made in many files. Those have the same text here. */
+  same: string | null
+  /** The key of another session that has changed it as well. */
+  also: string | null
+}
+export type LiveSign =
+  /** The same command fails again and again. */
+  | { kind: 'loop'; what: string; count: number }
+  /** Another session changes the same file. It is named by its key. */
+  | { kind: 'clash'; what: string; other: string }
+/** What the log of one session says. */
+export type LiveDone = {
+  client: Client
+  key: string
+  work: LiveWork
+  /** How many files it has changed itself. */
+  changed: number
+  files: LiveFile[]
+  /** What needs a look, the most important first. */
+  signs: LiveSign[]
+}
+/**
+ * In the order of the question. Null for a session without a log, or whose log is not read to its end
+ * yet. With `more` it helps to ask again soon.
+ */
+export type LiveWorks = { sessions: (LiveDone | null)[]; more: boolean }
+/** The last sessions of a project, the newest first. */
+export type LiveUsual = { sessions: Pick<LiveDone, 'client' | 'key' | 'work' | 'changed'>[] }
+/** `patch` is null when the log only names the file, and Git does not know it either. */
+export type LiveChange = { patch: PatchLine[] | null; sinceCommit: boolean; text: string }
+/** Null for a file that is no text. */
+export type LiveChanged = { file: LiveChange | null }
 /** What it said or wrote can still be read. */
 export type PastTask = Pick<
   LiveTask,
@@ -142,7 +284,7 @@ export type PastTask = Pick<
   failed: boolean
 }
 /** `cpu` is the share of the whole computer in percent, `memory` is in bytes. */
-export type LiveLoad = { cpu: number; memory: number; count: number }
+export type LiveLoad = { cpu: number; memory: number; count: number; threads: number }
 export type LiveProgram = {
   pid: number
   label: string
@@ -151,6 +293,7 @@ export type LiveProgram = {
   /** Started by a session that has ended. */
   left: boolean
   since: number
+  port: number | null
   load: LiveLoad
 }
 export type LiveTree = { id: string; path: string; branch: string | null }

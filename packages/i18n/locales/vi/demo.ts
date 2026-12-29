@@ -65,6 +65,7 @@ export const demo: Translated<'demo'> = {
   liveCallers: 'Nơi nào gọi API dự án',
   liveCache: 'Kiểm tra bộ nhớ đệm mới',
   liveServer: 'Mở ứng dụng web',
+  liveWatch: 'Chạy test sau mỗi thay đổi',
   liveTimer: 'Xem lại bản triển khai',
   liveFilters: 'Giữ bộ lọc tìm kiếm khi chuyển trang',
   liveMigration: 'Thêm cột trạng thái cho dự án',

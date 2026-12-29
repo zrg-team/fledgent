@@ -3,7 +3,7 @@ use crate::{
     claude::{self, Flow, Meta},
     codex,
     held::held,
-    model::{Act, Host, Kind, Live, Program, Run, Session, State, Task, Tree, Where},
+    model::{Act, Host, Kind, Live, Program, Run, Session, State, Task, Tree, Where, NOW},
     opencode,
     procs::{Group, Proc, Procs},
     runs::{self, Runs},
@@ -32,6 +32,9 @@ const FORGET: Duration = Duration::from_secs(120);
 const END: u64 = 256 << 10;
 /// Commands shorter than this come and go too fast to be shown on their own.
 const SETTLED: i64 = 4000;
+/// A client can start the shell while its model still writes the command, and only then is there a
+/// record of it. A long command took 8 seconds.
+const EARLY: i64 = 30_000;
 
 #[derive(Deserialize)]
 pub struct Ask {
@@ -374,7 +377,7 @@ impl Watch {
         self.trees = trees::list(&self.root);
         self.clients.clear();
         self.used.clear();
-        let mut out = Live { at: now, ..Default::default() };
+        let mut out = Live { at: now, room: self.procs.room, ..Default::default() };
         out.branch = trees::git_dir(&self.root).and_then(|g| trees::branch(&g));
 
         let mut found = claude::sessions(self, &q.claude, now);
@@ -392,8 +395,14 @@ impl Watch {
         for f in &mut found {
             let program = f.session.pid.and_then(|pid| self.procs.all.get(&pid));
             // A client that an agent starts for a command inherits the name of its terminal.
-            f.session.terminal =
-                program.filter(|p| !self.in_client(p)).and_then(|p| p.terminal.clone());
+            let inner = program.is_some_and(|p| self.in_client(p));
+            f.session.terminal = program.filter(|_| !inner).and_then(|p| p.terminal.clone());
+            f.session.closes &= !inner;
+        }
+        // One program that shows two sessions can not be closed for one of them.
+        let pids: Vec<_> = found.iter().map(|f| f.session.pid).collect();
+        for f in &mut found {
+            f.session.closes &= pids.iter().filter(|p| **p == f.session.pid).count() == 1;
         }
         self.match_programs(q, &mut found, &mut out, now);
 
@@ -491,6 +500,9 @@ impl Watch {
             Some(i) => !sets[i].insert(*pid),
             None => true,
         });
+        let all: Vec<u32> = sets.iter().flatten().chain(&free).copied().collect();
+        self.procs.listen(&all);
+        let mut counted: HashSet<u32> = HashSet::new();
         for (f, set) in found.iter_mut().zip(&sets) {
             let mut all: Vec<u32> = set.iter().copied().collect();
             // The program behind an editor is shared, so its load is not that of one thread.
@@ -499,12 +511,17 @@ impl Watch {
                     .pid
                     .and_then(|p| self.procs.all.get(&p))
                     .is_some_and(|p| p.has("app-server"));
-            all.extend(f.session.pid.filter(|_| !shared));
+            // And one that shows two sessions is only counted for the first.
+            all.extend(f.session.pid.filter(|pid| !shared && counted.insert(*pid)));
             f.session.load = self.procs.load(&all);
             let work = |pid: &&u32| self.procs.all.get(pid).is_some_and(|p| !p.is_ours());
             let mut groups = self.procs.groups(&set.iter().filter(work).copied().collect());
-            // The console window of a program can outlive it.
-            groups.retain(|g| self.procs.load(&g.pids).count > 0);
+            groups.retain(|g| !self.procs.is_over(g));
+            // The task that each program works for. What is not in here is a part of the client.
+            let mut works: HashMap<u32, String> = HashMap::new();
+            let mut note = |g: &Group, id: &str| {
+                works.extend(g.pids.iter().map(|pid| (*pid, id.to_owned())));
+            };
             let runs = f.session.steps.iter().filter(|s| s.act == Act::Run);
             let ended: Vec<(i64, i64)> =
                 runs.filter_map(|s| Some((s.at - 1000, s.at + s.took? + 1000))).collect();
@@ -519,8 +536,10 @@ impl Watch {
             groups.retain(|g| {
                 let Some(job) = of.get(&g.root) else { return true };
                 let id = f.jobs[*job].task.as_ref();
+                note(g, id.map_or(NOW, |id| id));
                 if let Some(task) = f.session.tasks.iter_mut().find(|t| id == Some(&t.id)) {
                     task.load = Some(self.procs.load(&g.pids));
+                    task.port = self.procs.port(&g.pids, || self.said(task.output.as_deref()));
                 }
                 false
             });
@@ -530,18 +549,37 @@ impl Watch {
                 f.session.tasks.retain(|t| t.kind != Kind::Command || !gone(t));
             }
             // What the agent waits for right now is already the step on its card.
-            let waits = f.session.doing.as_ref().filter(|s| s.act == Act::Run).map(|s| s.at - 3000);
+            let waits = f.session.doing.as_ref().filter(|s| s.act == Act::Run).map(|s| s.at);
             let of_ended =
                 |g: &Group| ended.iter().any(|(from, to)| (*from..=*to).contains(&g.start));
             for g in &groups {
-                let waited = waits.is_some_and(|from| g.start >= from) && !of_ended(g);
+                let early = if self.procs.is_call(g) { EARLY } else { 3000 };
+                let waited = waits.is_some_and(|at| g.start >= at - early) && !of_ended(g);
                 if waited || now - g.start < SETTLED {
+                    note(g, NOW);
                     continue;
                 }
-                f.session.tasks.extend(self.stray(f, g, q));
+                if let Some(task) = self.stray(f, g, q) {
+                    note(g, &task.id);
+                    f.session.tasks.push(task);
+                }
             }
+            // A task that has just ended is gone, and what is left of it runs for the agent.
+            let lasts = |id: &String| id == NOW || f.session.tasks.iter().any(|t| t.id == *id);
+            works.values_mut().filter(|id| !lasts(id)).for_each(|id| *id = NOW.to_owned());
+            let all: Vec<_> = all.iter().map(|pid| (*pid, works.remove(pid))).collect();
+            f.session.processes = self.procs.listed(&all, &self.root_text, &q.home);
         }
         self.free_programs(q, &free, out, now);
+    }
+    /// The start of what a command has written. A server says there under which address it answers.
+    fn said(&self, output: Option<&str>) -> String {
+        let read = || {
+            let mut bytes = Vec::new();
+            fs::File::open(output?).ok()?.take(16 << 10).read_to_end(&mut bytes).ok()?;
+            Some(String::from_utf8_lossy(&bytes).into_owned())
+        };
+        read().unwrap_or_default()
     }
     /// The session of a program that has lost its parent and cannot tell where it came from:
     /// the one whose shell started something at about the same time, or else most recently.
@@ -583,7 +621,7 @@ impl Watch {
         let open: Vec<usize> = (0..jobs.len()).filter(|i| !taken(i)).collect();
         let calls: Vec<(i64, &str)> =
             open.iter().map(|i| (jobs[*i].at, jobs[*i].script.as_str())).collect();
-        let pairs = self.procs.pair(&calls, &groups, if found.is_none() { 6000 } else { 2500 });
+        let pairs = self.procs.pair(&calls, &groups, if found.is_none() { EARLY } else { 2500 });
         pairs.into_iter().map(|(c, g)| (groups[g].root, open[c])).collect()
     }
     /// Programs of a session that none of its tasks explains.
@@ -607,7 +645,8 @@ impl Watch {
             let detail = Some(label).filter(|l| *l != title);
             return Some(Task { detail, ..task(Kind::Server, title) });
         }
-        Some(task(Kind::Program, label))
+        let port = self.procs.port(&g.pids, String::new);
+        Some(Task { port, ..task(Kind::Program, label) })
     }
     fn free_programs(&mut self, q: &Ask, free: &[u32], out: &mut Live, now: i64) {
         static EDITOR: LazyLock<Regex> = LazyLock::new(|| {
@@ -638,7 +677,9 @@ impl Watch {
                 editor: EDITOR.is_match(&whole),
                 left: main.session.is_some(),
                 since: main.start,
+                port: self.procs.port(&g.pids, String::new),
                 load: self.procs.load(&g.pids),
+                pids: g.pids.clone(),
             });
         }
     }
@@ -654,7 +695,40 @@ fn place(s: &Session, now: i64) -> (bool, i64, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{model::Step, procs::proc};
     use std::io::Write;
+    /// What a card shows of a shell that started a minute ago. Its call was written down later.
+    fn shown(wait: i64, background: bool) -> Vec<(String, bool)> {
+        let (now, start) = (1_000_000, 1_000_000 - 60_000);
+        let mut shell = proc(11, 10, start, &["bash", "-c", "npm test"]);
+        shell.tool = true;
+        let runs = proc(12, 11, start + 500, &["node", "test.js"]);
+        let procs = Procs::of(vec![proc(10, 1, 0, &["claude"]), shell, runs]);
+        let mut watch = Watch { procs, clients: [10].into(), ..Default::default() };
+        let mut session = Session { pid: Some(10), client: "claude", ..Default::default() };
+        let (at, script) = (start + wait, "npm test".to_owned());
+        let mut jobs = vec![];
+        if background {
+            jobs.push(Start { task: Some("b1".into()), at, script });
+            session.tasks.push(Task::new("b1", Kind::Command, "Tests", at));
+        } else {
+            session.doing =
+                Some(Step { act: Act::Run, label: script, at, took: None, failed: false });
+        }
+        let q = r#"{"home":"","claude":"","codex":"","opencode":[],"neutral":[],"own":99}"#;
+        let (mut found, mut out) = ([Found { session, jobs }], Live::default());
+        watch.match_programs(&serde_json::from_str(q).unwrap(), &mut found, &mut out, now);
+        assert!(out.programs.is_empty());
+        found[0].session.tasks.iter().map(|t| (t.id.clone(), t.load.is_some())).collect()
+    }
+    #[test]
+    fn a_shell_can_be_older_than_the_record_of_its_command() {
+        // The agent waits for it, so it is no program that was left running.
+        assert_eq!(shown(8_000, false), []);
+        assert_eq!(shown(8_000, true), [("b1".into(), true)]);
+        // One that is much older has nothing to do with this command.
+        assert_eq!(shown(45_000, false), [("pid-11".into(), true)]);
+    }
     #[test]
     fn a_short_rest_moves_nothing() {
         let session = |id: &str, state, since, started| Session {

@@ -55,6 +55,9 @@ export const errors = {
   moveOwn:
     'Fledgent was started from this very session, so it can’t close it. Close it there and open it here.',
   moveStays: 'The session could not be closed where it runs. Close it there and try again.',
+  endOwn:
+    'Fledgent itself was started from there, so it can’t end this. End it where it runs.',
+  endStays: 'This program could not be ended.',
   moveMissing: 'This session is not there any more.',
   moveChoose:
     'Other projects are inside the folder of this session. Choose the project that goes on with it.',

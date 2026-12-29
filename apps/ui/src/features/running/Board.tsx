@@ -4,20 +4,22 @@ import type { CanvasBoard, Link } from '../../components/canvas/board'
 import { Canvas } from '../../components/canvas/Canvas'
 import { usePorts } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
+import type { Usual } from './effort'
 import { Lights, type Flow } from './Lights'
-import { branches, places, type Place, type Session, type Task } from './model'
-import { taskPort, type Open, type Selection } from './nodes'
+import { branches, places, servers, type Place, type Session, type Task } from './model'
+import { filesPort, serversPort, taskPort, type Open, type Selection } from './nodes'
 import { Outside } from './Outside'
 import { Places } from './Places'
 import { SessionCard } from './SessionCard'
+import { FilesNode, ServersNode } from './QuietNodes'
 import { TaskNode } from './TaskNode'
-import { stepKey, Trail, trailOf } from './Trail'
 
 type Props = {
   agent: string
   root: string
   live: Live
   sessions: Session[]
+  usual?: Usual
   board: CanvasBoard
   /** The node whose details are open. */
   sel?: Selection
@@ -31,6 +33,8 @@ function chosenPort(sel: Selection | undefined, where: Place[]) {
   if (!sel) return ''
   if (sel.pane === 'session') return sel.id
   if (sel.pane === 'task') return taskPort(sel.session, sel.id)
+  if (sel.pane === 'files' || sel.pane === 'file') return filesPort(sel.session)
+  if (sel.pane === 'servers') return serversPort(sel.session)
   if (sel.pane === 'tree') return where.find((p) => p.tree?.id === sel.id)?.port ?? ''
   return sel.pane
 }
@@ -39,7 +43,7 @@ function chosenPort(sel: Selection | undefined, where: Place[]) {
  * Folder and worktrees, the sessions in them, and what each session runs. A session that is dragged
  * takes along what it runs, and so does a sub-agent or a workflow.
  */
-export function Board({ agent, root, live, sessions, board, sel, open }: Props) {
+export function Board({ agent, root, live, sessions, usual, board, sel, open }: Props) {
   const { t } = useI18n()
   const where = useMemo(() => places(sessions, live.trees), [sessions, live.trees])
   const rows = useMemo(() => sessions.map((s) => ({ s, own: branches(s) })), [sessions])
@@ -49,7 +53,8 @@ export function Board({ agent, root, live, sessions, board, sel, open }: Props) 
     rows.map(({ s, own }) => [
       s.id,
       s.state,
-      !own.length && trailOf(s).map(stepKey),
+      !!s.files.length,
+      !!servers(s).length,
       own.map((b) => [b.task.id, !!b.task.ended, b.kids.map((k) => [k.task.id, !!k.task.ended])]),
     ]),
     live.programs.map((p) => p.pid),
@@ -80,11 +85,19 @@ export function Board({ agent, root, live, sessions, board, sel, open }: Props) 
   return (
     <Canvas board={board} ports={ports} label={t('running.region')} name="rnBoard">
       <Lights board={board} flow={flow} />
-      <Places agent={agent} root={root} live={live} places={where} port={port} open={open} />
+      <Places
+        agent={agent}
+        root={root}
+        live={live}
+        sessions={sessions}
+        places={where}
+        port={port}
+        open={open}
+      />
       <div className="rnRows">
         {rows.map(({ s, own }) => (
           <div className="rnRow" key={s.id} data-ended={!!s.ended} data-move={s.id} data-loose>
-            <SessionCard s={s} port={port} open={open} />
+            <SessionCard s={s} usual={usual} port={port} open={open} />
             <div className="rnBranches">
               {own.map(({ task, kids }) => (
                 <div
@@ -119,7 +132,8 @@ export function Board({ agent, root, live, sessions, board, sel, open }: Props) 
                   )}
                 </div>
               ))}
-              {!own.length && <Trail s={s} port={port} />}
+              {s.files.length > 0 && <FilesNode s={s} port={port} open={open} />}
+              {servers(s).length > 0 && <ServersNode s={s} port={port} open={open} />}
             </div>
           </div>
         ))}

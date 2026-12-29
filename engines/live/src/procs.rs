@@ -1,6 +1,8 @@
 //! The programs that run now: who started them, where, and what to call them.
 use crate::{
-    model::Load,
+    gauge,
+    model::{Load, Process},
+    ports,
     text::{base, short},
 };
 use std::{
@@ -14,6 +16,8 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 const NEAR: i64 = 2000;
 /// Asking for all programs costs more than reading the logs, and changes less often.
 const EVERY: Duration = Duration::from_millis(2800);
+/// A program opens its ports once. On macOS another program has to look for them.
+const HEARD: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 8000 } else { 2500 });
 
 pub struct Proc {
     pub pid: u32,
@@ -35,6 +39,7 @@ pub struct Proc {
     pub blind: bool,
     cpu: f32,
     memory: u64,
+    threads: u32,
 }
 pub struct Procs {
     system: Option<System>,
@@ -42,11 +47,16 @@ pub struct Procs {
     cores: f32,
     pub all: HashMap<u32, Proc>,
     kids: HashMap<u32, Vec<u32>>,
+    /// The ports of each program, and when it was asked for them.
+    heard: HashMap<u32, (Instant, Vec<u16>)>,
+    /// The memory of the whole computer.
+    pub room: u64,
 }
 impl Default for Procs {
     fn default() -> Self {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
-        Procs { system: None, read: None, cores, all: HashMap::new(), kids: HashMap::new() }
+        let (all, kids, heard) = Default::default();
+        Procs { system: None, read: None, cores, all, kids, heard, room: 0 }
     }
 }
 const SHELLS: &[&str] = &[
@@ -70,6 +80,10 @@ const SHELLS: &[&str] = &[
     "script",
 ];
 impl Proc {
+    /// The window that Windows gives a console program. It can outlive that program.
+    fn is_window(&self) -> bool {
+        self.name == "conhost"
+    }
     pub fn is_shell(&self) -> bool {
         SHELLS.contains(&self.name.as_str())
     }
@@ -181,6 +195,10 @@ impl Procs {
         }
         if self.system.is_none() {
             self.system = System::new().ok();
+            if let Some(system) = &mut self.system {
+                system.refresh_memory();
+                self.room = system.total_memory();
+            }
         }
         let Some(system) = &mut self.system else { return };
         let once = UpdateKind::OnlyIfNotSet;
@@ -190,6 +208,7 @@ impl Procs {
         self.read = Some(Instant::now());
         self.all.clear();
         self.kids.clear();
+        let own = gauge::own(&system.processes().keys().map(|p| p.as_u32()).collect::<Vec<_>>());
         for (pid, p) in system.processes() {
             let args: Vec<String> =
                 p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
@@ -215,6 +234,7 @@ impl Procs {
             if let Some(parent) = parent {
                 self.kids.entry(parent).or_default().push(pid);
             }
+            let own = own.get(&pid);
             let proc = Proc {
                 pid,
                 parent,
@@ -228,10 +248,60 @@ impl Procs {
                 tool,
                 blind,
                 cpu: p.cpu_usage(),
-                memory: p.memory(),
+                // With the shared part, when the system does not say more.
+                memory: own.map_or(p.memory(), |o| o.memory),
+                threads: own.map_or(1, |o| o.threads),
             };
             self.all.insert(pid, proc);
         }
+        let all = &self.all;
+        self.heard.retain(|pid, _| all.contains_key(pid));
+    }
+    /// Finds out on which ports these programs answer. Then `port` knows it.
+    pub fn listen(&mut self, pids: &[u32]) {
+        let old = |pid: &&u32| self.heard.get(pid).is_none_or(|(at, _)| at.elapsed() > HEARD);
+        let ask: Vec<u32> = pids.iter().filter(old).copied().collect();
+        if ask.is_empty() {
+            return;
+        }
+        let mut found = ports::listeners(&ask);
+        let now = Instant::now();
+        self.heard.extend(ask.iter().map(|p| (*p, (now, found.remove(p).unwrap_or_default()))));
+    }
+    /// The port of a group that a browser can open. `said` gives what the group has written. It is
+    /// only asked when the numbers alone do not tell.
+    pub fn port(&self, pids: &[u32], said: impl FnOnce() -> String) -> Option<u16> {
+        let mut all: Vec<u16> =
+            pids.iter().filter_map(|p| self.heard.get(p)).flat_map(|h| h.1.clone()).collect();
+        all.sort_unstable();
+        all.dedup();
+        if all.len() < 2 {
+            let one = ports::page(all.clone(), "");
+            if one.is_some() || all.is_empty() {
+                return one;
+            }
+        }
+        let args = pids.iter().filter_map(|p| self.all.get(p)).flat_map(|p| &p.args);
+        let text = args.fold(said(), |text, arg| text + " " + arg);
+        ports::page(all, &text)
+    }
+    /// The programs as the page lists them, each with the task that it belongs to.
+    pub fn listed(&self, pids: &[(u32, Option<String>)], root: &str, home: &str) -> Vec<Process> {
+        let here: HashSet<u32> = pids.iter().map(|p| p.0).collect();
+        let mut out: Vec<(i64, Process)> = pids
+            .iter()
+            .filter_map(|(pid, task)| Some((self.all.get(pid)?, task)))
+            .map(|(p, task)| {
+                let parent = self.parent(p).map(|a| a.pid).filter(|a| here.contains(a));
+                let (command, task) = (p.label(root, home), task.clone());
+                let (name, cpu) = (p.name.clone(), p.cpu / self.cores);
+                let (threads, memory) = (p.threads, p.memory);
+                let one = Process { pid: p.pid, parent, name, command, task, threads, cpu, memory };
+                (p.start, one)
+            })
+            .collect();
+        out.sort_by_key(|(start, p)| (*start, p.pid));
+        out.into_iter().map(|(_, p)| p).collect()
     }
     /// The parent, unless its number now belongs to a program that started later.
     pub fn parent(&self, p: &Proc) -> Option<&Proc> {
@@ -292,14 +362,16 @@ impl Procs {
     pub fn load(&self, pids: &[u32]) -> Load {
         let mut out = Load::default();
         for p in pids.iter().filter_map(|pid| self.all.get(pid)) {
-            // The window that Windows gives every console program is not one of its own.
-            if p.name != "conhost" {
-                out.count += 1;
-            }
+            out.count += 1;
             out.cpu += p.cpu / self.cores;
             out.memory += p.memory;
+            out.threads += p.threads;
         }
         out
+    }
+    /// Whether nothing is left of a group but the console window of a program that has ended.
+    pub fn is_over(&self, g: &Group) -> bool {
+        g.pids.iter().filter_map(|pid| self.all.get(pid)).all(Proc::is_window)
     }
     pub fn groups(&self, pids: &HashSet<u32>) -> Vec<Group> {
         let mut out: Vec<Group> = pids
@@ -451,6 +523,7 @@ pub fn proc(pid: u32, parent: u32, start: i64, args: &[&str]) -> Proc {
         blind: false,
         cpu: 0.0,
         memory: 1,
+        threads: 1,
     }
 }
 #[cfg(test)]

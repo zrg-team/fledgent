@@ -52,7 +52,7 @@ export const replays = (requests: string[], count: number, takes: number): Quest
     return { about: text, text, says: '`pnpm test`', takes, from: i * takes }
   })
 
-const load = { cpu: 1.8, memory: 214e6, count: 2 }
+const load = { cpu: 1.8, memory: 214e6, count: 2, threads: 41 }
 const newId = () => 'f' + (++last).toString(16).padStart(15, '0')
 const some = Date.now() - 34 * 60000
 let last = 0
@@ -95,7 +95,7 @@ function askedIn({ since, ended, questions }: Run): LiveQuestion[] {
 }
 function shown(run: Run): LiveRun {
   const { questions, stop: _, ...about } = run
-  const none = { cpu: 0, memory: 0, count: 0 }
+  const none = { cpu: 0, memory: 0, count: 0, threads: 0 }
   return { ...about, of: questions.length, asked: askedIn(run), load: run.ended ? none : load }
 }
 /** Those that go on. */

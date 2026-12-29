@@ -9,6 +9,10 @@ import type {
   FoundName,
   Guides,
   Live,
+  LiveChanged,
+  LiveOf,
+  LiveUsual,
+  LiveWorks,
   Machine,
   Market,
   MarketAsk,
@@ -68,6 +72,7 @@ export async function prepare() {
   storage = sample.sampleStorage
   memory = sample.sampleMemory
   preview = sample.samplePreview
+  running = sample.sampleRunning
   finder = sample.sampleFinder
 }
 
@@ -157,6 +162,28 @@ export const evaluation = async (id: string): Promise<Evaluations> =>
 /** What runs in the folder of an agent right now. */
 export const live = async (id: string): Promise<Live> =>
   demo ? sample.sampleLive(id) : ask<Live>({ op: 'live', id })
+/** More about that, and how something in it is ended. */
+const looks = {
+  /** What the logs of these sessions say. */
+  work: (id: string, sessions: LiveOf[]) => ask<LiveWorks>({ op: 'liveWork', id, sessions }),
+  /** What the first of the sessions has changed in a file. */
+  file: (id: string, sessions: LiveOf[], path: string) =>
+    ask<LiveChanged>({ op: 'liveFile', id, sessions, path }),
+  usual: (id: string) => ask<LiveUsual>({ op: 'liveUsual', id }),
+  endTask: (id: string, session: string, task: string) =>
+    ask<null>({ op: 'liveEndTask', id, session, task }),
+  endProgram: (id: string, pid: number, since: number) =>
+    ask<null>({ op: 'liveEndProgram', id, pid, since }),
+  endSession: (id: string, client: Client, key: string) =>
+    ask<null>({ op: 'liveEndSession', id, client, key }),
+  /** Opens what answers at a port in the browser of the user. */
+  show: (id: string, port: number) => ask<null>({ op: 'liveShow', id, port }),
+  /** The address of the same thing for a frame in the app. */
+  page: async (id: string, port: number): Promise<{ url: string; page?: string }> => ({
+    url: await ask<string>({ op: 'livePage', id, port }),
+  }),
+}
+export let running: typeof looks = looks
 
 /** The files that each client reads by itself when it starts in the folder of an agent. */
 export const guides = async (id: string): Promise<Guides> =>

@@ -63,6 +63,7 @@ export const demo = {
   liveCallers: 'Who calls the projects API',
   liveCache: 'Check the new cache',
   liveServer: 'Start the web app',
+  liveWatch: 'Run the tests after each change',
   liveTimer: 'Look at the deployment again',
   liveFilters: 'Keep the search filters between pages',
   liveMigration: 'Add a status column to projects',

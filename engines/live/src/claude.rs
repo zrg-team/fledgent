@@ -420,10 +420,10 @@ pub fn sessions(w: &mut Watch, home: &Path, now: i64) -> Vec<Found> {
                 _ => s.state,
             };
             s.since = entry.status_updated_at.unwrap_or(s.since);
+            // Older versions do not say how they were started.
+            s.closes = entry.entrypoint.as_deref().is_none_or(|e| e == "cli");
             if let Some(place) = &mut s.place {
-                // Older versions do not say how they were started.
-                let own = entry.entrypoint.as_deref().is_none_or(|e| e == "cli");
-                place.host = if own { Host::Terminal } else { Host::App };
+                place.host = if s.closes { Host::Terminal } else { Host::App };
             }
         }));
     }

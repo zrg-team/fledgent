@@ -210,6 +210,35 @@ test('a memory does not say its title twice', async () => {
   assert.ok(!fits(m, { ...everything, client: 'claude' }))
 })
 
+test('how complicated a session is, compared with the others of its project', async () => {
+  const { effortOf, usualOf, enough } = await load('features/running/effort')
+  const session = (n, more) => ({
+    changed: 4 * n,
+    work: {
+      ...{ turns: 5 * n, thinking: 20 * n, thought: null, active: 60000 * n, read: 1e9 },
+      ...{ fresh: 1000 * n, written: 1000 * n, out: 2000 * n, helped: 0, helpers: 0, failed: 2 * n },
+      ...{ usd: null, ...more },
+    },
+  })
+  const usual = usualOf(Array.from({ length: 11 }, (_, i) => session(i + 1)))
+  assert.deepEqual([usual.turns, usual.tokens, usual.files], [30, 24000, 24])
+  // Nobody has used a sub-agent, and that is no reason to call the first one endless.
+  assert.ok(usual.helpers > 0)
+  const middle = effortOf(session(6, { helpers: usual.helpers }), usual)
+  // The one that is most like it had no sub-agent, so it was a little simpler.
+  assert.deepEqual([middle.score, middle.level, middle.above, middle.most], [50, 'usual', 6, []])
+  assert.equal(effortOf(session(60, { helpers: 99 }), usual).level, 'very')
+  assert.equal(effortOf(session(1), usual).level, 'simple')
+  // What a client does not record is left out, and is not counted as nothing.
+  const some = effortOf(session(6, { thinking: null, helpers: usual.helpers }), usual)
+  assert.equal(some.score, 50)
+  assert.ok(!some.parts.some((x) => x.key === 'thinking'))
+  // Too few sessions, or some that nobody has used, are not compared with.
+  const nobody = session(1, { turns: 0 })
+  const few = usualOf([...Array(enough - 1).fill(session(2)), nobody])
+  assert.deepEqual([few.scores, few.turns > 0], [[], true])
+})
+
 test('what Fledgent itself asks is shown like a session', async () => {
   const { sessionOf, lookOf } = await load('features/running/ownRuns')
   const { createTranslator } = await load('../../../packages/i18n/index')

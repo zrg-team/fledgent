@@ -102,6 +102,20 @@ pub enum Where {
     Program,
 }
 
+/// More about what runs in the folder of an agent. The sessions are passed on as they came.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum LiveAsk {
+    LiveWork { sessions: Value },
+    LiveFile { sessions: Value, path: String },
+    LiveUsual,
+    LiveEndTask { session: String, task: String },
+    LiveEndProgram { pid: u32, since: i64 },
+    LiveEndSession { client: Client, key: String },
+    LivePage { port: u16 },
+    LiveShow { port: u16 },
+}
+
 #[derive(Deserialize)]
 pub struct Make {
     pub git: bool,
@@ -257,6 +271,10 @@ mod tests {
         assert!(seen > 40);
         for op in names("PreviewAsk") {
             let e = serde_json::from_value::<PreviewAsk>(json!({ "op": op })).err();
+            assert!(!e.map(|e| e.to_string()).unwrap_or_default().contains("unknown variant"));
+        }
+        for op in names("LiveAsk") {
+            let e = serde_json::from_value::<LiveAsk>(json!({ "op": op })).err();
             assert!(!e.map(|e| e.to_string()).unwrap_or_default().contains("unknown variant"));
         }
     }

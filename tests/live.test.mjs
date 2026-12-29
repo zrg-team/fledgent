@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -9,7 +10,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { program, remove } from './program.mjs'
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
-const session = 'aaaaaaaa-0000-4000-8000-000000000001'
+// Programs belong to a session by this id, so two runs on one computer need two of them.
+const session = randomUUID()
 /** A folder with a repo, a worktree, a home and programs that stand for the clients. */
 function world(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'fl-live-test-')))
@@ -78,6 +80,7 @@ function app(w, root, t) {
     })
   t.after(() => child.stdin.end())
   return {
+    id,
     ask,
     child,
     async live() {
@@ -104,6 +107,7 @@ const call = (cwd, id, name, input, ago = 0) => ({
   timestamp: stamp(ago),
   cwd,
   message: {
+    id: 'msg-' + id,
     model: 'claude-opus-5-6',
     stop_reason: 'tool_use',
     usage: { input_tokens: 5, cache_read_input_tokens: 1000 },
@@ -287,6 +291,118 @@ test('A Claude Code session with everything it runs, in the folder and in a work
   assert.equal((await ask({ op: 'live', id: 'ra-000000000000000000000000' })).ok, false)
   child.stdin.end()
   await new Promise((done) => child.on('exit', done))
+})
+
+test('The work in a session, what it has changed, and how the user ends something', async (t) => {
+  const w = world(t)
+  const root = w.dir('repo')
+  w.put('repo/.git/HEAD', 'ref: refs/heads/main\n')
+  const file = w.put('repo/src/list.ts', 'const size = 50\nexport default size\n')
+  // The session has started a website and a program of its own runs beside it.
+  const site = w.put(
+    'repo/site.js',
+    `require('node:http').createServer((q, r) => r.setHeader('content-type', 'text/html').end('<h1>Hello</h1>'))
+       .listen(0, '127.0.0.1', function () { console.log('http://localhost:' + this.address().port) })`,
+  )
+  const alone = w.put('repo/alone.js', 'setInterval(() => {}, 1000)')
+  const output = path.join(w.base, 'out.txt')
+  const client = w.put(
+    'claude-code/cli.js',
+    `const { spawn } = require('node:child_process')
+     const env = { ...process.env, CLAUDE_CODE_SESSION_ID: '${session}', CLAUDE_PID: String(process.pid) }
+     const out = require('node:fs').openSync(${JSON.stringify(output)}, 'w')
+     spawn(process.execPath, [${JSON.stringify(site)}], { env, stdio: ['ignore', out, 'ignore'] })
+     setInterval(() => {}, 1000)`,
+  )
+  const claude = w.run([client], { cwd: root })
+  t.after(() => spawnSync('taskkill', ['/PID', String(claude.pid), '/T', '/F'], { stdio: 'ignore' }))
+  const other = w.run([alone], { cwd: root })
+  const edit = { file_path: file, old_string: 'const size = 20', new_string: 'const size = 50' }
+  w.put(
+    `claude/projects/repo/${session}.jsonl`,
+    lines([
+      { type: 'user', timestamp: stamp(60000), cwd: root, message: { content: 'Show 50 of them' } },
+      call(root, 'c1', 'Edit', edit, 50000),
+      {
+        ...result(root, 'c1', {
+          filePath: file,
+          structuredPatch: [
+            {
+              ...{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2 },
+              lines: ['-const size = 20', '+const size = 50', ' export default size'],
+            },
+          ],
+        }),
+        timestamp: stamp(48000),
+      },
+      call(root, 'c2', 'Bash', { command: 'node site.js', description: 'Start the site' }),
+      result(root, 'c2', { backgroundTaskId: 'b1', backgroundOutputPath: output }),
+    ]),
+  )
+  w.put(
+    `claude/sessions/${claude.pid}.json`,
+    JSON.stringify({
+      pid: claude.pid,
+      sessionId: session,
+      cwd: root,
+      startedAt: Date.now(),
+      status: 'busy',
+    }),
+  )
+  const { live, ask, id } = app(w, root, t)
+  const told = async (message) => {
+    const reply = await ask({ id, ...message })
+    assert.equal(reply.ok, true, JSON.stringify(reply))
+    return reply.data
+  }
+  const now = await until(live, (x) => x.programs.length > 0 && x.sessions[0]?.tasks[0]?.port)
+  const [s] = now.sessions
+  // Every total is the sum of the programs that belong to it.
+  const sum = (list, name) => list.reduce((n, p) => n + p[name], 0)
+  assert.equal(s.load.memory, sum(s.processes, 'memory'))
+  assert.equal(s.load.threads, sum(s.processes, 'threads'))
+  assert.equal(s.load.count, s.processes.length)
+  const own = s.processes.filter((p) => p.task === 'b1')
+  assert.equal(s.tasks[0].load.memory, sum(own, 'memory'))
+  assert.ok(own.length > 0 && now.room > s.load.memory)
+
+  const sessions = [{ client: 'claude', key: session, runs: true }]
+  const { sessions: all, more } = await told({ op: 'liveWork', sessions })
+  assert.equal(more, false)
+  const [{ work, files, changed }] = all
+  assert.deepEqual([work.turns, work.read, changed], [1, 2000, 1])
+  assert.deepEqual(
+    files.map((f) => [f.path, f.how, f.more, f.less]),
+    [['src/list.ts', 'changed', 1, 1]],
+  )
+  const { file: read } = await told({ op: 'liveFile', sessions, path: 'src/list.ts' })
+  assert.deepEqual(read.patch, [
+    [1, '-const size = 20'],
+    [1, '+const size = 50'],
+    [2, ' export default size'],
+  ])
+  assert.match(read.text, /size = 50/)
+  assert.equal((await told({ op: 'liveFile', sessions, path: '../out.txt' })).file, null)
+  assert.deepEqual(
+    (await told({ op: 'liveUsual' })).sessions.map((x) => [x.key, x.work.turns, x.changed]),
+    [[session, 1, 1]],
+  )
+
+  // The website is shown inside the app, also when it listens at only one address.
+  const page = await told({ op: 'livePage', port: s.tasks[0].port })
+  assert.match(await (await fetch(page + '/')).text(), /<h1>Hello/)
+
+  // Only what the user has chosen ends.
+  const [left] = now.programs
+  assert.equal(left.label, 'node alone.js')
+  const gone = { op: 'liveEndProgram', pid: left.pid, since: left.since }
+  await told({ ...gone, since: left.since - 5000 })
+  assert.equal(other.exitCode ?? other.signalCode, null, 'an older program had this number')
+  await told(gone)
+  await told({ op: 'liveEndTask', session: s.id, task: 'b1' })
+  const after = await until(live, (x) => !x.programs.length && !x.sessions[0]?.tasks.length)
+  assert.deepEqual([after.sessions.length, claude.exitCode], [1, null])
+  assert.equal((await ask({ id, op: 'liveShow', port: 0 })).ok, false)
 })
 
 test('A Codex session, and a folder where nothing runs', async (t) => {

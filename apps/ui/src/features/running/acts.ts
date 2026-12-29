@@ -1,0 +1,51 @@
+import { createContext, use, useMemo } from 'react'
+import type { Ctx } from '../../app/context'
+import { running, terminal } from '../../services/api'
+import type { Kept, Task } from './model'
+
+/** What can be done with something that runs. Whoever does it hears of a problem from the page. */
+export type Acts = {
+  /** Resolves with whether it worked. */
+  end: (what: () => Promise<unknown>) => Promise<boolean>
+  endSession: (s: Kept) => Promise<void>
+  endTask: (session: string, task: Task) => Promise<unknown>
+  endProgram: (p: { pid: number; since: number }) => Promise<unknown>
+  /** Opens what answers at a port of this computer in the browser. */
+  show: (port: number) => void
+}
+export const ActsContext = createContext<Acts | null>(null)
+export const useActs = () => use(ActsContext)!
+
+/**
+ * In a terminal of the app and in one of its own a session can be closed. When another program has
+ * started the client, only that one can close it.
+ */
+export const canClose = (s: Kept) => !s.ended && (!!s.terminal || (s.closes && !!s.key))
+
+export function useMakeActs({ a, terminals, fail }: Ctx): Acts {
+  const { refresh } = terminals
+  return useMemo(
+    () => ({
+      async end(what) {
+        try {
+          await what()
+          return true
+        } catch (e) {
+          fail(e)
+          return false
+        }
+      },
+      async endSession(s) {
+        if (!s.terminal) await running.endSession(a.id, s.client, s.key!)
+        else {
+          await terminal.stop(s.terminal)
+          await refresh()
+        }
+      },
+      endTask: (session, task) => running.endTask(a.id, session, task.id),
+      endProgram: (p) => running.endProgram(a.id, p.pid, p.since),
+      show: (port) => void running.show(a.id, port).catch(fail),
+    }),
+    [a.id, refresh, fail],
+  )
+}

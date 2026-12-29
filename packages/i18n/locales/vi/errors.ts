@@ -57,6 +57,9 @@ export const errors: Translated<'errors'> = {
   moveOwn:
     'Fledgent được mở từ chính phiên này nên không thể đóng nó. Hãy đóng phiên ở đó rồi mở lại tại đây.',
   moveStays: 'Không đóng được phiên ở nơi nó đang chạy. Hãy đóng ở đó rồi thử lại.',
+  endOwn:
+    'Chính Fledgent được mở từ đó nên không thể dừng mục này. Hãy dừng ở nơi nó đang chạy.',
+  endStays: 'Không dừng được chương trình này.',
   moveMissing: 'Phiên này không còn nữa.',
   moveChoose: 'Trong thư mục của phiên này có các dự án khác. Hãy chọn dự án sẽ làm tiếp phiên.',
   diskFull: 'Ổ đĩa không đủ chỗ trống để làm việc này.',

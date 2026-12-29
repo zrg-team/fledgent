@@ -6,8 +6,9 @@ use crate::{
 use std::{
     collections::VecDeque,
     fs::File,
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Read as _, Seek, SeekFrom},
     path::Path,
+    time::Instant,
 };
 
 const BLOCK: u64 = 1 << 20;
@@ -20,6 +21,15 @@ pub const BEATS: usize = 30;
 /// Milliseconds in one bar of the activity strip.
 pub const BEAT: i64 = 20_000;
 
+/// How far a log was read.
+#[derive(PartialEq)]
+pub enum Read {
+    Whole,
+    /// Time was over.
+    Part,
+    /// A shorter one took its place.
+    Replaced,
+}
 /// Hands out complete lines, each exactly once.
 #[derive(Default)]
 pub struct Tail {
@@ -35,21 +45,34 @@ impl Tail {
         Tail { at, carry: vec![], torn: at > 0 }
     }
     /// False when the log was replaced by a shorter one, so everything known about it is wrong.
-    pub fn read(&mut self, path: &Path, mut line: impl FnMut(&[u8])) -> io::Result<bool> {
+    pub fn read(&mut self, path: &Path, line: impl FnMut(&[u8])) -> io::Result<bool> {
+        Ok(self.read_until(path, None, line)? != Read::Replaced)
+    }
+    /// Stops at this time. It then goes on from there, and always reads a little.
+    pub fn read_until(
+        &mut self,
+        path: &Path,
+        until: Option<Instant>,
+        mut line: impl FnMut(&[u8]),
+    ) -> io::Result<Read> {
         let mut file = File::open(path)?;
         let size = file.metadata()?.len();
         if size < self.at {
-            return Ok(false);
+            return Ok(Read::Replaced);
         }
         if size == self.at {
-            return Ok(true);
+            return Ok(Read::Whole);
         }
         file.seek(SeekFrom::Start(self.at))?;
+        let start = self.at;
         loop {
+            if self.at > start && until.is_some_and(|until| Instant::now() > until) {
+                return Ok(Read::Part);
+            }
             let from = self.carry.len();
             let n = (&mut file).take(BLOCK).read_to_end(&mut self.carry)?;
             if n == 0 {
-                return Ok(true);
+                return Ok(Read::Whole);
             }
             self.at += n as u64;
             let Some(end) = self.carry[from..].iter().rposition(|b| *b == b'\n') else {

@@ -162,7 +162,8 @@ impl Finder {
     }
 }
 
-/// Finds what a session has made. That looks through a whole project, so it has its own program, too.
+/// Finds what sessions have made and how much work was in them. That reads whole projects and logs, so
+/// it has its own program, too.
 pub struct Maker {
     world: Arc<World>,
     program: Steady,
@@ -183,29 +184,49 @@ impl Maker {
             done => done,
         }
     }
+    /// The figures and the files of the sessions in `about`, by the prices of the user.
+    pub fn work(&self, root: &str, rates: &[Value], about: Value) -> Res<Box<RawValue>> {
+        let mut question = logs(&self.world);
+        question.insert("root".into(), root.into());
+        question.insert("rates".into(), rates.into());
+        question.extend(fields(about));
+        self.program.raw(&question)
+    }
     pub fn close(&self) {
         self.program.close();
     }
 }
 
-/// Closes the client that shows a session in a terminal outside the app.
-pub fn end_session(world: &World, client: Client, key: &str) -> Res<()> {
+/// Null when it has ended, or else a word that says why not.
+fn end(world: &World, what: Value) -> Res<Option<String>> {
     #[derive(Deserialize)]
     struct Ended {
         ended: bool,
         why: Option<String>,
     }
     let mut question = place(world);
-    question.insert("client".into(), client.name().into());
-    question.insert("key".into(), key.into());
+    question.extend(fields(what));
     // It lists all programs, which takes long while agents use the whole computer.
     let said = ask_with(world, "live", &["end"], question, None, Duration::from_secs(90))?;
     let Ended { ended, why } = serde_json::from_str(&said)?;
-    match why.as_deref() {
-        _ if ended => Ok(()),
-        Some("gone") => Ok(()),
+    Ok(why.filter(|why| !ended && why != "gone"))
+}
+/// Closes the client that shows a session in a terminal outside the app.
+pub fn end_session(world: &World, client: Client, key: &str) -> Res<()> {
+    match end(world, json!({ "client": client.name(), "key": key }))?.as_deref() {
+        None => Ok(()),
         Some("own") => Err(fault!("moveOwn")),
         _ => Err(fault!("moveStays")),
+    }
+}
+/// Ends programs in a project: `session` with its `task`, or `program` and when that began.
+pub fn end_programs(world: &World, root: &str, what: Value) -> Res<()> {
+    let mut what = fields(what);
+    what.insert("root".into(), root.into());
+    match end(world, what.into())?.as_deref() {
+        None => Ok(()),
+        Some("own") => Err(fault!("endOwn")),
+        _ => Err(fault!("endStays")),
     }
 }
 

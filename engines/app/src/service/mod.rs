@@ -12,6 +12,7 @@ mod open;
 pub mod preview;
 mod progress;
 mod requests;
+mod running;
 mod search;
 mod sessions;
 mod storage;
@@ -42,7 +43,7 @@ use crate::{
     terminal::{State, Terminals},
     types::{now, Agent, Client},
 };
-use asks::{PreviewAsk, TerminalAsk};
+use asks::{LiveAsk, PreviewAsk, TerminalAsk};
 use changes::Changes;
 use fledgent_js as js;
 use indexmap::IndexMap;
@@ -50,6 +51,7 @@ use moves::Moves;
 use parking_lot::Mutex;
 use preview::Previews;
 use progress::Works;
+use running::Running;
 use search::Search;
 use serde::Serialize;
 use serde_json::{
@@ -164,6 +166,7 @@ pub struct Service {
     finds: find::Finds,
     moves: Moves,
     previews: Previews,
+    running: Running,
     listed: Changes,
     others: Changes,
     /// Tool lists the user asked for. A changed server gets another key, so none goes stale.
@@ -192,6 +195,7 @@ impl Service {
             finds: find::Finds::new(&world),
             moves: Moves::default(),
             previews: Previews::new(&world),
+            running: Running::new(&world),
             listed: Changes::default(),
             others: Changes::default(),
             tools: Mutex::default(),
@@ -216,6 +220,7 @@ impl Service {
         self.memory.close();
         self.watcher.close();
         self.previews.close(self);
+        self.running.close();
         self.terminals.close();
     }
 
@@ -454,6 +459,11 @@ impl Service {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;
             let a = self.agent(&id)?;
             return told(&self.previews.ask(self, &a, q)?);
+        }
+        if op.starts_with("live") {
+            let (q, _): (LiveAsk, _) = asks::read("LiveAsk", raw)?;
+            let a = self.agent(&id)?;
+            return told(&self.running.ask(self, &a, q)?);
         }
         if op.starts_with("terminal") {
             let (q, known): (TerminalAsk, _) = asks::read("TerminalAsk", raw)?;

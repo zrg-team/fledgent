@@ -54,6 +54,8 @@ struct Site {
 pub struct Previews {
     files: Mutex<HashMap<String, Arc<PreviewServer>>>,
     runs: Mutex<HashMap<String, Run>>,
+    /// What sessions serve themselves, by its project and port.
+    pages: Mutex<HashMap<(String, u16), Arc<PreviewServer>>>,
     maker: Maker,
 }
 fn results(world: &World, root: &str) -> Res<Map<String, Value>> {
@@ -61,7 +63,12 @@ fn results(world: &World, root: &str) -> Res<Map<String, Value>> {
 }
 impl Previews {
     pub fn new(world: &Arc<World>) -> Self {
-        Previews { files: Mutex::default(), runs: Mutex::default(), maker: Maker::new(world) }
+        Previews {
+            files: Mutex::default(),
+            runs: Mutex::default(),
+            pages: Mutex::default(),
+            maker: Maker::new(world),
+        }
     }
     pub fn ask(&self, app: &Arc<Service>, a: &Agent, q: PreviewAsk) -> Res<Box<RawValue>> {
         match q {
@@ -85,11 +92,19 @@ impl Previews {
         if let Some(server) = server {
             server.close();
         }
+        self.pages.lock().retain(|(a, _), server| {
+            if a == id {
+                server.close();
+            }
+            a != id
+        });
     }
     pub fn close(&self, app: &Service) {
         let ids: Vec<String> = self.runs.lock().keys().cloned().collect();
         ids.iter().for_each(|id| self.stop(app, id));
         let all = std::mem::take(&mut *self.files.lock());
+        all.values().for_each(|server| server.close());
+        let all = std::mem::take(&mut *self.pages.lock());
         all.values().for_each(|server| server.close());
         self.maker.close();
     }
@@ -137,6 +152,24 @@ impl Previews {
         })?;
         all.insert(a.id.clone(), next.clone());
         Ok(next)
+    }
+    /// The address for a frame in the app that shows what answers at a port of this computer. Such a
+    /// program is often to be seen only in a tab of its own, and at only one of its two addresses.
+    pub fn page(&self, app: &Arc<Service>, a: &Agent, port: u16) -> Res<String> {
+        let mut all = self.pages.lock();
+        let key = (a.id.clone(), port);
+        if let Some(old) = all.get(&key) {
+            return Ok(old.url());
+        }
+        let target = Target::of(&format!("http://localhost:{port}"));
+        let (own, gone) = (Arc::downgrade(app), key.clone());
+        let next = PreviewServer::start(&app.world.app, &a.root, target, move || {
+            if let Some(app) = own.upgrade() {
+                app.previews.pages.lock().remove(&gone);
+            }
+        })?;
+        all.insert(key, next.clone());
+        Ok(next.url())
     }
     /// Outside of the app. Without a name it is the project itself, or its website.
     fn show(&self, app: &Arc<Service>, a: &Agent, name: &str, place: Where) -> Res<()> {

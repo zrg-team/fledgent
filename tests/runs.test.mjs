@@ -64,7 +64,8 @@ test(
     const { id, agent, client, ended, run } = await thinking(list)
     assert.deepEqual([agent, client, ended], [w.id, 'claude', undefined])
     assert.deepEqual([run.op, run.auto, run.of, run.asked.length], ['memoryLook', false, 2, 1])
-    assert.equal(run.load.count, 1, 'its client is known')
+    // On Windows its console is a program, too.
+    assert.ok(run.load.count >= 1, 'its client is known')
 
     // It belongs to this project and to no other one.
     const runs = async (id) => (await second.ask({ op: 'live', id })).runs.map((x) => x.id)

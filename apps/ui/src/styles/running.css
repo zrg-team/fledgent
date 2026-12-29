@@ -113,7 +113,6 @@
 }
 .rnPlace > .avatar {
   margin-bottom: 6px;
-  background: none;
 }
 .rnPlace b,
 .rnPlace small {
@@ -130,8 +129,10 @@
   height: 5px;
   margin: 11px 0 6px;
 }
+/* Moved and not made wider, because a new width costs a new layout for each picture. */
 .rnPlace .meter i {
-  transition: width 1.2s ease;
+  width: 100%;
+  transition: translate 0.4s var(--ease);
 }
 .node.rnPlace.isTree {
   padding: 12px;
@@ -211,26 +212,7 @@
 [data-state='waiting'] .rnState em {
   color: var(--caution);
 }
-.rnFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  min-width: 0;
-}
-.rnFoot small {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-.rnFoot small.isLabel {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-:is(.rnFoot, .rnTree) svg {
+.rnTree svg {
   width: 13px;
   height: 13px;
 }
@@ -513,24 +495,6 @@
 }
 .rnPhases > [data-state='now'] small {
   color: var(--accent);
-}
-
-/* The last steps of a session without anything beside it */
-.rnTrail {
-  display: grid;
-  grid-template-columns: 100%;
-  gap: 5px;
-  padding-left: 12px;
-}
-.rnTrail .rnStep {
-  color: var(--muted);
-  transition: opacity 0.4s ease;
-}
-.rnTrail .rnStep:nth-child(2) {
-  opacity: 0.95;
-}
-.rnTrail .rnStep:nth-child(3) {
-  opacity: 0.9;
 }
 
 /* ---------- Programs nobody here started ---------- */

@@ -11,23 +11,29 @@ import { useLocal } from '../../lib/useLocal'
 import { Board } from './Board'
 import { Details } from './Details'
 import { Empty } from './Empty'
+import { ActsContext, useMakeActs } from './acts'
 import type { Selection } from './nodes'
 import { Orb } from './Orb'
 import { Totals } from './Totals'
 import { useKept } from './useKept'
+import { useUsual, useWork } from './useWork'
 
 /** A live map of everything that runs in the folder of this agent. */
 export function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
   const { t } = useI18n()
   const live = useLocal(now.live)
-  const sessions = useKept(live)
+  const sessions = useWork(ctx.a.id, useKept(live)),
+    usual = useUsual(ctx.a.id)
+  const acts = useMakeActs(ctx)
   const board = useBoard(ctx.a.id + '/sessions', undefined, true)
   const [sel, open] = useState<Selection>()
   const close = useCallback(() => open(undefined), [])
 
   return (
-    <>
-      <PageBar facts={sessions && <Totals sessions={sessions} problem={now.problem} />} />
+    <ActsContext value={acts}>
+      <PageBar
+        facts={sessions && live && <Totals live={live} sessions={sessions} problem={now.problem} />}
+      />
       {now.problem && <Notice kind="warn">{translateText(now.problem, t)}</Notice>}
       {!live && !now.problem && (
         <div className="blank rnBlank isLoading" role="status">
@@ -49,14 +55,13 @@ export function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
           root={ctx.a.root}
           live={live}
           sessions={sessions}
+          usual={usual}
           board={board}
           sel={sel}
           open={open}
         />
       )}
-      {sel && live && sessions && (
-        <Details ctx={ctx} sel={sel} live={live} sessions={sessions} open={open} close={close} />
-      )}
-    </>
+      {sel && live && sessions && <Details {...{ ctx, sel, live, sessions, usual, open, close }} />}
+    </ActsContext>
   )
 }

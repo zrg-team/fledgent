@@ -3,23 +3,30 @@ import { GitBranch } from 'lucide-react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { AgentAvatar } from '../agents/AgentAvatars'
-import { load, type Place } from './model'
+import type { Place, Session } from './model'
 import type { Open } from './nodes'
+import { wholeOf } from './resources'
 
 type Props = {
   agent: string
   root: string
   live: Live
+  sessions: Session[]
   places: Place[]
   port: Port
   open: Open
 }
 
+/** How far a bar is moved in. Whole steps, so that it rests while nothing really changes. */
+const full = (percent: number) => ({
+  translate: Math.round(Math.max(2, Math.min(100, percent))) - 100 + '%',
+})
+
 /** Where the work happens: the project folder and the worktrees in use. */
-export function Places({ agent, root, live, places, port, open }: Props) {
+export function Places({ agent, root, live, sessions, places, port, open }: Props) {
   const { t, fmt } = useI18n()
   const name = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root
-  const all = load(live)
+  const all = wholeOf(live, sessions)
   return (
     <div className="rnPlaces">
       {places.map((p) => {
@@ -48,15 +55,23 @@ export function Places({ agent, root, live, places, port, open }: Props) {
             <AgentAvatar id={agent} />
             <b title={root}>{name}</b>
             {live.branch && <small className="cut">{live.branch}</small>}
-            <span className="meter" title={t('running.cpu')}>
-              <i style={{ width: Math.max(2, all.cpu) + '%' }} />
+            <span className="rnWhole">
+              <span>
+                <small>{t('running.cpu')}</small>
+                <b>{fmt.percent(all.cpu / 100)}</b>
+              </span>
+              <span className="meter">
+                <i style={full(all.cpu)} />
+              </span>
+              <span>
+                <small>{t('running.memory')}</small>
+                <b>{fmt.bytes(all.memory).replace(' ', '\u00a0')}</b>
+              </span>
+              <span className="meter">
+                <i style={full((100 * all.memory) / live.room)} />
+              </span>
             </span>
-            <small>
-              {t('running.loadShort', {
-                cpu: fmt.percent(all.cpu / 100),
-                memory: fmt.bytes(all.memory).replace(' ', '\u00a0'),
-              })}
-            </small>
+            <small>{t('running.processes', { count: all.count })}</small>
           </button>
         )
       })}

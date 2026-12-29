@@ -1,12 +1,31 @@
-import type { Live, LiveSession, LiveTask, LiveTree } from '@fledgent/contracts'
+import type {
+  Live,
+  LiveFile,
+  LiveSession,
+  LiveSign,
+  LiveTask,
+  LiveTree,
+  LiveWork,
+} from '@fledgent/contracts'
 
 /** Something that just ended stays a moment, so that the user sees it happen. */
 const farewell = 6000
 
 export type Task = LiveTask & { ended?: number }
-export type Session = Omit<LiveSession, 'tasks'> & {
+/** A session of the last pictures, without what its log says about the work in it. */
+export type Kept = Omit<LiveSession, 'tasks'> & {
   tasks: Task[]
   ended?: number
+}
+/** What needs a look. The last one means that the context is nearly full. */
+export type Sign = LiveSign | { kind: 'full'; share: number }
+export type Session = Kept & {
+  /** Null while its log is still read, and for a session without a log. */
+  work: LiveWork | null
+  files: LiveFile[]
+  signs: Sign[]
+  /** Its log is read right now, so nobody knows yet how much there is. */
+  reading: boolean
 }
 
 function merge<T extends { id: string; ended?: number }>(old: T[], now: T[], at: number): T[] {
@@ -20,14 +39,20 @@ function merge<T extends { id: string; ended?: number }>(old: T[], now: T[], at:
   return out
 }
 /** The new picture, together with what ended a moment ago. */
-export function keepEnded(old: Session[], live: Live): Session[] {
+export function keepEnded(old: Kept[], live: Live): Kept[] {
   const before = new Map(old.map((s) => [s.id, s]))
-  const now = live.sessions.map((s): Session => {
+  const now = live.sessions.map((s): Kept => {
     const had = before.get(s.id)?.tasks.filter((x) => x.kind !== 'server') ?? []
     return { ...s, tasks: merge(had, s.tasks, live.at) }
   })
-  return merge(old, now, live.at)
+  return merge(old, now, live.at).map((s) => (s.ended ? withoutPrograms(s, s.ended) : s))
 }
+/** Whatever a session has started ends with it. */
+const withoutPrograms = (s: Kept, at: number): Kept => ({
+  ...s,
+  processes: [],
+  tasks: s.tasks.filter((x) => x.kind !== 'server').map((x) => ({ ...x, ended: x.ended ?? at })),
+})
 
 export type Branch = {
   task: Task
@@ -104,15 +129,6 @@ export function count(sessions: Session[]) {
       .filter((x) => x.count > 0),
   }
 }
-export function load(live: Live) {
-  const all = [...live.sessions.map((s) => s.load), ...live.programs.map((p) => p.load)]
-  return {
-    cpu: Math.min(
-      100,
-      all.reduce((n, l) => n + l.cpu, 0),
-    ),
-    memory: all.reduce((n, l) => n + l.memory, 0),
-  }
-}
 /** What to call a session: its title, or else what it was asked last. */
-export const titleOf = (s: Session) => s.title ?? s.prompt ?? s.name
+export const titleOf = (s: Pick<LiveSession, 'title' | 'prompt' | 'name'>) =>
+  s.title ?? s.prompt ?? s.name

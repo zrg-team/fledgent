@@ -32,3 +32,11 @@ export function sampleArgs(tool: RouteTool) {
 
 /** Joins arguments the way they are typed in a shell. */
 export const commandLine = (args: readonly string[]) => args.map((x) => (x ? word(x) : "''")).join(' ')
+
+const resumes: Record<Client, string> = {
+  claude: 'claude --resume ',
+  codex: 'codex resume ',
+  opencode: 'opencode --session ',
+}
+/** Goes on with a session, in any terminal. */
+export const resumeCommand = (client: Client, key: string) => resumes[client] + key

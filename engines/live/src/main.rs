@@ -1,19 +1,23 @@
 //! fledgent-live: what the agents of one project folder are doing right now.
 //! Stays open and answers one JSON line on stdout for each JSON line on stdin, so that each
 //! look reads only what is new. It only reads. It never writes files, stops programs or opens
-//! connections, and it ends when stdin does.
-//! With `find` it is another one of its kind for searching, and with `made` one for the files of a
-//! session. They take longer, and so a look never waits for them.
-//! Only `end` changes something: it closes one client in another terminal, also for one request.
+//! connections, and it ends when stdin does. Only for a file that a log names without its changes it
+//! asks Git for the last commit.
+//! With `find` it is another one of its kind for searching, and with `made` one for the files and the
+//! work of sessions. They take longer, and so a look never waits for them.
+//! Only `end` changes something: it closes one client in another terminal, or stops one command or
+//! server, also for one request.
 mod acts;
 mod claude;
 mod codex;
 mod end;
 mod find;
+mod gauge;
 mod held;
 mod made;
 mod model;
 mod opencode;
+mod ports;
 mod procs;
 mod rows;
 mod runs;
@@ -21,6 +25,7 @@ mod track;
 mod trees;
 mod view;
 mod watch;
+mod work;
 
 /// Shared with the other programs that read logs.
 use fledgent_scan::text;
@@ -32,12 +37,14 @@ use std::{
     time::UNIX_EPOCH,
 };
 use watch::{Ask, Watches};
+use work::Works;
 
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum Question {
     View(view::Ask),
     Find(find::Ask),
+    Work(work::Ask),
     Made(made::Made),
     Runs(runs::Ask),
     Look(Ask),
@@ -79,7 +86,8 @@ fn main() {
         // The first look at many logs leaves most of the computer to the others.
         let _ = rayon::ThreadPoolBuilder::new().num_threads(4).build_global();
     }
-    let (mut watches, mut makers) = (Watches::default(), Makers::default());
+    let mut watches = Watches::default();
+    let (mut makers, mut works) = (Makers::default(), Works::default());
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let now = now();
@@ -90,6 +98,7 @@ fn main() {
             match q {
                 Question::View(q) => serde_json::to_value(view::view(&q)?).map_err(json),
                 Question::Find(q) => serde_json::to_value(find::find(&q)).map_err(json),
+                Question::Work(q) => serde_json::to_value(works.tell(&q, now)).map_err(json),
                 Question::Made(q) => serde_json::to_value(makers.made(&q)?).map_err(json),
                 Question::Runs(q) => serde_json::to_value(watches.runs(&q, now)).map_err(json),
                 Question::Look(q) => {
@@ -104,7 +113,7 @@ fn main() {
             Ok(Err(error)) => json!({ "error": error }),
             Err(_) => {
                 // Half of an update can be missing, so start over.
-                (watches, makers) = Default::default();
+                (watches, makers, works) = Default::default();
                 json!({ "error": "unexpected data" })
             }
         };
