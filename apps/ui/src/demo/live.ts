@@ -355,6 +355,7 @@ function sessionsAt(now: number): Whole[] {
     },
     {
       ...session(ids.status, 'claude', '{{demo.liveMigration}}'),
+      folder: 'src/api',
       pid: 22908,
       terminal: '0000000000000002',
       name: 'dashboard-2',

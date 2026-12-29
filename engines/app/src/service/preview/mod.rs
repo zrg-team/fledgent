@@ -146,8 +146,8 @@ impl Previews {
     }
     /// The address of a small picture of a file, or nothing when there is nothing to draw.
     fn still(&self, app: &Arc<Service>, a: &Agent, name: &str) -> Res<Option<String>> {
-        let found = within(&a.root, name).filter(|x| x.is.is_file());
-        let drawn = found.is_some_and(|x| still(name, &x, kind_of(&x.file)).is_some());
+        let drawn =
+            within(&a.root, name).is_some_and(|x| still(name, &x, kind_of(&x.file)).is_some());
         Ok(if drawn { Some(self.server_of(app, a)?.still(name)) } else { None })
     }
     fn server_of(&self, app: &Arc<Service>, a: &Agent) -> Res<Arc<PreviewServer>> {

@@ -7,6 +7,8 @@ import type {
   LiveTree,
   LiveWork,
 } from '@fledgent/contracts'
+import { lastPart } from '../../lib/paths'
+import { isOwnRun } from './ownRuns'
 
 /** Something that just ended stays a moment, so that the user sees it happen. */
 const farewell = 6000
@@ -99,6 +101,24 @@ export function places(sessions: Session[], trees: LiveTree[]): Place[] {
       }))
       .filter((p) => p.sessions.length + p.lent.length > 0),
   ]
+}
+
+/** The folder a session works in, as people know it and as a whole path. */
+export function spotOf(
+  s: Pick<LiveSession, 'id' | 'terminal' | 'tree' | 'folder'>,
+  root: string,
+  trees: LiveTree[],
+) {
+  if (isOwnRun(s)) return null
+  const tree = trees.find((x) => x.id === s.tree),
+    base = tree?.path ?? root,
+    below = s.folder ? '/' + s.folder : ''
+  const path = base + below
+  return {
+    tree: !!tree,
+    name: lastPart(base) + below,
+    path: base.includes('\\') ? path.replaceAll('/', '\\') : path,
+  }
 }
 
 const kinds = [

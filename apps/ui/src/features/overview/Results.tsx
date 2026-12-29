@@ -1,11 +1,11 @@
 import type { Result } from '@fledgent/contracts'
 import { AppWindow, FileCheck, FolderOpen, SquareArrowOutUpRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { localizeSample } from '../../demo/localize'
+import { useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { preview } from '../../services/api'
 import { icons, nameOf } from '../preview/model'
 import type { Shared } from './Board'
+import { Large, Thumb } from './Glance'
 import { Quick, Rest, Row, someOf } from './parts'
 
 /** So many files are listed at first. */
@@ -53,7 +53,7 @@ export function Results({ ctx, whole: { results }, folds, port }: Shared) {
   return (
     <div className="node" data-move="results" {...port('results')}>
       <Row id="results" folds={folds} label={t('app.page_results')} name={isOpen ? '' : 'whResults'}>
-        {isOpen ? <FileCheck /> : <Picture agent={a.id} x={first} />}
+        {isOpen ? <FileCheck /> : <Thumb agent={a.id} x={first} />}
         <span>
           <b className="cut">
             {t('app.page_results')} <i>{fmt.number(files.length)}</i>
@@ -69,9 +69,7 @@ export function Results({ ctx, whole: { results }, folds, port }: Shared) {
       </Row>
       {isOpen && (
         <div className="nodeBody whBody">
-          <div className="whLarge">
-            <Picture agent={a.id} x={first} />
-          </div>
+          <Large ctx={ctx} x={first} />
           <div className="whActs">
             {open(first)}
             <Quick icon={FolderOpen} name={t('preview.folder')} act={show(first.path, 'folder')} />
@@ -104,44 +102,5 @@ export function Results({ ctx, whole: { results }, folds, port }: Shared) {
         </div>
       )}
     </div>
-  )
-}
-const drawn = ['page', 'picture']
-/** A page or a picture made small. Everything else, and what has nothing to draw, is its icon. */
-function Picture({ agent, x }: { agent: string; x: Result }) {
-  const { t } = useI18n()
-  const { path, at } = x,
-    Icon = icons[x.kind],
-    draws = drawn.includes(x.kind)
-  const [is, show] = useState<{ of: string; url: string | null; page?: string }>(),
-    of = [agent, path, at].join('\n')
-  useEffect(() => {
-    if (!draws) return
-    let stopped = false
-    preview.still(agent, path).then(
-      (still) => stopped || show({ of, ...still }),
-      // The icon says enough when it cannot be drawn.
-      () => {},
-    )
-    return () => {
-      stopped = true
-    }
-  }, [of, draws])
-  const { url, page } = is?.of === of ? is : {}
-  return (
-    <span className="whThumb">
-      {page || url ? (
-        <iframe
-          // It cannot run anything. The address only counts as its own place, for its styles.
-          sandbox={page ? '' : 'allow-same-origin'}
-          {...(page ? { srcDoc: localizeSample(page, t) } : { src: url! })}
-          tabIndex={-1}
-          aria-hidden="true"
-          title={path}
-        />
-      ) : (
-        <Icon />
-      )}
-    </span>
   )
 }

@@ -239,8 +239,7 @@ impl Shop {
             _ => {}
         }
         if let Some(name) = name.strip_prefix("still/").and_then(name_in) {
-            let found = within(&self.root, &name).filter(|x| x.is.is_file());
-            let made = found.and_then(|x| still(&name, &x, kind_of(&x.file)));
+            let made = within(&self.root, &name).and_then(|x| still(&name, &x, kind_of(&x.file)));
             let Some(page) = made else { return refuse(asked, 404) };
             let rules = format!("{RULES}{FRAMES}");
             let mut lines = with(&[("Content-Type", PAGE)]);
@@ -255,7 +254,12 @@ impl Shop {
         let state = state_of(&found.is);
         self.state.lock().sent.insert(String::new(), (found.file.clone(), state));
         let name = wanted.strip_suffix('/').unwrap_or(&wanted);
-        let page = reviewed(&viewer(name.strip_prefix('/').unwrap_or(name), &found));
+        let mut page = viewer(name.strip_prefix('/').unwrap_or(name), &found);
+        // Somebody has clicked on its picture, so it plays at once.
+        if asked.url.ends_with("?play") {
+            page = page.replacen("<video ", "<video autoplay ", 1);
+        }
+        let page = reviewed(&page);
         asked.answer(200, &with(&[("Content-Type", PAGE)]), page.as_bytes())
     }
     /// Stays open for as long as the page does.
@@ -508,6 +512,8 @@ mod tests {
         assert!(get(&at("/site/"), "").1.ends_with("One"));
         assert!(get(&at("/__fledgent/review.js"), "").1.contains("EventSource"));
         assert!(get(&at("/__fledgent/view/film.mp4"), "").1.contains("<video src=\"/film.mp4\""));
+        let plays = get(&at("/__fledgent/view/film.mp4?play"), "").1;
+        assert!(plays.contains("<video autoplay src=\"/film.mp4\""));
         for hidden in
             ["/src/a.ts", "/__fledgent/view/src/a.ts", "/%2e%2e/x", "/__fledgent/model.js"]
         {
@@ -551,6 +557,7 @@ mod tests {
         desk.write("p/site/a.css", "h1 {}");
         desk.write("p/a b.png", "x");
         desk.write("p/film.mp4", "x");
+        desk.write("p/song.mp3", "x");
         let s = started(&desk, None);
         let url = s.still("site/index.html");
         let (head, body) = get(&url, "");
@@ -565,9 +572,25 @@ mod tests {
         assert_eq!(get(&css, &format!("Referer: {url}\r\n")).1, "h1 {}");
         assert!(s.shop.state.lock().sent.is_empty(), "its files are not watched");
         assert!(get(&s.still("a b.png"), "").1.contains("<img src=\"/a%20b.png\""));
-        for none in ["film.mp4", "gone.html", "../x.html"] {
+        // A large page that only its script fills has nothing to draw.
+        let code = "\n  draw('some words');".repeat(100_000);
+        let app =
+            format!("<style>\nh1 {{}}\n</style><body><div id=root></div><script>{code}</script>");
+        desk.write("p/app.html", &app);
+        assert!(get(&s.still("app.html"), "").0.contains(" 404 "));
+        assert!(get(&s.still("site"), "").0.contains(" 404 "), "it has no pictures");
+        for none in ["song.mp3", "gone.html", "../x.html"] {
             assert!(get(&s.still(none), "").0.contains(" 404 "), "{none}");
         }
+        // A video shows one of its pictures, and a text its beginning.
+        desk.write("p/plan.md", "# Plan");
+        desk.write("p/icons/a.png", "x");
+        assert!(head.contains("media-src 'self'"));
+        assert!(get(&s.still("film.mp4"), "").1.contains("<video src=\"/film.mp4#t="));
+        assert!(get(&s.still("plan.md"), "").1.contains("<h1>Plan</h1>"));
+        assert!(get(&s.still("icons"), "")
+            .1
+            .contains("<img loading=\"lazy\" src=\"/icons/a.png\""));
         s.close();
     }
     /// A website that says what it was asked.

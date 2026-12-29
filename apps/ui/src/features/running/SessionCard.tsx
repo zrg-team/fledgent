@@ -1,4 +1,5 @@
-import { GitBranch, MessagesSquare, TriangleAlert } from 'lucide-react'
+import type { LiveTree } from '@fledgent/contracts'
+import { MessagesSquare, TriangleAlert } from 'lucide-react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
@@ -15,15 +16,20 @@ import { sumOf } from './resources'
 import { signText } from './signs'
 import { NowLine } from './StepLine'
 import { StopButton } from './StopButton'
+import { Where } from './Where'
 
 /** One session: who it is, what it does this second, what needs a look, and what it takes. */
 export function SessionCard({
   s,
+  root,
+  trees,
   usual,
   port,
   open,
 }: {
   s: Session
+  root: string
+  trees: LiveTree[]
   usual?: Usual
   port: Port
   open: Open
@@ -38,6 +44,7 @@ export function SessionCard({
   ].join(' ')
   const title = titleOf(s) ?? t('running.untitled')
   const { endSession } = useActs()
+  const show = () => open({ pane: 'session', id: s.id })
   const effort = effortIn(s, usual),
     sum = sumOf(s.processes)
   const { work } = s,
@@ -48,11 +55,7 @@ export function SessionCard({
   const sign = s.signs.find((x) => x.kind !== 'clash')
   return (
     <div className="node rnCard" data-state={state} {...port(s.id, to)}>
-      <button
-        className="rnOpen"
-        aria-label={title}
-        onClick={() => open({ pane: 'session', id: s.id })}
-      />
+      <button className="rnOpen" aria-label={title} onClick={show} />
       <span className="rnTop">
         <Orb client={s.client} state={state} />
         <span className="rnWho">
@@ -60,15 +63,8 @@ export function SessionCard({
           <small className="cut">
             {names[s.client]}
             {s.name && s.name !== title && ' · ' + s.name}
-            {s.folder && ' · ' + s.folder}
-            {s.branch && s.tree && (
-              <>
-                {' · '}
-                <GitBranch />
-                {s.branch}
-              </>
-            )}
           </small>
+          <Where s={s} root={root} trees={trees} act={show} />
         </span>
         <span className="rnState">
           <em>{t(`running.state_${state}`)}</em>

@@ -239,6 +239,24 @@ test('how complicated a session is, compared with the others of its project', as
   assert.deepEqual([few.scores, few.turns > 0], [[], true])
 })
 
+test('a card says in which folder or worktree its session works', async () => {
+  const { spotOf } = await load('features/running/model')
+  const root = 'C:\\Work\\shop',
+    trees = [{ id: 'fix1', path: 'C:/Work/trees/fix', branch: 'fix/cart' }]
+  const at = (more) =>
+    spotOf({ id: 'claude-7', terminal: null, tree: null, folder: null, ...more }, root, trees)
+  assert.deepEqual(at(), { tree: false, name: 'shop', path: root })
+  assert.deepEqual(at({ folder: 'apps/api' }), {
+    ...{ tree: false, name: 'shop/apps/api', path: 'C:\\Work\\shop\\apps\\api' },
+  })
+  // By its folder, because Git can have given it another name.
+  assert.deepEqual(at({ tree: 'fix1', folder: 'src' }), {
+    ...{ tree: true, name: 'fix/src', path: 'C:/Work/trees/fix/src' },
+  })
+  // What Fledgent itself asks does not work in the project.
+  assert.equal(at({ terminal: 'claude-7' }), null)
+})
+
 test('what Fledgent itself asks is shown like a session', async () => {
   const { sessionOf, lookOf } = await load('features/running/ownRuns')
   const { createTranslator } = await load('../../../packages/i18n/index')

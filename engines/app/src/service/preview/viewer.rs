@@ -2,9 +2,13 @@
 use super::files::{end_of, is_model, link, type_of, Found};
 use crate::paths::basename;
 use fledgent_js as js;
-use std::{collections::VecDeque, fs};
+use std::{collections::VecDeque, fs, io::Read};
 
-const LONGEST: usize = 400_000;
+/// So many letters of a text and so many pictures of a folder are shown.
+type Most = (usize, usize);
+const MOST: Most = (400_000, 300);
+/// Enough for the first look at it.
+const FIRST: Most = (6_000, 12);
 const STYLE: &str = include_str!("viewer.css");
 /// Shows a small picture larger, and a large one in its real size after a click.
 const PICTURE: &str = include_str!("picture.js");
@@ -23,17 +27,24 @@ fn source(name: &str) -> String {
     safe(&format!("/{}", link(name)))
 }
 pub fn viewer(name: &str, found: &Found) -> String {
+    page(name, found, MOST)
+}
+/// The beginning of a text, or the first pictures of a folder. Nothing in it needs a script.
+pub fn beginning(name: &str, found: &Found) -> String {
+    page(name, found, FIRST)
+}
+fn page(name: &str, found: &Found, most: Most) -> String {
     let class = if is_model(&found.file) { " class=\"model\"" } else { "" };
     let title = safe(basename(name));
-    let inside = body(name, found);
+    let inside = body(name, found, most);
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title><style>{STYLE}</style></head><body{class}>{inside}</body></html>"
     )
 }
-fn body(name: &str, found: &Found) -> String {
+fn body(name: &str, found: &Found, (letters, many): Most) -> String {
     let file = &*found.file;
     if found.is.is_dir() {
-        return pictures(name, file);
+        return pictures(name, file, many);
     }
     let (end, src) = (end_of(file), source(name));
     let shown = type_of(&end).unwrap_or_default();
@@ -51,16 +62,18 @@ fn body(name: &str, found: &Found) -> String {
             "<canvas tabindex=\"0\" data-src=\"{src}\" data-end=\"{end}\"></canvas><script src=\"/__fledgent/model.js\"></script>"
         );
     }
-    let bytes = fs::read(file).unwrap_or_default();
+    // No letter takes more than three bytes for each unit it counts as.
+    let mut bytes = vec![];
+    let _ = fs::File::open(file).map(|f| f.take(letters as u64 * 3 + 3).read_to_end(&mut bytes));
     let text = String::from_utf8_lossy(&bytes);
-    let text = js::cut(&text, LONGEST);
+    let text = js::cut(&text, letters);
     match &*end {
         "csv" => format!("<div class=\"wide\">{}</div>", table(&rows(text), safe)),
         "md" => format!("<article>{}</article>", markdown(text)),
         _ => format!("<article><pre>{}</pre></article>", safe(text)),
     }
 }
-fn pictures(name: &str, dir: &str) -> String {
+fn pictures(name: &str, dir: &str, many: usize) -> String {
     let all = fs::read_dir(dir).into_iter().flatten().flatten();
     let mut all: Vec<String> = all.map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     let picture = |x: &str| type_of(&end_of(x)).is_some_and(|t| t.starts_with("image/"));
@@ -71,7 +84,7 @@ fn pictures(name: &str, dir: &str) -> String {
         let (src, x) = (source(&path), safe(x));
         format!("<figure><img loading=\"lazy\" src=\"{src}\" alt=\"\"><figcaption title=\"{x}\">{x}</figcaption></figure>")
     };
-    let all: String = all.iter().take(300).map(one).collect();
+    let all: String = all.iter().take(many).map(one).collect();
     format!("<div class=\"many\">{all}</div>")
 }
 
@@ -258,5 +271,18 @@ mod tests {
         assert!(page("v.mp4").contains("<video src=\"/v.mp4\""));
         assert!(page("t.csv").contains("<th>x</th><th>y</th>"));
         assert!(page("p/c.txt").contains("<pre>x,y</pre>"));
+        // The first look has only the beginning.
+        desk.write("long.md", &format!("# Plan\n\n{}THE-END", "ế ".repeat(9000)));
+        let first = beginning("long.md", &within(&desk.0, "long.md").unwrap());
+        assert!(
+            first.contains("<h1>Plan</h1>") && !first.contains("THE-END") && first.contains('ế')
+        );
+        assert!(!first.contains('\u{fffd}') && page("long.md").contains("THE-END"));
+        (0..20).for_each(|n| drop(desk.write(&format!("q/{n}.png"), "x")));
+        let first = beginning("q", &within(&desk.0, "q").unwrap());
+        assert_eq!(
+            (first.matches("<figure>").count(), page("q").matches("<figure>").count()),
+            (12, 20)
+        );
     }
 }

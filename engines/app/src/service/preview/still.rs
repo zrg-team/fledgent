@@ -1,26 +1,44 @@
-//! A small picture of a result: a page as it is before any of its scripts has run. Nothing in it
-//! moves, and it asks nobody outside of the project for anything.
-use super::files::{link, Found, Kind};
+//! A small picture of a result: a page as it is before any of its scripts has run, one picture of a
+//! video, or the beginning of a text. Nothing in it moves, and it asks nobody outside of the project
+//! for anything.
+use super::{
+    files::{link, Found, Kind},
+    viewer::beginning,
+};
 use fledgent_js as js;
 use std::fs;
 
 /// A larger page or picture takes the browser too long for something so small.
 const PAGE_LIMIT: u64 = 4 << 20;
 const PICTURE_LIMIT: u64 = 12 << 20;
-/// Only what the project has itself, and none of what runs, plays or goes somewhere.
-pub const RULES: &str = "default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline' data:; base-uri 'self'; sandbox allow-same-origin; ";
+/// Only what the project has itself, and none of what runs or goes somewhere. A video can load, but
+/// nobody can start it.
+pub const RULES: &str = "default-src 'none'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline' data:; base-uri 'self'; sandbox allow-same-origin; ";
 /// Whatever comes in slowly is there at once, and a strip at the side would only be in the way.
 const STILL: &str = "<style>*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-fill-mode:both!important;transition:none!important}html{overflow:hidden!important}</style>";
+
+/// One thing as large as the frame. A browser shows the buttons of a video wherever nothing can run.
+/// It is dark or light like the theme, so nothing white is beside it.
+const ALONE: &str = "<!doctype html><style>:root{color-scheme:light dark}html,body,img,video{margin:0;width:100%;height:100%}body{overflow:hidden}img,video{display:block;object-fit:contain}video::-webkit-media-controls{display:none!important}</style>";
 
 /// The page to draw, or nothing when the file alone has too little to show.
 pub fn still(name: &str, found: &Found, kind: Option<Kind>) -> Option<String> {
     let size = found.is.len();
+    let first = || format!("{}{STILL}", beginning(name, found));
+    if found.is.is_dir() {
+        return Some(first()).filter(|page| page.contains("<figure>"));
+    }
     match kind? {
         Kind::Page if size <= PAGE_LIMIT => page(name, &fs::read(&found.file).ok()?),
-        Kind::Picture if size <= PICTURE_LIMIT => Some(format!(
-            "<!doctype html><style>html,body,img{{margin:0;width:100%;height:100%}}body{{overflow:hidden}}img{{display:block;object-fit:contain}}</style><img src=\"/{}\" alt=\"\">",
+        Kind::Picture if size <= PICTURE_LIMIT => {
+            Some(format!("{ALONE}<img src=\"/{}\" alt=\"\">", link(name)))
+        }
+        // Many films begin with black.
+        Kind::Video => Some(format!(
+            "{ALONE}<video src=\"/{}#t=0.8\" muted preload=\"metadata\"></video>",
             link(name)
         )),
+        Kind::Text if size > 0 => Some(first()),
         _ => None,
     }
 }
@@ -83,6 +101,16 @@ mod tests {
         assert!(!of(&format!(
             "{style}<body><noscript>You need to turn on scripts</noscript></body>"
         )));
+        // The same with more than one line, as nearly every page has it.
+        let long = "\n  const text = 'a long text'\n  draw(text)\n";
+        assert!(!of(&format!(
+            "<style>\nh1 {{\n  color: red\n}}\n</style><body>\n<!-- one\ntwo three four five -->\n<div id=\"root\"></div>\n<script>{long}</script>\n<noscript>\nYou need to turn on scripts\n</noscript></body>"
+        )));
+        let page = page(
+            "a.html",
+            format!("{style}<body><h1>A long title here</h1><script>{long}</script>").as_bytes(),
+        );
+        assert!(!page.unwrap().contains("draw(text)"));
         assert!(of(&format!("{style}<body><svg></svg></body>")));
         assert!(of(&format!(
             "<head><title>x</title></head>{style}<body><h1>A long title here</h1>"

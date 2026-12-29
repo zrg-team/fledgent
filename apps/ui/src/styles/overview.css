@@ -1058,10 +1058,10 @@
 .wholeBoard[data-narrow] .whFace > .whTurn {
   margin-left: -4px;
 }
-.wholeBoard[data-narrow] :is(.whStars, .whQuick:not(.whActs *, .whAdd *) > span) {
+.wholeBoard[data-narrow] :is(.whStars, .whQuick:not(.whActs *, .whAdd *, .whBlank *) > span) {
   display: none;
 }
-.wholeBoard[data-narrow] .whQuick:not(.whActs *, .whAdd *) {
+.wholeBoard[data-narrow] .whQuick:not(.whActs *, .whAdd *, .whBlank *) {
   width: 27px;
   padding: 0;
 }
@@ -1119,7 +1119,63 @@
   container-type: inline-size;
 }
 .whLarge .whThumb iframe {
+  height: 560px;
   transform: scale(calc(100cqw / 1040px));
+}
+/* A text stays large enough to read, and goes on below. */
+.whLarge[data-kind='text'] .whThumb iframe {
+  width: 125%;
+  height: 125%;
+  transform: scale(0.8);
+  mask-image: linear-gradient(#000 72%, transparent);
+}
+.whLarge > .pvStage {
+  aspect-ratio: 1040 / 560;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--hair2);
+}
+.whLarge[data-kind='sound'] > .pvStage {
+  height: 112px;
+  aspect-ratio: auto;
+}
+/* The whole picture of a video plays it. */
+.whPlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.whLarge .whPlay svg {
+  box-sizing: border-box;
+  width: 54px;
+  height: 54px;
+  padding: 15px 13px 15px 17px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--surface) 84%, transparent);
+  color: var(--ink);
+  fill: currentColor;
+  transition: scale var(--fast);
+}
+.whPlay:hover svg {
+  scale: 1.08;
+}
+/* Nothing to draw: what it is, and the way to see it. */
+.whBlank {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+}
+.whBlank > svg {
+  width: 30px;
+  height: 30px;
+}
+.whBlank > p {
+  margin: 0;
+  font-size: 12.5px;
+  text-align: center;
 }
 
 /* ---------- A folder that is chosen in the window of the system ---------- */

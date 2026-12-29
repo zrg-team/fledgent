@@ -97,7 +97,7 @@ export function Board({ agent, root, live, sessions, usual, board, sel, open }: 
       <div className="rnRows">
         {rows.map(({ s, own }) => (
           <div className="rnRow" key={s.id} data-ended={!!s.ended} data-move={s.id} data-loose>
-            <SessionCard s={s} usual={usual} port={port} open={open} />
+            <SessionCard {...{ s, root, usual, port, open }} trees={live.trees} />
             <div className="rnBranches">
               {own.map(({ task, kids }) => (
                 <div

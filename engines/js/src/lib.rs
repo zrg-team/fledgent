@@ -291,6 +291,9 @@ pub fn pattern(source: &str) -> Regex {
 /// The same as text, for a program that knows more kinds of patterns.
 pub fn translated(source: &str) -> String {
     let mut out = String::new();
+    // With the flag `s`, a dot stands for the end of a line as well.
+    let flags = source.strip_prefix("(?").and_then(|x| x.split_once(')')).map_or("", |x| x.0);
+    let whole = flags.contains('s') && flags.chars().all(|c| c.is_ascii_lowercase());
     let (mut chars, mut set) = (source.chars(), false);
     while let Some(c) = chars.next() {
         match c {
@@ -306,7 +309,7 @@ pub fn translated(source: &str) -> String {
                     out.push(other);
                 }
             },
-            '.' if !set => out += r"[^\n\r\x{2028}\x{2029}]",
+            '.' if !set && !whole => out += r"[^\n\r\x{2028}\x{2029}]",
             c => {
                 // Within a set, these have a meaning of their own only in Rust.
                 if set && matches!(c, '[' | '&' | '~') {
@@ -381,6 +384,11 @@ mod tests {
         assert!(!pattern(r"^\w+$").is_match("chào"));
         assert!(pattern(r"\bto\b").is_match("đto"));
         assert_eq!(pattern(r"a.*").find("ab\u{2028}c").unwrap().as_str(), "ab");
+        assert_eq!(
+            pattern(r"(?is)A.*b").find("a\r\n\u{2028}bc").unwrap().as_str(),
+            "a\r\n\u{2028}b"
+        );
+        assert!(!pattern(r"(?i)A.b").is_match("a\nb") && !pattern(r"(?:s).b").is_match("s\nb"));
         assert!(pattern(r"^[\w.[-]+$").is_match("a.[-"));
         assert!(pattern(r"^\s$").is_match("\u{feff}") && !pattern(r"^\s$").is_match("\u{85}"));
         assert!(pattern(r"^[\s\S]{4}$").is_match("\u{85}\n\u{2028}x"));

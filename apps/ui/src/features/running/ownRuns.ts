@@ -93,6 +93,8 @@ export function sessionOf(run: LiveRun, t: Translator, now = Date.now()): LiveSe
     ),
   }
 }
+/** Whether a session is such a run. It works in a folder of its own, not in the project. */
+export const isOwnRun = (s: Pick<LiveSession, 'id' | 'terminal'>) => s.terminal === s.id
 /** The same for the list of Terminals. All questions are on the page of the run itself. */
 export function lookOf(run: LiveRun, t: Translator): TerminalLook {
   const s = sessionOf(run, t)
