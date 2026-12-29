@@ -1,27 +1,13 @@
 //! What is asked and what is answered.
-use serde::{Deserialize, Serialize};
+use fledgent_clients::Client;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Client {
-    Claude,
-    Codex,
-    #[serde(rename = "opencode")]
-    OpenCode,
-}
-pub const CLIENTS: [Client; 3] = [Client::Claude, Client::Codex, Client::OpenCode];
-impl Client {
-    /// It writes notes of its own that others may change, one file each.
-    pub fn keeps_notes(self) -> bool {
-        self == Client::Claude
-    }
-}
-
-/// What a memory is about. The first four are the kinds of Claude Code.
+/// What a memory is about. The notes of a client know the first four.
 #[derive(
     Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
 )]
@@ -63,11 +49,11 @@ impl Kind {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum How {
-    /// A file in the notes that Claude Code keeps about a project.
+    /// A file in the notes that a client keeps about a project.
     Note,
     /// The list of those notes, which every session starts with.
     Index,
-    /// A file that Claude Code reads in every project.
+    /// A file that a client reads in every project.
     Rule,
     /// The notes of a sub-agent.
     Helper,
@@ -77,13 +63,13 @@ pub enum How {
     File,
     /// Fledgent tells it to the sessions that it starts.
     Told,
-    /// A note for Codex, which works it into its own memory.
+    /// A note for a client that works it into its own memory.
     Later,
-    /// What Codex wrote about the user, about a kind of work and about a session.
+    /// What a client wrote about the user, about a kind of work and about a session.
     Profile,
     Handbook,
     Recap,
-    /// Steps that Codex has learned.
+    /// Steps that a client has learned.
     Skill,
 }
 impl How {
@@ -97,11 +83,14 @@ impl How {
 pub struct Project {
     pub id: String,
     pub root: String,
-    /// The repo around it. Claude Code has one memory for all of it.
+    /// The repo around it. A client can have one memory for all of it.
     pub base: String,
-    /// Its settings turn the memory of Claude Code off.
+    /// All clients use one memory: notes that each of them reads and adds to.
     #[serde(default)]
-    pub off: bool,
+    pub share: bool,
+    /// What only the file of a client has to know about it.
+    #[serde(flatten)]
+    pub own: Map<String, Value>,
 }
 /// What Fledgent tells the sessions of one project.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -117,27 +106,24 @@ pub struct Told {
 }
 /// Where the clients keep their memory on this computer, and whether they do.
 #[derive(Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(default)]
 pub struct Where {
     pub home: String,
     pub neutral: Vec<String>,
     pub projects: Vec<Project>,
-    /// `~/.claude`, and the file in which Claude Code lists its projects.
-    pub claude: PathBuf,
-    pub claude_state: PathBuf,
-    pub claude_on: bool,
-    /// One folder for the notes about all projects, when the user has set one.
-    pub claude_dir: Option<PathBuf>,
-    /// `~/.codex`, and the folder in it with the memory.
-    pub codex: PathBuf,
-    pub codex_dir: PathBuf,
-    pub codex_on: bool,
-    /// `~/.config/opencode`, and the CLAUDE.md that OpenCode reads when it has no file there.
-    pub opencode: PathBuf,
-    pub opencode_claude: Option<PathBuf>,
     /// Where earlier versions are kept for a while.
     pub kept: PathBuf,
     pub told: Vec<Told>,
+    /// What only the files of the clients need. Those with the same names in engines/app send it.
+    #[serde(flatten)]
+    pub clients: Map<String, Value>,
+}
+impl Where {
+    /// What the file of a client needs. `None` when something of it is missing. Then the client is not
+    /// looked at, because a folder that nobody named must not be read.
+    pub fn read<T: DeserializeOwned>(&self) -> Option<T> {
+        serde_json::from_value(Value::Object(self.clients.clone())).ok()
+    }
 }
 
 /// One place where a memory is stored.
@@ -161,21 +147,23 @@ pub struct Item {
     pub at: i64,
     /// The session that it comes from.
     pub session: Option<String>,
+    /// The client that wrote it, when it is a note.
+    pub from: Option<Client>,
     /// It only counts for files like these.
     pub paths: Vec<String>,
     /// The sub-agent that it belongs to.
     pub by: Option<String>,
     /// The user has added it here.
     pub mine: bool,
-    /// Codex has not worked it in yet.
+    /// Its client has not worked it in yet.
     pub waits: bool,
 }
 impl Item {
-    pub fn new(how: How, client: Client, path: PathBuf, place: &str) -> Self {
+    pub fn new(how: How, clients: &[Client], path: PathBuf, place: &str) -> Self {
         Item {
             id: String::new(),
             how,
-            clients: vec![client],
+            clients: clients.to_vec(),
             path,
             places: vec![place.to_owned()],
             kind: Kind::Project,
@@ -186,6 +174,7 @@ impl Item {
             text: String::new(),
             at: 0,
             session: None,
+            from: None,
             paths: vec![],
             by: None,
             mine: false,
@@ -196,6 +185,11 @@ impl Item {
     pub fn dir(&self) -> Option<&Path> {
         let depth = self.name.matches('/').count() + 1;
         matches!(self.how, How::Note | How::Helper).then(|| self.path.ancestors().nth(depth))?
+    }
+    /// The client that wrote it. None is the user, or nobody knows it.
+    pub fn writer(&self) -> Option<Client> {
+        let own = || self.clients.first().copied().filter(|_| self.how != How::Note);
+        self.from.or_else(own).filter(|_| !self.mine)
     }
     /// It stands in the list of notes itself.
     pub fn in_list(&self) -> bool {
@@ -230,9 +224,10 @@ pub struct Place {
     pub wires: Vec<(usize, usize)>,
 }
 /// How much of the list of notes a session starts with.
-#[derive(Clone, Default, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Start {
     pub id: String,
+    pub client: Client,
     pub file: String,
     pub lines: usize,
     pub bytes: usize,
@@ -241,7 +236,7 @@ pub struct Start {
     #[serde(rename = "maxBytes")]
     pub max_bytes: usize,
 }
-/// How easily Claude Code finds a note.
+/// How easily a session finds a note.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Reach {
@@ -323,7 +318,7 @@ pub enum Way {
     Note,
     Rule,
     Entry,
-    /// The same, but in a file that Claude Code reads too.
+    /// The same, but in a file of another client.
     Shared,
     Later,
     Told,
@@ -347,6 +342,9 @@ pub struct Page<'a> {
 pub struct WayTo {
     pub how: Way,
     pub file: String,
+    /// Whose file that is. This client then knows it too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with: Option<Client>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Gone {
@@ -425,6 +423,11 @@ pub struct Save {
     pub title: Option<String>,
     pub text: String,
     pub clients: Vec<Client>,
+    /// The client whose session wants it, and that session. Without it, it is the user.
+    #[serde(default)]
+    pub by: Option<Client>,
+    #[serde(default)]
+    pub session: Option<String>,
 }
 /// What a session sees of a memory before it opens it. Each part can be missing.
 #[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize)]

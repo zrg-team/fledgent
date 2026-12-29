@@ -180,7 +180,7 @@ pub struct Outcome {
 
 /// The app was called RepoAgent before, and old logs still say so.
 const NAMES: [&str; 2] = ["Fledgent", "RepoAgent"];
-/// The first name is the one in packages/contracts/freehand.ts. The others are from before.
+/// The first name is the one in packages/contracts/clients. The others are from before.
 const SERVERS: [&str; 3] = ["fledgent", "fledgent_freehand", "repoagent_freehand"];
 
 /// Whether a tool is the Bash of Freehand. Clients write its server in `name` or in `space`.

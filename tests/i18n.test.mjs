@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 import ts from 'typescript'
+import { onlyWhere, partsOf, sources } from './code.mjs'
 import { program, remove } from './program.mjs'
 
 async function load(entry) {
@@ -22,22 +23,6 @@ const i18n = await load('packages/i18n/index.ts')
 const { catalogs, createFormat, createTranslator, locales, matchLocale } = i18n
 const placeholders = (text) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 const variants = (entry) => Object.entries(typeof entry === 'string' ? { other: entry } : entry)
-function walk(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const file = path.join(dir, e.name)
-    return e.isDirectory() ? walk(file) : /\.tsx?$/.test(e.name) ? [file] : []
-  })
-}
-function visit(file, look) {
-  const kind = file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), 99, true, kind)
-  const each = (node) => {
-    look(node, source)
-    ts.forEachChild(node, each)
-  }
-  each(source)
-}
-
 test('every language has the same keys and placeholders as English', () => {
   for (const locale of locales)
     for (const [group, entries] of Object.entries(catalogs.en.messages)) {
@@ -101,30 +86,52 @@ test('lists of names follow the language', () => {
   assert.equal(list('en', names.slice(0, 1)), 'Claude Code')
 })
 
-test('the interface has no text outside the locale files', () => {
+/** Letters that only Vietnamese has, and a word with a capital letter in front of two small ones. */
+const vietnamese = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ\u1EA0-\u1EF9]/i
+const sentence = /(?:^|[.!?:]\s|\n)\P{L}*\p{Lu}\p{Ll}*(?:,? \p{Ll}+){2}/u
+const names = /^(Fledgent|SkillLens|Freehand|SkillOpt-Sleep|BM25|HTTP|USD|MCP · stdio)$/
+/** What is in quotes in the code and still no text for the user. */
+const inCode = [
+  ['packages/contracts/apps/*.ts', sentence, 'only agents read it'],
+  ['engines/app/src/clients/profile.rs', sentence, 'only agents read it'],
+  ['engines/app/src/clients/codex.rs', /^\[Fledgent project guidance\]/, 'only agents read it'],
+  ['engines/app/src/clients/opencode.rs', /^Answer the request\.$/, 'only agents read it'],
+  [
+    'engines/app/src/learning/optimize.rs',
+    /^This is a text-only|^Verify changes/,
+    'only agents read it',
+  ],
+  ['engines/app/src/learning/trial.rs', sentence, 'only agents read it'],
+  ['engines/app/src/service/attachments.rs', /use freehand look FILE/, 'only agents read it'],
+  ['engines/app/src/skills.rs', /freehand skill NAME/, 'only agents read it'],
+  ['engines/app/src/command/memory.rs', sentence, 'agents read it, and people still get it in English'],
+  ['packages/viewer/index.ts', /^There is nothing to see in $/, 'only the browser console has it'],
+  ['packages/contracts/builtins.ts', /^Xin chào Fledgent$/, 'an example for a tool that counts words'],
+  ['packages/contracts/presets.ts', /^How does login work\?$/, 'an example for a tool that searches'],
+  ['packages/contracts/words.ts', /\[đĐ\]/, 'a letter that is compared as another one'],
+  ['apps/ui/src/features/activity/eventDetail.ts', /bật|^Gỡ gợi ý/, 'records of earlier versions'],
+  ['engines/app/src/rules.rs', vietnamese, 'words that people use in their requests'],
+  ['engines/app/src/history/mod.rs', /kiểm thử\|kiểm tra/, 'words that people use in their requests'],
+  ['engines/app/src/service/learn.rs', /quy ước/, 'words that people use in their requests'],
+  ['engines/app/src/learning/documents/text.rs', vietnamese, 'words that documents use'],
+]
+test('no text for the user stands outside the locale files', () => {
   const found = []
-  for (const file of walk('apps/ui/src'))
-    visit(file, (node, source) => {
-      const at = () =>
-        `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text.trim()}`
-      // Words in JSX, except product names and code.
-      if (ts.isJsxText(node) && /\p{L}{2,}/u.test(node.text)) {
-        const allowed = /^(Fledgent|SkillLens|Freehand|SkillOpt-Sleep|BM25|HTTP|USD|MCP · stdio)$/
-        if (
-          !allowed.test(node.text.trim()) &&
-          !/^(code|pre)$/.test(node.parent.openingElement?.tagName.getText())
-        )
-          found.push(at())
-      }
-      // Vietnamese letters in any string. Two files read older records or normalize search text.
-      if (
-        (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) &&
-        /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ\u1EA0-\u1EF9]/i.test(node.text) &&
-        !/eventDetail\.ts$|mcp[\\/]catalog\.ts$/.test(file)
-      )
-        found.push(at())
-    })
-  assert.deepEqual(found, [])
+  for (const file of sources(['apps/ui/src', 'packages', 'engines/app/src'], /\.(tsx?|rs)$/)) {
+    if (file.startsWith('packages/i18n/locales/')) continue
+    for (const { node, quoted, before, ...part } of partsOf(file)) {
+      if (!quoted) continue
+      // Words between the tags of a page, except product names and code.
+      const shown = node && ts.isJsxText(node)
+      const code = shown && /^(code|pre)$/.test(node.parent.openingElement?.tagName.getText())
+      const loose = shown && /\p{L}{2,}/u.test(part.text) && !names.test(part.text.trim()) && !code
+      // A program that finds a mistake of ours says so in English, and nobody else sees it.
+      const ours = /\b(expect|panic!|unreachable!)\($/.test(before)
+      if (loose || vietnamese.test(part.text) || (sentence.test(part.text) && !ours))
+        found.push({ file, ...part })
+    }
+  }
+  onlyWhere(inCode, found, 'Texts belong into packages/i18n/locales, in both languages')
 })
 
 test('every message code used by the engine and the desktop shell exists', () => {

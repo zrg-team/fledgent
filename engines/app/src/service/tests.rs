@@ -319,7 +319,7 @@ fn what_node_left_behind_is_brought_up_to_date_once() {
         install(&h.app.world, x, Client::Claude).unwrap();
         // The profile that Node wrote.
         fs::write(profile_file(x), "old").unwrap();
-        x.profiles.claude = Some(hash("old"));
+        x.profiles.insert(Client::Claude, hash("old"));
     });
     assert!(!row("repo-color").enabled);
     h.app.resume().unwrap();
@@ -327,7 +327,7 @@ fn what_node_left_behind_is_brought_up_to_date_once() {
     assert_eq!(done.route_keys, Some(vec!["0".repeat(32), color.key]));
     assert!(row("repo-color").enabled && !row("repo-uuid").enabled && uuid.key.len() == 32);
     let text = fs::read_to_string(profile_file(&done)).unwrap();
-    assert!(text.len() > 100 && done.profiles.claude == Some(hash(&text)));
+    assert!(text.len() > 100 && done.profiles[&Client::Claude] == hash(&text));
     // It happens once. What the user does afterwards stays.
     h.change(|x| x.route_keys = Some(vec![earlier.clone()]));
     h.app.resume().unwrap();

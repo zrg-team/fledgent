@@ -1,49 +1,20 @@
 //! One question to a signed-in client, on the user's own subscription. No API key is involved. Only
 //! after the user agreed: one fresh context for each prompt, never a live session of a project.
 use crate::{
-    clients::{
-        profile::python,
-        start::{executable, shares_server},
-    },
+    clients::{own, question::Question, start::executable},
     fault,
     fault::Res,
     history::receipt,
     home::{random, World},
-    learning::engine,
     paths::{join, real},
     programs::{run, Job, Said, Stop},
     types::{Agent, Client},
 };
 use fledgent_js as js;
-use serde_json::{json, Value};
 use std::{fs, time::Duration};
 
-const ASKER: &str = "fledgent-ask";
 /// So much of what a client says about a problem is kept.
 const MOST_WORDS: usize = 2000;
-/// Settings for one question to version 2 of OpenCode: an agent without any tool, server or skill.
-fn opencode_settings() -> String {
-    let none = json!({ "*": "deny" });
-    let off = |action: &str| json!({ "action": action, "resource": "*", "effect": "deny" });
-    let policies = ["mcp.use", "skill.use", "plugin.use"].map(off);
-    js::text(&json!({
-        "snapshot": false,
-        "policies": policies,
-        "permission": none,
-        "agent": { ASKER: { "mode": "primary", "prompt": "Answer the request.", "permission": none } }
-    }))
-}
-/// The answer in the events of `opencode run --format json`, one on each line.
-fn opencode_answer(events: &str) -> Option<String> {
-    let mut all = String::new();
-    for line in js::trim(events).split('\n') {
-        let event = js::parse(line).ok()?;
-        if event["type"] == "text" {
-            all += event["part"]["text"].as_str().unwrap_or_default();
-        }
-    }
-    Some(all)
-}
 /// What a client said instead of an answer: the last message of its events, or its plain words.
 fn excuse(said: &Said) -> String {
     let of = |line: &str| {
@@ -86,43 +57,6 @@ impl Drop for Room {
         }
     }
 }
-const CLAUDE: [&str; 9] = [
-    "-p",
-    "--safe-mode",
-    "--no-session-persistence",
-    "--disable-slash-commands",
-    "--tools",
-    "",
-    "--strict-mcp-config",
-    "--output-format",
-    "json",
-];
-const CODEX: [&str; 13] = [
-    "exec",
-    "--json",
-    "--ephemeral",
-    "--skip-git-repo-check",
-    "--ignore-user-config",
-    "--ignore-rules",
-    "--sandbox",
-    "read-only",
-    "--disable",
-    "shell_tool",
-    "-c",
-    "web_search=\"disabled\"",
-    "-",
-];
-const OPENCODE: [&str; 9] = [
-    "run",
-    "--standalone",
-    "--agent",
-    ASKER,
-    "--format",
-    "json",
-    "--archived",
-    "--title",
-    "Fledgent",
-];
 /// Whom a question counts for, and where it is.
 #[derive(Clone, Copy)]
 pub struct Who<'a> {
@@ -148,48 +82,20 @@ pub struct Bounds<'a> {
 }
 /// Only `Run::ask` may call this, because nobody would see the question otherwise.
 pub fn replay(world: &World, a: Who, client: Client, prompt: &str, bounds: &Bounds) -> Res<String> {
-    let mut line = executable(world, a.root, client, a.root)?;
+    let line = executable(world, a.root, client, a.root)?;
     let room = Room::new(world)?;
-    let second = client == Client::Opencode && shares_server(&line, &room.0);
-    let mut input = prompt.to_owned();
-    let mut env = None;
-    let mut add = |more: &[&str]| line.extend(more.iter().map(|a| a.to_string()));
-    match client {
-        Client::Claude => add(&CLAUDE),
-        Client::Codex => add(&CODEX),
-        Client::Opencode if second => {
-            add(&OPENCODE);
-            let mut vars: Vec<(String, String)> =
-                world.vars().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
-            vars.retain(|(k, _)| {
-                k != "OPENCODE_CONFIG_CONTENT" && k != "OPENCODE_DISABLE_CLAUDE_CODE"
-            });
-            vars.push(("OPENCODE_CONFIG_CONTENT".into(), opencode_settings()));
-            // The personal instructions of the user would change the answers.
-            vars.push(("OPENCODE_DISABLE_CLAUDE_CODE".into(), "1".into()));
-            env = Some(vars);
-        }
-        Client::Opencode if line.len() > 1 => return Err(fault!("opencodeNativeRequired")),
-        Client::Opencode => {
-            input = js::text(&json!({ "mode": "opencode", "exe": line[0], "prompt": prompt }));
-            line = [vec![python(world, a.root)?], engine::arguments(world)].concat();
-        }
-    }
-    let mut job = Job::new(&line[0], &line[1..], bounds.wait);
-    (job.dir, job.env, job.input) = (Some(&*room.0), env, input.as_bytes());
+    let asking = own(client).ask(Question { world, root: a.root, line, room: &room.0, prompt })?;
+    let mut job = Job::new(&asking.line[0], &asking.line[1..], bounds.wait);
+    (job.dir, job.env, job.input) = (Some(&*room.0), asking.env, asking.input.as_bytes());
     (job.most, job.stops, job.started) = (1 << 21, bounds.stops, Some(bounds.started));
     let said = run(job).unwrap_or_default();
     if !said.ok() || js::trim(&said.out).is_empty() {
         (bounds.refused)(excuse(&said));
         return Err(fault!("clientNoReply", client = client.name()));
     }
-    // OpenCode always keeps a log, so its usage is counted from there.
-    let text = match client {
-        Client::Opencode if second => opencode_answer(&said.out),
-        Client::Opencode => {
-            js::parse(&said.out)?.get("answer").and_then(Value::as_str).map(str::to_owned)
-        }
-        _ => receipt(world, &world.data, a.id, client, &said.out)?
+    let text = match asking.answer {
+        Some(answer) => answer(&said.out),
+        None => receipt(world, &world.data, a.id, client, &said.out)?
             .map(|text| js::trim(&text).to_owned()),
     };
     let text = text.filter(|text| !js::trim(text).is_empty());
@@ -209,15 +115,10 @@ mod tests {
         agent::create,
         testing::{stand_in, world, Desk},
     };
+    use serde_json::{json, Value};
     fn bounds(most: usize) -> Bounds<'static> {
         let wait = Duration::from_secs(60);
         Bounds { most, wait, stops: &[], started: &|_| (), refused: &|_| () }
-    }
-    #[test]
-    fn events_give_one_answer() {
-        let events = "{\"type\":\"start\"}\n{\"type\":\"text\",\"part\":{\"text\":\"a\"}}\n{\"type\":\"text\",\"part\":{\"text\":\"b\"}}\n";
-        assert_eq!(opencode_answer(events).as_deref(), Some("ab"));
-        assert_eq!(opencode_answer("no json"), None);
     }
     #[test]
     fn a_client_says_itself_why_there_is_no_answer() {
@@ -275,7 +176,10 @@ mod tests {
         assert_eq!((&said["args"][0], &said["args"][1]), (&json!("run"), &json!("--standalone")));
         let config: Value = serde_json::from_str(said["config"].as_str().unwrap()).unwrap();
         let none = json!({ "*": "deny" });
-        assert_eq!((&config["permission"], &config["agent"][ASKER]["permission"]), (&none, &none));
+        assert_eq!(
+            (&config["permission"], &config["agent"]["fledgent-ask"]["permission"]),
+            (&none, &none)
+        );
         let policies = config["policies"].as_array().unwrap().iter();
         let policies =
             policies.map(|p| format!("{} {} {}", p["action"], p["resource"], p["effect"]));

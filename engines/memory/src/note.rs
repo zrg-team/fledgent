@@ -1,4 +1,4 @@
-//! A note of Claude Code: a head with its name, what it is about and its kind, and the text.
+//! One note: a head with its name, what it is about and its kind, and the text.
 use crate::model::Kind;
 
 /// The lines of the head stay as they are, apart from those that change.
@@ -116,7 +116,7 @@ impl Note {
         format!("---\n{}\n---\n\n{}\n", self.head.join("\n"), self.body.trim())
     }
 }
-/// A text in double quotes, the way Claude Code writes it.
+/// A text in double quotes, the way a client writes it.
 pub fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }

@@ -107,7 +107,9 @@ export function SkillPanel({
               <small>{t('skills.testPicked', { percent: fmt.percent(s.test.trigger) })}</small>
             )}
             <small>
-              {t('skills.testAt', { client: names[s.test.client], time: fmt.time(s.test.at) })}
+              {s.test.client
+                ? t('skills.testAt', { client: names[s.test.client], time: fmt.time(s.test.at) })
+                : fmt.time(s.test.at)}
             </small>
           </>
         ) : (

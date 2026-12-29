@@ -6,6 +6,7 @@ use crate::{
     procs::{Proc, Procs},
     watch::{Ask, Watches},
 };
+use fledgent_clients::Client;
 use serde::Deserialize;
 use std::time::{Duration, Instant};
 
@@ -29,12 +30,12 @@ enum What {
     /// One that no session has started, and when it began.
     Program { program: u32, since: i64 },
     /// The client that shows this session.
-    Client { client: String, key: String },
+    Client { client: Client, key: String },
 }
 /// Fails with a word that says why nothing was ended.
 pub fn end(q: &End, now: i64) -> Result<(), String> {
     match &q.what {
-        What::Client { client, key } => client_of(q, client, key, now),
+        What::Client { client, key } => client_of(q, *client, key, now),
         _ => programs(q, now),
     }
 }
@@ -100,7 +101,7 @@ fn stop(procs: &Procs, pids: &[u32], own: u32) -> Result<(), String> {
     }
     Ok(())
 }
-fn client_of(q: &End, client: &str, key: &str, now: i64) -> Result<(), String> {
+fn client_of(q: &End, client: Client, key: &str, now: i64) -> Result<(), String> {
     let mut watches = Watches::default();
     let live = watches.look(&q.ask, now).map_err(|e| e.kind().to_string())?;
     // Only the program that shows exactly this session right now is ended. Its number alone could

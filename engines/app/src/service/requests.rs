@@ -107,7 +107,7 @@ impl Service {
             Request::MemorySave
             | Request::MemoryRemove
             | Request::MemoryRestore { .. }
-            | Request::MemoryCodex { .. }
+            | Request::MemorySwitch { .. }
             | Request::MemoryLook { .. }
             | Request::MemoryStop
             | Request::MemoryApply { .. }
@@ -121,6 +121,9 @@ impl Service {
                     return Err(fault!("versionChanged"));
                 }
                 begun();
+                if let Request::SyncShare { on } = r {
+                    return Ok(Some(Own::Memory(self.share_memory(&a, on)?)));
+                }
                 self.apply_to(a, r, &subject.op)?;
             }
         }

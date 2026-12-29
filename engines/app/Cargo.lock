@@ -311,6 +311,7 @@ dependencies = [
  "aes-gcm",
  "chrono",
  "fancy-regex",
+ "fledgent-clients",
  "fledgent-js",
  "getrandom 0.3.4",
  "httparse",
@@ -330,6 +331,13 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
  "zeroize",
+]
+
+[[package]]
+name = "fledgent-clients"
+version = "0.14.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

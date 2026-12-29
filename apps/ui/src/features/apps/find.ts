@@ -1,5 +1,6 @@
 import { apps, fold, type App } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
+import { allNames } from '../../lib/clients'
 
 const more = ['about', 'get1', 'get2', 'get3', 'try1', 'try2', 'try3'] as const
 const wordsOf = (text: string) => fold(text).match(/[\p{L}\p{N}.-]+/gu) ?? []
@@ -16,7 +17,7 @@ export function findApps(query: string, t: Translator): { apps: App[]; close?: t
   if (!asked.length) return { apps }
   const texts = apps.map((app) => {
     const part = (name: (typeof more)[number] | 'name' | 'line' | 'find') =>
-      t(`appText.${app.id}_${name}`)
+      t(`appText.${app.id}_${name}`, { clients: allNames.join(', ') })
     const kind = `${t(`apps.group_${app.group}`)} ${app.id.replaceAll('-', ' ')}`
     // The first ones are other names for the same thing.
     const known = part('find').split(', ')

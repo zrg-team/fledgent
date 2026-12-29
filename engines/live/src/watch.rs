@@ -1,37 +1,38 @@
 //! What is remembered between two looks, and how the parts of the picture fit together.
 use crate::{
-    claude::{self, Flow, Meta},
-    codex,
+    clients::{own, Homes},
     held::held,
     model::{Act, Host, Kind, Live, Program, Run, Session, State, Task, Tree, Where, NOW},
-    opencode,
     procs::{Group, Proc, Procs},
     runs::{self, Runs},
+    servers::{script_name, server_name},
     text::short,
-    track::{Tail, Track},
+    track::{modified, Tail, Track},
     trees,
 };
+use fledgent_clients::Client;
 use fledgent_scan::scope::{Place, Scope};
 use rayon::prelude::*;
 use regex::Regex;
 use serde::Deserialize;
 use std::{
+    any::{Any, TypeId},
     collections::{HashMap, HashSet},
     fs,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::LazyLock,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
 /// How long answers about folders and open files are believed.
-const TRUST: Duration = Duration::from_secs(20);
+pub const TRUST: Duration = Duration::from_secs(20);
 /// A folder that nobody asked about for this long starts over.
 const FORGET: Duration = Duration::from_secs(120);
 /// So much of the end of a log is read to find the folder of its session.
 const END: u64 = 256 << 10;
 /// Commands shorter than this come and go too fast to be shown on their own.
-const SETTLED: i64 = 4000;
+pub const SETTLED: i64 = 4000;
 /// A client can start the shell while its model still writes the command, and only then is there a
 /// record of it. A long command took 8 seconds.
 const EARLY: i64 = 30_000;
@@ -43,14 +44,13 @@ pub struct Ask {
     pub root: PathBuf,
     pub home: String,
     pub neutral: Vec<String>,
-    pub claude: PathBuf,
-    pub codex: PathBuf,
-    pub opencode: Vec<PathBuf>,
     /// Where Fledgent writes down what it asks a client itself.
     #[serde(default)]
     pub runs: PathBuf,
     /// The program that asks. It and its helpers are not work in the folder.
     pub own: u32,
+    #[serde(flatten)]
+    pub homes: Homes,
 }
 /// A session with what is needed to match programs to it.
 pub struct Found {
@@ -63,6 +63,15 @@ pub struct Start {
     pub task: Option<String>,
     pub at: i64,
     pub script: String,
+}
+/// What the file of a client wants to find again at the next look, by its type.
+#[derive(Default)]
+pub struct Kept(HashMap<TypeId, Box<dyn Any>>);
+impl Kept {
+    pub fn of<T: Default + 'static>(&mut self) -> &mut T {
+        let kept = self.0.entry(TypeId::of::<T>()).or_insert_with(|| Box::<T>::default());
+        kept.downcast_mut().expect("it is kept by its type")
+    }
 }
 /// When it was asked, about which state of the log and which programs, and the answer.
 type Held = (Instant, (i64, Vec<u32>), Option<bool>);
@@ -83,9 +92,7 @@ pub struct Watch {
     places: HashMap<PathBuf, bool>,
     tracks: HashMap<PathBuf, Track>,
     used: HashSet<PathBuf>,
-    logs: HashMap<String, (Instant, PathBuf)>,
-    metas: HashMap<PathBuf, (SystemTime, Meta)>,
-    flows: HashMap<PathBuf, Flow>,
+    pub kept: Kept,
     held: HashMap<PathBuf, Held>,
 }
 /// Several folders are watched in turn when agents of several projects run. Each keeps its place
@@ -168,17 +175,18 @@ impl Watch {
         real(a) == real(b)
     }
     /// A session with the place it works in filled in.
-    pub fn at(&self, dir: &Path) -> Session {
+    pub fn at(&self, client: Client, dir: &Path) -> Session {
+        let new = Session::new(client);
         if self.everywhere {
             let dir = dir.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
             let place = Where { dir, ..Default::default() };
-            return Session { place: Some(place), ..Default::default() };
+            return Session { place: Some(place), ..new };
         }
         let tree = trees::holds(&self.trees, dir);
         let base = tree.as_ref().and_then(|id| self.trees.iter().find(|t| t.id == *id));
         let base = base.map_or(self.root.clone(), |t| t.path.clone().into());
         let branch = trees::git_dir(&base).and_then(|g| trees::branch(&g));
-        Session { tree, folder: trees::below(&base, dir), branch, ..Default::default() }
+        Session { tree, folder: trees::below(&base, dir), branch, ..new }
     }
     pub fn describe(&self, s: &mut Session, t: &Track, now: i64) {
         s.model = t.model.clone();
@@ -234,50 +242,10 @@ impl Watch {
         self.used.insert(path.clone());
         self.tracks.insert(path, track);
     }
-    /// The log of a session. Its folder is named after the place where it was started.
-    pub fn log(&mut self, projects: &Path, session: &str) -> Option<PathBuf> {
-        // The ID becomes a file name, so it must not lead anywhere else.
-        if session.is_empty() || !session.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
-            return None;
-        }
-        if let Some((at, path)) = self.logs.get(session) {
-            if at.elapsed() < TRUST {
-                return Some(path.clone());
-            }
-        }
-        let name = format!("{session}.jsonl");
-        let list = fs::read_dir(projects).ok()?.flatten().map(|d| d.path().join(&name));
-        // A session that moved to a worktree can have a copy in each folder.
-        let path = list.filter(|p| p.is_file()).max_by_key(|p| claude::modified(p))?;
-        self.logs.insert(session.to_owned(), (Instant::now(), path.clone()));
-        Some(path)
-    }
-    pub fn meta(&mut self, log: &Path) -> Option<Meta> {
-        let path = log.with_extension("meta.json");
-        let at = fs::metadata(&path).and_then(|m| m.modified()).ok()?;
-        if let Some((known, meta)) = self.metas.get(&path) {
-            if *known == at {
-                return Some(meta.clone());
-            }
-        }
-        let meta: Meta = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
-        self.metas.insert(path, (at, meta.clone()));
-        Some(meta)
-    }
-    pub fn flow(
-        &mut self,
-        dir: &Path,
-        script: &Path,
-        t: &mut Task,
-    ) -> Vec<(String, Option<String>)> {
-        let flow = self.flows.entry(dir.to_owned()).or_insert_with(|| Flow::open(script));
-        flow.read(dir);
-        flow.report(t)
-    }
     pub fn held(&mut self, path: &Path, pids: &[u32]) -> Option<bool> {
         let mut pids = pids.to_vec();
         pids.sort_unstable();
-        let now = (claude::modified(path), pids);
+        let now = (modified(path), pids);
         if let Some((at, then, known)) = self.held.get(path) {
             // A closed log stays closed until somebody writes to it or a program starts.
             if at.elapsed() < TRUST && (*known == Some(true) || *then == now) {
@@ -304,11 +272,20 @@ impl Watch {
         lines.find(|l| l.chars().any(char::is_alphanumeric)).map(|l| short(l, 160))
     }
 
-    /// Leaves out the sessions of the clients that Fledgent asks itself: their run stands for them.
-    fn without_runs(&mut self, q: &Ask, found: &mut Vec<Found>) {
+    /// The sessions of all clients. Those that Fledgent asks itself are left out, because their run
+    /// stands for them.
+    fn sessions(&mut self, q: &Ask, out: &mut Live, now: i64) -> Vec<Found> {
+        let mut found = vec![];
+        for client in Client::ALL.iter().copied() {
+            match own(client).sessions(self, &q.homes, now) {
+                Ok(list) => found.extend(list),
+                Err(()) => out.unread.push(client),
+            }
+        }
         self.runs.read(&q.runs);
         let theirs = self.runs.clients(&self.procs);
         found.retain(|f| f.session.pid.is_none_or(|pid| !theirs.contains(&pid)));
+        found
     }
     /// The sessions of all folders. Whole logs are only read for one project, because here they
     /// would be those of the whole computer.
@@ -319,16 +296,7 @@ impl Watch {
         self.clients.clear();
         self.used.clear();
         let mut out = Live { at: now, ..Default::default() };
-        let mut found = claude::sessions(self, &q.claude, now);
-        match codex::sessions(self, &q.codex, now) {
-            Ok(list) => found.extend(list),
-            Err(()) => out.unread.push("codex"),
-        }
-        match opencode::sessions(self, &q.opencode, now) {
-            Ok(list) => found.extend(list),
-            Err(()) => out.unread.push("opencode"),
-        }
-        self.without_runs(q, &mut found);
+        let found = self.sessions(q, &mut out, now);
         self.clients.extend(found.iter().filter_map(|f| f.session.pid));
         for mut s in found.into_iter().map(|f| f.session) {
             let Some(p) = s.pid.and_then(|pid| self.procs.all.get(&pid)) else { continue };
@@ -380,18 +348,9 @@ impl Watch {
         let mut out = Live { at: now, room: self.procs.room, ..Default::default() };
         out.branch = trees::git_dir(&self.root).and_then(|g| trees::branch(&g));
 
-        let mut found = claude::sessions(self, &q.claude, now);
-        match codex::sessions(self, &q.codex, now) {
-            Ok(list) => found.extend(list),
-            Err(()) => out.unread.push("codex"),
-        }
-        match opencode::sessions(self, &q.opencode, now) {
-            Ok(list) => found.extend(list),
-            Err(()) => out.unread.push("opencode"),
-        }
-        self.without_runs(q, &mut found);
+        let mut found = self.sessions(q, &mut out, now);
         self.clients.extend(found.iter().filter_map(|f| f.session.pid));
-        found.extend(self.unlisted(now));
+        found.extend(Client::ALL.iter().flat_map(|c| own(*c).unlisted(self, now)));
         for f in &mut found {
             let program = f.session.pid.and_then(|pid| self.procs.all.get(&pid));
             // A client that an agent starts for a command inherits the name of its terminal.
@@ -420,41 +379,21 @@ impl Watch {
         let same = |a: &Proc| self.clients.contains(&a.pid) && a.terminal == p.terminal;
         self.procs.above(p, same).is_some()
     }
-    /// Claude Code programs in this folder that did not register themselves.
-    fn unlisted(&mut self, now: i64) -> Vec<Found> {
-        let list: Vec<(u32, i64, PathBuf)> = self
-            .procs
-            .all
-            .values()
-            .filter(|p| p.client() == Some("claude") && !self.clients.contains(&p.pid))
-            .filter(|p| self.procs.above(p, |a| a.client() == Some("claude")).is_none())
-            .filter_map(|p| Some((p.pid, p.start, p.cwd.clone()?)))
-            .collect();
-        let mut out = Vec::new();
-        for (pid, start, dir) in list {
-            self.clients.insert(pid);
-            // A new one needs a moment to register.
-            if start < now - SETTLED && self.inside(&dir) {
-                out.push(claude::bare(self, pid, start, &dir, now));
-            }
-        }
-        out
-    }
     /// Which session a program belongs to. Its environment says so even when its parent is gone.
     fn owner(&self, p: &Proc, found: &[Found]) -> Option<usize> {
-        let key = |id: &Option<String>, client: &str| {
-            let id = id.as_ref()?;
+        let named = |(client, id): &(Client, String)| {
             found
                 .iter()
-                .position(|f| f.session.client == client && f.session.key.as_ref() == Some(id))
+                .map(|f| &f.session)
+                .position(|s| s.client == *client && s.key.as_ref() == Some(id))
         };
-        if let Some(i) = key(&p.session, "claude").or_else(|| key(&p.thread, "codex")) {
+        if let Some(i) = p.of.iter().find_map(named) {
             return Some(i);
         }
         let above = self.procs.above(p, |a| self.clients.contains(&a.pid))?;
         let mine = |i: &usize| found[*i].session.pid == Some(above.pid);
         let mut list: Vec<usize> = (0..found.len()).filter(mine).collect();
-        if list.len() > 1 || above.client() == Some("codex") {
+        if list.len() > 1 || above.client.is_some_and(|c| own(c).holds_many()) {
             // One program for many threads: the folder decides, and then who is working.
             let here = |i: &usize| {
                 let f = found[*i].session.folder.as_deref().unwrap_or("");
@@ -476,21 +415,20 @@ impl Watch {
         let mut sets: Vec<HashSet<u32>> = vec![HashSet::new(); found.len()];
         let mut free: Vec<u32> = Vec::new();
         // What starts a client in a terminal of the app is part of the app.
-        let frame = |p: &Proc| {
-            p.terminal.is_some() && p.session.is_none() && p.thread.is_none() && !self.in_client(p)
-        };
+        let frame = |p: &Proc| p.terminal.is_some() && p.of.is_empty() && !self.in_client(p);
         let is_own = |p: &Proc| {
             p.pid == q.own || self.procs.above(p, |a| a.pid == q.own).is_some() || frame(p)
         };
+        let helper = |p: &Proc| Client::ALL.iter().any(|c| own(*c).is_helper(p));
         for p in self.procs.all.values() {
-            if self.clients.contains(&p.pid) || p.has("--ant-") || p.pid == 0 {
+            if self.clients.contains(&p.pid) || p.pid == 0 || helper(p) {
                 continue;
             }
             match self.owner(p, found) {
                 Some(i) => {
                     sets[i].insert(p.pid);
                 }
-                None if p.cwd.is_some() && p.client().is_none() && !is_own(p) && !p.is_ours() => {
+                None if p.cwd.is_some() && p.client.is_none() && !is_own(p) && !p.is_ours() => {
                     free.push(p.pid);
                 }
                 None => {}
@@ -506,11 +444,8 @@ impl Watch {
         for (f, set) in found.iter_mut().zip(&sets) {
             let mut all: Vec<u32> = set.iter().copied().collect();
             // The program behind an editor is shared, so its load is not that of one thread.
-            let shared = f.session.client == "codex"
-                && f.session
-                    .pid
-                    .and_then(|p| self.procs.all.get(&p))
-                    .is_some_and(|p| p.has("app-server"));
+            let shared = f.session.pid.and_then(|pid| self.procs.all.get(&pid));
+            let shared = shared.is_some_and(|p| own(f.session.client).serves(p));
             // And one that shows two sessions is only counted for the first.
             all.extend(f.session.pid.filter(|pid| !shared && counted.insert(*pid)));
             f.session.load = self.procs.load(&all);
@@ -543,11 +478,13 @@ impl Watch {
                 }
                 false
             });
-            // A command can end while its agent is busy, long before the log says so.
-            if f.session.client == "claude" {
-                let gone = |t: &Task| t.load.is_none() && now - t.since > 2 * SETTLED;
-                f.session.tasks.retain(|t| t.kind != Kind::Command || !gone(t));
-            }
+            // A command can end while its agent is busy, long before the log says so. That can only be
+            // seen when it is known what it has started.
+            let gone = |t: &Task| {
+                let known = f.jobs.iter().any(|j| j.task.as_ref() == Some(&t.id));
+                known && t.load.is_none() && now - t.since > 2 * SETTLED
+            };
+            f.session.tasks.retain(|t| t.kind != Kind::Command || !gone(t));
             // What the agent waits for right now is already the step on its card.
             let waits = f.session.doing.as_ref().filter(|s| s.act == Act::Run).map(|s| s.at);
             let of_ended =
@@ -628,20 +565,20 @@ impl Watch {
     fn stray(&self, f: &Found, g: &Group, q: &Ask) -> Option<Task> {
         let root = self.procs.all.get(&g.root)?;
         let main = self.procs.main(g)?;
-        if f.session.client == "codex" && codex::is_own(&main.name) {
+        if own(f.session.client).is_part(&main.name) {
             return None;
         }
         let direct = root.parent == f.session.pid && !root.tool;
         let named = g.pids.iter().filter_map(|p| self.procs.all.get(p));
-        let named = named.filter(|_| direct).find_map(|p| claude::server_name(&p.args));
+        let named = named.filter(|_| direct).find_map(|p| server_name(&p.args));
         let label = main.label(&self.root_text, &q.home);
         let task = |kind, title: String| {
             let mut t = Task::new(format!("pid-{}", g.root), kind, title, g.start);
             t.load = Some(self.procs.load(&g.pids));
             t
         };
-        if direct && (named.is_some() || root.session.is_some()) {
-            let title = named.or_else(|| claude::script_name(&main.args)).unwrap_or(label.clone());
+        if direct && (named.is_some() || !root.of.is_empty()) {
+            let title = named.or_else(|| script_name(&main.args)).unwrap_or(label.clone());
             let detail = Some(label).filter(|l| *l != title);
             return Some(Task { detail, ..task(Kind::Server, title) });
         }
@@ -675,7 +612,7 @@ impl Watch {
                 pid: main.pid,
                 label: main.label(&self.root_text, &q.home),
                 editor: EDITOR.is_match(&whole),
-                left: main.session.is_some(),
+                left: !main.of.is_empty(),
                 since: main.start,
                 port: self.procs.port(&g.pids, String::new),
                 load: self.procs.load(&g.pids),
@@ -705,7 +642,7 @@ mod tests {
         let runs = proc(12, 11, start + 500, &["node", "test.js"]);
         let procs = Procs::of(vec![proc(10, 1, 0, &["claude"]), shell, runs]);
         let mut watch = Watch { procs, clients: [10].into(), ..Default::default() };
-        let mut session = Session { pid: Some(10), client: "claude", ..Default::default() };
+        let mut session = Session { pid: Some(10), ..Session::new(Client::Claude) };
         let (at, script) = (start + wait, "npm test".to_owned());
         let mut jobs = vec![];
         if background {
@@ -715,7 +652,7 @@ mod tests {
             session.doing =
                 Some(Step { act: Act::Run, label: script, at, took: None, failed: false });
         }
-        let q = r#"{"home":"","claude":"","codex":"","opencode":[],"neutral":[],"own":99}"#;
+        let q = r#"{"home":"","neutral":[],"own":99}"#;
         let (mut found, mut out) = ([Found { session, jobs }], Live::default());
         watch.match_programs(&serde_json::from_str(q).unwrap(), &mut found, &mut out, now);
         assert!(out.programs.is_empty());
@@ -736,7 +673,7 @@ mod tests {
             state,
             since,
             started,
-            ..Default::default()
+            ..Session::new(Client::Claude)
         };
         let order = |now: i64| {
             let mut all = [

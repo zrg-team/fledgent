@@ -2,17 +2,15 @@
 //! time of a file is not enough: the log has to name it. What a session only read is not its own.
 use crate::{
     acts::{describe, Input},
-    codex,
+    clients::{own, Homes},
     model::Act,
     track::Tail,
-    view::{agent_logs, archived, claude_log, opened, parts, OpenPart},
 };
+use fledgent_clients::Client;
 use fledgent_scan::{
-    lenient::iso,
     read::{lines, Blocks},
     results::{self, folder, Item, Results},
 };
-use memchr::memmem;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -32,12 +30,10 @@ const LONGEST: usize = 400;
 pub struct Made {
     /// The project. Only files below it are found.
     root: PathBuf,
-    client: String,
+    client: Client,
     key: String,
-    claude: PathBuf,
-    archive: PathBuf,
-    codex: PathBuf,
-    opencode: Vec<PathBuf>,
+    #[serde(flatten)]
+    homes: Homes,
 }
 
 /// The sessions that were asked about last, and what their logs have said so far. A page asks again
@@ -49,8 +45,8 @@ impl Makers {
     pub fn made(&mut self, q: &Made) -> Result<Results, String> {
         let name = format!("{} {} {}", q.client, q.key, q.root.display());
         let old = self.0.iter().position(|(n, _)| *n == name).map(|i| self.0.remove(i).1);
-        // The database of OpenCode is read anew each time, and so is a log that was replaced.
-        let old = old.filter(|_| q.client != "opencode");
+        // What is not in a log is read anew each time, and so is a log that was replaced.
+        let old = old.filter(|said| !said.tails.is_empty());
         let old = old.and_then(|mut said| said.read(q).then_some(said));
         let said = old.unwrap_or_else(|| {
             let mut said = Said::new(&q.root);
@@ -130,7 +126,8 @@ fn between(c: char) -> bool {
     c.is_whitespace() || "\"'`()[]{}<>|;,=*&$!?:".contains(c)
 }
 
-struct Said {
+/// What a session has said and done so far, as far as it can have made a file.
+pub struct Said {
     /// The project without its drive and with `/` at the end, as paths are compared.
     root: String,
     start: Option<i64>,
@@ -164,17 +161,7 @@ impl Said {
     }
     /// Reads what is new. False when what was known before is wrong.
     fn read(&mut self, q: &Made) -> bool {
-        match q.client.as_str() {
-            "opencode" => q.opencode.iter().for_each(|f| self.opencode(f, &q.key, 0)),
-            "codex" => self.codex(&q.codex, &q.key, 0),
-            _ => {
-                let own = claude_log(&q.claude, &q.key, None)
-                    .or_else(|| Some(archived(&q.archive, &q.key)?.with_extension("jsonl.zst")));
-                for log in own.into_iter().chain(agent_logs(&q.claude, &q.key)) {
-                    self.log(&log, Said::claude_line);
-                }
-            }
-        }
+        own(q.client).made(self, &q.homes, &q.key);
         !self.replaced
     }
     fn owns(&self, x: &Item) -> bool {
@@ -203,15 +190,15 @@ impl Said {
         }
     }
 
-    fn began(&mut self, at: Option<i64>) {
+    pub fn began(&mut self, at: Option<i64>) {
         if let Some(at) = at.filter(|at| *at > 0) {
             self.start = Some(self.start.map_or(at, |old| old.min(at)));
         }
     }
-    fn says(&mut self, text: &str) {
+    pub fn says(&mut self, text: &str) {
         self.words.add(text, &self.root, false);
     }
-    fn says_all(&mut self, v: &Value) {
+    pub fn says_all(&mut self, v: &Value) {
         match v {
             Value::String(s) => self.says(s),
             Value::Array(list) => list.iter().for_each(|v| self.says_all(v)),
@@ -219,7 +206,7 @@ impl Said {
             _ => {}
         }
     }
-    fn runs(&mut self, id: &str, at: i64, input: &Value) -> usize {
+    pub fn runs(&mut self, id: &str, at: i64, input: &Value) -> usize {
         fn all(v: &Value, names: &mut Names, root: &str) {
             match v {
                 Value::String(s) => names.add(s, root, true),
@@ -234,13 +221,25 @@ impl Said {
         self.open.insert(id.to_owned(), self.runs.len() - 1);
         self.runs.len() - 1
     }
-    fn answered(&mut self, id: &str, at: i64) {
+    pub fn answered(&mut self, id: &str, at: i64) {
         if let Some(i) = self.open.remove(id) {
             self.runs[i].to = Some(at);
         }
     }
+    /// A command that was written down with its end, or without one.
+    pub fn ended(&mut self, run: usize, at: Option<i64>) {
+        self.runs[run].to = at;
+    }
+    /// A file that a tool for this has changed.
+    pub fn edits(&mut self, path: &str) {
+        self.edits.add(path, &self.root, true);
+    }
+    /// Whether it is known when the session began.
+    pub fn has_begun(&self) -> bool {
+        self.start.is_some()
+    }
     /// A tool of any client. The answer is the command, if it was one.
-    fn tool(&mut self, tool: &str, id: &str, at: i64, input: &Value) -> Option<usize> {
+    pub fn tool(&mut self, tool: &str, id: &str, at: i64, input: &Value) -> Option<usize> {
         let text = input.to_string();
         let given: Input = serde_json::from_str(&text).unwrap_or_default();
         match describe(tool, &given, "").0 {
@@ -260,7 +259,7 @@ impl Said {
         None
     }
 
-    fn log(&mut self, path: &Path, read: fn(&mut Self, &[u8])) {
+    pub fn log(&mut self, path: &Path, read: fn(&mut Self, &[u8])) {
         let known = self.tails.remove(path);
         // Nobody writes to a compressed one any more.
         if known.is_none() && path.extension().is_some_and(|e| e == "zst") {
@@ -277,124 +276,12 @@ impl Said {
         }
         self.tails.insert(path.to_owned(), tail);
     }
-    fn claude_line(&mut self, line: &[u8]) {
-        let has = |text: &str| memmem::find(line, text.as_bytes()).is_some();
-        let answer = has("\"tool_use_id\"");
-        if self.start.is_some() && !answer && !has("\"assistant\"") {
-            return;
-        }
-        let Ok(v) = serde_json::from_slice::<Value>(line) else { return };
-        let at = v["timestamp"].as_str().and_then(iso);
-        self.began(at);
-        let at = at.unwrap_or(0);
-        for b in v["message"]["content"].as_array().into_iter().flatten() {
-            let text = |name: &str| b[name].as_str().unwrap_or_default();
-            match (v["type"].as_str(), b["type"].as_str()) {
-                (Some("user"), Some("tool_result")) => self.answered(text("tool_use_id"), at),
-                (Some("assistant"), Some("text")) => self.says(text("text")),
-                (Some("assistant"), Some("tool_use")) => {
-                    self.tool(text("name"), text("id"), at, &b["input"]);
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn codex(&mut self, home: &Path, id: &str, depth: usize) {
-        if let Some(log) = codex::log(home, id) {
-            self.log(&log, Said::codex_line);
-        }
-        if depth < 3 {
-            for child in codex::children(home, id) {
-                self.codex(home, &child, depth + 1);
-            }
-        }
-    }
-    fn codex_line(&mut self, line: &[u8]) {
-        let head = &line[..line.len().min(400)];
-        let has = |text: &str| memmem::find(head, text.as_bytes()).is_some();
-        if self.start.is_some() && !has("\"response_item\"") {
-            return;
-        }
-        let Ok(v) = serde_json::from_slice::<Value>(line) else { return };
-        let at = v["timestamp"].as_str().and_then(iso);
-        self.began(at);
-        let (at, p) = (at.unwrap_or(0), &v["payload"]);
-        let text = |name: &str| p[name].as_str().unwrap_or_default();
-        match text("type") {
-            _ if v["type"] != "response_item" => {}
-            "message" if p["role"] == "assistant" => self.says_all(&p["content"]),
-            "function_call" | "custom_tool_call" => {
-                let given = p["arguments"].as_str().or(p["input"].as_str()).unwrap_or_default();
-                let mut patched = false;
-                for mark in ["*** Add File: ", "*** Update File: ", "*** Move to: "] {
-                    for part in given.split(mark).skip(1) {
-                        // In a small program the end of a line is written as `\n`.
-                        let path = part.split(['\n', '\r']).next().unwrap_or("");
-                        let path = path.split("\\n").next().unwrap_or("");
-                        self.edits.add(path, &self.root, true);
-                        patched = true;
-                    }
-                }
-                let input = serde_json::from_str::<Value>(given)
-                    .ok()
-                    .filter(Value::is_object)
-                    .unwrap_or_else(|| Value::from(given));
-                if patched {
-                    self.says_all(&input);
-                } else if input.is_object() {
-                    self.tool(text("name"), text("call_id"), at, &input);
-                } else {
-                    self.runs(text("call_id"), at, &input);
-                }
-            }
-            "function_call_output" | "custom_tool_call_output" => {
-                self.answered(text("call_id"), at);
-            }
-            _ => {}
-        }
-    }
-
-    fn opencode(&mut self, file: &Path, id: &str, depth: usize) {
-        let Ok(Some((db, table))) = opened(file, id) else { return };
-        let read = parts(&db, &table, id, 0, 0, i64::MAX as u64, |x| {
-            let OpenPart { role, data, part, at, .. } = x;
-            self.began(Some(at));
-            if role != "assistant" {
-                return;
-            }
-            let json = |s: &str| serde_json::from_str::<Value>(s).unwrap_or_default();
-            let message = json(&data);
-            let own = message["content"].as_array().into_iter().flatten();
-            for b in own.chain([&json(&part)]) {
-                if b["type"] == "text" {
-                    self.says(b["text"].as_str().unwrap_or_default());
-                } else if b["type"] == "tool" {
-                    let state = &b["state"];
-                    let time = |name: &str| state["time"][name].as_i64();
-                    let tool = b["tool"].as_str().or(b["name"].as_str()).unwrap_or_default();
-                    let from = time("start").unwrap_or(at);
-                    if let Some(i) = self.tool(tool, "", from, &state["input"]) {
-                        self.runs[i].to = time("end");
-                    }
-                }
-            }
-        });
-        if read.is_ok() && depth < 3 {
-            for table in ["session", "session_v2"] {
-                let sql = format!("SELECT id FROM {table} WHERE parent_id=?");
-                let Ok(mut rows) = db.prepare(&sql) else { continue };
-                let list = rows.query_map([id], |r| r.get::<_, String>(0));
-                let children: Vec<_> = list.into_iter().flatten().flatten().collect();
-                children.iter().for_each(|child| self.opencode(file, child, depth + 1));
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fledgent_scan::lenient::iso;
     use rusqlite::Connection;
     use std::fs;
 
@@ -425,19 +312,20 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, lines.join("\n") + "\n").unwrap();
         }
-        fn made(&self, client: &str) -> Result<Vec<String>, String> {
+        fn made(&self, client: Client) -> Result<Vec<String>, String> {
             self.made_again(client, &mut Makers::default())
         }
-        fn made_again(&self, client: &str, makers: &mut Makers) -> Result<Vec<String>, String> {
-            let q = Made {
-                root: self.0.join("project"),
-                client: client.into(),
-                key: "s-1".into(),
-                claude: self.0.join("claude"),
-                archive: self.0.join("archive"),
-                codex: self.0.join("codex"),
-                opencode: vec![self.0.join("o.db")],
-            };
+        fn made_again(&self, client: Client, makers: &mut Makers) -> Result<Vec<String>, String> {
+            let q = serde_json::json!({
+                "root": self.0.join("project"),
+                "client": client,
+                "key": "s-1",
+                "claude": self.0.join("claude"),
+                "archive": self.0.join("archive"),
+                "codex": self.0.join("codex"),
+                "opencode": [self.0.join("o.db")],
+            });
+            let q: Made = serde_json::from_value(q).unwrap();
             let mut list: Vec<_> = makers.made(&q)?.files.into_iter().map(|x| x.path).collect();
             list.sort();
             Ok(list)
@@ -476,16 +364,19 @@ mod tests {
         let long = "x".repeat(5000);
         let (one, two) = (says(10, &format!("{long} one/a.png")), says(30, "two/b.png"));
         let mut makers = Makers::default();
-        assert_eq!(p.made_again("claude", &mut makers), Err("gone".into()));
+        assert_eq!(p.made_again(Client::Claude, &mut makers), Err("gone".into()));
         p.log(log, &[one.clone()]);
-        assert_eq!(p.made_again("claude", &mut makers).unwrap(), ["one/a.png"]);
+        assert_eq!(p.made_again(Client::Claude, &mut makers).unwrap(), ["one/a.png"]);
         p.log(log, &[one, two]);
-        assert_eq!(p.made_again("claude", &mut makers).unwrap(), ["one/a.png", "two/b.png"]);
+        assert_eq!(p.made_again(Client::Claude, &mut makers).unwrap(), ["one/a.png", "two/b.png"]);
         // Its sub-agents belong to it. Another log in the same place says other things.
         p.log("claude/projects/-x/s-1/subagents/agent-1.jsonl", &[says(31, "three/c.png")]);
-        assert_eq!(p.made_again("claude", &mut makers).unwrap().len(), 3);
+        assert_eq!(p.made_again(Client::Claude, &mut makers).unwrap().len(), 3);
         p.log(log, &[says(10, "two/b.png")]);
-        assert_eq!(p.made_again("claude", &mut makers).unwrap(), ["three/c.png", "two/b.png"]);
+        assert_eq!(
+            p.made_again(Client::Claude, &mut makers).unwrap(),
+            ["three/c.png", "two/b.png"]
+        );
     }
     #[test]
     fn a_session_has_only_what_it_made() {
@@ -540,7 +431,7 @@ mod tests {
             &[calls(490, "z", "mcp__draw__image", json(r#"{"out":"art/hero.png"}"#))],
         );
         assert_eq!(
-            p.made("claude").unwrap(),
+            p.made(Client::Claude).unwrap(),
             [
                 "art/hero.png",
                 "src/app.ts",
@@ -551,7 +442,7 @@ mod tests {
                 "videos/tilda/tilda.mp4",
             ]
         );
-        assert_eq!(p.made("codex"), Err("gone".into()));
+        assert_eq!(p.made(Client::Codex), Err("gone".into()));
     }
 
     #[test]
@@ -587,7 +478,7 @@ mod tests {
                 line(26, call("function_call_output", "", ("output", "ok"), "2")),
             ],
         );
-        assert_eq!(p.made("codex").unwrap(), ["a/b.rs", "a/new.rs", "out/x.png"]);
+        assert_eq!(p.made(Client::Codex).unwrap(), ["a/b.rs", "a/new.rs", "out/x.png"]);
     }
 
     #[test]
@@ -628,6 +519,6 @@ mod tests {
             db.execute("INSERT INTO part VALUES(?,?,'',1,?)", (id, message, data)).unwrap();
         }
         drop(db);
-        assert_eq!(p.made("opencode").unwrap(), ["a/new.ts", "a/run.ts", "child/c.md"]);
+        assert_eq!(p.made(Client::Opencode).unwrap(), ["a/new.ts", "a/run.ts", "child/c.md"]);
     }
 }

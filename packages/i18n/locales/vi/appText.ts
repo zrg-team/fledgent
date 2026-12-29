@@ -384,5 +384,5 @@ export const appText: Translated<'appText'> = {
   'chrome-extension_find': 'tiện ích mở rộng, trình duyệt, Edge, plugin, Web Store, popup, dấu trang',
   'website-audit_find':
     'SEO, Lighthouse, tốc độ, khả năng tiếp cận, WCAG, kiểm thử, link hỏng, Core Web Vitals',
-  'mcp-server_find': 'công cụ cho agent, Claude, Codex, tích hợp, API, kết nối, Model Context Protocol',
+  'mcp-server_find': 'công cụ cho agent, tích hợp, kết nối, API, {clients}, Model Context Protocol',
 }

@@ -7,7 +7,7 @@ use super::{
     trial::{chance, try_skill},
 };
 use crate::{
-    clients::start::executable,
+    clients::{own, start::executable},
     contracts::limit,
     fault,
     fault::{Res, Text},
@@ -232,8 +232,8 @@ fn fail(a: &mut Agent, job: &Job, problem: &Text) {
 }
 /// These say nothing about whether the client answers.
 const OF_SKILL: [&str; 3] = ["documentChanged", "documentInvalid", "skillLimit"];
-/// These do not go away by asking again.
-const FINAL: [&str; 3] = ["testClientMissing", "clientNotFound", "opencodeNativeRequired"];
+/// These do not go away by asking again. A client can have more of its own.
+const FINAL: [&str; 2] = ["testClientMissing", "clientNotFound"];
 
 /// Everything that the lanes share. Whoever needs it and the database takes this first.
 struct Shared {
@@ -459,7 +459,8 @@ impl Work<'_> {
                 let problem = e.0;
                 let code = problem.code().unwrap_or_default();
                 s.misses += usize::from(!OF_SKILL.contains(&code));
-                let halt = FINAL.contains(&code) || s.misses >= MOST_MISSES;
+                let last = FINAL.iter().chain(own(s.run.client).lasting());
+                let halt = last.into_iter().any(|x| *x == code) || s.misses >= MOST_MISSES;
                 self.settle(name, &mut |a| {
                     fail(a, &job, &problem);
                     if let Some(d) = a.documents.as_mut().filter(|_| halt) {
@@ -663,7 +664,7 @@ mod tests {
         })
         .unwrap();
         let run = shop.run(&|q| answers(q.prompt));
-        assert_eq!((&run["auto"], &run["items"][0]["state"]), (&json!(false), &json!("added")));
+        assert!(run["auto"] == false && states(&run).contains(&("three", "added")));
         let a = shop.agent();
         let d = a.documents.as_ref().unwrap();
         assert!(d.queue.is_none() && d.halted.is_none());

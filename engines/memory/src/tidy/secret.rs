@@ -52,6 +52,19 @@ impl Secrets {
         NUMBER.replace_all(text, back).into_owned()
     }
 }
+/// A text that leaves the user's own files for good, so nothing comes back into it.
+pub fn clean(text: &str) -> String {
+    let (mut out, mut done) = (String::with_capacity(text.len()), 0);
+    for place in places(text) {
+        out += &text[done..place.start];
+        out += "[SECRET]";
+        done = place.end;
+    }
+    out + &text[done..]
+}
+pub fn has(text: &str) -> bool {
+    !places(text).is_empty()
+}
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[SECRET (\d+)\]").unwrap());
 
 /// Where they are. Better one too many than one too few, because each comes back afterwards.

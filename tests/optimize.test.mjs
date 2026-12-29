@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { home, until } from './home.mjs'
-import { program } from './program.mjs'
+import { clients, program } from './program.mjs'
 
 const python = process.env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
 /** Says how it was started, and stays open. */
@@ -30,7 +30,7 @@ test('the Overview shows the files that each client reads by itself', async (t) 
       .sort()
   assert.deepEqual(await h.ask({ op: 'guides', id }), {
     files: [],
-    without: ['claude', 'codex', 'opencode'],
+    without: clients,
   })
 
   h.dir('proj/.git')
@@ -65,7 +65,7 @@ test('the Overview shows the files that each client reads by itself', async (t) 
   assert.deepEqual(await reads('opencode'), ['AGENTS.md', '~/AGENTS.md'])
   const { files, without } = await h.ask({ op: 'guides', id })
   const get = (label) => files.find((f) => f.label === label)
-  assert.deepEqual(without, [])
+  assert.ok(!without.some((client) => ['claude', 'codex', 'opencode'].includes(client)))
   assert.equal(get('.claude/rules').files, 1)
   assert.match(get('.claude/rules').text, /Always/)
   assert.deepEqual([get('docs/more.md').kind, get('docs/more.md').by], ['import', 'docs/style.md'])

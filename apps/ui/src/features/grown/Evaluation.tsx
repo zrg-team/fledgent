@@ -66,7 +66,9 @@ function Compared({ g: { s, kit }, score }: { g: Grown; score: Score }) {
   return (
     <div className="grownScore">
       <div className="between">
-        <b>{test ? t('grown.byClient', { client: names[test.client] }) : t('grown.bySessions')}</b>
+        <b>
+          {test?.client ? t('grown.byClient', { client: names[test.client] }) : t('grown.bySessions')}
+        </b>
         <b className={score.after > score.before ? 'grownGain' : ''}>
           <Gain from={score.before} to={score.after} />
         </b>

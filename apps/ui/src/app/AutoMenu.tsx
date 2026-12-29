@@ -8,11 +8,12 @@ import { useGrow } from '../features/grow/useGrow'
 import { TidyState } from '../features/memory/tidy/TidyState'
 import { useAutoTidy } from '../features/memory/tidy/useAutoTidy'
 import { wantTidy } from '../features/memory/tidy/useTidy'
+import { useSharing } from '../features/memory/useSharing'
 import { useI18n } from '../i18n/I18nProvider'
 import { learnState } from '../lib/agent'
 import type { Ctx } from './context'
 
-/** Turns on or off what an agent does by itself, and Freehand, from every page of it. */
+/** Turns on or off what an agent does by itself, and what its new sessions get, from every page of it. */
 export function AutoMenu({ ctx }: { ctx: Ctx }) {
   const { t } = useI18n()
   const { a, send, go } = ctx
@@ -22,6 +23,7 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
   const sessions = useGrow(ctx, 'sessions'),
     documents = useGrow(ctx, 'documents'),
     memories = useAutoTidy(ctx),
+    sharing = useSharing(ctx),
     freehand = usesFreehand(a)
   const starting = [sessions, documents].some((x) => x.on && x.busy),
     grow = { sessions: sessions.on, documents: documents.on }
@@ -103,6 +105,14 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
             flip={() => void send({ op: 'freehand', enabled: !freehand })}
           >
             <small>{t(freehand ? 'app.freehandOn' : 'app.freehandOff')}</small>
+          </Choice>
+          <Choice
+            title={t('memory.share')}
+            on={sharing.on}
+            busy={sharing.busy}
+            flip={() => void sharing.set(!sharing.on)}
+          >
+            <small>{t(sharing.on ? 'memory.shareOn' : 'memory.shareOff')}</small>
           </Choice>
         </Popover>
       )}

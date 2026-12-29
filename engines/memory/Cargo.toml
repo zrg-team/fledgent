@@ -3,10 +3,11 @@ name = "fledgent-memory"
 version = "0.14.0"
 edition = "2021"
 license = "MIT"
-description = "What the local Claude Code, Codex and OpenCode agents remember, grouped by project, and changes to it"
+description = "What the clients on this computer remember, grouped by project, and changes to it"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+fledgent-clients = { path = "../clients" }
 fledgent-scan = { path = "../scan" }
 rayon = "1"
 regex = "1"

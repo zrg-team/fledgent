@@ -80,9 +80,9 @@ export const storage: Translated<'storage'> = {
   freeAbout_cache: 'Client sẽ tự tải lại khi cần.',
   freeAbout_left: 'Cuộc trò chuyện của chúng đã không còn.',
   nothingFree: 'Không có gì thừa.',
-  packOld: 'Nén các phiên cũ của Claude Code',
+  packOld: 'Nén các phiên cũ của {clients}',
   packOldAbout:
-    'Chúng vẫn ở đây và trong phần tìm kiếm của Fledgent, và mở lại như trước. Sau khi mở, Claude Code mới liệt kê lại chúng.',
+    'Chúng vẫn ở đây và trong phần tìm kiếm của Fledgent, và mở lại như trước. Sau khi mở, client mới liệt kê lại chúng.',
   packAge: 'Không dùng ít nhất',
   frees: 'Giải phóng khoảng {size}',
   cleanNow: 'Dọn ngay',
@@ -97,8 +97,8 @@ export const storage: Translated<'storage'> = {
   methodScope:
     'Tính mọi phiên của các client trong mọi thư mục trên máy này, cùng những gì chúng giữ thêm. Không có gì rời khỏi máy bạn.',
   methodPack:
-    'Có thể nén phiên của Claude Code. Nhật ký chuyển sang thư mục dữ liệu của Fledgent và chỉ chiếm khoảng một phần tư. Mỗi bản sao được kiểm tra trước khi xóa bản gốc. Claude Code mặc định xóa phiên sau 30 ngày, còn phiên đã nén thì được giữ.',
+    'Có thể nén phiên của {clients}. Nhật ký chuyển sang thư mục dữ liệu của Fledgent và chỉ chiếm khoảng một phần tư. Mỗi bản sao được kiểm tra trước khi xóa bản gốc.',
   methodDelete:
-    'Xóa là mất hẳn. Codex và OpenCode tự xóa phiên của chúng. Phiên đang chạy hoặc vừa dùng trong năm phút qua không bao giờ bị đụng đến.',
+    'Xóa là mất hẳn. Client nào có lệnh xóa thì tự xóa phiên của mình. Phiên đang chạy hoặc vừa dùng trong năm phút qua không bao giờ bị đụng đến.',
   methodClean: 'Dọn dẹp chỉ xóa bản cũ của chương trình, bộ nhớ đệm và tệp của những phiên đã kết thúc.',
 }

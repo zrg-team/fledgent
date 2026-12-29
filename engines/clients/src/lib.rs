@@ -32,10 +32,11 @@ macro_rules! clients {
         }
         /// Brings in the files of all clients, with a function `own` that gives the one of a client.
         /// Each file has a type with the name of its client, which has the trait that is named here.
+        /// With `pub` in front, files of the same client in other programs can use them too.
         #[macro_export]
         macro_rules! files {
-            ($Own:ident) => {
-                $(mod $id;)+
+            ($files:vis $Own:ident) => {
+                $($files mod $id;)+
                 /// What the file of a client says.
                 pub fn own(client: $crate::Client) -> &'static dyn $Own {
                     match client { $($crate::Client::$Name => &$id::$Name),+ }
@@ -131,7 +132,7 @@ mod tests {
     fn there_is_a_value_for_every_client() {
         let mut all: Each<u8> = from_str(r#"{"codex":2,"none":{"a":[1]}}"#).unwrap();
         all[Client::Opencode] += 7;
-        assert_eq!(to_string(&all).unwrap(), r#"{"claude":0,"codex":2,"opencode":7}"#);
+        assert!(to_string(&all).unwrap().starts_with(r#"{"claude":0,"codex":2,"opencode":7"#));
         assert_eq!(Each::new(|c| c.name().len())[Client::Codex], 5);
         // Beside other fields it leaves alone what is not about a client.
         #[derive(Deserialize)]

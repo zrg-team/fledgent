@@ -13,22 +13,13 @@ use crate::{
     fault::Res,
     history::Fact,
     project::short,
-    types::{now, Agent, Check, Client, Gaps, NoteSource, Origin, Scan, Totals},
+    types::{now, Agent, Check, Client, Gaps, NoteSource, Origin, Scan},
 };
 use fledgent_js as js;
 use indexmap::IndexMap;
 use rules::{own_rules, Said};
 use std::collections::HashSet;
 
-impl Totals {
-    pub fn of(&mut self, client: Client) -> &mut f64 {
-        match client {
-            Client::Claude => &mut self.claude,
-            Client::Codex => &mut self.codex,
-            Client::Opencode => &mut self.opencode,
-        }
-    }
-}
 /// How good a check is. One that ever failed, or that passed only once, is not good enough.
 pub fn score(passes: f64, failures: f64) -> f64 {
     if failures > 0.0 || passes < 2.0 {
@@ -72,10 +63,10 @@ pub fn learn(a: &mut Agent, input: Input) -> Res<()> {
     let mut checks: IndexMap<&str, Check> = IndexMap::new();
     let mut said: IndexMap<&str, Said> = IndexMap::new();
     for f in input.facts {
-        *scan.totals.of(f.client) += 1.0;
+        scan.totals[f.client] += 1.0;
         scan.limited += f64::from(u8::from(f.limited == Some(true)));
         if !f.day.is_empty() {
-            *scan.daily.entry(f.day.clone()).or_default().of(f.client) += 1.0;
+            scan.daily.entry(f.day.clone()).or_default()[f.client] += 1.0;
         }
         for (command, ok) in &f.checks {
             let c = checks.entry(command).or_insert_with(|| Check {
@@ -178,7 +169,7 @@ mod tests {
     use super::*;
     use crate::{
         testing::{agent, Desk},
-        types::{Grow, Proof, ProofExample, Skill},
+        types::{Each, Grow, Proof, ProofExample, Skill},
     };
     fn fact(sid: &str, checks: &[(&str, bool)], rules: &[&str]) -> Fact {
         Fact {
@@ -244,7 +235,13 @@ mod tests {
         let claude = Fact { client: Client::Claude, limited: Some(true), ..fact("2", &[], &[]) };
         let old = Fact { day: String::new(), ..fact("3", &[], &[]) };
         look(&mut a, &[fact("1", &[], &[]), claude, old], false, &|_| true);
-        let totals = |claude, codex| Totals { claude, codex, opencode: 0.0 };
+        let totals = |claude, codex| {
+            Each::new(|c| match c {
+                Client::Claude => claude,
+                Client::Codex => codex,
+                _ => 0.0,
+            })
+        };
         assert_eq!((a.scan.totals.clone(), a.scan.limited), (totals(1.0, 2.0), 1.0));
         assert_eq!(a.scan.daily.get("2026-12-01"), Some(&totals(1.0, 1.0)));
         assert_eq!((a.scan.daily.len(), a.scan.examples), (1, Some(4.0)));

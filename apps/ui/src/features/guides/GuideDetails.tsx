@@ -31,7 +31,7 @@ export function GuideDetails({ ctx, f }: { ctx: Ctx; f: GuideFile }) {
                   <b>{names[c]}</b>
                   <small>
                     {!reads
-                      ? t(whyNot(f, c))
+                      ? whyNot(f, c, t)
                       : f.by
                         ? t('guides.imported', { file: f.by })
                         : t('guides.reads')}

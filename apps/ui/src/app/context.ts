@@ -65,11 +65,12 @@ export type MemoryRequest = Extract<
       | 'memorySave'
       | 'memoryRemove'
       | 'memoryRestore'
-      | 'memoryCodex'
+      | 'memorySwitch'
       | 'memoryApply'
       | 'memoryLeave'
       | 'memoryAuto'
       | 'memoryStop'
+      | 'syncShare'
   }
 >
 

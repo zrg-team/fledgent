@@ -1,10 +1,12 @@
 //! fledgent-scan: finds the local agent sessions of one project folder, or what was made in it.
 //! Reads one JSON request on stdin and writes one JSON response on stdout.
 //! It only reads logs. It never writes files, runs commands or opens connections.
+use fledgent_clients::{Client, Each};
 use fledgent_scan::{
+    clients::own,
     files::{stamp, walk},
-    log::{self, Client, Found},
-    opencode, progress, results,
+    log::{self, Found},
+    progress, results,
     scope::Scope,
     session::{short, Digest},
 };
@@ -37,10 +39,9 @@ struct Request {
     root: String,
     home: String,
     neutral: Vec<String>,
-    /// Folders or databases to read, by client. Absent clients were not asked for.
-    claude: Option<Vec<String>>,
-    codex: Option<Vec<String>>,
-    opencode: Option<Vec<String>>,
+    /// Folders with logs, or databases. The clients that are absent were not asked for.
+    #[serde(flatten)]
+    places: Each<Option<Vec<String>>>,
     /// Starts every stamp, so the app can expire its cache.
     epoch: String,
     /// File key to stamp. Unchanged files are not read again.
@@ -51,7 +52,7 @@ struct Request {
 #[derive(Serialize)]
 struct Response {
     files: Vec<Entry>,
-    /// OpenCode sessions, which are never cached.
+    /// Those from databases, which are never cached.
     sessions: Vec<Digest>,
     children: usize,
     missing: Vec<&'static str>,
@@ -99,21 +100,20 @@ fn scan(q: &Request) -> io::Result<Response> {
     let scope = Scope::new(&q.root, &q.neutral, &q.home)?;
     let mut out =
         Response { files: vec![], sessions: vec![], children: 0, missing: vec![], skipped: 0 };
-    let mut files = Vec::new();
-    for (client, dirs) in [(Client::Claude, &q.claude), (Client::Codex, &q.codex)] {
-        let Some(dirs) = dirs else { continue };
-        let mut found = false;
-        for dir in dirs.iter().map(Path::new) {
-            if fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
-                found = true;
-                let mut list = Vec::new();
-                walk(dir, &mut list, &mut out.skipped);
-                list.sort();
-                files.extend(list.into_iter().map(|p| (client, p)));
-            }
-        }
-        if !found {
-            out.missing.push(client.name());
+    let mut found: Each<bool> = Each::default();
+    let (mut files, mut databases) = (vec![], vec![]);
+    let places = || q.places.iter().filter_map(|(client, list)| Some((client, list.as_ref()?)));
+    for (client, place) in places().flat_map(|(c, list)| list.iter().map(move |p| (c, p))) {
+        let place = Path::new(place);
+        let Ok(kind) = fs::symlink_metadata(place) else { continue };
+        if kind.is_dir() {
+            found[client] = true;
+            let mut list = Vec::new();
+            walk(place, &mut list, &mut out.skipped);
+            list.sort();
+            files.extend(list.into_iter().map(|p| (client, p)));
+        } else if kind.is_file() {
+            databases.push((client, place));
         }
     }
     let mut files: Vec<_> = files
@@ -149,23 +149,14 @@ fn scan(q: &Request) -> io::Result<Response> {
     entries.sort_by_key(|e| e.0);
     out.skipped += entries.iter().filter(|e| e.1.is_none()).count();
     out.files = entries.into_iter().filter_map(|e| e.1).collect();
-    if let Some(list) = &q.opencode {
-        let mut found = false;
-        for file in list.iter().map(Path::new) {
-            if !fs::symlink_metadata(file).is_ok_and(|m| m.is_file()) {
-                continue;
-            }
-            if let Ok(db) = opencode::read(&scope, file) {
-                found = true;
-                out.sessions.extend(db.sessions);
-                out.children += db.children;
-                out.skipped += db.skipped;
-            }
-        }
-        if !found {
-            out.missing.push("opencode");
-        }
+    for (client, file) in databases {
+        let Some(db) = own(client).database(&scope, file) else { continue };
+        found[client] = true;
+        out.sessions.extend(db.sessions);
+        out.children += db.children;
+        out.skipped += db.skipped;
     }
+    out.missing = places().filter(|(c, _)| !found[*c]).map(|(c, _)| c.name()).collect();
     Ok(out)
 }
 fn main() {

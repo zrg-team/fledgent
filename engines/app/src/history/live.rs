@@ -4,7 +4,7 @@ use crate::{
     fault::{Fault, Res, Text},
     helpers::{ask_with, fields, Steady},
     home::World,
-    places::{asked, packed, Places},
+    places::{asked, sessions, Places},
     types::Client,
 };
 use serde::Deserialize;
@@ -12,18 +12,11 @@ use serde_json::{json, value::RawValue, Map, Value};
 use std::{sync::Arc, time::Duration};
 
 fn place(world: &World) -> Map<String, Value> {
-    let places = Places::of(world);
-    fields(json!({
-        "home": world.home, "neutral": places.neutral, "claude": world.claude(),
-        "codex": world.codex(), "opencode": places.opencode, "runs": asked(world),
+    let mut all = fields(json!({
+        "home": world.home, "neutral": Places::of(world).neutral, "runs": asked(world),
         "own": std::process::id()
-    }))
-}
-/// Only where the logs are, which is all that a question about one session needs.
-fn logs(world: &World) -> Map<String, Value> {
-    let mut all = place(world);
-    all.retain(|key, _| matches!(key.as_str(), "claude" | "codex" | "opencode"));
-    all.insert("archive".into(), packed(world).into());
+    }));
+    all.extend(sessions(world));
     all
 }
 /// The program has said that there is no such log.
@@ -130,7 +123,7 @@ impl Watcher {
     /// What a session or a sub-agent says, or what a command writes to `output`. That path has to
     /// come from an earlier look. `run` is the file of a run of Fledgent itself.
     pub fn view(&self, view: Value) -> Res<Box<RawValue>> {
-        let mut question = logs(&self.world);
+        let mut question = sessions(&self.world);
         question.insert("view".into(), view);
         // The client has deleted its log, or it never wrote one.
         self.reader.raw(&question).map_err(|e| if is_gone(&e) { fault!("viewGone") } else { e })
@@ -153,7 +146,7 @@ impl Finder {
     }
     /// Up to `most` rows of each session in the question, for those that have the words.
     pub fn find<T: serde::de::DeserializeOwned>(&self, find: Value) -> Res<T> {
-        let mut question = logs(&self.world);
+        let mut question = sessions(&self.world);
         question.insert("find".into(), find);
         self.program.ask(&question)
     }
@@ -174,7 +167,7 @@ impl Maker {
     }
     /// What it has made and changed in a project. Nothing when its client keeps no log of it.
     pub fn made<T: serde::de::DeserializeOwned>(&self, root: &str, session: Value) -> Res<T> {
-        let mut question = logs(&self.world);
+        let mut question = sessions(&self.world);
         question.insert("root".into(), root.into());
         question.extend(fields(session));
         match self.program.ask(&question) {
@@ -186,7 +179,7 @@ impl Maker {
     }
     /// The figures and the files of the sessions in `about`, by the prices of the user.
     pub fn work(&self, root: &str, rates: &[Value], about: Value) -> Res<Box<RawValue>> {
-        let mut question = logs(&self.world);
+        let mut question = sessions(&self.world);
         question.insert("root".into(), root.into());
         question.insert("rates".into(), rates.into());
         question.extend(fields(about));
@@ -237,8 +230,8 @@ mod tests {
     fn a_question_about_one_session_says_only_where_the_logs_are() {
         let vars = [("FLEDGENT_HOME".to_owned(), "data".to_owned())];
         let w = World::new("/me".into(), vars).unwrap();
-        let keys: Vec<String> = logs(&w).keys().cloned().collect();
-        assert_eq!(keys, ["claude", "codex", "opencode", "archive"]);
+        let keys: Vec<String> = sessions(&w).keys().cloned().collect();
+        assert_eq!(keys, ["claude", "archive", "codex", "opencode"]);
         assert!(place(&w).contains_key("neutral"));
         assert!(is_gone(&fault!("scannerFailed", detail = "gone")));
         assert!(

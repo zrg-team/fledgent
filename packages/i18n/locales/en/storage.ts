@@ -78,9 +78,9 @@ export const storage = {
   freeAbout_cache: 'The client gets them again when it needs them.',
   freeAbout_left: 'Their conversations are gone already.',
   nothingFree: 'Nothing is left over.',
-  packOld: 'Compress old sessions of Claude Code',
+  packOld: 'Compress old sessions of {clients}',
   packOldAbout:
-    'They stay here and in Fledgent’s search, and open as before. Claude Code itself lists them again after that.',
+    'They stay here and in Fledgent’s search, and open as before. The client itself lists them again after that.',
   packAge: 'Not used for at least',
   frees: 'Frees about {size}',
   cleanNow: 'Clean up now',
@@ -107,9 +107,9 @@ export const storage = {
   methodScope:
     'All sessions of your clients in every folder of this computer are counted, and what the clients keep besides them. Nothing leaves your computer.',
   methodPack:
-    'Compressing works for Claude Code. The log moves to the data folder of Fledgent and takes about a quarter of the room. Each copy is checked before the original goes. Claude Code deletes sessions after 30 days by default, and compressed ones stay.',
+    'Compressing works for {clients}. The log moves to the data folder of Fledgent and takes about a quarter of the room. Each copy is checked before the original goes.',
   methodDelete:
-    'Deleting is for good. Codex and OpenCode delete their sessions themselves. A session that runs, or that was used in the last five minutes, is never touched.',
+    'Deleting is for good. A client that has a command for it deletes the session itself. A session that runs, or that was used in the last five minutes, is never touched.',
   methodClean:
     'Clean up only takes old versions of programs, caches, and files whose session has ended.',
 } as const

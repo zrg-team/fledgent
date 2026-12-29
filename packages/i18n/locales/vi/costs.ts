@@ -85,7 +85,7 @@ export const costs: Translated<'costs'> = {
   part_skills: 'Tạo và thử skill',
   loadingTitle: 'Đang đọc số liệu…',
   methodPlans:
-    'Hạn mức do chính client cung cấp. Trang này hỏi ngay khi bạn mở (tối đa 5 phút một lần), mỗi 30 phút nếu trang vẫn mở và mỗi khi bạn bấm Cập nhật. Để hỏi, Fledgent chạy lệnh xem mức dùng của Claude Code và hỏi app server của Codex. Không gửi prompt và Fledgent không đọc thông tin đăng nhập. Hạn mức tính trên mọi thiết bị, còn token và chi phí chỉ tính trên máy này.',
+    'Hạn mức do chính client cung cấp. Trang này hỏi ngay khi bạn mở (tối đa 5 phút một lần), mỗi 30 phút nếu trang vẫn mở và mỗi khi bạn bấm Cập nhật. Việc hỏi không gửi prompt và Fledgent không đọc thông tin đăng nhập. Hạn mức tính trên mọi thiết bị, còn token và chi phí chỉ tính trên máy này.',
   plans: 'Gói thuê bao và hạn mức',
   plansNote: 'Hạn mức tính trên mọi thiết bị',
   plansAsking: 'Đang hỏi client về hạn mức gói của bạn…',

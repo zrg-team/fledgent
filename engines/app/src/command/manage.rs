@@ -152,6 +152,11 @@ fn new_one(p: &Preset, runners: &[&str]) -> Value {
     }
     all
 }
+/// The start of a word that its plural has too, so "library" also finds "libraries".
+fn stem(word: &str) -> &str {
+    let short = ["ies", "y", "s"].iter().find_map(|end| word.strip_suffix(end));
+    short.filter(|short| short.chars().count() > 2).unwrap_or(word)
+}
 /// The servers of the user and those from the list that need no key.
 fn servers(all: &Routing, words: &str) -> Value {
     let routes = &all.shown.routes;
@@ -159,7 +164,8 @@ fn servers(all: &Routing, words: &str) -> Value {
     let more = ALL.presets.iter().filter(|p| !there(p)).map(|p| new_one(p, &all.runners));
     let all: Vec<Value> = routes.iter().map(known).chain(more).collect();
     let words = words.to_lowercase();
-    let wanted: Vec<&str> = words.split(js::is_space).filter(|word| !word.is_empty()).collect();
+    let wanted = words.split(js::is_space).filter(|word| !word.is_empty());
+    let wanted: Vec<&str> = wanted.map(stem).collect();
     if wanted.is_empty() {
         return json!({ "servers": all });
     }
@@ -286,6 +292,8 @@ mod tests {
         let all = Routing { shown, commands: vec![], runners: vec![] };
         let found = servers(&all, "own svelte");
         assert_eq!(found["servers"][0]["name"], "own");
+        // The built-in servers stand first in the list, and one of them reads library coordinates.
+        assert_eq!(servers(&all, "library documentation")["servers"][0]["name"], "context7");
         assert!(found["servers"].as_array().unwrap().iter().any(|x| x["name"] == "svelte"));
         assert_eq!(servers(&all, "qqqq")["servers"], json!([]));
         assert!(servers(&all, "qqqq")["all"].as_array().unwrap().len() > 10);

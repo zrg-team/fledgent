@@ -1,7 +1,7 @@
-//! What a line in the log of a client says, as rows of a conversation.
+//! What was said and done in a conversation, as rows. The file of each client makes them out of the
+//! lines of its logs, with what is here.
 use crate::{
     acts::{describe, Input},
-    codex,
     model::Act,
 };
 use fledgent_scan::{lenient::iso, text::mask};
@@ -13,7 +13,7 @@ const TEXT: usize = 20_000;
 const COMMAND: usize = 3_000;
 const RESULT: usize = 3_000;
 /// Changed lines of a file, and characters of one of them.
-const PATCH: usize = 200;
+pub const PATCH: usize = 200;
 const LINE: usize = 400;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -76,17 +76,17 @@ pub enum Part {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Line(pub Option<i64>, pub String);
 
-fn cut(text: &str, most: usize) -> String {
+pub fn cut(text: &str, most: usize) -> String {
     match text.char_indices().nth(most) {
         Some((i, _)) => text[..i].to_owned() + "…",
         None => text.to_owned(),
     }
 }
-fn when(v: &Value) -> i64 {
+pub fn when(v: &Value) -> i64 {
     v.as_str().and_then(iso).or(v.as_i64()).unwrap_or(0)
 }
 /// The text of a message or a result, which can be in several blocks.
-fn words(v: &Value) -> String {
+pub fn words(v: &Value) -> String {
     let one = |b: &Value| b["text"].as_str().map(str::to_owned);
     match v {
         Value::String(s) => s.clone(),
@@ -95,7 +95,7 @@ fn words(v: &Value) -> String {
     }
 }
 /// The list uses the short label. The conversation keeps line breaks and indentation in scripts.
-fn command_detail(act: Act, input: &Value, label: &str) -> Option<String> {
+pub fn command_detail(act: Act, input: &Value, label: &str) -> Option<String> {
     if act != Act::Run {
         return None;
     }
@@ -106,7 +106,7 @@ fn command_detail(act: Act, input: &Value, label: &str) -> Option<String> {
     let safe = mask(command);
     (safe != label).then(|| cut(&safe, COMMAND))
 }
-fn step(tool: &str, input: &Value) -> Part {
+pub fn step(tool: &str, input: &Value) -> Part {
     let text = input.to_string();
     let given: Input = serde_json::from_str(&text).unwrap_or_default();
     let (act, label, _) = describe(tool, &given, "");
@@ -115,13 +115,13 @@ fn step(tool: &str, input: &Value) -> Part {
     let tool = input["subagent_type"].as_str().unwrap_or(tool);
     Part::Step { act, label, detail, tool: cut(tool.trim(), 80), patch: vec![] }
 }
-fn result(text: &str, failed: bool, patch: Vec<Line>) -> Part {
+pub fn result(text: &str, failed: bool, patch: Vec<Line>) -> Part {
     // The first line keeps its indent, so that it stays in line with the others.
     let text = text.trim_end().trim_start_matches(['\r', '\n']);
     Part::Result { text: text.to_owned(), failed, lines: text.lines().count(), patch }
 }
 /// Gives the lines of a change their numbers. A removed line has its old one.
-fn numbered<'a>(old: i64, new: i64, lines: impl Iterator<Item = &'a str>) -> Vec<Line> {
+pub fn numbered<'a>(old: i64, new: i64, lines: impl Iterator<Item = &'a str>) -> Vec<Line> {
     let (mut old, mut new) = (old, new);
     let one = |line: &'a str| {
         let at = if line.starts_with('-') { old } else { new };
@@ -132,29 +132,11 @@ fn numbered<'a>(old: i64, new: i64, lines: impl Iterator<Item = &'a str>) -> Vec
     // A note such as "No newline at end of file" is not a line of the file.
     lines.filter(|l| !l.starts_with('\\')).map(one).collect()
 }
-fn cut_line(line: &str) -> String {
+pub fn cut_line(line: &str) -> String {
     line.trim_end().chars().take(LINE).collect()
 }
-/// What Claude Code writes down about a file that it changed or made.
-fn changed(v: &Value) -> Vec<Line> {
-    let hunks = v["structuredPatch"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let mut patch: Vec<Line> = hunks
-        .iter()
-        .flat_map(|h| {
-            let lines = h["lines"].as_array().into_iter().flatten().filter_map(Value::as_str);
-            let start = |name: &str| h[name].as_i64().unwrap_or(1);
-            numbered(start("oldStart"), start("newStart"), lines)
-        })
-        .collect();
-    if hunks.is_empty() && v["type"] == "create" {
-        let lines = v["content"].as_str().unwrap_or_default().lines();
-        patch = (1..).zip(lines).map(|(n, l)| Line(Some(n), cut_line(&format!("+{l}")))).collect();
-    }
-    patch.truncate(PATCH);
-    patch
-}
 /// The lines of a unified diff. The patches of Codex have the same marks, but no numbers.
-fn diff(text: &str) -> Vec<Line> {
+pub fn diff(text: &str) -> Vec<Line> {
     let mut patch = Vec::new();
     let numbers = |head: &str| {
         let mut parts = head.split([' ', ',']).filter(|p| p.starts_with(['-', '+']));
@@ -187,141 +169,9 @@ fn diff(text: &str) -> Vec<Line> {
     patch
 }
 /// What the client writes in the name of the user is not something that was asked.
-fn asked(text: &str) -> bool {
+pub fn asked(text: &str) -> bool {
     let text = text.trim_start();
     !text.is_empty() && !text.starts_with('<') && !text.starts_with("[Request interrupted")
-}
-
-pub fn claude_row(v: &Value, line: u64, rows: &mut Vec<Row>) {
-    let at = when(&v["timestamp"]);
-    let content = &v["message"]["content"];
-    let blocks = content.as_array().map(Vec::as_slice).unwrap_or_default();
-    let id = |i: usize| format!("{line}-{i}");
-    match v["type"].as_str() {
-        Some("user") => {
-            for b in blocks.iter().filter(|b| b["type"] == "tool_result") {
-                let id = b["tool_use_id"].as_str().unwrap_or_default().to_owned();
-                let (text, failed) = (words(&b["content"]), b["is_error"] == true);
-                let part = result(&text, failed, changed(&v["toolUseResult"]));
-                rows.push(Row { id, at, place: line, part });
-            }
-            let text = words(content);
-            // After a summary its text is in the log like a request.
-            let own = v["isMeta"] != true && v["isCompactSummary"] != true;
-            if own && asked(&text) {
-                rows.push(Row {
-                    id: id(0),
-                    at,
-                    place: line,
-                    part: Part::Ask { text: text.trim().to_owned() },
-                });
-            }
-        }
-        Some("assistant") => {
-            for (i, b) in blocks.iter().enumerate() {
-                match b["type"].as_str() {
-                    Some("text") => {
-                        let text = b["text"].as_str().unwrap_or_default().trim().to_owned();
-                        if !text.is_empty() {
-                            rows.push(Row { id: id(i), at, place: line, part: Part::Say { text } });
-                        }
-                    }
-                    Some("tool_use") => {
-                        let tool = b["name"].as_str().unwrap_or_default();
-                        let id = b["id"].as_str().unwrap_or_default().to_owned();
-                        rows.push(Row { id, at, place: line, part: step(tool, &b["input"]) });
-                    }
-                    _ => {}
-                }
-            }
-        }
-        Some("system") if v["subtype"] == "compact_boundary" => {
-            rows.push(Row { id: id(0), at, place: line, part: Part::Compact });
-        }
-        _ => {}
-    }
-}
-pub fn codex_row(v: &Value, line: u64, rows: &mut Vec<Row>) {
-    let (at, p) = (when(&v["timestamp"]), &v["payload"]);
-    if v["type"] == "compacted" {
-        rows.push(Row { id: line.to_string(), at, place: line, part: Part::Compact });
-    }
-    if v["type"] != "response_item" {
-        return;
-    }
-    let call = || p["call_id"].as_str().unwrap_or_default().to_owned();
-    match p["type"].as_str() {
-        Some("message") => {
-            let text = words(&p["content"]);
-            let part = match p["role"].as_str() {
-                Some("user") if asked(&text) => Part::Ask { text: text.trim().to_owned() },
-                Some("assistant") if !text.trim().is_empty() => {
-                    Part::Say { text: text.trim().to_owned() }
-                }
-                _ => return,
-            };
-            rows.push(Row { id: line.to_string(), at, place: line, part });
-        }
-        Some("function_call" | "custom_tool_call") => {
-            let name = p["name"].as_str().unwrap_or_default();
-            let tool = match p["namespace"].as_str().filter(|n| n.starts_with("mcp__")) {
-                Some(server) => format!("{server}__{name}"),
-                None => name.to_owned(),
-            };
-            let given = p["arguments"].as_str().or(p["input"].as_str()).unwrap_or_default();
-            let (act, label, _) = codex::call(&tool, given, "");
-            let input = serde_json::from_str::<Value>(given).unwrap_or_default();
-            let detail = command_detail(act, &input, &label);
-            let text = input["input"].as_str().unwrap_or(given);
-            let patch = if act == Act::Edit { diff(text) } else { vec![] };
-            let part = Part::Step { act, label, detail, tool: cut(tool.trim(), 80), patch };
-            rows.push(Row { id: call(), at, place: line, part });
-        }
-        Some("function_call_output" | "custom_tool_call_output") => {
-            let out = &p["output"];
-            let text = if out.is_object() { words(&out["content"]) } else { words(out) };
-            let failed = out["success"] == false;
-            rows.push(Row { id: call(), at, place: line, part: result(&text, failed, vec![]) });
-        }
-        _ => {}
-    }
-}
-
-pub fn open_row(role: &str, id: &str, at: i64, place: u64, b: &Value, rows: &mut Vec<Row>) {
-    let text = b["text"].as_str().unwrap_or_default();
-    match (role, b["type"].as_str()) {
-        ("user", Some("text")) if b["synthetic"] != true && asked(text) => {
-            rows.push(Row {
-                id: id.to_owned(),
-                at,
-                place,
-                part: Part::Ask { text: text.trim().to_owned() },
-            });
-        }
-        ("assistant", Some("text")) if !text.trim().is_empty() => {
-            rows.push(Row {
-                id: id.to_owned(),
-                at,
-                place,
-                part: Part::Say { text: text.trim().to_owned() },
-            });
-        }
-        (_, Some("tool")) => {
-            let state = &b["state"];
-            let tool = b["tool"].as_str().or(b["name"].as_str()).unwrap_or_default();
-            let at =
-                b["time"]["created"].as_i64().or(state["time"]["start"].as_i64()).unwrap_or(at);
-            rows.push(Row { id: id.to_owned(), at, place, part: step(tool, &state["input"]) });
-            let failed = state["status"] == "error";
-            if failed || state["status"] == "completed" {
-                let out = [&state["output"], &state["content"], &state["error"]];
-                let text = out.iter().map(|v| words(v)).find(|s| !s.is_empty()).unwrap_or_default();
-                let patch = diff(state["metadata"]["diff"].as_str().unwrap_or_default());
-                rows.push(Row { id: id.to_owned(), at, place, part: result(&text, failed, patch) });
-            }
-        }
-        _ => {}
-    }
 }
 
 #[cfg(test)]
@@ -339,18 +189,12 @@ pub mod tests {
         };
         rows.iter().map(one).collect()
     }
-    fn shown(lines: &[Line]) -> Vec<String> {
+    pub fn shown(lines: &[Line]) -> Vec<String> {
         let one = |l: &Line| l.0.map(|n| n.to_string()).unwrap_or_default() + &l.1;
         lines.iter().map(one).collect()
     }
     #[test]
-    fn shows_what_changed_in_a_file() {
-        let edit = r#"{"structuredPatch":[{"oldStart":4,"newStart":6,"lines":[" a","-b","+c","+d"," e","\\ No newline"]}]}"#;
-        let lines = changed(&serde_json::from_str(edit).unwrap());
-        assert_eq!(shown(&lines), ["6 a", "5-b", "7+c", "8+d", "9 e"]);
-        let made = r#"{"type":"create","content":"x\ny\n","structuredPatch":[]}"#;
-        assert_eq!(shown(&changed(&serde_json::from_str(made).unwrap())), ["1+x", "2+y"]);
-        assert!(changed(&Value::Null).is_empty());
+    fn reads_a_diff() {
         let unified = "--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@ fn a()\n one\n-two\n+zwei\n";
         assert_eq!(shown(&diff(unified)), ["1 one", "2-two", "2+zwei"]);
         let codex = "*** Begin Patch\n*** Update File: a.rs\n@@ fn a()\n one\n-two\n+zwei\n*** Add File: b.rs\n+new\n*** End Patch";
@@ -382,30 +226,5 @@ pub mod tests {
         let Part::Step { label, detail, .. } = step("bash", &input) else { panic!() };
         assert!(label.ends_with('…'));
         assert_eq!(detail.unwrap(), format!("{prefix} ••• a…"));
-    }
-    #[test]
-    fn reads_multiline_codex_commands() {
-        let mut rows = vec![];
-        let input = serde_json::json!({"cmd": "ls\n  pwd"});
-        let call = serde_json::json!({
-            "type": "response_item",
-            "payload": {"type": "function_call", "name": "exec_command", "arguments": input.to_string()}
-        });
-        codex_row(&call, 0, &mut rows);
-        assert_eq!(said(&rows), ["Run ls pwd ls\n  pwd"]);
-    }
-    #[test]
-    fn reads_codex() {
-        let mut rows = Vec::new();
-        for line in [
-            r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>x"}]}}"#,
-            r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix it"}]}}"#,
-            r#"{"type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"npm test\"}","call_id":"1"}}"#,
-            r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"1","output":"ok"}}"#,
-            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done"}]}}"#,
-        ] {
-            codex_row(&serde_json::from_str(line).unwrap(), 0, &mut rows);
-        }
-        assert_eq!(said(&rows), ["> Fix it", "Run npm test -", "= ok false", "Done"]);
     }
 }

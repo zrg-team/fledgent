@@ -116,7 +116,8 @@ impl Service {
         let folder = before.as_ref().and_then(|x| x.dir.clone());
         let opened = self.open_client(&a, q.client, optimize, |ticket| {
             let (resume, folder) = (q.resume.clone(), folder.clone());
-            let going = Going { task, resume, folder: folder.clone(), fork: false, optimize };
+            let going =
+                Going { task, resume, folder: folder.clone(), optimize, ..Going::default() };
             let run = session_command(&self.world, &a, q.client, &going, ticket)?;
             let mut about = About::new(&a.id, q.client);
             about.task = name.as_deref().map(first_line);

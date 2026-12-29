@@ -431,6 +431,19 @@ Each client remembers in its own way. Select its name at the lower left of the g
 
 Fledgent never changes the `CLAUDE.md` or `AGENTS.md` of a repo for this.
 
+### One memory for all clients
+
+At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, and under **Auto learn** at the top of it. It is off until you turn it on.
+
+- **Which notes:** those that Claude Code keeps for this project. When it keeps none, because it is not installed or its memory is off, the project gets a folder in `~/.fledgent/memory/projects`.
+- **What a session gets:** a list of the most useful notes that its client does not know yet. It can read them, search in all of them, and write new ones. Each note says which client wrote it.
+- **What Fledgent has told a client so far** becomes notes for all of them. **Undo** takes that back.
+- **Who gets them:** the notes also go to the provider of each client that you use in this project. A password or key that Fledgent recognizes is left out, and the command that writes a note refuses it.
+- **Turning it off** deletes nothing. What is in the folder of Fledgent is not listed while it is off, and comes back when you turn it on again.
+- **Sessions that you start outside Fledgent** only hear of the notes when the profile of the project is installed for their client. Claude Code always starts with its own.
+
+In a terminal, `fledgent memory` reads and writes the same notes. See [the commands](CLI.md).
+
 ### Optimize memories
 
 Over time memories repeat each other, and some are no longer true. Select **Optimize** above the list of the page or the tab. As soon as suggestions wait for you, the button stands out and says **Review**, with their number. While they are open, the map shows only the memories that they are about. Select one to read it, and **Suggestions** leads back.

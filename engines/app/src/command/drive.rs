@@ -275,16 +275,12 @@ pub fn drive(
     if !confirmed && !stdin().is_terminal() {
         return Err(fault!("confirmNeeded"));
     }
-    let name = match client {
-        Client::Claude => "Claude Code",
-        Client::Codex => "Codex",
-        Client::Opencode => "OpenCode",
-    };
+    let name = client.title();
     line(&page.paint(BOLD, &say("drive.title", json!({ "client": name }))));
     line(&page.paint(GRAY, &a.root));
     let mut sends = say("drive.sends", json!({ "client": name }));
-    if client == Client::Codex {
-        sends += &format!(" {}", say("drive.codex", Value::Null));
+    if let Some(more) = page.say.own(client, "tests") {
+        sends += &format!(" {more}");
     }
     line(&page.prose(&sends));
     line(&page.prose(&match budget {

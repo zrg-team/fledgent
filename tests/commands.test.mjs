@@ -15,7 +15,7 @@ async function load(entry) {
 const { callCommand, toolsCommand, nativeName, bashTool, sampleArgs, commandLine } = await load(
   'apps/ui/src/lib/commands.ts',
 )
-const { nativeTools, isolation } = await load('packages/contracts/freehand.ts')
+const { clientFacts } = await load('packages/contracts/clients/index.ts')
 const { countTools } = await load('apps/ui/src/features/freehand/counts.ts')
 
 test('MCP tools become commands that are safe to paste', () => {
@@ -43,22 +43,24 @@ test('tool names follow each client', () => {
   assert.equal(bashTool('claude'), 'mcp__fledgent__Bash')
   assert.equal(bashTool('codex'), 'mcp__fledgent__bash')
   assert.equal(bashTool('opencode'), 'fledgent_bash')
-  assert.equal(isolation.opencode[bashTool('opencode')], 'ask')
+  const { permission } = clientFacts.opencode.freehand.off.config
+  assert.equal(permission[bashTool('opencode')], 'ask')
   assert.equal(commandLine(['--task', '', 'a b']), "--task '' 'a b'")
 })
 
 test('each client tool is either replaced by Bash or kept', () => {
-  for (const [client, { replaced, kept }] of Object.entries(nativeTools)) {
-    const names = [...replaced, ...kept].flatMap((x) => x.names)
-    assert.equal(new Set(names).size, names.length, client)
+  for (const { id, freehand } of Object.values(clientFacts)) {
+    const names = [...freehand.replaced, ...freehand.kept].flatMap((x) => x.names)
+    assert.equal(new Set(names).size, names.length, id)
   }
 })
 
 test('the launch options remove the tools the page calls replaced, and no other', () => {
-  const names = (client, part) => nativeTools[client][part].flatMap((x) => x.names)
-  const [, removed] = isolation.claude
+  const names = (client, part) => clientFacts[client].freehand[part].flatMap((x) => x.names)
+  const [, removed] = clientFacts.claude.freehand.off.args
   assert.deepEqual(removed.split(','), names('claude', 'replaced'))
-  const denied = Object.keys(isolation.opencode).filter((x) => isolation.opencode[x] === 'deny')
+  const { permission } = clientFacts.opencode.freehand.off.config
+  const denied = Object.keys(permission).filter((x) => permission[x] === 'deny')
   // OpenCode treats write and patch as edits.
   for (const tool of names('opencode', 'replaced'))
     assert.ok(denied.includes(['write', 'patch'].includes(tool) ? 'edit' : tool), tool)

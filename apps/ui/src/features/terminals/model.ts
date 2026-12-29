@@ -118,8 +118,6 @@ const programs: Record<string, string> = {
   'wezterm-gui': 'WezTerm',
   alacritty: 'Alacritty',
   mintty: 'Git Bash',
-  codex: 'Codex',
-  claude: 'Claude',
   iterm2: 'iTerm',
   terminal: 'Terminal',
   'gnome-terminal-server': 'GNOME Terminal',

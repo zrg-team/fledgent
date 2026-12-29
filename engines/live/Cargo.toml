@@ -3,7 +3,7 @@ name = "fledgent-live"
 version = "0.14.0"
 edition = "2021"
 license = "MIT"
-description = "What the local Claude Code, Codex and OpenCode agents are doing in one project folder right now"
+description = "What the agents of every client are doing in one project folder right now"
 
 [dependencies]
 aho-corasick = "1"

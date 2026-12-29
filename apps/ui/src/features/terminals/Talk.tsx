@@ -1,4 +1,4 @@
-import { wordsOf } from '@fledgent/contracts'
+import { clientFacts, wordsOf } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { ArrowDown } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -39,7 +39,8 @@ export function Talk({
   find?: Find
 }) {
   const { t } = useI18n()
-  const { client } = source
+  const { client } = source,
+    { opens, box: boxed, style } = clientFacts[client].look
   const box = useRef<HTMLDivElement>(null)
   const [away, setAway] = useState(false),
     [expanded, setExpanded] = useState(false),
@@ -136,14 +137,15 @@ export function Talk({
     <div className="tmTalkBox">
       <div
         className="tmTalk"
-        style={cell.style}
+        style={{ ...cell.style, ...style }}
         data-client={client}
+        data-box={boxed}
         ref={setBox}
         tabIndex={0}
         role="log"
-        aria-keyshortcuts={client === 'claude' ? 'Control+O' : undefined}
+        aria-keyshortcuts={opens && 'Control+O'}
         onKeyDown={(e) => {
-          if (client !== 'claude' || e.code !== 'KeyO' || !e.ctrlKey || e.altKey || e.shiftKey) return
+          if (!opens || e.code !== 'KeyO' || !e.ctrlKey || e.altKey || e.shiftKey) return
           e.preventDefault()
           if (e.repeat) return
           setExpanded(!expanded)

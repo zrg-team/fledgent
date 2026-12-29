@@ -5,11 +5,13 @@ import { calmDown } from './lib/calm'
 import { mac } from './lib/keys'
 import { orAnew } from './lib/part'
 import { prepare } from './services/api'
+import { colorClients } from './theme/clients'
 import { showTheme } from './theme/store'
 import './styles/index.css'
 
 // Before the first picture, so that no other theme shows up for a moment.
 showTheme()
+colorClients()
 // Scrollbars look different there, see base.css.
 document.documentElement.toggleAttribute('data-mac', mac)
 // The pictures of the apps move only for a moment or under the pointer. The signs of a session are on

@@ -1,23 +1,25 @@
 //! What this program and the interface have to agree on. `scripts/contracts.mjs` writes it from
 //! `packages/contracts` and the catalogs of texts, so nothing in here is written twice.
+use crate::types::Client;
 use fledgent_js as js;
+use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::LazyLock,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Contracts {
     pub names: HashMap<String, usize>,
     pub schemas: Vec<Value>,
+    pub clients: IndexMap<String, Facts>,
     /// What the command line shows, in each language of the app.
     pub texts: HashMap<String, Texts>,
     /// What agents read about the listed servers.
     pub preset_about: HashMap<String, String>,
-    pub isolation: Isolation,
-    /// What the Bash tool of Freehand is called in each client.
-    pub bash_names: HashMap<String, String>,
-    pub open_code_policies: Value,
     /// The endings of files that count as documents.
     pub document_types: Vec<String>,
     /// The endings of 3D files that Fledgent draws itself.
@@ -44,12 +46,24 @@ pub struct Texts {
 pub fn english() -> &'static Texts {
     &ALL.texts["en"]
 }
-/// What removes the tools of each client that Freehand takes the place of.
+/// What the interface knows about a client, and this program needs too.
 #[derive(Deserialize)]
-pub struct Isolation {
-    pub claude: Vec<String>,
-    pub codex: Vec<String>,
-    pub opencode: Map<String, Value>,
+pub struct Facts {
+    /// The name of the product.
+    pub name: String,
+    /// The files with instructions that it looks for in a project.
+    pub guides: Vec<String>,
+    /// What the Bash tool of Freehand is called there.
+    pub bash: String,
+    pub off: Off,
+}
+/// What removes the tools that Freehand takes the place of: options, or a part of a configuration.
+#[derive(Deserialize)]
+#[serde(default)]
+#[derive(Default)]
+pub struct Off {
+    pub args: Vec<String>,
+    pub config: Map<String, Value>,
 }
 #[derive(Deserialize)]
 pub struct Builtin {
@@ -122,6 +136,14 @@ pub static ALL: LazyLock<Contracts> = LazyLock::new(|| {
 pub fn limit(name: &str) -> usize {
     ALL.limits.get(name).copied().unwrap_or_else(|| panic!("no limit {name}")) as usize
 }
+pub fn facts(client: Client) -> &'static Facts {
+    &ALL.clients[client.name()]
+}
+/// What the files with instructions are called that some client looks for: "agents", "claude".
+pub static GUIDES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    let stem = |name: &String| name.split('.').find(|part| !part.is_empty()).map(str::to_lowercase);
+    ALL.clients.values().flat_map(|c| &c.guides).filter_map(stem).collect()
+});
 /// The server that carries the one Bash tool into every client.
 pub const FREEHAND: &str = "fledgent";
 pub fn app_of(id: &str) -> Option<&'static App> {
@@ -154,6 +176,12 @@ mod tests {
     use serde_json::json;
     fn preset(spec: Value) -> Option<&'static str> {
         preset_of(spec.as_object().unwrap()).map(|p| &*p.id)
+    }
+    #[test]
+    fn the_programs_and_the_interface_have_the_same_clients() {
+        let ours: Vec<_> = Client::ALL.iter().map(|c| (c.name(), c.title())).collect();
+        let theirs: Vec<_> = ALL.clients.iter().map(|(id, c)| (&**id, &*c.name)).collect();
+        assert_eq!(theirs, ours, "packages/contracts/clients and engines/clients differ");
     }
     #[test]
     fn everything_the_interface_knows_is_here() {

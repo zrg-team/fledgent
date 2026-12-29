@@ -1,21 +1,21 @@
 //! Which skills each session used, for every folder at once.
 //! A use is a call of the skill tool, a slash command, reading the instructions of the
 //! skill or running one of its scripts. Any other mention of its files is only "seen".
+use crate::clients::own;
 use aho_corasick::AhoCorasick;
+use fledgent_clients::Client;
 use fledgent_scan::{
     lenient,
-    log::Client,
     read::{lines, Blocks},
 };
 use regex::Regex;
-use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
     io,
     path::Path,
-    sync::LazyLock,
+    sync::{LazyLock, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -37,12 +37,13 @@ pub struct Use {
 #[derive(Default)]
 pub struct Uses {
     list: BTreeMap<(String, String, String), (i64, bool)>,
-    dir: String,
-    session: String,
-    at: i64,
+    /// Where, by which session and when the skills that are added now were used.
+    pub dir: String,
+    pub session: String,
+    pub at: i64,
 }
 impl Uses {
-    fn add(&mut self, skill: &str, used: bool) {
+    pub fn add(&mut self, skill: &str, used: bool) {
         if !named(skill) || self.session.is_empty() {
             return;
         }
@@ -65,135 +66,51 @@ fn named(name: &str) -> bool {
     let ok = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '/');
     (1..=128).contains(&name.len()) && name.chars().all(ok)
 }
-fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
+/// What every log can say about a skill: a path to its files, or a call of its tool.
+const SKILL: &[&str] = &["skills/", "skills\\", "SKILL.md", "\"Skill\"", "freehand skill"];
+/// The lines of a log that are read. Most of them say nothing about skills.
+pub struct Lines {
+    kinds: &'static [&'static str],
+    signs: &'static [&'static str],
+    find: OnceLock<[AhoCorasick; 2]>,
+}
+impl Lines {
+    /// A line has one of `kinds`, and besides something about a skill or one of `signs`.
+    pub const fn new(kinds: &'static [&'static str], signs: &'static [&'static str]) -> Self {
+        Lines { kinds, signs, find: OnceLock::new() }
+    }
+    fn get(&self) -> &[AhoCorasick; 2] {
+        self.find.get_or_init(|| {
+            let about = SKILL.iter().chain(self.signs);
+            [AhoCorasick::new(self.kinds).unwrap(), AhoCorasick::new(about).unwrap()]
+        })
+    }
+}
 pub fn read(client: Client, path: &Path, size: u64) -> io::Result<Vec<Use>> {
-    static CLAUDE: LazyLock<AhoCorasick> = LazyLock::new(|| {
-        AhoCorasick::new(["\"attributionSkill\"", "<command-name>", "\"tool_use\""]).unwrap()
-    });
-    static CODEX: LazyLock<AhoCorasick> = LazyLock::new(|| {
-        AhoCorasick::new([
-            "\"session_meta\"",
-            "\"turn_context\"",
-            "_call\"",
-            "<skill>",
-            "\"message\"",
-        ])
-        .unwrap()
-    });
-    static FILES: LazyLock<AhoCorasick> = LazyLock::new(|| {
-        AhoCorasick::new([
-            "skills/",
-            "skills\\",
-            "SKILL.md",
-            "\"Skill\"",
-            "freehand skill",
-            "\"attributionSkill\"",
-            "<command-name>",
-            "<skill>",
-            "\"session_meta\"",
-            "\"turn_context\"",
-        ])
-        .unwrap()
-    });
-    let marks = match client {
-        Client::Claude => &*CLAUDE,
-        Client::Codex => &*CODEX,
-    };
+    let own = own(client);
     let mut uses = Uses::default();
+    let Some([kinds, about]) = own.lines().map(Lines::get) else { return Ok(vec![]) };
     let mut blocks = Blocks::open(path, size)?;
     while let Some(block) = blocks.next(BLOCK)? {
-        if !FILES.is_match(&block) {
+        if !about.is_match(&block) {
             continue;
         }
-        for line in lines(&block).filter(|l| FILES.is_match(l) && marks.is_match(l)) {
-            let Ok(row) = serde_json::from_slice::<Value>(line) else { continue };
-            match client {
-                Client::Claude => claude(&mut uses, &row),
-                Client::Codex => codex(&mut uses, &row),
+        for line in lines(&block).filter(|l| about.is_match(l) && kinds.is_match(l)) {
+            if let Ok(row) = serde_json::from_slice::<Value>(line) {
+                own.row(&mut uses, &row);
             }
         }
     }
     Ok(uses.done())
 }
-fn when(row: &Value) -> i64 {
+pub fn when(row: &Value) -> i64 {
     row.get("timestamp").and_then(Value::as_str).and_then(lenient::iso).unwrap_or(0)
 }
-fn claude(uses: &mut Uses, row: &Value) {
-    uses.at = when(row);
-    uses.dir = text(row, "cwd").to_owned();
-    uses.session = text(row, "sessionId").to_owned();
-    uses.add(text(row, "attributionSkill"), true);
-    let Some(content) = row.get("message").and_then(|m| m.get("content")) else { return };
-    let user = text(row, "type") == "user";
-    if let (true, Some(said)) = (user, content.as_str()) {
-        slash(uses, said);
-    }
-    for part in content.as_array().into_iter().flatten() {
-        match text(part, "type") {
-            "text" if user => slash(uses, text(part, "text")),
-            "tool_use" if !user => {
-                if let Some(input) = part.get("input") {
-                    tool(uses, text(part, "name"), input);
-                }
-            }
-            _ => {}
-        }
-    }
-}
-/// The client writes typed commands at the start of a message. Quoted ones come later.
-fn slash(uses: &mut Uses, said: &str) {
-    if !said.trim_start().starts_with("<command-") {
-        return;
-    }
-    let name = said.split_once("<command-name>").and_then(|(_, rest)| rest.split_once('<'));
-    if let Some((name, _)) = name {
-        uses.add(name.trim().trim_start_matches('/'), true);
-    }
-}
-fn codex(uses: &mut Uses, row: &Value) {
-    static LOADED: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^\s*<skill>\s*<name>([^<]{1,128})</name>").unwrap());
-    let Some(p) = row.get("payload") else { return };
-    uses.at = when(row);
-    match (text(row, "type"), text(p, "type")) {
-        ("session_meta", _) => {
-            // A forked log repeats the header of the session it came from.
-            if uses.session.is_empty() {
-                uses.session = text(p, "id").to_owned();
-                uses.dir = text(p, "cwd").to_owned();
-            }
-        }
-        ("turn_context", _) => {
-            if !text(p, "cwd").is_empty() {
-                uses.dir = text(p, "cwd").to_owned();
-            }
-        }
-        ("response_item", "message") if text(p, "role") == "user" => {
-            for part in p.get("content").and_then(Value::as_array).into_iter().flatten() {
-                if let Some(found) = LOADED.captures(text(part, "text")) {
-                    uses.add(found[1].trim(), true);
-                }
-            }
-        }
-        ("response_item", "custom_tool_call") => command(uses, text(p, "input")),
-        ("response_item", "function_call") => {
-            match serde_json::from_str::<Value>(text(p, "arguments")) {
-                Ok(input) => tool(uses, text(p, "name"), &input),
-                Err(_) => command(uses, text(p, "arguments")),
-            }
-        }
-        ("response_item", "local_shell_call") => {
-            if let Some(action) = p.get("action") {
-                tool(uses, "shell", action);
-            }
-        }
-        _ => {}
-    }
-}
-fn tool(uses: &mut Uses, name: &str, input: &Value) {
+pub fn tool(uses: &mut Uses, name: &str, input: &Value) {
     if name.eq_ignore_ascii_case("skill") {
         let keys = ["skill", "name", "command"];
         let name = keys.iter().map(|k| text(input, k)).find(|v| !v.is_empty());
@@ -241,7 +158,7 @@ fn files(line: &str) -> Vec<(String, usize, String)> {
     }
     out
 }
-fn command(uses: &mut Uses, line: &str) {
+pub fn command(uses: &mut Uses, line: &str) {
     static READS: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r"(?i)(?:^|[\s\x22'`(/\\])(?:cat|head|tail|sed|awk|less|more|bat|nl|gc|get-content|(?:python3?|node|bash|sh|zsh|pwsh|powershell|bun|deno|tsx|npx|uv|uvx|ruby|perl|php)(?:\.exe)?)\s|(?:^|[\s\x22'`(])type\s+[^\s:]",
@@ -292,77 +209,6 @@ fn plain(line: &str) -> String {
     out
 }
 
-/// OpenCode keeps everything in one database, so its answer is never cached.
-pub fn opencode(path: &Path) -> rusqlite::Result<(Vec<Use>, usize, i64)> {
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let db = Connection::open_with_flags(path, flags)?;
-    db.busy_timeout(std::time::Duration::from_millis(1500))?;
-    db.execute_batch("PRAGMA query_only=ON;PRAGMA trusted_schema=OFF;BEGIN")?;
-    let has = |name: &str| {
-        let sql = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?";
-        db.query_row(sql, [name], |_| Ok(())).is_ok()
-    };
-    let mut uses = Uses::default();
-    let (mut count, mut oldest) = (0, i64::MAX);
-    for (sessions, message, part) in
-        [("session", "message", "part"), ("session_v2", "session_message", "session_part")]
-    {
-        if !has(sessions) {
-            continue;
-        }
-        let n: i64 = db.query_row(&format!("SELECT count(*) FROM {sessions}"), [], |r| r.get(0))?;
-        count += n as usize;
-        for table in [message, part] {
-            if !has(table) {
-                continue;
-            }
-            // Version 2 keeps the session on the message only.
-            let sql = if table == "session_part" {
-                "SELECT m.session_id,s.directory,p.data FROM session_part p
-                 JOIN session_message m ON m.id=p.message_id
-                 JOIN session_v2 s ON s.id=m.session_id WHERE p.data LIKE '%skill%'"
-                    .to_owned()
-            } else {
-                format!(
-                    "SELECT s.id,s.directory,d.data FROM {table} d
-                     JOIN {sessions} s ON s.id=d.session_id WHERE d.data LIKE '%skill%'"
-                )
-            };
-            let mut rows = db.prepare(&sql)?;
-            let mut rows = rows.query([])?;
-            while let Some(r) = rows.next()? {
-                let Ok(data) = serde_json::from_str::<Value>(&r.get::<_, String>(2)?) else {
-                    continue;
-                };
-                uses.session = r.get(0)?;
-                uses.dir = r.get(1)?;
-                open_part(&mut uses, &data);
-                for p in data.get("content").and_then(Value::as_array).into_iter().flatten() {
-                    open_part(&mut uses, p);
-                }
-            }
-        }
-        let created = format!("SELECT min(time_created) FROM {sessions}");
-        let first = db.query_row(&created, [], |r| r.get::<_, Option<i64>>(0)).ok().flatten();
-        oldest = oldest.min(first.unwrap_or(i64::MAX));
-    }
-    Ok((uses.done(), count, if oldest == i64::MAX { 0 } else { oldest }))
-}
-fn open_part(uses: &mut Uses, p: &Value) {
-    if text(p, "type") != "tool" {
-        return;
-    }
-    let name = if text(p, "tool").is_empty() { text(p, "name") } else { text(p, "tool") };
-    let Some(state) = p.get("state") else { return };
-    let time = |v: Option<&Value>| {
-        let t = v.and_then(|v| v.get("time"))?;
-        ["start", "ran", "created"].iter().find_map(|k| t.get(k)?.as_i64())
-    };
-    uses.at = time(Some(state)).or_else(|| time(Some(p))).unwrap_or(0);
-    if let Some(input) = state.get("input") {
-        tool(uses, name, input);
-    }
-}
 /// When a log was last written. Clients delete old logs, so this shows how far back they go.
 pub fn written(path: &Path) -> i64 {
     let time =
@@ -371,26 +217,18 @@ pub fn written(path: &Path) -> i64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
-    fn found(lines: &[Value], client: Client) -> Vec<(String, bool)> {
+    /// The skills in these rows of a log, and whether they were used.
+    pub fn found(client: Client, rows: &[Value]) -> Vec<(String, bool)> {
         let mut uses = Uses::default();
-        for l in lines {
-            match client {
-                Client::Claude => claude(&mut uses, l),
-                Client::Codex => codex(&mut uses, l),
-            }
-        }
+        rows.iter().for_each(|row| own(client).row(&mut uses, row));
         uses.done().into_iter().map(|u| (u.skill, u.used)).collect()
     }
     fn run(line: &str) -> Vec<(String, bool)> {
         let mut uses = Uses { session: "s".into(), ..Default::default() };
         command(&mut uses, line);
         uses.done().into_iter().map(|u| (u.skill, u.used)).collect()
-    }
-    fn claude_row(kind: &str, content: Value) -> Value {
-        serde_json::json!({"type":kind,"cwd":"/r","sessionId":"s","timestamp":"2026-01-02T03:04:05Z",
-            "message":{"role":kind,"content":content}})
     }
     #[test]
     fn commands_that_read_or_run_a_skill_count_as_use() {
@@ -427,70 +265,6 @@ mod tests {
     fn several_skills_in_one_command_are_all_found() {
         let line = "Get-Content -Raw .agents/skills/a/SKILL.md, .agents/skills/b/SKILL.md";
         assert_eq!(run(line), [("a".to_owned(), true), ("b".to_owned(), true)]);
-    }
-    #[test]
-    fn claude_rows() {
-        let rows = [
-            claude_row(
-                "assistant",
-                serde_json::json!([{"type":"tool_use","name":"Skill","input":{"skill":"pdf"}}]),
-            ),
-            claude_row(
-                "assistant",
-                serde_json::json!([{"type":"tool_use","name":"Edit","input":{"file_path":"C:\\r\\.claude\\skills\\edited\\SKILL.md"}}]),
-            ),
-            claude_row(
-                "assistant",
-                serde_json::json!([{"type":"tool_use","name":"Read","input":{"file_path":"/r/.claude/skills/read/notes/a.md"}}]),
-            ),
-            claude_row(
-                "user",
-                serde_json::json!(
-                    "<command-message>x</command-message>\n<command-name>/typed</command-name>"
-                ),
-            ),
-            claude_row("user", serde_json::json!("I saw <command-name>/quoted</command-name>")),
-            claude_row(
-                "user",
-                serde_json::json!([{"type":"tool_result","content":"cat .claude/skills/output/SKILL.md"}]),
-            ),
-        ];
-        let want = [("edited", false), ("pdf", true), ("read", true), ("typed", true)];
-        assert_eq!(found(&rows, Client::Claude), want.map(|(n, u)| (n.to_owned(), u)));
-        let mut row = claude_row("assistant", serde_json::json!([]));
-        row["attributionSkill"] = "docs:write".into();
-        assert_eq!(found(&[row], Client::Claude), [("docs:write".to_owned(), true)]);
-    }
-    #[test]
-    fn codex_rows() {
-        let row = |kind: &str, payload: Value| serde_json::json!({"type":kind,"timestamp":"2026-01-02T03:04:05Z","payload":payload});
-        let rows = [
-            row("session_meta", serde_json::json!({"id":"one","cwd":"/r"})),
-            row("session_meta", serde_json::json!({"id":"parent","cwd":"/other"})),
-            row(
-                "response_item",
-                serde_json::json!({"type":"message","role":"developer","content":[{"type":"input_text","text":"<skill>\n<name>listed</name>"}]}),
-            ),
-            row(
-                "response_item",
-                serde_json::json!({"type":"message","role":"user","content":[{"type":"input_text","text":"<skill>\n<name>loaded</name>\n<path>x</path>"}]}),
-            ),
-            row(
-                "response_item",
-                serde_json::json!({"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"cat .agents/skills/called/SKILL.md\"]}"}),
-            ),
-            row(
-                "response_item",
-                serde_json::json!({"type":"custom_tool_call_output","output":"cat .agents/skills/output/SKILL.md"}),
-            ),
-        ];
-        assert_eq!(
-            found(&rows, Client::Codex),
-            [("called".to_owned(), true), ("loaded".to_owned(), true)]
-        );
-        let mut uses = Uses::default();
-        rows.iter().for_each(|r| codex(&mut uses, r));
-        assert!(uses.done().iter().all(|u| u.session == "one" && u.dir == "/r" && u.at > 0));
     }
     #[test]
     fn a_later_mention_does_not_refresh_a_use() {

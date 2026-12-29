@@ -1,10 +1,12 @@
 //! fledgent-meter: what the local agents used, what it cost and what their plans still allow.
 //! Reads one JSON request on stdin and writes one JSON response on stdout.
+mod clients;
 mod plans;
 mod receipt;
 mod store;
 mod usage;
 
+use fledgent_clients::Each;
 use fledgent_meter::rates::{self, Book, Custom};
 use fledgent_scan::{
     places::{Places, Repo},
@@ -14,7 +16,6 @@ use plans::{Live, Plan, Source};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
 };
@@ -34,7 +35,8 @@ struct Ask {
     neutral: Vec<String>,
     repos: Vec<Repo>,
     rates: Vec<Custom>,
-    clients: BTreeMap<String, Source>,
+    /// Those that are absent were not asked for.
+    clients: Each<Option<Source>>,
     /// Read the logs that changed. Otherwise the stored figures are used.
     scan: bool,
     /// Whether the clients are asked for the limits of their plans.
@@ -57,23 +59,23 @@ fn run(q: Request) -> Result<Value, String> {
         Request::Usage(q) => {
             let mut store = Store::open(&q.store).map_err(fail)?;
             let dir = q.store.parent().unwrap_or(Path::new("."));
-            let old: BTreeMap<_, _> =
-                q.clients.keys().map(|c| (c.clone(), store.plan(c))).collect();
+            let sources: Vec<_> =
+                q.clients.iter().filter_map(|(c, source)| Some((c, source.as_ref()?))).collect();
+            let old: Vec<_> = sources.iter().map(|(c, _)| store.plan(c.name())).collect();
             // The clients need seconds to answer, so they do it while the logs are read.
             let checked: Vec<Plan> = std::thread::scope(|s| {
-                let checks: Vec<_> = q
-                    .clients
+                let checks: Vec<_> = sources
                     .iter()
-                    .map(|(client, source)| {
-                        let old = old[client].clone();
-                        s.spawn(move || plans::check(client, source, old, q.live, dir, now))
+                    .zip(old)
+                    .map(|((client, source), old)| {
+                        s.spawn(move || plans::check(*client, source, old, q.live, dir, now))
                     })
                     .collect();
                 if q.scan {
                     if q.progress {
                         progress::report();
                     }
-                    let done = usage::scan(&mut store, &q.clients, &q.home, now);
+                    let done = usage::scan(&mut store, &sources, &q.home, now);
                     if q.progress {
                         progress::show();
                     }

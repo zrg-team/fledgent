@@ -1,4 +1,4 @@
-import { nativeTools, type Client, type View } from '@fledgent/contracts'
+import { clientFacts, type Client, type View } from '@fledgent/contracts'
 import { toolCount } from '../../lib/toolCount'
 
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0)
@@ -9,7 +9,7 @@ const named = (list: readonly { names: readonly string[] }[]) => sum(list.map((x
  * Every MCP tool moves to Bash, so another server only raises the first number.
  */
 export function countTools(a: View, client: Client) {
-  const { replaced, kept } = nativeTools[client]
+  const { replaced, kept } = clientFacts[client].freehand
   const on = a.freehand?.routes?.filter((r) => r.enabled) ?? []
   const moved = named(replaced),
     stays = named(kept),

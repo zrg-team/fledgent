@@ -43,7 +43,7 @@ export function Starts({
         <BaseRow
           mark={<ListTree />}
           name={t('memory.startTitles', { count: titles })}
-          about={t(part > 1 ? 'memory.startFull' : 'memory.startOpens')}
+          about={t(part > 1 ? 'memory.startFull' : 'memory.startOpens', { client: names[s.client] })}
           chosen={opened?.kind === 'file' && opened.id === s.id}
           open={() => open({ kind: 'file', id: s.id })}
         >

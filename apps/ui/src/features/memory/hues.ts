@@ -1,5 +1,6 @@
-import type { Client, MemoryKind } from '@fledgent/contracts'
+import { clientFacts, type Client, type MemoryKind } from '@fledgent/contracts'
 import { fromHex } from '../../theme/color'
+import type { Scheme } from '../../theme/palette'
 
 /** Hues in degrees. Each one is far away from those before it. */
 const free = [255, 30, 150, 310, 85, 200, 350, 120, 280, 55, 175, 330]
@@ -22,11 +23,11 @@ function hueOf(hex: string) {
   const { c, h } = fromHex(hex)
   return c < 0.03 ? undefined : (h * 180) / Math.PI
 }
-const variable = (name: string) =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 /** What counts in all projects has the hue of the theme, and an agent that of its logo. */
-export const accentHue = () => hueOf(variable('--accent')) ?? 165
-export const clientHue = (client: Client) => hueOf(variable('--' + client)) ?? 0
+export const accentHue = () =>
+  hueOf(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()) ?? 165
+export const clientHue = (client: Client) =>
+  hueOf(clientFacts[client].color[document.documentElement.dataset.scheme as Scheme]) ?? 0
 
 const between = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180)
 

@@ -3,9 +3,10 @@ import { Clock3, TriangleAlert, UsersRound } from 'lucide-react'
 import { memo, type CSSProperties } from 'react'
 import { Marked } from '../../components/Marked'
 import { useI18n } from '../../i18n/I18nProvider'
+import { namesOf } from '../../lib/clients'
 import { kindIcons } from './kinds'
 import { KnownBy } from './KnownBy'
-import { goesOn, isLost } from './model'
+import { goesOn, isLost, later, lostTip } from './model'
 
 /** One memory in two lines. All rows are equally high, so that long lists scroll without a jump. */
 export const MemoryRow = memo(function MemoryRow({
@@ -39,6 +40,7 @@ export const MemoryRow = memo(function MemoryRow({
   const Icon = kindIcons[m.kind]
   const about =
     goesOn(m.title, text) || (m.mine ? t('memory.mine') : place ? '' : t(`memory.kind_${m.kind}`))
+  const waits = m.waits && t('memory.waits', { client: fmt.list(namesOf(later(m.clients))) })
   return (
     <button
       className="memRow"
@@ -56,9 +58,9 @@ export const MemoryRow = memo(function MemoryRow({
       </b>
       <span className="memEnd">
         {isLost(m) ? (
-          <TriangleAlert data-ask aria-label={t('memory.lost')} data-tip={t('memory.lostTip')} />
-        ) : m.waits ? (
-          <Clock3 aria-label={t('memory.waits')} data-tip={t('memory.waits')} />
+          <TriangleAlert data-ask aria-label={t('memory.lost')} data-tip={lostTip(t, fmt, m.clients)} />
+        ) : waits ? (
+          <Clock3 aria-label={waits} data-tip={waits} />
         ) : (
           m.by && (
             <UsersRound

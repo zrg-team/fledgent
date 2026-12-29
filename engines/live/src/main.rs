@@ -8,19 +8,18 @@
 //! Only `end` changes something: it closes one client in another terminal, or stops one command or
 //! server, also for one request.
 mod acts;
-mod claude;
-mod codex;
+mod clients;
 mod end;
 mod find;
 mod gauge;
 mod held;
 mod made;
 mod model;
-mod opencode;
 mod ports;
 mod procs;
 mod rows;
 mod runs;
+mod servers;
 mod track;
 mod trees;
 mod view;

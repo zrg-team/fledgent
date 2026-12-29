@@ -23,7 +23,7 @@ pub fn suggested(world: &World, here: &[Client], agents: &[Agent]) -> Option<Cli
     }
     let places = Places::of(world);
     // The last one of several equal ones would win, and the list has them the other way round.
-    equal.into_iter().rev().max_by_key(|c| last_work(places.logs_of(*c)))
+    equal.into_iter().rev().max_by_key(|c| last_work(&places.logs[*c]))
 }
 /// When a client has saved something in a session. No file is opened for that: it follows the newest
 /// entry of each folder and takes its time.

@@ -3,10 +3,11 @@ name = "fledgent-scan"
 version = "0.14.0"
 edition = "2021"
 license = "MIT"
-description = "Finds and reads local Claude Code, Codex and OpenCode sessions for one project folder"
+description = "Finds and reads the local sessions of every client for one project folder"
 
 [dependencies]
 aho-corasick = "1"
+fledgent-clients = { path = "../clients" }
 memchr = "2"
 rayon = "1"
 regex = "1"

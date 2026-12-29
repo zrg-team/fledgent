@@ -265,10 +265,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fledgent-clients"
+version = "0.14.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "fledgent-scan"
 version = "0.14.0"
 dependencies = [
  "aho-corasick",
+ "fledgent-clients",
  "memchr",
  "rayon",
  "regex",
@@ -284,6 +292,7 @@ name = "fledgent-skills"
 version = "0.14.0"
 dependencies = [
  "aho-corasick",
+ "fledgent-clients",
  "fledgent-scan",
  "rayon",
  "regex",

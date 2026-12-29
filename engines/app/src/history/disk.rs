@@ -2,12 +2,13 @@
 //! the list in memory while somebody looks at it, so that thousands of sessions are no problem.
 use super::Programs;
 use crate::{
+    clients::own,
     fault,
     fault::{Res, Text},
     helpers::{ask_with, fields, Follow, Steady, PATIENCE},
     home::World,
-    paths::join,
-    places::Places,
+    places::{sessions, Places},
+    types::Client,
 };
 use serde_json::{json, value::RawValue, Value};
 use std::{
@@ -22,19 +23,14 @@ use std::{
 pub type Repos = Vec<(String, String)>;
 
 fn place(world: &World, repos: &Repos) -> Value {
-    let places = Places::of(world);
-    let cache = [("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")];
-    let cache = cache.map(|(name, usual)| {
-        let dir = world.var(name).map_or_else(|| join(&[&world.home, usual]), str::to_owned);
-        join(&[&dir, "opencode"])
-    });
     let repos: Vec<Value> =
         repos.iter().map(|(id, root)| json!({ "id": id, "root": root })).collect();
-    json!({
-        "home": world.home, "neutral": places.neutral, "claude": world.claude(),
-        "codex": world.codex(), "repos": repos, "opencode": places.opencode,
-        "opencodeCache": cache, "temp": places.scratch, "own": world.data
-    })
+    let mut all = fields(json!({
+        "home": world.home, "neutral": Places::of(world).neutral, "repos": repos, "own": world.data
+    }));
+    all.extend(sessions(world));
+    all.extend(Client::ALL.iter().flat_map(|c| own(*c).room(world)));
+    all.into()
 }
 pub struct Disk {
     world: Arc<World>,
@@ -55,7 +51,7 @@ impl Disk {
         question.insert("changes".into(), self.changes.load(Ordering::Relaxed).into());
         self.program.raw(&question)
     }
-    /// Compresses, restores or deletes sessions. Codex and OpenCode delete their own.
+    /// Compresses, restores or deletes sessions. Some clients delete their own.
     pub fn change(
         &self,
         repos: &Repos,
@@ -114,16 +110,15 @@ pub fn storage_parts(world: &World, repos: &Repos, busy: &[String]) -> Res<Box<R
 mod tests {
     use super::*;
     #[test]
-    fn variables_move_what_opencode_keeps() {
-        let make = |all: &[(&str, &str)]| {
-            let own = all.iter().map(|(k, v)| (k.to_string(), v.to_string()));
-            let base = [("FLEDGENT_HOME".to_owned(), "data".to_owned())];
-            World::new("/me".into(), base.into_iter().chain(own)).unwrap()
-        };
-        let repos = vec![("ra-1".to_owned(), "/p".to_owned())];
-        let v = place(&make(&[("XDG_CACHE_HOME", "/c")]), &repos);
-        assert_eq!(v["opencodeCache"][0], join(&["/c", "opencode"]));
-        assert_eq!(v["opencodeCache"][1], join(&["/me", ".local", "state", "opencode"]));
+    fn a_question_says_where_every_client_keeps_its_things() {
+        let vars = [("FLEDGENT_HOME".to_owned(), "data".to_owned())];
+        let w = World::new("/me".into(), vars).unwrap();
+        let v = place(&w, &vec![("ra-1".to_owned(), "/p".to_owned())]);
         assert_eq!(v["repos"][0]["id"], "ra-1");
+        for key in
+            ["home", "neutral", "own", "claude", "codex", "opencode", "opencodeCache", "temp"]
+        {
+            assert!(!v[key].is_null(), "{key}");
+        }
     }
 }

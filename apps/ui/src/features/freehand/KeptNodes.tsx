@@ -1,4 +1,4 @@
-import { nativeTools, type Client } from '@fledgent/contracts'
+import { clientFacts, type Client } from '@fledgent/contracts'
 import { Lock } from 'lucide-react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -8,7 +8,7 @@ import { keptIcons, type Open } from './nodes'
 /** Tools that stay with the client, each with the reason Bash does not replace it. */
 export function KeptNodes({ client, port, open }: { client: Client; port: Port; open: Open }) {
   const { t } = useI18n()
-  const { kept } = nativeTools[client]
+  const { kept } = clientFacts[client].freehand
   const name = { client: clientNames[client] }
   return (
     <section className="node" data-move="kept">

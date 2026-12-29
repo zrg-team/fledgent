@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Client } from './clients'
 
 /** Text documents that can teach a skill. */
 export const documentTypes = ['md', 'mdx', 'markdown', 'txt', 'rst'] as const
@@ -47,10 +48,7 @@ export type Nearby = { path: string; files?: number }
 /** Which documents of a project could teach it something, besides those that it reads already. */
 export type NearbyAsk = { op: 'nearby'; id: string }
 const names = z.array(z.string().max(48)).min(1).max(maxKeptDrafts)
-export const documentRequests = (
-  ref: { id: z.ZodString; version: z.ZodNumber },
-  client: z.ZodEnum<['claude', 'codex', 'opencode']>,
-) =>
+export const documentRequests = (ref: { id: z.ZodString; version: z.ZodNumber }) =>
   [
     /** Reads new and changed documents, or one file again, and drafts skills. */
     z
@@ -74,7 +72,7 @@ export const documentRequests = (
      * Has a client test these drafts in the background. The ones that help are added without
      * another question.
      */
-    z.object({ op: z.literal('testDrafts'), ...ref, names, client }).strict(),
+    z.object({ op: z.literal('testDrafts'), ...ref, names, client: Client }).strict(),
     z.object({ op: z.literal('stopTests'), ...ref }).strict(),
     /** Adds drafts without a test, or drops them. */
     z.object({ op: z.literal('documentDraft'), ...ref, names, accept: z.boolean() }).strict(),

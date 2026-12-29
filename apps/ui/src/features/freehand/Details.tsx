@@ -1,4 +1,4 @@
-import { isolation, nativeTools, openCodePolicies, type Route } from '@fledgent/contracts'
+import { clientFacts, type Route } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { ArrowRight, ListTree, LoaderCircle } from 'lucide-react'
 import type { Ctx } from '../../app/context'
@@ -34,10 +34,11 @@ export function Details(props: Props) {
 function Body({ ctx, sel, lists, ask }: Props) {
   const { t } = useI18n()
   const { a, client } = ctx
-  const name = { client: names[client] }
+  const name = { client: names[client] },
+    { program, freehand } = clientFacts[client]
   if (sel.pane === 'task') {
     // The other client may not have this kind of tool.
-    const task = nativeTools[client].replaced.find((x) => x.task === sel.key)
+    const task = freehand.replaced.find((x) => x.task === sel.key)
     if (!task) return null
     const note = t.maybe('freehand.note_' + sel.key, name)
     return (
@@ -50,7 +51,7 @@ function Body({ ctx, sel, lists, ask }: Props) {
     )
   }
   if (sel.pane === 'kept') {
-    const task = nativeTools[client].kept.find((x) => x.task === sel.key)
+    const task = freehand.kept.find((x) => x.task === sel.key)
     if (!task) return null
     const note = t.maybe('freehand.keptNote_' + sel.key, name)
     return (
@@ -87,9 +88,9 @@ function Body({ ctx, sel, lists, ask }: Props) {
         <h2>{t('freehand.options')}</h2>
         <p>{t('freehand.optionsBody', name)}</p>
         <pre className="codeText">
-          {client === 'opencode'
-            ? JSON.stringify({ permission: isolation.opencode, policies: openCodePolicies }, null, 2)
-            : client + ' ' + commandLine(isolation[client])}
+          {'args' in freehand.off
+            ? commandLine([program, ...freehand.off.args])
+            : JSON.stringify(freehand.off.config, null, 2)}
         </pre>
         <small>{t('freehand.versions')}</small>
       </>

@@ -184,7 +184,7 @@ pub enum Request {
     MemorySave,
     MemoryRemove,
     MemoryRestore { token: OneOrMany },
-    MemoryCodex { on: bool },
+    MemorySwitch { client: Client, on: bool },
     MemoryLook { place: Option<String>, client: Option<Client>, language: String },
     MemoryStop,
     MemoryApply { place: String, change: Option<String> },
@@ -227,6 +227,7 @@ pub enum Request {
     SetIcon { icon: Option<Value> },
     Instructions { text: String },
     Freehand { enabled: bool },
+    SyncShare { on: bool },
     Rollback,
     Review { action: String, key: String },
 }

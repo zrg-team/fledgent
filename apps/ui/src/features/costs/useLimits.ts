@@ -13,7 +13,7 @@ let open: Promise<Usage> | undefined
  * down while it works, so without a question they can be days old. Says whether one is open.
  *
  * Who opens the page again and again does not start the clients each time: engines/meter leaves
- * each of them alone for some minutes, see `PAUSE` in `plans/mod.rs`. Only Update asks sooner.
+ * each of them alone for some minutes, see `PAUSE` in `plans.rs`. Only Update asks sooner.
  */
 export function useLimits(show: (data: Usage) => void) {
   const [asking, set] = useState(false)

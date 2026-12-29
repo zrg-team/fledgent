@@ -9,6 +9,7 @@ description = "Finds, checks, installs and removes agent skills, and counts how 
 aho-corasick = "1"
 rayon = "1"
 regex = "1"
+fledgent-clients = { path = "../clients" }
 fledgent-scan = { path = "../scan" }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

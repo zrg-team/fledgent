@@ -107,9 +107,10 @@ def sleep(data):
 # Errors are message codes. The texts are in packages/i18n/locales/*/errors.ts.
 def main():
     data=json.load(sys.stdin)
-    if data['mode']=='opencode':
-        from skillopt_sleep.backend import OpenCodeCliBackend
-        client=OpenCodeCliBackend(opencode_path=data['exe'],timeout=150)
+    if data['mode']=='ask':
+        # The library can ask some clients. The file of such a client in engines/app names the way.
+        from skillopt_sleep import backend
+        client=getattr(backend,data['backend'])(**data['options'])
         return dict(answer=client._call(data['prompt']))
     if data['mode']=='resource':return resource(data)
     if data['mode']=='documents':return documents(data)

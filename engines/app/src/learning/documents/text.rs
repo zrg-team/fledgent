@@ -1,6 +1,6 @@
 //! Which parts of a document say how to work. A text that only describes something makes a poor
 //! skill.
-use crate::{paths::basename, project::short, rules::rule};
+use crate::{contracts::GUIDES, paths::basename, project::short, rules::rule};
 use fledgent_js as js;
 use indexmap::{IndexMap, IndexSet};
 use serde::Serialize;
@@ -196,7 +196,7 @@ pub fn topics(file: &str, lines: &[Line]) -> Vec<Topic> {
     );
     // Files that usually say how to work, and folders that usually do not.
     let guide = js::pattern!(
-        r"agents|claude|contribut|develop|test|build|review|style|convention|guid|release|deploy|setup|workflow|verif|security|huong|quy"
+        r"contribut|develop|test|build|review|style|convention|guid|release|deploy|setup|workflow|verif|security|huong|quy"
     );
     let background = js::pattern!(
         r"(?:^|\/)(?:research|notes?|ideas?|archive|history|blog|meetings?|drafts?)\/"
@@ -207,8 +207,9 @@ pub fn topics(file: &str, lines: &[Line]) -> Vec<Topic> {
     }
     let place = plain(&file.replace('\\', "/"));
     let name = place.rsplit('/').next().unwrap_or_default();
-    let weight = if guide.is_match(name) { 1.5 } else { 1.0 }
-        * if background.is_match(&place) { 0.4 } else { 1.0 };
+    let says_how = guide.is_match(name) || GUIDES.iter().any(|g| name.contains(&**g));
+    let weight =
+        if says_how { 1.5 } else { 1.0 } * if background.is_match(&place) { 0.4 } else { 1.0 };
     let topic = |(topic, all): (&str, Vec<&Line>)| {
         let useful: Vec<Line> =
             all.iter().filter(|l| instructs(&l.applicability)).map(|l| (*l).clone()).collect();

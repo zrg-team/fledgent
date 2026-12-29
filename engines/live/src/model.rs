@@ -1,4 +1,5 @@
 //! What the Running screen receives.
+use fledgent_clients::Client;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Default)]
@@ -15,7 +16,7 @@ pub struct Live {
     /// The memory of the whole computer.
     pub room: u64,
     /// Clients whose sessions could not be read. Their programs are still listed.
-    pub unread: Vec<&'static str>,
+    pub unread: Vec<Client>,
 }
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -28,11 +29,11 @@ pub enum State {
     #[default]
     Unknown,
 }
-#[derive(Serialize, Default)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub id: String,
-    pub client: &'static str,
+    pub client: Client,
     /// The client's own ID, which its resume command takes.
     pub key: Option<String>,
     pub pid: Option<u32>,
@@ -68,6 +69,40 @@ pub struct Session {
     /// Only in a look at all folders.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub place: Option<Where>,
+}
+impl Session {
+    /// One of which nothing else is known yet.
+    pub fn new(client: Client) -> Self {
+        Session {
+            id: String::new(),
+            client,
+            key: None,
+            pid: None,
+            terminal: None,
+            name: None,
+            title: None,
+            prompt: None,
+            state: State::Unknown,
+            since: 0,
+            started: 0,
+            model: None,
+            effort: None,
+            context: 0,
+            window: None,
+            branch: None,
+            folder: None,
+            tree: None,
+            doing: None,
+            steps: vec![],
+            beat: vec![],
+            load: Load::default(),
+            processes: vec![],
+            closes: false,
+            tasks: vec![],
+            past: vec![],
+            place: None,
+        }
+    }
 }
 /// Where a session runs, whatever its folder is.
 #[derive(Serialize, Clone, Default, Debug)]

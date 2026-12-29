@@ -2,6 +2,7 @@ import {
   appOf,
   builtins,
   clients,
+  each,
   partKey,
   presets,
   type AppUse,
@@ -33,7 +34,7 @@ export const sampleMachine = (agents: View[]): Machine => ({
     { path: '~/Documents', projects: 0 },
     { path: '~/Desktop', projects: 0 },
   ],
-  clients: { claude: true, codex: true, opencode: true },
+  clients: each(() => true),
   client: suggested(agents),
   runners: ['npx', 'uvx'],
   programs: {
@@ -84,7 +85,7 @@ export function simulateApp(a: View, r: Order) {
           id: a.id,
           version: a.version,
           from: s,
-          clients: ['claude', 'codex', 'opencode'],
+          clients: [...clients],
           scope: 'repo',
           risk: false,
         })

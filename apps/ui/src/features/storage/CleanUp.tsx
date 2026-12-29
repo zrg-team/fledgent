@@ -6,10 +6,10 @@ import { Choices } from '../../components/Choices'
 import { Confirm } from '../../components/Confirm'
 import { Tick } from '../../components/Tick'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { names, namesOf } from '../../lib/clients'
 import { dayOf, daysAgo } from '../../lib/dates'
 import { storage } from '../../services/api'
-import { packSaves, sizeOf, sum } from './model'
+import { packers, packSaves, sizeOf, sum } from './model'
 
 const ages = [7, 14, 30]
 /** Sessions that were not used for some days, because the newest ones may go on. */
@@ -92,7 +92,7 @@ export function CleanUp({
           on={packed}
           set={setPacks}
           disabled={!old.packs}
-          name={t('storage.packOld')}
+          name={t('storage.packOld', { clients: fmt.list(namesOf(packers)) })}
           about={t('storage.packOldAbout')}
         >
           {old.packs > 0 ? '≈ ' + sizeOf(fmt, packSaves(old.packBytes)) : '—'}

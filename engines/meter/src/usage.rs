@@ -1,14 +1,16 @@
 //! Counts what every local agent used, in all folders, and prices each call on its own.
 use crate::{
+    clients,
     plans::{Plan, Source, Spent},
     rates::{reference, Book, Reference},
     store::{Log, Own, Store},
 };
 use chrono::{Local, TimeZone};
+use fledgent_clients::Client;
 use fledgent_scan::{
+    clients::own,
     files::{stamp, walk},
-    log::{self, Client},
-    opencode,
+    log,
     places::Places,
     progress,
     scope::Scope,
@@ -38,7 +40,7 @@ pub struct Scan {
 /// Reads the logs that changed. What is stored for the others stays as it is.
 pub fn scan(
     store: &mut Store,
-    sources: &BTreeMap<String, Source>,
+    sources: &[(Client, &Source)],
     home: &str,
     now: i64,
 ) -> rusqlite::Result<()> {
@@ -47,32 +49,27 @@ pub fn scan(
     let mut out = Scan { at: now, ..Default::default() };
     let mut files = Vec::new();
     let mut logs = Vec::new();
-    for (name, source) in sources {
-        let kind = match name.as_str() {
-            "claude" => Client::Claude,
-            "codex" => Client::Codex,
-            _ => {
-                let dbs = source.logs.iter().filter(|f| f.is_file());
-                let read: Vec<_> = dbs.filter_map(|f| database(&scope, name, f)).collect();
-                if read.is_empty() {
-                    out.missing.push(name.clone());
-                }
-                out.skipped += read.iter().map(|r| r.1).sum::<usize>();
-                logs.extend(read.into_iter().map(|r| r.0));
-                continue;
-            }
-        };
-        let dirs: Vec<_> = source.logs.iter().filter(|d| d.is_dir()).collect();
-        if dirs.is_empty() {
-            out.missing.push(name.clone());
-        }
+    for (client, source) in sources {
+        let mut found = false;
         let mut list = Vec::new();
-        dirs.into_iter().for_each(|d| walk(d, &mut list, &mut out.skipped));
-        files.extend(list.into_iter().map(|path| (kind, path)));
+        for place in &source.logs {
+            if place.is_dir() {
+                found = true;
+                walk(place, &mut list, &mut out.skipped);
+            } else if let Some((log, skipped)) = database(&scope, *client, place) {
+                found = true;
+                out.skipped += skipped;
+                logs.push(log);
+            }
+        }
+        if !found {
+            out.missing.push(client.to_string());
+        }
+        files.extend(list.into_iter().map(|path| (*client, path)));
     }
     let mut files: Vec<_> = files
         .into_par_iter()
-        .filter_map(|(kind, path)| Some((kind, stamp(EPOCH, &path).ok()?, path)))
+        .filter_map(|(client, path)| Some((client, stamp(EPOCH, &path).ok()?, path)))
         .collect();
     let same = |path: &Path, stamp: &String| known.get(&*path.to_string_lossy()) == Some(stamp);
     files.retain(|(_, (_, stamp), path)| !same(path, stamp));
@@ -84,14 +81,14 @@ pub fn scan(
     let read: Vec<Option<Log>> = rayon::broadcast(|_| {
         let take = || files.get(next.fetch_add(1, Relaxed));
         std::iter::from_fn(take)
-            .map(|(kind, (size, stamp), path)| {
+            .map(|(client, (size, stamp), path)| {
                 // One damaged file must not hide the others.
-                let read = || log::meter(&scope, *kind, path, *size);
+                let read = || log::meter(&scope, *client, path, *size);
                 let sessions = catch_unwind(AssertUnwindSafe(read)).ok().and_then(Result::ok);
                 progress::SESSIONS.fetch_add(sessions.as_ref().map_or(0, Vec::len) as u64, Relaxed);
                 progress::FILES.fetch_add(1, Relaxed);
                 Some(Log {
-                    client: kind.name().into(),
+                    client: client.to_string(),
                     path: path.to_string_lossy().into(),
                     stamp: stamp.clone(),
                     sessions: sessions?,
@@ -106,11 +103,14 @@ pub fn scan(
     logs.extend(read.into_iter().flatten());
     store.save(&logs, &out)
 }
-fn database(scope: &Scope, client: &str, file: &Path) -> Option<(Log, usize)> {
-    let read = || opencode::read(scope, file);
-    let db = catch_unwind(AssertUnwindSafe(read)).ok()?.ok()?;
+fn database(scope: &Scope, client: Client, file: &Path) -> Option<(Log, usize)> {
+    if !file.is_file() {
+        return None;
+    }
+    let read = || own(client).database(scope, file);
+    let db = catch_unwind(AssertUnwindSafe(read)).ok()??;
     let path = file.to_string_lossy().into();
-    let log = Log { client: client.into(), path, stamp: EPOCH.into(), sessions: db.usage };
+    let log = Log { client: client.to_string(), path, stamp: EPOCH.into(), sessions: db.usage };
     Some((log, db.skipped))
 }
 
@@ -195,7 +195,7 @@ pub fn report(
     mut plans: Vec<Plan>,
     now: i64,
 ) -> Usage {
-    // Codex does not name the model in its replies. It then used its default.
+    // Not every client names the model in its answers. It then used its default.
     let default = |client: &str| {
         let plan = plans.iter().find(|p| p.client == client);
         plan.and_then(|p| p.model.as_deref()).unwrap_or_default()
@@ -290,14 +290,16 @@ fn collect<'a>(
     let mut best: HashMap<(&str, &str, &str), usize> = HashMap::new();
     let mut found: Vec<(&str, &Metered, &Sample)> = Vec::new();
     let mut used = HashSet::new();
+    // The file of a client, or nothing for one that this version does not know.
+    let of = |client: &str| Client::of(client).map(clients::own);
     for (client, m) in all() {
+        let copies = of(client).is_some_and(|c| c.copies());
         for s in &m.samples {
             used.insert((client, m.session.as_str()));
             if m.parent.as_deref().is_some_and(|p| copied.contains(&(p, s.key.as_str()))) {
                 continue;
             }
-            // Only Claude Code copies a call into other sessions under the same id.
-            let session = if client == "claude" { "" } else { m.session.as_str() };
+            let session = if copies { "" } else { m.session.as_str() };
             match best.get(&(client, session, s.key.as_str())) {
                 Some(&i) => {
                     if s.tokens.output > found[i].2.tokens.output {
@@ -323,10 +325,10 @@ fn collect<'a>(
     }
     calls.extend(found.into_iter().map(|(client, m, s)| {
         let started = |id: &str| routed.contains(&(client, id));
-        // SkillOpt-Sleep runs OpenCode in a folder of its own, and OpenCode always keeps a log.
-        let sleep = m.dir.as_ref().is_some_and(|d| d.contains("skillopt_sleep_opencode_"));
+        let practice =
+            m.dir.as_deref().is_some_and(|dir| of(client).is_some_and(|c| c.practice(dir)));
         let part = match () {
-            _ if sleep => Part::Skills,
+            _ if practice => Part::Skills,
             _ if started(&m.session) || m.parent.as_deref().is_some_and(started) => Part::Started,
             _ if s.side => Part::Subagent,
             _ => Part::Session,
@@ -336,7 +338,7 @@ fn collect<'a>(
             client,
             model: &s.model,
             tokens: s.tokens,
-            place: if sleep { (None, None) } else { places.of(m.dir.as_deref()) },
+            place: if practice { (None, None) } else { places.of(m.dir.as_deref()) },
             part,
             usd: s.usd,
             factor: s.factor,

@@ -2,15 +2,19 @@
 //! kept as it was, and it only writes to files that it has just found or named itself.
 use crate::{
     block::{self, Entry},
-    claude, codex, files, index,
+    clients, files, index,
     kept::{self, Back, Kept},
-    model::{Client, Done, Head, How, Item, Kind, Place, Reach, Save, Told, Way},
+    model::{Done, Head, How, Item, Kind, Place, Reach, Save, Told, Way},
     note::Note,
+    notes::{self, Writer},
     now,
-    state::{Index, ALL},
+    places::ALL,
+    state::Index,
     text::{cut, hash, lead, same, slug, words},
+    tidy::secret::has,
 };
 use chrono::{SecondsFormat, Utc};
+use fledgent_clients::Client;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -24,6 +28,7 @@ const NO_WAY: &str = "noway";
 const EMPTY: &str = "empty";
 const LONG: &str = "long";
 const FULL: &str = "full";
+const SECRET: &str = "secret";
 /// Sessions start with everything that Fledgent tells them, on one command line.
 const TOLD: usize = 40;
 pub const TOLD_TEXT: usize = 2000;
@@ -62,6 +67,7 @@ pub struct Work<'a> {
     index: &'a Index,
     pub back: Vec<Back>,
     pub done: Done,
+    by: Writer,
     when: String,
 }
 fn fail(e: io::Error) -> String {
@@ -81,6 +87,10 @@ impl Index {
         }
         let title = q.title.as_deref().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
         let title = title.filter(|t| !t.is_empty());
+        // The user can write down what they want. A session would only pass on what it has seen.
+        if q.by.is_some() && (has(text) || title.as_deref().is_some_and(has)) {
+            return Err(SECRET.into());
+        }
         let place = self.place(&q.place).cloned().ok_or(GONE)?;
         let old = match &q.id {
             Some(id) => {
@@ -103,18 +113,21 @@ impl Index {
         let want = Want { kind: q.kind, title: title.as_deref(), text };
         self.fits(&place, q, text)?;
         let mut work = self.work();
+        work.by = Writer { client: q.by, session: q.session.clone() };
         let mut left = q.clients.clone();
-        // OpenCode can read the CLAUDE.md. One entry in it is enough for both of them then.
+        // A client can read the file of another one. One entry in it is enough for both of them then.
         let ways = self.ways(&place);
-        let other = q.clients.contains(&Client::OpenCode);
-        let shared = other && ways.get(&Client::OpenCode).is_some_and(|w| w.how == Way::Shared);
+        let known: Vec<Client> = q.clients.iter().filter_map(|c| ways.get(c)?.with).collect();
+        let lent =
+            |c: &Client| clients::own(*c).guide(&self.at, &self.files).is_some_and(|g| g.lent);
         if let Some(card) = &old {
             let items = card.items.iter().map(|i| &self.items[*i]);
             let stays = card.place == place.id;
             for item in items {
                 let wanted = item.clients.iter().any(|c| q.clients.contains(c));
-                let twice = shared && item.how == How::Rule && item.mine;
-                let split = !other && item.how == How::Entry && item.clients.len() > 1;
+                let twice = item.how == How::Rule && item.mine && known.contains(&item.clients[0]);
+                let more = item.clients.iter().any(|c| !q.clients.contains(c) && lent(c));
+                let split = item.how == How::Entry && more;
                 if !stays || twice || split || (!wanted && item.how != How::Told) {
                     work.remove(item)?;
                 } else if item.how != How::Told {
@@ -137,9 +150,7 @@ impl Index {
                 }
             }
         }
-        if shared {
-            left.retain(|c| *c != Client::Claude);
-        }
+        left.retain(|c| !known.contains(c));
         if !left.is_empty() {
             work.add(&place, &left, &want)?;
         }
@@ -250,6 +261,45 @@ impl Index {
         self.again();
         Ok(done)
     }
+    /// What Fledgent has told the clients of this project so far becomes notes that they share.
+    pub fn adopt(&mut self, id: &str) -> Result<Done, String> {
+        self.again();
+        let place = self.place(id).cloned().ok_or(GONE)?;
+        let dir = self.base(&place).ok_or(NO_WAY)?;
+        let mut work = self.work();
+        let made = self.cards.iter().filter(|c| c.place == place.id).try_for_each(|card| {
+            let items = || card.items.iter().map(|i| &self.items[*i]);
+            let Some(told) = items().find(|i| i.how == How::Told) else { return Ok(()) };
+            // A note can say the same already.
+            if !items().any(|i| i.how == How::Note) {
+                let title = told.head.title.as_deref();
+                work.add_note(&dir, &Want { kind: told.kind, title, text: &told.text })?;
+            }
+            work.remove(told)
+        });
+        let (back, mut done) = (work.back, work.done);
+        if let Err(e) = made {
+            take_back(&back, &mut Done::default())?;
+            return Err(e);
+        }
+        if back.is_empty() {
+            return Ok(done);
+        }
+        let kept = Kept {
+            token: String::new(),
+            at: now(),
+            removed: false,
+            place: place.id,
+            kind: Kind::Project,
+            title: String::new(),
+            text: String::new(),
+            clients: vec![],
+            back: vec![],
+        };
+        done.token = Some(self.keep(kept, back)?);
+        self.again();
+        Ok(done)
+    }
     /// Takes a change back, unless something else has changed the same since.
     pub fn restore(&mut self, token: &str) -> Result<Done, String> {
         self.again();
@@ -278,7 +328,8 @@ impl Index {
     }
     pub fn work(&self) -> Work<'_> {
         let when = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-        Work { index: self, back: vec![], done: Done::default(), when }
+        let (by, done) = (Writer::default(), Done::default());
+        Work { index: self, back: vec![], done, by, when }
     }
     pub fn keep(&self, mut kept: Kept, back: Vec<Back>) -> Result<String, String> {
         kept.back = back;
@@ -365,11 +416,13 @@ fn put(path: &Path, text: &str, entries: &[Entry]) -> Result<(), String> {
     }
     files::write(path, &new).map_err(fail)
 }
+/// Windows keeps some names for itself, the list has its own, and the rest are commands of
+/// `freehand memory`.
+const KEPT: [&str; 9] = ["con", "prn", "aux", "nul", "memory", "find", "add", "change", "remove"];
 /// A name that no file in this folder has yet.
 fn free(dir: &Path, title: &str) -> (String, PathBuf) {
     let own = slug(title);
-    // Windows keeps some names for itself, and the list has its own.
-    let kept = ["con", "prn", "aux", "nul", "memory"].contains(&&*own);
+    let kept = KEPT.contains(&&*own);
     let own = if kept { format!("{own}-note") } else { own };
     let names = std::iter::once(own.clone()).chain((2..).map(|n| format!("{own}-{n}")));
     let mut all = names.map(|name| (dir.join(format!("{name}.md")), name));
@@ -381,21 +434,28 @@ impl Work<'_> {
     fn add(&mut self, place: &Place, clients: &[Client], want: &Want) -> Result<(), String> {
         let ways = self.index.ways(place);
         let mut told = Vec::new();
+        let mut noted = false;
         for client in clients {
             let Some(way) = ways.get(client) else { continue };
             let file = PathBuf::from(&way.file);
             match way.how {
-                Way::Note => self.add_note(&file, want)?,
+                // One note is enough for everybody who shares them.
+                Way::Note if noted => {}
+                Way::Note => {
+                    noted = true;
+                    self.add_note(&file, want)?;
+                }
                 Way::Rule => {
                     let (name, path) = free(&file, &want.head());
-                    let text = claude::compose(&name, want.kind, want.title, want.text, &self.when);
+                    let text = self.compose(&name, want);
                     self.create(path, &text)?;
                 }
                 Way::Entry | Way::Shared => self.enter(&file, None, Some(want.entry()))?,
                 Way::Later => {
-                    let text =
-                        codex::compose(place.folder.as_deref(), want.kind, &want.head(), want.text);
-                    let name = codex::name(&want.head(), Utc::now());
+                    let folder = place.folder.as_deref();
+                    let later =
+                        clients::own(*client).later(folder, want.kind, &want.head(), want.text);
+                    let Some((name, text)) = later else { continue };
                     self.create(file.join(name), &text)?;
                 }
                 Way::Told => told.push(*client),
@@ -406,6 +466,9 @@ impl Work<'_> {
             self.tell(&place.id, None, told, want);
         }
         Ok(())
+    }
+    fn compose(&self, name: &str, want: &Want) -> String {
+        notes::compose(name, want.kind, want.title, want.text, &self.by, &self.when)
     }
     fn create(&mut self, path: PathBuf, text: &str) -> Result<(), String> {
         if path.exists() {
@@ -434,7 +497,7 @@ impl Work<'_> {
     }
     fn add_note(&mut self, dir: &Path, want: &Want) -> Result<(), String> {
         let (name, path) = free(dir, &want.head());
-        let text = claude::compose(&name, want.kind, want.title, want.text, &self.when);
+        let text = self.compose(&name, want);
         self.create(path, &text)?;
         self.list(dir, &name, Some(index::line_of(&name, &want.head(), &want.hook())))
     }
@@ -519,7 +582,7 @@ impl Work<'_> {
                     if same && title.is_none() {
                         return old.to_owned();
                     }
-                    claude::change(old, want.kind, title, want.text, &when)
+                    notes::change(old, want.kind, title, want.text, &when)
                 })?;
                 let first = |t: &str| same(t.trim().split("\n\n").next().unwrap_or_default());
                 let other = first(&item.text) != first(want.text);
@@ -545,7 +608,9 @@ impl Work<'_> {
             How::Later => {
                 let place = item.places.first().and_then(|p| self.index.place(p));
                 let folder = place.and_then(|p| p.folder.clone());
-                let text = codex::compose(folder.as_deref(), want.kind, &head, want.text);
+                let client = clients::own(item.clients[0]);
+                let later = client.later(folder.as_deref(), want.kind, &head, want.text);
+                let (_, text) = later.ok_or(FIXED)?;
                 self.rewrite(&item.path, |_| text.clone()).map(|_| ())
             }
             _ => Err(FIXED.into()),
@@ -565,7 +630,7 @@ impl Work<'_> {
             How::Note | How::Helper | How::Rule => {
                 let when = self.when.clone();
                 let (about, title) = (head.about.as_deref(), head.title.as_deref());
-                self.rewrite(&item.path, |old| claude::better(old, about, title, text, &when))?;
+                self.rewrite(&item.path, |old| notes::better(old, about, title, text, &when))?;
                 let Some(dir) = item.dir() else { return Ok(()) };
                 let list = files::now(&dir.join("MEMORY.md")).map_err(fail)?.unwrap_or_default();
                 let Some((_, line)) = index::find(&list, &item.name) else { return Ok(()) };
@@ -608,11 +673,8 @@ impl Work<'_> {
             How::Rule | How::Later => {
                 self.delete(&item.path)?;
                 // Only goes when it is empty, and only the one that is made here.
-                if let Some(dir) = item
-                    .path
-                    .parent()
-                    .filter(|d| d.ends_with(Path::new("rules").join(claude::RULES)))
-                {
+                let made = clients::own(item.clients[0]).rules(&self.index.at);
+                if let Some(dir) = made.filter(|dir| item.path.parent() == Some(dir)) {
                     let _ = fs::remove_dir(dir);
                 }
                 Ok(())

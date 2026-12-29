@@ -1,6 +1,7 @@
 //! The database of this program. It holds names, folders, times and test results, and the
 //! public lists of the skill market. No text of a session is ever kept.
 use crate::{fault::Result, uses::Use};
+use fledgent_clients::Client;
 use fledgent_scan::shared::share;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -26,7 +27,7 @@ pub struct Scan {
     pub logs: BTreeMap<String, Kept>,
 }
 pub struct Log {
-    pub client: &'static str,
+    pub client: Client,
     pub key: String,
     pub stamp: String,
     pub uses: Vec<Use>,
@@ -68,7 +69,7 @@ impl Store {
         let t = self.db.transaction()?;
         for l in logs {
             t.prepare_cached("INSERT OR REPLACE INTO log(key,client,stamp,uses) VALUES(?,?,?,?)")?
-                .execute(params![l.key, l.client, l.stamp, json(&l.uses)])?;
+                .execute(params![l.key, l.client.name(), l.stamp, json(&l.uses)])?;
         }
         t.execute("INSERT OR REPLACE INTO fact(name,body) VALUES('scan',?)", [json(scan)])?;
         Ok(t.commit()?)

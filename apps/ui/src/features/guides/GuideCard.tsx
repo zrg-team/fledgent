@@ -7,7 +7,7 @@ import type { Port } from '../../components/canvas/useBoard'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { ownGuide, readers, shortName, without } from './model'
+import { ownGuide, readers, shortName, usualNames, without } from './model'
 
 const shownAtFirst = 4
 type To = (c: Client, works: boolean | undefined) => string
@@ -30,7 +30,7 @@ export function GuideCard({
   to: To
   open: (key: string) => void
 }) {
-  const { t } = useI18n()
+  const { t, fmt } = useI18n()
   const { a } = ctx
   const [all, showAll] = useState(false)
   const files = guides?.files ?? [],
@@ -74,7 +74,7 @@ export function GuideCard({
         !!empty.length && (
           <small className="nodeNote">
             {empty.length === clients.length || !files.some((f) => f.scope === 'project')
-              ? t('guides.none')
+              ? t('guides.none', { files: fmt.list(usualNames, 'or') })
               : t('guides.without', {
                   clients: empty.map((c) => names[c]).join(', '),
                 })}

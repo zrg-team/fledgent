@@ -2,14 +2,13 @@
 use super::{
     broker,
     broker::{ask_passcode, claim, ForApp},
-    calls,
-    profile::{freehand_file, guide, python, through_freehand},
-    routes::{opencode_overlay, servers, Route, Seen},
-    settings::{object, Dict},
+    calls, own,
+    profile::{freehand_file, guide, python, through_freehand, Known},
+    routes::{servers, Route, Seen},
     vault::Vault,
 };
 use crate::{
-    contracts::{app_of, ALL, FREEHAND},
+    contracts::{app_of, facts},
     fault,
     fault::Res,
     home::{there, World},
@@ -24,7 +23,7 @@ use crate::{
 use fledgent_js as js;
 use parking_lot::Mutex;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     io::{stderr, stdin, stdout, IsTerminal, Write},
@@ -45,21 +44,15 @@ pub struct Going {
     pub fork: bool,
     /// The user lets it change the instructions, MCP servers and skills of its agent.
     pub optimize: bool,
+    /// What the client does not know of the memory that all clients of the project share.
+    pub known: Option<Known>,
 }
 /// The agent as it is saved now. What a session may use can change while it runs.
 pub type Current = Box<dyn Fn() -> Res<Agent> + Send + Sync>;
 
-/// npm starts its programs through a script, which belongs to this package.
-fn package(client: Client) -> &'static str {
-    match client {
-        Client::Claude => "@anthropic-ai/claude-code",
-        Client::Codex => "@openai/codex",
-        Client::Opencode => "opencode-ai",
-    }
-}
 /// What a script of npm would start: a program, or a file for Node.
 fn from_npm(world: &World, script: &str, client: Client) -> Option<Vec<String>> {
-    let pkg = package(client);
+    let pkg = own(client).package()?;
     let base = real(&join(&[&dirname(script), "node_modules", pkg])).ok()?;
     let about = js::parse(&std::fs::read_to_string(join(&[&base, "package.json"])).ok()?).ok()?;
     let bin = about["bin"].as_str().or_else(|| about["bin"][client.name()].as_str())?;
@@ -99,8 +92,8 @@ pub fn executable(world: &World, root: &str, client: Client, folder: &str) -> Re
 /// The MCP server that is the only one of a session.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Bridge {
-    command: String,
-    args: Vec<String>,
+    pub command: String,
+    pub args: Vec<String>,
 }
 /// Makes sure that it can start: the client only says that a server is missing.
 pub fn bridge(world: &World, a: &Agent, client: Client, cwd: &str, optimize: bool) -> Res<Bridge> {
@@ -109,7 +102,8 @@ pub fn bridge(world: &World, a: &Agent, client: Client, cwd: &str, optimize: boo
     if !there(&file) {
         return Err(fault!("freehandFileMissing"));
     }
-    let args = ["-ISB", "-X", "utf8", &file, &a.root, client.name(), &a.id, &world.app];
+    let tool = format!("--tool={}", facts(client).bash);
+    let args = ["-ISB", "-X", "utf8", &file, &a.root, client.name(), &a.id, &world.app, &tool];
     let mut args = args.map(str::to_owned).to_vec();
     args.extend((cwd != a.root).then(|| cwd.to_owned()));
     args.extend(optimize.then(|| "--optimize".to_owned()));
@@ -145,44 +139,13 @@ fn app_folders(world: &World, a: &Agent) -> Vec<String> {
     folders
 }
 /// A client gets much of what it needs to know before it starts. These programs say little.
-fn asked(line: &[String], more: &[&str], cwd: &str) -> Option<String> {
+pub fn asked(line: &[String], more: &[&str], cwd: &str) -> Option<String> {
     let args: Vec<String> =
         line[1..].iter().cloned().chain(more.iter().map(|a| a.to_string())).collect();
     let mut job = Job::new(&line[0], &args, Duration::from_secs(12));
     job.dir = Some(cwd);
     let said = run_program(job).ok()?;
     said.ok().then_some(said.out)
-}
-/// Codex merges the servers of all its settings. The others are turned off for this session only,
-/// and nobody gets their arguments or keys. The list is asked for with the options of the session.
-/// A server of a plugin would be in it otherwise, and turning off a server that the session does
-/// not have stops Codex at its start.
-fn codex_isolation(line: &[String], cwd: &str) -> Res<Vec<String>> {
-    let options = ["mcp", "list", "--json"].into_iter();
-    let options: Vec<&str> = options.chain(ALL.isolation.codex.iter().map(|o| &**o)).collect();
-    let list = || -> Option<Vec<String>> {
-        let rows = js::parse(&asked(line, &options, cwd)?).ok()?;
-        let mut off = vec![];
-        for row in rows.as_array()? {
-            let name = row["name"].as_str()?;
-            if !js::pattern!("^[a-zA-Z0-9_-]+$").is_match(name) || name == FREEHAND {
-                return None;
-            }
-            if row["enabled"] != false {
-                off.extend(["-c".to_owned(), format!("mcp_servers.{name}.enabled=false")]);
-            }
-        }
-        Some(off)
-    };
-    list().ok_or_else(|| fault!("codexMcpUnchecked"))
-}
-/// Version 2 of OpenCode shares one server between all its windows. That server does not hear of
-/// the settings of a session, so the session needs its own. Version 1 says only its number, and
-/// version 2 "opencode v2.6.7". When it says nothing, the options of version 2 are used: version 1
-/// refuses them, but version 2 without them could start with its own tools.
-pub fn shares_server(line: &[String], cwd: &str) -> bool {
-    let said = asked(line, &["--version"], cwd).unwrap_or_default();
-    !js::pattern!(r"^(?:opencode )?v?[01]\.").is_match(js::trim(&said))
 }
 /// The folder of a session. A client finds the session only from there.
 pub fn work_folder(a: &Agent, folder: Option<&str>) -> Res<String> {
@@ -206,171 +169,24 @@ pub struct Plan {
     /// To be run when the client has ended well.
     pub after: Option<Vec<String>>,
 }
-/// What the options of each client are made of.
-struct Making<'a> {
-    world: &'a World,
-    a: &'a Agent,
-    going: &'a Going,
-    line: Vec<String>,
-    cwd: String,
-    bridge: Option<Bridge>,
-    instructions: String,
+/// What a client makes its options of.
+pub struct Making<'a> {
+    pub world: &'a World,
+    pub a: &'a Agent,
+    pub going: &'a Going,
+    pub line: Vec<String>,
+    pub cwd: String,
+    /// Without it the client keeps its own tools.
+    pub bridge: Option<Bridge>,
+    pub instructions: String,
     /// The user sits in front of it, or it only answers one request.
-    interactive: bool,
-    env: BTreeMap<String, Option<String>>,
+    pub interactive: bool,
+    pub env: BTreeMap<String, Option<String>>,
 }
-type Made = (Vec<String>, Option<String>);
-fn words(all: &[&str]) -> Vec<String> {
+/// Its options, and the request when it reads that from its input.
+pub type Made = (Vec<String>, Option<String>);
+pub fn words(all: &[&str]) -> Vec<String> {
     all.iter().map(|w| w.to_string()).collect()
-}
-impl Making<'_> {
-    fn claude(&self) -> Made {
-        let (mut args, mut input) = (vec![], None);
-        if let Some(bridge) = &self.bridge {
-            args.extend(ALL.isolation.claude.iter().cloned());
-            // Claude Code hides MCP tools behind its tool search unless a server asks otherwise.
-            let own = json!({ "command": bridge.command, "args": bridge.args, "alwaysLoad": true });
-            args.extend([
-                "--mcp-config".into(),
-                js::text(&json!({ "mcpServers": { FREEHAND: own } })),
-            ]);
-        }
-        args.extend(["--append-system-prompt".into(), self.instructions.clone()]);
-        match self.going.resume.as_deref() {
-            Some("last") => args.push("--continue".into()),
-            Some(id) => args.extend(words(&["--resume", id])),
-            None => {}
-        }
-        if self.going.resume.is_some() && self.going.fork {
-            args.push("--fork-session".into());
-        }
-        match &self.going.task {
-            Some(task) if self.interactive => args.extend(words(&["--", task])),
-            Some(task) => {
-                args.push("-p".into());
-                input = Some(task.clone());
-            }
-            None => {}
-        }
-        (args, input)
-    }
-    fn codex(&self) -> Res<Made> {
-        let resume = self.going.resume.as_deref();
-        let mut args = vec![];
-        if !self.interactive {
-            args.push("exec".into());
-        } else if resume.is_some() {
-            args.push(if self.going.fork { "fork" } else { "resume" }.into());
-        }
-        if let Some(bridge) = &self.bridge {
-            let (command, list) = (js::text(&bridge.command), js::text(&bridge.args));
-            let cwd = js::text(&self.cwd);
-            args.extend(codex_isolation(&self.line, &self.cwd)?);
-            args.extend(["-c".into(), format!(
-                r#"mcp_servers.{FREEHAND}={{command={command},args={list},cwd={cwd},required=true,enabled_tools=["{}"],default_tools_approval_mode="prompt",tool_timeout_sec=3610,env_vars=["FLEDGENT_MCP_PIPE","FLEDGENT_HOME","FLEDGENT_PYTHON","FREEHAND_BASH","CHERE_INVOKING","FREEHAND_HOME","CLAUDE_CONFIG_DIR","CODEX_HOME","XDG_CONFIG_HOME","OPENCODE_CONFIG"]}}"#,
-                ALL.bash_names["codex"]
-            )]);
-            args.extend(ALL.isolation.codex.iter().cloned());
-        }
-        if !self.interactive {
-            args.push("-".into());
-            let (guidance, task) =
-                (&self.instructions, self.going.task.as_deref().unwrap_or_default());
-            let input = format!("[Fledgent project guidance]\n{guidance}\n[/Fledgent]\n{task}");
-            return Ok((args, Some(input)));
-        }
-        let told = format!("developer_instructions={}", js::text(&self.instructions));
-        args.extend(["-c".into(), told]);
-        args.extend(resume.map(|id| if id == "last" { "--last" } else { id }.to_owned()));
-        if let Some(task) = &self.going.task {
-            args.extend(words(&["--", task]));
-        }
-        Ok((args, None))
-    }
-    fn opencode(&mut self) -> Res<Made> {
-        const NAME: &str = "OPENCODE_CONFIG_CONTENT";
-        let wrong = || fault!("opencodeConfigInvalid");
-        let config = js::parse(self.world.var(NAME).unwrap_or("{}")).map_err(|_| wrong())?;
-        let Value::Object(mut config) = config else { return Err(wrong()) };
-        let earlier = config.get("mcp").cloned();
-        if self.bridge.is_some() && js::truthy(earlier.as_ref().and_then(|m| m.get(FREEHAND))) {
-            return Err(wrong());
-        }
-        // The private primary agent receives the profile for this process only.
-        let key = format!("fledgent-{}", self.a.name);
-        let own = shares_server(&self.line, &self.cwd);
-        let with = |all: Dict, more: &Dict| -> Dict {
-            all.into_iter().chain(more.iter().map(|(k, v)| (k.clone(), v.clone()))).collect()
-        };
-        if own {
-            config.insert("default_agent".into(), key.clone().into());
-        }
-        let refused = &ALL.isolation.opencode;
-        if let Some(bridge) = &self.bridge {
-            let mut servers = opencode_overlay(self.world, self.a, earlier.as_ref())?;
-            if own {
-                let known = config.get("policies").and_then(Value::as_array).cloned();
-                let more = ALL.open_code_policies.as_array().cloned();
-                config.insert(
-                    "policies".into(),
-                    [known, more].into_iter().flatten().flatten().collect(),
-                );
-                servers.clear();
-            }
-            let command = [&[bridge.command.clone()], &bridge.args[..]].concat();
-            // Bash is a tool of its own, not one inside OpenCode's `execute`.
-            servers.insert(
-                FREEHAND.into(),
-                json!({
-                    "type": "local", "command": command, "enabled": true, "codemode": false,
-                    "timeout": 3610000
-                }),
-            );
-            config.insert("mcp".into(), servers.into());
-            // Agents that this session starts read the shared rules, not those of the private one.
-            let known = match config.get("permission") {
-                Some(all @ Value::String(_)) => object(Some(&json!({ "*": all }))),
-                other => object(other),
-            };
-            config.insert("permission".into(), with(known, refused).into());
-        }
-        let mut agents = object(config.get("agent"));
-        let mut private = json!({
-            "mode": "primary", "description": format!("Fledgent · {}", self.a.name),
-            "prompt": self.instructions
-        });
-        if self.bridge.is_some() {
-            private["permission"] = refused.clone().into();
-        }
-        agents.insert(key.clone(), private);
-        let task = self.going.task.as_deref();
-        // The window of version 2 sends a first request before it knows `default_agent`, and
-        // `build` answers it. So that one gets the profile too.
-        if own && self.interactive && task.is_some() {
-            let mut build = object(agents.get("build"));
-            build.insert("prompt".into(), self.instructions.clone().into());
-            agents.insert("build".into(), build.into());
-        }
-        config.insert("agent".into(), agents.into());
-        self.env.insert(NAME.into(), Some(js::text(&config)));
-
-        let mut args = vec![];
-        args.extend((!self.interactive).then(|| "run".to_owned()));
-        args.extend(own.then(|| "--standalone".to_owned()));
-        // The window of version 2 does not know this option and starts with `default_agent`.
-        if !own || !self.interactive {
-            args.extend(["--agent".into(), key]);
-        }
-        match self.going.resume.as_deref() {
-            Some("last") => args.push("--continue".into()),
-            Some(id) => args.extend(words(&["--session", id])),
-            None => {}
-        }
-        if let Some(task) = task {
-            args.extend(words(&[if self.interactive { "--prompt" } else { "--" }, task]));
-        }
-        Ok((args, None))
-    }
 }
 /// How the client is started. `terminal` says whether the user sits in front of it.
 pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: bool) -> Res<Plan> {
@@ -386,7 +202,7 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
     // Without Freehand the client keeps its own tools, MCP servers and skills.
     let free = through_freehand(a, going.optimize);
     let bridge = free.then(|| bridge(world, a, client, &cwd, going.optimize)).transpose()?;
-    let mut instructions = guide(world, a, going.optimize, Some(client));
+    let mut instructions = guide(world, a, going.optimize, Some(client), going.known.as_ref());
     if free {
         let routes = servers(world, a, &mut Seen::default()).routes;
         let names: Vec<_> = routes.into_iter().filter(|r| r.enabled).map(|r| r.name).collect();
@@ -409,11 +225,7 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
     // A client asks for a first request in its own window whenever there is a terminal.
     let interactive = going.task.is_none() || terminal;
     let mut making = Making { world, a, going, line, cwd, bridge, instructions, interactive, env };
-    let (args, input) = match client {
-        Client::Claude => making.claude(),
-        Client::Codex => making.codex()?,
-        Client::Opencode => making.opencode()?,
-    };
+    let (args, input) = own(client).start(&mut making)?;
     let Making { mut line, cwd, env, .. } = making;
     line.extend(args);
     Ok(Plan { run: line, cwd, env, input, after: None })
@@ -570,23 +382,23 @@ fn wait_for(plan: Plan) -> Res<i32> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::{
         agent::create,
         testing::{stand_in, Desk},
     };
-    struct Setup {
+    pub struct Setup {
         _desk: Desk,
-        w: World,
-        a: Agent,
+        pub w: World,
+        pub a: Agent,
     }
     /// A computer with all clients and Python, which only say what the tests need.
-    fn setup(name: &str, vars: &[(&str, &str)]) -> Setup {
+    pub fn setup(name: &str, vars: &[(&str, &str)]) -> Setup {
         let desk = Desk::new(name);
         std::fs::create_dir_all(desk.at("project")).unwrap();
         let end = if WINDOWS { ".exe" } else { "" };
-        for tool in ["claude", "codex", "opencode", "python"] {
+        for tool in Client::ALL.iter().map(|c| c.name()).chain(["python"]) {
             stand_in(&desk.at(&format!("bin/{tool}{end}")));
         }
         desk.write("app/freehand.pyz", "");
@@ -598,28 +410,11 @@ mod tests {
         let a = create(&desk.at("project"), "demo", Client::Claude).unwrap();
         Setup { _desk: desk, w, a }
     }
-    fn task(text: &str) -> Going {
+    pub fn task(text: &str) -> Going {
         Going { task: Some(text.into()), ..Going::default() }
     }
-    fn has(plan: &Plan, words: &[&str]) -> bool {
+    pub fn has(plan: &Plan, words: &[&str]) -> bool {
         plan.run.windows(words.len()).any(|part| part == words)
-    }
-    #[test]
-    fn claude_gets_only_freehand() {
-        let s = setup("claude", &[]);
-        let p = plan(&s.w, &s.a, Client::Claude, &task("Do it"), false).unwrap();
-        assert_eq!((p.input.as_deref(), p.cwd.as_str()), (Some("Do it"), &*s.a.root));
-        assert!(p.run.contains(&"--strict-mcp-config".into()) && p.run.last().unwrap() == "-p");
-        let at = p.run.iter().position(|w| w == "--mcp-config").unwrap();
-        let config = js::parse(&p.run[at + 1]).unwrap();
-        let args = config["mcpServers"][FREEHAND]["args"].as_array().unwrap();
-        assert_eq!(args.last().unwrap(), s.w.app.as_str());
-        assert_eq!(p.env["FLEDGENT_SESSION_AGENT"].as_deref(), Some(&*s.a.id));
-        assert_eq!(p.env["FLEDGENT_MCP_PIPE"], None);
-        let mut going = task("Go on");
-        (going.resume, going.fork) = (Some("last".into()), true);
-        let p = plan(&s.w, &s.a, Client::Claude, &going, true).unwrap();
-        assert!(has(&p, &["--continue", "--fork-session", "--", "Go on"]) && p.input.is_none());
     }
     #[test]
     fn a_client_without_freehand_keeps_its_tools() {
@@ -632,42 +427,6 @@ mod tests {
         let going = Going { optimize: true, ..Going::default() };
         let p = plan(&s.w, &s.a, Client::Claude, &going, true).unwrap();
         assert!(p.run.join(" ").contains("freehand.pyz") && p.run.join(" ").contains("--optimize"));
-    }
-    #[test]
-    fn the_other_servers_of_codex_are_off() {
-        let s = setup("codex", &[]);
-        let p = plan(&s.w, &s.a, Client::Codex, &task("Do it"), false).unwrap();
-        assert!(has(&p, &["exec", "-c", "mcp_servers.other.enabled=false", "-c"]));
-        assert!(!p.run.join(" ").contains("mcp_servers.off"));
-        assert!(p.input.unwrap().ends_with("[/Fledgent]\nDo it"));
-        let going = Going { resume: Some("abc-1".into()), ..Going::default() };
-        let p = plan(&s.w, &s.a, Client::Codex, &going, true).unwrap();
-        assert_eq!((&*p.run[1], &**p.run.last().unwrap()), ("resume", "abc-1"));
-    }
-    #[test]
-    fn opencode_gets_an_agent_of_its_own() {
-        let given = r#"{"permission":"allow","mcp":{"x":{}},"agent":{"build":{"model":"m"}}}"#;
-        let s = setup("opencode", &[("OPENCODE_CONFIG_CONTENT", given)]);
-        let config =
-            |p: &Plan| js::parse(p.env["OPENCODE_CONFIG_CONTENT"].as_ref().unwrap()).unwrap();
-        // The stand-in says that it is version 2.
-        let p = plan(&s.w, &s.a, Client::Opencode, &task("Do it"), true).unwrap();
-        let c = config(&p);
-        assert_eq!(
-            (&c["default_agent"], &c["permission"]["*"]),
-            (&json!("fledgent-demo"), &json!("allow"))
-        );
-        assert_eq!(c["agent"]["build"]["model"], "m");
-        assert_eq!(c["agent"]["build"]["prompt"], c["agent"]["fledgent-demo"]["prompt"]);
-        assert_eq!(c["mcp"].as_object().unwrap().keys().collect::<Vec<_>>(), [FREEHAND]);
-        assert!(has(&p, &["--standalone", "--prompt", "Do it"]));
-        std::fs::write(format!("{}.version", p.run[0]), "1.4.0").unwrap();
-        let p = plan(&s.w, &s.a, Client::Opencode, &task("Do it"), false).unwrap();
-        assert!(has(&p, &["run", "--agent", "fledgent-demo", "--", "Do it"]));
-        assert_eq!(config(&p)["mcp"]["x"], json!({ "enabled": false }));
-        let wrong = setup("wrong", &[("OPENCODE_CONFIG_CONTENT", "[]")]);
-        let failed = plan(&wrong.w, &wrong.a, Client::Opencode, &task("x"), true).unwrap_err();
-        assert!(failed.is("opencodeConfigInvalid"));
     }
     #[test]
     fn a_wrong_request_or_a_missing_folder_starts_nothing() {

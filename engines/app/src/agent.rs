@@ -44,6 +44,7 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
         documents: None,
         pending: vec![],
         memories: None,
+        sync: None,
         policy: Policy::default(),
         undo: vec![],
         scan: Scan::default(),

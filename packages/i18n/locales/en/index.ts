@@ -44,6 +44,9 @@ import { demo } from './demo'
 import { toolGroup } from './toolGroup'
 import { toolName } from './toolName'
 import { toolAbout } from './toolAbout'
+import { claude } from './claude'
+import { codex } from './codex'
+import { opencode } from './opencode'
 
 export const en = {
   meta,
@@ -93,5 +96,8 @@ export const en = {
     toolGroup,
     toolName,
     toolAbout,
+    claude,
+    codex,
+    opencode,
   },
 }

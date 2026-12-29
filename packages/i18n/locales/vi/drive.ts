@@ -4,7 +4,6 @@ export const drive: Translated<'drive'> = {
   title: 'Kiểm tra skill bằng {client}',
   sends:
     'Mỗi câu hỏi được gửi cho {client} trong một ngữ cảnh mới ngoài repo và dùng hạn mức gói của bạn.',
-  codex: 'Codex dùng cấu hình mặc định, bỏ qua config.toml.',
   unlimited: 'Không giới hạn lượt gọi. Đợt kiểm tra tự kết thúc sau tối đa {rounds} lượt.',
   limited: 'Tối đa {count} lượt gọi.',
   agree: 'Nhập RUN để đồng ý > ',

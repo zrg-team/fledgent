@@ -5,7 +5,7 @@ export const errors = {
   desktopSessionFailed: 'Could not open a session.',
   desktopSessionMissing: 'There is no session.',
   mcpSessionFailed: 'Could not open an MCP session.',
-  mcpUnavailable: 'MCP is locked or its permission changed. Reopen the agent to use saved keys.',
+  mcpUnavailable: 'MCP is locked or its permission changed. Start the session again to use saved keys.',
   unlockNeedsTerminal: 'Open a terminal to enter the MCP passcode.',
   unlockCancelled: 'Unlock cancelled.',
   catalogUnsafe: 'The file with your MCP servers is not safe to use.',
@@ -55,8 +55,7 @@ export const errors = {
   moveOwn:
     'Fledgent was started from this very session, so it can’t close it. Close it there and open it here.',
   moveStays: 'The session could not be closed where it runs. Close it there and try again.',
-  endOwn:
-    'Fledgent itself was started from there, so it can’t end this. End it where it runs.',
+  endOwn: 'Fledgent itself was started from there, so it can’t end this. End it where it runs.',
   endStays: 'This program could not be ended.',
   moveMissing: 'This session is not there any more.',
   moveChoose:
@@ -178,7 +177,13 @@ export const errors = {
   memoryChanged:
     'This memory was changed somewhere else in the meantime. Look at the new version first.',
   memoryGone: 'This memory is not there any more.',
-  memoryFixed: 'Codex writes this memory itself, so it can not be changed here.',
+  memoryFixed: 'A client writes this memory itself, so it can not be changed here.',
+  memoryNotShared:
+    'The clients of this project do not share their memory. The user can turn it on with “fledgent sync memory on”.',
+  memorySecret: 'This looks like it has a password or key in it. Leave that out.',
+  memoryHidden:
+    'This memory has a password or key in it that a session does not see, so only the user can change it.',
+  syncOutsideSession: 'Only the user can change this, outside of a session.',
   memoryNoWay: 'None of the chosen agents can remember something here.',
   memoryEmpty: 'Write what the agents should remember.',
   memoryLong:
@@ -186,7 +191,7 @@ export const errors = {
   memoryFull:
     'The agents of this project start with a lot already. Remove a memory or make one shorter first.',
   memoryWrite: 'The memory could not be saved. {detail}',
-  memoryCodex: 'Codex did not change its setting. {detail}',
+  memorySwitch: 'The client did not change its setting. {detail}',
   memoryLooking: 'Memories are being compared already. Wait until that is done, or stop it.',
   memoryNobody: 'None of the clients is installed here, so nobody can compare the memories.',
   tidyAnswer: 'The answer could not be used, so nothing was changed. Try again or ask another client.',

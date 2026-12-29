@@ -1,17 +1,17 @@
 //! Reads the logs that changed since the last time, for every folder at once.
 use crate::{
+    clients::own,
     fault::Result,
     store::{now, Kept, Log, Scan, Store},
     uses,
 };
+use fledgent_clients::{Client, Each};
 use fledgent_scan::{
     files::{stamp, walk},
-    log::Client,
     progress,
     session::short,
 };
 use rayon::prelude::*;
-use serde::Deserialize;
 use std::{
     fs,
     panic::{catch_unwind, AssertUnwindSafe},
@@ -22,31 +22,33 @@ use std::{
 /// Change this when the same log would give another answer.
 const EPOCH: &str = "skills-1";
 
-/// Folders or databases of each client.
-#[derive(Deserialize, Default)]
-pub struct Logs {
-    #[serde(default)]
-    pub claude: Vec<String>,
-    #[serde(default)]
-    pub codex: Vec<String>,
-    #[serde(default)]
-    pub opencode: Vec<String>,
-}
+/// The folders with the logs of each client, or its databases.
+pub type Logs = Each<Vec<String>>;
 
 pub fn run(store: &mut Store, logs: &Logs) -> Result<()> {
     let known = store.stamps()?;
     let mut scan = Scan { at: now(), ..Default::default() };
     let mut files: Vec<(Client, PathBuf)> = Vec::new();
-    for (client, dirs) in [(Client::Claude, &logs.claude), (Client::Codex, &logs.codex)] {
+    let mut fresh: Vec<Log> = Vec::new();
+    for (client, places) in logs.iter() {
         let mut list = Vec::new();
-        for dir in dirs.iter().map(Path::new) {
-            if fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
-                walk(dir, &mut list, &mut 0);
+        for place in places.iter().map(Path::new) {
+            let Ok(kind) = fs::symlink_metadata(place) else { continue };
+            if kind.is_dir() {
+                walk(place, &mut list, &mut 0);
+            } else if kind.is_file() {
+                let Some((uses, kept)) = own(client).database(place) else { continue };
+                scan.logs.insert(client.name().into(), kept);
+                // It is read again every time, because its file always changes.
+                let (key, stamp) = (key(client, place), String::new());
+                fresh.push(Log { client, key, stamp, uses });
             }
         }
-        let oldest = list.par_iter().map(|p| uses::written(p)).min().unwrap_or(0);
-        scan.logs.insert(client.name().into(), Kept { count: list.len(), oldest });
-        files.extend(list.into_iter().map(|p| (client, p)));
+        if !list.is_empty() {
+            let oldest = list.par_iter().map(|p| uses::written(p)).min().unwrap_or(0);
+            scan.logs.insert(client.name().into(), Kept { count: list.len(), oldest });
+            files.extend(list.into_iter().map(|p| (client, p)));
+        }
     }
     let mut files: Vec<_> = files
         .into_par_iter()
@@ -57,10 +59,10 @@ pub fn run(store: &mut Store, logs: &Logs) -> Result<()> {
     progress::TOTAL.store(files.iter().map(|f| f.2 .0).sum(), Relaxed);
     progress::OF.store(files.len() as u64, Relaxed);
     let next = AtomicUsize::new(0);
-    let mut fresh: Vec<Log> = rayon::broadcast(|_| {
+    let read: Vec<Log> = rayon::broadcast(|_| {
         std::iter::from_fn(|| files.get(next.fetch_add(1, Relaxed)))
             .filter_map(|(client, path, (size, stamp))| {
-                let key = short(&format!("{}{}", client.name(), path.to_string_lossy()));
+                let key = key(*client, path);
                 let old = known.get(&key) == Some(stamp);
                 // One damaged file must not hide the others.
                 let read = || uses::read(*client, path, *size);
@@ -71,22 +73,16 @@ pub fn run(store: &mut Store, logs: &Logs) -> Result<()> {
                     catch_unwind(AssertUnwindSafe(read)).ok().and_then(|r| r.ok())
                 };
                 progress::FILES.fetch_add(1, Relaxed);
-                found.map(|uses| Log { client: client.name(), key, stamp: stamp.clone(), uses })
+                found.map(|uses| Log { client: *client, key, stamp: stamp.clone(), uses })
             })
             .collect::<Vec<_>>()
     })
     .into_iter()
     .flatten()
     .collect();
-    for file in logs.opencode.iter().map(Path::new) {
-        if !fs::symlink_metadata(file).is_ok_and(|m| m.is_file()) {
-            continue;
-        }
-        if let Ok((uses, count, oldest)) = uses::opencode(file) {
-            scan.logs.insert("opencode".into(), Kept { count, oldest });
-            let key = short(&format!("opencode{}", file.to_string_lossy()));
-            fresh.push(Log { client: "opencode", key, stamp: String::new(), uses });
-        }
-    }
+    fresh.extend(read);
     store.save(&fresh, &scan)
+}
+fn key(client: Client, path: &Path) -> String {
+    short(&format!("{client}{}", path.to_string_lossy()))
 }

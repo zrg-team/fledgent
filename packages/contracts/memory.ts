@@ -1,9 +1,7 @@
 import { z } from 'zod'
-import type { Client } from './index'
+import { Client, clients } from './clients'
 import type { StoredSession } from './storage'
 import { TidyAsk, tidyRequests, type MemoryTidy } from './tidy'
-
-const client = z.enum(['claude', 'codex', 'opencode'])
 
 /**
  * What a memory is about. These are the kinds of Claude Code: the user, how to work, facts about the
@@ -31,7 +29,7 @@ export const ToldMemory = z.object({
   title: z.string().max(200).optional(),
   text: z.string().min(1).max(maxToldText),
   kind: MemoryKind,
-  clients: z.array(client).min(1).max(3),
+  clients: z.array(Client).min(1).max(clients.length),
   at: z.number(),
 })
 export type ToldMemory = z.infer<typeof ToldMemory>
@@ -57,7 +55,7 @@ export const MemoryAsk = z.discriminatedUnion('op', [
   /** One memory or one file with all of its text. */
   z.object({ op: z.literal('memoryRead'), item: name }).strict(),
   /** The session that a memory comes from. */
-  z.object({ op: z.literal('memorySession'), client, key: name }).strict(),
+  z.object({ op: z.literal('memorySession'), client: Client, key: name }).strict(),
   TidyAsk,
 ])
 export type MemoryAsk = z.infer<typeof MemoryAsk>
@@ -76,7 +74,7 @@ export const memoryRequests = [
       title: z.string().trim().max(200).optional(),
       text: z.string().max(maxMemoryFile),
       /** Everyone who has to know it afterwards. */
-      clients: z.array(client).max(3),
+      clients: z.array(Client).max(clients.length),
     })
     .strict(),
   z.object({ op: z.literal('memoryRemove'), item: name, seen: name.optional() }).strict(),
@@ -87,8 +85,8 @@ export const memoryRequests = [
       token: z.union([name, z.array(name).min(1).max(200)]),
     })
     .strict(),
-  /** Turns the memory of Codex on or off, with its own command. */
-  z.object({ op: z.literal('memoryCodex'), on: z.boolean() }).strict(),
+  /** Turns the memory of a client on or off, with its own command. */
+  z.object({ op: z.literal('memorySwitch'), client: Client, on: z.boolean() }).strict(),
   ...tidyRequests,
 ] as const
 
@@ -125,9 +123,9 @@ export type Memory = {
   at: number
   clients: Client[]
   hows: MemoryHow[]
-  /** Codex writes some of them again by itself, so they cannot be changed. */
+  /** Its client writes some of them again by itself, so they cannot be changed. */
   edits: boolean
-  /** Whether a session of Claude Code starts with its title, only gets to it, or never finds it. */
+  /** Whether a session of its client starts with its title, only gets to it, or never finds it. */
   reach?: 'start' | 'linked' | 'lost'
   /** It only counts for files like these. */
   paths?: string[]
@@ -135,7 +133,7 @@ export type Memory = {
   by?: string
   /** The user has added it here. */
   mine?: true
-  /** Codex has not worked it in yet. */
+  /** Its client has not worked it in yet. */
   waits?: true
 }
 export type MemoryPlace = {
@@ -182,13 +180,16 @@ export type MemoryHome = {
 }
 /** How a new memory in this place reaches a client. */
 export type MemoryWay = {
-  /** `shared` is an entry in a file that Claude Code reads too. */
+  /** `shared` is an entry in a file of another client. */
   how: 'note' | 'rule' | 'entry' | 'shared' | 'later' | 'told' | 'none'
   file: string
+  /** Whose file that is. This client then knows it too. */
+  with?: Client
 }
-/** The list of notes that Claude Code starts with, and how much of it is read. */
+/** The list of notes that sessions of a client start with, and how much of it is read. */
 export type MemoryStart = {
   id: string
+  client: Client
   file: string
   lines: number
   bytes: number

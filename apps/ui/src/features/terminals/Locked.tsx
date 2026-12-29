@@ -1,6 +1,5 @@
-import type { Client } from '@fledgent/contracts'
+import { clientFacts, type Client } from '@fledgent/contracts'
 import type { ReactNode } from 'react'
-import { signs } from './look'
 import { useCell } from './room'
 
 /**
@@ -16,11 +15,12 @@ export function Locked({
   hint: string
   children: ReactNode
 }) {
-  const cell = useCell()
+  const cell = useCell(),
+    { signs, box, style } = clientFacts[client].look
   return (
     <footer className="tmLocked" data-client={client}>
-      <div className="tkField" style={cell.style}>
-        <span aria-hidden="true">{signs[client].ask}</span>
+      <div className="tkField" style={{ ...cell.style, ...style }} data-box={box}>
+        <span aria-hidden="true">{signs.ask}</span>
         <span className="cut">{hint}</span>
       </div>
       <div className="tkBelow">{children}</div>

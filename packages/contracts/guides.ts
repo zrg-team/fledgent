@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Client } from './index'
+import type { Client } from './clients'
 
 /** Every session starts with this text, so it stays short. */
 export const maxInstructions = 6000
@@ -18,11 +18,11 @@ export type GuideFile = {
   /** From the project, or from the home folder with `~`. */
   label: string
   /**
-   * `claude` is a CLAUDE.md and `agents` an AGENTS.md. `rules` is a folder with rules of Claude
-   * Code, and `memory` what it wrote down itself. A setting of a client names a `named` file, and
+   * `usual` has a name that clients look for, such as AGENTS.md. `rules` is a folder with rules of a
+   * client, and `memory` what it wrote down itself. A setting of a client names a `named` file, and
    * another file here an `import`.
    */
-  kind: 'claude' | 'agents' | 'rules' | 'memory' | 'named' | 'import'
+  kind: 'usual' | 'rules' | 'memory' | 'named' | 'import'
   /** Where it applies: this project, the folders around it, all projects, or set by an admin. */
   scope: 'project' | 'around' | 'user' | 'machine'
   /** Who reads it when a session starts in the project. */

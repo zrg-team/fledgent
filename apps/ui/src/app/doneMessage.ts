@@ -1,5 +1,6 @@
 import type { Request } from '@fledgent/contracts'
 import type { Key, Translator } from '@fledgent/i18n'
+import { names } from '../lib/clients'
 
 type DoneKey = Extract<Key, `app.done${string}`>
 
@@ -23,12 +24,14 @@ function doneKey(r: Request, sample: boolean): DoneKey {
       return sample ? 'app.done_launchSample' : 'app.done_launch'
     case 'memorySave':
       return r.item ? 'app.done_memoryChange' : 'app.done_memorySave'
-    case 'memoryCodex':
-      return r.on ? 'app.done_memoryCodexOn' : 'app.done_memoryCodexOff'
+    case 'memorySwitch':
+      return r.on ? 'app.done_memorySwitchOn' : 'app.done_memorySwitchOff'
     case 'memoryLeave':
       return r.back ? 'app.done_memoryLeaveBack' : 'app.done_memoryLeave'
     case 'memoryAuto':
       return r.on ? 'app.done_memoryAutoOn' : 'app.done_memoryAutoOff'
+    case 'syncShare':
+      return r.on ? 'app.done_syncShareOn' : 'app.done_syncShareOff'
     case 'memoryApply':
     case 'memoryRemove':
     case 'memoryRestore':
@@ -67,7 +70,11 @@ function doneKey(r: Request, sample: boolean): DoneKey {
 
 /** The confirmation shown after a request succeeds. */
 export function doneMessage(r: Request, sample: boolean) {
-  // Only the key is kept with the message. The request can hold a passcode.
-  const key = doneKey(r, sample)
-  return (t: Translator) => (sample ? t('app.simulated', { text: t(key) }) : t(key))
+  // Only this is kept with the message. The request can hold a passcode.
+  const key = doneKey(r, sample),
+    client = 'client' in r && r.client ? names[r.client] : ''
+  return (t: Translator) => {
+    const text = t(key, { client })
+    return sample ? t('app.simulated', { text }) : text
+  }
 }

@@ -1,8 +1,8 @@
-import type { Client } from '@fledgent/contracts'
+import { clientFacts, type Client, type StepRow } from '@fledgent/contracts'
 import { memo, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { Item as ItemOf, ResultRow } from './source'
-import { commandKey, isQuiet, signs, type StepRow } from './look'
+import { commandKey, isQuiet } from './look'
 import { Markdown } from './Markdown'
 import { capital, Row, Step } from './Step'
 
@@ -36,7 +36,7 @@ export const Item = memo(
     if (x.kind !== 'steps')
       return (
         <div className="tkItemBox" data-hit={x.id === hit || undefined}>
-          <Row kind={x.kind} sign={signs[client][x.kind]} title={fmt.time(x.at)}>
+          <Row kind={x.kind} sign={clientFacts[client].look.signs[x.kind]} title={fmt.time(x.at)}>
             <Markdown text={x.text} />
           </Row>
         </div>
@@ -124,7 +124,7 @@ function Looked({
         {capital(text.filter(Boolean).join(', '))
           .split(/(\d+)/)
           .map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}
-        {!open && client === 'claude' && ' ' + t('terminals.expandKeys')}
+        {!open && clientFacts[client].look.opens && ' ' + t('terminals.expandKeys')}
       </summary>
       {open && children()}
     </details>

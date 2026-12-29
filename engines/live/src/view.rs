@@ -1,12 +1,12 @@
 //! What one session or sub-agent says and does, and what a command writes, so that a person can
 //! follow it without its terminal. Each question gets what is new since the last one.
 use crate::{
-    codex,
-    rows::{claude_row, codex_row, open_row, Row},
+    clients::{own, Homes, Of},
+    rows::Row,
     runs::{is_of, run_row},
 };
+use fledgent_clients::Client;
 use fledgent_scan::read::Blocks;
-use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -25,12 +25,12 @@ const FAR: u64 = 48 << 20;
 /// What is before a place that was asked for, so that it does not stand at the edge.
 const ROUND: u64 = 512 << 10;
 const OUTPUT: u64 = 256 << 10;
-/// Rows of a database in one answer.
+/// Parts in one answer, where a conversation is not in a log.
 const ROWS: u64 = 400;
 
 #[derive(Deserialize)]
 pub struct View {
-    client: String,
+    client: Client,
     /// The client's own ID of the session.
     key: String,
     /// A sub-agent of it, or a question of a run. Without one it is about all of it.
@@ -81,12 +81,8 @@ impl View {
 #[derive(Deserialize)]
 pub struct Ask {
     view: View,
-    claude: PathBuf,
-    /// Where Fledgent keeps sessions that it compressed.
-    #[serde(default)]
-    archive: PathBuf,
-    codex: PathBuf,
-    opencode: Vec<PathBuf>,
+    #[serde(flatten)]
+    homes: Homes,
 }
 #[derive(Serialize, Default, Debug)]
 pub struct Page {
@@ -104,6 +100,21 @@ pub struct Page {
 }
 /// Reads one line of a log.
 pub type Fold = fn(&Value, u64, &mut Vec<Row>);
+/// Where a conversation is written down.
+pub enum Talk {
+    /// In a log, with a line of JSON for each thing that happens.
+    Log(PathBuf, Fold),
+    /// In something else. Opening it says whether the conversation with this ID is in there.
+    Base(PathBuf, String, Open),
+}
+pub type Open = fn(&Path, &str) -> Option<Box<dyn Base>>;
+/// A conversation that is not in a log. A place in it is the number of a part.
+pub trait Base {
+    fn count(&self) -> Option<u64>;
+    /// Reads the parts from one place to another that were written after `since`, the oldest first.
+    /// Returns when the newest of them was written.
+    fn rows(&self, since: u64, from: u64, to: u64, rows: &mut Vec<Row>) -> Option<u64>;
+}
 
 /// Fails with "gone" when there is nothing to read.
 pub fn view(q: &Ask) -> Result<Page, String> {
@@ -118,56 +129,15 @@ pub fn view(q: &Ask) -> Result<Page, String> {
         page.rows.iter_mut().for_each(Row::shorten);
         return Ok(page);
     }
-    if v.client == "opencode" {
-        let id = v.task.as_ref().unwrap_or(&v.key);
-        return q.opencode.iter().find_map(|f| database(f, id, v.want()).ok()?).ok_or_else(gone);
-    }
-    let (file, read): (_, Fold) = if v.client == "codex" {
-        (codex::log(&q.codex, v.task.as_ref().unwrap_or(&v.key)), codex_row)
-    } else {
-        let kept = || archived(&q.archive, &v.key).filter(|_| v.task.is_none());
-        (claude_log(&q.claude, &v.key, v.task.as_deref()).or_else(kept), claude_row)
+    let of = Of { key: &v.key, task: v.task.as_deref() };
+    let read = |talk| match talk {
+        Talk::Log(file, read) => log(&file, v.want(), read),
+        Talk::Base(file, id, open) => part_of(&*open(&file, &id)?, v.want()),
     };
-    let mut page = log(&file.ok_or_else(gone)?, v.want(), read).ok_or_else(gone)?;
+    let talks = own(v.client).talks(&q.homes, &[of]);
+    let mut page = talks.into_iter().flatten().find_map(read).ok_or_else(gone)?;
     page.rows.iter_mut().for_each(Row::shorten);
     Ok(page)
-}
-/// Whether an ID can be the name of a file, and nothing else.
-fn plain(id: &str) -> bool {
-    !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-pub fn claude_log(home: &Path, key: &str, task: Option<&str>) -> Option<PathBuf> {
-    if !plain(key) || !task.is_none_or(plain) {
-        return None;
-    }
-    let dirs = || fs::read_dir(home.join("projects")).into_iter().flatten().flatten();
-    let newest = |list: &mut dyn Iterator<Item = PathBuf>| {
-        list.filter(|p| p.is_file()).max_by_key(|p| crate::claude::modified(p))
-    };
-    let Some(task) = task else {
-        return newest(&mut dirs().map(|d| d.path().join(format!("{key}.jsonl"))));
-    };
-    let name = format!("agent-{task}.jsonl");
-    let agents: Vec<PathBuf> = dirs().map(|d| d.path().join(key).join("subagents")).collect();
-    newest(&mut agents.iter().map(|d| d.join(&name))).or_else(|| {
-        let runs = agents.iter().filter_map(|d| fs::read_dir(d.join("workflows")).ok());
-        newest(&mut runs.flatten().flatten().map(|d| d.path().join(&name)))
-    })
-}
-/// The logs of all sub-agents of a session.
-pub fn agent_logs(home: &Path, key: &str) -> Vec<PathBuf> {
-    let below = |dir: PathBuf| fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
-    let agents = below(home.join("projects")).filter(|_| plain(key));
-    let agents = agents.flat_map(|d| below(d.join(key).join("subagents")));
-    let runs = |dir: PathBuf| below(dir).flat_map(below).collect::<Vec<_>>();
-    let all = agents.flat_map(|p| if p.ends_with("workflows") { runs(p) } else { vec![p] });
-    all.filter(|p| p.extension().is_some_and(|e| e == "jsonl")).collect()
-}
-/// The name that a compressed log had before.
-pub fn archived(home: &Path, key: &str) -> Option<PathBuf> {
-    let dirs = fs::read_dir(home).into_iter().flatten().flatten();
-    let mut logs = dirs.filter(|_| plain(key)).map(|d| d.path().join(format!("{key}.jsonl")));
-    logs.find(|p| p.with_extension("jsonl.zst").is_file())
 }
 
 /// A part of a file, and how long the file is.
@@ -331,12 +301,9 @@ pub fn lines(bytes: &[u8], start: u64, read: Fold, rows: &mut Vec<Row>) {
     }
 }
 
-/// Reads one session of OpenCode. None when this database does not have it.
-fn database(path: &Path, id: &str, want: Want) -> rusqlite::Result<Option<Page>> {
-    let Some((db, table)) = opened(path, id)? else { return Ok(None) };
-    let total: u64 = db.query_row(&format!("SELECT count(*) {table}"), [id], |r| {
-        r.get::<_, i64>(0).map(|n| n as u64)
-    })?;
+/// A part of a conversation that is not in a log.
+fn part_of(base: &dyn Base, want: Want) -> Option<Page> {
+    let total = base.count()?;
     let since = if let Want::New(from) = want { from } else { 0 };
     let (from, to) = match want {
         Want::End | Want::New(_) => (total.saturating_sub(ROWS), total),
@@ -349,124 +316,8 @@ fn database(path: &Path, id: &str, want: Want) -> rusqlite::Result<Option<Page>>
     let mut page = Page { from: since, to: since, start: from, ..Default::default() };
     page.end = to.min(total).max(from);
     page.more = matches!(want, Want::Side(..)) && page.end < total;
-    page.to = page.to.max(stored(&db, &table, id, since, from, to, &mut page.rows)?);
-    page.rows.iter_mut().for_each(Row::shorten);
-    Ok(Some(page))
-}
-/// The database that has a session of OpenCode, and how its messages are found.
-pub fn opened(path: &Path, id: &str) -> rusqlite::Result<Option<(Connection, String)>> {
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let db = Connection::open_with_flags(path, flags)?;
-    db.busy_timeout(std::time::Duration::from_millis(400))?;
-    db.execute_batch("PRAGMA query_only=ON;PRAGMA trusted_schema=OFF")?;
-    let has = |table: &str| {
-        let sql = format!("SELECT 1 FROM {table} WHERE id=?");
-        db.query_row(&sql, [id], |_| Ok(())).is_ok()
-    };
-    let table = if has("session_v2") {
-        "FROM session_message m LEFT JOIN session_part p ON p.message_id=m.id WHERE m.session_id=?1"
-    } else if has("session") {
-        "FROM message m LEFT JOIN part p ON p.message_id=m.id WHERE m.session_id=?1"
-    } else {
-        return Ok(None);
-    };
-    Ok(Some((db, table.to_owned())))
-}
-/// A part of a message of OpenCode. Without `part` it is only the message.
-pub struct OpenPart {
-    pub role: String,
-    pub message: String,
-    pub data: String,
-    /// The number or the ID of the part.
-    number: String,
-    pub part: String,
-    pub at: i64,
-    /// Its place in the conversation.
-    place: u64,
-}
-/// Reads the parts from one place to another that were written after `since`, the oldest first.
-/// Returns when the newest of them was written.
-pub fn parts(
-    db: &Connection,
-    table: &str,
-    id: &str,
-    since: u64,
-    from: u64,
-    to: u64,
-    mut each: impl FnMut(OpenPart),
-) -> rusqlite::Result<u64> {
-    // The role, the message, its part, and when it was last written.
-    let (role, part, order) = if table.contains("session_part") {
-        ("m.type", "p.ordinal", "m.seq,p.ordinal")
-    } else {
-        ("json_extract(m.data,'$.role')", "p.id", "m.time_created,p.id")
-    };
-    let sql = format!(
-        "SELECT {role},m.id,m.data,{part},p.data,
-           max(m.time_updated,coalesce(p.time_updated,0)) AS written,m.time_created
-         {table} ORDER BY {order} LIMIT ?2 OFFSET ?3"
-    );
-    let mut query = db.prepare(&sql)?;
-    let mut found = query.query((id, to.saturating_sub(from) as i64, from as i64))?;
-    let (mut newest, mut at) = (0, from);
-    while let Some(r) = found.next()? {
-        let place = at;
-        at += 1;
-        let written = r.get::<_, i64>(5)?.max(0) as u64;
-        newest = newest.max(written);
-        if written <= since && since > 0 {
-            continue;
-        }
-        let text =
-            |i: usize| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.unwrap_or_default());
-        let number = match r.get_ref(3)? {
-            rusqlite::types::ValueRef::Integer(n) => n.to_string(),
-            rusqlite::types::ValueRef::Text(t) => String::from_utf8_lossy(t).into_owned(),
-            _ => String::new(),
-        };
-        each(OpenPart {
-            role: text(0)?,
-            message: text(1)?,
-            data: text(2)?,
-            number,
-            part: text(4)?,
-            at: r.get(6)?,
-            place,
-        });
-    }
-    Ok(newest)
-}
-/// The same as rows.
-pub fn stored(
-    db: &Connection,
-    table: &str,
-    id: &str,
-    since: u64,
-    from: u64,
-    to: u64,
-    rows: &mut Vec<Row>,
-) -> rusqlite::Result<u64> {
-    let mut before = String::new();
-    parts(db, table, id, since, from, to, |x| {
-        let OpenPart { role, message, data, number, part, at, place } = x;
-        let json = |s: &str| serde_json::from_str::<Value>(s).unwrap_or_default();
-        if message != before {
-            // Version 2 can keep everything in the message itself.
-            let m = json(&data);
-            let own = if m["content"].is_array() {
-                m["content"].clone()
-            } else {
-                serde_json::json!([{ "type": "text", "text": m["text"] }])
-            };
-            for (i, b) in own.as_array().into_iter().flatten().enumerate() {
-                open_row(&role, &format!("{message}-m{i}"), at, place, b, rows);
-            }
-            before = message.clone();
-        }
-        if !part.is_empty() {
-            open_row(&role, &format!("{message}-{number}"), at, place, &json(&part), rows);
-        }
-    })
+    page.to = page.to.max(base.rows(since, from, to, &mut page.rows)?);
+    Some(page)
 }
 
 #[cfg(test)]
@@ -480,9 +331,9 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         dir
     }
-    fn ask(home: &Path, client: &str, task: Option<&str>, from: u64) -> Ask {
+    fn ask(home: &Path, client: Client, task: Option<&str>, from: u64) -> Ask {
         let view = View {
-            client: client.into(),
+            client,
             key: "s-1".into(),
             task: task.map(str::to_owned),
             run: None,
@@ -490,13 +341,12 @@ mod tests {
             from,
             at: None,
         };
-        Ask {
-            view,
-            claude: home.into(),
-            archive: home.join("archive"),
-            codex: home.into(),
-            opencode: vec![home.join("o.db")],
-        }
+        let homes = serde_json::json!({
+            "claude": home,
+            "archive": home.join("archive"),
+            "opencode": [home.join("o.db")],
+        });
+        Ask { view, homes: serde_json::from_value(homes).unwrap() }
     }
     #[test]
     fn follows_a_sub_agent() {
@@ -511,7 +361,7 @@ mod tests {
 {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"x"},{"type":"text","text":"I look."},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"npm test","description":"Run tests"}}]}}
 "#;
         fs::write(&log, first.to_owned() + "{\"type\":\"user\",\"mess").unwrap();
-        let page = view(&ask(&home, "claude", Some("a1"), 0)).unwrap();
+        let page = view(&ask(&home, Client::Claude, Some("a1"), 0)).unwrap();
         assert_eq!(
             said(&page.rows),
             ["> Find the bug", "compact", "I look.", "Run Run tests npm test"]
@@ -520,11 +370,11 @@ mod tests {
         let more = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":[{"type":"text","text":"1 failed"}]}]}}
 "#;
         fs::write(&log, first.to_owned() + more).unwrap();
-        let next = view(&ask(&home, "claude", Some("a1"), page.to)).unwrap();
+        let next = view(&ask(&home, Client::Claude, Some("a1"), page.to)).unwrap();
         assert_eq!(said(&next.rows), ["= 1 failed true"]);
         assert_eq!(next.rows[0].id, page.rows[3].id);
-        assert!(view(&ask(&home, "claude", Some("../a1"), 0)).is_err());
-        assert!(view(&ask(&home, "claude", None, 0)).is_err());
+        assert!(view(&ask(&home, Client::Claude, Some("../a1"), 0)).is_err());
+        assert!(view(&ask(&home, Client::Claude, None, 0)).is_err());
         fs::remove_dir_all(home).unwrap();
     }
     #[test]
@@ -536,15 +386,15 @@ mod tests {
         };
         fs::write(home.join("projects/-x/s-1.jsonl"), (0..5000).map(row).collect::<String>())
             .unwrap();
-        let page = view(&ask(&home, "claude", None, 0)).unwrap();
+        let page = view(&ask(&home, Client::Claude, None, 0)).unwrap();
         assert!(page.from > 0 && page.rows.len() > 1000 && !page.more);
         assert!(said(&page.rows).last().unwrap().starts_with("4999 "));
-        assert!(view(&ask(&home, "claude", None, page.to)).unwrap().rows.is_empty());
+        assert!(view(&ask(&home, Client::Claude, None, page.to)).unwrap().rows.is_empty());
         // Large lines that nobody sees do not hide what was said before them.
         let picture = format!("{{\"type\":\"note\",\"data\":\"{}\"}}\n", "x".repeat(1 << 20));
         let text = (0..50).map(row).collect::<String>() + &picture.repeat(5);
         fs::write(home.join("projects/-x/s-1.jsonl"), &text).unwrap();
-        let page = view(&ask(&home, "claude", None, 0)).unwrap();
+        let page = view(&ask(&home, Client::Claude, None, 0)).unwrap();
         assert_eq!((page.from, page.rows.len(), page.to), (0, 50, text.len() as u64));
         fs::remove_dir_all(home).unwrap();
     }
@@ -560,9 +410,9 @@ mod tests {
         let frame =
             [&[0x28, 0xb5, 0x2f, 0xfd, 0x20, n as u8], &head[..3], text.as_bytes()].concat();
         fs::write(dir.join("s-1.jsonl.zst"), frame).unwrap();
-        let page = view(&ask(&home, "claude", None, 0)).unwrap();
+        let page = view(&ask(&home, Client::Claude, None, 0)).unwrap();
         assert_eq!((said(&page.rows), page.from), (vec!["> Old one".to_owned()], 0));
-        let next = view(&ask(&home, "claude", None, page.to)).unwrap();
+        let next = view(&ask(&home, Client::Claude, None, page.to)).unwrap();
         assert_eq!((next.rows.len(), next.from), (0, page.to));
         fs::remove_dir_all(home).unwrap();
     }
@@ -587,12 +437,12 @@ mod tests {
                 fs::write(&file, &text).unwrap();
             }
             let part = |place: u64, side: Side| {
-                let mut q = ask(&home, "claude", None, 0);
+                let mut q = ask(&home, Client::Claude, None, 0);
                 q.view.at = Some(At { place, side });
                 view(&q).unwrap()
             };
             // From the end to the start, every row comes once.
-            let mut page = view(&ask(&home, "claude", None, 0)).unwrap();
+            let mut page = view(&ask(&home, Client::Claude, None, 0)).unwrap();
             assert_eq!((page.end, page.more), (text.len() as u64, false));
             let mut next = 9000;
             loop {
@@ -652,7 +502,7 @@ mod tests {
 "#;
         fs::write(&file, first).unwrap();
         let look = |task: Option<&str>, from: u64| {
-            let mut q = ask(&home, "opencode", task, from);
+            let mut q = ask(&home, Client::Opencode, task, from);
             q.view.run = Some(file.clone());
             view(&q)
         };
@@ -700,16 +550,16 @@ mod tests {
             INSERT INTO session_part VALUES('b','s-1',0,5,'{"type":"tool","name":"read","state":{"status":"running","input":{"path":"/a/b.ts"}}}');
         "#).unwrap();
         drop(db);
-        let page = view(&ask(&home, "opencode", None, 0)).unwrap();
+        let page = view(&ask(&home, Client::Opencode, None, 0)).unwrap();
         assert_eq!(said(&page.rows), ["> Hello", "Hi", "Read a/b.ts -"]);
         assert_eq!(page.to, 5);
-        assert!(view(&ask(&home, "opencode", None, 5)).unwrap().rows.is_empty());
+        assert!(view(&ask(&home, Client::Opencode, None, 5)).unwrap().rows.is_empty());
         assert_eq!((page.start, page.end, page.more), (0, 3, false));
-        let mut before = ask(&home, "opencode", None, 0);
+        let mut before = ask(&home, Client::Opencode, None, 0);
         before.view.at = Some(At { place: 1, side: Side::Before });
         let first = view(&before).unwrap();
         assert_eq!((said(&first.rows), first.more), (vec!["> Hello".to_owned()], true));
-        let old = view(&ask(&home, "opencode", Some("old"), 0)).unwrap();
+        let old = view(&ask(&home, Client::Opencode, Some("old"), 0)).unwrap();
         assert_eq!(said(&old.rows), ["> Go", "Run ls -", "= a false"]);
         fs::remove_dir_all(home).unwrap();
     }

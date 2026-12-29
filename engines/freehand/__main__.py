@@ -28,13 +28,16 @@ if (
     not ROOT.is_absolute()
     or ROOT.resolve(strict=True) != ROOT
     or not ROOT.is_dir()
-    or CLIENT not in ("claude", "codex", "opencode")
+    or not re.fullmatch(r"[a-z]{1,20}", CLIENT)
     or not re.fullmatch(r"ra-[0-9a-f]{24}", ID)
 ):
     raise SystemExit("Invalid project or client")
-FLAGS = {"--check", "--optimize"}.intersection(sys.argv[5:])
+FLAGS = {x for x in sys.argv[5:] if x.startswith("--")}
 # A session can work in another folder: a worktree, or a part of the project.
 WORK = Path(next((x for x in sys.argv[5:] if x not in FLAGS), ROOT))
+# What the client calls its own Bash, so that a model uses this one in the same way. A session from
+# before an update does not say it.
+TOOL = next((x[7:] for x in FLAGS if x.startswith("--tool=")), "Bash" if CLIENT == "claude" else "bash")
 if not WORK.is_absolute() or WORK.resolve(strict=True) != WORK or not WORK.is_dir():
     raise SystemExit("Invalid folder")
 os.chdir(WORK)
@@ -66,8 +69,7 @@ if "--check" in FLAGS:
 schema = agent.tool_specs("the local user", interactive=False)[0]["parameters"]
 schema["properties"]["timeout_s"].update(minimum=1, maximum=3600)
 tool = dict(
-    # As in packages/contracts/freehand.ts: the name that the client gives its own Bash.
-    name="Bash" if CLIENT == "claude" else "bash",
+    name=TOOL,
     description="Run Bash in this project with Freehand. Use freehand mcp to list servers, freehand mcp tools SERVER [TOOL], freehand mcp call SERVER TOOL with JSON, and freehand skill NAME. freehand look FILE... shows you images (PNG, JPEG, GIF, WebP), so you can check pictures and screenshots. Returns output and exit status. Default timeout 120s.",
     inputSchema=schema,
     annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True},

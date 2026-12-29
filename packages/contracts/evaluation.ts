@@ -1,5 +1,5 @@
 import type { Text } from '@fledgent/i18n'
-import type { Client } from './index'
+import type { Client } from './clients'
 
 /** What an agent can learn from. */
 export type LearnedFrom = 'sessions' | 'documents'

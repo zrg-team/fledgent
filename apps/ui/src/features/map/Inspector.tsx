@@ -1,6 +1,5 @@
 import type { Client, Guides, Note, Skill } from '@fledgent/contracts'
 import { ArrowRight, ChevronRight, ListChecks, Sprout } from 'lucide-react'
-import type { CSSProperties } from 'react'
 import type { Ctx } from '../../app/context'
 import { DetailsPanel } from '../../components/details/DetailsPanel'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -82,7 +81,7 @@ export function Inspector({
             {a.name} · {t('common.sessions', { count: a.scan.totals[src] })}
           </div>
           <h2>{names[src]}</h2>
-          <div className="dayChart" style={{ '--k': `var(--${src})` } as CSSProperties}>
+          <div className="dayChart" data-client={src}>
             {Object.entries(a.scan.daily)
               .sort()
               .slice(-21)

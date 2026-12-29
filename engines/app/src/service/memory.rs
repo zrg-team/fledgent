@@ -6,7 +6,7 @@ use super::{
     Service,
 };
 use crate::{
-    clients::memory::setup,
+    clients::{memory::setup, own},
     fault,
     fault::Res,
     history::memories::{Memories, ToTell},
@@ -58,7 +58,13 @@ impl Memory {
         });
         let told: Vec<Value> = told.collect();
         let world = &app.world;
-        let setup = setup(world, agents.into_iter().map(|a| (a.id, a.root)));
+        let setup = setup(
+            world,
+            agents.into_iter().map(|a| {
+                let share = a.shares_memory();
+                (a.id, a.root, share)
+            }),
+        );
         let more = json!({
             "home": world.home, "neutral": Places::of(world).neutral,
             "kept": join(&[&app.pool.dir, "memory"]), "told": told
@@ -77,7 +83,7 @@ impl Memory {
                 return Ok(to_raw_value(&self.tidy.ask(app, q["place"].as_str(), rev)?)?);
             }
             _ => {
-                let client = q["client"].as_str().and_then(Client::of).unwrap_or(Client::Claude);
+                let client = q["client"].as_str().and_then(Client::of).ok_or(js::Wrong)?;
                 let keys = [key_of(client, q["key"].as_str().unwrap_or_default())];
                 let found = app.storage.named(app, &keys, 1)?.into_iter().next();
                 return Ok(to_raw_value(&found)?);
@@ -94,7 +100,7 @@ impl Memory {
     /// `r` is the same request in its checked form.
     pub fn change(&self, app: &Arc<Service>, request: &Request, mut r: Value) -> Res<Done> {
         r["op"] = match request {
-            Request::MemoryCodex { on } => return switch_codex(app, *on),
+            Request::MemorySwitch { client, on } => return switch(app, *client, *on),
             Request::MemoryRestore { token } => return self.restore(app, token),
             Request::MemorySave => "save",
             Request::MemoryRemove => "remove",
@@ -173,17 +179,16 @@ fn change_told(x: &mut Agent, news: &ToTell) {
     }
     x.memories = Some(all.into_values().collect()).filter(|all: &Vec<_>| !all.is_empty());
 }
-/// Codex changes its own settings, so nothing else in them can get lost.
-fn switch_codex(app: &Service, on: bool) -> Res<Done> {
+/// The client changes its own settings, so nothing else in them can get lost.
+fn switch(app: &Service, client: Client, on: bool) -> Res<Done> {
     let programs = app.programs()?;
-    let run_codex =
-        programs.get("codex").ok_or_else(|| fault!("clientNotFound", client = "codex"))?;
-    let mut args = run_codex[1..].to_vec();
-    let act = if on { "enable" } else { "disable" };
-    args.extend(["features", act, "memories"].map(str::to_owned));
-    let mut job = Job::new(&run_codex[0], &args, Duration::from_secs(30));
+    let gone = || fault!("clientNotFound", client = client.name());
+    let failed = |detail: &str| fault!("memorySwitch", detail = js::cut(js::trim(detail), 300));
+    let act = own(client).remember(on).ok_or_else(|| failed(""))?;
+    let line = programs.get(client.name()).ok_or_else(gone)?;
+    let args: Vec<_> = line[1..].iter().cloned().chain(act.map(str::to_owned)).collect();
+    let mut job = Job::new(&line[0], &args, Duration::from_secs(30));
     job.most = 1 << 20;
-    let failed = |detail: &str| fault!("memoryCodex", detail = js::cut(js::trim(detail), 300));
     let said = run(job).map_err(|e| failed(&e.to_string()))?;
     if !said.ok() {
         return Err(failed(&said.errors));

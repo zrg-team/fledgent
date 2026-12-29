@@ -16,6 +16,7 @@ mod running;
 mod search;
 mod sessions;
 mod storage;
+mod sync;
 #[cfg(test)]
 mod tests;
 mod tidy;
@@ -43,6 +44,8 @@ use crate::{
     terminal::{State, Terminals},
     types::{now, Agent, Client},
 };
+pub use storage::with as joined;
+
 use asks::{LiveAsk, PreviewAsk, TerminalAsk};
 use changes::Changes;
 use fledgent_js as js;
@@ -161,7 +164,7 @@ pub struct Service {
     pub terminals: Terminals,
     sessions: Sessions,
     storage: Storage,
-    memory: memory::Memory,
+    pub memory: memory::Memory,
     search: Search,
     finds: find::Finds,
     moves: Moves,
@@ -233,7 +236,7 @@ impl Service {
         let available = Client::ALL.iter().map(|c| (c.name().to_owned(), here(c).into()));
         let profiles = Client::ALL.iter().map(|c| (c.name(), status(world, a, *c)));
         Around {
-            guidance: guide(world, a, false, None),
+            guidance: guide(world, a, false, None, None),
             freehand: Arc::new(freehand(world, a, &mut Seen::default())),
             available: available.collect(),
             profiles: Arc::new(profiles.collect()),

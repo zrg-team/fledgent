@@ -39,6 +39,7 @@ export const activity: Translated<'activity'> = {
   event_growOff: 'Tắt tự động học',
   event_instructions: 'Hướng dẫn cho agent',
   event_memory: 'Ghi nhớ Fledgent nhắc cho agent',
+  event_syncShare: 'Một bộ nhớ chung cho mọi client',
   instructionsSet: 'Đã thay đổi',
   instructionsCleared: 'Đã gỡ',
   event_freehandOn: 'Bật Freehand',

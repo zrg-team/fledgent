@@ -4,13 +4,14 @@ mod docs;
 mod drive;
 mod kit;
 mod manage;
+mod memory;
 mod options;
 mod session;
 mod ui;
 
 use crate::{
     clients::{
-        calls,
+        calls, own,
         profile::guide,
         routes::{routing, Seen},
         start::{needs_keys, run, Asked, Done, Going},
@@ -40,7 +41,7 @@ use std::{
     sync::Arc,
 };
 
-const HELP: &str = "fledgent 0.14.0 · apps list/show/new/use/remove | costs [all] | mcp add < config.json | mcp remove NAME | mcp list | mcp enable NAME | mcp disable NAME | sleep start/next/answer/drive/status/auto-on/auto-off | docs [add/read/remove PATH] [every off/hourly/daily/weekly] [test [NAME]/stop] [accept/dismiss NAME] | grow sessions/documents on/off | distill FILE --query TEXT | skill NAME | skills | kit list/check/test/remove/restore/keep/install/find | accept | discard | remove-skill NAME | ui | init [dir] [--name NAME] [--client CLIENT] | list | migrate | install CLIENT [--auto] | auto on/off/status | learn | resource FILE | note | pending | adopt/dismiss/approve/revoke ID | rollback | show | guide | run [--client claude|codex|opencode] [--task TEXT] [--resume last|ID [--fork] [--folder PATH]] [--optimize] · Freehand Bash";
+const HELP: &str = "fledgent 0.14.0 · apps list/show/new/use/remove | costs [all] | mcp add < config.json | mcp remove NAME | mcp list | mcp enable NAME | mcp disable NAME | sleep start/next/answer/drive/status/auto-on/auto-off | docs [add/read/remove PATH] [every off/hourly/daily/weekly] [test [NAME]/stop] [accept/dismiss NAME] | grow sessions/documents on/off | distill FILE --query TEXT | skill NAME | skills | memory [NAME]/find/add/change/remove | sync memory on/off | kit list/check/test/remove/restore/keep/install/find | accept | discard | remove-skill NAME | ui | init [dir] [--name NAME] [--client CLIENT] | list | migrate | install CLIENT [--auto] | auto on/off/status | learn | resource FILE | note | pending | adopt/dismiss/approve/revoke ID | rollback | show | guide | run [--client {clients}] [--task TEXT] [--resume last|ID [--fork] [--folder PATH]] [--optimize] · Freehand Bash";
 
 /// Runs one command and gives back the exit code.
 pub fn main(line: Vec<String>) -> i32 {
@@ -133,7 +134,8 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     let o = Options::read(line)?;
     let op = o.word(0);
     if op.is_empty() || o.is("help") {
-        put(HELP);
+        let clients: Vec<&str> = Client::ALL.iter().map(|c| c.name()).collect();
+        put(&HELP.replace("{clients}", &clients.join("|")));
         return Ok(0);
     }
     if op == "ui" && o.is("demo") {
@@ -224,9 +226,13 @@ fn gateway(d: &Desk, tokens: &[String], optimize: bool, session: Option<Client>)
     match (&**cmd, params) {
         ("mcp", params) => invoke(d, params),
         ("profile", []) => print_guide(d, optimize),
+        ("memory", words) => {
+            put(&memory::memory(d, words, session)?);
+            Ok(0)
+        }
         ("skills", []) => print_skills(d, session),
         ("skill", [name]) => print_skill(d, name, session),
-        _ => Err(usage("freehand profile | skills | skill NAME | mcp | instructions")),
+        _ => Err(usage("freehand profile | skills | skill NAME | memory | mcp | instructions")),
     }
 }
 /// A session calls a server. What it says goes to the session as it is.
@@ -237,7 +243,8 @@ fn invoke(d: &Desk, params: &[String]) -> Res<i32> {
     Ok(reply.failed.into())
 }
 fn print_guide(d: &Desk, optimize: bool) -> Res<i32> {
-    put(&guide(&d.app.world, &d.a, optimize, None));
+    let known = d.app.known(&d.a, None);
+    put(&guide(&d.app.world, &d.a, optimize, None, known.as_ref()));
     Ok(0)
 }
 fn print_skills(d: &Desk, session: Option<Client>) -> Res<i32> {
@@ -355,6 +362,21 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
         "kit" => return print(world, kit::kit(&d, o)?),
         "skills" => return print_skills(&d, session),
         "skill" => return print_skill(&d, what, session),
+        "memory" => {
+            put(&memory::memory(&d, &o.words[1..], session)?);
+            return Ok(0);
+        }
+        "sync" => {
+            if what != "memory" || !matches!(o.word(2), "on" | "off") {
+                return Err(usage("sync memory on | off"));
+            }
+            // A session would decide for the user who gets their notes.
+            if world.var("FLEDGENT_SESSION_AGENT").is_some() {
+                return Err(fault!("syncOutsideSession"));
+            }
+            d.ask(a, "syncShare", json!({ "on": o.word(2) == "on" }))?;
+            return print(world, json!({ "memory": o.word(2) }));
+        }
         "accept" | "discard" => d.ask(a, "resolve", json!({ "accept": op == "accept" }))?,
         "remove-skill" => d.ask(a, "removeSkill", json!({ "name": what }))?,
         "docs" => return print(world, docs::documents(&d, o)?),
@@ -502,24 +524,25 @@ fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
         put("{}");
         return Ok(0);
     }
-    let own = |name: &str| o.text(name).map(str::to_owned);
+    let given = |name: &str| o.text(name).map(str::to_owned);
     let going = Going {
         task: match o.some("task-id") {
             Some(id) => Some(task::take(world, id)?),
-            None => own("task"),
+            None => given("task"),
         },
-        resume: own("resume"),
-        folder: own("folder"),
+        resume: given("resume"),
+        folder: given("folder"),
         fork: o.is("fork"),
         optimize: o.is("optimize"),
+        known: d.app.known(a, Some(client)),
     };
     let asked = match planned {
         Some(how) => Asked::ForPlan { terminal: how == "terminal" },
-        None => Asked::Here { from_pipe: o.is("unlock-stdin"), ticket: own("app-session") },
+        None => Asked::Here { from_pipe: o.is("unlock-stdin"), ticket: given("app-session") },
     };
     // Only count explicitly delivered instructions after client success.
-    let told = client != Client::Opencode || going.task.is_some();
-    let learned = a.policy.skills().iter().filter(|s| told && s.origin == Origin::Sleep);
+    let read = own(client).has_read(going.task.is_some());
+    let learned = a.policy.skills().iter().filter(|s| read && s.origin == Origin::Sleep);
     let versions: Vec<String> = learned.map(skill_version).collect();
     let (app, id) = (d.app.clone(), a.id.clone());
     let current = Box::new(move || app.pool.get()?.get(&id));

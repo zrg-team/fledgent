@@ -16,8 +16,8 @@ TypeScript is in `apps` and `packages`. Programs in any other language are in `e
 **Why:** Two copies of a rule drift apart, and then the app says one thing and does another.
 
 - Usage, limits and prices are worked out in `engines/meter`. Every call to a model goes through `receipt()` in `engines/app/src/history/mod.rs`, or its cost is missing from the report.
-- What is special about a client is in a file of its own, such as `claude.rs`, `codex.rs` and `opencode.rs` in `engines/live`. All other code takes the clients from the list in `packages/contracts` and names none of them. A new client is then a new file, and not a search through the whole code.
-- What a page explains comes from the list that the program uses. `packages/contracts/freehand.ts` removes the tools of a session, and the **Freehand** page shows that same list.
+- What is special about a client is in files of its own: one in `packages/contracts/clients`, and one in `src/clients` of each Rust program. All other code takes the clients from the list there and asks what they can do, but names none of them, and `tests/clients.test.mjs` finds it when it does. A new client is then [a few new files](../../CONTRIBUTING.md#clients), and not a search through the whole code.
+- What a page explains comes from the list that the program uses. The file of a client in `packages/contracts/clients` says which tools a session loses, and the **Freehand** page shows that same list.
 - The only exception is a bundled skill. It is copied into a project alone, so each one has its own copy of a shared script, and a test compares the copies.
 
 ## Rust does the work, the page shows it
@@ -64,6 +64,6 @@ A document is a Markdown file in `docs`, in English, and uses the names that are
 
 **Why:** One wrong promise makes people doubt all the others.
 
-- A gain is named when it was measured, a function when it exists, and a risk where people meet it. Only the [vision](../VISION.md) describes goals.
+- A gain is named when it was measured, a function when it exists, and a risk where people meet it. Only the [vision](../VISION.md) and the [plan](../plans/CLIENT-SYNC.md) in `docs/plans` describe goals, and the plan says what is built already.
 - When something changes, its document changes in the same step.
 - Only what has to be clicked is HTML: the architecture page and the mocks in `docs/ui-concepts`.

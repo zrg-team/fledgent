@@ -83,7 +83,7 @@ export const costs = {
   part_skills: 'Creating and testing skills',
   loadingTitle: 'Reading the usage…',
   methodPlans:
-    'Plan limits come from the clients. This page asks them when you open it (at most once in 5 minutes), every 30 minutes while it stays open, and whenever you select Update. For that, Fledgent runs the usage command of Claude Code and asks the Codex app server. Neither sends a prompt, and Fledgent never reads your login. Limits cover all your devices, while tokens and costs cover this machine only.',
+    'Plan limits come from the clients themselves. This page asks every client that can tell them when you open it (at most once in 5 minutes), every 30 minutes while it stays open, and whenever you select Update. Asking sends no prompt, and Fledgent never reads your login. Limits cover all your devices, while tokens and costs cover this machine only.',
   plans: 'Subscriptions and limits',
   plansNote: 'Limits cover all your devices',
   plansAsking: 'Asking your clients for the limits of your plan…',

@@ -814,17 +814,7 @@ select option {
   display: inline-flex;
   flex: none;
 }
-/* The color of a client in every chart. */
-[data-client='claude'] {
-  --k: var(--claude);
-}
-[data-client='codex'] {
-  --k: var(--codex);
-}
-[data-client='opencode'] {
-  --k: var(--opencode);
-}
-/* How much of something is used. `--k` is its color. */
+/* How much of something is used. `--k` is its color. Whatever has `data-client` gets the one of that client. */
 .meter {
   display: block;
   height: 7px;

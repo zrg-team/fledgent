@@ -7,17 +7,22 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-for (const client of ['claude', 'codex', 'opencode']) {
+// The app says what the tool is called for a client. A session from before an update does not say it.
+for (const [client, name, ...said] of [
+  ['claude', 'Bash'],
+  ['codex', 'bash'],
+  ['opencode', 'bash', '--tool=bash'],
+  ['another', 'Shell', '--tool=Shell'],
+]) {
   test(
     client + ' • real Microsoft Freehand Bash over stdio, result, timeout and folder isolation',
     { timeout: 30000 },
     async (t) => {
       const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'repo project ')))
       const id = 'ra-123456781234567812345678'
-      const name = client === 'claude' ? 'Bash' : 'bash'
       const p = spawn(
         process.env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
-        ['-ISB', '-X', 'utf8', path.resolve('dist/freehand.pyz'), root, client, id],
+        ['-ISB', '-X', 'utf8', path.resolve('dist/freehand.pyz'), root, client, id, 'app', ...said],
         { stdio: ['pipe', 'pipe', 'inherit'] },
       )
       t.after(() => {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Client } from '../clients'
 import { Pick, type MarketPick } from '../skills'
 import { text } from '../text'
 import type { ProgramId } from '../programs'
@@ -70,7 +71,7 @@ export function appRequests<R extends z.ZodRawShape>(ref: R) {
         ...ref,
         app: slug,
         /** The client that gets a profile, so that the first request can start at once. */
-        client: z.enum(['claude', 'codex', 'opencode']),
+        client: Client,
         /** The instructions if the user changed them. */
         brief: z.string().trim().min(1).max(maxBrief).optional(),
         /** The parts that the user wants. Without them the app gets all of its parts. */

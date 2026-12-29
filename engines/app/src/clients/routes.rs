@@ -1,6 +1,7 @@
 //! The MCP servers that an agent can have: those in the settings of the clients and of the project,
 //! those that the user added here, and the ones that come with this program.
 use super::{
+    own,
     settings::{jsonc, object, strings, text_of, toml, Dict},
     vault,
 };
@@ -13,16 +14,17 @@ use crate::{
     paths::{basename, dirname, inside, is_absolute, join, real, relative, resolve, WINDOWS},
     programs::{on_path, program},
     project::hash,
-    types::Agent,
+    types::{Agent, Client},
 };
 use fledgent_js as js;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    rc::Rc,
     sync::LazyLock,
 };
 
@@ -71,8 +73,8 @@ struct Found {
 pub struct Registry {
     pub routes: Vec<Entry>,
     pub warnings: Vec<Text>,
-    /// The names in the settings of OpenCode, which its sessions turn off.
-    pub opencode: Vec<String>,
+    /// The names in all settings files, each with the client that has it there.
+    names: IndexSet<(&'static str, String)>,
     /// What was read, with its stamp. None when something could not be read.
     files: Option<Vec<(String, String)>>,
 }
@@ -118,33 +120,28 @@ fn stamp(file: &str) -> String {
     let since = found.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
     format!("{:?} {}", since.unwrap_or_default(), found.len())
 }
-/// Version 2 of OpenCode keeps its servers one level deeper, in `servers`, with a general `timeout`
-/// beside them. In version 1 a server itself can have one of these names.
-fn opencode_servers(mcp: Option<&Value>) -> Dict {
-    let mut all = object(mcp);
-    let (servers, timeout) = (all.shift_remove("servers"), all.shift_remove("timeout"));
-    let single = |v: &Value| v.is_object() && (v["type"].is_string() || v["enabled"].is_boolean());
-    if let Some(timeout) = timeout.filter(single) {
-        all.insert("timeout".into(), timeout);
-    }
-    match servers {
-        Some(own) if single(&own) => _ = all.insert("servers".into(), own),
-        servers => all.extend(object(servers.as_ref())),
-    }
-    // Names that are numbers come first, as they always did: the order decides between equal names.
-    object(Some(&js::object(all)))
-}
-struct Collector<'a> {
-    world: &'a World,
-    root: &'a str,
+/// Gathers the servers of all settings files. Every client adds its own.
+pub struct Collector<'a> {
+    pub world: &'a World,
+    pub root: &'a str,
     entries: IndexMap<String, Found>,
     warnings: Vec<Text>,
-    opencode: Vec<String>,
+    names: IndexSet<(&'static str, String)>,
     files: Vec<(String, String)>,
+    /// What was read. Two parts of a client can look at the same file.
+    read: HashMap<String, Rc<Dict>>,
     sure: bool,
 }
 impl Collector<'_> {
-    fn read(&mut self, file: &str) -> Dict {
+    pub fn read(&mut self, file: &str) -> Rc<Dict> {
+        if let Some(known) = self.read.get(file) {
+            return known.clone();
+        }
+        let found = Rc::new(self.opened(file));
+        self.read.insert(file.to_owned(), found.clone());
+        found
+    }
+    fn opened(&mut self, file: &str) -> Dict {
         if !is_absolute(file) {
             return Dict::new();
         }
@@ -169,7 +166,7 @@ impl Collector<'_> {
             Dict::new()
         })
     }
-    fn add(
+    pub fn add(
         &mut self,
         origin: &'static str,
         source: &str,
@@ -178,9 +175,7 @@ impl Collector<'_> {
         blocked: &[String],
     ) {
         for (raw, v) in object(rows) {
-            if origin == "opencode" && !self.opencode.contains(&raw) {
-                self.opencode.push(raw.clone());
-            }
+            self.names.insert((origin, raw.clone()));
             let fine = js::pattern!(r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,95}$").is_match(&raw);
             if !fine || raw == FREEHAND {
                 self.warnings.push(note!("mcpNameInvalid", file = basename(source)));
@@ -201,54 +196,22 @@ impl Collector<'_> {
         }
     }
     fn clients(&mut self) {
-        let (w, root) = (self.world, self.root.to_owned());
-        let claude = w.claude_state();
-        let own = self.read(&claude);
-        let project = object(own.get("projects").and_then(|all| all.get(&root)));
-        let list = |v: Option<&Value>| -> Vec<String> {
-            strings(v).unwrap_or_default().into_iter().map(str::to_owned).collect()
-        };
-        let mut denied = list(own.get("disabledMcpServers"));
-        denied.extend(list(project.get("disabledMcpServers")));
-        self.add("claude", &claude, own.get("mcpServers"), "user", &denied);
-        self.add("claude", &claude, project.get("mcpServers"), "repo", &denied);
-        let codex = join(&[&w.codex(), "config.toml"]);
-        let servers = self.read(&codex);
-        self.add("codex", &codex, servers.get("mcp_servers"), "user", &[]);
-        let mut files: Vec<String> = ["config.json", "opencode.json", "opencode.jsonc"]
-            .iter()
-            .map(|name| join(&[&w.opencode(), name]))
-            .collect();
-        files.extend(w.var("OPENCODE_CONFIG").filter(|p| is_absolute(p)).map(str::to_owned));
-        for file in files {
-            let servers = Value::Object(opencode_servers(self.read(&file).get("mcp")));
-            self.add("opencode", &file, Some(&servers), "user", &[]);
+        for client in Client::ALL {
+            own(*client).servers(self, false);
         }
-        let freehand = join(&[&w.freehand(), "config.json"]);
+        let freehand = join(&[&self.world.freehand(), "config.json"]);
         let servers = self.read(&freehand);
         self.add("freehand", &freehand, servers.get("mcp_servers"), "user", &[]);
-
         // Files of the project can only be selected explicitly. A changed entry loses its grant.
-        for file in [
-            join(&[&w.claude(), "settings.json"]),
-            join(&[&root, ".claude", "settings.json"]),
-            join(&[&root, ".claude", "settings.local.json"]),
-        ] {
-            denied.extend(list(self.read(&file).get("disabledMcpjsonServers")));
+        for client in Client::ALL {
+            own(*client).servers(self, true);
         }
-        let file = join(&[&root, ".mcp.json"]);
-        let servers = self.read(&file);
-        self.add("claude", &file, servers.get("mcpServers"), "repo", &denied);
-        let file = join(&[&root, ".codex", "config.toml"]);
-        let servers = self.read(&file);
-        self.add("codex", &file, servers.get("mcp_servers"), "repo", &[]);
-        for dir in [root.clone(), join(&[&root, ".opencode"])] {
-            for name in ["opencode.json", "opencode.jsonc"] {
-                let file = join(&[&dir, name]);
-                let servers = Value::Object(opencode_servers(self.read(&file).get("mcp")));
-                self.add("opencode", &file, Some(&servers), "repo", &[]);
-            }
-        }
+    }
+}
+impl Registry {
+    /// The names in the settings files of a client.
+    pub fn named(&self, origin: &str) -> Vec<String> {
+        self.names.iter().filter(|(own, _)| *own == origin).map(|(_, name)| name.clone()).collect()
     }
 }
 /// What the key of a built-in server is made of. It has no path in it, so that an agent keeps its
@@ -305,8 +268,9 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
         root: &a.root,
         entries: IndexMap::new(),
         warnings: vec![],
-        opencode: vec![],
+        names: IndexSet::new(),
         files: vec![],
+        read: HashMap::new(),
         sure: true,
     };
     c.clients();
@@ -387,7 +351,7 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
         routes.push(Entry { view, spec: x.spec.clone(), raw: x.raw.clone() });
     }
     let files = c.sure.then_some(c.files);
-    Registry { routes, warnings: c.warnings, opencode: c.opencode, files }
+    Registry { routes, warnings: c.warnings, names: c.names, files }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -469,15 +433,6 @@ pub fn switch(world: &World, a: &mut Agent, key: &str, on: bool) -> Res<String> 
     let wanted = |r: &&Route| if r.key == key { on } else { r.enabled };
     a.route_keys = Some(rows.iter().filter(wanted).map(|r| r.key.clone()).collect());
     Ok(name)
-}
-/// Turns off every server that OpenCode would start itself.
-pub fn opencode_overlay(world: &World, a: &Agent, inline: Option<&Value>) -> Res<Dict> {
-    let mut names = registry(world, a).opencode;
-    names.extend(object(inline).keys().cloned());
-    if names.iter().any(|name| name == FREEHAND) {
-        return Err(fault!("reservedName"));
-    }
-    Ok(names.into_iter().map(|name| (name, json!({ "enabled": false }))).collect())
 }
 /// Everything that is needed to reach a server, with the values of its variables.
 pub fn connection(
@@ -598,20 +553,6 @@ mod tests {
         }
     }
     #[test]
-    fn both_versions_of_opencode_are_read() {
-        let names = |v: Value| opencode_servers(Some(&v)).keys().cloned().collect::<Vec<_>>();
-        let one = json!({ "type": "local", "command": ["a"] });
-        assert_eq!(
-            names(json!({ "a": one, "timeout": one, "servers": one })),
-            ["a", "timeout", "servers"]
-        );
-        assert_eq!(
-            names(json!({ "timeout": 5000, "servers": { "b": one, "2": one } })),
-            ["2", "b"]
-        );
-        assert!(opencode_servers(None).is_empty());
-    }
-    #[test]
     fn the_settings_of_all_clients_are_one_list() {
         let desk = Desk::new("registry");
         let a = agent(&desk);
@@ -634,7 +575,7 @@ mod tests {
         let found = registry(&world(&desk, &[]), &a);
         let codes: Vec<_> = found.warnings.iter().map(|w| w.code().unwrap()).collect();
         assert_eq!(codes, ["mcpNameInvalid", "fileUnreadable"]);
-        assert_eq!(found.opencode, ["mine"]);
+        assert_eq!(found.named("opencode"), ["mine"]);
         assert!(found.files.is_none(), "an unreadable file is looked at again the next time");
         let all = own(found.routes);
         let rows: Vec<_> = all
@@ -682,19 +623,6 @@ mod tests {
         switch(&w, &mut a, &key, false).unwrap();
         assert_eq!(a.route_keys, Some(vec![]));
         assert!(!keep_turned_on(&w, &mut a));
-    }
-    #[test]
-    fn opencode_gets_no_server_of_its_own() {
-        let desk = Desk::new("overlay");
-        let (w, a) = (world(&desk, &[]), agent(&desk));
-        desk.write("project/opencode.json", r#"{"mcp":{"a":{"type":"local","command":["x"]}}}"#);
-        let off = opencode_overlay(&w, &a, Some(&json!({ "b": {} }))).unwrap();
-        assert_eq!(
-            Value::Object(off),
-            json!({ "a": { "enabled": false }, "b": { "enabled": false } })
-        );
-        let own = json!({ FREEHAND: {} });
-        assert!(opencode_overlay(&w, &a, Some(&own)).unwrap_err().is("reservedName"));
     }
     #[test]
     fn a_connection_has_the_values_of_its_variables() {

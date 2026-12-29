@@ -52,6 +52,10 @@ fledgent --root ../shop run --client claude
 | `apps`, `apps show APP` | List the ready-made apps, or show what one of them brings |
 | `apps new APP DIR [--client NAME] [--no-git]` | Make a new project folder with an app |
 | `apps use APP [--client NAME]`, `apps remove APP [--keep]` | Set up an app in this project, or take it out. `--keep` leaves its skills and tools |
+| `sync memory on\|off` | Let all clients of this project use one memory, or each its own |
+| `memory [NAME]`, `memory find WORDS` | List the notes of this memory, read one, or search their texts |
+| `memory add KIND "TITLE" "TEXT"` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference` |
+| `memory change NAME "TEXT"`, `memory remove NAME` | Give a note another text, or delete it. The Memory page can restore it for 30 days |
 | `mcp list\|enable\|disable NAME` | Manage MCP servers for this project |
 | `costs [all]` | Report usage for this project, or for all your projects |
 

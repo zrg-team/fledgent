@@ -1,10 +1,12 @@
 //! What is saved about an agent. The fields are in the order of `packages/contracts`, because the
 //! saved text is compared with what other programs of this app have read.
 use crate::fault::Text;
+pub use fledgent_clients::{Client, Each};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_with::skip_serializing_none;
+use std::collections::BTreeMap;
 
 /// A choice between a few words.
 macro_rules! words {
@@ -29,7 +31,6 @@ macro_rules! words {
     };
 }
 
-words!(Client { Claude = "claude", Codex = "codex", Opencode = "opencode" });
 words!(
     /// Where a convention came from.
     NoteSource { History = "history", Agent = "agent", Resource = "resource", Import = "import" }
@@ -66,12 +67,8 @@ pub struct Check {
     pub fails: f64,
     pub sessions: Vec<String>,
 }
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct Totals {
-    pub claude: f64,
-    pub codex: f64,
-    pub opencode: f64,
-}
+/// How many sessions of each client.
+pub type Totals = Each<f64>;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Gaps {
     pub quiet: f64,
@@ -260,31 +257,7 @@ pub struct Settings {
     pub freehand: Option<bool>,
 }
 /// The hash of the profile that was written for each client.
-#[skip_serializing_none]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct Profiles {
-    pub claude: Option<String>,
-    pub codex: Option<String>,
-    pub opencode: Option<String>,
-}
-impl Profiles {
-    pub fn of(&mut self, client: Client) -> &mut Option<String> {
-        match client {
-            Client::Claude => &mut self.claude,
-            Client::Codex => &mut self.codex,
-            Client::Opencode => &mut self.opencode,
-        }
-    }
-    pub fn get(&self, client: Client) -> Option<&str> {
-        match client {
-            Client::Claude => &self.claude,
-            Client::Codex => &self.codex,
-            Client::Opencode => &self.opencode,
-        }
-        .as_deref()
-        .filter(|hash| !hash.is_empty())
-    }
-}
+pub type Profiles = BTreeMap<Client, String>;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Tests {
     pub at: f64,
@@ -374,6 +347,14 @@ pub struct Event {
     pub kind: String,
     pub detail: String,
 }
+/// What keeps the clients of a project alike.
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncState {
+    /// All clients use one memory. Missing means that nobody has decided, so they do not.
+    pub share: Option<bool>,
+}
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -398,6 +379,7 @@ pub struct Agent {
     pub documents: Option<Documents>,
     pub pending: Vec<Note>,
     pub memories: Option<Vec<ToldMemory>>,
+    pub sync: Option<SyncState>,
     pub policy: Policy,
     pub undo: Vec<Policy>,
     pub scan: Scan,
@@ -407,5 +389,9 @@ impl Agent {
     /// Its sessions get Freehand until the user turns that off.
     pub fn uses_freehand(&self) -> bool {
         self.settings.freehand != Some(false)
+    }
+    /// All clients read and write the same notes about its project.
+    pub fn shares_memory(&self) -> bool {
+        self.sync.as_ref().is_some_and(|s| s.share == Some(true))
     }
 }

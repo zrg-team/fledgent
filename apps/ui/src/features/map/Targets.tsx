@@ -8,7 +8,7 @@ import { installed } from '../../lib/agent'
 import { names } from '../../lib/clients'
 import { pointList } from './graph'
 import { Node } from './nodes'
-import { mint, clientColors } from '../../lib/palette'
+import { blue, mint } from '../../lib/palette'
 
 export function Targets({ ctx, port }: { ctx: Ctx; port: Port }) {
   const { t } = useI18n()
@@ -34,7 +34,7 @@ export function Targets({ ctx, port }: { ctx: Ctx; port: Port }) {
           id={'dest-' + c}
           port={port}
           p={pointList(live.length, 1184, 322, 168)[i]}
-          c={clientColors[clients.indexOf(c)]}
+          c={blue}
           text={names[c]}
           icon={<Logo index={clients.indexOf(c)} />}
           act={() => ctx.run(ctx.a.id, c)}

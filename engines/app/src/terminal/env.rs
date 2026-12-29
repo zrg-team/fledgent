@@ -1,14 +1,13 @@
 //! The environment for a program in a terminal, as if the user had opened that terminal. The app
 //! itself can have been started by npm, or by an agent.
-use crate::home::World;
+use crate::{clients::own, home::World, types::Client};
 use fledgent_js as js;
 
-/// A session of a client leaves these to its commands. A new session must not find them.
+/// A session leaves these to its commands. A new session must not find them.
 fn of_session(name: &str) -> bool {
-    js::pattern!(
-        r"^(?:CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SSE_PORT|TMPDIR|(?:SESSION|CHILD|STARTER|MESSAGING|BRIDGE)_\w+)|CODEX_(?:THREAD_ID|INTERNAL_\w+|SANDBOX\w*|CI|MANAGED_\w+)|FLEDGENT_(?:SESSION_\w+|MCP_PIPE|TERMINAL|LOCALE)|NODE_NO_WARNINGS)$"
-    )
-    .is_match(name)
+    js::pattern!(r"^(?:FLEDGENT_(?:SESSION_\w+|MCP_PIPE|TERMINAL|LOCALE)|NODE_NO_WARNINGS)$")
+        .is_match(name)
+        || Client::ALL.iter().any(|c| own(*c).leaves(name))
 }
 /// npm leaves its own settings to the programs that it starts. Another npm would follow them.
 fn of_npm(name: &str) -> bool {

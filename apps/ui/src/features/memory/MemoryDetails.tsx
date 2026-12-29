@@ -1,4 +1,10 @@
-import { clients, type Client, type MemoryFull, type StoredSession } from '@fledgent/contracts'
+import {
+  clientFacts,
+  clients,
+  type Client,
+  type MemoryFull,
+  type StoredSession,
+} from '@fledgent/contracts'
 import { toText, translateText, type Text } from '@fledgent/i18n'
 import { Copy, ListPlus, Pencil, SquareTerminal, Trash2, TriangleAlert } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
@@ -16,7 +22,7 @@ import { Composer, type PlaceItem } from './Composer'
 import { kindIcons } from './kinds'
 import { MemoryEditor, type Draft } from './MemoryEditor'
 import { MemoryText } from './MemoryText'
-import { able, below, inOrder, isCut, isLost, isShared, isStart, placeName } from './model'
+import { able, below, inOrder, isCut, isLost, isStart, later, placeName, readerOf } from './model'
 
 /** What somebody has begun to write stays until it is saved or given up, also when the panel closes. */
 const drafts = new Map<string, Draft>()
@@ -73,6 +79,10 @@ export function MemoryDetails({
     cut = isCut(card.title, text),
     rest = below(card.title, text),
     near = [...full.links, ...full.back].filter((n, i, all) => all.findIndex((x) => x.id === n.id) === i)
+  /** What a client wrote itself is corrected with a note that it works in later. */
+  const writers = later(card.clients),
+    corrects = able(writers, ways),
+    writer = { client: names[writers[0] ?? card.clients[0]!] }
 
   function edit(next: Draft | undefined) {
     if (next) drafts.set(card.id, next)
@@ -186,7 +196,7 @@ export function MemoryDetails({
             )
           : whole
             ? button(t('memory.editList'), () => openFile(whole))
-            : able(['codex'], ways).length > 0 &&
+            : corrects.length > 0 &&
               button(t('memory.correct'), () => setCorrecting(!correcting), {
                 'aria-expanded': correcting,
               })}
@@ -211,16 +221,16 @@ export function MemoryDetails({
         )}
       </div>
       {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
-      {!card.edits && <small>{t(whole ? 'memory.inList' : 'memory.readOnly')}</small>}
+      {!card.edits && <small>{whole ? t('memory.inList') : t('memory.readOnly', writer)}</small>}
       {correcting && (
         <Composer
           eager
           ctx={ctx}
           of={'correct ' + card.id}
-          hint={t('memory.correctHint')}
+          hint={t('memory.correctHint', writer)}
           place={card.place}
-          here={codex}
-          only={codex}
+          here={corrects}
+          only={corrects}
           saved={({ id }) => {
             setCorrecting(false)
             open(id)
@@ -284,7 +294,6 @@ export function MemoryDetails({
     </>
   )
 }
-const codex: Client[] = ['codex']
 
 /** Who knows it, and how it gets to each of them. A switch changes that. */
 function Readers({
@@ -309,28 +318,32 @@ function Readers({
           .map((c) => {
             const knows = known.includes(c),
               copy = copies.find((x) => x.clients.includes(c)),
-              none = (ways[c]?.how ?? 'none') === 'none'
+              none = (ways[c]?.how ?? 'none') === 'none',
+              name = { client: names[c] },
+              reader = knows && readerOf(c, ways, known)
             // Somebody has to know it, and who reads the same file always does.
             const fixed =
               knows && known.length === 1
                 ? t('memory.lastTip')
-                : knows && c === 'claude' && isShared(ways, known)
-                  ? t('memory.sharedTip')
+                : reader
+                  ? t('memory.sharedTip', { client: names[reader] })
                   : ''
             const how = !knows
               ? t(none ? 'memory.way_none' : 'memory.notKnown')
               : copy?.how === 'later'
-                ? t(copy.waits ? 'memory.how_later' : 'memory.how_laterDone')
+                ? t(copy.waits ? 'memory.how_later' : 'memory.how_laterDone', name)
                 : copy?.how === 'helper'
                   ? t('memory.how_helper', { name: by })
-                  : copy && t(`memory.how_${copy.how}`)
+                  : copy?.how === 'note' && reader
+                    ? t('memory.how_together')
+                    : copy && t(`memory.how_${copy.how}`, name)
             return (
               <li key={c} className="row" data-client={c} data-on={knows || undefined}>
                 <Logo index={clients.indexOf(c)} />
                 <span>
                   <b>{names[c]}</b>
                   <small>{how}</small>
-                  {knows && c === 'claude' && reach && reach !== 'lost' && (
+                  {knows && clientFacts[c].memory.list && reach && reach !== 'lost' && (
                     <small>
                       {by && reach === 'start'
                         ? t('memory.reach_helper', { name: by })

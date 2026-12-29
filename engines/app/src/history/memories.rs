@@ -40,6 +40,7 @@ fn reason(e: Fault) -> Fault {
         "empty" => fault!("memoryEmpty"),
         "long" => fault!("memoryLong"),
         "full" => fault!("memoryFull"),
+        "secret" => fault!("memorySecret"),
         "answer" => fault!("tidyAnswer"),
         _ => match detail.strip_prefix("write ") {
             Some(detail) => fault!("memoryWrite", detail = detail),

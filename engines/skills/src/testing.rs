@@ -1,5 +1,6 @@
 //! Folders for the tests of this program.
 use crate::places::Homes;
+use fledgent_clients::Each;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -23,9 +24,7 @@ impl Temp {
         let text = |p: PathBuf| p.to_string_lossy().into_owned();
         let homes = Homes {
             home: text(at("home")),
-            claude: text(at("home/.claude")),
-            codex: text(at("home/.codex")),
-            opencode: text(at("home/.config/opencode")),
+            own: Each::new(|client| text(at(&format!("home/.{client}")))),
         };
         (at("repo"), homes)
     }

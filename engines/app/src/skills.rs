@@ -1,13 +1,14 @@
 //! Reading, checking, downloading, installing and removing skills is the job of `engines/skills`.
 //! This only prepares its requests and keeps the last answer.
 use crate::{
+    clients::own,
     contracts::ALL,
     fault::{from_code, Fault, Params, Res},
     helpers::{ask_with, fields, Follow, PATIENCE},
     home::World,
     places::Places,
     store::{Pool, SkillUse},
-    types::{Agent, Client, Origin},
+    types::{Agent, Client, Each, Origin},
 };
 use fledgent_js as js;
 use parking_lot::Mutex;
@@ -40,16 +41,13 @@ fn owner(a: &Agent, usage: &[SkillUse]) -> Value {
             ])
         })
         .collect();
-    // The Codex profile of an agent sits among the skills and has the name of the agent.
+    // The profile for a client without profiles sits among the skills and has the name of the agent.
     json!({ "id": a.id, "root": a.root, "own": [a.name], "learned": learned })
 }
 fn homes(world: &World) -> Value {
-    json!({
-        "home": world.home,
-        "claude": world.claude(),
-        "codex": world.codex(),
-        "opencode": world.opencode(),
-    })
+    let mut all = fields(Each::new(|c| own(c).home(world)));
+    all.insert("home".into(), json!(world.home));
+    all.into()
 }
 fn call<T: DeserializeOwned>(
     world: &World,
@@ -252,7 +250,7 @@ impl Kits {
             known.run += 1;
             known.run
         };
-        let logs = scan.then(|| Places::with_packed(world).logs());
+        let logs = scan.then(|| Places::with_packed(world).logs);
         let kits = call(world, "kit", json!({ "agents": agents, "logs": logs }), report)?;
         let mut known = self.0.lock();
         // Two can overlap. The one that started last saw the newest folders.

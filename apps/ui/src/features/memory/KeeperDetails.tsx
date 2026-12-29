@@ -1,5 +1,5 @@
 import {
-  type Client,
+  clientFacts,
   clients,
   type MemoryFile,
   type MemoryKeeper,
@@ -17,18 +17,13 @@ import { Meter } from '../../components/Meter'
 import { Notice } from '../../components/Notice'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { names, ownText } from '../../lib/clients'
 import { lastPart } from '../../lib/paths'
 import { sizeOf } from '../storage/model'
 import { keeperState } from './Keepers'
 import { PlaceMark } from './MemoryGraph'
 import { isEverywhere, placeName } from './model'
 
-const pages: Record<Client, string> = {
-  claude: 'https://code.claude.com/docs/en/memory',
-  codex: 'https://learn.chatgpt.com/docs/customization/memories',
-  opencode: 'https://opencode.ai/v2/docs/instructions/',
-}
 /** So many projects are shown at first. */
 const first = 8
 
@@ -60,10 +55,14 @@ export function KeeperDetails({
   const [busy, setBusy] = useState(false),
     [problem, setProblem] = useState<Text>(''),
     [all, showAll] = useState(false)
+  const { memory } = clientFacts[k.client],
+    name = { client: names[k.client] }
   async function flip() {
     setBusy(true)
     setProblem('')
-    await ctx.remember({ op: 'memoryCodex', on: !k.on }).catch((e) => setProblem(toText(e)))
+    await ctx
+      .remember({ op: 'memorySwitch', client: k.client, on: !k.on })
+      .catch((e) => setProblem(toText(e)))
     setBusy(false)
   }
   const own = places
@@ -82,17 +81,19 @@ export function KeeperDetails({
         }
         kind={t(keeperState(k, here))}
       >
-        {names[k.client]}
+        {name.client}
       </DetailsTitle>
-      <p>{t(`memory.keeperAbout_${k.client}`)}</p>
-      {k.client === 'claude' && here && !k.on && <Notice kind="warn">{t('memory.claudeOff')}</Notice>}
-      {k.client === 'codex' && here && (
-        <label className="keepLine" data-client="codex">
+      <p>{ownText(t, k.client, 'memory') ?? t('memory.keeperAbout', name)}</p>
+      {memory.command && here && !k.on && (
+        <Notice kind="warn">{t('memory.turnOn', { command: memory.command, ...name })}</Notice>
+      )}
+      {memory.switches && here && (
+        <label className="keepLine" data-client={k.client}>
           <span>
-            <b>{t('memory.codexSwitch')}</b>
-            <small>{t('memory.codexSwitchAbout')}</small>
+            <b>{t('memory.switch', name)}</b>
+            <small>{t('memory.switchAbout', name)}</small>
           </span>
-          <Toggle on={k.on} disabled={busy} label={t('memory.codexSwitch')} flip={() => void flip()} />
+          <Toggle on={k.on} disabled={busy} label={t('memory.switch', name)} flip={() => void flip()} />
         </label>
       )}
       {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
@@ -139,15 +140,17 @@ export function KeeperDetails({
       <Facts
         rows={[
           [t('memory.keeperCount'), fmt.number(k.count)],
-          [t('memory.waits'), k.waits > 0 && fmt.number(k.waits)],
+          [t('memory.waits', name), k.waits > 0 && fmt.number(k.waits)],
           [t('memory.keeperSize'), sizeOf(fmt, k.bytes)],
           [t('memory.keeperLast'), k.at ? fmt.time(k.at) : t('memory.never')],
         ]}
       />
-      <a className="link" href={pages[k.client]} target="_blank" rel="noreferrer">
-        {t('memory.keeperGuide')}
-        <ExternalLink />
-      </a>
+      {memory.page && (
+        <a className="link" href={memory.page} target="_blank" rel="noreferrer">
+          {t('memory.keeperGuide')}
+          <ExternalLink />
+        </a>
+      )}
     </>
   )
 }

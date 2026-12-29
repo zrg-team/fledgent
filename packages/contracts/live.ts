@@ -1,9 +1,8 @@
 import { z } from 'zod'
+import { Client } from './clients'
 import type { Request } from './index'
 import { Resume, type PatchLine } from './terminal'
 
-const Client = z.enum(['claude', 'codex', 'opencode'])
-type Client = z.infer<typeof Client>
 const id = z.string().min(1).max(100)
 const port = z.number().int().min(1).max(65535)
 /** A session of a client, by the ID that the client gave it. `runs` means that its client is open. */

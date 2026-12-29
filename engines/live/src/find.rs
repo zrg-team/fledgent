@@ -1,11 +1,12 @@
 //! Finds words in what was said in conversations. A log is searched as it is, with all processors,
 //! and only a line that can have the words is read. Case and accents do not matter.
 use crate::{
-    codex,
-    rows::{claude_row, codex_row, Part, Row},
+    clients::{self, own, Homes},
+    rows::{Part, Row},
     runs::run_row,
-    view::{self, archived, claude_log, is_packed, Fold},
+    view::{self, is_packed, Fold, Open, Talk},
 };
+use fledgent_clients::Client;
 use fledgent_scan::read::Blocks;
 use memchr::{memchr, memrchr};
 use rayon::prelude::*;
@@ -38,7 +39,7 @@ pub struct Find {
 }
 #[derive(Deserialize)]
 struct Of {
-    client: String,
+    client: Client,
     key: String,
     #[serde(default)]
     task: Option<String>,
@@ -49,11 +50,8 @@ struct Of {
 #[derive(Deserialize)]
 pub struct Ask {
     find: Find,
-    claude: PathBuf,
-    #[serde(default)]
-    archive: PathBuf,
-    codex: PathBuf,
-    opencode: Vec<PathBuf>,
+    #[serde(flatten)]
+    homes: Homes,
 }
 #[derive(Serialize, Debug)]
 pub struct Hit {
@@ -251,7 +249,7 @@ enum Log {
     /// A part of a file: the lines that start in it.
     Piece(PathBuf, u64, u64, Fold),
     Packed(PathBuf, Fold),
-    Database(PathBuf, String),
+    Base(PathBuf, String, Open),
 }
 fn search(log: &Log, words: &Words, q: &Find) -> Option<Hits> {
     let mut hits = Hits::default();
@@ -268,10 +266,9 @@ fn search(log: &Log, words: &Words, q: &Find) -> Option<Hits> {
                 at += block.len() as u64;
             }
         }
-        Log::Database(path, id) => {
-            let (db, table) = view::opened(path, id).ok()??;
+        Log::Base(path, id, open) => {
             let mut rows = Vec::new();
-            view::stored(&db, &table, id, 0, 0, u32::MAX as u64, &mut rows).ok()?;
+            open(path, id)?.rows(0, 0, u32::MAX as u64, &mut rows)?;
             hits.take(rows, words, q);
         }
     }
@@ -303,52 +300,36 @@ fn whole_lines(path: &Path, from: u64, to: u64) -> Option<(Vec<u8>, u64)> {
     Some((bytes, start + cut as u64))
 }
 
-/// The logs of Claude Code by the ID of their session. One look at the folders is enough for all.
-fn index(home: &Path, end: &str) -> HashMap<String, PathBuf> {
-    let mut all: HashMap<String, PathBuf> = HashMap::new();
-    let dirs = fs::read_dir(home).into_iter().flatten().flatten();
-    for file in dirs.filter_map(|d| fs::read_dir(d.path()).ok()).flatten().flatten() {
-        let name = file.file_name();
-        let Some(key) = name.to_str().and_then(|n| n.strip_suffix(end)) else { continue };
-        let path = file.path();
-        let newer = |old: &PathBuf| crate::claude::modified(old) < crate::claude::modified(&path);
-        if all.get(key).is_none_or(newer) {
-            all.insert(key.to_owned(), path);
+/// Where each of the sessions is written down, in the order of the question.
+fn talks(q: &Ask) -> Vec<Vec<Talk>> {
+    let list = &q.find.sessions;
+    let run = |s: &Of| s.run.iter().map(|run| Talk::Log(run.clone(), run_row)).collect();
+    let mut all: Vec<Vec<Talk>> = list.iter().map(run).collect();
+    for client in Client::ALL.iter().copied() {
+        // One look at the folders of a client is enough for all of its sessions.
+        let theirs = |i: &usize| list[*i].client == client && list[*i].run.is_none();
+        let theirs: Vec<usize> = (0..list.len()).filter(theirs).collect();
+        let of = |i: &usize| clients::Of { key: &list[*i].key, task: list[*i].task.as_deref() };
+        let of: Vec<_> = theirs.iter().map(of).collect();
+        for (i, talks) in theirs.into_iter().zip(own(client).talks(&q.homes, &of)) {
+            all[i] = talks;
         }
     }
     all
 }
-
 pub fn find(q: &Ask) -> Vec<Found> {
     let f = &q.find;
     let Some(words) = Words::new(&f.text) else { return vec![] };
-    let many = f.sessions.len() > 2;
-    let (logs, packed) = if many {
-        (index(&q.claude.join("projects"), ".jsonl"), index(&q.archive, ".jsonl.zst"))
-    } else {
-        Default::default()
-    };
-    let claude = |s: &Of| {
-        if many {
-            let kept = || packed.get(&s.key).map(|p| p.with_extension(""));
-            return logs.get(&s.key).cloned().or_else(kept);
-        }
-        let kept = || archived(&q.archive, &s.key).filter(|_| s.task.is_none());
-        claude_log(&q.claude, &s.key, s.task.as_deref()).or_else(kept)
-    };
     let mut work: Vec<(usize, Log)> = Vec::new();
-    for (i, s) in f.sessions.iter().enumerate() {
-        let id = s.task.as_ref().unwrap_or(&s.key);
-        if s.client == "opencode" && s.run.is_none() {
-            work.extend(q.opencode.iter().map(|p| (i, Log::Database(p.clone(), id.clone()))));
-            continue;
-        }
-        let (path, read): (_, Fold) = match (&s.run, s.client.as_str()) {
-            (Some(run), _) => (Some(run.clone()), run_row),
-            (_, "codex") => (codex::log(&q.codex, id), codex_row),
-            _ => (claude(s), claude_row),
+    let talks = talks(q).into_iter().enumerate();
+    for (i, talk) in talks.flat_map(|(i, talks)| talks.into_iter().map(move |talk| (i, talk))) {
+        let (path, read) = match talk {
+            Talk::Log(path, read) => (path, read),
+            Talk::Base(path, id, open) => {
+                work.push((i, Log::Base(path, id, open)));
+                continue;
+            }
         };
-        let Some(path) = path else { continue };
         if let Some(packed) = is_packed(&path) {
             work.push((i, Log::Packed(packed, read)));
             continue;
@@ -383,7 +364,8 @@ pub fn find(q: &Ask) -> Vec<Found> {
 mod tests {
     use super::*;
     fn ask(home: &Path, text: &str, tools: bool, most: usize) -> Ask {
-        let of = |key: &str| Of { client: "claude".into(), key: key.into(), task: None, run: None };
+        let of = |key: &str| Of { client: Client::Claude, key: key.into(), task: None, run: None };
+        let homes = serde_json::json!({ "claude": home, "archive": home.join("archive") });
         Ask {
             find: Find {
                 text: text.into(),
@@ -391,14 +373,11 @@ mod tests {
                 tools,
                 most,
             },
-            claude: home.into(),
-            archive: home.join("archive"),
-            codex: home.into(),
-            opencode: vec![],
+            homes: serde_json::from_value(homes).unwrap(),
         }
     }
     fn of_open() -> Of {
-        Of { client: "opencode".into(), key: "r".into(), task: None, run: None }
+        Of { client: Client::Opencode, key: "r".into(), task: None, run: None }
     }
     fn say(text: &str) -> String {
         let block = serde_json::json!({ "type": "text", "text": text });

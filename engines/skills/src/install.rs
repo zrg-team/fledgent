@@ -10,6 +10,7 @@ use crate::{
     trash::stays_inside,
     web::Web,
 };
+use fledgent_clients::Client;
 use serde::Serialize;
 use std::{fs, path::Path};
 
@@ -20,7 +21,7 @@ pub struct Done {
 }
 pub struct Order<'a> {
     pub from: &'a From,
-    pub clients: &'a [String],
+    pub clients: &'a [Client],
     pub user: bool,
     pub risk: bool,
 }
@@ -38,7 +39,7 @@ fn risky(store: &Store, web: &Web, p: &Package) -> bool {
 fn put(store: &Store, homes: &Homes, agent: &Agent, order: &Order, p: &Package) -> Result<Done> {
     let root = Path::new(&agent.root);
     let all = if order.user { places::user(homes) } else { places::repo(root) };
-    let targets = places::targets(all, order.clients);
+    let targets = places::targets(&all, order.clients);
     if targets.is_empty() || (!order.user && agent.own.contains(&p.name)) {
         return Err(Fault::new("skillNameReserved").with("name", &p.name));
     }

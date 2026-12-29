@@ -9,7 +9,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find` or `engines/app` those of the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
+`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
 
 ```sh
 # macOS and Linux
@@ -45,6 +45,7 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `packages/viewer` | View of 3D files on the **Results** tab |
 | `engines/app` | Rust program behind the window, the web interface and the command line, see [Background program](#background-program) |
 | `engines/js` | Rust library for texts, numbers and patterns that have to come out exactly as in JavaScript, because the page or saved data have them in that form |
+| `engines/clients` | Rust library with the list of clients, which all programs share, see [Clients](#clients) |
 | `engines/scan` | Rust library and program that finds and reads session history |
 | `engines/meter` | Rust program that counts and prices usage and checks plan limits |
 | `engines/skills` | Rust program that finds, grades, downloads, installs and removes skills and counts their use. It also knows which programs this computer has and where projects are |
@@ -126,6 +127,18 @@ The colors explain what belongs together. Each hub has a hue (`features/memory/h
 - **Ask a client something:** use `Run::ask` in `learning/runs`, and give the question a name with `about`. Then everybody sees in **Sessions** and on the **Running** page what is asked and answered, and can stop it. The function that starts the client is private there, so nothing can ask in secret. See [the record of a run](docs/ENGINES.md#the-record-of-a-run).
 - **Saved data keeps its form.** Older versions and other programs read the same database, so fields stay in the order of `packages/contracts`.
 
+### Clients
+
+What is special about a client is in files of its own. All other code asks them what the client can do, and never which one it is. So a new client is a few new files and two new lines:
+
+- **For the page and everybody else:** `packages/contracts/clients/<id>.ts`, and its name in the list of the `index.ts` beside it. It has the name, the logo, the colors, the command and the tools. `types.ts` explains each field, and what a file leaves out is something that the client cannot do.
+- **For the programs:** a line in `engines/clients/src/lib.rs`, and a `src/clients/<id>.rs` in each program that `cargo check` then asks for. The questions are in the trait `Own` of the `mod.rs` beside it. An empty answer means that the client cannot do it, and that is enough for a start everywhere except in `engines/app`, which has to know how the client is started.
+- **Texts,** only where the general one would be wrong: `packages/i18n/locales/<language>/<id>.ts`, see `ownText` in `lib/clients.ts` of the page.
+
+Both lists have the same order, and every page shows the clients in it. The ID is in saved files and in requests, so it never changes. Check what you write there with the real client, and write its version beside it: the documentation does not always say what a client does.
+
+`tests/clients.test.mjs` keeps it that way. It fails when shared code names a client, except in the places that it lists with a reason. It also adds a made-up fourth client that says as little as possible, which is a good example to start from. With `FLEDGENT_TEST_RUST=1` it compiles all programs with that client too. This takes some minutes the first time, so `npm test` leaves it out, and GitHub does it for every change.
+
 ### Search
 
 `features/search` is the box behind Ctrl+K, and `engines/find` does the comparing. It uses [frizbee](https://github.com/saghen/frizbee) for names and the file walker of [ripgrep](https://github.com/BurntSushi/ripgrep). [PERFORMANCE.md](docs/PERFORMANCE.md#the-search) has the trial that chose them.
@@ -139,12 +152,14 @@ The colors explain what belongs together. Each hub has a hue (`features/memory/h
 
 ### Memory
 
-`engines/memory` knows where each client keeps what it remembers: `claude.rs` for the folders of notes, rules and sub-agents, `codex.rs` for the notebook, and `block.rs` for the part that Fledgent writes in an `AGENTS.md` or `CLAUDE.md` for all projects. `folder.rs` finds the project that a folder of notes belongs to, because Claude Code only keeps a shortened name of it. `engines/app/src/clients/memory.rs` says where the folders are and what is turned on. When a client changes its memory, change it there, and check it with the documentation and with the real client.
+`engines/memory` knows where each client keeps what it remembers. In `src/clients` there, `claude.rs` has the folders of notes, rules and sub-agents, and `codex.rs` the notebook. `claude/folder.rs` finds the project that a folder of notes belongs to, because Claude Code only keeps a shortened name of it. `notes.rs` has the form of a note, and `block.rs` the part that Fledgent writes in an `AGENTS.md` or `CLAUDE.md` for all projects. The file of a client in `engines/app/src/clients` says where the folders are and what is turned on. When a client changes its memory, change it in these two files, and check it with the documentation and with the real client.
 
 - **What a client writes by itself is never changed** when it says so, as with the notebook of Codex. A correction goes there as a note.
 - **Nothing in a repo is written**, and no `AGENTS.md` is made that would hide the `CLAUDE.md` of another client.
 - **Every change can be taken back** (`kept.rs`), unless something else has changed the same file since then.
 - **Somebody else can have changed it.** Each save names the version it was made from (`seen`), and nothing newer gets lost.
+
+**One memory for all clients** is the choice `sync.share` of a project. `base()` in `state.rs` then gives one folder for all of them, and `known.rs` what a client does not know yet. No other code asks who shares: a note simply belongs to every client. `clients/profile.rs` in `engines/app` tells a session about it, and `command/memory.rs` answers it. A new client has nothing to do for this. If it keeps notes itself, `notes()` and `way()` in its own file say so, and if it tells its programs which session they belong to, `session_name()` does. [The plan](docs/plans/CLIENT-SYNC.md) has the reasons.
 
 **Optimize** has three parts, and each does one thing. `tidy.rs` decides what can be compared, keeps the proposals and makes the changes. `tidy/ask.rs` writes the questions, reads the answers and says for each proposal what goes, what comes and whether that is safe. It never changes a note. `engines/app/src/service/tidy.rs` lets the client answer, with progress and **Stop**. What the client is told is in `find.md` and `check.md`. How all of it was chosen and what it costs is in [How memories are optimized](docs/MEMORY-OPTIMIZATION.md).
 
@@ -158,7 +173,7 @@ The colors explain what belongs together. Each hub has a hue (`features/memory/h
 
 ### Overview and instructions
 
-`features/map` draws the **Overview** tab. `engines/app/src/clients/guides.rs` finds the files that each client reads by itself. When a client changes its rules, change them there and in `tests/optimize.test.mjs`, and check them with the real client: its documentation does not always say what it does.
+`features/map` draws the **Overview** tab. The file of a client in `engines/app/src/clients` says which files with instructions it reads by itself, and `guides.rs` makes one list of them. When a client changes its rules, change them in its file and in `tests/optimize.test.mjs`, and check them with the real client.
 
 **Optimize project** starts a normal session with `--optimize`. That flag reaches the Bash of the session through `engines/freehand`, and only then does `engines/app/src/command/manage.rs` allow `freehand instructions set`, `freehand mcp add` and `freehand skills add`. What the session is told is in `engines/app/src/clients/profile.rs`.
 
@@ -177,7 +192,7 @@ What came out of the work is shown on the **Results** tab of a project, `apps/ui
 
 ### Colors and themes
 
-`styles/theme.css` has all colors as variables. Use those, never a color of its own: it would be lost on some themes, and `tests/theme.test.mjs` finds it. Only pictures, such as the app covers, keep fixed colors. What can be used takes `--rest`, `--hov` and `--sel` as its background, lines are `--hair`, `--hair2` or `--line`, and shadows are `--lift` or `--float`. For any other thin layer use `rgb(var(--veil) / 7%)`. The accent color is for the main button and for what works right now, and `--caution` for what waits for the user or needs a look.
+`styles/theme.css` has all colors as variables. Use those, never a color of its own: it would be lost on some themes, and `tests/theme.test.mjs` finds it. Only pictures, such as the app covers, keep fixed colors. What can be used takes `--rest`, `--hov` and `--sel` as its background, lines are `--hair`, `--hair2` or `--line`, and shadows are `--lift` or `--float`. For any other thin layer use `rgb(var(--veil) / 7%)`. The color of a client is `--k` in everything that has `data-client`. The accent color is for the main button and for what works right now, and `--caution` for what waits for the user or needs a look.
 
 - **Add a theme:** add its background and accent to `theme/presets.ts` and its name to `theme.ts` in every language. `theme/palette.ts` makes the other colors, and the test checks that text can be read on them.
 - **Add a variable:** if it depends on the theme, add it to `names` and `paletteOf` in `theme/palette.ts` and to the first block of `theme.css`. If it only depends on dark or light, add it to both blocks of `theme.css`.
@@ -193,7 +208,7 @@ The app is open all day beside working agents, so what a page costs while nobody
 
 ### Languages
 
-Texts live in `packages/i18n/locales/<language>/`, with one file per screen. English is the reference: a missing or misspelled key in another language fails the type check.
+Texts live in `packages/i18n/locales/<language>/`, with one file per screen. English is the reference: a missing or misspelled key in another language fails the type check. A text for the user anywhere else in the page, in `packages` or in `engines/app` fails `tests/i18n.test.mjs`. What only agents read stays in the code, in English, and that test has a list of it.
 
 - **Show a text:** add it to every language, then call `t('inbox.title')` from `useI18n()`. Use `fmt` from the same hook for numbers, prices and dates.
 - **Return an error:** add it to `errors.ts`, then return `fault!("code")` in Rust. The page and the command line translate the code.

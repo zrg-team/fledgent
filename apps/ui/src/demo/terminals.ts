@@ -1,4 +1,5 @@
 import {
+  clientFacts,
   hasWords,
   marksIn,
   wordsOf,
@@ -35,12 +36,13 @@ type Sample = AgentTerminal & {
 
 const minute = 60000
 const born = Date.now()
-const heads: Record<Client, string> = {
+const heads: Partial<Record<Client, string>> = {
   claude: '\x1b[1;33m*\x1b[0m \x1b[1mClaude Code\x1b[0m',
   codex: '\x1b[1;36m>_\x1b[0m \x1b[1mOpenAI Codex\x1b[0m',
   opencode: '\x1b[1;34m#\x1b[0m \x1b[1mOpenCode\x1b[0m',
 }
-const head = (client: Client) => `\r\n ${heads[client]} \x1b[90m· {{demo.termSample}}\x1b[0m\r\n\r\n`
+const head = (client: Client) =>
+  `\r\n ${heads[client] ?? clientFacts[client].name} \x1b[90m· {{demo.termSample}}\x1b[0m\r\n\r\n`
 const asked = (text: string) => ` \x1b[1;32m❯\x1b[0m \x1b[1m${text}\x1b[0m\r\n\r\n`
 const step = (tool: string, what: string, result: string) =>
   ` \x1b[32m●\x1b[0m \x1b[1m${tool}\x1b[0m \x1b[36m${what}\x1b[0m\r\n   \x1b[90m└ ${result}\x1b[0m\r\n\r\n`

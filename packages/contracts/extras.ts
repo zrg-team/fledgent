@@ -1,6 +1,5 @@
 import { z } from 'zod'
-import type { Client } from './index'
-const client = z.enum(['claude', 'codex', 'opencode'])
+import { Client } from './clients'
 const safe = z
   .string()
   .trim()
@@ -90,7 +89,7 @@ const meter = z.object({
   long: count.default(0),
   model: z.string().max(160),
   day: z.string().max(10),
-  client,
+  client: Client,
   calls: count,
   /** Skills: Fledgent asked the model itself. Started: a session opened through Fledgent. */
   part: z.enum(['session', 'subagent', 'started', 'skills']).default('session'),
@@ -104,13 +103,13 @@ export const Report = z.object({
   rows: z.array(meter),
   unavailable: z.boolean().optional(),
   skipped: count,
-  missing: z.array(client),
+  missing: z.array(Client),
   unmetered: count,
 })
 export type Report = z.infer<typeof Report>
 export const Price = z
   .object({
-    client,
+    client: Client,
     model: z.string().min(1).max(160),
     input: money.max(1000000),
     output: money.max(1000000),

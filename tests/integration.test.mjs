@@ -10,7 +10,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { zstdCompressSync } from 'node:zlib'
-import { program, remove } from './program.mjs'
+import { clients, program, remove } from './program.mjs'
+/** No sessions of any client. */
+const none = Object.fromEntries(clients.map((c) => [c, 0]))
 const temp = (t) => {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ra-tests-')))
   const dir = (...items) => {
@@ -140,7 +142,7 @@ test('count sessions of this folder, but never learn from mixed, sidechain, secr
   codex('mine-two', root, 'pnpm test')
   const v = ok('learn')
   // `child` and `other` belong to other folders. `mixed`, `side` and `cd` started here and left.
-  assert.deepEqual(v.scan.totals, { claude: 3, codex: 2, opencode: 0 })
+  assert.deepEqual(v.scan.totals, { ...none, claude: 3, codex: 2 })
   assert.equal(v.scan.limited, 3)
   assert.equal(v.pending.length, 1)
   assert.equal(v.pending[0].text, 'Từ nay, hãy dùng pnpm.')
@@ -217,7 +219,7 @@ test('finds sessions that are compressed, archived, unfinished, resumed, in dele
     }) + '\n',
   )
   const { scan } = ok('learn')
-  assert.deepEqual(scan.totals, { claude: 6, codex: 3, opencode: 0 })
+  assert.deepEqual(scan.totals, { ...none, claude: 6, codex: 3 })
   assert.deepEqual([scan.limited, scan.skipped], [0, 0])
   assert.equal(scan.candidates.find((c) => c.command === 'pnpm lint').passes, 1)
 })
@@ -228,7 +230,7 @@ test('one unreadable log does not hide the others', (t) => {
   claude('a')
   codex('b')
   const { scan } = ok('learn')
-  assert.deepEqual(scan.totals, { claude: 1, codex: 1, opencode: 0 })
+  assert.deepEqual(scan.totals, { ...none, claude: 1, codex: 1 })
   assert.equal(scan.skipped, 1)
 })
 test('sessions in a linked worktree belong to the main folder', (t) => {
@@ -1062,7 +1064,7 @@ test('desktop exposes Freehand as a shared executor, never a client', (t) => {
   f.claude('two')
   f.ok('learn')
   const a = f.rpc({ op: 'list' }).data.agents[0]
-  assert.deepEqual(Object.keys(a.available), ['claude', 'codex', 'opencode'])
+  assert.deepEqual(Object.keys(a.available), clients)
   assert.equal(a.freehand.ready, true)
   assert.match(a.guidance, /the fledgent MCP server/)
   assert.match(a.guidance, /pnpm test/)

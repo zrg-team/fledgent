@@ -2,9 +2,10 @@
 use crate::{
     block::Entry,
     files,
-    model::{Client, Kind, Told},
+    model::{Kind, Told},
     text::hash,
 };
+use fledgent_clients::Client;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,

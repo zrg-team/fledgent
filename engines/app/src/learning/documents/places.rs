@@ -1,6 +1,6 @@
 //! Where the documents of an agent are, and whether one of them has changed.
 use crate::{
-    contracts::ALL,
+    contracts::{ALL, GUIDES},
     fault,
     fault::Res,
     home::there,
@@ -22,14 +22,11 @@ const OTHERS: [&str; 9] =
 
 /// The page shows the documents nearby beside others, so they are few.
 const MOST_NEARBY: usize = 5;
-/// Clients read some of these by themselves, and the others do not say how to work.
-const SAYS_LITTLE: [&str; 13] = [
-    "agents",
+/// They do not say how to work here, or not to the clients that Fledgent knows.
+const SAYS_LITTLE: [&str; 10] = [
     "authors",
     "changelog",
     "changes",
-    "claude",
-    "claude.local",
     "code_of_conduct",
     "contributors",
     "gemini",
@@ -160,7 +157,9 @@ pub struct Nearby {
 /// programs.
 fn says_how(name: &str) -> bool {
     let stem = name.rsplit_once('.').map(|(stem, _)| stem.to_lowercase());
-    let little = stem.is_none_or(|stem| SAYS_LITTLE.contains(&&*stem));
+    // Clients read their own files by themselves, also a personal one such as AGENTS.local.md.
+    let read = |stem: &str| stem.split('.').next().is_some_and(|name| GUIDES.contains(name));
+    let little = stem.is_none_or(|stem| SAYS_LITTLE.contains(&&*stem) || read(&stem));
     is_document(name) && !little && !name.to_lowercase().ends_with(".txt")
 }
 /// What the project itself could teach and is no source yet. A folder counts with the documents
@@ -286,6 +285,8 @@ mod tests {
             "README.md",
             "CONTRIBUTING.md",
             "CLAUDE.md",
+            "CLAUDE.local.md",
+            "AGENTS.md",
             "LICENSE.md",
             "requirements.txt",
             "docs/a.md",

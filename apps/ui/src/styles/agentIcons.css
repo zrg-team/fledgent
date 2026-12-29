@@ -1,7 +1,3 @@
-/* The frame stays still so even the smallest agent is easy to click. */
-.avatar {
-  background: var(--soft);
-}
 .avatar .agentSprite {
   max-width: 100%;
   max-height: 100%;
@@ -15,9 +11,6 @@
 [data-scheme='light'] .avatar[data-tone='light'] .agentSprite,
 [data-scheme='dark'] .avatar[data-tone='dark'] .agentSprite {
   filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 0.5px var(--ink));
-}
-.iconEdit .avatar {
-  background: none;
 }
 .iconEdit .avatar,
 .iconEdit .avatar .agentSprite {
@@ -421,7 +414,6 @@
 .iconPreview .agentSprite {
   width: 112px;
   height: 112px;
-  background: none;
 }
 .iconCaption {
   display: grid;
@@ -495,7 +487,6 @@
 .iconShapes .agentSprite {
   width: 34px;
   height: 34px;
-  background: none;
 }
 .iconColors {
   display: flex;
@@ -649,7 +640,6 @@
 .agentFace :is(.avatar, .agentSprite) {
   width: 40px;
   height: 40px;
-  background: none;
 }
 .agentFace > svg {
   position: absolute;

@@ -3,7 +3,6 @@ export const drive = {
   title: 'Skill check with {client}',
   sends:
     'Each question goes to {client} in a fresh context outside the repo and uses the quota of your plan.',
-  codex: 'Codex uses its default configuration and ignores config.toml.',
   unlimited: 'No call limit. The check ends by itself after at most {rounds} rounds.',
   limited: { one: 'At most {count} call.', other: 'At most {count} calls.' },
   agree: 'Type RUN to agree > ',

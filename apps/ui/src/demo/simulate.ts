@@ -3,6 +3,7 @@ import {
   type View,
   clients,
   type Client,
+  each,
   emptyScan,
   isRunning,
   minExamples,
@@ -30,6 +31,7 @@ import { allowSample, growDocuments, growRules } from './grow'
 import { sampleKit, sampleLearned, simulateKit } from './kit'
 import { sampleLog } from './log'
 import { openRuns } from './runs'
+import { shareMemory } from './memory'
 import { changeMemory, isMemory, tidiesItself } from './tidy'
 import { activity, atlas, sampleTools } from './sample'
 import { changeStorage } from './storage'
@@ -57,10 +59,12 @@ function agent(
       const claude = Math.round(count * 0.5),
         codex = Math.round(count * 0.32)
       const [a, b, c] = activity[i] ?? [0, 0, 0]
-      scan.daily[date] =
-        n === 0
+      scan.daily[date] = {
+        ...each(() => 0),
+        ...(n === 0
           ? { claude: a, codex: b, opencode: c }
-          : { claude, codex, opencode: count - claude - codex }
+          : { claude, codex, opencode: count - claude - codex }),
+      }
       for (const c of clients) scan.totals[c] += scan.daily[date][c]
     }
   }
@@ -185,19 +189,10 @@ function agent(
         },
       ],
     },
-    profiles: Object.fromEntries(
-      clients.map((c) => [
-        c,
-        {
-          path: {
-            claude: '.claude/agents/' + name + '.md',
-            codex: '.agents/skills/' + name + '/SKILL.md',
-            opencode: '.opencode/agents/' + name + '.md',
-          }[c],
-          state: !empty && (c === client || n === 0) ? 'ready' : 'absent',
-        },
-      ]),
-    ) as View['profiles'],
+    profiles: each((c) => ({
+      path: c === 'codex' ? `.agents/skills/${name}/SKILL.md` : `.${c}/agents/${name}.md`,
+      state: !empty && (c === client || n === 0) ? 'ready' : 'absent',
+    })),
     scan,
     settings: { source: 'all', enabled, poll: scan.at, error: '', interval: 3600 },
     pending: empty
@@ -343,6 +338,13 @@ export function simulate(r: Request) {
       else delete a.icon
       a.version++
       return structuredClone(db)
+    }
+    if (r.op === 'syncShare') {
+      shareMemory(a.id, r.on)
+      a.sync = { share: r.on }
+      a.events.unshift({ at: Date.now(), rev: a.rev, kind: r.op, detail: r.on ? 'on' : 'off' })
+      a.version++
+      return { ...structuredClone(db), memory: { id: null, token: null } }
     }
     const stack = undo.get(a.id) || []
     if (r.op === 'sleepAuto') a.sleepAuto = r.enabled

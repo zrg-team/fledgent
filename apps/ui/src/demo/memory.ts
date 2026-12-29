@@ -1,5 +1,7 @@
 import {
+  clientFacts,
   clients,
+  each,
   hasWords,
   marksIn,
   wordsOf,
@@ -49,7 +51,16 @@ const hour = 3600000,
 const now = Date.now()
 const all = 'all',
   other = 'marketing-site'
-const three: Client[] = ['claude', 'codex', 'opencode']
+const everybody = [...clients]
+/** The projects in which all clients use one memory. */
+const shared = new Set<string>()
+export function shareMemory(id: string, on: boolean) {
+  rev++
+  if (on) shared.add(id)
+  else shared.delete(id)
+}
+/** Who knows it. What a client keeps for itself is not shared. */
+const knownTo = (n: Note) => (shared.has(n.place) && !n.own && !n.by ? everybody : n.clients)
 
 /** `hours` is how long ago it was written. */
 const note = (
@@ -64,17 +75,17 @@ const note = (
 })
 let notes: Note[] = [
   note('demo-0', 'scroll', 'project', 0.6),
-  note('demo-0', 'tests', 'feedback', 5, { clients: three }),
+  note('demo-0', 'tests', 'feedback', 5, { clients: everybody }),
   note('demo-0', 'cursor', 'project', 7),
   note('demo-0', 'status', 'project', 21, { clients: ['claude', 'codex'] }),
   note('demo-0', 'flags', 'project', 31),
   note('demo-0', 'phone', 'project', 52),
   note('demo-0', 'migrations', 'project', 77, { clients: ['claude', 'codex'] }),
-  note('demo-0', 'designs', 'reference', 98, { clients: three }),
+  note('demo-0', 'designs', 'reference', 98, { clients: everybody }),
   note('demo-0', 'small', 'feedback', 120),
   note('demo-0', 'checks', 'feedback', 150, { text: '{{memoryText.checks}} {{tidyText.links}}' }),
   note('demo-0', 'contract', 'project', 170, { clients: ['claude', 'codex'] }),
-  note('demo-0', 'release', 'feedback', 214, { clients: three }),
+  note('demo-0', 'release', 'feedback', 214, { clients: everybody }),
   note('demo-0', 'board', 'reference', 260),
   note('demo-0', 'search', 'project', 300),
   note('demo-0', 'slow', 'project', 350, { reach: 'linked' }),
@@ -88,16 +99,16 @@ let notes: Note[] = [
   note('demo-1', 'refunds', 'project', 3, { clients: ['codex'], own: 'handbook' }),
   note('demo-1', 'twice', 'project', 26, { clients: ['claude', 'codex'] }),
   note('demo-1', 'reviewed', 'session', 49, { clients: ['codex'], own: 'recap' }),
-  note('demo-1', 'cents', 'project', 190, { clients: three }),
+  note('demo-1', 'cents', 'project', 190, { clients: everybody }),
   note('demo-1', 'sandbox', 'feedback', 240, { clients: ['claude', 'opencode'] }),
   note('demo-1', 'provider', 'reference', 410),
   note('demo-2', 'offline', 'project', 130, { clients: ['opencode'], mine: true }),
-  note('demo-2', 'apart', 'feedback', 310, { clients: three, mine: true }),
+  note('demo-2', 'apart', 'feedback', 310, { clients: everybody, mine: true }),
   note(other, 'launch', 'project', 44),
   note(other, 'freeze', 'project', 90),
   note(other, 'voice', 'feedback', 280),
   note(other, 'pictures', 'reference', 330),
-  note(all, 'language', 'feedback', 62, { clients: three, mine: true }),
+  note(all, 'language', 'feedback', 62, { clients: everybody, mine: true }),
   note(all, 'why', 'feedback', 400, { clients: ['claude'], mine: true }),
   note(all, 'handbook', 'reference', 720, { clients: ['codex'], mine: true }),
 ]
@@ -113,8 +124,8 @@ const guides = [
 const lists = new Map<string, string>()
 /** What was removed or changed, and the way back. It says what is there again. */
 const kept = new Map<string, { back: () => string | null; gone?: MemoryGone }>()
-let codexOn = true,
-  made = 0
+const off = new Set<Client>()
+let made = 0
 /** Every change makes it larger. */
 export let rev = 1
 
@@ -158,17 +169,22 @@ export function swap(old: Note[], next: Note) {
 }
 
 function waysTo(id: string): Record<Client, MemoryWay> {
+  const told: MemoryWay = { how: id === other || id === all ? 'none' : 'told', file: '' }
   if (id === all)
     return {
+      ...each(() => told),
       claude: { how: 'rule', file: '~/.claude/rules/fledgent.md' },
       codex: { how: 'entry', file: guides[1]!.file },
-      opencode: { how: 'shared', file: guides[0]!.file },
+      opencode: { how: 'shared', file: guides[0]!.file, with: 'claude' },
     }
-  const told: MemoryWay = { how: id === other ? 'none' : 'told', file: '' }
+  const note: MemoryWay = { how: 'note', file: `~/.claude/projects/-Projects-${nameOf(id)}/memory` }
+  if (shared.has(id)) return each(() => note)
   return {
-    claude: { how: 'note', file: `~/.claude/projects/-Projects-${nameOf(id)}/memory` },
-    codex: codexOn ? { how: 'later', file: '~/.codex/memories/extensions/ad_hoc/notes' } : told,
-    opencode: told,
+    ...each(() => told),
+    claude: note,
+    ...(!off.has('codex') && {
+      codex: { how: 'later', file: '~/.codex/memories/extensions/ad_hoc/notes' },
+    }),
   }
 }
 const nameOf = (id: string) => folders.find((f) => f.id === id)?.name ?? ''
@@ -180,21 +196,24 @@ const howOf = (n: Note, c: Client): MemoryHow => {
 }
 function card(n: Note): Memory {
   return {
-    ...{ id: n.id, place: n.place, kind: n.kind, title: titleOf(n), at: n.at, clients: n.clients },
+    ...{ id: n.id, place: n.place, kind: n.kind, title: titleOf(n), at: n.at, clients: knownTo(n) },
     text: plain(n).slice(0, 260),
-    hows: [...new Set(n.clients.map((c) => howOf(n, c)))],
+    hows: [...new Set(knownTo(n).map((c) => howOf(n, c)))],
     edits: !n.own,
-    ...(n.clients.includes('claude') && n.place !== all && { reach: n.reach ?? 'start' }),
+    ...(knownTo(n).includes('claude') && n.place !== all && { reach: n.reach ?? 'start' }),
     ...{ by: n.by, mine: n.mine || undefined, waits: n.waits || undefined },
   }
 }
 /** The list of notes that Claude Code starts with. */
 function startOf(id: string): MemoryStart | null {
-  const noted = place(id).filter((n) => n.clients.includes('claude') && !n.by && !n.reach).length
+  const noted = place(id).filter((n) => knownTo(n).includes('claude') && !n.by && !n.reach).length
   if (id === all || !noted) return null
   const file = waysTo(id).claude.file + '/MEMORY.md',
     bytes = (noted + 1) * 118
-  return { id: 'start-' + id, file, lines: noted + 2, bytes, maxLines: 200, maxBytes: 25000 }
+  return {
+    ...{ id: 'start-' + id, client: 'claude', file },
+    ...{ lines: noted + 2, bytes, maxLines: 200, maxBytes: 25000 },
+  }
 }
 function placeOf(id: string): MemoryPlace {
   const list = place(id)
@@ -210,7 +229,7 @@ function placeOf(id: string): MemoryPlace {
     near: null,
     ...{ name: nameOf(id), there: true, count: list.length },
     kinds: count(list.map((n) => n.kind)),
-    clients: count(list.flatMap((n) => n.clients)),
+    clients: count(list.flatMap(knownTo)),
     at: list[0]?.at ?? 0,
     week: list.filter((n) => n.at > Date.now() - week).length,
     dots: order.map((i) => list[i]!.kind),
@@ -222,7 +241,7 @@ function placeOf(id: string): MemoryPlace {
 export const sampleMemory = {
   async home(seen?: string): Promise<MemoryHome | null> {
     if (seen === String(rev)) return null
-    const dirs = {
+    const dirs: Partial<Record<Client, string>> = {
       claude: '~/.claude/projects',
       codex: '~/.codex/memories',
       opencode: '~/.config/opencode/AGENTS.md',
@@ -231,10 +250,10 @@ export const sampleMemory = {
       rev: String(rev),
       total: notes.length,
       clients: clients.map((client) => {
-        const own = notes.filter((n) => n.clients.includes(client))
+        const own = notes.filter((n) => knownTo(n).includes(client))
         return {
-          ...{ client, on: client === 'claude' || (client === 'codex' && codexOn) },
-          ...{ dir: dirs[client], there: true, count: own.length },
+          ...{ client, on: !!clientFacts[client].memory.writes && !off.has(client) },
+          ...{ dir: dirs[client] ?? '~/.' + client, there: true, count: own.length },
           places: new Set(own.map((n) => n.place).filter((p) => p !== all)).size,
           bytes: own.reduce((sum, n) => sum + 260 + said(n.text).length, 0),
           at: Math.max(0, ...own.map((n) => n.at)),
@@ -303,7 +322,7 @@ export const sampleMemory = {
     const near = (x: Note) => ({ id: x.id, name: x.name, title: titleOf(x), kind: x.kind })
     const ways = waysTo(n.place)
     const hows = new Map<MemoryHow, Client[]>()
-    for (const c of n.clients) hows.set(howOf(n, c), [...(hows.get(howOf(n, c)) ?? []), c])
+    for (const c of knownTo(n)) hows.set(howOf(n, c), [...(hows.get(howOf(n, c)) ?? []), c])
     return {
       card: card(n),
       place: placeOf(n.place),
@@ -330,13 +349,14 @@ export const sampleMemory = {
 }
 
 type Change =
-  | Extract<Request, { op: 'memorySave' | 'memoryRemove' | 'memoryCodex' }>
+  | Extract<Request, { op: 'memorySave' | 'memoryRemove' | 'memorySwitch' }>
   | { op: 'memoryRestore'; token: string }
 /** Does to the sample what the real change would do to the files of the clients. */
 export function changeMemory(r: Change): MemoryDone {
   rev++
-  if (r.op === 'memoryCodex') {
-    codexOn = r.on
+  if (r.op === 'memorySwitch') {
+    if (r.on) off.delete(r.client)
+    else off.add(r.client)
     return { id: null, token: null }
   }
   const token = 'kept-' + ++made
@@ -383,8 +403,7 @@ export function changeMemory(r: Change): MemoryDone {
   const ways = waysTo(r.place)
   const able = r.clients.filter((c) => ways[c].how !== 'none')
   if (!able.length) throw new AppError('memoryNoWay')
-  if (ways.opencode.how === 'shared' && able.includes('opencode') && !able.includes('claude'))
-    able.push('claude')
+  for (const { with: owner } of able.map((c) => ways[c])) if (owner) able.push(owner)
   const same = old && said(old.text) === r.text.trim()
   const next: Note = {
     ...(old ?? { id: r.place + '.new' + made, name: 'new' + made, mine: true }),
@@ -393,7 +412,7 @@ export function changeMemory(r: Change): MemoryDone {
     clients: clients.filter((c) => able.includes(c)),
     at: same && r.place === old.place ? old.at : Date.now(),
     reach: undefined,
-    waits: ways.codex.how === 'later' && able.includes('codex') && !old?.clients.includes('codex'),
+    waits: able.some((c) => ways[c].how === 'later' && !old?.clients.includes(c)),
   }
   if (old && old.place !== r.place) next.id = r.place + '.' + next.name
   kept.set(token, { back: back(next.id) })

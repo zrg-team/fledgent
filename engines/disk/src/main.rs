@@ -3,15 +3,14 @@
 //! line on stdin. It then reads only what has changed since the last one. Without it, it reads
 //! one request on stdin, measures or changes something, and writes one answer on stdout.
 //!
-//! A change only ever touches sessions that it has just found itself, and the parts that
-//! `parts.rs` lists as free. Titles stay in memory, or in the note beside a compressed session.
+//! A change only ever touches sessions that it has just found itself, and what the files in
+//! `clients` list as free. Titles stay in memory, or in the note beside a compressed session.
 mod archive;
-mod claude;
-mod codex;
+mod clients;
+mod common;
 mod folder;
 mod index;
 mod model;
-mod opencode;
 mod parts;
 mod remove;
 

@@ -106,21 +106,8 @@ impl World {
         self.var(name) == Some(value)
     }
     /// The folder in a variable, or this one in the home folder.
-    fn folder(&self, name: &str, usual: &str) -> String {
+    pub fn folder(&self, name: &str, usual: &str) -> String {
         self.var(name).map_or_else(|| join(&[&self.home, usual]), str::to_owned)
-    }
-    pub fn claude(&self) -> String {
-        self.folder("CLAUDE_CONFIG_DIR", ".claude")
-    }
-    /// What Claude Code knows about each project, with the MCP servers of the user.
-    pub fn claude_state(&self) -> String {
-        join(&[self.var("CLAUDE_CONFIG_DIR").unwrap_or(&self.home), ".claude.json"])
-    }
-    pub fn codex(&self) -> String {
-        self.folder("CODEX_HOME", ".codex")
-    }
-    pub fn opencode(&self) -> String {
-        join(&[&self.folder("XDG_CONFIG_HOME", ".config"), "opencode"])
     }
     pub fn freehand(&self) -> String {
         self.folder("FREEHAND_HOME", ".freehand")
@@ -199,13 +186,11 @@ mod tests {
             let all = all.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
             World::new(desk.0.clone(), all).unwrap()
         };
-        let w = vars(&[("CODEX_HOME", "")]);
-        assert_eq!((w.data.clone(), w.codex()), (desk.at(".fledgent"), desk.at(".codex")));
-        assert_eq!((w.claude(), w.claude_state()), (desk.at(".claude"), desk.at(".claude.json")));
+        let w = vars(&[("FREEHAND_HOME", "")]);
+        assert_eq!((w.data.clone(), w.freehand()), (desk.at(".fledgent"), desk.at(".freehand")));
         let other = desk.at("x");
-        let w = vars(&[("FLEDGENT_HOME", &other), ("CLAUDE_CONFIG_DIR", &other)]);
-        assert_eq!((w.data.clone(), w.claude()), (other.clone(), other));
-        assert_eq!(w.claude_state(), desk.at("x/.claude.json"));
+        let w = vars(&[("FLEDGENT_HOME", &other), ("FREEHAND_HOME", &other)]);
+        assert_eq!((w.data.clone(), w.freehand()), (other.clone(), other));
         assert_eq!(vars(&[("Path", "a")]).var("PATH").is_some(), WINDOWS);
     }
     #[test]

@@ -6,8 +6,9 @@ const source = `
 export * as contracts from './packages/contracts/index.ts'
 export { catalogs } from './packages/i18n/catalogs.ts'
 `
-async function load() {
+async function load(plugins) {
   const { outputFiles } = await build({
+    plugins,
     stdin: { contents: source, resolveDir: '.', loader: 'ts' },
     bundle: true,
     format: 'esm',
@@ -110,7 +111,8 @@ function schemas(c) {
 }
 
 /** What the command line shows in one language, by the same names as in the interface. */
-function texts({ meta, messages: { errors, command, drive, terminals, appText } }) {
+function texts({ meta, messages }, clients) {
+  const { errors, command, drive, terminals, appText } = messages
   const parts = new Intl.NumberFormat(meta.tag).formatToParts(1234567.5)
   const mark = (type) => parts.find((x) => x.type === type).value
   const ofApps = Object.entries(appText).filter(([name]) => /_(name|line|try\d)$/.test(name))
@@ -121,21 +123,28 @@ function texts({ meta, messages: { errors, command, drive, terminals, appText } 
     drive,
     terminals: { bash: terminals.bash },
     appText: Object.fromEntries(ofApps),
+    // What only this client has to say about something.
+    ...Object.fromEntries(clients.map((x) => [x, { tests: messages[x]?.tests }])),
   }
 }
 
 const lines = (name, rows) => `"${name}": [\n${rows.map((x) => JSON.stringify(x)).join(',\n')}\n]`
-/** What `engines/app` has to know from `packages/contracts` and the catalogs of texts. */
-export async function contractList() {
-  const { contracts: c, catalogs } = await load()
+/**
+ * What `engines/app` has to know from `packages/contracts` and the catalogs of texts. With plugins of
+ * esbuild a test can change them.
+ */
+export async function contractList(plugins = []) {
+  const { contracts: c, catalogs } = await load(plugins)
   const { names, rows } = schemas(c)
+  const inEach = Object.entries(catalogs).map(([locale, x]) => [locale, texts(x, c.clients)])
   const values = {
     names,
-    texts: Object.fromEntries(Object.entries(catalogs).map(([locale, x]) => [locale, texts(x)])),
+    clients: c.each((x) => {
+      const { name, guide, freehand } = c.clientFacts[x]
+      return { name, guides: guide.names, bash: freehand.bash, off: freehand.off }
+    }),
+    texts: Object.fromEntries(inEach),
     presetAbout: catalogs.en.messages.presetAbout,
-    isolation: c.isolation,
-    bashNames: c.bashNames,
-    openCodePolicies: c.openCodePolicies,
     documentTypes: c.documentTypes,
     modelEnds: c.modelEnds,
     reviewScript: c.reviewScript,

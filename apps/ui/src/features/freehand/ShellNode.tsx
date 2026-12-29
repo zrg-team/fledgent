@@ -1,4 +1,4 @@
-import { nativeTools } from '@fledgent/contracts'
+import { clientFacts } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { Terminal } from 'lucide-react'
 import type { Ctx } from '../../app/context'
@@ -27,7 +27,7 @@ export function ShellNode({
 }) {
   const { t } = useI18n()
   const { a, client } = ctx
-  const { replaced } = nativeTools[client]
+  const { replaced } = clientFacts[client].freehand
   const on = a.freehand?.routes?.filter((r) => r.enabled) ?? []
 
   function screen(): Screen {

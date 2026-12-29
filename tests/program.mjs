@@ -3,6 +3,10 @@ import path from 'node:path'
 
 /** The app, as `npm run build` leaves it. */
 export const program = path.resolve('dist/fledgent-app' + (process.platform === 'win32' ? '.exe' : ''))
+/** All clients that it knows. */
+export const clients = Object.keys(
+  JSON.parse(fs.readFileSync('engines/app/contracts.json', 'utf8')).clients,
+)
 
 /**
  * Deletes the folder of a test. A program that has just ended can hold it for a moment on Windows,

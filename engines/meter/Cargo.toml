@@ -3,11 +3,12 @@ name = "fledgent-meter"
 version = "0.14.0"
 edition = "2021"
 license = "MIT"
-description = "Plan limits, token use and cost of the local Claude Code, Codex and OpenCode agents"
+description = "Plan limits, token use and cost of the local clients"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rayon = "1"
+fledgent-clients = { path = "../clients" }
 fledgent-scan = { path = "../scan" }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

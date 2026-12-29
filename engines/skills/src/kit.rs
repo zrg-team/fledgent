@@ -1,13 +1,15 @@
 //! The skills an agent has: what they cost, how good they are and whether anybody uses them.
 use crate::{
     check::{self, Check, State},
+    clients::own,
     fault::{Fault, Result},
     folder::{self, Header, Known, Skill},
-    places::{self, Homes, Place, Scope, CLIENTS},
+    places::{self, Homes, Place, Scope},
     store::{now, Scan, Store},
     trash::{self, Removed},
     uses::Use,
 };
+use fledgent_clients::Client;
 use fledgent_scan::{
     scope::{self, Scope as Folder},
     session::short,
@@ -31,7 +33,7 @@ pub struct Agent {
     #[serde(default)]
     pub id: String,
     pub root: String,
-    /// Folders of the profile that Fledgent keeps among the skills of Codex.
+    /// Folders with a profile that Fledgent keeps among the skills of a client.
     #[serde(default)]
     pub own: Vec<String>,
     /// Skills that Fledgent made. They live in the agent, not in a folder.
@@ -70,7 +72,7 @@ pub struct Installed {
     pub name: String,
     pub description: String,
     pub scope: &'static str,
-    pub clients: Vec<&'static str>,
+    pub clients: Vec<Client>,
     pub places: Vec<String>,
     pub linked: bool,
     pub tokens: usize,
@@ -114,7 +116,7 @@ impl Installed {
             name,
             description: s.header.description.clone(),
             scope: "learned",
-            clients: CLIENTS.to_vec(),
+            clients: Client::ALL.to_vec(),
             places: vec![],
             linked: false,
             tokens: s.tokens,
@@ -141,30 +143,29 @@ impl Installed {
 struct Found {
     path: PathBuf,
     label: String,
-    clients: &'static [&'static str],
+    clients: Vec<Client>,
     linked: bool,
     skill: Skill,
 }
 /// Skill folders of one place. Tool folders and synced copies are not the user's to manage.
-fn look(place: &Place, own: &[String], known: &Known) -> Vec<Found> {
+fn look(place: &Place, profiles: &[String], known: &Known) -> Vec<Found> {
     let Ok(list) = fs::read_dir(&place.dir) else { return vec![] };
     let names: Vec<_> = list
         .flatten()
         .map(|d| d.file_name().to_string_lossy().into_owned())
         .filter(|n| !n.starts_with('.') && n != "synced")
         .collect();
-    let mine =
-        |n: &String| place.scope == Scope::Repo && place.clients[0] == "codex" && own.contains(n);
+    let ours = place.scope == Scope::Repo && own(place.clients[0]).takes_profile();
     names
         .into_par_iter()
-        .filter(|n| !mine(n))
+        .filter(|n| !(ours && profiles.contains(n)))
         .filter_map(|name| {
             let path = place.dir.join(&name);
             let linked = fs::symlink_metadata(&path).ok()?.file_type().is_symlink()
                 || fs::canonicalize(&path).ok()? != fs::canonicalize(&place.dir).ok()?.join(&name);
             let skill = folder::read(&path, known)?;
             let label = format!("{}/{name}", place.label);
-            Some(Found { path, label, clients: place.clients, linked, skill })
+            Some(Found { path, label, clients: place.clients.clone(), linked, skill })
         })
         .collect()
 }
@@ -176,12 +177,12 @@ fn group(
     scope: Scope,
     base: &str,
     places: &[Place],
-    own: &[String],
+    profiles: &[String],
     known: &Known,
 ) -> Vec<Installed> {
     let mut names: BTreeMap<String, Vec<Found>> = BTreeMap::new();
     for place in places {
-        for f in look(place, own, known) {
+        for f in look(place, profiles, known) {
             names.entry(f.skill.folder.clone()).or_default().push(f);
         }
     }
@@ -189,8 +190,8 @@ fn group(
         // The real folder is described, not the link to it.
         found.sort_by_key(|f| f.linked);
         let differs = found.iter().any(|f| f.skill.hash != found[0].skill.hash);
-        let reads = |c: &&str| found.iter().any(|f| f.clients.contains(c));
-        let clients = CLIENTS.into_iter().filter(|c| reads(c)).collect();
+        let reads = |c: &Client| found.iter().any(|f| f.clients.contains(c));
+        let clients = Client::ALL.iter().copied().filter(reads).collect();
         let (paths, places) = found.iter().map(|f| (f.path.clone(), f.label.clone())).unzip();
         let mut skill = found[0].skill.clone();
         if found.len() > 1 {
@@ -266,7 +267,7 @@ fn advise(s: &Installed, scan: &Scan, now: i64) -> &'static str {
         return "broken";
     }
     // Logs of a client that never ran here say nothing about its skills.
-    let since = |c: &&str| scan.logs.get(*c).filter(|k| k.count > 0).map(|k| k.oldest);
+    let since = |c: &Client| scan.logs.get(c.name()).filter(|k| k.count > 0).map(|k| k.oldest);
     let oldest = s.clients.iter().filter_map(since).min();
     let watched = oldest.is_some_and(|at| now - at >= NEW);
     let touched = now - used.seen < NEW;
@@ -319,7 +320,8 @@ fn learned(agent: &Agent, l: &Learned) -> Installed {
     skill.checks.retain(|c| !matches!(&*c.id, "trigger" | "about" | "content"));
     (skill.score, skill.grade) = check::grade(&skill.checks);
     let test = l.before.zip(l.after).map(|(before, after)| {
-        serde_json::json!({"at": l.at, "client": "claude", "tasks": 0, "with": after, "without": before, "note": ""})
+        // It was compared on requests of past sessions, which is no test by one client.
+        serde_json::json!({"at": l.at, "tasks": 0, "with": after, "without": before, "note": ""})
     });
     let used = Used { here: l.count, all: l.count, last: l.last, ..Default::default() };
     Installed {
@@ -466,7 +468,7 @@ mod tests {
         };
         let all = list(&agent, &homes);
         assert_eq!(all.len(), 1, "the profile of Fledgent is not a skill");
-        assert_eq!(all[0].clients, CLIENTS);
+        assert_eq!(all[0].clients, [Client::Claude, Client::Codex, Client::Opencode]);
         assert_eq!(all[0].places, [".claude/skills/ui", ".agents/skills/ui"]);
         assert!(all[0].checks.iter().any(|c| c.id == "copies" && c.state == State::Pass));
         write_skill(&root.join(".agents/skills/ui"), "ui", "Another step.");
@@ -480,7 +482,7 @@ mod tests {
         for name in ["used", "never", "old", "touched", "kept"] {
             write_skill(&root.join(".claude/skills").join(name), name, "");
         }
-        write_skill(&Path::new(&homes.claude).join("skills/mine"), "mine", "");
+        write_skill(&homes.of(Client::Claude).join("skills/mine"), "mine", "");
         let mut store = Store::memory(&t.0);
         let agent =
             Agent { id: "a".into(), root: root.to_string_lossy().into(), ..Default::default() };
@@ -505,7 +507,10 @@ mod tests {
         let kept = Kept { count: 2, oldest: at - 90 * DAY };
         let scan = Scan { at, logs: [("claude".to_owned(), kept)].into() };
         store
-            .save(&[Log { client: "claude", key: "k".into(), stamp: "s".into(), uses }], &scan)
+            .save(
+                &[Log { client: Client::Claude, key: "k".into(), stamp: "s".into(), uses }],
+                &scan,
+            )
             .unwrap();
         assert_eq!(advice(&store, 0)["never"], "new");
         let kit = build(std::slice::from_ref(&agent), &homes, &store).unwrap().remove("a").unwrap();

@@ -1,4 +1,4 @@
-import type { Client, GuideFile, Guides } from '@fledgent/contracts'
+import { clients, type Client, type GuideFile, type Guides } from '@fledgent/contracts'
 
 const file = (
   label: string,
@@ -18,22 +18,22 @@ const file = (
 
 const home = [
   // OpenCode takes this one while it has no file of its own for all projects.
-  file('~/.claude/CLAUDE.md', 'claude', 'user', ['claude', 'opencode'], '{{demo.guideHome}}'),
-  file('~/.codex/AGENTS.md', 'agents', 'user', ['codex'], '{{demo.guideHome}}'),
+  file('~/.claude/CLAUDE.md', 'usual', 'user', ['claude', 'opencode'], '{{demo.guideHome}}'),
+  file('~/.codex/AGENTS.md', 'usual', 'user', ['codex'], '{{demo.guideHome}}'),
 ]
 /** One project has a file for each client, one shares a file, and the others have none. */
 const projects: Record<string, GuideFile[]> = {
   'demo-0': [
     file(
       'CLAUDE.md',
-      'claude',
+      'usual',
       'project',
       ['claude'],
       '# atlas-demo\n\n- {{demo.rulePnpm}}\n- {{demo.ruleScroll}}',
     ),
     file(
       'AGENTS.md',
-      'agents',
+      'usual',
       'project',
       ['codex', 'opencode'],
       '# atlas-demo\n\n- {{demo.rulePnpm}}\n- {{demo.ruleSchema}}',
@@ -42,7 +42,7 @@ const projects: Record<string, GuideFile[]> = {
   'demo-1': [
     file(
       'AGENTS.md',
-      'agents',
+      'usual',
       'project',
       ['claude', 'codex', 'opencode'],
       '# payments-api\n\n- {{demo.ruleApiShape}}\n- {{demo.ruleIntegration}}',
@@ -55,6 +55,6 @@ export function sampleGuides(id: string): Guides {
   const own = projects[id] ?? []
   return {
     files: [...own, ...home],
-    without: own.length ? [] : ['claude', 'codex', 'opencode'],
+    without: own.length ? [] : [...clients],
   }
 }

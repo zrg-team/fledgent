@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: cargo test --locked --manifest-path engines/js/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/clients/Cargo.toml
       - run: cargo build --locked --examples --manifest-path engines/app/Cargo.toml
       - run: cargo test --locked --manifest-path engines/app/Cargo.toml
       - run: cargo test --locked --manifest-path engines/scan/Cargo.toml
@@ -35,6 +36,11 @@ jobs:
       - run: cargo test --locked --manifest-path engines/memory/Cargo.toml
       - run: cargo test --locked --manifest-path engines/tools/Cargo.toml
       - run: cargo test --locked --manifest-path engines/find/Cargo.toml
+      # The programs with a made-up client. That is the same on every system.
+      - if: runner.os == 'Linux'
+        run: node --test tests/clients.test.mjs
+        env:
+          FLEDGENT_TEST_RUST: '1'
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - run: npm run desktop:prepare

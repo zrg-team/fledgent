@@ -66,6 +66,7 @@ const kinds: Record<string, About> = {
   freehandOff: freehand,
   instructions: memory,
   memory,
+  syncShare: memory,
 }
 
 /** The icon of an entry, and the page on which one can see what it is about. */

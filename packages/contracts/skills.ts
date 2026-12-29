@@ -1,7 +1,5 @@
 import { z } from 'zod'
-
-const Client = z.enum(['claude', 'codex', 'opencode'])
-type Client = z.infer<typeof Client>
+import { Client, clients } from './clients'
 
 /** One installed skill: short(scope and name) of the folder it lives in. */
 export const kitId = z.string().regex(/^[0-9a-f]{16}$/)
@@ -99,7 +97,8 @@ export type InstalledSkill = {
   score: number
   grade: Grade
   use?: SkillUse
-  test?: SkillTest
+  /** Without a client it is from requests of past sessions, whichever client had them. */
+  test?: Omit<SkillTest, 'client'> & { client?: Client }
   origin?: SkillOrigin
   advice: SkillAdvice
   /** The user chose to keep it, so it is never suggested. */
@@ -292,7 +291,7 @@ export function skillRequests<R extends z.ZodRawShape>(ref: R) {
         op: z.literal('installSkill'),
         ...ref,
         from,
-        clients: z.array(Client).min(1).max(3),
+        clients: z.array(Client).min(1).max(clients.length),
         scope: z.enum(['repo', 'user']),
         /** The user saw the warnings about this skill and wants it anyway. */
         risk: z.boolean().optional(),

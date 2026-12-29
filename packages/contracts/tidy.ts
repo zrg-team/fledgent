@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import type { Text } from '@fledgent/i18n'
-import type { Client } from './index'
+import { Client } from './clients'
 
-const client = z.enum(['claude', 'codex', 'opencode'])
 /** Names a place or a change. It is never used as a path. */
 const name = z.string().min(1).max(200)
 /** The user has to be able to read the reasons, so the client writes them in this language. */
@@ -20,7 +19,7 @@ export const tidyRequests = [
       op: z.literal('memoryLook'),
       place: name.optional(),
       /** Without one, the client that has written most of them. */
-      client: client.optional(),
+      client: Client.optional(),
       language,
     })
     .strict(),
@@ -44,7 +43,7 @@ export const tidyRequests = [
       place: name.optional(),
       on: z.boolean(),
       /** Null is the client that has written most of them. Without it, that stays as it was. */
-      client: client.nullable().optional(),
+      client: Client.nullable().optional(),
       language,
     })
     .strict(),

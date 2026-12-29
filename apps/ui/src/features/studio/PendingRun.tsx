@@ -7,7 +7,7 @@ import { Notice } from '../../components/Notice'
 import { Setting } from '../../components/Setting'
 import { Terminal } from '../../components/Terminal'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { names, ownText } from '../../lib/clients'
 import { needsUser } from '../../lib/evaluation'
 import { sizeFor } from '../../lib/screen'
 import { demo } from '../../services/api'
@@ -43,7 +43,7 @@ export function PendingRun({ ctx, trial, outdated }: { ctx: Ctx; trial: Trial; o
           <TestedBy ready={ready} client={client} choose={choose} />
           <small className="grow">
             {demo ? t('studio.sampleNotice') : t('studio.runNotice', { client: names[client] })}
-            {!demo && client === 'codex' && ' ' + t('studio.codexDefaults')}
+            {!demo && ' ' + (ownText(t, client, 'tests') ?? '')}
           </small>
         </>
       )}

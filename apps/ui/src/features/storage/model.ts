@@ -1,5 +1,6 @@
 import {
   type Client,
+  clientFacts,
   clients,
   type StorageDone,
   type StoragePart,
@@ -37,8 +38,9 @@ export function sum(rows: StorageRow[]): Sum {
 export const placeOf = (r: { agent?: string | null; folder?: string | null }) =>
   r.agent ? 'agent:' + r.agent : r.folder ? 'folder:' + r.folder : ''
 
-/** Compressed logs take about this share of their size. Measured with logs of Claude Code. */
+/** Compressed logs take about this share of their size, as measured with logs of Claude Code. */
 const packedShare = 0.24
+export const packers = clients.filter((c) => clientFacts[c].packs)
 export const packSaves = (bytes: number) => bytes * (1 - packedShare)
 
 export type Measure = 'bytes' | 'sessions'

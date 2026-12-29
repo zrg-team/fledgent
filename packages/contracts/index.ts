@@ -1,7 +1,9 @@
+export * from './clients'
 export * from './extras'
 export * from './documents'
 export * from './grow'
 export * from './evaluation'
+import { Client, each } from './clients'
 import { Documents, documentRequests, maxKeptDrafts, type Nearby, type NearbyAsk } from './documents'
 import type { Evaluations } from './evaluation'
 import { Grow, growRequest, maxSkills } from './grow'
@@ -19,6 +21,7 @@ export * from './tidy'
 export * from './preview'
 export * from './find'
 export * from './review'
+export * from './sync'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import type { RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
@@ -31,6 +34,7 @@ import {
   type MemoryDone,
   type MemoryReply,
 } from './memory'
+import { SyncState } from './sync'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
@@ -69,9 +73,6 @@ import {
 import { text } from './text'
 import { z } from 'zod'
 import type { Message, Text } from '@fledgent/i18n'
-export const clients = ['claude', 'codex', 'opencode'] as const
-export const Client = z.enum(clients)
-export type Client = z.infer<typeof Client>
 export const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 export const key = z.string().regex(/^[a-f0-9]{16}$/)
 const id = z.string().regex(/^ra-[a-f0-9]{24}$/)
@@ -100,10 +101,11 @@ export type Check = z.infer<typeof check>
 export const minExamples = 3
 /** A draft gets no more rounds of questions than this, so every run ends by itself. */
 export const maxRounds = 8
-const totals = z.object({ claude: z.number(), codex: z.number(), opencode: z.number() })
+// A client that is new in Fledgent has no sessions in what was saved before.
+const totals = z.object(each(() => z.number().default(0)))
 export function emptyScan(): Scan {
   return {
-    totals: { claude: 0, codex: 0, opencode: 0 },
+    totals: each(() => 0),
     daily: {},
     at: 0,
     missing: [],
@@ -333,11 +335,7 @@ export const Agent = z.object({
     /** Off: new sessions keep the tools of the client. Missing means on. */
     freehand: z.boolean().optional(),
   }),
-  profiles: z.object({
-    claude: z.string().optional(),
-    codex: z.string().optional(),
-    opencode: z.string().optional(),
-  }),
+  profiles: z.object(each(() => z.string().optional())),
   grow: Grow.optional(),
   sleepAuto: z.boolean().optional(),
   sleepFingerprint: z.string().optional(),
@@ -354,6 +352,7 @@ export const Agent = z.object({
   pending: z.array(note),
   /** What the user wants it to remember, for the clients that have no place for it. */
   memories: z.array(ToldMemory).max(maxTold).optional(),
+  sync: SyncState.optional(),
   policy: active,
   undo: z.array(active),
   scan,
@@ -457,7 +456,7 @@ const anyRef = { id: ref.id.optional(), version: ref.version.optional() }
 export const Request = z.discriminatedUnion('op', [
   ...skillRequests(ref),
   ...appRequests(ref),
-  ...documentRequests(ref, Client),
+  ...documentRequests(ref),
   growRequest(ref),
   ...storageRequests,
   ...memoryRequests,
@@ -574,6 +573,8 @@ export const Request = z.discriminatedUnion('op', [
     .strict(),
   z.object({ op: z.literal('routeTools'), ...ref, key: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
+  /** One memory for all clients of the project. The answer can be taken back like any change of one. */
+  z.object({ op: z.literal('syncShare'), ...ref, on: z.boolean() }).strict(),
   /** An empty text takes them away. */
   z.object({ op: z.literal('instructions'), ...ref, text: Instructions }).strict(),
   z.object({ op: z.literal('install'), ...ref, client: Client }).strict(),

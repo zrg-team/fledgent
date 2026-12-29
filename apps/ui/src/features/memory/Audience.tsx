@@ -2,7 +2,7 @@ import { clients, type Client } from '@fledgent/contracts'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { able, isShared, type Ways } from './model'
+import { able, readerOf, wayText, type Ways } from './model'
 
 /** Who should know it, each in its color. A client that has no place for it can not be chosen, and says why. */
 export function Audience({
@@ -23,25 +23,25 @@ export function Audience({
       {clients.map((c) => {
         const missing = !here.includes(c),
           none = !able([c], ways).length,
-          fixed = c === 'claude' && isShared(ways, chosen),
+          fixed = readerOf(c, ways, chosen),
           // Somebody has to know it.
           last = chosen.length === 1 && chosen[0] === c
         const on = chosen.includes(c),
-          how = ways?.[c]?.how
+          way = ways?.[c]
         const why = missing
           ? t('memory.way_missing')
           : none
             ? t('memory.way_none')
             : fixed
-              ? t('memory.sharedTip')
-              : how && t(`memory.way_${how}`)
+              ? t('memory.sharedTip', { client: names[fixed] })
+              : way && wayText(t, way)
         return (
           <button
             type="button"
             key={c}
             data-client={c}
             aria-pressed={on}
-            aria-disabled={missing || none || fixed || last || undefined}
+            aria-disabled={missing || none || !!fixed || last || undefined}
             aria-label={names[c]}
             data-tip={why ? names[c] + ': ' + why : names[c]}
             onClick={() => {

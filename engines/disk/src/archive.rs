@@ -1,15 +1,17 @@
-//! Compressed sessions of Claude Code. Its logs become about four times smaller.
+//! Compressed sessions of a client that has the files of each session on their own. Logs become
+//! about four times smaller.
 //!
 //! The copy has the same folders as the original, so that the other programs can still read it.
 //! A note beside the log says that the copy is complete. Without that note the original counts,
-//! so a stop in the middle never loses a session. Claude Code does not see these copies, which
-//! also keeps them out of its own clean-up of sessions that are older than 30 days.
+//! so a stop in the middle never loses a session. The client does not see these copies, which
+//! also keeps them out of its own clean-up of old sessions.
 use crate::{
-    claude::names,
+    clients::own,
     folder::{self, millis},
     model::{Done, Item, Session, Where},
     now,
 };
+use fledgent_clients::{Client, Each};
 use fledgent_scan::progress::{self, Counted};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -41,36 +43,42 @@ struct Note {
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Kept {
-    /// From the folder of Claude Code.
+    /// From the folder of the client.
     path: String,
     bytes: u64,
     packed: u64,
 }
 
-pub fn root(at: &Where) -> PathBuf {
-    at.own.join("archive").join("claude")
+/// The ID and the key of a session, from the path of its log.
+type Names = fn(&Path) -> Option<(String, String)>;
+/// Where the compressed sessions of a client are. A copy and its note have the path that the log had
+/// in the folder of the client.
+pub struct Archive {
+    client: Client,
+    home: PathBuf,
+    pub base: PathBuf,
+    names: Names,
 }
-fn read(note: &Path) -> Option<Note> {
-    serde_json::from_slice(&fs::read(note).ok()?).ok()
-}
-/// The sessions that are only here.
-pub fn list(at: &Where) -> Vec<Item> {
-    let base = root(at);
-    let notes = folder::folders(&base.join("projects")).into_iter().flat_map(|d| folder::list(&d));
-    let notes: Vec<PathBuf> =
-        notes.map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
-    let one = |path: &PathBuf| {
-        let (project, key) = names(path)?;
-        let original = at.claude.join("projects").join(&project).join(format!("{key}.jsonl"));
-        if original.exists() {
+impl Archive {
+    pub fn new(at: &Where, client: Client, home: PathBuf, names: Names) -> Self {
+        Archive { client, home, base: at.own.join("archive").join(client.name()), names }
+    }
+    /// The sessions that are only here, by their notes in these folders.
+    pub fn list(&self, folders: &[PathBuf]) -> Vec<Item> {
+        let notes = folders.iter().flat_map(|d| folder::list(d)).map(|e| e.path());
+        let notes: Vec<PathBuf> =
+            notes.filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+        notes.par_iter().filter_map(|path| self.packed(path)).collect()
+    }
+    fn packed(&self, path: &Path) -> Option<Item> {
+        let (id, key) = (self.names)(path)?;
+        let original = self.home.join(path.strip_prefix(&self.base).ok()?);
+        if original.with_extension("jsonl").exists() {
             return None;
         }
         let note = read(path)?;
         let sum = |size: fn(&Kept) -> u64| note.files.iter().map(size).sum::<u64>();
         let session = Session {
-            id: format!("claude/{project}/{key}"),
-            client: "claude",
-            key,
             bytes: sum(|f| f.packed),
             full: sum(|f| f.bytes),
             title: note.title,
@@ -81,11 +89,22 @@ pub fn list(at: &Where) -> Vec<Item> {
             used: note.used,
             agents: note.agents,
             packed: true,
-            ..Default::default()
+            ..Session::new(self.client, id, key)
         };
-        Some(Item { session, files: vec![path.clone()], written: 0 })
-    };
-    notes.par_iter().filter_map(one).collect()
+        Some(Item { session, files: vec![path.to_owned()], written: 0 })
+    }
+    /// Where the note of a session is. For one that is compressed, it is the only file.
+    fn note(&self, item: &Item) -> io::Result<PathBuf> {
+        let log = item.files.first().ok_or(io::ErrorKind::InvalidInput)?;
+        if item.session.packed {
+            return Ok(log.clone());
+        }
+        let inside = log.strip_prefix(&self.home).map_err(|_| io::ErrorKind::InvalidInput)?;
+        Ok(self.base.join(inside).with_extension("json"))
+    }
+}
+fn read(note: &Path) -> Option<Note> {
+    serde_json::from_slice(&fs::read(note).ok()?).ok()
 }
 
 /// Each large session needs the memory of its window, so only some run at the same time.
@@ -94,13 +113,19 @@ fn few() -> Result<rayon::ThreadPool, String> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads((cores / 2).clamp(1, 4)).build();
     pool.map_err(|e| e.to_string())
 }
-fn each(items: Vec<Item>, act: impl Fn(&Item) -> io::Result<i64> + Sync) -> Result<Done, String> {
-    let mut items = items;
+fn each(
+    at: &Where,
+    mut items: Vec<Item>,
+    act: impl Fn(&Archive, &Item) -> io::Result<i64> + Sync,
+) -> Result<Done, String> {
+    let archives = Each::new(|client| own(client).archive(at));
     items.sort_by_key(|i| std::cmp::Reverse(i.session.bytes));
     progress::TOTAL.store(items.iter().map(|i| i.session.bytes).sum(), Relaxed);
     progress::OF.store(items.len() as u64, Relaxed);
     let one = |item: &Item| {
-        let done = match act(item) {
+        let archive = archives[item.session.client].as_ref();
+        let done = match archive.ok_or(io::ErrorKind::Unsupported.into()).and_then(|a| act(a, item))
+        {
             Ok(freed) => Done { done: 1, freed, ..Default::default() },
             // It was used while it was read.
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -122,7 +147,7 @@ pub fn pack(at: &Where, items: Vec<Item>, busy: &HashSet<String>) -> Result<Done
     let now = now();
     let (items, rest): (Vec<_>, Vec<_>) =
         items.into_iter().partition(|i| i.session.packs && i.rests(busy, now));
-    let mut done = each(items, |item| pack_one(at, item))?;
+    let mut done = each(at, items, pack_one)?;
     done.skipped += rest.len();
     Ok(done)
 }
@@ -130,8 +155,8 @@ fn stamp(path: &Path) -> io::Result<(u64, i64)> {
     let m = fs::metadata(path)?;
     Ok((m.len(), millis(&m)))
 }
-fn pack_one(at: &Where, item: &Item) -> io::Result<i64> {
-    let (base, s) = (root(at), &item.session);
+fn pack_one(archive: &Archive, item: &Item) -> io::Result<i64> {
+    let s = &item.session;
     let log = item.files.first().ok_or(io::ErrorKind::InvalidInput)?;
     let mut kept: Vec<Kept> = Vec::new();
     let mut stamps = Vec::new();
@@ -141,10 +166,11 @@ fn pack_one(at: &Where, item: &Item) -> io::Result<i64> {
                 .iter()
                 .flat_map(|p| if p.is_dir() { folder::files(p) } else { vec![p.clone()] })
         {
-            let inside = path.strip_prefix(&at.claude).map_err(|_| io::ErrorKind::InvalidInput)?;
+            let inside =
+                path.strip_prefix(&archive.home).map_err(|_| io::ErrorKind::InvalidInput)?;
             let name = inside.to_str().ok_or(io::ErrorKind::InvalidInput)?.replace('\\', "/");
             let before = stamp(&path)?;
-            let packed = compress(&path, before.0, &copy(&base, &name)?)?;
+            let packed = compress(&path, before.0, &copy(&archive.base, &name)?)?;
             kept.push(Kept { path: name, bytes: before.0, packed });
             stamps.push((path, before));
         }
@@ -162,24 +188,18 @@ fn pack_one(at: &Where, item: &Item) -> io::Result<i64> {
             agents: s.agents,
             files: kept.clone(),
         };
-        let path = place(at, item)?;
-        write(&path, |f| f.write_all(&serde_json::to_vec(&note)?))?;
+        write(&archive.note(item)?, |f| f.write_all(&serde_json::to_vec(&note)?))?;
         // From here on the copy counts, if the original can be removed.
         fs::remove_file(log)
     })();
     if let Err(e) = made {
-        forget(at, item, &kept);
+        forget(archive, item, &kept);
         return Err(e);
     }
     for path in &item.files[1..] {
         let _ = path.parent().map(|dir| folder::clear(dir, path));
     }
     Ok(kept.iter().map(|f| f.bytes as i64 - f.packed as i64).sum())
-}
-/// Where the note of a session is.
-fn place(at: &Where, item: &Item) -> io::Result<PathBuf> {
-    let (project, key) = names(&item.files[0]).ok_or(io::ErrorKind::InvalidInput)?;
-    Ok(root(at).join("projects").join(project).join(format!("{key}.json")))
 }
 /// The copy of a file. A path from a note never leads out of the folder.
 fn copy(base: &Path, name: &str) -> io::Result<PathBuf> {
@@ -191,15 +211,15 @@ fn inside(name: &str) -> io::Result<&str> {
     ok.then_some(name).ok_or(io::ErrorKind::InvalidInput.into())
 }
 /// Removes the copy of a session, its note first.
-fn forget(at: &Where, item: &Item, kept: &[Kept]) {
-    let base = root(at);
-    if let Ok(note) = place(at, item) {
+fn forget(archive: &Archive, item: &Item, kept: &[Kept]) {
+    let base = &archive.base;
+    if let Ok(note) = archive.note(item) {
         let _ = fs::remove_file(note);
     }
-    for path in kept.iter().filter_map(|f| copy(&base, &f.path).ok()) {
+    for path in kept.iter().filter_map(|f| copy(base, &f.path).ok()) {
         let _ = fs::remove_file(&path);
         // Only folders that are empty now go away.
-        let up = path.ancestors().skip(1).take_while(|d| *d != base);
+        let up = path.ancestors().skip(1).take_while(|d| d != base);
         for dir in up {
             if fs::remove_dir(dir).is_err() {
                 break;
@@ -244,25 +264,27 @@ fn compress(from: &Path, size: u64, to: &Path) -> io::Result<u64> {
     Ok(fs::metadata(to)?.len())
 }
 
-/// Puts sessions back where Claude Code finds them.
+/// Puts sessions back where their client finds them.
 pub fn unpack(at: &Where, items: Vec<Item>) -> Result<Done, String> {
     let (items, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| i.session.packed);
     let need: u64 = items.iter().map(|i| i.session.full).sum();
-    if folder::disk(&at.claude).is_some_and(|(free, _)| free < need + SPARE) {
-        return Err("space".into());
+    let homes = Client::ALL.iter().filter(|c| items.iter().any(|i| i.session.client == **c));
+    for home in homes.filter_map(|c| Some(own(*c).archive(at)?.home)) {
+        if folder::disk(&home).is_some_and(|(free, _)| free < need + SPARE) {
+            return Err("space".into());
+        }
     }
-    let mut done = each(items, |item| unpack_one(at, item))?;
+    let mut done = each(at, items, unpack_one)?;
     done.skipped += rest.len();
     Ok(done)
 }
-fn unpack_one(at: &Where, item: &Item) -> io::Result<i64> {
-    let base = root(at);
+fn unpack_one(archive: &Archive, item: &Item) -> io::Result<i64> {
     let note = read(&item.files[0]).ok_or(io::ErrorKind::InvalidData)?;
     // The log comes last. Until then the session is still a compressed one.
     for f in note.files.iter().rev() {
-        let from = copy(&base, &f.path)?;
-        // The new time keeps it from the clean-up of Claude Code, which removes old sessions.
-        write(&at.claude.join(inside(&f.path)?), |out| {
+        let from = copy(&archive.base, &f.path)?;
+        // The new time keeps it from the clean-up of a client that removes old sessions.
+        write(&archive.home.join(inside(&f.path)?), |out| {
             let read = Counted::new(File::open(&from)?, f.packed);
             let bytes = io::copy(&mut zstd::Decoder::new(read)?, out)?;
             if bytes == f.bytes {
@@ -272,14 +294,14 @@ fn unpack_one(at: &Where, item: &Item) -> io::Result<i64> {
             }
         })?;
     }
-    forget(at, item, &note.files);
+    forget(archive, item, &note.files);
     Ok(note.files.iter().map(|f| f.packed as i64 - f.bytes as i64).sum())
 }
 /// Deletes a compressed session.
-pub fn remove(at: &Where, item: &Item) -> io::Result<i64> {
+pub fn remove(archive: &Archive, item: &Item) -> io::Result<i64> {
     let note = read(&item.files[0]).ok_or(io::ErrorKind::InvalidData)?;
     fs::remove_file(&item.files[0])?;
-    forget(at, item, &note.files);
+    forget(archive, item, &note.files);
     Ok(item.session.bytes as i64)
 }
 
@@ -295,10 +317,20 @@ pub mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::canonicalize(dir).unwrap()
     }
+    /// Every client has a folder in this one, as the app would send it.
+    pub fn at(base: &Path) -> Where {
+        let clients = serde_json::json!({
+            "claude": base.join("claude"), "temp": base.join("temp"), "codex": base.join("codex"),
+            "opencode": [base.join("opencode/opencode.db"), base.join("custom/my.db")],
+            "opencodeCache": [base.join("occ")],
+        });
+        let clients = clients.as_object().unwrap().clone();
+        Where { own: base.join("own"), clients, ..Default::default() }
+    }
     /// A place with one session of Claude Code that has everything a session can have.
     pub fn world(name: &str) -> (PathBuf, Where) {
         let base = folder(name);
-        let at = Where { claude: base.join("claude"), own: base.join("own"), ..Default::default() };
+        let at = at(&base);
         let row = |i: usize| {
             format!("{{\"type\":\"user\",\"cwd\":\"/work/app\",\"timestamp\":\"2026-01-01T00:00:0{}Z\",\"message\":{{\"content\":\"line {i} of the work\"}}}}\n", i % 10)
         };
@@ -309,7 +341,7 @@ pub mod tests {
             (format!("projects/-work-app/{ID}/tool-results/x.txt"), "result".into()),
             (format!("file-history/{ID}/abc@v1"), String::new()),
         ] {
-            let path = at.claude.join(path);
+            let path = base.join("claude").join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, data).unwrap();
             age(&path, 1);
@@ -326,8 +358,8 @@ pub mod tests {
         let ids = index.ids(&Query::default()).ids;
         index.pick(&ids)
     }
-    fn content(at: &Where) -> Vec<(PathBuf, Vec<u8>)> {
-        let mut all: Vec<_> = folder::files(&at.claude)
+    fn content(base: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut all: Vec<_> = folder::files(&base.join("claude"))
             .into_iter()
             .map(|p| (p.clone(), fs::read(p).unwrap()))
             .collect();
@@ -337,7 +369,7 @@ pub mod tests {
     #[test]
     fn comes_back_byte_for_byte() {
         let (base, at) = world("pack");
-        let before = content(&at);
+        let before = content(&base);
         let one = items(&at).remove(0);
         assert_eq!((one.session.agents, one.session.packs), (1, true));
         assert_eq!(one.session.dir.as_deref(), Some("/work/app"));
@@ -347,7 +379,7 @@ pub mod tests {
         let done = pack(&at, vec![one], &HashSet::new()).unwrap();
         assert_eq!((done.done, done.failed, done.skipped), (1, 0, 0), "{done:?}");
         assert!(done.freed > size as i64 / 2);
-        assert!(content(&at).is_empty());
+        assert!(content(&base).is_empty());
         let packed = items(&at).remove(0);
         let s = &packed.session;
         assert_eq!((s.packed, s.full, s.agents), (true, size as u64, 1));
@@ -355,24 +387,24 @@ pub mod tests {
         assert_eq!(s.prompt.as_deref(), Some("line 0 of the work"));
         // The other programs still read it as a log.
         let mut logs = vec![];
-        fledgent_scan::files::walk(&root(&at).join("projects"), &mut logs, &mut 0);
+        fledgent_scan::files::walk(&base.join("own/archive/claude/projects"), &mut logs, &mut 0);
         assert_eq!(logs.len(), 2);
 
         let back = unpack(&at, vec![packed]).unwrap();
         assert_eq!((back.done, back.freed), (1, -done.freed));
-        assert_eq!(content(&at), before);
+        assert_eq!(content(&base), before);
         assert!(folder::files(&at.own).is_empty());
         fs::remove_dir_all(base).unwrap();
     }
     #[test]
     fn leaves_a_session_that_runs_or_was_used_just_now() {
         let (base, at) = world("busy");
-        let before = content(&at);
+        let before = content(&base);
         let busy = HashSet::from([format!("claude:{ID}")]);
         assert_eq!(pack(&at, items(&at), &busy).unwrap().skipped, 1);
-        fs::write(at.claude.join(format!("projects/-work-app/{ID}/new")), "x").unwrap();
+        fs::write(base.join(format!("claude/projects/-work-app/{ID}/new")), "x").unwrap();
         assert_eq!(pack(&at, items(&at), &HashSet::new()).unwrap().skipped, 1);
-        assert_eq!(content(&at).len(), before.len() + 1);
+        assert_eq!(content(&base).len(), before.len() + 1);
         assert!(folder::files(&at.own).is_empty());
         fs::remove_dir_all(base).unwrap();
     }
@@ -380,7 +412,7 @@ pub mod tests {
     fn a_broken_copy_is_not_taken_for_a_session() {
         let (base, at) = world("broken");
         pack(&at, items(&at), &HashSet::new()).unwrap();
-        let log = root(&at).join(format!("projects/-work-app/{ID}.jsonl.zst"));
+        let log = base.join(format!("own/archive/claude/projects/-work-app/{ID}.jsonl.zst"));
         let mut bytes = fs::read(&log).unwrap();
         let middle = bytes.len() / 2;
         bytes[middle] ^= 0xff;
@@ -389,7 +421,7 @@ pub mod tests {
         assert_eq!((done.done, done.failed), (0, 1));
         // Nothing is lost: the copy stays, and Claude Code gets no half log.
         assert!(log.exists() && items(&at)[0].session.packed);
-        assert!(!at.claude.join(format!("projects/-work-app/{ID}.jsonl")).exists());
+        assert!(!base.join(format!("claude/projects/-work-app/{ID}.jsonl")).exists());
         fs::remove_dir_all(base).unwrap();
     }
     #[test]

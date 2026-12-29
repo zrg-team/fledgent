@@ -37,6 +37,7 @@ export const activity = {
   event_growOff: 'Automatic learning turned off',
   event_instructions: 'Instructions for the agent',
   event_memory: 'Memory that Fledgent tells the agent',
+  event_syncShare: 'One memory for all clients',
   instructionsSet: 'Changed',
   instructionsCleared: 'Removed',
   event_freehandOn: 'Freehand turned on',

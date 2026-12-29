@@ -23,6 +23,11 @@ pub fn hash(parts: &[&str]) -> String {
 pub fn same(text: &str) -> String {
     hash(&text.split_whitespace().collect::<Vec<_>>())
 }
+/// The day of a time, where the user is.
+pub fn day(at: i64) -> String {
+    let day = chrono::DateTime::from_timestamp_millis(at).unwrap_or_default();
+    day.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()
+}
 /// The words of a Markdown text in one line, without its signs.
 pub fn words(markdown: &str) -> String {
     static LINK: LazyLock<Regex> =
@@ -146,15 +151,6 @@ pub fn slug(title: &str) -> String {
         out.to_owned()
     }
 }
-/// Claude Code names the folder of a project after its path.
-pub fn folder_name(path: &str) -> String {
-    path.encode_utf16()
-        .map(|c| match u8::try_from(c) {
-            Ok(c) if c.is_ascii_alphanumeric() => char::from(c),
-            _ => '-',
-        })
-        .collect()
-}
 /// Whether two names are the same file or folder on this system.
 pub fn alike(a: &str, b: &str) -> bool {
     if cfg!(windows) {
@@ -195,10 +191,5 @@ mod tests {
         assert_eq!(below("# Style\n\nNo dots.", "Dots"), "# Style\n\nNo dots.");
         assert_eq!(below("# Style\n", "Style"), "# Style\n", "there is nothing else to show");
         assert_eq!(below("Style is all", "Style"), "Style is all");
-    }
-    #[test]
-    fn folders_are_named_like_the_client_does() {
-        assert_eq!(folder_name(r"C:\Users\me\My App_2"), "C--Users-me-My-App-2");
-        assert_eq!(folder_name("/home/mê/x.y"), "-home-m--x-y");
     }
 }

@@ -5,6 +5,7 @@
 //! `machine` starts something: well-known programs, to ask for their version.
 mod bundled;
 mod check;
+mod clients;
 mod fault;
 mod folder;
 mod install;
@@ -25,6 +26,7 @@ mod uses;
 mod web;
 
 use fault::{Fault, Result};
+use fledgent_clients::Client;
 use fledgent_scan::progress;
 use kit::Agent;
 use package::From;
@@ -65,7 +67,7 @@ enum Op {
     /// The names that a client would see, for a session that can not load skills itself.
     Names {
         agent: Agent,
-        client: String,
+        client: Client,
     },
     Keep {
         id: String,
@@ -86,7 +88,7 @@ enum Op {
     Install {
         agent: Agent,
         from: From,
-        clients: Vec<String>,
+        clients: Vec<Client>,
         user: bool,
         #[serde(default)]
         risk: bool,
@@ -147,7 +149,7 @@ fn run(q: Request) -> Result<Value> {
         Op::Open { agent, name } => give(kit::open(&agent, homes, &name)?),
         Op::Names { agent, client } => {
             let all = kit::list(&agent, homes);
-            let shown = all.iter().filter(|s| !s.manual && s.clients.contains(&client.as_str()));
+            let shown = all.iter().filter(|s| !s.manual && s.clients.contains(&client));
             give(
                 shown
                     .map(|s| json!({"name": s.name, "description": s.description}))

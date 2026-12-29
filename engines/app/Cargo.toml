@@ -9,6 +9,7 @@ description = "The background program and the command line of Fledgent"
 aes-gcm = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.16"
+fledgent-clients = { path = "../clients" }
 fledgent-js = { path = "../js" }
 getrandom = "0.3"
 httparse = "1"

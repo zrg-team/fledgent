@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Client } from './clients'
 import { Resume } from './terminal'
 
 /** What an agent can have made. `pictures` is a folder with many of them. */
@@ -63,7 +64,7 @@ export type ModelLook = { from?: (typeof modelSides)[number]; lines?: boolean; c
 const id = z.string().min(1).max(100)
 const path = z.string().max(1000)
 /** A session of a client, by the ID that the client gave it. */
-const ResultSession = z.object({ client: z.enum(['claude', 'codex', 'opencode']), key: Resume }).strict()
+const ResultSession = z.object({ client: Client, key: Resume }).strict()
 export type ResultSession = z.infer<typeof ResultSession>
 /** Questions about the results of an agent. They change nothing in the project. */
 export const PreviewAsk = z.discriminatedUnion('op', [

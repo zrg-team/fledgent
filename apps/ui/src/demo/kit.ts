@@ -1,4 +1,5 @@
 import {
+  clients,
   removable,
   type Client,
   type Grade,
@@ -60,7 +61,7 @@ export function sampleKit(now: number): Kit {
         name,
         description: `{{demo.skill${about}}}`,
         scope,
-        clients: ['claude', 'codex', 'opencode'],
+        clients: [...clients],
         places: folders(scope, name),
         linked: false,
         tokens,
@@ -111,7 +112,7 @@ export function sampleLearned(a: View) {
       name: s.name,
       description: s.description,
       scope: 'learned',
-      clients: ['claude', 'codex', 'opencode'],
+      clients: [...clients],
       places: [],
       linked: false,
       tokens: 12,
@@ -129,7 +130,6 @@ export function sampleLearned(a: View) {
         s.candidate != null && {
           test: {
             at: s.proof?.appliedAt ?? 0,
-            client: 'claude',
             tasks: 0,
             with: s.candidate,
             without: s.baseline,

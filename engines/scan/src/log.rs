@@ -1,11 +1,12 @@
 //! One log file, from the first line to its facts.
 use crate::{
-    claude, codex,
+    clients::own,
     read::{lines, Blocks},
     scope::Scope,
     session::{Digest, Metered, Session, Tokens, Trail},
 };
 use aho_corasick::AhoCorasick;
+use fledgent_clients::Client;
 use rayon::prelude::*;
 use std::{
     io,
@@ -13,7 +14,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc::sync_channel,
-        LazyLock,
+        OnceLock,
     },
     time::Duration,
 };
@@ -62,18 +63,31 @@ impl Drop for Share {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Client {
-    Claude,
-    Codex,
+/// A line without any of these has nothing to read. Most of a log is skipped this way.
+pub struct Marks {
+    list: &'static [&'static str],
+    find: OnceLock<AhoCorasick>,
 }
-impl Client {
-    pub fn name(self) -> &'static str {
-        match self {
-            Client::Claude => "claude",
-            Client::Codex => "codex",
-        }
+impl Marks {
+    pub const fn new(list: &'static [&'static str]) -> Self {
+        Marks { list, find: OnceLock::new() }
     }
+    pub fn get(&self) -> &AhoCorasick {
+        self.find.get_or_init(|| AhoCorasick::new(self.list).unwrap())
+    }
+}
+/// What a block of a log says. Blocks are read side by side, and each one is added to the log in its
+/// turn.
+pub type Rows = Box<dyn FnOnce(&mut Log) + Send>;
+pub fn rows<R: Send + 'static>(
+    block: &[u8],
+    marks: &Marks,
+    row: impl Fn(&[u8]) -> Option<R>,
+    fold: impl Fn(&mut Log, R) + Send + 'static,
+) -> Rows {
+    let marks = marks.get();
+    let list: Vec<R> = lines(block).filter(|l| marks.is_match(l)).filter_map(row).collect();
+    Box::new(move |log| list.into_iter().for_each(|r| fold(log, r)))
 }
 
 pub struct Log<'a> {
@@ -108,35 +122,11 @@ impl Log<'_> {
     }
     /// Returns a result as soon as the rest of the log can not change it.
     fn add(&mut self, rows: Rows) -> Option<Found> {
-        match rows {
-            Rows::Claude(list) => list.into_iter().for_each(|r| claude::fold(self, r)),
-            Rows::Codex(list) => list.into_iter().for_each(|r| codex::fold(self, r)),
-        }
+        rows(self);
         match self.trail.ours {
             Some(false) => Some(Found::Nothing),
             Some(true) if self.child && !self.usage => Some(Found::Child),
             _ => None,
-        }
-    }
-}
-enum Rows {
-    Claude(Vec<claude::Row>),
-    Codex(Vec<codex::Row>),
-}
-fn parse(client: Client, block: &[u8]) -> Rows {
-    static CLAUDE: LazyLock<AhoCorasick> =
-        LazyLock::new(|| AhoCorasick::new(claude::MARKS).unwrap());
-    static CODEX: LazyLock<AhoCorasick> = LazyLock::new(|| AhoCorasick::new(codex::MARKS).unwrap());
-    match client {
-        Client::Claude => {
-            let marks = &*CLAUDE;
-            Rows::Claude(
-                lines(block).filter(|l| marks.is_match(l)).filter_map(claude::row).collect(),
-            )
-        }
-        Client::Codex => {
-            let marks = &*CODEX;
-            Rows::Codex(lines(block).filter(|l| marks.is_match(l)).filter_map(codex::row).collect())
         }
     }
 }
@@ -190,19 +180,20 @@ fn run<'a>(
         model: String::new(),
         running: Tokens::default(),
     };
+    let own = own(client);
     let mut blocks = Blocks::open(path, size)?;
-    if log.usage && client == Client::Codex {
-        blocks.unused = codex::UNUSED;
+    if log.usage {
+        blocks.unused = own.unused();
     }
     // Most files belong to other folders and are dropped after this block.
     let mut end = None;
     if let Some(first) = blocks.next(FIRST)? {
-        end = log.add(parse(client, &first));
+        end = log.add(own.rows(&first));
     }
     if end.is_none() && (if packed { size * 6 } else { size }) < LARGE {
         // Small files are already spread over the threads.
         while let (None, Some(block)) = (&end, blocks.next(BLOCK)?) {
-            end = log.add(parse(client, &block));
+            end = log.add(own.rows(&block));
         }
     } else if end.is_none() {
         let share = Share::default();
@@ -225,7 +216,7 @@ fn run<'a>(
             while let (None, Ok(block)) = (&end, receive.recv()) {
                 let ready: Vec<_> =
                     std::iter::once(block).chain(receive.try_iter().take(AHEAD - 1)).collect();
-                let rows: Vec<Rows> = ready.par_iter().map(|b| parse(client, b)).collect();
+                let rows: Vec<Rows> = ready.par_iter().map(|b| own.rows(b)).collect();
                 held.give(ready.len());
                 drop(ready);
                 end = rows.into_iter().fold(end.take(), |end, r| end.or_else(|| log.add(r)));

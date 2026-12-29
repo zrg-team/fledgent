@@ -6,6 +6,7 @@ pub mod live;
 pub mod memories;
 
 use crate::{
+    clients::own,
     fault::Res,
     helpers::{ask, fields, Follow},
     home::World,
@@ -84,8 +85,9 @@ pub fn asks(text: &str) -> bool {
     );
     (finishes(text) || check.is_match(text)) && !named.is_match(text)
 }
-fn learned(d: Digest) -> Fact {
-    let client = d.sid.split_once('-').and_then(|(client, _)| Client::of(client));
+/// None when the ID of the session names no client.
+fn learned(d: Digest) -> Option<Fact> {
+    let client = Client::of(d.sid.split_once('-')?.0)?;
     let (mut rules, mut asked) = (vec![], vec![]);
     for text in &d.texts {
         if let Some(value) = correction(text) {
@@ -107,8 +109,8 @@ fn learned(d: Digest) -> Fact {
     let answered = |ask: &String| checks.iter().any(|(check, ok)| *ok && fits(ask, check));
     let at = asked.iter().position(answered).unwrap_or(0);
     let intent = (at < asked.len()).then(|| asked.swap_remove(at));
-    Fact {
-        client: client.unwrap_or(Client::Claude),
+    Some(Fact {
+        client,
         sid: d.sid,
         day: day(d.at),
         at: d.at,
@@ -117,7 +119,7 @@ fn learned(d: Digest) -> Fact {
         limited: d.limited.then_some(true),
         intent,
         asked: None,
-    }
+    })
 }
 /// The words of the user are never kept, only that there was a request.
 fn stored(f: &Fact) -> Fact {
@@ -166,8 +168,10 @@ pub fn collect(
     let mut request = fields(json!({
         "root": a.root, "home": world.home, "neutral": places.neutral, "epoch": epoch, "known": known
     }));
-    if let Value::Object(logs) = places.logs() {
-        request.extend(logs.into_iter().filter(|(client, _)| source == "all" || source == client));
+    for (client, logs) in places.logs.iter() {
+        if source == "all" || source == client.name() {
+            request.insert(client.name().into(), json!(logs));
+        }
     }
     let result: Scanned = ask(world, "scan", request, report)?;
     if let Some(report) = report {
@@ -178,7 +182,7 @@ pub fn collect(
     for file in result.files {
         let found = match file.sessions {
             Some(sessions) => {
-                let facts: Vec<Fact> = sessions.into_iter().map(learned).collect();
+                let facts: Vec<Fact> = sessions.into_iter().filter_map(learned).collect();
                 let kept = Found { facts: facts.iter().map(stored).collect(), child: file.child };
                 let (key, stamp) = (file.key.clone(), file.stamp);
                 fresh.push(ReadLog { key, stamp, found: js::text(&kept) });
@@ -199,8 +203,8 @@ pub fn collect(
             include(&mut facts, f);
         }
     }
-    for d in result.sessions {
-        include(&mut facts, learned(d));
+    for fact in result.sessions.into_iter().filter_map(learned) {
+        include(&mut facts, fact);
     }
     store.save(&a.id, &fresh, &seen)?;
     let mut facts: Vec<Fact> = facts.into_values().collect();
@@ -237,17 +241,13 @@ pub fn usage(
     report: Option<Follow>,
 ) -> Res<Value> {
     let (places, mut clients) = (Places::of(world), Map::new());
-    let logs = places.logs();
-    for client in Client::ALL.iter().map(|c| c.name()) {
-        let mut own = fields(json!({ "logs": logs[client] }));
-        if client == "claude" {
-            // Claude Code names the plan and its limits in its settings. Codex has them in its logs.
-            own.insert("config".into(), world.claude_state().into());
+    for (client, logs) in places.logs.iter() {
+        let mut about = fields(json!({ "logs": logs }));
+        about.extend(own(client).plan(world));
+        if let Some(run) = programs.get(client.name()) {
+            about.insert("run".into(), json!(run));
         }
-        if let Some(run) = programs.get(client) {
-            own.insert("run".into(), json!(run));
-        }
-        clients.insert(client.into(), own.into());
+        clients.insert(client.name().into(), about.into());
     }
     let repos = store.roots()?.into_iter().map(|(id, root)| json!({ "id": id, "root": root }));
     let request = json!({
@@ -302,23 +302,27 @@ mod tests {
             ["always use tabs here", "always use tabs here", "check the types", "run the lint"];
         let checks =
             [("pnpm lint", true), ("pnpm test", true), ("pnpm test", false), ("rm -rf x", true)];
-        let f = learned(digest("codex-1", &texts, &checks));
+        let f = learned(digest("codex-1", &texts, &checks)).unwrap();
         assert_eq!((f.client, f.rules.len(), f.checks.len()), (Client::Codex, 1, 2));
         assert_eq!((f.checks["pnpm lint"], f.checks["pnpm test"]), (true, false));
         // The check that passed was asked for by the second request.
         assert_eq!(f.intent.as_deref(), Some("run the lint"));
         let kept = js::text(&stored(&f));
         assert!(kept.contains("\"asked\":true") && !kept.contains("run the lint"));
-        let kept = js::text(&stored(&learned(digest("codex-1", &["run the lint"], &[]))));
+        let kept = learned(digest("codex-1", &["run the lint"], &[])).unwrap();
+        let kept = js::text(&stored(&kept));
         assert!(!kept.contains("asked") && !kept.contains("run the lint"));
         assert_eq!(f.day.len(), 10);
         assert_eq!(day(None), "");
+        assert_eq!(learned(digest("nobody-1", &["run the lint"], &[])), None);
     }
     #[test]
     fn copies_of_a_session_are_one() {
         let mut all = IndexMap::new();
-        include(&mut all, learned(digest("claude-1", &[], &[("pnpm test", true)])));
-        let mut other = learned(digest("claude-1", &["run the tests"], &[("pnpm test", false)]));
+        let of =
+            |texts: &[&str], ok| learned(digest("claude-1", texts, &[("pnpm test", ok)])).unwrap();
+        include(&mut all, of(&[], true));
+        let mut other = of(&["run the tests"], false);
         other.limited = Some(true);
         include(&mut all, other);
         let f = &all["claude-1"];

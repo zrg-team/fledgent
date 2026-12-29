@@ -40,6 +40,7 @@ export function eventDetail({ kind, detail }: Entry, t: Translator, fmt: Format,
     case 'memory':
       return t(detail === 'set' ? 'activity.instructionsSet' : 'activity.instructionsCleared')
     case 'sleepAuto':
+    case 'syncShare':
       return t(detail === 'on' ? 'app.auto_on' : 'app.auto_off')
     case 'scan':
       return t('common.sessions', { count })

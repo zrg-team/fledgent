@@ -7,9 +7,10 @@ import { More } from '../../components/More'
 import { Notice } from '../../components/Notice'
 import { ToolButton } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
+import { namesOf, ownText } from '../../lib/clients'
 import { shortPath } from '../../lib/paths'
 import { CleanUp } from './CleanUp'
-import { rooms, sizeOf } from './model'
+import { packers, rooms, sizeOf } from './model'
 import { Rooms } from './Rooms'
 import { StorageView } from './StorageView'
 import { useStorage } from './useStorage'
@@ -65,7 +66,14 @@ export function Storage({ ctx }: { ctx: AppCtx }) {
       <StorageView ctx={ctx} rows={rows} loading={!totals && !problem} placeName={placeName} />
       <More title={t('storage.method')}>
         <p>{t('storage.methodScope')}</p>
-        <p>{t('storage.methodPack')}</p>
+        <p>
+          {[
+            t('storage.methodPack', { clients: fmt.list(namesOf(packers)) }),
+            ...packers.map((c) => ownText(t, c, 'packed')),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
         <p>{t('storage.methodDelete')}</p>
         <p>{t('storage.methodClean')}</p>
       </More>

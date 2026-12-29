@@ -6,5 +6,3 @@ export const amber = 'var(--wire)',
   pink = 'var(--wire)',
   aqua = 'var(--wire)',
   gold = 'var(--wire)'
-
-export const clientColors = [amber, blue, mint]

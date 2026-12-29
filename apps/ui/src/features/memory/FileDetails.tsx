@@ -65,7 +65,7 @@ export function FileDetails({
         mark={<span className="tile">{start ? <ListTree /> : <FileText />}</span>}
         kind={
           start
-            ? t('memory.listAbout')
+            ? t('memory.listAbout', { client: names[start.client] })
             : t('memory.fileRead', { clients: readers.map((c) => names[c]).join(', ') })
         }
       >
@@ -130,7 +130,7 @@ function StartUse({ start: s }: { start: MemoryStart }) {
         {' · '}
         {fmt.kilobytes(s.bytes)} / {fmt.kilobytes(s.maxBytes)}
       </small>
-      {part > 1 && <small>{t('memory.startFull')}</small>}
+      {part > 1 && <small>{t('memory.startFull', { client: names[s.client] })}</small>}
     </div>
   )
 }

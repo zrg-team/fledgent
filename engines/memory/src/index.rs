@@ -1,4 +1,4 @@
-//! MEMORY.md: the list of notes that every session of Claude Code starts with.
+//! MEMORY.md: the list of notes that every session starts with.
 use crate::text::{alike, title_of};
 use regex::Regex;
 use std::sync::LazyLock;

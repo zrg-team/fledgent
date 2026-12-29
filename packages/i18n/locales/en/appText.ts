@@ -385,6 +385,5 @@ export const appText = {
   'chrome-extension_find': 'browser, Edge, plug-in, add-on, Web Store, popup, bookmark',
   'website-audit_find':
     'SEO, Lighthouse, speed, accessibility, WCAG, test, broken links, Core Web Vitals',
-  'mcp-server_find':
-    'tool for agents, Claude, Codex, integration, API, connector, Model Context Protocol',
+  'mcp-server_find': 'tool for agents, integration, connector, API, {clients}, Model Context Protocol',
 } as const

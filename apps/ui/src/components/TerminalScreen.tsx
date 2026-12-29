@@ -1,4 +1,4 @@
-import type { Client } from '@fledgent/contracts'
+import { clientFacts, type Client } from '@fledgent/contracts'
 import type { Terminal as Screen } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 import { localizeSample } from '../demo/localize'
@@ -98,7 +98,7 @@ export function TerminalScreen<Hit>({
       if (!client || types.includes('text/plain') || !types.includes('Files')) return
       e.preventDefault()
       e.stopPropagation()
-      void type(client === 'claude' && windows ? '\x1bv' : '\x16')
+      void type((windows && clientFacts[client].picture) || '\x16')
     }
     place.addEventListener('paste', paste, true)
     /**

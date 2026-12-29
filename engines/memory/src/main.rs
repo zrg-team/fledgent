@@ -1,24 +1,26 @@
-//! fledgent-memory: what Claude Code, Codex and OpenCode remember, grouped by project.
+//! fledgent-memory: what the clients on this computer remember, grouped by project.
 //! With `serve` it stays open and answers one JSON line for each line on stdin. It then reads
 //! only what has changed since the last one. Changes go to the files that each client reads by
 //! its own rules, and everything that is changed or removed is kept for a while.
 mod block;
 mod change;
-mod claude;
-mod codex;
+mod clients;
 mod files;
-mod folder;
 mod index;
 mod kept;
+mod known;
 mod model;
 mod note;
+mod notes;
+mod places;
 mod state;
 #[cfg(test)]
 mod tests;
 mod text;
 mod tidy;
 
-use model::{Client, Save, Where};
+use fledgent_clients::Client;
+use model::{Save, Where};
 use serde::{Deserialize, Deserializer, Serialize};
 use state::Index;
 use std::{
@@ -52,6 +54,25 @@ enum Question {
     Read {
         id: String,
     },
+    /// What this client does not know from its own memory, for the start of a session. Without a
+    /// client it is everything. Null when the project does not share its memory.
+    Known {
+        place: String,
+        #[serde(default)]
+        client: Option<Client>,
+        room: usize,
+    },
+    /// The same for the notes with these words.
+    Search {
+        place: String,
+        text: String,
+        count: usize,
+    },
+    /// One note by the name that a session knows it by.
+    Note {
+        place: String,
+        name: String,
+    },
     Save(Save),
     Remove {
         id: String,
@@ -60,6 +81,10 @@ enum Question {
     },
     Restore {
         token: String,
+    },
+    /// What Fledgent told a project itself becomes notes that all of its clients share.
+    Adopt {
+        place: String,
     },
     /// What could be better in one place or in all of them. Null when it is still as `rev` says.
     Tidy {
@@ -145,8 +170,12 @@ fn reply(index: &mut Index, question: Question) -> Result<String, String> {
             text(index.find(&words, count, place.as_deref()))
         }
         Question::Read { id } => text(index.full(&id).ok_or(change::GONE)?),
+        Question::Known { place, client, room } => text(index.known(&place, client, room)),
+        Question::Search { place, text: words, count } => text(index.search(&place, &words, count)),
+        Question::Note { place, name } => text(index.noted(&place, &name).ok_or(change::GONE)?),
         Question::Save(q) => text(index.save(&q)?),
         Question::Remove { id, seen } => text(index.remove(&id, seen.as_deref())?),
+        Question::Adopt { place } => text(index.adopt(&place)?),
         Question::Restore { token } => text(index.undo(&token)?),
         Question::Tidy { place, rev } => text(index.tidy(place.as_deref(), rev.as_deref())?),
         Question::Look { place } => text(index.look_at(place.as_deref())),

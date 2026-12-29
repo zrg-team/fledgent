@@ -5,13 +5,13 @@ mod ask;
 mod facts;
 mod near;
 mod parts;
-mod secret;
+pub mod secret;
 
 use crate::{
     change::{take_back, CHANGED, FIXED, GONE, TOLD_TEXT},
-    files, index,
+    clients, files, index,
     kept::Kept,
-    model::{Card, Client, Done, Head, How, Item, Kind, Reach, CLIENTS},
+    model::{Card, Done, Head, How, Item, Kind, Reach},
     note::Note,
     now,
     state::Index,
@@ -19,6 +19,7 @@ use crate::{
 };
 use ask::{Request, Step, FIND, QUESTION, QUESTIONS};
 use chrono::{DateTime, Utc};
+use fledgent_clients::Client;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -332,7 +333,7 @@ impl Index {
             // A rule that the user has written is theirs alone.
             let own = self.items_of(card).all(|i| i.how != How::Rule || i.mine);
             if own && card.kind != Kind::Session {
-                let keeper = card.clients.iter().copied().find(|c| c.keeps_notes());
+                let keeper = card.clients.iter().copied().find(|c| clients::own(*c).notes());
                 all.entry((keeper, card.by.as_deref(), &card.paths)).or_default().push(card);
             }
         }
@@ -385,7 +386,7 @@ impl Index {
             .filter(|i| i.places.iter().any(|p| p == place))
             .filter_map(Item::dir)
             .collect();
-        let dirs = dirs.into_iter().chain(self.notes.get(place).map(PathBuf::as_path));
+        let dirs = dirs.into_iter().chain(self.notes_of(place).map(|n| n.dir.as_path()));
         for dir in dirs.collect::<BTreeSet<_>>() {
             let list = dir.join("MEMORY.md");
             for text in self.files.text(&list).lines().filter(|l| l.contains("](")) {
@@ -920,5 +921,5 @@ fn owner(cards: &[&Card]) -> Client {
     }
     // The first one of those that read the most.
     let most = count.values().copied().max().unwrap_or(0);
-    count.into_iter().find(|(_, n)| *n == most).map_or(CLIENTS[0], |(c, _)| c)
+    count.into_iter().find(|(_, n)| *n == most).map_or(Client::ALL[0], |(c, _)| c)
 }

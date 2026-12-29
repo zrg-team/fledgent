@@ -1,11 +1,13 @@
 //! All sessions of this computer in memory, so that a question about thousands of them is quick.
 use crate::{
-    claude, codex,
+    clients::{own, Look},
     model::{name, Group, Ids, Item, Page, Query, Row, Session, Sort, Sum, Totals, Where},
-    now, opencode,
+    now,
 };
 use chrono::{Local, TimeZone};
+use fledgent_clients::Client;
 use fledgent_scan::places::Places;
+use rayon::prelude::*;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     time::{Duration, Instant},
@@ -15,7 +17,6 @@ use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 /// A page asks for several things at once. One look at the disk answers all of them.
 const FRESH: Duration = Duration::from_millis(1500);
 
-#[derive(Default)]
 pub struct Index {
     at: Where,
     read: Option<Instant>,
@@ -24,9 +25,20 @@ pub struct Index {
     items: Vec<Item>,
     /// What a search looks through, for each session.
     texts: Vec<String>,
-    claude: claude::Known,
-    codex: codex::Known,
-    opencode: opencode::Known,
+    looks: Vec<Box<dyn Look>>,
+}
+impl Default for Index {
+    fn default() -> Self {
+        Index {
+            at: Where::default(),
+            read: None,
+            changes: 0,
+            when: 0,
+            items: vec![],
+            texts: vec![],
+            looks: Client::ALL.iter().map(|c| own(*c).look()).collect(),
+        }
+    }
 }
 
 /// Lower case and without accents, so that a search finds both spellings.
@@ -47,17 +59,8 @@ impl Index {
         if self.at == *at && self.read.is_some_and(|t| t.elapsed() < FRESH) {
             return;
         }
-        let (known, old, last) = (&mut self.claude, &mut self.codex, &mut self.opencode);
-        let ((claude, codex), opencode) = rayon::join(
-            || rayon::join(|| claude::list(at, known), || codex::list(at, old)),
-            || opencode::list(at, last),
-        );
-        let alone = |s: Session| Item { written: s.used, session: s, files: vec![] };
-        let mut items: Vec<Item> = claude
-            .into_iter()
-            .chain(codex.into_iter().map(alone))
-            .chain(opencode.into_iter().map(alone))
-            .collect();
+        let mut items: Vec<Item> =
+            self.looks.par_iter_mut().flat_map_iter(|look| look.list(at)).collect();
         let mut places = Places::new(&at.repos, &at.neutral, &at.home);
         for s in items.iter_mut().map(|i| &mut i.session) {
             (s.agent, s.folder) = places.of(s.dir.as_deref());
@@ -85,7 +88,7 @@ impl Index {
             let s = &item.session;
             same(&q.agent, s.agent.as_deref())
                 && same(&q.folder, s.folder.as_deref())
-                && same(&q.client, Some(s.client))
+                && q.client.is_none_or(|c| c == s.client)
                 && q.before.is_none_or(|t| s.used < t)
                 && q.packed.is_none_or(|p| p == s.packed)
                 && !(q.own && s.helper)
@@ -157,26 +160,21 @@ impl Index {
 mod tests {
     use super::*;
     fn index() -> Index {
-        let one = |id: usize, client, used, bytes, title: &str| Item {
-            session: Session {
-                id: format!("{client}/{id}"),
-                key: id.to_string(),
-                client,
+        let one = |id: usize, client, used, bytes, title: &str| {
+            Item::alone(Session {
                 used,
                 bytes,
                 full: bytes * 2,
                 title: Some(title.to_owned()),
                 folder: Some("/x".into()),
-                packs: client == "claude",
-                ..Default::default()
-            },
-            files: vec![],
-            written: used,
+                packs: client == Client::Claude,
+                ..Session::new(client, format!("{client}/{id}"), id.to_string())
+            })
         };
         let items = vec![
-            one(1, "claude", 3000, 5, "Sửa lỗi Đăng nhập"),
-            one(2, "codex", 2000, 50, "Fix the parser"),
-            one(3, "claude", 1000, 7, "Fix the login"),
+            one(1, Client::Claude, 3000, 5, "Sửa lỗi Đăng nhập"),
+            one(2, Client::Codex, 2000, 50, "Fix the parser"),
+            one(3, Client::Claude, 1000, 7, "Fix the login"),
         ];
         let texts = items.iter().map(|i| plain(i.session.title.as_ref().unwrap())).collect();
         Index { items, texts, ..Default::default() }
@@ -194,7 +192,7 @@ mod tests {
         assert_eq!(keys(Query { from: 1, count: 1, ..all() }), "3");
         assert_eq!(keys(Query { text: Some("dang LOI".into()), ..all() }), "1");
         assert_eq!(keys(Query { text: Some("đăng".into()), ..all() }), "1");
-        assert_eq!(keys(Query { before: Some(2500), client: Some("claude".into()), ..all() }), "3");
+        assert_eq!(keys(Query { before: Some(2500), client: Some(Client::Claude), ..all() }), "3");
         assert_eq!(keys(Query { agent: Some("a".into()), ..all() }), "");
         let one = HashSet::from(["codex:2".to_owned()]);
         assert_eq!(keys(Query { keys: Some(one), ..all() }), "2");
@@ -206,7 +204,8 @@ mod tests {
         let totals = index().totals();
         assert_eq!(totals.rows.len(), 2);
         let claude = &totals.rows[0];
-        assert_eq!((claude.group.client, claude.sum.sessions, claude.sum.bytes), ("claude", 2, 12));
+        let group = (claude.group.client, claude.sum.sessions, claude.sum.bytes);
+        assert_eq!(group, (Client::Claude, 2, 12));
         assert_eq!((claude.sum.saved, claude.sum.used), (12, 3000));
     }
 }

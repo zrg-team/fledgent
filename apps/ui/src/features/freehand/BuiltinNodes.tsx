@@ -1,4 +1,4 @@
-import { nativeTools, type Client } from '@fledgent/contracts'
+import { clientFacts, type Client } from '@fledgent/contracts'
 import { Wrench } from 'lucide-react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -7,7 +7,7 @@ import { taskIcons, type Open } from './nodes'
 /** The client's own tools that Bash replaces, one row for each kind of work. */
 export function BuiltinNodes({ client, port, open }: { client: Client; port: Port; open: Open }) {
   const { t } = useI18n()
-  const { replaced } = nativeTools[client]
+  const { replaced } = clientFacts[client].freehand
   return (
     <section className="node" data-move="builtin">
       <h2 className="nodeHead">

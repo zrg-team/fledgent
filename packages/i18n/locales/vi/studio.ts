@@ -26,7 +26,6 @@ export const studio: Translated<'studio'> = {
   request: 'Yêu cầu {number}',
   sampleNotice: 'Bản mẫu mô phỏng kết quả và không gửi dữ liệu.',
   runNotice: 'Dùng hạn mức gói {client} của bạn. Bạn có thể dừng bất cứ lúc nào.',
-  codexDefaults: 'Lượt kiểm tra dùng cấu hình mặc định, bỏ qua config.toml.',
   notInPath: 'Chưa tìm thấy {client} trong PATH của ứng dụng. Bạn vẫn có thể chuyển từng lượt qua CLI.',
   manual: 'Xử lý thủ công bằng CLI',
   manualBody:

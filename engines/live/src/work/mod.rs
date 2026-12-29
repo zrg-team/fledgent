@@ -2,16 +2,15 @@
 //! is counted in the logs of the clients, and no model is asked. Reading a long log for the first
 //! time can take seconds, so the look at what runs does not wait for this: it is a question of its
 //! own, and a session that is not read yet has no answer until the next one.
-mod clients;
-mod commands;
+pub mod commands;
 mod commit;
-mod files;
+pub mod files;
 
 use crate::{
+    clients::{own, Homes},
     track::{Read, Tail},
     trees,
 };
-use clients::own;
 use files::{alike, Edit, File, Roots, Row, Shown};
 use fledgent_clients::Client;
 use fledgent_meter::rates::{Book, Custom};
@@ -61,13 +60,6 @@ pub struct Ask {
     file: Option<String>,
     #[serde(flatten)]
     homes: Homes,
-}
-#[derive(Deserialize)]
-pub struct Homes {
-    claude: PathBuf,
-    archive: PathBuf,
-    codex: PathBuf,
-    opencode: Vec<PathBuf>,
 }
 #[derive(Deserialize, Clone, PartialEq)]
 struct Of {
@@ -142,15 +134,15 @@ struct Call {
 /// A tool that has not answered yet.
 #[derive(Default)]
 pub struct Step {
-    at: i64,
+    pub at: i64,
     /// Empty when it is no command.
-    script: String,
+    pub script: String,
     /// The file that it is going to change.
-    path: Option<String>,
+    pub path: Option<String>,
     /// It waits for the user, and that is no work.
-    asks: bool,
+    pub asks: bool,
     /// Of a sub-agent. Its time is not that of the session.
-    side: bool,
+    pub side: bool,
 }
 /// Everything that the logs of one session have said so far. The file of each client in `clients`
 /// reads its lines and calls the functions of this.
@@ -394,11 +386,11 @@ impl Works {
         let done: Vec<bool> = asked
             .par_iter_mut()
             .map(|(of, _, _, tally)| {
-                let whole = own(of.client).read(tally, &q.homes, &of.key, until);
+                let whole = own(of.client).work(tally, &q.homes, &of.key, until);
                 if tally.replaced {
                     // Another log took its place, so all that is known about it is wrong.
                     *tally = start(of);
-                    return own(of.client).read(tally, &q.homes, &of.key, until);
+                    return own(of.client).work(tally, &q.homes, &of.key, until);
                 }
                 whole
             })

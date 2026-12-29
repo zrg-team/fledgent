@@ -1,5 +1,5 @@
-import type { Client, TerminalPage, ViewRow } from '@fledgent/contracts'
-import { isQuiet, type StepRow } from './look'
+import type { Client, StepRow, TerminalPage, ViewRow } from '@fledgent/contracts'
+import { isQuiet } from './look'
 
 export type Source = { client: Client; key: string; agent?: string; task?: string }
 export type ResultRow = Extract<ViewRow, { kind: 'result' }>
@@ -86,7 +86,13 @@ export function itemsOf(client: Client, rows: ViewRow[]): Item[] {
 export const keyOfItem = (x: Item) => x.kind + x.id
 
 /** How high an item will be, before it is drawn. Close is enough, see lib/rows.ts. */
-export function guessOf(client: Client, x: Item, results: Map<string, ResultRow>, letters: number, line: number) {
+export function guessOf(
+  client: Client,
+  x: Item,
+  results: Map<string, ResultRow>,
+  letters: number,
+  line: number,
+) {
   if (x.kind === 'compact') return 2 * line
   if (x.kind !== 'steps') return line * (1 + linesOf(x, letters))
   const [step] = x.steps

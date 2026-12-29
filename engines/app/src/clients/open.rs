@@ -164,6 +164,7 @@ mod tests {
             folder: Some(desk.at("other")),
             fork: true,
             optimize: true,
+            ..Going::default()
         };
         let line = command(&a, &going, Some("1.a")).unwrap();
         let folder = format!("--folder={}", desk.at("other"));

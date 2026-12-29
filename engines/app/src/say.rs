@@ -3,6 +3,7 @@ use crate::{
     contracts::{english, Texts, ALL},
     fault::{entry, filled, Params, Text},
     home::World,
+    types::Client,
 };
 use fledgent_js as js;
 use serde_json::Value;
@@ -73,6 +74,10 @@ impl Say {
     pub fn say(&self, key: &str, params: Value) -> String {
         let (group, name) = key.split_once('.').expect("a text has a group");
         self.fill(&self.0.groups[group][name], params.as_object())
+    }
+    /// What only this client has to say about something.
+    pub fn own(&self, client: Client, name: &str) -> Option<String> {
+        Some(self.fill(self.0.groups.get(client.name())?.get(name)?, None))
     }
     /// What went wrong. The reason in it can be a code, too.
     pub fn problem(&self, text: &Text) -> String {

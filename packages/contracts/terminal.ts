@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Client } from './index'
+import { Client } from './clients'
 import type { LiveRun, LiveSession, LiveStep, LiveTask, PastTask } from './live'
 import type { StoredSession } from './storage'
 
@@ -51,7 +51,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
     .object({
       op: z.literal('terminalStart'),
       agent: z.string().min(1).max(100),
-      client: z.enum(['claude', 'codex', 'opencode']),
+      client: Client,
       task: z.string().trim().min(1).max(maxTask).optional(),
       files: z
         .array(TaskFile)
@@ -77,7 +77,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('terminalView'),
-      client: z.enum(['claude', 'codex', 'opencode']),
+      client: Client,
       key: Resume,
       /** The project whose folder it runs in. Only a task needs it. */
       agent: z.string().min(1).max(100).optional(),
@@ -94,7 +94,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('terminalFind'),
-      client: z.enum(['claude', 'codex', 'opencode']),
+      client: Client,
       key: Resume,
       task: z.string().min(1).max(200).optional(),
       text: z.string().trim().min(1).max(200),
@@ -122,7 +122,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('terminalMove'),
-      client: z.enum(['claude', 'codex', 'opencode']),
+      client: Client,
       key: Resume,
       /** The project that takes it. Without one it is the one of its folder. */
       agent: z.string().min(1).max(100).optional(),
@@ -135,7 +135,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('terminalStay'),
-      client: z.enum(['claude', 'codex', 'opencode']),
+      client: Client,
       key: Resume,
     })
     .strict(),

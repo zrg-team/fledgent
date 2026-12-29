@@ -1,5 +1,7 @@
 import {
+  clientFacts,
   clients,
+  each,
   type Client,
   type Memory,
   type MemoryKind,
@@ -7,7 +9,9 @@ import {
   type MemoryWay,
   type Snapshot,
 } from '@fledgent/contracts'
-import type { Translator } from '@fledgent/i18n'
+import type { Format, Translator } from '@fledgent/i18n'
+import { names, namesOf } from '../../lib/clients'
+import { lastPart } from '../../lib/paths'
 
 /** The place for everything that counts in all projects. */
 export const everywhere = 'all'
@@ -49,9 +53,17 @@ export type Ways = Partial<Record<Client, MemoryWay>>
 /** Those who can know something in this place. Before that is known, everybody on this computer. */
 export const able = (here: readonly Client[], ways: Ways | undefined) =>
   here.filter((c) => !ways || (ways[c]?.how ?? 'none') !== 'none')
-/** OpenCode then reads the file of Claude Code, so what one of them knows, the other knows too. */
-export const isShared = (ways: Ways | undefined, chosen: readonly Client[]) =>
-  ways?.opencode?.how === 'shared' && chosen.includes('opencode')
+/** Who of these reads a file of this client here. What one of them knows, the other then knows too. */
+export const readerOf = (c: Client, ways: Ways | undefined, chosen: readonly Client[]) =>
+  chosen.find((x) => ways?.[x]?.with === c || sameNote(ways, x, c))
+/** Clients that share one memory read the same note. */
+function sameNote(ways: Ways | undefined, a: Client, b: Client) {
+  const [one, other] = [ways?.[a], ways?.[b]]
+  return a !== b && one?.how === 'note' && other?.how === 'note' && one.file === other.file
+}
+/** How something in a place gets to a client. */
+export const wayText = (t: Translator, { how, file, with: owner }: MemoryWay) =>
+  t(`memory.way_${how}`, { file: lastPart(file), client: owner ? names[owner] : '' })
 
 /** The clients in the order in which they are shown everywhere. */
 export const inOrder = (list: readonly Client[]) => clients.filter((c) => list.includes(c))
@@ -90,8 +102,12 @@ export function goesOn(title: string, text: string) {
 /** What was written or changed in the last seven days is new. */
 const week = 7 * 86400000
 export const isNew = (m: Pick<Memory, 'at'>) => Date.now() - m.at < week
-/** Sessions of Claude Code do not find it. */
+/** Sessions that start with a list of notes do not find it. */
 export const isLost = (m: Pick<Memory, 'reach'>) => m.reach === 'lost'
+export const lostTip = (t: Translator, fmt: Format, of: readonly Client[] = clients) =>
+  t('memory.lostTip', { client: fmt.list(namesOf(of.filter((c) => clientFacts[c].memory.list))) })
+/** Who works in later what somebody adds or corrects. */
+export const later = (of: readonly Client[]) => of.filter((c) => clientFacts[c].memory.later)
 
 /** What a list shows. An empty choice leaves all of them. */
 export type Choice = {
@@ -110,11 +126,11 @@ export const fits = (m: Memory, { sort, kind, place, client }: Choice) =>
 
 /** Who else gets it: one that reads the same file knows it, too. */
 export const reached = (ways: Ways | undefined, chosen: readonly Client[]) =>
-  isShared(ways, chosen) ? inOrder([...chosen, 'claude']) : inOrder(chosen)
+  clients.filter((c) => chosen.includes(c) || readerOf(c, ways, chosen))
 
 /** How many each client knows. */
 export function countBy(list: readonly Memory[]) {
-  const count = Object.fromEntries(clients.map((c) => [c, 0])) as Record<Client, number>
+  const count = each(() => 0)
   for (const m of list) for (const c of m.clients) count[c]++
   return count
 }

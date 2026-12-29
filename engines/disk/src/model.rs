@@ -1,34 +1,37 @@
 //! What is asked and what is answered.
+use fledgent_clients::{Client, Each};
 use fledgent_scan::places::Repo;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::{collections::HashSet, path::PathBuf};
 
 /// Where the clients keep their data on this computer.
 #[derive(Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Where {
     pub home: String,
     pub neutral: Vec<String>,
     pub repos: Vec<Repo>,
-    pub claude: PathBuf,
-    pub codex: PathBuf,
-    /// The databases of OpenCode.
-    pub opencode: Vec<PathBuf>,
-    /// Its other folders: downloads and state.
-    pub opencode_cache: Vec<PathBuf>,
-    /// Where Claude Code puts files that a session needs only for a while.
-    pub temp: PathBuf,
     /// The data folder of Fledgent. Compressed sessions are in a folder of it.
     pub own: PathBuf,
+    /// What only the files of the clients need. Those with the same names in engines/app send it.
+    #[serde(flatten)]
+    pub clients: Map<String, Value>,
+}
+impl Where {
+    /// What the file of a client needs. `None` when something of it is missing, because a folder
+    /// that nobody named must never be looked through or cleaned.
+    pub fn read<T: DeserializeOwned>(&self) -> Option<T> {
+        serde_json::from_value(Value::Object(self.clients.clone())).ok()
+    }
 }
 
 /// One conversation with an agent, and the room that it takes.
-#[derive(Clone, Default, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     /// Names it in a request. The parts of it are never used as a path.
     pub id: String,
-    pub client: &'static str,
+    pub client: Client,
     /// The client's own ID, which its resume command takes.
     pub key: String,
     pub title: Option<String>,
@@ -54,6 +57,30 @@ pub struct Session {
     /// Fledgent can compress it.
     pub packs: bool,
 }
+impl Session {
+    /// A session of which nothing else is known yet.
+    pub fn new(client: Client, id: String, key: String) -> Self {
+        Session {
+            id,
+            client,
+            key,
+            title: None,
+            prompt: None,
+            dir: None,
+            agent: None,
+            folder: None,
+            branch: None,
+            started: None,
+            used: 0,
+            bytes: 0,
+            full: 0,
+            agents: 0,
+            helper: false,
+            packed: false,
+            packs: false,
+        }
+    }
+}
 
 /// A session with the files that belong to it. The first one is its log.
 pub struct Item {
@@ -64,6 +91,10 @@ pub struct Item {
     pub written: i64,
 }
 impl Item {
+    /// A session without files of its own.
+    pub fn alone(session: Session) -> Self {
+        Item { written: session.used, session, files: vec![] }
+    }
     /// Whether it can be changed now. A session that was written just now may still run.
     pub fn rests(&self, busy: &HashSet<String>, now: i64) -> bool {
         now - self.written > SETTLED
@@ -79,7 +110,7 @@ const SETTLED: i64 = 5 * 60_000;
 pub struct Query {
     pub agent: Option<String>,
     pub folder: Option<String>,
-    pub client: Option<String>,
+    pub client: Option<Client>,
     /// Last used before this moment.
     pub before: Option<i64>,
     pub text: Option<String>,
@@ -123,7 +154,7 @@ pub struct Ids {
 pub struct Group {
     /// The local day when they were last used.
     pub day: String,
-    pub client: &'static str,
+    pub client: Client,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -172,7 +203,7 @@ pub struct Change {
     pub busy: HashSet<String>,
     /// How to start the clients that delete their own sessions.
     #[serde(default)]
-    pub run: std::collections::HashMap<String, Vec<String>>,
+    pub run: Each<Vec<String>>,
 }
 #[derive(Deserialize)]
 pub struct Clean {
@@ -185,7 +216,7 @@ pub struct Clean {
 }
 #[derive(Deserialize)]
 pub struct Pick {
-    pub client: String,
+    pub client: Client,
     pub id: String,
 }
 /// How a change went. `freed` is negative when sessions were restored.
@@ -206,6 +237,6 @@ impl Done {
     }
 }
 /// The name of a session among those that run.
-pub fn name(client: &str, key: &str) -> String {
+pub fn name(client: Client, key: &str) -> String {
     format!("{client}:{key}")
 }

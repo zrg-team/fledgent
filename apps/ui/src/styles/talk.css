@@ -1,6 +1,7 @@
 /*
  * The conversation of an agent, drawn like the terminal of its client: the same letters and lines
- * (see lib/screen.ts), and the colors that the client uses itself (see theme.css).
+ * (see lib/screen.ts), and the colors that the client uses itself. What is different in one of them is
+ * a variable with a second value here, or `data-box`. Its file in packages/contracts/clients sets it.
  */
 :is(.tmTalk, .tkField) {
   font-family: var(--mono);
@@ -8,14 +9,6 @@
   font-kerning: none;
   line-height: var(--tk-line);
   tab-size: 8;
-}
-:is(.tmTalk, .tmLocked)[data-client='codex'] {
-  --tk-ask: var(--tk-ask-codex);
-  --tk-code: var(--wire);
-}
-:is(.tmTalk, .tmLocked)[data-client='opencode'] {
-  --tk-ask: var(--tk-ask-opencode);
-  --tk-code: var(--accent);
 }
 .tmTalkBox {
   position: relative;
@@ -102,7 +95,10 @@
   min-width: 0;
 }
 .tkRow > span {
-  color: var(--tk-strong);
+  color: var(--tk-sign, var(--tk-strong));
+}
+.tkRow[data-kind='step'] {
+  color: var(--tk-step, inherit);
 }
 .tkRow[data-kind='step'] > span {
   color: var(--tk-dim);
@@ -111,43 +107,30 @@
   margin-top: var(--tk-line);
 }
 .tkRow[data-kind='ask'] {
+  border-left: var(--tk-bar, 0);
   background: var(--tk-ask);
   color: var(--tk-strong);
+}
+.tmTalk[data-box] .tkRow[data-kind='ask'] {
+  padding-block: 9px;
 }
 .tkRow[data-kind='ask'] > span {
   color: var(--tk-dim);
 }
 .tkRow[data-mood='done'] > span {
-  color: var(--tk-good);
+  color: var(--tk-done, var(--tk-good));
 }
 .tkRow[data-mood='failed'] > span {
   color: var(--tk-bad);
 }
 .tkRow[data-mood='runs'] > span {
-  color: var(--tk-strong);
+  color: var(--tk-sign, var(--tk-strong));
   animation: tkBlink 1s steps(2, jump-none) infinite;
 }
 @keyframes tkBlink {
   to {
     opacity: 0;
   }
-}
-/* Codex gives a request more room, and OpenCode puts a bar beside it. */
-.tmTalk[data-client='codex'] .tkRow[data-kind='ask'] {
-  padding-block: 9px;
-}
-.tmTalk[data-client='codex'] .tkRow:not([data-mood='failed'], [data-mood='done']) > span {
-  color: var(--tk-dim);
-}
-.tmTalk[data-client='opencode'] .tkRow[data-kind='ask'] {
-  padding: 9px 0;
-  border-left: 3px solid var(--term-blue);
-}
-.tmTalk[data-client='opencode'] .tkRow[data-kind='step'] {
-  color: var(--tk-dim);
-}
-.tmTalk[data-client='opencode'] .tkRow[data-mood='done'] > span {
-  color: var(--tk-dim);
 }
 
 /* What was written */
@@ -157,7 +140,7 @@
   gap: var(--tk-line);
 }
 .tmTalk .tkText code {
-  color: var(--tk-code);
+  color: var(--tk-code, var(--accent));
 }
 .tkNear {
   margin-top: calc(-1 * var(--tk-line));
@@ -257,10 +240,10 @@
 .tmTalk button.tkHead:focus-visible {
   outline-offset: -1px;
 }
-/* A wrapped Bash command continues under the opening parenthesis. */
-.tmTalk[data-client='claude'] .tkHead[data-command='true'] {
-  padding-left: calc(4 * var(--tk-cell));
-  text-indent: calc(-4 * var(--tk-cell));
+/* A command that is too long for one line goes on so many letters further to the right. */
+.tmTalk .tkHead[data-command='true'] {
+  padding-left: calc(var(--tk-hang, 0) * var(--tk-cell));
+  text-indent: calc(var(--tk-hang, 0) * -1 * var(--tk-cell));
 }
 .tkGiven > div {
   min-width: 0;
@@ -270,14 +253,8 @@
 }
 .tkGiven {
   display: grid;
-  grid-template-columns: calc(3 * var(--tk-cell)) minmax(0, 1fr);
-}
-.tmTalk[data-client='codex'] .tkGiven {
-  grid-template-columns: calc(2 * var(--tk-cell)) minmax(0, 1fr);
-  color: var(--tk-dim);
-}
-.tmTalk[data-client='opencode'] .tkGiven {
-  grid-template-columns: 0 minmax(0, 1fr);
+  grid-template-columns: calc(var(--tk-result, 2) * var(--tk-cell)) minmax(0, 1fr);
+  color: var(--tk-given, inherit);
 }
 .tkGiven > span {
   color: var(--tk-dim);
@@ -335,21 +312,14 @@
   margin-left: calc(2 * var(--tk-cell));
 }
 .tmTalk .tkWorks {
-  color: var(--tk-works);
-}
-.tmTalk[data-client='codex'] .tkWorks,
-.tmTalk[data-client='opencode'] .tkWorks {
-  color: var(--tk-dim);
+  color: var(--tk-works, var(--tk-dim));
 }
 .tmTalk .tkWorks > i {
   display: inline-block;
   width: var(--tk-cell);
   font-style: normal;
   text-align: center;
-  animation: tkBlink 1.2s ease-in-out infinite alternate;
-}
-.tmTalk[data-client='claude'] .tkWorks > i {
-  animation: tkPulse 1.2s steps(1) infinite;
+  animation: var(--tk-turns, tkBlink 1.2s ease-in-out infinite alternate);
 }
 @keyframes tkPulse {
   0%,
@@ -413,15 +383,10 @@
 .tkField > span:first-child {
   color: var(--body);
 }
-.tmLocked[data-client='codex'] .tkField {
+.tkField[data-box] {
   padding: 10px 0;
   border: 0;
-  background: var(--tk-ask);
-}
-.tmLocked[data-client='opencode'] .tkField {
-  padding: 10px 0;
-  border: 0;
-  border-left: 3px solid var(--term-blue);
+  border-left: var(--tk-bar, 0);
   background: var(--tk-ask);
 }
 .tkBelow {

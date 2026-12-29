@@ -10,7 +10,11 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { program, remove } from './program.mjs'
 
 const clientFile = /^(?:claude|codex|opencode)(?:\.exe|\.cmd)?$/i
-const packages = { claude: '@anthropic-ai/claude-code', codex: '@openai/codex' }
+const packages = {
+  claude: '@anthropic-ai/claude-code',
+  codex: '@openai/codex',
+  opencode: 'opencode-ai',
+}
 /** The real clients must never answer a test. */
 const safePath = (process.env.PATH ?? '').split(path.delimiter).filter((dir) => {
   try {

@@ -1,26 +1,26 @@
 //! Everything that is remembered on this computer, in memory, so that a question is quick.
 use crate::{
-    block, claude, codex,
-    files::{shown, Files, Stamp},
-    folder::{Folders, Found},
+    block,
+    clients::{lender, own, Found, Looks, Notes},
+    files::{markdown, shown, Files},
     index,
     kept::{self, Kept},
     model::{
-        Card, Client, Copy, Full, Gone, Hit, Hits, Home, How, Item, Keeper, Near, Page, Place,
-        Reach, Start, Way, WayTo, Where, Whole, CLIENTS,
+        Card, Copy, Full, Gone, Hit, Hits, Home, How, Item, Keeper, Near, Page, Place, Project,
+        Reach, Start, Way, WayTo, Where, Whole,
     },
-    now,
-    text::{alike, below, cut, folder_name, hash, lead, plain, same, words},
+    notes, now,
+    places::{repos, Map, ALL},
+    text::{alike, below, cut, hash, lead, plain, same, words},
 };
-use fledgent_scan::places::{Places, Repo};
+use fledgent_clients::Client;
+use serde_json::json;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
-/// The place for everything that counts in all projects.
-pub const ALL: &str = "all";
 /// A page asks for several things at once. One look at the disk answers all of them.
 const FRESH: Duration = Duration::from_millis(1500);
 const WEEK: i64 = 7 * 86_400_000;
@@ -44,6 +44,12 @@ struct Seen {
     /// "New this week" moves on, even when nobody writes anything.
     hour: i64,
 }
+/// A folder with the notes of a client about one place.
+pub struct Folder {
+    pub client: Client,
+    pub place: String,
+    pub dir: PathBuf,
+}
 #[derive(Default)]
 pub struct Index {
     pub at: Where,
@@ -51,7 +57,7 @@ pub struct Index {
     changes: u64,
     pub files: Files,
     seen: Option<Seen>,
-    folders: Folders,
+    looks: Looks,
     pub rev: String,
     pub items: Vec<Item>,
     pub cards: Vec<Card>,
@@ -60,8 +66,7 @@ pub struct Index {
     back: Vec<Vec<usize>>,
     missing: Vec<Vec<String>>,
     pub places: Vec<Place>,
-    /// The folder with the notes of Claude Code, for each place that has one.
-    pub notes: HashMap<String, PathBuf>,
+    notes: Vec<Folder>,
     pub kept: Vec<Kept>,
     /// What a search looks through, for each card. Made for the first one.
     plain: Vec<(String, String)>,
@@ -92,82 +97,23 @@ impl Index {
         self.look();
         self.read = Some(Instant::now());
     }
-    /// The file that OpenCode reads in all projects, and whether Claude Code reads it too.
-    pub fn guide(&self) -> (PathBuf, bool) {
-        let own = self.at.opencode.join("AGENTS.md");
-        // Without an AGENTS.md, OpenCode reads the CLAUDE.md. A new one would hide it.
-        match &self.at.opencode_claude {
-            Some(other) if !self.files.has(&own) && !self.files.text(other).trim().is_empty() => {
-                (other.clone(), true)
-            }
-            _ => (own, false),
-        }
-    }
     fn look(&mut self) {
         let at = self.at.clone();
-        self.folders.look(&at);
-        let folders = claude::notes(&at);
-        // Which place each folder of notes belongs to. A repo can hold several projects.
-        let mut repos: Vec<Repo> =
-            at.projects.iter().map(|p| Repo { id: p.id.clone(), root: p.root.clone() }).collect();
-        // The deepest folder is asked first, because one project can be inside another.
-        repos.sort_by_key(|r| std::cmp::Reverse(r.root.len()));
-        let mut finder = Places::new(&repos, &at.neutral, &at.home);
-        let mut places: BTreeMap<String, Place> = BTreeMap::new();
-        places.insert(ALL.into(), Place { id: ALL.into(), there: true, ..Default::default() });
-        for p in &at.projects {
-            let there = Path::new(&p.root).is_dir();
-            let name = base(&p.root);
-            let (id, agent, folder) = (p.id.clone(), Some(p.id.clone()), Some(p.root.clone()));
-            places.insert(
-                p.id.clone(),
-                Place { id, agent, folder, name, there, ..Default::default() },
-            );
-        }
-        let mut paths: Vec<(PathBuf, Stamp)> = codex::paths(&at);
-        let rules = claude::rules(&at);
-        let mut own: Vec<(PathBuf, Vec<(PathBuf, Stamp)>, String, Option<String>)> = Vec::new();
-        self.notes.clear();
-        for n in &folders {
-            let list = crate::files::markdown(&n.dir, true, 2);
-            let ids = self.owners(&at, &mut finder, &mut places, n);
-            for id in ids {
-                self.notes.insert(id.clone(), n.dir.clone());
-                own.push((n.dir.clone(), list.clone(), id, None));
-            }
-        }
-        if let Some(dir) = &at.claude_dir {
-            own.push((dir.clone(), crate::files::markdown(dir, true, 2), ALL.into(), None));
-        }
-        let mut helpers: Vec<(String, PathBuf, String)> = claude::helpers(&at.claude, true)
-            .into_iter()
-            .map(|(by, dir)| (by, dir, ALL.to_owned()))
-            .collect();
-        for p in places.values().filter(|p| p.there) {
-            // What is linked in a project can lead anywhere, so it is left out.
-            let Some(folder) = &p.folder else { continue };
-            let dir = Path::new(folder).join(".claude");
-            if dir != at.claude {
-                helpers.extend(
-                    claude::helpers(&dir, false)
-                        .into_iter()
-                        .map(|(by, dir)| (by, dir, p.id.clone())),
-                );
-            }
-        }
-        for (by, dir, place) in helpers {
-            let links = place == ALL;
-            own.push((dir.clone(), crate::files::markdown(&dir, links, 2), place, Some(by)));
-        }
-        paths.extend(rules.iter().cloned());
-        paths.extend(own.iter().flat_map(|(_, list, _, _)| list.iter().cloned()));
-        paths.push((at.claude.join("CLAUDE.md"), None));
-        paths.push((at.opencode.join("AGENTS.md"), None));
-        paths.extend(at.opencode_claude.clone().map(|p| (p, None)));
+        let repos = repos(&at);
+        let mut places = Map::new(&at, &repos);
+        let looks = Client::ALL.iter().zip(&mut self.looks.0);
+        let found: Vec<(Client, Found)> =
+            looks.map(|(client, look)| (*client, look.find(&at, &mut places))).collect();
+        // What the clients of a project share when none of them keeps notes about it itself.
+        let shared: Vec<Notes> = at.projects.iter().filter_map(|p| shared_notes(&at, p)).collect();
+        let notes = || found.iter().flat_map(|(client, f)| f.notes.iter().map(|n| (*client, n)));
+        let all = || notes().map(|(_, n)| n).chain(&shared);
+        let files = found.iter().flat_map(|(_, f)| &f.files);
+        let files = files.chain(all().flat_map(|n| &n.files));
         let seen = Seen {
-            stamps: self.files.look(paths.into_iter().collect()),
-            own: own.iter().map(|(dir, _, id, by)| (dir.clone(), id.clone(), by.clone())).collect(),
-            there: places.values().map(|p| p.there).collect(),
+            stamps: self.files.look(files.cloned().collect()),
+            own: all().map(|n| (n.dir.clone(), n.place.clone(), n.by.clone())).collect(),
+            there: places.all.values().map(|p| p.there).collect(),
             kept: kept::names(&at.kept),
             times: kept::times(&at.kept),
             hour: now() / 3_600_000,
@@ -177,29 +123,37 @@ impl Index {
             return;
         }
 
+        let own = notes().filter(|(_, n)| n.by.is_none());
+        self.notes = own
+            .map(|(client, n)| Folder { client, place: n.place.clone(), dir: n.dir.clone() })
+            .collect();
         let mut items: Vec<Item> = Vec::new();
-        for (dir, list, place, by) in &own {
-            items.extend(claude::list(&self.files, dir, list, place, by.as_deref()));
+        for ((client, found), look) in found.iter().zip(&self.looks.0) {
+            items.extend(found.notes.iter().flat_map(|n| notes::list(&self.files, *client, n)));
+            items.extend(look.list(&at, found, &self.files, &mut places));
         }
-        let dir = at.claude.join("rules");
-        items.extend(rules.iter().filter_map(|(p, _)| claude::rule(&self.files, p, &dir, ALL)));
-        let mut place = |dir: Option<&str>| place_of(&mut finder, &mut places, dir);
-        items.extend(codex::list(&at, &self.files, &mut place));
-        for (path, clients) in self.shared() {
+        for item in items.iter_mut().filter(|i| i.how == How::Note) {
+            item.from = item.from.or(item.clients.first().copied());
+        }
+        items.extend(shared.iter().flat_map(|n| notes::list(&self.files, Client::ALL[0], n)));
+        let project = |id: &String| at.projects.iter().any(|p| p.share && p.id == *id);
+        for item in items.iter_mut().filter(|i| i.how == How::Note && i.places.iter().any(project))
+        {
+            item.clients = Client::ALL.to_vec();
+        }
+        for (path, clients) in self.entries() {
             let Some(file) = self.files.get(&path) else { continue };
             for e in block::read(&file.text) {
-                let mut item = Item::new(How::Entry, Client::Codex, path.clone(), ALL);
-                item.clients = clients.clone();
+                let mut item = Item::new(How::Entry, &clients, path.clone(), ALL);
                 item.title = e.title.unwrap_or_else(|| lead(&e.text, 90));
                 item.at = seen.times.get(&same(&e.text)).copied().unwrap_or(file.at);
                 (item.kind, item.text, item.mine) = (e.kind, e.text, true);
                 items.push(item);
             }
         }
-        for t in at.told.iter().filter(|t| places.contains_key(&t.agent)) {
-            let mut item = Item::new(How::Told, Client::Codex, PathBuf::new(), &t.agent);
+        for t in at.told.iter().filter(|t| places.all.contains_key(&t.agent)) {
+            let mut item = Item::new(How::Told, &t.clients, PathBuf::new(), &t.agent);
             item.id = t.id.clone();
-            item.clients = t.clients.clone();
             item.title = t.title.clone().unwrap_or_else(|| lead(&t.text, 90));
             (item.kind, item.text, item.at, item.mine) = (t.kind, t.text.clone(), t.at, true);
             items.push(item);
@@ -218,72 +172,44 @@ impl Index {
         self.items = items;
         self.kept = kept::list(&at.kept);
         self.join();
-        self.count(&mut places);
-        self.places = places.into_values().collect();
+        self.count(&mut places.all);
+        self.places = places.all.into_values().collect();
         // Those with news first. The ones without a memory are at the end.
         self.places.sort_by(|a, b| (b.at, &a.name).cmp(&(a.at, &b.name)));
         self.plain.clear();
         let told = serde_json::to_string(&at.told).unwrap_or_default();
         let kept = self.kept.iter().map(|k| k.token.as_str()).collect::<Vec<_>>().join(" ");
         let known: Vec<&str> = self.places.iter().map(|p| p.id.as_str()).collect();
+        let set: Vec<_> = at.projects.iter().map(|p| &p.own).collect();
         self.rev = hash(&[
             &format!("{:?}", seen.stamps),
             &told,
             &kept,
             &known.join(" "),
-            &format!("{:?}", (at.claude_on, at.codex_on, &at.codex_dir)),
+            &json!([at.clients, set]).to_string(),
         ]);
         self.seen = Some(seen);
     }
-    /// The files for all projects that Fledgent adds memories to, with those who read them.
-    fn shared(&self) -> Vec<(PathBuf, Vec<Client>)> {
-        let (guide, both) = self.guide();
-        let mut all = vec![(codex::guide(&self.at, &self.files), vec![Client::Codex])];
-        let mine = self.at.claude.join("CLAUDE.md");
-        if both {
-            all.push((guide, vec![Client::Claude, Client::OpenCode]));
-        } else {
-            all.push((guide, vec![Client::OpenCode]));
-            all.push((mine, vec![Client::Claude]));
-        }
-        all
-    }
-    /// The projects that this folder of notes is about, or else the folder that it is named after.
-    fn owners(
-        &mut self,
-        at: &Where,
-        finder: &mut Places,
-        places: &mut BTreeMap<String, Place>,
-        n: &claude::Notes,
-    ) -> Vec<String> {
-        let fits = |path: &str| alike(&folder_name(path), &n.name);
-        let own: Vec<String> = at
-            .projects
-            .iter()
-            .filter(|p| fits(&p.base) || fits(&p.root))
-            .map(|p| p.id.clone())
-            .collect();
-        if !own.is_empty() {
-            return own;
-        }
-        let Some(dir) = n.dir.parent() else { return vec![] };
-        match self.folders.of(dir, &n.name) {
-            Found::Path(folder) => vec![place_of(finder, places, Some(&folder))],
-            found => {
-                let id = hash(&["name", &n.name.to_lowercase()]);
-                let (near, name) = match found {
-                    Found::Rest(near, name) => (Some(near), name),
-                    // The drive is not there. The name of the notes is all there is to show.
-                    _ => match n.name.as_bytes() {
-                        [_, b'-', b'-', ..] => (None, n.name[3..].to_owned()),
-                        _ => (None, n.name.trim_start_matches('-').to_owned()),
-                    },
-                };
-                let place = Place { id: id.clone(), near, name, ..Default::default() };
-                places.insert(id.clone(), place);
-                vec![id]
+    /// The files with instructions for all projects, in the order of these clients. Each one has the
+    /// clients that read it.
+    fn guides(&self, clients: &[Client]) -> Vec<(PathBuf, Vec<Client>)> {
+        let mut all: Vec<(PathBuf, Vec<Client>)> = Vec::new();
+        for client in clients {
+            let Some(guide) = own(*client).guide(&self.at, &self.files) else { continue };
+            match all.iter_mut().find(|(path, _)| *path == guide.path) {
+                Some((_, readers)) => readers.push(*client),
+                None => all.push((guide.path, vec![*client])),
             }
         }
+        all.iter_mut().for_each(|(_, readers)| readers.sort_unstable());
+        all
+    }
+    /// The same files for the memories in them. First those of the clients that have no rules, so that
+    /// a memory is named after the place that it was added to.
+    fn entries(&self) -> Vec<(PathBuf, Vec<Client>)> {
+        let mut clients = Client::ALL.to_vec();
+        clients.sort_by_key(|c| own(*c).rules(&self.at).is_some());
+        self.guides(&clients)
     }
     /// The same text in one place is one card.
     fn join(&mut self) {
@@ -444,7 +370,7 @@ impl Index {
         Home {
             rev: &self.rev,
             total: self.cards.len(),
-            clients: CLIENTS.into_iter().map(|c| self.keeper(c)).collect(),
+            clients: Client::ALL.iter().map(|c| self.keeper(*c)).collect(),
             all,
             places: self
                 .places
@@ -455,11 +381,12 @@ impl Index {
         }
     }
     fn keeper(&self, client: Client) -> Keeper {
-        let at = &self.at;
-        let (dir, on) = match client {
-            Client::Claude => (at.claude.join("projects"), at.claude_on),
-            Client::Codex => (at.codex_dir.clone(), at.codex_on),
-            Client::OpenCode => (self.guide().0, false),
+        // A client without a memory of its own still reads what stands in its instructions.
+        let guide = || Some((own(client).guide(&self.at, &self.files)?.path, false));
+        let (dir, on) = own(client).keeps(&self.at).or_else(guide).unwrap_or_default();
+        let there = match own(client).notes() {
+            true => self.notes.iter().any(|n| n.client == client),
+            false => dir.exists(),
         };
         let mine: Vec<&Card> = self.cards.iter().filter(|c| c.clients.contains(&client)).collect();
         let places: HashSet<&str> =
@@ -470,10 +397,7 @@ impl Index {
         Keeper {
             client,
             on,
-            there: match client {
-                Client::Claude => !self.notes.is_empty(),
-                _ => dir.exists(),
-            },
+            there,
             dir: shown(&dir),
             count: mine.len(),
             places: places.len(),
@@ -483,37 +407,49 @@ impl Index {
         }
     }
     pub fn ways(&self, place: &Place) -> BTreeMap<Client, WayTo> {
-        let at = &self.at;
-        let to = |how: Way, path: &Path| WayTo { how, file: shown(path) };
-        let none = || WayTo { how: Way::None, file: String::new() };
-        let mut out = BTreeMap::new();
-        if place.id == ALL {
-            let (guide, both) = self.guide();
-            out.insert(Client::Claude, to(Way::Rule, &at.claude.join("rules").join(claude::RULES)));
-            out.insert(Client::Codex, to(Way::Entry, &codex::guide(at, &self.files)));
-            out.insert(Client::OpenCode, to(if both { Way::Shared } else { Way::Entry }, &guide));
-            return out;
-        }
-        let project = at.projects.iter().find(|p| p.id == place.id);
-        let told = || match project {
-            Some(_) => WayTo { how: Way::Told, file: String::new() },
-            None => none(),
+        let to = |how: Way, path: PathBuf| WayTo { how, file: shown(&path), with: None };
+        let for_all = |client: Client| {
+            if let Some(dir) = own(client).rules(&self.at) {
+                return Some(to(Way::Rule, dir));
+            }
+            let guide = own(client).guide(&self.at, &self.files)?;
+            let with = lender(&self.at, &self.files, &guide.path).filter(|_| guide.lent);
+            let how = if with.is_some() { Way::Shared } else { Way::Entry };
+            Some(WayTo { with, ..to(how, guide.path) })
         };
-        let on = at.claude_on && at.claude_dir.is_none() && !project.is_some_and(|p| p.off);
-        let notes = self.notes_of(place).filter(|_| on);
-        out.insert(Client::Claude, notes.map_or_else(told, |dir| to(Way::Note, &dir)));
-        let later = at.codex_on && place.folder.is_some();
-        let codex = if later { to(Way::Later, &codex::notes_dir(at)) } else { told() };
-        out.insert(Client::Codex, codex);
-        out.insert(Client::OpenCode, told());
-        out
+        // Fledgent starts the sessions of a project, so it can tell them something.
+        if let Some(dir) = self.base(place) {
+            return Client::ALL.iter().map(|c| (*c, to(Way::Note, dir.clone()))).collect();
+        }
+        let project = self.at.projects.iter().any(|p| p.id == place.id);
+        let told = || to(if project { Way::Told } else { Way::None }, PathBuf::new());
+        let way = |client: Client| match place.id == ALL {
+            true => for_all(client).unwrap_or_else(|| to(Way::None, PathBuf::new())),
+            false => own(client).way(self, place).map_or_else(told, |(how, path)| to(how, path)),
+        };
+        Client::ALL.iter().map(|c| (*c, way(*c))).collect()
     }
-    /// The folder for the notes of Claude Code about this place, also when it has none yet.
-    pub fn notes_of(&self, place: &Place) -> Option<PathBuf> {
-        self.notes.get(&place.id).cloned().or_else(|| {
-            let project = self.at.projects.iter().find(|p| p.id == place.id);
-            claude::dir_of(&self.at, project.map(|p| &p.base).or(place.folder.as_ref())?)
-        })
+    /// The folder in which this client itself keeps notes about a place that others may change.
+    pub fn keeps_notes(&self, client: Client, place: &Place) -> Option<PathBuf> {
+        let own = own(client);
+        let there = |dir: &Path| dir.parent().is_some_and(Path::is_dir);
+        own.keeps(&self.at).filter(|(dir, on)| *on && own.notes() && there(dir))?;
+        own.way(self, place).filter(|(way, _)| *way == Way::Note).map(|(_, dir)| dir)
+    }
+    /// The folder with the memory of a project, for all clients. None when it is not shared.
+    pub fn base(&self, place: &Place) -> Option<PathBuf> {
+        let p = self.at.projects.iter().find(|p| p.id == place.id && p.share)?;
+        let of = |c: &Client| self.keeps_notes(*c, place);
+        Client::ALL.iter().find_map(of).or_else(|| shared_dir(&self.at, p))
+    }
+    /// The cards that this one leads to, and those that lead to it.
+    pub fn around(&self, card: usize) -> (&[usize], &[usize]) {
+        (&self.links[card], &self.back[card])
+    }
+    /// The folders with notes about this place. A project can have one of its own beside the one of its
+    /// repo, which then comes first.
+    pub fn notes_of<'a>(&'a self, place: &'a str) -> impl Iterator<Item = &'a Folder> {
+        self.notes.iter().rev().filter(move |n| n.place == place)
     }
     pub fn place(&self, id: &str) -> Option<&Place> {
         self.places.iter().find(|p| p.id == id)
@@ -531,30 +467,18 @@ impl Index {
                 text: cut(&words(text), PREVIEW),
             }
         };
-        self.guides().into_iter().map(whole).collect()
-    }
-    fn guides(&self) -> Vec<(PathBuf, Vec<Client>)> {
-        let (guide, both) = self.guide();
-        let mine = self.at.claude.join("CLAUDE.md");
-        let one = both && guide == mine;
-        let mut all = vec![(mine, vec![Client::Claude])];
-        all.push((codex::guide(&self.at, &self.files), vec![Client::Codex]));
-        if one {
-            all[0].1.push(Client::OpenCode);
-        } else {
-            all.push((guide, vec![Client::OpenCode]));
-        }
-        all
+        self.guides(Client::ALL).into_iter().map(whole).collect()
     }
     /// The list of notes that a session in this place starts with.
     fn start(&self, id: &str) -> Option<Start> {
-        let dir = if id == ALL { self.at.claude_dir.as_ref() } else { self.notes.get(id) }?;
-        self.start_of(&dir.join("MEMORY.md"))
+        let own = self.notes_of(id).next()?;
+        self.start_of(own.client, &own.dir.join("MEMORY.md"))
     }
-    fn start_of(&self, path: &Path) -> Option<Start> {
+    fn start_of(&self, client: Client, path: &Path) -> Option<Start> {
         let text = &self.files.get(path)?.text;
         Some(Start {
             id: id_of(How::Index, path, ""),
+            client,
             file: shown(path),
             lines: text.lines().count(),
             bytes: text.len(),
@@ -562,14 +486,16 @@ impl Index {
             max_bytes: index::BYTES,
         })
     }
+    fn lists(&self) -> impl Iterator<Item = (Client, PathBuf)> + '_ {
+        let own = self.notes.iter().map(|n| (n.client, n.dir.join("MEMORY.md")));
+        // Sub-agents have lists of their own.
+        let more = self.items.iter().filter(|i| i.in_list());
+        own.chain(more.map(|i| (i.clients[0], i.path.clone())))
+    }
     /// A file that is shown and changed as a whole.
     pub fn whole(&self, id: &str) -> Option<(How, PathBuf)> {
-        let guides = self.guides().into_iter().map(|(path, _)| (How::File, path));
-        let dirs = self.notes.values().chain(&self.at.claude_dir);
-        let heads = dirs.map(|d| d.join("MEMORY.md"));
-        // Sub-agents have lists of their own.
-        let more = self.items.iter().filter(|i| i.in_list()).map(|i| i.path.clone());
-        let lists = heads.chain(more).map(|path| (How::Index, path));
+        let guides = self.guides(Client::ALL).into_iter().map(|(path, _)| (How::File, path));
+        let lists = self.lists().map(|(_, path)| (How::Index, path));
         guides.chain(lists).find(|(how, path)| id_of(*how, path, "") == id)
     }
     pub fn page(&self, id: &str) -> Option<Page<'_>> {
@@ -628,12 +554,13 @@ impl Index {
     pub fn full(&self, id: &str) -> Option<Full> {
         if let Some((how, path)) = self.whole(id) {
             let text = self.files.text(&path).to_owned();
+            let list = self.lists().find(|(_, p)| how == How::Index && *p == path);
             return Some(Full {
                 card: None,
                 place: None,
                 ways: BTreeMap::new(),
                 file: Some(shown(&path)),
-                start: if how == How::Index { self.start_of(&path) } else { None },
+                start: list.and_then(|(client, path)| self.start_of(client, &path)),
                 whole: None,
                 seen: hash(&[&text]),
                 text,
@@ -662,7 +589,9 @@ impl Index {
             at: i.at,
             waits: i.waits,
         };
-        let session = items.iter().find_map(|i| Some((i.clients[0], i.session.clone()?)));
+        let session = items
+            .iter()
+            .find_map(|i| Some((i.writer().unwrap_or(i.clients[0]), i.session.clone()?)));
         let place = self.place(&card.place);
         Some(Full {
             place: place.cloned(),
@@ -720,29 +649,15 @@ impl Index {
         Hits { total: found.len(), list: found.iter().take(count).map(hit).collect() }
     }
 }
-/// The place of a folder. A folder that has none yet gets one.
-fn place_of(
-    finder: &mut Places,
-    places: &mut BTreeMap<String, Place>,
-    dir: Option<&str>,
-) -> String {
-    let (agent, folder) = finder.of(dir);
-    if let Some(agent) = agent {
-        return agent;
-    }
-    let Some(folder) = folder else { return ALL.into() };
-    let plain = if cfg!(windows) { folder.to_lowercase() } else { folder.clone() };
-    let id = hash(&["folder", plain.trim_end_matches(['/', '\\'])]);
-    if !places.contains_key(&id) {
-        let (name, there) = (base(&folder), Path::new(&folder).is_dir());
-        let place =
-            Place { id: id.clone(), folder: Some(folder), name, there, ..Default::default() };
-        places.insert(id.clone(), place);
-    }
-    id
+/// Where a project keeps the notes that its clients share when none of them keeps any itself.
+fn shared_dir(at: &Where, p: &Project) -> Option<PathBuf> {
+    let fine = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    let named = !p.id.is_empty() && p.id.bytes().all(fine);
+    named.then(|| at.kept.join("projects").join(&p.id))
 }
-fn base(path: &str) -> String {
-    fledgent_scan::text::base(path).to_owned()
+fn shared_notes(at: &Where, p: &Project) -> Option<Notes> {
+    let dir = shared_dir(at, p).filter(|dir| p.share && dir.is_dir())?;
+    Some(Notes { files: markdown(&dir, false, 2), dir, place: p.id.clone(), by: None })
 }
 /// The part of a text around the first of these words.
 fn around(text: &str, wanted: &[&str]) -> String {

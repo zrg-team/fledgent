@@ -56,6 +56,7 @@ const repeatable: readonly Request['op'][] = [
   'useApp',
   'removeAgent',
   'setIcon',
+  'syncShare',
 ]
 async function ask(r: Request) {
   try {
@@ -437,7 +438,7 @@ export function useController() {
     },
     // It has an answer of its own and changes no project, so nothing else has to wait for it.
     async remember(r) {
-      const { memory, ...data } = await rpc(r)
+      const { memory, ...data } = await ask(r)
       update(data)
       reread()
       const done = memory!,
@@ -451,7 +452,13 @@ export function useController() {
           topic: 'memory',
           say: many > 1 ? (t) => t('tidy.applied', { count: many }) : doneMessage(r, demo),
           undo: token
-            ? back({ op: 'memoryRestore', token })
+            ? () => {
+                // What became notes for all clients goes back before each has its own memory again.
+                const first = ctx.remember({ op: 'memoryRestore', token })
+                void (
+                  r.op === 'syncShare' ? first.then(() => ctx.remember({ ...r, on: !r.on })) : first
+                ).catch(ctx.fail)
+              }
             : r.op === 'memoryLeave' && !r.back
               ? back({ ...r, back: true })
               : undefined,

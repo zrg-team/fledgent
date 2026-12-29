@@ -1,4 +1,4 @@
-import type { Client } from './index'
+import type { Client } from './clients'
 
 /**
  * Programs that the apps work with. Fledgent only looks for them: installing one changes the
@@ -128,7 +128,8 @@ export type Machine = {
   platform: Platform
   /** Where a new project folder can go. The first one is used unless the user chooses another. */
   places: Place[]
-  clients: { claude: boolean; codex: boolean; opencode: boolean }
+  /** The clients whose program was found. */
+  clients: Record<Client, boolean>
   /** The one that a new project gets unless the user takes another. None is installed without it. */
   client?: Client
   /** Programs that download and start MCP servers: npx and uvx. */

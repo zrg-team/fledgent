@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { program, remove } from './program.mjs'
+import { clients, program, remove } from './program.mjs'
 
 const skill = (name, more = '') =>
   `---\nname: ${name}\ndescription: Checks each screen for contrast and spacing. Use when you change a component.\nlicense: MIT\n---\n# Steps\n\n` +
@@ -232,7 +232,7 @@ test('the page learns which programs this computer has', async (t) => {
   const { rpc } = await setup(t)
   const { data } = await rpc({ op: 'machine' })
   assert.match(data.programs.node.version, /^\d+\.\d+/)
-  assert.deepEqual(Object.keys(data.clients).sort(), ['claude', 'codex', 'opencode'])
+  assert.deepEqual(Object.keys(data.clients).sort(), [...clients].sort())
 })
 
 test('a new project is offered the places where projects are, then the usual folders', async (t) => {

@@ -1,18 +1,21 @@
 //! Whole questions and answers, with made-up homes.
+mod share;
 mod tidy;
 
 use crate::{
-    model::{Card, Client, Done, How, Item, Kind, Project, Reach, Save, Told, Way, Where},
-    state::{Index, ALL},
-    text::folder_name,
+    model::{Card, Done, How, Item, Kind, Project, Reach, Save, Told, Way, Where},
+    places::ALL,
+    state::Index,
 };
+use fledgent_clients::Client;
+use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
 const BOTH: [Client; 2] = [Client::Claude, Client::Codex];
-const EVERY: [Client; 3] = [Client::Claude, Client::Codex, Client::OpenCode];
+const EVERY: [Client; 3] = [Client::Claude, Client::Codex, Client::Opencode];
 
 /// A computer with one project of Fledgent, `shop`, and a folder that is none, `other`.
 struct Desk {
@@ -35,16 +38,23 @@ impl Desk {
                 id: "shop".into(),
                 root: root.clone(),
                 base: root,
-                off: false,
+                ..Default::default()
             }],
-            claude: base.join("claude"),
-            claude_state: base.join("claude.json"),
-            claude_on: true,
-            codex: base.join("codex"),
-            codex_dir: base.join("codex/memories"),
-            opencode: base.join("opencode"),
-            opencode_claude: Some(base.join("claude/CLAUDE.md")),
             kept: base.join("kept"),
+            clients: json!({
+                "claude": base.join("claude"),
+                "claudeState": base.join("claude.json"),
+                "claudeOn": true,
+                "claudeDir": null,
+                "codex": base.join("codex"),
+                "codexDir": base.join("codex/memories"),
+                "codexOn": false,
+                "opencode": base.join("opencode"),
+                "opencodeClaude": base.join("claude/CLAUDE.md"),
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
             ..Default::default()
         };
         Desk { base, at, index: Index::default() }
@@ -60,8 +70,13 @@ impl Desk {
     }
     /// The notes of Claude Code about a folder of this desk.
     fn notes(&self, dir: &str) -> PathBuf {
-        let name = folder_name(&self.base.join(dir).to_string_lossy());
+        let sign = |c: char| if c.is_ascii_alphanumeric() { c } else { '-' };
+        let name = self.base.join(dir).to_string_lossy().chars().map(sign).collect::<String>();
         self.base.join("claude/projects").join(name).join("memory")
+    }
+    /// What the app says about a client.
+    fn set(&mut self, key: &str, value: impl Into<Value>) {
+        self.at.clients.insert(key.into(), value.into());
     }
     /// Claude Code was in this folder before.
     fn know(&self, dir: &str) {
@@ -118,6 +133,8 @@ fn new(place: &str, text: &str, clients: &[Client]) -> Save {
         title: None,
         text: text.into(),
         clients: clients.to_vec(),
+        by: None,
+        session: None,
     }
 }
 /// Every file below a folder with its text, to see that nothing is left of a change.
@@ -245,7 +262,7 @@ fn a_project_memory_reaches_every_client() {
         d.get(dir.join("MEMORY.md")),
         "- [Always use pnpm here](always-use-pnpm-here.md) — Never npm\n"
     );
-    assert_eq!(d.at.told[0].clients, [Client::Codex, Client::OpenCode]);
+    assert_eq!(d.at.told[0].clients, [Client::Codex, Client::Opencode]);
 
     // Another text goes to all of them, and the title follows it.
     let full = d.index.full(&card.id).unwrap();
@@ -323,11 +340,11 @@ fn opencode_keeps_the_claude_file_that_it_reads() {
     d.put("claude/CLAUDE.md", "Be kind.\n");
     d.look();
     let page = d.index.page(ALL).unwrap();
-    assert_eq!(page.ways[&Client::OpenCode].how, Way::Shared);
-    assert_eq!(page.files[0].clients, [Client::Claude, Client::OpenCode]);
-    d.save(new(ALL, "Use tabs", &[Client::OpenCode])).unwrap();
+    assert_eq!(page.ways[&Client::Opencode].how, Way::Shared);
+    assert_eq!(page.files[0].clients, [Client::Claude, Client::Opencode]);
+    d.save(new(ALL, "Use tabs", &[Client::Opencode])).unwrap();
     let card = d.one(ALL);
-    assert_eq!(card.clients, [Client::Claude, Client::OpenCode], "both read the same file");
+    assert_eq!(card.clients, [Client::Claude, Client::Opencode], "both read the same file");
     assert!(!d.base.join("opencode/AGENTS.md").exists());
     let gone = d.index.remove(&card.id, None);
     d.done(gone).unwrap();
@@ -352,6 +369,45 @@ fn opencode_keeps_the_claude_file_that_it_reads() {
     assert!(!d.base.join("claude/rules/memory").exists());
 }
 #[test]
+fn a_file_that_nobody_else_reads_is_not_shared() {
+    let mut d = Desk::new("lent");
+    // Claude Code has its folder somewhere else, and OpenCode still reads the file in the usual one.
+    let other = d.put("usual/CLAUDE.md", "Be kind.\n");
+    d.set("opencodeClaude", other.to_string_lossy().into_owned());
+    d.look();
+    let ways = d.index.page(ALL).unwrap().ways;
+    assert_eq!((ways[&Client::Opencode].how, ways[&Client::Opencode].with), (Way::Entry, None));
+    d.save(new(ALL, "Use tabs", &EVERY)).unwrap();
+    assert!(d.get("usual/CLAUDE.md").contains("- Use tabs"));
+    assert!(d.get("claude/rules/memory/use-tabs.md").contains("Use tabs"));
+    assert_eq!(d.one(ALL).hows, [How::Rule, How::Entry]);
+}
+#[test]
+fn only_what_the_app_has_named_is_read() {
+    let mut d = Desk::new("unnamed");
+    // One folder for the notes about all projects.
+    let dir = d.base.join("mine");
+    d.put(dir.join("a.md"), &note("a", "user", "Likes tea"));
+    d.put(dir.join("MEMORY.md"), "- [A](a.md)\n");
+    assert!(d.cards(ALL).is_empty());
+    d.set("claudeDir", dir.to_string_lossy().into_owned());
+    let card = d.one(ALL);
+    assert_eq!((card.hows, card.reach), (vec![How::Note], Some(Reach::Start)));
+    let start = d.index.page(ALL).unwrap().start.unwrap();
+    assert_eq!((start.client, start.lines), (Client::Claude, 1));
+    assert_eq!(d.index.full(&start.id).unwrap().start.map(|s| s.client), Some(Client::Claude));
+    let shop = |d: &Desk| d.index.ways(d.index.place("shop").unwrap())[&Client::Claude].how;
+    assert_eq!(shop(&d), Way::Told, "a new note about one project would be read in all of them");
+    // Without a word about a client, nobody guesses where its files could be.
+    for key in ["claudeState", "codexDir", "opencode"] {
+        d.at.clients.remove(key);
+    }
+    assert!(d.cards(ALL).is_empty());
+    let home = d.index.home();
+    assert!(home.clients.iter().all(|k| k.dir.is_empty() && !k.on && !k.there));
+    assert_eq!(d.save(new(ALL, "Use tabs", &EVERY)).unwrap_err(), "noway");
+}
+#[test]
 fn a_memory_moves_to_another_place() {
     let mut d = Desk::new("move");
     d.put(d.notes("other").join("x.md"), &note("x", "project", "Use pnpm"));
@@ -371,7 +427,7 @@ fn a_memory_moves_to_another_place() {
     assert!(d.cards(ALL).is_empty());
     assert_eq!(d.one(&card.place).id, card.id);
     // Nobody can be told anything in a folder that is no project.
-    assert_eq!(d.save(new(&card.place, "x", &[Client::OpenCode])).unwrap_err(), "noway");
+    assert_eq!(d.save(new(&card.place, "x", &[Client::Opencode])).unwrap_err(), "noway");
 }
 #[test]
 fn a_session_does_not_start_with_too_much() {
@@ -382,12 +438,12 @@ fn a_session_does_not_start_with_too_much() {
     assert_eq!(all(&d.base), before, "nothing was written for the client that has room");
     d.save(new("shop", &"x".repeat(2001), &[Client::Claude])).unwrap();
     for n in 0..4 {
-        d.save(new("shop", &format!("{n} {text}"), &[Client::OpenCode])).unwrap();
+        d.save(new("shop", &format!("{n} {text}"), &[Client::Opencode])).unwrap();
     }
-    assert_eq!(d.save(new("shop", &text, &[Client::OpenCode])).unwrap_err(), "full");
+    assert_eq!(d.save(new("shop", &text, &[Client::Opencode])).unwrap_err(), "full");
     // Changing one of them does not count it twice.
     let card = d.cards("shop").into_iter().find(|c| c.hows == [How::Told]).unwrap();
-    let q = Save { id: Some(card.id), ..new("shop", &format!("9 {text}"), &[Client::OpenCode]) };
+    let q = Save { id: Some(card.id), ..new("shop", &format!("9 {text}"), &[Client::Opencode]) };
     d.save(q).unwrap();
     assert_eq!(d.at.told.len(), 4);
 }
@@ -447,7 +503,7 @@ fn a_whole_file_is_changed_and_taken_back() {
 #[test]
 fn the_memory_of_codex_is_grouped_by_folder() {
     let mut d = Desk::new("codex");
-    d.at.codex_on = true;
+    d.set("codexOn", true);
     let shop = d.base.join("shop").to_string_lossy().into_owned();
     let summary = d.put(
         "codex/memories/memory_summary.md",
@@ -590,7 +646,7 @@ fn nothing_is_made_again_when_nothing_has_changed() {
         at: 1,
     });
     news(&mut d, "something that Fledgent tells");
-    d.at.codex_on = !d.at.codex_on;
+    d.set("codexOn", true);
     news(&mut d, "a switch");
     d.put("kept/times.json", r#"{"x":5}"#);
     news(&mut d, "the time of an entry");

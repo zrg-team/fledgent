@@ -34,12 +34,14 @@ import {
   fits,
   isLost,
   isNew,
+  lostTip,
   placeName,
   together,
   type Choice,
   type Opened,
 } from './model'
 import { Scale } from './Scale'
+import { Sharing } from './Sharing'
 import { Starts } from './Starts'
 import { askFor, useAsked, useFound, useHome, usePlace } from './store'
 import { TidyButton } from './tidy/TidyButton'
@@ -389,7 +391,7 @@ export function MemoryPage({
                   <button
                     className="link"
                     data-ask
-                    data-tip={t('memory.lostTip')}
+                    data-tip={lostTip(t, fmt)}
                     onClick={() => change({ sort: 'check' })}
                   >
                     <TriangleAlert />
@@ -417,21 +419,26 @@ export function MemoryPage({
               )}
             </MemoryList>
             {page &&
-              (own
-                ? starts(page)
-                : home && (
-                    <>
-                      {only && starts(only)}
-                      <Keepers
-                        list={home.clients}
-                        count={count}
-                        here={here}
-                        chosen={keeper}
-                        open={openKeeper}
-                        shown={!some}
-                      />
-                    </>
-                  ))}
+              (project ? (
+                <>
+                  <Sharing ctx={project.ctx} />
+                  {starts(page)}
+                </>
+              ) : (
+                home && (
+                  <>
+                    {only && starts(only)}
+                    <Keepers
+                      list={home.clients}
+                      count={count}
+                      here={here}
+                      chosen={keeper}
+                      open={openKeeper}
+                      shown={!some}
+                    />
+                  </>
+                )
+              ))}
           </div>
           <MemoryPanel
             ctx={ctx}

@@ -1,10 +1,12 @@
 //! The programs that run now: who started them, where, and what to call them.
 use crate::{
+    clients::own,
     gauge,
     model::{Load, Process},
     ports,
     text::{base, short},
 };
+use fledgent_clients::Client;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -27,10 +29,11 @@ pub struct Proc {
     pub name: String,
     pub args: Vec<String>,
     pub cwd: Option<PathBuf>,
-    /// The Claude Code session or Codex thread it was started in. Children inherit it, so
-    /// this also finds programs whose parent has ended.
-    pub session: Option<String>,
-    pub thread: Option<String>,
+    /// Which client this is, if it is one that can hold a session.
+    pub client: Option<Client>,
+    /// The sessions it was started in, by what their clients have left in its environment. Children
+    /// inherit that, so this also finds programs whose parent has ended.
+    pub of: Vec<(Client, String)>,
     /// The terminal of the app that it runs in.
     pub terminal: Option<String>,
     /// Started by a tool call and not by the client itself, such as an MCP server.
@@ -99,22 +102,15 @@ impl Proc {
         self.name.starts_with("fledgent-") && !page
             || self.name.starts_with("py") && self.args.iter().skip(1).take(6).any(bridge)
     }
-    /// Which client this is, if it is one that can hold a session.
-    pub fn client(&self) -> Option<&'static str> {
-        let first = self.args.get(1).map_or("", String::as_str);
-        let script = |part: &str| {
-            matches!(self.name.as_str(), "node" | "bun" | "deno")
-                && self.args.iter().take(4).any(|a| a.replace('\\', "/").contains(part))
-        };
-        if self.name == "claude" || script("claude-code/cli.") {
-            let helper = self.has("--ant-") || self.has("--type=");
-            let other = ["mcp", "daemon", "update", "doctor", "install", "plugin", "auth"];
-            return (!helper && !other.contains(&first)).then_some("claude");
-        }
-        if self.name == "codex" || script("codex/bin/codex.js") {
-            return Some("codex");
-        }
-        (self.name == "opencode" || script("opencode-ai/bin/")).then_some("opencode")
+    /// Whether it is Node, or another one of its kind, with a script that has this in its path.
+    pub fn is_script(&self, part: &str) -> bool {
+        matches!(self.name.as_str(), "node" | "bun" | "deno")
+            && self.args.iter().take(4).any(|a| a.replace('\\', "/").contains(part))
+    }
+    /// The same program, with the client that it is.
+    fn known(self) -> Self {
+        let client = Client::ALL.iter().copied().find(|c| own(*c).is(&self));
+        Proc { client, ..self }
     }
     /// Whether a command mentions this program. "node" alone says little, so its script counts.
     fn named_in(&self, command: &str) -> bool {
@@ -208,7 +204,9 @@ impl Procs {
         self.read = Some(Instant::now());
         self.all.clear();
         self.kids.clear();
-        let own = gauge::own(&system.processes().keys().map(|p| p.as_u32()).collect::<Vec<_>>());
+        let sizes = gauge::own(&system.processes().keys().map(|p| p.as_u32()).collect::<Vec<_>>());
+        let marks = Client::ALL.iter().flat_map(|c| own(*c).marks().iter().map(|m| (*c, m)));
+        let marks: Vec<_> = marks.collect();
         for (pid, p) in system.processes() {
             let args: Vec<String> =
                 p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
@@ -216,25 +214,27 @@ impl Procs {
             let name = args.first().filter(|a| !a.is_empty()).cloned();
             let name = name.unwrap_or_else(|| p.name().to_string_lossy().into_owned());
             let name = base(&name).trim_start_matches('-').to_lowercase();
-            let (mut session, mut thread, mut terminal) = (None, None, None);
+            let (mut of, mut terminal) = (vec![], None);
             let (mut tool, mut blind) = (false, true);
             for row in p.environ() {
                 let Some((key, value)) = row.to_str().and_then(|r| r.split_once('=')) else {
                     continue;
                 };
-                match key {
-                    "CLAUDE_CODE_SESSION_ID" => session = Some(value.to_owned()),
-                    "CODEX_THREAD_ID" => (thread, tool) = (Some(value.to_owned()), true),
-                    "CLAUDE_PID" => tool = true,
-                    "FLEDGENT_TERMINAL" => terminal = Some(value.to_owned()),
-                    _ => blind &= !key.eq_ignore_ascii_case("path"),
+                if let Some((client, mark)) = marks.iter().find(|(_, m)| m.name == key) {
+                    of.extend(mark.key.then(|| (*client, value.to_owned())));
+                    tool |= mark.tool;
+                } else if key == "FLEDGENT_TERMINAL" {
+                    terminal = Some(value.to_owned());
+                } else {
+                    blind &= !key.eq_ignore_ascii_case("path");
                 }
             }
+            of.sort();
             let (pid, parent) = (pid.as_u32(), p.parent().map(|p| p.as_u32()));
             if let Some(parent) = parent {
                 self.kids.entry(parent).or_default().push(pid);
             }
-            let own = own.get(&pid);
+            let size = sizes.get(&pid);
             let proc = Proc {
                 pid,
                 parent,
@@ -242,17 +242,17 @@ impl Procs {
                 name: name.strip_suffix(".exe").unwrap_or(&name).to_owned(),
                 args,
                 cwd: p.cwd().map(|c| c.to_owned()),
-                session,
-                thread,
+                client: None,
+                of,
                 terminal,
                 tool,
                 blind,
                 cpu: p.cpu_usage(),
                 // With the shared part, when the system does not say more.
-                memory: own.map_or(p.memory(), |o| o.memory),
-                threads: own.map_or(1, |o| o.threads),
+                memory: size.map_or(p.memory(), |o| o.memory),
+                threads: size.map_or(1, |o| o.threads),
             };
-            self.all.insert(pid, proc);
+            self.all.insert(pid, proc.known());
         }
         let all = &self.all;
         self.heard.retain(|pid, _| all.contains_key(pid));
@@ -351,7 +351,7 @@ impl Procs {
         let part = |a: &Proc| {
             let inner = ["node", "bun", "deno", "init", "systemd", "launchd", "explorer"];
             a.is_shell()
-                || a.client() == p.client() && !a.args.is_empty() && a.args.len() > 1
+                || a.client == p.client && !a.args.is_empty() && a.args.len() > 1
                 || inner.contains(&a.name.as_str())
         };
         let name = self.above(p, |a| !part(a))?.name.clone();
@@ -399,7 +399,7 @@ impl Procs {
     pub fn is_call(&self, g: &Group) -> bool {
         let Some(p) = self.all.get(&g.root) else { return false };
         let shell = p.tool || p.blind && p.is_shell();
-        shell && self.parent(p).is_some_and(|a| a.client().is_some())
+        shell && self.parent(p).is_some_and(|a| a.client.is_some())
     }
     /// Whether a group runs this command: its shell was given it, or a program in it is named.
     fn runs(&self, g: &Group, script: &str) -> bool {
@@ -516,8 +516,8 @@ pub fn proc(pid: u32, parent: u32, start: i64, args: &[&str]) -> Proc {
         name: base(args[0]).trim_end_matches(".exe").to_owned(),
         args: args.iter().map(|s| s.to_string()).collect(),
         cwd: None,
-        session: None,
-        thread: None,
+        client: None,
+        of: vec![],
         terminal: None,
         tool: false,
         blind: false,
@@ -525,6 +525,7 @@ pub fn proc(pid: u32, parent: u32, start: i64, args: &[&str]) -> Proc {
         memory: 1,
         threads: 1,
     }
+    .known()
 }
 #[cfg(test)]
 impl Procs {
@@ -691,11 +692,13 @@ mod tests {
     }
     #[test]
     fn knows_the_clients() {
-        let client = |args: &[&str]| proc(1, 0, 0, args).client();
-        assert_eq!(client(&[r"C:\bin\claude.exe", "--print"]), Some("claude"));
+        let client = |args: &[&str]| proc(1, 0, 0, args).client;
+        assert_eq!(client(&[r"C:\bin\claude.exe", "--print"]), Some(Client::Claude));
         assert_eq!(client(&["claude", "mcp", "serve"]), None);
-        assert_eq!(client(&["node", "/x/@anthropic-ai/claude-code/cli.js"]), Some("claude"));
-        assert_eq!(client(&["codex", "app-server"]), Some("codex"));
+        let script = "/x/@anthropic-ai/claude-code/cli.js";
+        assert_eq!(client(&["node", script]), Some(Client::Claude));
+        assert_eq!(client(&["codex", "app-server"]), Some(Client::Codex));
+        assert_eq!(client(&["bun", "/x/opencode-ai/bin/opencode"]), Some(Client::Opencode));
         assert_eq!(client(&["rg", "--ant-search-server"]), None);
     }
 }

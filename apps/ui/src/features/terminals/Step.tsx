@@ -1,10 +1,10 @@
-import type { Client, PatchLine } from '@fledgent/contracts'
+import { clientFacts, type Client, type PatchLine, type StepRow } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { Fragment, memo, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { ResultRow } from './source'
 import { outputLines } from './ansi'
-import { commandKey, headOf, previewOf, signs, type StepRow } from './look'
+import { commandKey, headOf, previewOf } from './look'
 
 /** So many lines of a result are shown at first, and of a changed file. */
 const few = 3
@@ -34,9 +34,7 @@ export function Row({
 
 /** What a tool wrote for its model only is left out, like in the client itself. */
 const clean = (text: string) =>
-  text
-    .replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, '')
-    .trimEnd()
+  text.replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, '').trimEnd()
 
 function Patch({ lines }: { lines: PatchLine[] }) {
   return (
@@ -54,8 +52,9 @@ function Patch({ lines }: { lines: PatchLine[] }) {
 /** What a step gave back: its first lines, and the rest with a click. */
 function Given({ client, step, result, runs, open, toggle }: StepProps) {
   const { t } = useI18n()
+  const { signs, tells, opens } = clientFacts[client].look
   const patch = result?.failed ? undefined : (step.patch ?? result?.patch)
-  const pending = runs && client === 'claude' && step.act === 'run'
+  const pending = tells && runs && step.act === 'run'
   if (!result && !patch && !pending) return null
   const text = clean(result?.text ?? ''),
     lines = patch ? [] : outputLines(text)
@@ -80,25 +79,34 @@ function Given({ client, step, result, runs, open, toggle }: StepProps) {
     body = <p className="tkDim">{t('terminals.mood_open')}…</p>
   } else if (!lines.length) {
     if (step.act !== 'run' && !result?.failed) return null
-    body = result?.failed ? <pre>{t('terminals.mood_failed')}</pre> : <p className="tkDim">{t('terminals.noOutput')}</p>
+    body = result?.failed ? (
+      <pre>{t('terminals.mood_failed')}</pre>
+    ) : (
+      <p className="tkDim">{t('terminals.noOutput')}</p>
+    )
   } else {
-    const error = client === 'claude' && result?.failed && !/^(?:\x1b\[[\d;]*m)*error/i.test(text)
-    body = <pre>
-      {error && 'Error: '}
-      {lines.slice(0, shown).map((line, i) => (
-        <Fragment key={i}>{i > 0 && '\n'}{line}</Fragment>
-      ))}
-    </pre>
+    const error = tells && result?.failed && !/^(?:\x1b\[[\d;]*m)*error/i.test(text)
+    body = (
+      <pre>
+        {error && 'Error: '}
+        {lines.slice(0, shown).map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && '\n'}
+            {line}
+          </Fragment>
+        ))}
+      </pre>
+    )
   }
   return (
     <div className="tkGiven" data-failed={result?.failed}>
-      <span aria-hidden="true">{signs[client].result}</span>
+      <span aria-hidden="true">{signs.result}</span>
       <div>
         {body}
         {(patch?.length ?? lines.length) > most && total > most + 1 && (
           <button aria-expanded={open} onClick={() => toggle(step.id)}>
             {open ? t('terminals.less') : t('terminals.moreLines', { count: total - shown })}
-            {!open && client === 'claude' && ' ' + t('terminals.expandKeys')}
+            {!open && opens && ' ' + t('terminals.expandKeys')}
           </button>
         )}
       </div>
@@ -124,33 +132,40 @@ type StepProps = {
   toggle: (id: string) => void
 }
 
-/** Keep the closing parenthesis visible even when a command continues beyond the preview. */
+/** Keep a closing bracket visible even when a command continues beyond the preview. */
 export const Step = memo(function Step({
-  columns, commandOpen, ...props
+  columns,
+  commandOpen,
+  ...props
 }: StepProps & { columns: number; commandOpen: boolean }) {
   const { client, step, result, runs, toggle } = props
-  const { sign, name, args } = headOf(client, step)
+  const { sign, name, given } = headOf(client, step),
+    { brackets } = clientFacts[client].look
   const mood = result?.failed ? 'failed' : runs ? 'runs' : result || step.patch ? 'done' : undefined
   const command = step.act === 'run'
-  const short = command ? previewOf(args, Math.max(12, columns - name.length - 2)) : args
-  const shown = commandOpen ? args : short
+  const short = command ? previewOf(given, Math.max(12, columns - name.length - 2)) : given
+  const shown = commandOpen ? given : short
   const head = (
     <>
       {name && <b>{name}</b>}
-      {shown && (client === 'claude' ? '(' + shown + ')' : (name && ' ') + shown)}
+      {shown && (brackets ? '(' + shown + ')' : (name && ' ') + shown)}
     </>
   )
   return (
     <Row sign={sign} kind="step" mood={mood} title={command ? step.label : undefined}>
-      {short === args ? (
-        <p className="tkHead" data-command={command}>{head}</p>
+      {short === given ? (
+        <p className="tkHead" data-command={command}>
+          {head}
+        </p>
       ) : (
         <button
           className="tkHead"
           data-command
           aria-expanded={commandOpen}
           onClick={() => toggle(commandKey(step.id))}
-        >{head}</button>
+        >
+          {head}
+        </button>
       )}
       <Given {...props} />
     </Row>

@@ -1,10 +1,9 @@
 import { z } from 'zod'
-import type { Client } from './index'
+import { Client } from './clients'
 import type { LiveSession } from './live'
 import type { TerminalLook } from './terminal'
 import type { Text } from '@fledgent/i18n'
 
-const client = z.enum(['claude', 'codex', 'opencode'])
 /** `claude/<project folder>/<session>`, `codex/<thread>` or `opencode/<session>`. */
 const session = z.string().min(3).max(500)
 const when = z.number().int().nonnegative()
@@ -14,7 +13,7 @@ const which = {
   /** The project, or else the folder that stands for it. */
   agent: z.string().max(100).optional(),
   folder: z.string().max(1000).optional(),
-  client: client.optional(),
+  client: Client.optional(),
   /** Last used before this moment. */
   before: when.optional(),
   text: z.string().max(200).optional(),
@@ -59,7 +58,7 @@ export const storageRequests = [
   z
     .object({
       op: z.literal('storageClean'),
-      parts: z.array(z.object({ client, id: FreeParts }).strict()).max(20),
+      parts: z.array(z.object({ client: Client, id: FreeParts }).strict()).max(20),
       /** Compresses the sessions that were last used before this moment. */
       pack: when.optional(),
     })

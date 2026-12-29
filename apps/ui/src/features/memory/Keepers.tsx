@@ -1,14 +1,14 @@
-import { clients, type Client, type MemoryKeeper } from '@fledgent/contracts'
+import { clientFacts, clients, type Client, type MemoryKeeper } from '@fledgent/contracts'
 import { ChevronRight, ChevronUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { names, ownText } from '../../lib/clients'
 
 /** Whether a client writes down by itself what it learns. */
 export function keeperState(k: MemoryKeeper, here: boolean) {
   if (!here) return 'memory.keeperMissing'
-  if (k.client === 'opencode') return 'memory.keeperNone'
+  if (!clientFacts[k.client].memory.writes) return 'memory.keeperNone'
   return k.on ? 'memory.keeperOn' : 'memory.keeperOff'
 }
 
@@ -106,7 +106,11 @@ export function Keepers({
           client={k.client}
           mark={<Logo index={clients.indexOf(k.client)} />}
           name={names[k.client]}
-          about={here.includes(k.client) ? t(`memory.keeper_${k.client}`) : t('memory.keeperMissing')}
+          about={
+            here.includes(k.client)
+              ? (ownText(t, k.client, 'remembers') ?? t('memory.keeper'))
+              : t('memory.keeperMissing')
+          }
           chosen={k.client === chosen}
           open={() => open(k.client)}
         >

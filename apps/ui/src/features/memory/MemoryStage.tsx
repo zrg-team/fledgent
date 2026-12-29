@@ -4,7 +4,7 @@ import { CanvasTools } from '../../components/canvas/CanvasTools'
 import type { GraphBoard } from '../../components/graph/board'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { names, ownText } from '../../lib/clients'
 import { useNarrow } from '../../lib/useNarrow'
 import { MemoryGraph, type By, type Group, type MemoryPicture } from './MemoryGraph'
 
@@ -95,7 +95,7 @@ export function MemoryStage({
               <button
                 key={c}
                 data-client={c}
-                data-tip={t(`memory.keeper_${c}`)}
+                data-tip={ownText(t, c, 'remembers') ?? t('memory.keeper')}
                 aria-current={c === keeper || undefined}
                 onClick={() => openKeeper(c)}
               >

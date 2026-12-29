@@ -29,7 +29,6 @@ export const studio = {
   request: 'Request {number}',
   sampleNotice: 'The sample simulates results and sends no data.',
   runNotice: 'Uses your {client} plan. You can stop at any time.',
-  codexDefaults: 'Checks use the default configuration and ignore config.toml.',
   notInPath:
     "{client} was not found in the app's PATH. You can still pass each request through the CLI.",
   manual: 'Do it manually with the CLI',

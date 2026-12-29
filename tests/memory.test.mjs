@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { home } from './home.mjs'
-import { program } from './program.mjs'
+import { clients as known, program } from './program.mjs'
 
 const session = 'aaaaaaaa-0000-4000-8000-000000000001'
 /** Turns a feature on or off the way Codex does it. */
@@ -48,11 +48,7 @@ test(
     )
     assert.deepEqual(
       first.clients.map((c) => [c.client, c.on, c.count]),
-      [
-        ['claude', true, 3],
-        ['codex', false, 0],
-        ['opencode', false, 0],
-      ],
+      known.map((c) => [c, c === 'claude', c === 'claude' ? 3 : 0]),
     )
     assert.equal(await w.ask({ op: 'memoryHome', rev: first.rev }), null, 'nothing is new')
 
@@ -65,11 +61,7 @@ test(
     assert.equal(before.links.length, 1)
     assert.deepEqual(
       Object.entries(before.ways).map(([client, way]) => [client, way.how]),
-      [
-        ['claude', 'note'],
-        ['codex', 'told'],
-        ['opencode', 'told'],
-      ],
+      known.map((c) => [c, c === 'claude' ? 'note' : 'told']),
     )
     const from = await w.ask({ op: 'memorySession', client: 'claude', key: session })
     assert.equal(from.title, 'About the prices')
@@ -141,13 +133,13 @@ test(
     assert.deepEqual([hits.total, hits.list[0].place, hits.list[0].clients], [1, 'all', clients])
 
     // Codex remembers by itself only when the user wants it.
-    await w.ask({ op: 'memoryCodex', on: true })
+    await w.ask({ op: 'memorySwitch', client: 'codex', on: true })
     assert.equal((await w.ask({ op: 'memoryHome' })).clients[1].on, true)
     assert.equal((await page()).ways.codex.how, 'later')
     await save({ text: 'The shop is closed on Monday', clients: ['codex'] })
     const waits = (await page()).list.find((m) => m.hows[0] === 'later')
     assert.deepEqual([waits.waits, waits.clients], [true, ['codex']])
-    await w.ask({ op: 'memoryCodex', on: false })
+    await w.ask({ op: 'memorySwitch', client: 'codex', on: false })
     assert.equal((await page()).ways.codex.how, 'told')
   },
 )
