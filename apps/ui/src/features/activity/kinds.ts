@@ -7,6 +7,7 @@ import {
   FileText,
   FlaskConical,
   FolderPlus,
+  GitCompare,
   GitFork,
   GraduationCap,
   Hand,
@@ -26,7 +27,9 @@ const profile: About = { page: 'library', icon: BookOpen },
   learning: About = { page: 'settings', icon: Sprout },
   apps: About = { page: 'agentApps', icon: Blocks },
   freehand: About = { page: 'free', icon: Hand },
-  memory: About = { page: 'memory', icon: Brain }
+  memory: About = { page: 'memory', icon: Brain },
+  // Mismatches between the clients have no page yet.
+  alike: About = { icon: GitCompare }
 
 const kinds: Record<string, About> = {
   create: { icon: FolderPlus },
@@ -67,6 +70,10 @@ const kinds: Record<string, About> = {
   instructions: memory,
   memory,
   syncShare: memory,
+  syncSolve: alike,
+  syncUndo: alike,
+  syncLeave: alike,
+  syncLook: alike,
 }
 
 /** The icon of an entry, and the page on which one can see what it is about. */

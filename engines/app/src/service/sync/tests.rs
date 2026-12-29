@@ -1,0 +1,206 @@
+use super::{guides::Read, servers, How, Mismatch, Proof, State};
+use crate::{
+    clients::guides::tests::desk,
+    testing::{agent, world, Desk},
+    types::{Agent, Area, Client, Solved},
+};
+use serde_json::json;
+use std::collections::BTreeSet;
+use Client::{Claude as Cc, Codex as Cx, Opencode as Oc};
+
+const RULES: &str = "# Shop\n\n- Run the tests before every commit\n- Write short sentences in documents\n- Never push to the main branch on Friday\n";
+fn read(desk: &Desk, root: &str, agreed: &BTreeSet<String>) -> Read {
+    Read::new(&world(desk, &[]), root, Client::ALL, agreed)
+}
+fn solve(gaps: &[Mismatch], side: usize) -> Vec<Solved> {
+    let one = |g: &Mismatch| Solved {
+        id: g.id.clone(),
+        area: g.area,
+        side: g.sides[side.min(g.sides.len() - 1)].key.clone(),
+    };
+    gaps.iter().filter(|g| g.how.is_some()).map(one).collect()
+}
+#[test]
+fn a_changed_and_a_missing_instruction_are_told() {
+    let more = RULES.replace("before every commit", "before you commit anything");
+    let more = more
+        + "\n## Money\n\n- Prices are saved in cents\n\nTo see them:\n\n```\nnpm run prices\n```\n";
+    let files = [("work/shop/CLAUDE.md", RULES), ("work/shop/AGENTS.md", &*more)];
+    let (desk, root) = desk("sync-told", &files);
+    let r = read(&desk, &root, &BTreeSet::new());
+    let gaps = r.gaps(&root);
+    let rows: Vec<_> = gaps.iter().map(|g| (g.state, &*g.title, g.safe, &*g.without)).collect();
+    let wanted = [
+        (State::Differs, "Run the tests before every commit", false, &[][..]),
+        (State::Missing, "Prices are saved in cents", true, &[Cc][..]),
+        (State::Missing, "To see them:", true, &[Cc][..]),
+        (State::Missing, "npm run prices", true, &[Cc][..]),
+    ];
+    assert_eq!(rows, wanted);
+    let sides = &gaps[0].sides;
+    assert_eq!((&*sides[0].places[0].file, sides[0].places[0].line), ("CLAUDE.md", Some(3)));
+    assert_eq!(sides[1].clients, [Cx, Oc]);
+    assert_eq!((gaps[0].scope, gaps[0].how), ("project", Some(How::Tell)));
+
+    // Each one gets what its own file does not say.
+    let solved = solve(&gaps, 0);
+    let told = |client, room| r.told(&root, client, &solved, room);
+    assert_eq!(
+        told(Cc, 6000),
+        "\n[Shared instructions]\nInstructions that your own files do not have, or have in an older form. Where they disagree with a file, these count.\nAGENTS.md, “Money”:\n- Prices are saved in cents\n- To see them:\n- To see them: `npm run prices`\n[/Shared instructions]\n"
+    );
+    assert!(told(Cx, 6000).contains("\nCLAUDE.md, “Shop”:\n- Run the tests before every commit\n"));
+    assert!(!told(Cx, 6000).contains("Prices"));
+    // Without room, it is told where to read them.
+    assert!(told(Cc, 0).contains("in an older form: AGENTS.md\n[/Shared"));
+    assert_eq!(r.told(&root, Cc, &[], 6000), "");
+
+    // The text has changed since, so nobody is told the old one.
+    desk.write("work/shop/AGENTS.md", &more.replace("cents", "euros"));
+    let now = read(&desk, &root, &BTreeSet::new());
+    assert!(!now.told(&root, Cc, &solved, 6000).contains("Prices"));
+}
+#[test]
+fn what_shows_the_right_side_makes_it_safe() {
+    let (desk, root) =
+        desk("sync-safe", &[("work/shop/CLAUDE.md", RULES), ("work/shop/AGENTS.md", RULES)]);
+    let before = read(&desk, &root, &BTreeSet::new());
+    let gaps = before.gaps(&root);
+    assert_eq!((gaps.len(), gaps[0].state, gaps[0].safe), (1, State::Copies, false));
+    // Somebody has changed one of the copies.
+    desk.write("work/shop/AGENTS.md", &RULES.replace("on Friday", "after noon on Friday"));
+    let gaps = read(&desk, &root, &before.found.agreed).gaps(&root);
+    let likely = gaps[0].likely.unwrap();
+    assert_eq!((likely.side, likely.why, gaps[0].safe), (1, Proof::Changed, true));
+    // And taken something out of the other one.
+    desk.write("work/shop/CLAUDE.md", &RULES.replace("- Write short sentences in documents\n", ""));
+    let gaps = read(&desk, &root, &before.found.agreed).gaps(&root);
+    let gone = gaps.iter().find(|g| g.state == State::Missing).unwrap();
+    assert_eq!((gone.safe, gone.why.as_ref().unwrap().code()), (false, Some("syncRemoved")));
+    // The project itself shows it.
+    desk.write("work/shop/CLAUDE.md", &(RULES.to_owned() + "- Use npm\n"));
+    desk.write("work/shop/AGENTS.md", &(RULES.to_owned() + "- Use pnpm\n"));
+    desk.write("work/shop/pnpm-lock.yaml", "");
+    let gaps = read(&desk, &root, &BTreeSet::new()).gaps(&root);
+    let likely = gaps[0].likely.unwrap();
+    assert_eq!((likely.side, likely.why, gaps[0].safe), (1, Proof::Project, true));
+}
+#[test]
+fn whole_files_links_imports_and_limits() {
+    // One client has no text of its own.
+    let (desk, root) = desk("sync-whole", &[("work/shop/AGENTS.md", RULES)]);
+    let settings =
+        r#"{"pluginConfigs":{"agents-md@builtin":{"options":{"instructionFiles":"claude-md"}}}}"#;
+    desk.write(".claude/settings.json", settings);
+    let r = read(&desk, &root, &BTreeSet::new());
+    let gaps = r.gaps(&root);
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(
+        (&*gaps[0].title, gaps[0].whole, &*gaps[0].without),
+        ("AGENTS.md", Some(3), &[Cc][..])
+    );
+    let told = r.told(&root, Cc, &solve(&gaps, 0), 6000);
+    assert!(told.contains("- Write short sentences in documents\n"), "{told}");
+    // A file that only leads to the other one says the same.
+    desk.write("work/shop/CLAUDE.md", "@AGENTS.md\n");
+    assert_eq!(read(&desk, &root, &BTreeSet::new()).gaps(&root), []);
+    // What is only for this user is not part of the project, and one command is only for one client.
+    desk.write("work/shop/CLAUDE.local.md", "- My server is on port 4100\n- Use /compact often\n");
+    let gaps = read(&desk, &root, &BTreeSet::new()).gaps(&root);
+    let rows: Vec<_> = gaps.iter().map(|g| (g.scope, g.whole.is_some())).collect();
+    assert_eq!(rows, [("user", true)]);
+    assert_eq!(gaps[0].sides[0].places[0].file, "CLAUDE.local.md");
+    assert_eq!(gaps[0].whole, Some(1));
+    // Codex stops before the end.
+    desk.write(".codex/config.toml", "project_doc_max_bytes = 1024\n");
+    desk.write(
+        "work/shop/AGENTS.md",
+        &(RULES.to_owned() + &"One more line of text\n\n".repeat(90)),
+    );
+    let gaps = read(&desk, &root, &BTreeSet::new()).gaps(&root);
+    let long = gaps.iter().find(|g| g.state == State::Unread).unwrap();
+    assert_eq!((long.how, long.safe, &*long.without), (None, false, &[Cx][..]));
+    assert_eq!(
+        long.why.as_ref().unwrap().shown(),
+        "Codex stops reading after 1 KB, and its files have more. This one has 3 KB."
+    );
+}
+#[test]
+fn a_server_goes_to_everybody_through_freehand() {
+    let desk = Desk::new("sync-servers");
+    let mut a: Agent = agent(&desk);
+    let key = "sk-made-up-0123456789";
+    desk.write(
+        ".claude.json",
+        &json!({ "mcpServers": {
+            "notes": { "command": "npx", "args": ["-y", "notes@1.0.0"], "env": { "KEY": key } },
+            "both": { "command": "npx", "args": ["-y", "both@1.0.0"] },
+        } })
+        .to_string(),
+    );
+    desk.write(
+        ".codex/config.toml",
+        "[mcp_servers.both]\ncommand = \"npx\"\nargs = [\"-y\", \"both@2.0.0\"]\n[mcp_servers.inner]\ncommand = \"node\"\nenv = { CODEX_HOME = \"x\" }\n",
+    );
+    desk.write(
+        "project/.mcp.json",
+        r#"{"mcpServers":{"theirs":{"command":"node","args":["x.js"]}}}"#,
+    );
+    let w = world(&desk, &[]);
+    let look = |a: &Agent| servers::gaps(&w, a, &[Cc, Cx]);
+    let gaps = look(&a);
+    let rows: Vec<_> = gaps.iter().map(|g| (&*g.title, g.state, g.safe, g.scope)).collect();
+    let wanted = [
+        ("both", State::Differs, false, "user"),
+        ("notes", State::Missing, true, "user"),
+        ("theirs", State::Missing, false, "project"),
+    ];
+    assert_eq!(rows, wanted);
+    assert_eq!(gaps[0].sides[1].version.as_deref(), Some("2.0.0"));
+    assert_eq!(gaps[2].why.as_ref().unwrap().code(), Some("syncFromProject"));
+    assert!(!serde_json::to_string(&gaps).unwrap().contains(key), "no key gets out");
+    assert!(gaps.iter().all(|g| g.area == Area::Servers && g.how == Some(How::Route)));
+    // As soon as every client reaches it, nobody misses it.
+    crate::clients::routes::switch(&w, &mut a, &gaps[1].sides[0].key, true).unwrap();
+    assert_eq!(look(&a).iter().map(|g| &*g.title).collect::<Vec<_>>(), ["both", "theirs"]);
+    a.settings.freehand = Some(false);
+    let gaps = look(&a);
+    assert_eq!((gaps[1].how, gaps[1].safe), (None, false));
+    assert_eq!(gaps[1].why.as_ref().unwrap().code(), Some("syncNeedsFreehand"));
+}
+#[test]
+fn some_entries_are_only_about_one_client() {
+    use super::guides::is_about;
+    assert!(
+        is_about(Cc, "Use /compact after an hour") && is_about(Cc, "Hooks are in .claude/hooks")
+    );
+    assert!(!is_about(Cc, "Look into src/compact first") && !is_about(Cc, "Use /compaction"));
+    assert!(is_about(Cx, "Set CODEX_HOME") && !is_about(Cx, "Use /compact after an hour"));
+}
+#[test]
+fn one_rule_decides_what_nothing_shows() {
+    use super::{Rule, Side};
+    let side = |key: &str, clients: &[Client], at: Option<f64>, version: Option<&str>| Side {
+        key: key.into(),
+        clients: clients.to_vec(),
+        places: vec![],
+        text: None,
+        above: None,
+        version: version.map(str::to_owned),
+        at,
+    };
+    let by = |rule: Rule, sides: &[Side]| rule.decide(sides).unwrap().key.clone();
+    let sides = [side("a", &[Cc], Some(5.0), None), side("b", &[Cx, Oc], Some(3.0), None)];
+    assert_eq!((by(Rule::Newer, &sides), by(Rule::Most, &sides)), ("a".into(), "b".into()));
+    assert_eq!(by(Rule::One(Oc), &sides), "b");
+    // A client that has none of them, and sides that only have a version.
+    let sides = [side("a", &[Cc], None, Some("1.10.0")), side("b", &[Cx], None, Some("1.9.2"))];
+    assert_eq!((by(Rule::One(Oc), &sides), by(Rule::Most, &sides)), ("a".into(), "a".into()));
+    let same = [side("a", &[Cc], None, None), side("b", &[Cx], None, None)];
+    assert_eq!(by(Rule::Newer, &same), "a");
+    let read = |text: &str| serde_json::from_value::<Rule>(json!(text)).ok();
+    assert_eq!(
+        (read("most"), read("codex"), read("x")),
+        (Some(Rule::Most), Some(Rule::One(Cx)), None)
+    );
+}

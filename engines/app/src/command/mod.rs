@@ -7,6 +7,7 @@ mod manage;
 mod memory;
 mod options;
 mod session;
+mod sync;
 mod ui;
 
 use crate::{
@@ -41,7 +42,7 @@ use std::{
     sync::Arc,
 };
 
-const HELP: &str = "fledgent 0.14.0 · apps list/show/new/use/remove | costs [all] | mcp add < config.json | mcp remove NAME | mcp list | mcp enable NAME | mcp disable NAME | sleep start/next/answer/drive/status/auto-on/auto-off | docs [add/read/remove PATH] [every off/hourly/daily/weekly] [test [NAME]/stop] [accept/dismiss NAME] | grow sessions/documents on/off | distill FILE --query TEXT | skill NAME | skills | memory [NAME]/find/add/change/remove | sync memory on/off | kit list/check/test/remove/restore/keep/install/find | accept | discard | remove-skill NAME | ui | init [dir] [--name NAME] [--client CLIENT] | list | migrate | install CLIENT [--auto] | auto on/off/status | learn | resource FILE | note | pending | adopt/dismiss/approve/revoke ID | rollback | show | guide | run [--client {clients}] [--task TEXT] [--resume last|ID [--fork] [--folder PATH]] [--optimize] · Freehand Bash";
+const HELP: &str = "fledgent 0.14.0 · apps list/show/new/use/remove | costs [all] | mcp add < config.json | mcp remove NAME | mcp list | mcp enable NAME | mcp disable NAME | sleep start/next/answer/drive/status/auto-on/auto-off | docs [add/read/remove PATH] [every off/hourly/daily/weekly] [test [NAME]/stop] [accept/dismiss NAME] | grow sessions/documents on/off | distill FILE --query TEXT | skill NAME | skills | memory [NAME]/find/add/change/remove | sync [show ID] | sync solve ID [--with NUMBER] | sync solve --all [--rest newer|most|CLIENT] | sync leave/undo ID | sync memory on/off | kit list/check/test/remove/restore/keep/install/find | accept | discard | remove-skill NAME | ui | init [dir] [--name NAME] [--client CLIENT] | list | migrate | install CLIENT [--auto] | auto on/off/status | learn | resource FILE | note | pending | adopt/dismiss/approve/revoke ID | rollback | show | guide | run [--client {clients}] [--task TEXT] [--resume last|ID [--fork] [--folder PATH]] [--optimize] · Freehand Bash";
 
 /// Runs one command and gives back the exit code.
 pub fn main(line: Vec<String>) -> i32 {
@@ -367,15 +368,7 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
             return Ok(0);
         }
         "sync" => {
-            if what != "memory" || !matches!(o.word(2), "on" | "off") {
-                return Err(usage("sync memory on | off"));
-            }
-            // A session would decide for the user who gets their notes.
-            if world.var("FLEDGENT_SESSION_AGENT").is_some() {
-                return Err(fault!("syncOutsideSession"));
-            }
-            d.ask(a, "syncShare", json!({ "on": o.word(2) == "on" }))?;
-            return print(world, json!({ "memory": o.word(2) }));
+            return print(world, sync::sync(&d, o)?);
         }
         "accept" | "discard" => d.ask(a, "resolve", json!({ "accept": op == "accept" }))?,
         "remove-skill" => d.ask(a, "removeSkill", json!({ "name": what }))?,
@@ -535,6 +528,7 @@ fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
         fork: o.is("fork"),
         optimize: o.is("optimize"),
         known: d.app.known(a, Some(client)),
+        told: d.app.told(a, client),
     };
     let asked = match planned {
         Some(how) => Asked::ForPlan { terminal: how == "terminal" },

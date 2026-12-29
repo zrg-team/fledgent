@@ -75,6 +75,9 @@ impl Own for Opencode {
     fn guides(&self, world: &World, root: &str) -> Vec<Found> {
         guides(world, root)
     }
+    fn only(&self) -> &'static [&'static str] {
+        &[".opencode/", "OPENCODE_", "opencode.json", "opencode run"]
+    }
     fn servers(&self, c: &mut Collector, of_project: bool) {
         let w = c.world;
         let (files, scope) = if of_project {

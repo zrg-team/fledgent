@@ -9,7 +9,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
+`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find`, `engines/sync` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search, the comparison of clients and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
 
 ```sh
 # macOS and Linux
@@ -46,6 +46,7 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `engines/app` | Rust program behind the window, the web interface and the command line, see [Background program](#background-program) |
 | `engines/js` | Rust library for texts, numbers and patterns that have to come out exactly as in JavaScript, because the page or saved data have them in that form |
 | `engines/clients` | Rust library with the list of clients, which all programs share, see [Clients](#clients) |
+| `engines/sync` | Rust library that finds what the clients of a project are told differently, see [the plan](docs/plans/CLIENT-SYNC.md) |
 | `engines/scan` | Rust library and program that finds and reads session history |
 | `engines/meter` | Rust program that counts and prices usage and checks plan limits |
 | `engines/skills` | Rust program that finds, grades, downloads, installs and removes skills and counts their use. It also knows which programs this computer has and where projects are |
@@ -160,6 +161,8 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 - **Somebody else can have changed it.** Each save names the version it was made from (`seen`), and nothing newer gets lost.
 
 **One memory for all clients** is the choice `sync.share` of a project. `base()` in `state.rs` then gives one folder for all of them, and `known.rs` what a client does not know yet. No other code asks who shares: a note simply belongs to every client. `clients/profile.rs` in `engines/app` tells a session about it, and `command/memory.rs` answers it. A new client has nothing to do for this. If it keeps notes itself, `notes()` and `way()` in its own file say so, and if it tells its programs which session they belong to, `session_name()` does. [The plan](docs/plans/CLIENT-SYNC.md) has the reasons.
+
+**Mismatches between clients** are found by `engines/sync` and `service/sync` of `engines/app`. The library compares texts and settings, and never names a client. `service/sync` brings them from `clients/guides.rs`, `clients/routes.rs` and `engines/skills`, and says which side is right and what is safe. For a new client, `guides()` and `servers()` in its own file are enough. `only()` there has the words that say an instruction is about this client alone, such as the name of its folder. `tests/sync.test.mjs` has a project with one mismatch of each kind.
 
 **Optimize** has three parts, and each does one thing. `tidy.rs` decides what can be compared, keeps the proposals and makes the changes. `tidy/ask.rs` writes the questions, reads the answers and says for each proposal what goes, what comes and whether that is safe. It never changes a note. `engines/app/src/service/tidy.rs` lets the client answer, with progress and **Stop**. What the client is told is in `find.md` and `check.md`. How all of it was chosen and what it costs is in [How memories are optimized](docs/MEMORY-OPTIMIZATION.md).
 

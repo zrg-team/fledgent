@@ -131,6 +131,10 @@ export const app = {
   done_memoryLeaveBack: 'The suggestion is back',
   done_syncShareOn: 'All clients now use one memory',
   done_syncShareOff: 'Each client uses its own memory again. The notes stay where they are.',
+  done_syncSolve: 'Solved. It counts from the next session.',
+  done_syncUndo: 'It is open again',
+  done_syncLeave: 'It stays as it is',
+  done_syncLeaveBack: 'It is open again',
   done_memoryAutoOn: 'Fledgent now optimizes these memories by itself',
   done_memoryAutoOff: 'Fledgent no longer changes these memories by itself',
 } as const

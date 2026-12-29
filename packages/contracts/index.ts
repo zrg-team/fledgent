@@ -34,7 +34,7 @@ import {
   type MemoryDone,
   type MemoryReply,
 } from './memory'
-import { SyncState } from './sync'
+import { SyncLeave, SyncSolve, SyncState, SyncUndo, type SyncAsk, type SyncDone } from './sync'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
@@ -447,6 +447,7 @@ export type Snapshot = {
   /** Only in the answer to a change of the storage, or of a memory. */
   storage?: StorageDone
   memory?: MemoryDone
+  sync?: SyncDone
 }
 /** The answer to a `list` with the mark of the state that the page already shows. */
 export type Unchanged = { unchanged: true }
@@ -575,6 +576,9 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
   /** One memory for all clients of the project. The answer can be taken back like any change of one. */
   z.object({ op: z.literal('syncShare'), ...ref, on: z.boolean() }).strict(),
+  z.object({ op: z.literal('syncSolve'), ...ref, ...SyncSolve }).strict(),
+  z.object({ op: z.literal('syncUndo'), ...ref, ...SyncUndo }).strict(),
+  z.object({ op: z.literal('syncLeave'), ...ref, ...SyncLeave }).strict(),
   /** An empty text takes them away. */
   z.object({ op: z.literal('instructions'), ...ref, text: Instructions }).strict(),
   z.object({ op: z.literal('install'), ...ref, client: Client }).strict(),
@@ -631,6 +635,7 @@ export type Ask =
   | { op: 'machine' }
   | NearbyAsk
   | GuideAsk
+  | SyncAsk
   | MarketAsk
   | TerminalAsk
   | StorageAsk

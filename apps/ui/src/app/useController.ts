@@ -57,6 +57,9 @@ const repeatable: readonly Request['op'][] = [
   'removeAgent',
   'setIcon',
   'syncShare',
+  'syncSolve',
+  'syncUndo',
+  'syncLeave',
 ]
 async function ask(r: Request) {
   try {

@@ -140,15 +140,15 @@ impl Installed {
         }
     }
 }
-struct Found {
-    path: PathBuf,
-    label: String,
-    clients: Vec<Client>,
+pub struct Found {
+    pub path: PathBuf,
+    pub label: String,
+    pub clients: Vec<Client>,
     linked: bool,
-    skill: Skill,
+    pub skill: Skill,
 }
 /// Skill folders of one place. Tool folders and synced copies are not the user's to manage.
-fn look(place: &Place, profiles: &[String], known: &Known) -> Vec<Found> {
+pub fn look(place: &Place, profiles: &[String], known: &Known) -> Vec<Found> {
     let Ok(list) = fs::read_dir(&place.dir) else { return vec![] };
     let names: Vec<_> = list
         .flatten()
@@ -189,7 +189,7 @@ fn group(
     let one = |(name, mut found): (String, Vec<Found>)| {
         // The real folder is described, not the link to it.
         found.sort_by_key(|f| f.linked);
-        let differs = found.iter().any(|f| f.skill.hash != found[0].skill.hash);
+        let differs = found.iter().any(|f| f.skill.same != found[0].skill.same);
         let reads = |c: &Client| found.iter().any(|f| f.clients.contains(c));
         let clients = Client::ALL.iter().copied().filter(reads).collect();
         let (paths, places) = found.iter().map(|f| (f.path.clone(), f.label.clone())).unzip();

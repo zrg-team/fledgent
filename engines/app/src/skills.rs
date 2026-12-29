@@ -107,6 +107,10 @@ pub fn open(world: &World, a: &Agent, name: &str) -> Res<Opened> {
 pub fn names(world: &World, a: &Agent, client: Client) -> Res<Vec<Named>> {
     call(world, "names", json!({ "agent": owner(a, &[]), "client": client }), None)
 }
+/// The skills that not all of these clients have, or not in the same version.
+pub fn compare<T: DeserializeOwned>(world: &World, a: &Agent, clients: &[Client]) -> Res<T> {
+    call(world, "compare", json!({ "agent": owner(a, &[]), "clients": clients }), None)
+}
 pub fn keep(world: &World, id: &str, on: bool) -> Res<()> {
     call::<Value>(world, "keep", json!({ "id": id, "on": on }), None).map(|_| ())
 }

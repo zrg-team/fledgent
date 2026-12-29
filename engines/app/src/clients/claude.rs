@@ -93,6 +93,9 @@ impl Own for Claude {
     fn guides(&self, world: &World, root: &str) -> Vec<Found> {
         guides(world, root)
     }
+    fn only(&self) -> &'static [&'static str] {
+        &[".claude/", "CLAUDE_CODE_", "claude mcp", "/compact", "/clear", "/memory", "/hooks"]
+    }
     fn servers(&self, c: &mut Collector, of_project: bool) {
         let (w, root) = (c.world, c.root.to_owned());
         let list = |v: Option<&Value>| -> Vec<String> {
@@ -262,7 +265,9 @@ fn guides(w: &World, root: &str) -> Vec<Found> {
         };
         for (dir, files) in folders.iter().zip(mine) {
             for file in files {
+                let (personal, at) = (file.ends_with("CLAUDE.local.md"), found.len());
                 add(&mut found, file, Usual, place(root, dir));
+                found[at..].iter_mut().for_each(|x| x.personal = personal);
             }
             for name in ["AGENTS.md", ".claude/AGENTS.md"].iter().filter(|_| agents) {
                 let file = join(&[dir, name]);

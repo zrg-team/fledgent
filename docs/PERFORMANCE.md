@@ -139,6 +139,7 @@ Measured with a made-up home of 12 projects and 720 sessions, when this program 
 | `storageTotals` | 243–994 | 7–24 | On opening | 73 KB |
 | `costScan` | 258–837 | 290–376 | On opening and on events | Repeats all the work |
 | `previewList` | 30–60 | 30–60 | 1 to 9 s | Repeats all the work |
+| `syncLook` | 225 | 69 | Only when somebody looks | December 30, 2026, a made-up project with 300 instructions and 24 skills. Most of it is the start of `fledgent-skills` |
 
 **Plan limits are the slowest question, and nothing waits for it.** Claude Code took 4 to 6 seconds for its usage command, 3.9 of them processor time (December 29, 2026, with 68 sessions in the last week). So the clients are asked only while somebody sees the **Cost** page: at once when it opens, and then every 30 minutes, which is 2.2 ms/s. Who opens the page again and again cannot start them each time. A client that told something or was asked in the last 5 minutes is left alone, also when it did not answer, and the page has its figures after 0.2 seconds. How long it is left alone is `PAUSE` in `engines/meter/src/plans.rs`, and how soon an open page asks again is `pace` in `features/costs/useLimits.ts`.
 

@@ -33,6 +33,15 @@ impl File {
     pub fn text(&self) -> Option<&str> {
         std::str::from_utf8(&self.data).ok().filter(|t| !t.contains('\0'))
     }
+    /// What a copy with other line endings has as well.
+    pub fn content(&self) -> Cow<'_, [u8]> {
+        match self.text() {
+            Some(text) if text.contains('\r') => Cow::Owned(text.replace("\r\n", "\n").into()),
+            Some(text) if !text.is_empty() || self.size == 0 => Cow::Borrowed(text.as_bytes()),
+            // Without its text, only the size is known.
+            _ => Cow::Owned([&self.size.to_le_bytes(), &*self.data].concat()),
+        }
+    }
     pub fn script(&self) -> bool {
         const ENDS: [&str; 13] = [
             ".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".bash", ".zsh", ".ps1", ".rb", ".pl",
@@ -68,6 +77,8 @@ pub struct Skill {
     pub installed: i64,
     /// Changes with any file, so that an old test result is never shown for new text.
     pub hash: String,
+    /// The same for a copy that only has other line endings.
+    pub same: String,
     pub checks: Vec<Check>,
     pub score: u32,
     pub grade: char,
@@ -153,11 +164,17 @@ pub fn measure(folder: &str, files: &[File]) -> Option<Skill> {
     let header = header(&text);
     let mut order: Vec<_> = files.iter().collect();
     order.sort_by(|a, b| a.path.cmp(&b.path));
-    let mut sum = Sha256::new();
+    let (mut sum, mut same) = (Sha256::new(), Sha256::new());
     for f in order {
         sum.update(format!("{}\0{}\0", f.path, f.size));
         sum.update(&f.data);
+        let content = f.content();
+        same.update(format!("{}\0{}\0", f.path, content.len()));
+        same.update(&content);
     }
+    let text_of = |sum: Sha256| -> String {
+        sum.finalize()[..16].iter().map(|b| format!("{b:02x}")).collect()
+    };
     let name = header.name.as_deref().unwrap_or(folder);
     let cut: String = header.description.chars().take(LISTED).collect();
     let mut skill = Skill {
@@ -168,7 +185,8 @@ pub fn measure(folder: &str, files: &[File]) -> Option<Skill> {
         files: files.len(),
         scripts: files.iter().filter(|f| f.script()).count(),
         installed: 0,
-        hash: sum.finalize()[..16].iter().map(|b| format!("{b:02x}")).collect(),
+        hash: text_of(sum),
+        same: text_of(same),
         header,
         checks: vec![],
         score: 0,
@@ -218,6 +236,17 @@ struct Saved {
 pub fn millis(time: std::io::Result<SystemTime>) -> i64 {
     time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
 }
+/// The files of a skill, in order.
+pub fn files(dir: &Path) -> Vec<File> {
+    let mut list = Vec::new();
+    gather(dir, "", &mut list);
+    list.sort_by(|a, b| a.path.cmp(&b.path));
+    list.into_iter().map(load).collect()
+}
+fn load(e: Entry) -> File {
+    let data = if e.size <= TEXT { fs::read(e.from).unwrap_or_default() } else { vec![] };
+    File { path: e.path, size: e.size, data }
+}
 /// None when the folder holds no skill.
 pub fn read(dir: &Path, known: &Known) -> Option<Skill> {
     if !dir.join("SKILL.md").is_file() {
@@ -233,11 +262,6 @@ pub fn read(dir: &Path, known: &Known) -> Option<Skill> {
     let mut skill = match old.filter(|s| s.stamp == stamp) {
         Some(s) => s.skill,
         None => {
-            let load = |e: Entry| {
-                let data =
-                    if e.size <= TEXT { fs::read(e.from).unwrap_or_default() } else { vec![] };
-                File { path: e.path, size: e.size, data }
-            };
             let files: Vec<_> = list.into_iter().map(load).collect();
             let skill = measure(&dir.file_name()?.to_string_lossy(), &files)?;
             let saved = Saved { stamp, skill: skill.clone() };

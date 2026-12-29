@@ -1,5 +1,6 @@
 //! What the interface can ask and change. `packages/contracts` has the rules, and `schema` checks
 //! them before anything gets here.
+use super::sync::{Pick, Rule};
 use crate::{schema, terminal::Size, types::Client};
 use fledgent_js as js;
 use indexmap::IndexMap;
@@ -228,6 +229,9 @@ pub enum Request {
     Instructions { text: String },
     Freehand { enabled: bool },
     SyncShare { on: bool },
+    SyncSolve { picks: Option<Vec<Pick>>, rest: Option<Rule> },
+    SyncUndo { gaps: Vec<String> },
+    SyncLeave { gap: String, back: Option<bool> },
     Rollback,
     Review { action: String, key: String },
 }

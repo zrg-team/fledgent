@@ -21,6 +21,8 @@ const TEXTS: &[&str] = &[
     "resume",
     "folder",
     "query",
+    "with",
+    "rest",
 ];
 const FLAGS: &[&str] = &[
     "unlock-stdin",
@@ -34,6 +36,7 @@ const FLAGS: &[&str] = &[
     "no-browser",
     "no-git",
     "keep",
+    "all",
     "demo",
     "help",
 ];

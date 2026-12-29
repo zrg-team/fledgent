@@ -58,11 +58,11 @@ Each step can be used alone, and lands as soon as its tests pass.
 | 1.5 | What Fledgent told so far becomes notes | `engines/memory` | Built |
 | 1.6 | Memories for all projects leave the instruction files | `engines/memory` | Open. Follows [decision 3](#3-decisions) |
 | **2** | **Finding mismatches** | | |
-| 2.1 | The library that compares | `engines/sync` | Open |
-| 2.2 | Whole texts and limits of the instruction files | `clients/guides.rs` and the file of each client | Open |
-| 2.3 | Comparing skill folders | `engines/skills` | Open |
-| 2.4 | One list, and the command `sync` | `service/sync`, `command/sync.rs` | Open |
-| **3** | **Solving without changing files** | `service/sync` | Open |
+| 2.1 | The library that compares | `engines/sync` | Built |
+| 2.2 | Whole texts and limits of the instruction files | `clients/guides.rs` and the file of each client | Built |
+| 2.3 | Comparing skill folders | `engines/skills` | Built |
+| 2.4 | One list, and the command `sync` | `service/sync`, `command/sync.rs` | Built |
+| **3** | **Solving without changing files** | `service/sync`, `clients/start.rs` | Built, on the command line. The page has no place for it yet. [Not tried with a real Codex or OpenCode](#10-not-known-yet) |
 | **4** | **Solving in the files,** with preview and undo | `service/sync` | Open. Instructions wait for [decision 1](#3-decisions) |
 | **5** | **The page** | `apps/ui` | Open. Waits for an agreed [mock](../ui-concepts/onboarding-ui-mock.html) |
 | **6** | **Contradictions between sentences that look nothing alike,** with a client | `service/sync` | Open |
@@ -186,19 +186,21 @@ A client that keeps notes itself only gets those that its own list does not have
 
 ```text
 engines/sync/src/            a library. Knows no client by name, starts nothing, reads no file
-  lib.rs       the types
   units.rs     cuts a text into entries
-  pair.rs      finds what is the same, what differs and what is missing
+  pair.rs      finds what is the same, what differs, what is missing, and which side has changed
   servers.rs   compares the settings of MCP servers
-  agreed.rs    says which side has changed since the last agreement
   merge.rs     makes one text out of two                                   (step 4)
 
+engines/skills/src/compare.rs   compares the folders with skills
+
 engines/app/src/service/sync/
-  mod.rs       look, preview, solve, solve all, leave, undo. Is `sync.rs` today, with the shared memory
+  mod.rs       look, solve, solve all, leave, undo, and what a session is told
+  memory.rs    the shared memory of step 1
   guides.rs    instructions
   skills.rs    asks engines/skills
   servers.rs   MCP servers
   proof.rs     what the project itself shows, such as its lock file
+  agreed.rs    keeps what all clients said once
   back.rs      writes files safely and takes them back                     (step 4)
 ```
 
@@ -209,64 +211,80 @@ engines/app/src/service/sync/
 ```rust
 pub enum Area { Instructions, Skills, Servers }
 pub enum State {
-    /// Some clients have it, others do not, and nobody says otherwise.
-    Missing,
     /// Two sides say something different about the same thing.
     Differs,
+    /// Some clients have it, others do not, and nobody says otherwise.
+    Missing,
     /// It is there, but a client does not read it. `why` has the reason.
     Unread,
     /// Two copies that are still the same. A hint, never counted as a mismatch.
     Copies,
 }
 pub struct Mismatch {
-    pub id: String,             // stays while it is about the same thing
-    pub rev: String,            // changes with every text in it. Solving needs it
+    pub id: String,             // another one as soon as one of its texts has changed
     pub area: Area,
-    pub scope: Scope,           // project or user
+    pub scope: &'static str,    // `project` or `user`
     pub state: State,
     pub title: String,
-    pub sides: Vec<Side>,       // clients, place, line, text, at. Never the value of a key
+    pub sides: Vec<Side>,       // key, clients, places, text, above, version, at. Never a value
     pub without: Vec<Client>,   // the clients that have none of the sides
+    pub whole: Option<usize>,   // it is about these whole files, with so many entries
     pub likely: Option<Likely>, // the side that is probably right, and what shows it
-    pub fixes: Vec<Fix>,        // the first one is the suggestion
-    pub why: Option<Text>,
+    pub parts: Vec<Part>,       // what is not the same in the settings of a server
+    pub files: Vec<String>,     // the files of a skill that are not the same
+    pub why: Option<Text>,      // why people have to look at it first
+    pub how: Option<How>,       // how it is solved without changing a file
+    pub safe: bool,
+    pub choice: bool,           // nothing shows the right side, and one rule may say it
+    pub status: Status,         // open, solved or left
 }
 pub enum Proof { Changed, Project, Later }
-pub enum Fix {
-    Tell { side: usize },   // Fledgent tells it to its sessions. Changes no file
-    Route { key: String },  // a server goes to every client through Freehand. Changes no file
-    Copy { side: usize },   // the skill folder of this side goes to the other places
-    OneFile,                // one file has the whole text, the others import it
-    Write { side: usize },  // the text of this side goes into the other files
-}
+pub enum How { Tell, Route }
 ```
+
+**The ID is made of the texts.** A solution belongs to exactly what people have seen. When somebody changes one of the texts later, it is another mismatch, it is open again, and no session is told the old text. So nothing else has to be compared before something is solved. Only a skill that is missing and whole files keep their ID when their text changes, because then it is still about the same.
 
 ### Functions
 
 ```rust
 impl Service {
-    pub fn sync_look(&self, a: &Agent) -> Res<Look>;                                  // only reads
-    pub fn sync_preview(&self, a: &Agent, picks: &[Pick]) -> Res<Preview>;            // only reads
-    pub fn sync_solve(self: &Arc<Self>, a: &Agent, picks: &[Pick], plan: Option<&str>) -> Res<Solved>;
-    pub fn sync_all(self: &Arc<Self>, a: &Agent, write: bool, plan: Option<&str>) -> Res<Solved>;
-    pub fn sync_leave(&self, a: &Agent, id: &str, rev: &str, back: bool) -> Res<()>;
-    pub fn sync_undo(self: &Arc<Self>, a: &Agent, token: &str) -> Res<()>;
+    pub fn sync_look(&self, a: &Agent) -> Res<Look>;    // changes nothing
+    /// Without picks it is all that is safe, and with a rule also what the rule can decide.
+    pub fn sync_solve(&self, a: &Agent, picks: Option<Vec<Pick>>, rule: Option<Rule>) -> Res<Done>;
+    pub fn sync_undo(&self, a: &Agent, gaps: &[String]) -> Res<()>;
+    pub fn sync_leave(&self, a: &Agent, gap: &str, back: bool) -> Res<()>;
+    /// What a session of this client is told, because its own files do not have it.
+    pub fn told(&self, a: &Agent, client: Client) -> Told;
 }
 ```
 
+Step 4 adds a preview with the files before and after.
+
 ### What is safe
 
-**Solve all** takes only what cannot be wrong. The rest waits for people.
+**Solve all** takes what cannot be wrong. The rest waits for [one rule for all of it](#one-rule-for-the-rest), or for people.
 
 | State | Safe when |
 | --- | --- |
-| Missing | Nobody contradicts it. A server from a file of the repo is never safe, because it starts a program that somebody else chose |
-| Differs | Only one side has changed since both were the same. A later date alone is not enough |
+| Missing | Nobody contradicts it. It is not safe when all clients had it once, because then somebody has taken it out, or when all of them know something very much like it, because then it is probably an old version. A server from a file of the repo is never safe, because it starts a program that somebody else chose |
+| Differs | Only one side has changed since both were the same, or only one side fits the project. A later date alone is not enough |
 | Unread | Never. The reason has to go first |
 
-It picks only solutions that change no file, unless people have seen the preview and allow it.
+It picks only solutions that change no file. Step 4 adds the others, after people have seen the preview.
 
 **The last agreement:** when both sides are the same, their hash is kept. If they differ later, the side that still has this hash is the old one. So a forgotten copy is told apart from a real contradiction, without a model and without trusting dates.
+
+### One rule for the rest
+
+Nobody wants to decide a hundred conflicts one by one. So where nothing shows the right side, one answer counts for all of them:
+
+| Rule | Which side counts |
+| --- | --- |
+| `newer` | The one that was changed last. Of two servers, the one with the higher version |
+| `most` | The one that most clients have, then the newer one |
+| A client | The one of this client. Where it has none, the newer one |
+
+All of it can be taken back at once, and no file changes. **The rule never touches** what is there on purpose or may not be wanted: another key, a server that is turned off, two servers that only share their name, a server from a file of the project, something that somebody has taken out, and what is probably an old version. These stay as they are.
 
 ### What is saved
 
@@ -275,27 +293,28 @@ In the agent, as an optional field `sync` behind `memories`:
 | Field | What |
 | --- | --- |
 | `share` | All clients use one memory. Missing means off |
-| `told` | What Fledgent tells the sessions, for which clients, and which text it replaces |
-| `agreed` | The hashes from the last time that both sides were the same |
-| `left` | What people have left as it is, with the version that they have seen |
+| `solved` | The ID of each mismatch that is solved, and which side counts. Never its text: a session gets that from the file |
+| `left` | The IDs of those that people leave as they are |
+| `among` | The clients that were on this computer then, so that a session does not have to look for them |
 
-Earlier versions of files are in `~/.fledgent/sync` for 30 days.
+What all clients said once is in `~/.fledgent/sync/<id>.json`, as hashes only. The file goes when the project is taken out of Fledgent.
 
 ### Requests
 
 | Request | Command | Purpose |
 | --- | --- | --- |
 | `syncLook` | `sync` | Lists what does not match |
-| `syncPreview` | `sync show ID` | Both sides, the solutions, and the files before and after |
-| `syncSolve` | `sync solve ID [--with FIX]` | Solves one |
-| `syncAll` | `sync solve --all [--write]` | Solves everything that is safe |
+| | `sync show ID` | One of them |
+| `syncSolve` | `sync solve ID [--with NUMBER]` | Solves one. The number says which side counts, when nothing shows it |
+| `syncSolve` without `picks` | `sync solve --all` | Solves everything that is safe |
+| The same with `rest` | `sync solve --all --rest newer`, `most` or a client | Also decides what nothing shows, by [one rule](#one-rule-for-the-rest) |
 | `syncLeave` | `sync leave ID` | Leaves it as it is |
-| `syncUndo` | `sync undo TOKEN` | Takes a solution back |
+| `syncUndo`, or `syncLeave` with `back` | `sync undo ID` | It is open again |
 | `syncShare` | `sync memory on` or `off` | One memory for all clients |
 
 A session may only look. Whatever changes something is refused there, because the user decides.
 
-**It looks when somebody opens** the project, the page or the command. Nothing runs in the background. **Goal:** less than 50 ms for a first look, and less than 5 ms when nothing has changed. The measured numbers go into [PERFORMANCE.md](../PERFORMANCE.md).
+**It looks when somebody opens** the project, the page or the command. Nothing runs in the background. One look takes 69 ms in a project with 300 instructions and 24 skills, most of it for starting the program that reads the skills. See [PERFORMANCE.md](../PERFORMANCE.md).
 
 ### Writing a file
 
@@ -318,7 +337,7 @@ As soon as a project has both files, each client reads only its own. That is whe
 
 ### How it is compared
 
-1. **Cut the text into entries:** a paragraph, an item of a list, a row of a table, or a line of code. Headings say where an entry belongs. The front matter, HTML comments and the part that Fledgent writes are left out.
+1. **Cut the text into entries:** a paragraph, an item of a list, a row of a table, or a line of code. Headings say where an entry belongs, and so does the item that it is below or the line before it that ends with a colon. The front matter, HTML comments and the part that Fledgent writes are left out.
 2. **Find what is the same:** lower case, without signs for bold, code and quotes, single spaces, no full stop at the end. Then once more with the names of clients and their files replaced by one sign. Order does not count.
 3. **Find what differs:** the words that two entries share, divided by all of their words. They belong together **from 0.4 on**, when each is the best match of the other and no client reads both. In nine real files, 728 pairs of different entries reached at most 0.25, and the three pairs that had drifted apart had 0.62, 0.77 and 0.94.
 4. **Short entries,** with fewer than four words, are only compared by a list of things of which a project has one, such as the package manager. "Use npm" and "Use pnpm" share one word of three.
@@ -350,13 +369,14 @@ The first that answers: only one side has changed since the last agreement, the 
 
 ```text
 [Shared instructions]
-Instructions of this project that your own files do not have, or have in an older form. Where they
-disagree with a file, these count.
-- ...
+Instructions that your own files do not have, or have in an older form. Where they disagree with a
+file, these count.
+AGENTS.md, “Release”:
+- Before a release: Tag the version
 [/Shared instructions]
 ```
 
-At most 6,000 characters. Its limit: the old sentence is still in the file, and sessions that are started elsewhere read only the file.
+At most 6,000 characters. What has no room is named by its file, with the request to read it before the session begins. The same happens to all of it when a session starts with more than 24,000 characters already. Its limit: the old sentence is still in the file, and sessions that are started elsewhere read only the file.
 
 **One file** (step 4, decision 1). It ends the problem instead of repairing it each time:
 
@@ -379,7 +399,7 @@ A skill for all clients has to be in two folders, and these copies drift apart. 
 
 ```rust
 // engines/skills/src/compare.rs
-pub fn compare(agent: &Agent, homes: &Homes, known: &Known) -> Vec<Gap>;
+pub fn compare(agent: &Agent, homes: &Homes, store: &Store, clients: &[Client]) -> Result<Vec<Gap>>;
 // engines/skills/src/share.rs, step 4
 pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str, to: &[String]) -> Result<Done>;
 ```
@@ -395,7 +415,7 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 | A client skips it because its header is broken | `Unread`, with what is wrong |
 | The profile that Fledgent writes, and skills that it has learned | Nothing |
 
-**Fledgent lists it** (step 3): with Freehand, a session gets its skills from Fledgent. `Op::Names` gets a field `all`, and then lists the skills of every folder.
+**Fledgent lists it** (step 3): a session gets the name, the description and the path of the `SKILL.md`, at most 24 of them. That works with and without Freehand, and says which of two versions counts.
 
 **Copy the folder** (step 4): the old folder goes to the trash first, and **Restore** brings it back. It does not need decision 1, because Fledgent already writes there when a skill is installed.
 
@@ -416,8 +436,9 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 | Another key | `Differs`. Neither is shown |
 | The app cannot use it | `Unread`, with the reason |
 | Built-in servers and those that were added in Fledgent | Nothing. Every client can have them already |
+| A server that is a part of its client, such as `node_repl` of Codex. The folder of the client is in its settings | Nothing |
 
-**Through Freehand** (step 3): the server is turned on for the project with `routes::switch`, and every client reaches it. Only one of several entries, or a session would get each tool twice.
+**Through Freehand** (step 3): the server is turned on for the project with `routes::switch`, and every client reaches it. Only one of several entries, or a session would get each tool twice. From then on it is no mismatch any more, because sessions with Freehand only get what is turned on there. Without Freehand this is not offered.
 
 **In the settings of the client:** not planned now. Codex and OpenCode would get a key on the command line, where other programs can read it, and OpenCode has no command to remove a server.
 
@@ -428,7 +449,7 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 - **`tests/sync.test.mjs`:** a made-up project with one mismatch of each kind and an empty home folder. It looks, solves all, looks again, takes everything back, and compares every byte.
 - **No false alarm:** equal files with other line endings, another order and a profile of Fledgent have no mismatch.
 - **No key gets out:** a made-up key in `env`, `headers`, `args` and the address of a server is in no answer, no fault and no saved file.
-- **The command line stays short enough:** 6,000 characters of instructions, 40 skills and the longest list, for each client.
+- **The command line stays short enough:** a file with 400 rules, 6,000 characters of project instructions and a shared memory.
 - **With the real programs,** only after asking the user, because it uses the plan: each client answers a question that only a note of another one answers.
 
 ## 10. Not known yet
@@ -439,4 +460,5 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 | Can a Codex session without Freehand write a note? Its commands run in a sandbox | It only reads, and the page says so |
 | Does Claude Code read `@AGENTS.md` in a `CLAUDE.md` without asking? | **One file** says that it will ask once |
 | Which of two skills with the same name does OpenCode take? | The page says that it is not certain |
+| Do Codex and OpenCode follow what they are told in `[Shared instructions]`, where their own file says something else? | The page suggests **One file** first |
 | Does a skill that was written for one client work in another one? | The page says so before it is shared |

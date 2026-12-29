@@ -354,6 +354,29 @@ pub struct Event {
 pub struct SyncState {
     /// All clients use one memory. Missing means that nobody has decided, so they do not.
     pub share: Option<bool>,
+    /// What Fledgent tells the clients that do not have it, or have another version of it.
+    pub solved: Option<Vec<Solved>>,
+    /// The mismatches that the user leaves as they are.
+    pub left: Option<Vec<String>>,
+    /// The clients that were on this computer when something was solved.
+    pub among: Option<Vec<Client>>,
+}
+/// A mismatch that is solved. Its ID changes with its texts, so nobody is told something that has
+/// changed since.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Solved {
+    pub id: String,
+    pub area: Area,
+    /// The key of the side that counts. For a server it is the one of its route.
+    pub side: String,
+}
+/// What clients can have different versions of.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Area {
+    Instructions,
+    Skills,
+    Servers,
 }
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

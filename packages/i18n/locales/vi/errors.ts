@@ -177,6 +177,17 @@ export const errors: Translated<'errors'> = {
   memorySecret: 'Nội dung này có vẻ chứa mật khẩu hoặc khóa. Hãy bỏ phần đó đi.',
   memoryHidden: 'Ghi nhớ này có mật khẩu hoặc khóa mà phiên không được thấy, nên chỉ bạn mới sửa được.',
   syncOutsideSession: 'Chỉ bạn mới đổi được mục này, bên ngoài phiên chạy.',
+  syncChanged: 'Mục này vừa thay đổi. Hãy xem danh sách mới trước.',
+  syncSide: 'Hãy chọn bản nào được tính.',
+  syncNoWay: 'Fledgent không giải quyết được mục này nếu không sửa tệp.',
+  syncTooLong:
+    '{client} ngừng đọc sau {most} KB, mà các tệp của client này dài hơn thế. Tệp này có {size} KB.',
+  syncRemoved: 'Mọi client từng có mục này, nên có người đã gỡ nó khỏi các client còn lại.',
+  syncOlder: 'Mọi client đều biết một điều gần giống hệt, nên đây có lẽ là bản cũ.',
+  syncSkillBroken: 'Các client bỏ qua skill này vì phần đầu tệp SKILL.md không đúng: {what}',
+  syncFromProject:
+    'Một tệp của dự án khai báo máy chủ này, nên chương trình mà nó chạy có thể do người khác chọn.',
+  syncNeedsFreehand: 'Client khác kết nối tới máy chủ qua Freehand, mà dự án này đang tắt Freehand.',
   memoryNoWay: 'Không agent nào bạn chọn có thể ghi nhớ ở đây.',
   memoryEmpty: 'Hãy viết điều agent cần nhớ.',
   memoryLong:

@@ -24,6 +24,7 @@ jobs:
       - run: npm run check
       - run: cargo test --locked --manifest-path engines/js/Cargo.toml
       - run: cargo test --locked --manifest-path engines/clients/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/sync/Cargo.toml
       - run: cargo build --locked --examples --manifest-path engines/app/Cargo.toml
       - run: cargo test --locked --manifest-path engines/app/Cargo.toml
       - run: cargo test --locked --manifest-path engines/scan/Cargo.toml

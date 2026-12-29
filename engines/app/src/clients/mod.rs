@@ -74,6 +74,10 @@ pub trait Own: Sync {
     fn guides(&self, _world: &World, _root: &str) -> Vec<Found> {
         vec![]
     }
+    /// Words in an instruction that say that it is only about this client, such as its folder.
+    fn only(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// Adds the MCP servers in the settings of the user, or later those in files of the project.
     fn servers(&self, _found: &mut Collector, _of_project: bool) {}
     /// The file in a project that becomes the profile of an agent, and how it says its name there.

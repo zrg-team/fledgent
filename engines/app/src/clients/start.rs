@@ -3,7 +3,7 @@ use super::{
     broker,
     broker::{ask_passcode, claim, ForApp},
     calls, own,
-    profile::{freehand_file, guide, python, through_freehand, Known},
+    profile::{freehand_file, guide, python, through_freehand, Known, Told},
     routes::{servers, Route, Seen},
     vault::Vault,
 };
@@ -46,6 +46,8 @@ pub struct Going {
     pub optimize: bool,
     /// What the client does not know of the memory that all clients of the project share.
     pub known: Option<Known>,
+    /// What the files of other clients say, and its own do not.
+    pub told: Told,
 }
 /// The agent as it is saved now. What a session may use can change while it runs.
 pub type Current = Box<dyn Fn() -> Res<Agent> + Send + Sync>;
@@ -188,6 +190,9 @@ pub type Made = (Vec<String>, Option<String>);
 pub fn words(all: &[&str]) -> Vec<String> {
     all.iter().map(|w| w.to_string()).collect()
 }
+/// With more than this, a session is only told where to read what other clients know. Windows allows
+/// 32,767 characters for a whole command line.
+const FULL: usize = 24_000;
 /// How the client is started. `terminal` says whether the user sits in front of it.
 pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: bool) -> Res<Plan> {
     let fine = |task: &String| {
@@ -211,6 +216,8 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
         }
         instructions += &notes(world, a, client);
     }
+    let short = js::length(&instructions) + js::length(&going.told.whole) > FULL;
+    instructions += if short { &going.told.short } else { &going.told.whole };
     let mut env = BTreeMap::from([
         ("FLEDGENT_MCP_PIPE".to_owned(), None),
         ("FLEDGENT_SESSION_AGENT".to_owned(), Some(a.id.clone())),

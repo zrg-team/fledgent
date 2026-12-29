@@ -1,5 +1,5 @@
 //! Every client of a project knows the same. See docs/plans/CLIENT-SYNC.md.
-use super::{memory::Done, Service};
+use super::super::{memory::Done, Service};
 use crate::{
     clients::profile::{refresh, Known, NOTES},
     fault::Res,

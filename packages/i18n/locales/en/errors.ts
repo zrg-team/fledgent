@@ -184,6 +184,17 @@ export const errors = {
   memoryHidden:
     'This memory has a password or key in it that a session does not see, so only the user can change it.',
   syncOutsideSession: 'Only the user can change this, outside of a session.',
+  syncChanged: 'This has changed in the meantime. Look at the new list first.',
+  syncSide: 'Choose which version counts.',
+  syncNoWay: 'Fledgent can not solve this without changing a file.',
+  syncTooLong:
+    '{client} stops reading after {most} KB, and its files have more. This one has {size} KB.',
+  syncRemoved: 'All clients had this once, so somebody has taken it out of the others.',
+  syncOlder: 'All clients know something very much like it, so this is probably an old version.',
+  syncSkillBroken: 'Clients skip this skill, because the head of its SKILL.md is not right: {what}',
+  syncFromProject:
+    'A file of the project names this server, so somebody else may have chosen the program that it starts.',
+  syncNeedsFreehand: 'Other clients reach a server through Freehand, and that is off for this project.',
   memoryNoWay: 'None of the chosen agents can remember something here.',
   memoryEmpty: 'Write what the agents should remember.',
   memoryLong:

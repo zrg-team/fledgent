@@ -16,7 +16,7 @@ mod running;
 mod search;
 mod sessions;
 mod storage;
-mod sync;
+pub mod sync;
 #[cfg(test)]
 mod tests;
 mod tidy;
@@ -146,10 +146,11 @@ struct Snapshot<'a> {
     tidied: Option<tidy::Tidied>,
     agents: Vec<Box<RawValue>>,
 }
-/// Only a change of the storage or of a memory has a result of its own.
+/// Only a change of the storage, of a memory or of a mismatch has a result of its own.
 pub enum Own {
     Storage(Value),
     Memory(memory::Done),
+    Sync(sync::Done),
 }
 
 pub struct Service {
@@ -356,6 +357,7 @@ impl Service {
         self.terminals.drop_all(&a.id)?;
         self.runs.forget_all(&a.id);
         uninstall(&self.world, a);
+        sync::forget(&self.world, a);
         self.looked.lock().remove(&a.id);
         self.kits.expire();
         Ok(())
@@ -451,6 +453,7 @@ impl Service {
                 return told(&apps::machine(&self.world, &self.pool.dir, &agents)?);
             }
             "guides" => return told(&guides(&self.world, &self.agent(&id)?.root)),
+            "syncLook" => return told(&self.sync_look(&self.agent(&id)?)?),
             "nearby" => return told(&nearby(&self.agent(&id)?)),
             "live" => {
                 let root = self.agent(&id)?.root;
@@ -511,6 +514,7 @@ impl Service {
             let (name, done) = match own {
                 Own::Storage(done) => ("storage", js::text(&done)),
                 Own::Memory(done) => ("memory", js::text(&done)),
+                Own::Sync(done) => ("sync", js::text(&done)),
             };
             return told(&with(&text, name, &done)?);
         }

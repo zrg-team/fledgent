@@ -6,6 +6,7 @@
 mod bundled;
 mod check;
 mod clients;
+mod compare;
 mod fault;
 mod folder;
 mod install;
@@ -68,6 +69,11 @@ enum Op {
     Names {
         agent: Agent,
         client: Client,
+    },
+    /// The skills that not all of these clients have, or not in the same version.
+    Compare {
+        agent: Agent,
+        clients: Vec<Client>,
     },
     Keep {
         id: String,
@@ -156,6 +162,7 @@ fn run(q: Request) -> Result<Value> {
                     .collect::<Vec<_>>(),
             )
         }
+        Op::Compare { agent, clients } => give(compare::compare(&agent, homes, &store, &clients)?),
         Op::Keep { id, on } => give(store.keep(&id, on)?),
         Op::Test { hash, body } => give(store.save_test(&hash, &body)?),
         Op::Remove { agent, ids } => {

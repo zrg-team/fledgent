@@ -444,6 +444,26 @@ At first, each client only knows what it has kept itself. **One memory for all c
 
 In a terminal, `fledgent memory` reads and writes the same notes. See [the commands](CLI.md).
 
+### What your clients do not have in common
+
+Each client reads its own files. Claude Code looks into `CLAUDE.md`, and Codex and OpenCode into `AGENTS.md`, so a rule that you change in one of them is still the old one for the others. The same happens with skills, which are in several folders, and with MCP servers, which each client has in its own settings.
+
+Fledgent finds these mismatches and solves them **without changing one of your files**. For now this is a command in a terminal. A page for it follows.
+
+```sh
+fledgent sync               # what does not match
+fledgent sync solve --all   # solve everything that is safe
+fledgent sync undo ID       # take one back
+```
+
+- **Instructions:** a session is told what the files of its client do not say, or say in an older form.
+- **Skills:** a session is told where to find a skill that its client does not look for, or which of two versions counts.
+- **MCP servers:** Fledgent turns the server on for the project, so that every client reaches it through Freehand.
+
+**Safe** is only what nobody contradicts. When two files say something different, Fledgent decides alone only if just one of them has changed since both were the same, or if the project shows it: with a `pnpm-lock.yaml`, "use pnpm" is right. For all others one answer is enough: with `sync solve --all --rest newer` the side counts that was changed last, with `--rest most` the one that most clients have, and with `--rest claude` the one of this client. You can also choose for a single one with `sync solve ID --with NUMBER`, or leave it as it is with `sync leave ID`. A server that a file of the project names always waits for you, because it starts a program that somebody else may have chosen.
+
+A solution belongs to the texts that you have seen. When one of them changes later, the mismatch is open again. **Sessions that you start outside Fledgent** only read the files of their client, so they do not get any of this.
+
 ### Optimize memories
 
 Over time memories repeat each other, and some are no longer true. Select **Optimize** above the list of the page or the tab. As soon as suggestions wait for you, the button stands out and says **Review**, with their number. While they are open, the map shows only the memories that they are about. Select one to read it, and **Suggestions** leads back.

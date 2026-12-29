@@ -52,6 +52,10 @@ fledgent --root ../shop run --client claude
 | `apps`, `apps show APP` | List the ready-made apps, or show what one of them brings |
 | `apps new APP DIR [--client NAME] [--no-git]` | Make a new project folder with an app |
 | `apps use APP [--client NAME]`, `apps remove APP [--keep]` | Set up an app in this project, or take it out. `--keep` leaves its skills and tools |
+| `sync`, `sync show ID` | List what the instructions, skills and MCP servers of your clients do not have in common in this project, or show one of these mismatches |
+| `sync solve --all`, `sync solve ID [--with NUMBER]` | Solve everything that is safe, or one mismatch. `--with 2` says that the second side counts. No file changes |
+| `sync solve --all --rest newer\|most\|CLIENT` | Also decide where nothing shows the right side: the one that was changed last, the one that most clients have, or the one of a client |
+| `sync leave ID`, `sync undo ID` | Leave a mismatch as it is, or open it again |
 | `sync memory on\|off` | Let all clients of this project use one memory, or each its own |
 | `memory [NAME]`, `memory find WORDS` | List the notes of this memory, read one, or search their texts |
 | `memory add KIND "TITLE" "TEXT"` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference` |

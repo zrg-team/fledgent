@@ -134,6 +134,10 @@ export const app: Translated<'app'> = {
   done_memoryLeaveBack: 'Đề xuất đã hiện lại',
   done_syncShareOn: 'Từ giờ mọi client dùng chung một bộ nhớ',
   done_syncShareOff: 'Mỗi client lại dùng bộ nhớ riêng. Các ghi chú vẫn ở nguyên chỗ cũ.',
+  done_syncSolve: 'Đã giải quyết. Có hiệu lực từ phiên sau.',
+  done_syncUndo: 'Mục này lại mở',
+  done_syncLeave: 'Giữ nguyên như vậy',
+  done_syncLeaveBack: 'Mục này lại mở',
   done_memoryAutoOn: 'Từ giờ Fledgent tự tối ưu các ghi nhớ này',
   done_memoryAutoOff: 'Fledgent không còn tự thay đổi các ghi nhớ này nữa',
 }

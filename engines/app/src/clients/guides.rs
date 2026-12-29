@@ -9,7 +9,7 @@ use crate::{
     types::Client,
 };
 use fledgent_js as js;
-use indexmap::IndexMap;
+use indexmap::{map::Entry, IndexMap};
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
@@ -71,10 +71,14 @@ pub struct Found {
     /// The file that names it.
     pub by: Option<String>,
     pub list: Option<Vec<String>>,
+    /// It is in the project, but only for this user.
+    pub personal: bool,
+    /// The client stops after so many bytes of it.
+    pub stops: Option<u64>,
 }
 impl Found {
     pub fn new(path: String, kind: Kind, scope: Scope) -> Self {
-        Found { path, kind, scope, by: None, list: None }
+        Found { path, kind, scope, by: None, list: None, personal: false, stops: None }
     }
     pub fn files(&self) -> Vec<String> {
         self.list.clone().unwrap_or_else(|| vec![self.path.clone()])
@@ -324,8 +328,54 @@ pub fn guides(world: &World, root: &str) -> Guides {
     Guides { files, without }
 }
 
+/// The whole text of a file that clients read when a session starts.
+pub struct Source {
+    pub path: String,
+    pub label: String,
+    pub clients: Vec<Client>,
+    pub text: String,
+    /// It belongs to the project, so everybody who works on it has it.
+    pub project: bool,
+    pub at: f64,
+    /// Who stops after so many bytes of it.
+    pub stops: Option<(Client, u64)>,
+}
+/// What the clients are told in a project, for comparing it. What they wrote down themselves is no
+/// instruction, and what is behind an address is not read here. Two links to a file are one text.
+pub fn sources(world: &World, root: &str) -> Vec<Source> {
+    let top = project_of(root, &[".git".to_owned()]).unwrap_or_else(|| root.to_owned());
+    let mut all: IndexMap<String, Source> = IndexMap::new();
+    for client in Client::ALL.iter().copied() {
+        for x in own(client).guides(world, root).into_iter().filter(|x| x.kind != Memory) {
+            for path in x.files() {
+                let Ok(at) = fs::metadata(&path).and_then(|m| m.modified()) else { continue };
+                let real = crate::paths::real_or(&path);
+                let source = match all.entry(if WINDOWS { real.to_lowercase() } else { real }) {
+                    Entry::Occupied(known) => known.into_mut(),
+                    Entry::Vacant(new) => new.insert(Source {
+                        label: label(world, root, &path),
+                        clients: vec![],
+                        text: read(&path),
+                        project: !x.personal && inside(&top, &path),
+                        at: at
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0.0, |t| t.as_millis() as f64),
+                        stops: None,
+                        path,
+                    }),
+                };
+                if !source.clients.contains(&client) {
+                    source.clients.push(client);
+                }
+                source.stops = source.stops.or(x.stops.map(|most| (client, most)));
+            }
+        }
+    }
+    all.into_values().collect()
+}
+
 #[cfg(test)]
-pub(super) mod tests {
+pub mod tests {
     use super::*;
     use crate::testing::{world, Desk};
     /// A project with these files, in a home folder of its own.

@@ -111,11 +111,16 @@ impl Own for Codex {
             if !says(&file) || left <= 0.0 {
                 continue;
             }
-            left -= size_of(&file).unwrap_or_default() as f64;
+            let size = size_of(&file).unwrap_or_default() as f64;
+            let stops = (size > left).then_some(left as u64);
+            left -= size;
             let kind = if names.contains(name) { Usual } else { Named };
-            found.push(Found::new(file, kind, place(root, dir)));
+            found.push(Found { stops, ..Found::new(file, kind, place(root, dir)) });
         }
         found
+    }
+    fn only(&self) -> &'static [&'static str] {
+        &[".codex/", "CODEX_HOME", "codex exec", "codex mcp"]
     }
     fn servers(&self, c: &mut Collector, of_project: bool) {
         let (file, scope) = match of_project {

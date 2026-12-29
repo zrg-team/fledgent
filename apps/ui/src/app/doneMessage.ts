@@ -32,6 +32,10 @@ function doneKey(r: Request, sample: boolean): DoneKey {
       return r.on ? 'app.done_memoryAutoOn' : 'app.done_memoryAutoOff'
     case 'syncShare':
       return r.on ? 'app.done_syncShareOn' : 'app.done_syncShareOff'
+    case 'syncLeave':
+      return r.back ? 'app.done_syncLeaveBack' : 'app.done_syncLeave'
+    case 'syncSolve':
+    case 'syncUndo':
     case 'memoryApply':
     case 'memoryRemove':
     case 'memoryRestore':

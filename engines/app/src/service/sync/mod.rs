@@ -1,0 +1,394 @@
+//! Every client of a project knows the same: finds what their instructions, skills and MCP servers
+//! do not have in common, and solves it without changing a file. docs/plans/CLIENT-SYNC.md has the
+//! rules and the reasons.
+mod agreed;
+mod guides;
+mod memory;
+mod proof;
+mod servers;
+mod skills;
+#[cfg(test)]
+mod tests;
+
+use super::{asks::Request, Service};
+use crate::{
+    clients::{profile::Told, routes::switch},
+    fault,
+    fault::{Res, Text},
+    types::{Agent, Area, Client, Solved},
+};
+pub use agreed::forget;
+pub use fledgent_sync::pair::State;
+use fledgent_sync::servers::Part;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// A file, and the line in it.
+#[serde_with::skip_serializing_none]
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub file: String,
+    pub line: Option<usize>,
+}
+/// One version of something, and who has it.
+#[serde_with::skip_serializing_none]
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Side {
+    /// What an answer calls it by.
+    pub key: String,
+    pub clients: Vec<Client>,
+    pub places: Vec<Spot>,
+    pub text: Option<String>,
+    /// The line that the text belongs to.
+    pub above: Option<String>,
+    pub version: Option<String>,
+    /// When one of its files was changed last.
+    pub at: Option<f64>,
+}
+/// What shows that a side is right. A later change is only a hint.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Proof {
+    /// All of them said the same once, and only this side has changed since.
+    Changed,
+    /// Something in the project is as this side says, and not as the others say.
+    Project,
+    Later,
+}
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Likely {
+    /// Its place among the sides.
+    pub side: usize,
+    pub why: Proof,
+}
+/// How it is solved without changing a file: sessions are told, or reach a server through Freehand.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum How {
+    Tell,
+    Route,
+}
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    #[default]
+    Open,
+    Solved,
+    Left,
+}
+/// Something that the clients of a project do not have in common.
+#[serde_with::skip_serializing_none]
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Mismatch {
+    /// Another one as soon as one of its texts has changed.
+    pub id: String,
+    pub area: Area,
+    /// `project` or `user`
+    pub scope: &'static str,
+    pub state: State,
+    pub title: String,
+    pub sides: Vec<Side>,
+    /// The clients that have none of the sides.
+    pub without: Vec<Client>,
+    /// It is about all of these files, with so many entries.
+    pub whole: Option<usize>,
+    pub likely: Option<Likely>,
+    /// What is not the same in the settings of a server.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
+    /// The files of a skill that are not the same.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    /// Why people have to look at it first.
+    pub why: Option<Text>,
+    /// None when people have to do it themselves.
+    pub how: Option<How>,
+    /// Nothing speaks against it, so it can be solved together with others.
+    pub safe: bool,
+    /// Nothing shows which side is right, and a rule for all of them may say it.
+    pub choice: bool,
+    pub status: Status,
+}
+impl Mismatch {
+    fn new(id: String, area: Area, state: State, title: String) -> Self {
+        Mismatch {
+            id,
+            area,
+            state,
+            title,
+            scope: "project",
+            sides: vec![],
+            without: vec![],
+            whole: None,
+            likely: None,
+            parts: vec![],
+            files: vec![],
+            why: None,
+            how: None,
+            safe: false,
+            choice: false,
+            status: Status::Open,
+        }
+    }
+    fn is_open(&self) -> bool {
+        self.status == Status::Open && self.state != State::Copies
+    }
+}
+/// Which side counts where nothing shows the right one. It is one answer for all of them, because
+/// nobody wants to decide a hundred of them one by one.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Rule {
+    /// The one that was changed last, or has the higher version.
+    Newer,
+    /// The one that most clients have.
+    Most,
+    /// The one of this client, as far as it has one.
+    #[serde(untagged)]
+    One(Client),
+}
+impl Rule {
+    fn decide(self, sides: &[Side]) -> Option<&Side> {
+        let numbers = |s: &Side| -> Vec<u64> {
+            let version = s.version.as_deref().unwrap_or_default();
+            version.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect()
+        };
+        let newer = |a: &Side, b: &Side| {
+            let time = |s: &Side| s.at.unwrap_or_default();
+            time(a).total_cmp(&time(b)).then_with(|| numbers(a).cmp(&numbers(b)))
+        };
+        let more = |a: &Side, b: &Side| a.clients.len().cmp(&b.clients.len());
+        let own = match self {
+            Rule::One(client) => sides.iter().find(|s| s.clients.contains(&client)),
+            _ => None,
+        };
+        // Of two that are equal in everything, the first one counts.
+        let best = |a: &&Side, b: &&Side| match self {
+            Rule::Most => more(a, b).then_with(|| newer(a, b)),
+            _ => newer(a, b).then_with(|| more(a, b)),
+        };
+        own.or_else(|| sides.iter().rev().max_by(best))
+    }
+}
+/// The side that was changed last, when the times are not the same.
+fn later(sides: &[Side]) -> Option<Likely> {
+    let last = sides.iter().filter_map(|s| s.at).fold(0.0, f64::max);
+    let mut newest = sides.iter().enumerate().filter(|(_, s)| s.at == Some(last));
+    let (side, _) = newest.next()?;
+    let alone = sides.len() > 1 && newest.next().is_none();
+    alone.then_some(Likely { side, why: Proof::Later })
+}
+/// What a line about it says, on the page and in a terminal.
+fn titled(text: &str) -> String {
+    const LENGTH: usize = 160;
+    match fledgent_js::length(text) > LENGTH {
+        true => format!("{}…", fledgent_js::cut(text, LENGTH - 1).trim_end()),
+        false => text.to_owned(),
+    }
+}
+
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Look {
+    /// The clients on this computer.
+    pub clients: Vec<Client>,
+    /// How many instructions all of them know.
+    pub same: usize,
+    pub gaps: Vec<Mismatch>,
+}
+/// A mismatch to solve. Without a side it is the one that is probably right.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Pick {
+    pub gap: String,
+    pub side: Option<String>,
+}
+/// What was solved, so that it can be taken back.
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Done {
+    pub gaps: Vec<String>,
+}
+
+impl Service {
+    /// What the clients of a project do not have in common.
+    pub fn sync_look(&self, a: &Agent) -> Res<Look> {
+        let programs = self.programs()?;
+        let here = Client::ALL.iter().copied().filter(|c| programs.contains_key(c.name()));
+        self.look_among(a, here.collect())
+    }
+    fn look_among(&self, a: &Agent, clients: Vec<Client>) -> Res<Look> {
+        if clients.len() < 2 {
+            return Ok(Look { clients, ..Look::default() });
+        }
+        let world = &self.world;
+        let known = agreed::of(world, a);
+        // The skills are read by another program, so nobody waits for one after the other.
+        let (read, skills) = std::thread::scope(|s| {
+            let skills = s.spawn(|| skills::look(world, a, &clients));
+            let read = guides::Read::new(world, &a.root, &clients, &known);
+            (read, skills.join().expect("nothing in it can panic"))
+        });
+        if read.found.agreed != known {
+            agreed::keep(world, a, &read.found.agreed)?;
+        }
+        let mut gaps = read.gaps(&a.root);
+        gaps.extend(skills::gaps(skills?));
+        gaps.extend(servers::gaps(world, a, &clients));
+        let sync = a.sync.clone().unwrap_or_default();
+        for gap in &mut gaps {
+            if sync.left.iter().flatten().any(|id| *id == gap.id) {
+                gap.status = Status::Left;
+            } else if sync.solved.iter().flatten().any(|s| s.id == gap.id) {
+                gap.status = Status::Solved;
+            }
+        }
+        Ok(Look { clients, same: read.found.same, gaps })
+    }
+    /// Solves these, or everything that is safe. With a rule, it is also what the rule can decide.
+    /// No file changes.
+    pub fn sync_solve(&self, a: &Agent, picks: Option<Vec<Pick>>, rule: Option<Rule>) -> Res<Done> {
+        let look = self.sync_look(a)?;
+        let mut all = vec![];
+        match picks {
+            None => {
+                for gap in look.gaps.iter().filter(|g| g.is_open()) {
+                    if gap.safe {
+                        all.push(solution(gap, None)?);
+                    } else if let Some(rule) = rule.filter(|_| gap.choice) {
+                        let side = rule.decide(&gap.sides).map(|s| &*s.key);
+                        all.push(solution(gap, side)?);
+                    }
+                }
+            }
+            Some(picks) => {
+                for pick in &picks {
+                    let gap = look.gaps.iter().find(|g| g.id == pick.gap);
+                    let gap = gap.ok_or_else(|| fault!("syncChanged"))?;
+                    all.push(solution(gap, pick.side.as_deref())?);
+                }
+            }
+        }
+        let done = Done { gaps: all.iter().map(|s| s.id.clone()).collect() };
+        if all.is_empty() {
+            return Ok(done);
+        }
+        let there: Vec<&str> = look.gaps.iter().map(|g| &*g.id).collect();
+        self.change_sync(a, |x| {
+            for s in all.iter().filter(|s| s.area == Area::Servers) {
+                switch(&self.world, x, &s.side, true)?;
+            }
+            let sync = x.sync.get_or_insert_default();
+            sync.among = Some(look.clients.clone());
+            let new = |id: &String| all.iter().any(|s| s.id == *id);
+            // What has changed since is another mismatch, and nobody is told the old text of it.
+            let mut kept = sync.solved.take().unwrap_or_default();
+            kept.retain(|s| !new(&s.id) && (s.area == Area::Servers || there.contains(&&*s.id)));
+            kept.extend(all.iter().cloned());
+            sync.solved = Some(kept);
+            let left = sync.left.take().unwrap_or_default().into_iter();
+            sync.left = some(left.filter(|id| !new(id) && there.contains(&&**id)).collect());
+            x.event("syncSolve", &all.len().to_string());
+            Ok(())
+        })?;
+        Ok(done)
+    }
+    /// Takes back what was solved.
+    pub fn sync_undo(&self, a: &Agent, gaps: &[String]) -> Res<()> {
+        self.change_sync(a, |x| {
+            let sync = x.sync.get_or_insert_default();
+            let all = sync.solved.take().unwrap_or_default();
+            let (back, kept): (Vec<_>, Vec<_>) =
+                all.into_iter().partition(|s| gaps.contains(&s.id));
+            sync.solved = some(kept);
+            if back.is_empty() {
+                return Err(fault!("syncChanged"));
+            }
+            for s in back.iter().filter(|s| s.area == Area::Servers) {
+                // The user has taken it out of the settings since, so there is nothing to turn off.
+                let _ = switch(&self.world, x, &s.side, false);
+            }
+            x.event("syncUndo", &back.len().to_string());
+            Ok(())
+        })
+    }
+    /// Leaves one as it is, or no longer.
+    pub fn sync_leave(&self, a: &Agent, gap: &str, back: bool) -> Res<()> {
+        let look = self.sync_look(a)?;
+        let title = look.gaps.iter().find(|g| g.id == gap).map(|g| g.title.clone());
+        let title = title.ok_or_else(|| fault!("syncChanged"))?;
+        self.change_sync(a, |x| {
+            let sync = x.sync.get_or_insert_default();
+            let mut left = sync.left.take().unwrap_or_default();
+            left.retain(|id| id != gap);
+            if !back {
+                left.push(gap.to_owned());
+                let solved = sync.solved.take().unwrap_or_default().into_iter();
+                sync.solved = some(solved.filter(|s| s.id != gap).collect());
+            }
+            sync.left = some(left);
+            x.event(if back { "syncLook" } else { "syncLeave" }, &title);
+            Ok(())
+        })
+    }
+    /// Long after the look, a background process may have saved something else. That stays.
+    fn change_sync(&self, a: &Agent, then: impl FnOnce(&mut Agent) -> Res<()>) -> Res<()> {
+        self.pool.get()?.commit(&a.id, then)?;
+        Ok(())
+    }
+    /// What a session of this client is told, because its own files do not have it. A session also
+    /// starts when something cannot be read.
+    pub fn told(&self, a: &Agent, client: Client) -> Told {
+        let Some(sync) = &a.sync else { return Told::default() };
+        let solved = sync.solved.as_deref().unwrap_or_default();
+        let has = |area: Area| solved.iter().any(|s| s.area == area);
+        let mut clients = sync.among.clone().unwrap_or_default();
+        if !clients.contains(&client) {
+            clients.push(client);
+        }
+        let mut told = Told::default();
+        if has(Area::Instructions) {
+            // Who has changed something does not matter any more.
+            let read = guides::Read::new(&self.world, &a.root, &clients, &BTreeSet::new());
+            told.whole = read.told(&a.root, client, solved, ROOM);
+            told.short = read.told(&a.root, client, solved, 0);
+        }
+        if has(Area::Skills) {
+            let all = skills::look(&self.world, a, &clients).unwrap_or_default();
+            let text = skills::told(all, client, solved);
+            told.whole += &text;
+            told.short += &text;
+        }
+        told
+    }
+}
+/// How long the instructions may be that a session is told. Windows allows about 32,000 characters
+/// for a whole command line, and most of what a session starts with is there.
+const ROOM: usize = 6000;
+fn some<T>(list: Vec<T>) -> Option<Vec<T>> {
+    Some(list).filter(|list| !list.is_empty())
+}
+/// What is saved about a mismatch that is solved in this way.
+fn solution(gap: &Mismatch, side: Option<&str>) -> Res<Solved> {
+    if gap.how.is_none() {
+        return Err(gap.why.clone().map_or_else(|| fault!("syncNoWay"), crate::fault::Fault));
+    }
+    let side = match (side, gap.likely, &gap.sides[..]) {
+        (Some(key), _, sides) => sides.iter().find(|s| s.key == key),
+        (None, Some(likely), sides) => sides.get(likely.side),
+        (None, None, [only]) => Some(only),
+        _ => None,
+    };
+    let side = side.ok_or_else(|| fault!("syncSide"))?.key.clone();
+    Ok(Solved { id: gap.id.clone(), area: gap.area, side })
+}
+
+impl Service {
+    /// The answer to a request that solves something, takes it back or leaves it.
+    pub fn change_alike(&self, a: &Agent, r: Request) -> Res<Done> {
+        match r {
+            Request::SyncSolve { picks, rest } => return self.sync_solve(a, picks, rest),
+            Request::SyncUndo { gaps } => self.sync_undo(a, &gaps)?,
+            Request::SyncLeave { gap, back } => self.sync_leave(a, &gap, back == Some(true))?,
+            _ => {}
+        }
+        Ok(Done::default())
+    }
+}

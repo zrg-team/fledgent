@@ -107,6 +107,13 @@ pub struct Known {
     /// The client writes them by itself.
     pub keeps: bool,
 }
+/// What the files of other clients say and those of this one do not. The short text names the files
+/// instead of repeating what is in them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Told {
+    pub whole: String,
+    pub short: String,
+}
 /// How long these lines may be together. Windows allows about 32,000 characters for a whole command
 /// line, and most of what a session starts with is there.
 pub const NOTES: usize = 4800;
@@ -436,7 +443,7 @@ mod tests {
         let of = |a: &Agent, k: Option<&Known>| guide(&w, a, false, Some(Client::Codex), k);
         let list = known(&["- a — One (2026-12-28)"], 240, false);
         assert!(!of(&a, Some(&list)).contains("[Memory]"));
-        a.sync = Some(crate::types::SyncState { share: Some(true) });
+        a.sync = Some(crate::types::SyncState { share: Some(true), ..Default::default() });
         let text = of(&a, Some(&list));
         for part in ["[Memory]\n", "- a — One (2026-12-28)\nAnd 240 more.", "memory add KIND"] {
             assert!(text.contains(part), "{part}: {text}");
