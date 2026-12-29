@@ -421,6 +421,8 @@ impl Work<'_> {
         self.app.open.lock().remove(&digest(tested));
         let mut s = self.shared.lock();
         self.settle(&tested.name, &mut |a| s.record(a, job, &done))?;
+        // The next look must not take it for one that the user has removed.
+        s.busy.shift_remove(&tested.name);
         (s.misses, s.how) = (0, How::Done);
         Ok(())
     }
@@ -668,6 +670,42 @@ mod tests {
         let a = shop.agent();
         let d = a.documents.as_ref().unwrap();
         assert!(d.queue.is_none() && d.halted.is_none());
+    }
+    #[test]
+    fn a_look_right_after_a_result_does_not_drop_it() {
+        let shop = shop("right-after");
+        let change = |fun: Change| shop.change(fun);
+        let (world, pool, open) = (&shop.world, &shop.pool, &shop.open);
+        let ask = |q: &Query| answers(q.prompt);
+        let app = Workshop { world, pool, open, ask: &ask, change: &change };
+        let run = Evaluation {
+            from: "documents",
+            client: Client::Claude,
+            auto: true,
+            since: now(),
+            pulse: now(),
+            items: vec![],
+            ended: None,
+        };
+        let shared = Shared {
+            busy: Busy::new(),
+            run,
+            over: false,
+            misses: 0,
+            rev: None,
+            others: HashMap::new(),
+            how: How::Done,
+        };
+        let report = &|_| ();
+        let work =
+            Work { app: &app, id: &shop.id, generation: "g", report, shared: Mutex::new(shared) };
+        // The one that helps leaves the drafts, and the one of its own that does not leaves the agent.
+        while let Some((job, stop)) = work.begin().unwrap() {
+            work.test(&job, &stop).unwrap();
+            work.look().unwrap();
+            assert!(!stop.is_set(), "{}", job.skill.name);
+        }
+        assert_eq!(work.shared.lock().run.items.len(), 4);
     }
     #[test]
     fn the_user_can_stop_it() {
