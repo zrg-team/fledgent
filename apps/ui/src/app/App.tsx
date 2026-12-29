@@ -1,7 +1,7 @@
 import { Modal } from '../components/Modal'
 import { Tips } from '../components/Tips'
 import { AddAgent } from '../features/agents/AddAgent'
-import { IconEditor } from '../features/agents/IconEditor'
+import { IconDialog } from '../features/agents/IconDialog'
 import { LearnResult } from '../features/result/LearnResult'
 import { useOwnRuns } from '../features/running/ownRuns'
 import { Search } from '../features/search/Search'
@@ -61,7 +61,7 @@ export function App() {
         </div>
         {app.searching && <Search app={app} close={() => app.setSearching(false)} />}
         {editingIcon && (
-          <IconEditor
+          <IconDialog
             name={editingIcon.name}
             index={db.agents.indexOf(editingIcon)}
             initial={editingIcon.icon}
@@ -71,7 +71,7 @@ export function App() {
             }
           >
             {error}
-          </IconEditor>
+          </IconDialog>
         )}
         {app.adding && (
           <Modal title={t('app.addAgent')} close={app.stopAdding}>

@@ -62,9 +62,11 @@ Each step can be used alone, and lands as soon as its tests pass.
 | 2.2 | Whole texts and limits of the instruction files | `clients/guides.rs` and the file of each client | Built |
 | 2.3 | Comparing skill folders | `engines/skills` | Built |
 | 2.4 | One list, and the command `sync` | `service/sync`, `command/sync.rs` | Built |
-| **3** | **Solving without changing files** | `service/sync`, `clients/start.rs` | Built, on the command line. The page has no place for it yet. [Not tried with a real Codex or OpenCode](#10-not-known-yet) |
+| **3** | **Solving without changing files** | `service/sync`, `clients/start.rs` | Built, on the command line and in **Your clients** on the **Overview**. [Not tried with a real Codex or OpenCode](#10-not-known-yet) |
 | **4** | **Solving in the files,** with preview and undo | `service/sync` | Open. Instructions wait for [decision 1](#3-decisions) |
-| **5** | **The page** | `apps/ui` | Open. Waits for an agreed [mock](../ui-concepts/onboarding-ui-mock.html) |
+| **5** | **The page** | `apps/ui` | |
+| 5.1 | The line in **Your clients** on the **Overview**: solve, choose, leave and take back | `features/sync`, `features/overview/Alike.tsx` | Built. [What it leaves out](#the-page) |
+| 5.2 | The same while a project is added | `apps/ui` | Open. Waits for an agreed [mock](../ui-concepts/onboarding-ui-mock.html) |
 | **6** | **Contradictions between sentences that look nothing alike,** with a client | `service/sync` | Open |
 
 The documents change with each step: `GUIDE.md`, `ENGINES.md`, `PRIVACY.md`, `CLI.md`, CONTRIBUTING.md.
@@ -442,11 +444,21 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 
 **In the settings of the client:** not planned now. Codex and OpenCode would get a key on the command line, where other programs can read it, and OpenCode has no command to remove a server.
 
+### The page
+
+`features/sync` asks and counts, so that another page can use the same. `features/overview/Alike.tsx` draws the line and its list.
+
+- **Only the clients of the project count.** The service compares all clients on the computer. The page leaves out what only another one misses, and **Solve** sends the IDs of what is in the list. The rule for the rest has no such list, so it also settles what another client misses.
+- **It asks again** when the project or one of its files with instructions has changed, and when the window comes back after a minute or more. Skills and servers that change in the meantime show up then.
+- **What is settled stays in reach.** A server that every client reaches is no mismatch any more, so the page takes it from `solved`.
+- **Not built:** leaving many of them at once. What may be an old version, or was taken out by somebody, has to be decided one by one.
+
 ## 9. Tests
 
 - **`engines/sync`:** every case above with a small text, and two made-up readers, so that it cannot depend on one client.
 - **`engines/memory`:** the base folder in each case, the order and room of `Known`, `by` in a note, sharing off, and two writers.
 - **`tests/sync.test.mjs`:** a made-up project with one mismatch of each kind and an empty home folder. It looks, solves all, looks again, takes everything back, and compares every byte.
+- **`tests/alike.test.mjs`:** which of them the page counts, what is settled, and the sample project.
 - **No false alarm:** equal files with other line endings, another order and a profile of Fledgent have no mismatch.
 - **No key gets out:** a made-up key in `env`, `headers`, `args` and the address of a server is in no answer, no fault and no saved file.
 - **The command line stays short enough:** a file with 400 rules, 6,000 characters of project instructions and a shared memory.

@@ -24,6 +24,7 @@ import { drive } from './drive'
 import { map } from './map'
 import { overview } from './overview'
 import { guides } from './guides'
+import { sync } from './sync'
 import { optimize } from './optimize'
 import { documents } from './documents'
 import { grow } from './grow'
@@ -77,6 +78,7 @@ export const en = {
     map,
     overview,
     guides,
+    sync,
     optimize,
     documents,
     grow,

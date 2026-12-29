@@ -1,4 +1,4 @@
-import { clients, type Guides } from '@fledgent/contracts'
+import { clients, type Guides, type SyncLook } from '@fledgent/contracts'
 import { Activity, ArrowUpRight } from 'lucide-react'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -10,10 +10,10 @@ import { Quick } from './parts'
 import { Results } from './Results'
 
 /** Who gets what the project knows, what runs now, and what came of it. */
-export function Work(shared: Shared & { guides?: Guides }) {
+export function Work({ look, ...shared }: Shared & { guides?: Guides; look?: SyncLook }) {
   return (
     <>
-      <Clients {...shared} />
+      <Clients {...shared} look={look} />
       <Running {...shared} />
       <Results {...shared} />
     </>

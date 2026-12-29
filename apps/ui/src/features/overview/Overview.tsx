@@ -12,15 +12,16 @@ import type { LiveState } from '../../lib/useLive'
 import { useTests } from '../grown/useTests'
 import { useGuides } from '../guides/useGuides'
 import { Dock } from '../map/Dock'
-import { OptimizePanel } from '../optimize/OptimizePanel'
 import { useOptimize } from '../optimize/useOptimize'
 import { TestSkills } from '../skills/TestSkills'
+import { useSync } from '../sync/useSync'
 import { Board } from './Board'
 import { useFolds } from './folds'
 import { bytesOf, tokensOf, type Reveal } from './model'
 import { useAlone } from './useAlone'
 import { useWhole } from './useWhole'
 
+const OptimizePanel = part(() => import('../optimize/OptimizePanel').then((m) => m.OptimizePanel))
 const SkillMap = part(() => import('../map/SkillMap').then((m) => m.SkillMap))
 
 /** The first page of a project: everything about it at one look, and the way to all other pages. */
@@ -50,6 +51,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
     { a } = ctx
   const whole = useWhole(ctx, now.live, alone.on.memories),
     guides = useGuides(a.id, a.version),
+    look = useSync(a.id, a.version, guides),
     tests = useTests(ctx),
     optimize = useOptimize(ctx),
     folds = useFolds(a.id, firstSteps(a))
@@ -116,7 +118,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
         )}
       </PageBar>
       <Board
-        {...{ ctx, board, whole, alone, guides, folds, reveal, seen, tests, test }}
+        {...{ ctx, board, whole, alone, guides, look, folds, reveal, seen, tests, test }}
         dock={<Dock ctx={ctx} optimize={optimize} />}
       />
       {optimize.open && <OptimizePanel ctx={ctx} now={optimize} />}

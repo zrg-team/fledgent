@@ -1,4 +1,4 @@
-import type { Guides } from '@fledgent/contracts'
+import type { Guides, SyncLook } from '@fledgent/contracts'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
 import type { CanvasBoard, Link } from '../../components/canvas/board'
@@ -39,12 +39,14 @@ export type Shared = {
 export function Board({
   board,
   guides,
+  look,
   seen,
   dock,
   ...given
 }: Omit<Shared, 'port'> & {
   board: CanvasBoard
   guides?: Guides
+  look?: SyncLook
   /** The node that has just been brought into view. */
   seen: string
   dock: ReactNode
@@ -56,7 +58,7 @@ export function Board({
   const ports = usePorts(
       board,
       seen,
-      ...[a, folds.state, guides, runs, branches, memory, results, skills, ctx.firstRead],
+      ...[a, folds.state, guides, look, runs, branches, memory, results, skills, ctx.firstRead],
     ),
     { port } = ports
   /** Whether something new may come in from there right now. A test only shows on its own wire. */
@@ -90,7 +92,7 @@ export function Board({
         <Hub {...shared} />
       </Column>
       <Column closed={closed} name="whWork">
-        <Work {...shared} guides={guides} />
+        <Work {...shared} guides={guides} look={look} />
       </Column>
     </Canvas>
   )

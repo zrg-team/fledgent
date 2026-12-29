@@ -214,7 +214,7 @@ export function someOf<T>(list: T[], most: number, folds: Folds, id: string, nam
   if (folds.isOpen('in-all-' + id)) return list
   return list.filter((x, i) => i < most || folds.isOpen('in-' + name(x)))
 }
-/** The last line of an open node. It shows the others right there, and has the way to the page. */
+/** The last line of an open node. It shows the others right there, and has the way to the page, if any. */
 export function Rest({
   id,
   folds,
@@ -225,8 +225,8 @@ export function Rest({
   id: string
   folds: Folds
   more?: number
-  page: string
-  go: () => void
+  page?: string
+  go?: () => void
 }) {
   const { t } = useI18n()
   const all = folds.isOpen('in-all-' + id)
@@ -238,10 +238,12 @@ export function Rest({
           <ChevronDown data-up={all || undefined} />
         </button>
       )}
-      <button type="button" className="whPage" onClick={go}>
-        {t('overview.openPage', { page })}
-        <ArrowUpRight />
-      </button>
+      {page && (
+        <button type="button" className="whPage" onClick={go}>
+          {t('overview.openPage', { page })}
+          <ArrowUpRight />
+        </button>
+      )}
     </div>
   )
 }

@@ -34,7 +34,15 @@ import {
   type MemoryDone,
   type MemoryReply,
 } from './memory'
-import { SyncLeave, SyncSolve, SyncState, SyncUndo, type SyncAsk, type SyncDone } from './sync'
+import {
+  SyncLeave,
+  SyncSolve,
+  SyncState,
+  SyncUndo,
+  type SyncAsk,
+  type SyncDone,
+  type SyncLook,
+} from './sync'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
@@ -658,6 +666,7 @@ export type AskReply = {
     | LiveChanged
     | Machine
     | Guides
+    | SyncLook
     | Nearby[]
     | Evaluations
     | Market

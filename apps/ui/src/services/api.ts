@@ -52,6 +52,7 @@ import type {
   TerminalPart,
   TerminalSize,
   Usage,
+  SyncLook,
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
 import type * as Sample from '../demo'
@@ -190,6 +191,10 @@ export let running: typeof looks = looks
 /** The files that each client reads by itself when it starts in the folder of an agent. */
 export const guides = async (id: string): Promise<Guides> =>
   demo ? sample.sampleGuides(id) : ask<Guides>({ op: 'guides', id })
+
+/** What the clients on this computer do not have in common in a project. */
+export const syncLook = async (id: string): Promise<SyncLook> =>
+  demo ? sample.sampleSync(id) : ask<SyncLook>({ op: 'syncLook', id })
 
 /** Documents of the project that it could learn from, and does not yet. */
 export const nearby = async (id: string): Promise<Nearby[]> =>

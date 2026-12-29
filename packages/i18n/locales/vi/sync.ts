@@ -1,0 +1,53 @@
+import type { Translated } from '../../types'
+
+export const sync: Translated<'sync'> = {
+  about: 'Chỗ các client khác nhau',
+  open: '{count} chỗ khác nhau',
+  same: 'Mọi client đều biết như nhau',
+  sameOne: 'Client này biết những gì client khác biết',
+  instructions: '{count} hướng dẫn',
+  skills: '{count} skill',
+  servers: '{count} máy chủ',
+  settled: '{count} mục đã xong',
+  solve: 'Giải quyết {count}',
+  solveAbout:
+    'Phiên bạn mở tại đây sẽ biết những gì client của nó còn thiếu. Không tệp nào của bạn bị sửa, và bạn có thể hoàn tác.',
+
+  missing: '{clients} chưa có',
+  unread: '{clients} không đọc',
+  differs: '{count} bản khác nhau',
+  whole: 'Có {count} hướng dẫn trong đó',
+  files: 'Khác nhau: {files}',
+  part_another: 'Hai máy chủ khác nhau, chỉ trùng tên',
+  part_version: 'Khác phiên bản',
+  part_address: 'Khác địa chỉ',
+  part_arguments: 'Khởi động theo cách khác nhau',
+  part_folder: 'Khởi động ở thư mục khác nhau',
+  part_names: 'Chỉ một bên có: {names}',
+  part_values: 'Khác giá trị: {names}',
+  part_tools: 'Khác công cụ: {names}',
+  part_off: 'Đang tắt ở một bên',
+  likely_changed: 'Có lẽ đúng: chỉ bản này thay đổi kể từ khi chúng giống nhau.',
+  likely_project: 'Có lẽ đúng: dự án đang dùng như vậy.',
+  likely_later: 'Sửa gần đây nhất',
+
+  use: 'Dùng bản này',
+  useAbout: 'Phiên mới của các client khác sẽ biết bản này mới được tính. Không tệp nào bị sửa.',
+  tell: 'Báo cho {clients}',
+  tellAbout: 'Phiên mới bạn mở tại đây cũng sẽ biết. Không tệp nào bị sửa.',
+  route: 'Dùng ở mọi client',
+  routeAbout: 'Bật máy chủ này cho dự án. Khi đó mọi client dùng nó qua Freehand.',
+  leave: 'Giữ nguyên',
+  leaveAbout: 'Để nguyên như vậy và không tính là khác nhau nữa.',
+
+  rest: 'Có {count} mục không rõ bản nào đúng. Một quy tắc có thể quyết định:',
+  restLabel: 'Bản nào được tính',
+  rest_newer: 'Bản sửa gần đây nhất',
+  rest_most: 'Bản mà nhiều client có nhất',
+  rest_one: 'Bản của {client}',
+
+  solved: 'Đã giải quyết',
+  left: 'Giữ nguyên',
+  back: 'Hoàn tác',
+  allBack: 'Hoàn tác mọi mục đã giải quyết',
+}

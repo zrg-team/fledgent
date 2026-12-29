@@ -6,7 +6,7 @@ import { ClientChoice } from '../../components/ClientChoice'
 import { FolderPick } from '../../components/FolderPick'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useMachine } from '../../lib/useMachine'
-import { IconEditor } from './IconEditor'
+import { IconDialog } from './IconDialog'
 
 /** Most folders have a name that also fits an agent. */
 const nameOf = (path: string) =>
@@ -107,7 +107,7 @@ export function AddAgent({
         </button>
       </div>
       {editing && (
-        <IconEditor
+        <IconDialog
           index={index}
           name={name}
           initial={icon}

@@ -76,7 +76,7 @@ The **Overview** shows your whole project on one map, from left to right:
 1. **What it learns from.** Your **Sessions** and your **Documents**, with what became of them.
 2. **What it has.** The **Grown** card lists its skills, and below it are its **Memory** and what you gave it: **Instructions**, **MCP servers**, **Installed skills**, **Apps**, the command-line tools of this computer, **Freehand** and the project folder.
 3. **Your project,** in the middle of it all. It says how much it has learned and how much of that is from this week. Below are the three things that it can do by itself.
-4. **Who works with it.** **Your clients** with what each of them gets, the sessions that are **Running** now, and the newest **Results**.
+4. **Who works with it.** **Your clients** with what each of them gets and [what they do not have in common](#what-your-clients-do-not-have-in-common), the sessions that are **Running** now, and the newest **Results**.
 
 **Every node opens in its place.** Select it for what is in it, and select one of its lines for more. **Details** opens all of them at once, and **Compact** closes them. Nodes make room for each other, so nothing is covered. You can drag them, and the map keeps their places.
 
@@ -471,7 +471,14 @@ In a terminal, `fledgent memory` reads and writes the same notes. See [the comma
 
 Each client reads its own files. Claude Code looks into `CLAUDE.md`, and Codex and OpenCode into `AGENTS.md`, so a rule that you change in one of them is still the old one for the others. The same happens with skills, which are in several folders, and with MCP servers, which each client has in its own settings.
 
-Fledgent finds these mismatches and solves them **without changing one of your files**. For now this is a command in a terminal. A page for it follows.
+Fledgent finds these mismatches and solves them **without changing one of your files**. **Your clients** on the [Overview](#overview) has a line for them, such as **5 differences**. It is only about the clients that work with this project.
+
+- **Solve** on that line solves everything that is safe with one click.
+- **Select the line** for the list. Each entry says who misses something, or has all versions with their file. There you choose which version counts with **Use this**, or keep both with **Leave it**.
+- **One rule can decide the rest:** the version changed last, the one that most clients have, or the one of a client.
+- **Settled** at the end of the list has everything that you have solved or left. **Take back** opens it again.
+
+The same works in a terminal:
 
 ```sh
 fledgent sync               # what does not match

@@ -37,6 +37,7 @@ import { changeMemory, isMemory, tidiesItself } from './tidy'
 import { addFolder } from './memory'
 import { activity, atlas, sampleTools } from './sample'
 import { changeStorage } from './storage'
+import { alikeSample, settleSample } from './sync'
 import { dropSample } from './terminals'
 import { refreshUsage, sampleModels, usageOf } from './usage'
 
@@ -359,10 +360,15 @@ export function simulate(r: Request) {
     }
     if (r.op === 'syncShare') {
       shareMemory(a.id, r.on)
-      a.sync = { share: r.on }
+      a.sync = { ...a.sync, share: r.on }
       a.events.unshift({ at: Date.now(), rev: a.rev, kind: r.op, detail: r.on ? 'on' : 'off' })
       a.version++
       return { ...structuredClone(db), memory: { id: null, token: null } }
+    }
+    if (r.op === 'syncSolve' || r.op === 'syncUndo' || r.op === 'syncLeave') {
+      settleSample(a, r)
+      a.version++
+      return structuredClone(db)
     }
     const stack = undo.get(a.id) || []
     if (r.op === 'sleepAuto') a.sleepAuto = r.enabled
@@ -559,6 +565,9 @@ function catchUp(a: View) {
   advance(a, () => stack.push(structuredClone({ policy: a.policy, usage: a.usage })))
   undo.set(a.id, stack)
   a.canUndo = !!stack.length
+}
+export function sampleSync(id: string) {
+  return alikeSample(structuredClone(db!.agents.find((a) => a.id === id)!))
 }
 export function sampleEvaluation(id: string) {
   return simulate({ op: 'list' }).agents.find((a) => a.id === id)?.evaluation ?? {}
