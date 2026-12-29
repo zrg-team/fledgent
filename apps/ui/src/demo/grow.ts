@@ -1,4 +1,4 @@
-import type { View } from '@fledgent/contracts'
+import type { Note, View } from '@fledgent/contracts'
 import { docFile } from '../lib/skills'
 import { folderOf } from './documents'
 import { beginDrafts } from './evaluation'
@@ -15,13 +15,14 @@ export function allowSample(a: View, want: { sessions?: boolean; documents?: boo
     a.running = want.sessions
   }
 }
-/** Conventions from sessions go into the profile without a question. */
+/** Conventions go into the profile without a question, unless they go against one of the user. */
 export function growRules(a: View) {
-  const found = a.pending.filter((n) => n.source === 'history')
+  const alone = (n: Note) => a.grow?.[n.source === 'resource' ? 'documents' : 'sessions']
+  const found = a.pending.filter((n) => alone(n) && !a.against?.[n.id])
   if (!found.length) return
   a.rev++
-  a.pending = a.pending.filter((n) => n.source !== 'history')
-  a.policy.rules = [...a.policy.rules, ...found.map((n) => ({ ...n, auto: true }))]
+  a.pending = a.pending.filter((n) => !found.includes(n))
+  a.policy.rules = [...a.policy.rules, ...found.map((n) => ({ ...n, auto: true, since: Date.now() }))]
   note(a, 'growRules', `+${found.length} ~0 -0`)
 }
 /** Takes away what came from removed documents, and tests what is new. */

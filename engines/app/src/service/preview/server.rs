@@ -1,6 +1,7 @@
 //! Shows a project to this computer only: its files, or the website that its own program serves.
 use super::{
     files::{end_of, kind_of, link, name_in, type_of, within, Found, Kind, PAGE, SCRIPT},
+    still::{still, RULES},
     viewer::viewer,
 };
 use crate::{
@@ -25,6 +26,7 @@ use std::{
 
 /// Fledgent's own parts have names that no project uses.
 const OWN: &str = "/__fledgent/";
+const STILL: &str = "/__fledgent/still/";
 /// Changed files are looked for this often, but only while somebody sees the page.
 const BEAT: Duration = Duration::from_millis(600);
 /// Without a viewer for this long, nobody needs the server.
@@ -168,6 +170,10 @@ impl PreviewServer {
         let way = if plain { "/".to_owned() } else { format!("{OWN}view/") };
         format!("{}{way}{}", self.url(), link(name))
     }
+    /// The address of a small picture of a file.
+    pub fn still(&self, name: &str) -> String {
+        format!("{}{STILL}{}", self.url(), link(name))
+    }
     pub fn close(&self) {
         let mut state = self.shop.state.lock();
         state.closed = true;
@@ -232,6 +238,16 @@ impl Shop {
             "changes" => return self.tell_changes(asked),
             _ => {}
         }
+        if let Some(name) = name.strip_prefix("still/").and_then(name_in) {
+            let found = within(&self.root, &name).filter(|x| x.is.is_file());
+            let made = found.and_then(|x| still(&name, &x, kind_of(&x.file)));
+            let Some(page) = made else { return refuse(asked, 404) };
+            let rules = format!("{RULES}{FRAMES}");
+            let mut lines = with(&[("Content-Type", PAGE)]);
+            lines.retain(|(name, _)| *name != "Content-Security-Policy");
+            lines.push(("Content-Security-Policy", &rules));
+            return asked.answer(200, &lines, page.as_bytes());
+        }
         let wanted = name.strip_prefix("view/").and_then(name_in);
         let found = wanted.as_ref().and_then(|name| within(&self.root, name));
         let found = found.filter(|x| !x.is.is_file() || kind_of(&x.file).is_some());
@@ -269,7 +285,13 @@ impl Shop {
     }
     fn file(&self, asked: &mut Asked) -> io::Result<()> {
         let Some(name) = name_in(&asked.url) else { return refuse(asked, 400) };
-        let home = self.state.lock().home.clone();
+        // A small picture says itself where its page is, because another page can be open.
+        let small = asked.header("referer").and_then(|from| {
+            let name = name_in(from.split_once(STILL)?.1)?;
+            Some(name.rsplit_once('/').map_or(String::new(), |(home, _)| home.to_owned()))
+        });
+        let is_small = small.is_some();
+        let home = small.unwrap_or_else(|| self.state.lock().home.clone());
         let find = |name: &str| {
             let near = || within(&self.root, &format!("{home}/{name}"));
             within(&self.root, name).or_else(|| (!home.is_empty()).then(near).flatten())
@@ -291,7 +313,7 @@ impl Shop {
         {
             let mut state = self.state.lock();
             // A page can ask for thousands of files. The first ones are those it is made of.
-            if state.sent.len() < 400 {
+            if state.sent.len() < 400 && !is_small {
                 state.sent.insert(name, (file.clone(), state_of(&is)));
             }
         }
@@ -517,6 +539,36 @@ mod tests {
         }
         s.close();
         assert_eq!(heard.read(&mut one).unwrap_or(0), 0);
+    }
+    #[test]
+    fn a_small_picture_runs_nothing_and_asks_nobody() {
+        let desk = Desk::new("still");
+        let look = "<head><link rel=stylesheet href=/a.css></head>";
+        desk.write(
+            "p/site/index.html",
+            &format!("{look}<body>Something to look at<script>1</script>"),
+        );
+        desk.write("p/site/a.css", "h1 {}");
+        desk.write("p/a b.png", "x");
+        desk.write("p/film.mp4", "x");
+        let s = started(&desk, None);
+        let url = s.still("site/index.html");
+        let (head, body) = get(&url, "");
+        assert!(head.contains("default-src 'none'") && head.contains("frame-ancestors http"));
+        assert!(
+            !head.contains("script-src") && head.matches("Content-Security-Policy").count() == 1
+        );
+        assert!(body.contains("<base href=\"/site/\">") && !body.contains("<script"));
+        // An address from the top is the top of its website, whatever else is open.
+        let css = format!("{}/a.css", s.url());
+        assert!(get(&css, "").0.contains(" 404 "));
+        assert_eq!(get(&css, &format!("Referer: {url}\r\n")).1, "h1 {}");
+        assert!(s.shop.state.lock().sent.is_empty(), "its files are not watched");
+        assert!(get(&s.still("a b.png"), "").1.contains("<img src=\"/a%20b.png\""));
+        for none in ["film.mp4", "gone.html", "../x.html"] {
+            assert!(get(&s.still(none), "").0.contains(" 404 "), "{none}");
+        }
+        s.close();
     }
     /// A website that says what it was asked.
     fn website() -> (Target, Receiver<String>) {

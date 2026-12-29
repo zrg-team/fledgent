@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
-import { chooseDocuments, demo, folder, native } from '../../services/api'
+import { canPick, chooseDocuments, folder } from '../../services/api'
 
-/** The web version has no file picker that gives a path, so the user types it there. */
-export const canPick = native && !demo
+export { canPick }
 
 /** Adds files or a folder and reads them at once. */
 export function useAdd(ctx: Ctx) {
@@ -17,6 +16,7 @@ export function useAdd(ctx: Ctx) {
       add: paths,
       ...(topic !== undefined && { file: paths[0], topic: topic || undefined }),
     })
+  /** Says whether something was chosen and read. */
   async function pick(kind: 'files' | 'folder') {
     setFailed(false)
     let paths: (string | null)[]
@@ -24,10 +24,10 @@ export function useAdd(ctx: Ctx) {
       paths = kind === 'folder' ? [await folder()] : await chooseDocuments()
     } catch {
       setFailed(true)
-      return
+      return false
     }
     const chosen = paths.filter((p): p is string => !!p)
-    if (chosen.length) await add(chosen)
+    return chosen.length > 0 && add(chosen)
   }
   return { add, pick, failed }
 }

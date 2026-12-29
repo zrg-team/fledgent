@@ -7,31 +7,28 @@ import { SessionCount } from '../../components/SessionCount'
 import { useI18n } from '../../i18n/I18nProvider'
 import { total } from '../../lib/agent'
 import { names } from '../../lib/clients'
-import { cameFrom } from '../../lib/skills'
 import { LearnAlone } from './LearnAlone'
+import type { Skill } from './growing'
 import type { Open } from './model'
 import { Parts } from './Parts'
 import { Pips } from './Rail'
-import type { Way } from './ways'
 
 /** The past sessions, one row for each client, with a wire to everything that they have taught. */
 export function SessionNodes({
   ctx,
-  ways,
+  skills,
   port,
   open,
 }: {
   ctx: Ctx
-  ways: Way[]
+  skills: Skill[]
   port: Port
   open: Open
 }) {
   const { t, fmt } = useI18n()
   const { a, go, send, firstRead } = ctx
   const count = total(a),
-    commands = [...a.policy.checks, ...a.policy.automatic],
-    rules = [...a.policy.rules, ...a.pending]
-  const found = ways.some((w) => !w.file) || !!rules.length,
+    found = skills.some((x) => !x.file),
     looking = ctx.doing === 'quickLearn',
     look = () => void send({ op: 'quickLearn' })
   const { examples } = a.scan,
@@ -52,21 +49,14 @@ export function SessionNodes({
         <ArrowUpRight />
       </button>
       {clients.map((c, i) => {
-        const own = ways.filter((w) => w.clients.includes(c)),
-          ruled = rules.filter((n) => cameFrom(n.sessions, c)).length,
-          passed = commands.some((x) => cameFrom(x.sessions, c)),
+        const own = skills.filter((x) => !x.file && x.clients.includes(c)),
           here = a.scan.totals[c]
-        const taught = [
-          own.length && t('map.skillCount', { count: own.length }),
-          ruled && t('grown.rules', { count: ruled }),
-        ]
-        const out = [
-          ruled && 'rules',
-          passed && 'commands',
-          ...own.map((w) => 'skill-' + w.key),
-          // Before there is a skill, they can lead to one.
-          !ways.length && here && 'skills~',
-        ].filter(Boolean)
+        // Before there is a skill, they can lead to one.
+        const out = own.length
+          ? own.map((x) => 'skill-' + x.key + (x.state === 'same' ? '~' : ''))
+          : !skills.length && here
+            ? ['skills~']
+            : []
         return (
           <button
             key={c}
@@ -78,7 +68,11 @@ export function SessionNodes({
             <span>
               <b className="cut">{names[c]}</b>
               <Parts
-                of={taught.some(Boolean) ? taught : [t(here ? 'way.noneYet' : 'grown.noSessions')]}
+                of={[
+                  own.length
+                    ? t('map.skillCount', { count: own.length })
+                    : t(here ? 'way.noneYet' : 'grown.noSessions'),
+                ]}
               />
             </span>
             {!!own.length && <Pips ways={own} />}

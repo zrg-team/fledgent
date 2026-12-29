@@ -6,10 +6,11 @@ import type { Port } from '../../components/canvas/useBoard'
 import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
 import { LearnAlone } from './LearnAlone'
+import type { Skill } from './growing'
 import type { Open } from './model'
 import { Parts } from './Parts'
 import { Pips } from './Rail'
-import { nameOf, type Way } from './ways'
+import { nameOf } from './ways'
 
 /** Files that fit beside the skills. The others are one click away. */
 const shown = 7
@@ -25,7 +26,7 @@ export function DocumentNodes({
   open,
 }: {
   ctx: Ctx
-  files: [string, Way[]][]
+  files: [string, Skill[]][]
   /** How many files there are, also those that have taught nothing. */
   read: number
   /** What the project does not learn from yet. Without it nobody knows. */

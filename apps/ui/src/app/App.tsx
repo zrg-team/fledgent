@@ -80,7 +80,13 @@ export function App() {
           </Modal>
         )}
         {app.starting && a && (
-          <StartAgent ctx={ctx} from={app.starting} submit={app.submit} close={app.closeStarting}>
+          <StartAgent
+            // On the first page the new session shows in the list there, and nobody is led away.
+            ctx={page === 'home' ? { ...ctx, openTerminal: () => void ctx.terminals.refresh() } : ctx}
+            from={app.starting}
+            submit={app.submit}
+            close={app.closeStarting}
+          >
             {error}
           </StartAgent>
         )}

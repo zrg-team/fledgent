@@ -22,6 +22,7 @@ import { studio } from './studio'
 import { command } from './command'
 import { drive } from './drive'
 import { map } from './map'
+import { overview } from './overview'
 import { guides } from './guides'
 import { optimize } from './optimize'
 import { documents } from './documents'
@@ -74,6 +75,7 @@ export const vi = {
     command,
     drive,
     map,
+    overview,
     guides,
     optimize,
     documents,

@@ -111,6 +111,7 @@ The page loads 1,118 KB of code before the first picture. With made-up data and 
 - **Drawing again in React** was not measurable while agents work, 17 ms/s for all scripts. Do not add `memo` or `useMemo` without a profile that shows the need.
 - **What moves with the pointer** is set directly on the element, never through a CSS variable on a parent. A variable is inherited by everything inside and made each step of a drag several times slower.
 - **Diagrams** rest completely when nothing moves. `components/canvas` and `components/graph` ask for the next picture only while something is on its way.
+- **The Overview** shows something of almost every page, so it asks rarely. Memories are read when a session stops working and else every 5 minutes, results when work starts or ends, figures of cost and disk after an action. Its small pictures of results are pages without scripts. At rest it takes 27 ms/s, and the simpler page before it took 22 (December 30, 2026, sample data, both measured at the same time). While a skill is tested, it is drawn once a second.
 - **Many colors on a canvas** cost nothing if everything of one color is drawn at once. The map of 600 memories and 1,727 lines takes 2.9 ms for each picture with a color for each group. With three colors, drawn dot by dot, it took 3.3 ms.
 
 ### Asking for news

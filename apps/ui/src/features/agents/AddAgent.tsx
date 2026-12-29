@@ -1,11 +1,11 @@
 import type { AgentIcon, Client, Request } from '@fledgent/contracts'
-import { ArrowRight, FolderOpen, Pencil } from 'lucide-react'
+import { ArrowRight, Pencil } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Bot } from '../../components/Brand'
 import { ClientChoice } from '../../components/ClientChoice'
+import { FolderPick } from '../../components/FolderPick'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useMachine } from '../../lib/useMachine'
-import { native, demo, folder } from '../../services/api'
 import { IconEditor } from './IconEditor'
 
 /** Most folders have a name that also fits an agent. */
@@ -40,14 +40,6 @@ export function AddAgent({
     dir(next)
     set(nameOf(next))
   }
-  async function browse() {
-    try {
-      const chosen = await folder()
-      if (chosen) change(chosen)
-    } catch {
-      setNoPicker(true)
-    }
-  }
   return (
     <>
       <p>{t('agents.intro')}</p>
@@ -59,30 +51,16 @@ export function AddAgent({
           void submit({ op: 'create', root: path, name, client, icon })
         }}
       >
-        <label>
-          {t('agents.folder')}
-          <span className="flex">
-            <input
-              autoFocus
-              required
-              value={path}
-              onChange={(e) => change(e.target.value)}
-              placeholder={t('agents.absolutePath')}
-            />
-            {native && !demo && (
-              <button
-                type="button"
-                className="iconBtn line"
-                aria-label={t('agents.browse')}
-                data-tip={t('agents.browse')}
-                onClick={browse}
-              >
-                <FolderOpen />
-              </button>
-            )}
-          </span>
-          {noPicker && <small data-tone="ask">{t('agents.enterManually')}</small>}
-        </label>
+        <div className="formPart">
+          <span className="formName">{t('agents.folder')}</span>
+          <FolderPick
+            label={t('agents.folder')}
+            path={path}
+            choose={change}
+            failed={() => setNoPicker(true)}
+          />
+          {noPicker && <small data-tone="ask">{t('overview.noWindow')}</small>}
+        </div>
         <div className="agentName">
           <button
             type="button"

@@ -146,6 +146,7 @@ export const samplePreview = {
   }),
   read: async (_: string, path: string): Promise<ResultText> => ({ text: code[path] ?? '', cut: false }),
   open: async (_: string, path: string) => ({ url: 'about:srcdoc', page: pages[path] ?? '' }),
+  still: async (_: string, path: string) => ({ url: null, page: pages[path] }),
   run: async () => null,
   stop: async () => null,
   show: async () => null,

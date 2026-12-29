@@ -21,7 +21,10 @@ export function useEvaluation(a: View | undefined, refresh: () => void) {
     !!a &&
     (!!a.documents?.queue?.names.length ||
       (!!a.terminal && !a.terminal.ended) ||
-      Object.values(a.evaluation ?? {}).some((r) => isRunning(r)))
+      // What was asked for last knows best whether a long test still goes on.
+      [a.evaluation, state?.id === a.id ? state.found : undefined].some((all) =>
+        Object.values(all ?? {}).some((r) => isRunning(r)),
+      ))
   const id = active ? a.id : undefined
   useEffect(() => {
     if (!id) return set(undefined)

@@ -15,17 +15,28 @@ const takes = 420
 const lanes = 2
 const sessionCalls = 9
 const over = (i: TestedSkill) => ['added', 'same', 'kept', 'stopped'].includes(i.state)
+/** One that is slower than the others, so that somebody can see it work. */
+const pace = new WeakMap<Evaluation, number>()
 /** The version that a run has made, so that all its skills are one step to undo. */
 const made = new WeakMap<Evaluation, number>()
 
-function begin(a: View, from: LearnedFrom, client: Client, auto: boolean, items: Evaluation['items']) {
+function begin(
+  a: View,
+  from: LearnedFrom,
+  client: Client,
+  auto: boolean,
+  items: Evaluation['items'],
+  each = takes,
+) {
   const now = Date.now()
-  a.evaluation = { ...a.evaluation, [from]: { from, client, auto, since: now, pulse: now, items } }
+  const run = { from, client, auto, since: now, pulse: now, items }
+  a.evaluation = { ...a.evaluation, [from]: run }
+  pace.set(run, each)
   const requests = a.trial?.examples.map((x) => x.intent)
   const questions =
     from === 'sessions'
       ? replays(requests ?? [''], sessionCalls, takes)
-      : items.flatMap((i, n) => skillTest(i.label, takes, startOf(n)))
+      : items.flatMap((i, n) => skillTest(i.label, each, startOf(n)))
   beginRun({ op: opOf[from], agent: a.id, client, auto, questions, stop: () => stopTests(a, from) })
 }
 /** The work in Terminals and among the notifications. */
@@ -33,7 +44,7 @@ export const opOf = { sessions: 'drive', documents: 'testDrafts' } as const
 /** Two skills are tested at the same time. */
 const startOf = (n: number) => Math.floor(n / lanes) * callsPerTest * takes
 /** Starts the tests of these drafts. Their results arrive with the time, as in the real app. */
-export function beginDrafts(a: View, names: string[], client: Client, auto = false) {
+export function beginDrafts(a: View, names: string[], client: Client, auto = false, each = takes) {
   const items = (a.documents?.drafts ?? [])
     .filter((s) => names.includes(s.name))
     .map((s) => ({
@@ -52,7 +63,7 @@ export function beginDrafts(a: View, names: string[], client: Client, auto = fal
       ...{ name: s.name, label: s.description, file: s.file },
       ...{ state: 'waiting' as const, step: 0, steps: callsPerTest },
     }))
-  if (items.length + old.length) begin(a, 'documents', client, auto, [...items, ...old])
+  if (items.length + old.length) begin(a, 'documents', client, auto, [...items, ...old], each)
 }
 export function beginSessions(a: View, client: Client, auto = false) {
   const item = { name: 'sessions', label: '', state: 'testing' as const, step: 0, steps: sessionCalls }
@@ -146,7 +157,7 @@ export function advance(a: View, save: () => void) {
     const spent = now - documents.since - startOf(i)
     if (spent < 0) continue
     item.state = 'testing'
-    item.step = Math.min(item.steps, Math.floor(spent / takes))
+    item.step = Math.min(item.steps, Math.floor(spent / (pace.get(documents) ?? takes)))
     if (item.step < item.steps) continue
     const draft = a.documents!.drafts.find((s) => s.name === item.name)
     // Every third one shows no gain, so that both results can be seen.

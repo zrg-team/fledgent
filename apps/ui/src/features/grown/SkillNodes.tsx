@@ -9,6 +9,7 @@ import {
   GraduationCap,
   MessagesSquare,
   Square,
+  Upload,
 } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 import type { Ctx } from '../../app/context'
@@ -21,47 +22,68 @@ import { allNames, names } from '../../lib/clients'
 import { learnsAlone } from '../../lib/evaluation'
 import { AutoTag } from '../grow/AutoTag'
 import { TestNote } from '../grow/TestNote'
+import { originOf, type Skill } from './growing'
 import type { Open } from './model'
 import { Parts } from './Parts'
-import { Rail, stageIcons, type Act } from './Rail'
+import { PlainRail, Rail, stageIcons, type Act } from './Rail'
 import { StepsAhead } from './StepsAhead'
 import type { Tests } from './useTests'
-import { asks, nameOf, open as canTest, rangesOf, stageOf, stages, type Way } from './ways'
+import { asks, open as canTest, rangesOf, stageOf, stages, type Way } from './ways'
 
 /** Every skill on its way: one row for each, with a line from its source to the project. */
 export function SkillNodes({
   ctx,
-  ways,
+  skills,
   tests,
   port,
   open,
 }: {
   ctx: Ctx
-  ways: Way[]
+  skills: Skill[]
   tests: Tests
   port: Port
   open: Open
 }) {
   const { t, fmt } = useI18n()
+  const ways = skills.flatMap((x) => (x.kind === 'text' ? [x.way] : []))
   // What was left out before somebody came is folded. One that is left out now stays in its place.
-  const [before] = useState(() => new Set(ways.filter((w) => w.state === 'same').map((w) => w.key)))
+  const [before] = useState(() => new Set(skills.filter((x) => x.state === 'same').map((x) => x.key)))
   const [all, showAll] = useState(false)
-  const old = ways.filter((w) => w.state === 'same' && before.has(w.key)),
-    shown = all ? ways : ways.filter((w) => !old.includes(w))
+  const old = skills.filter((x) => x.state === 'same' && before.has(x.key)),
+    shown = all ? skills : skills.filter((x) => !old.includes(x)),
+    /** Every session starts with these, so they are published without a test. */
+    ready = skills.filter((x) => x.kind === 'rule' && x.state === 'ready')
+  const publish = (x: Skill) =>
+    x.kind === 'rule'
+      ? ctx.send({ op: 'review', key: x.rule.id, action: 'adopt' })
+      : Promise.resolve(false)
+  async function publishAll() {
+    for (const x of ready) if (!(await publish(x))) break
+  }
   return (
-    <section className="node wayCard" data-move="skills" {...(!ways.length && port('skills', 'agent~'))}>
+    <section
+      className="node wayCard"
+      data-move="skills"
+      {...(!skills.length && port('skills', 'agent~'))}
+    >
       <header className="nodeHead wayTop">
         <GraduationCap />
         <strong className="cut">{t('grown.skillsTitle')}</strong>
+        {ready.length > 1 && (
+          <button className="btn small" disabled={ctx.working} onClick={() => void publishAll()}>
+            <Upload />
+            {t('overview.publishCount', { count: ready.length })}
+          </button>
+        )}
         <Acts ways={ways} tests={tests} />
       </header>
       <div className="wayHead">
-        <Now ctx={ctx} ways={ways} tests={tests} />
+        <Now ctx={ctx} skills={skills} tests={tests} />
         {/* Before there is a skill, the steps below have these names. */}
-        <span className="rail" role="group" aria-label={t('way.label')} hidden={!ways.length}>
+        <span className="rail" role="group" aria-label={t('way.label')} hidden={!skills.length}>
           {stages.map((stage) => {
             const Icon = stageIcons[stage],
-              here = ways.filter((w) => w.state !== 'same' && stageOf(w) === stage),
+              here = skills.filter((x) => x.state !== 'same' && stage === stageIn(x)),
               name = 'stage-' + stage
             return (
               <button
@@ -70,7 +92,7 @@ export function SkillNodes({
                 data-some={!!here.length || undefined}
                 data-tip={t(`way.tell_${stage}`)}
                 data-side="top"
-                {...port(name, '', [name, ...here.map((w) => 'skill-' + w.key)].join('\n'))}
+                {...port(name, '', [name, ...here.map((x) => 'skill-' + x.key)].join('\n'))}
                 onClick={() => open({ pane: 'skills' })}
               >
                 <Icon />
@@ -82,14 +104,27 @@ export function SkillNodes({
         </span>
       </div>
       <Waits ctx={ctx} ways={ways} tests={tests} />
-      {shown.map((w, i) => (
-        <Row key={w.key} w={w} nth={i} port={port} open={open} act={actOf(w, tests)} />
+      {shown.map((x, i) => (
+        <Row
+          key={x.key}
+          x={x}
+          nth={i}
+          port={port}
+          open={open}
+          act={
+            x.kind === 'text'
+              ? actOf(x.way, tests)
+              : x.state === 'ready' && !ctx.working
+                ? { run: () => void publish(x) }
+                : undefined
+          }
+        />
       ))}
-      {!ways.length && <StepsAhead />}
+      {!skills.length && <StepsAhead />}
       {!!old.length && (
         <button className="nodeRow nodeSub wayOld" aria-expanded={all} onClick={() => showAll(!all)}>
           <span>{t('way.leftCount', { count: old.length })}</span>
-          <em>{t('way.leftWhy')}</em>
+          {old.every((x) => x.kind === 'text') && <em>{t('way.leftWhy')}</em>}
           <ChevronDown />
         </button>
       )}
@@ -103,17 +138,19 @@ function actOf(w: Way, tests: Tests): Act | undefined {
   if (!canTest(w) || !tests.can([w])) return undefined
   return { run: () => void tests.start([w]), tip: tests.hint(w) }
 }
+/** What has no test goes from the draft right into the project. */
+const stageIn = (x: Skill) => (x.kind === 'text' ? stageOf(x.way) : x.has ? 'added' : 'draft')
 /** Where the wire of a skill goes. One that is left out goes nowhere. */
-const target = (w: Way) => (w.grown ? 'agent' : w.state === 'same' ? '' : 'agent~')
+const target = (x: Skill) => (x.has ? 'agent' : x.state === 'same' ? '' : 'agent~')
 
 function Row({
-  w,
+  x,
   nth,
   port,
   open,
   act,
 }: {
-  w: Way
+  x: Skill
   /** The lines draw themselves one after the other. */
   nth: number
   port: Port
@@ -121,47 +158,46 @@ function Row({
   act?: Act
 }) {
   const { t } = useI18n()
-  const from = w.file
-    ? [
-        t('way.from', { source: nameOf(w.file) }),
-        t('way.linesOf', { count: w.count, lines: rangesOf(w.skill) }),
-      ]
-    : [
-        t('way.from', { source: t('common.sessions', { count: w.count }) }),
-        w.clients.map((c) => names[c]).join(', '),
-      ]
+  const from = [
+    t('way.from', { source: originOf(x, t) }),
+    x.kind === 'text' && x.file
+      ? t('way.linesOf', { count: x.way.count, lines: rangesOf(x.way.skill) })
+      : x.clients.map((c) => names[c]).join(', '),
+  ]
+  const own = x.kind === 'text' ? x.way.grown?.s : x.kind === 'rule' && x.has ? x.rule : undefined
   return (
     <div
       className="nodeRow wayRow"
-      data-s={w.state}
+      data-s={x.state}
       style={{ '--nth': nth } as CSSProperties}
-      {...port('skill-' + w.key, target(w))}
+      {...port('skill-' + x.key, target(x))}
     >
       <button
         className="wayOpen"
-        aria-label={[w.label, ...from].join(', ')}
-        title={w.label}
-        onClick={() => open({ pane: 'skill', key: w.key })}
+        aria-label={[x.name, ...from].filter(Boolean).join(', ')}
+        title={x.name}
+        onClick={() => open({ pane: 'skill', key: x.key })}
       />
-      {w.file ? <FileText /> : <MessagesSquare />}
+      {x.file ? <FileText /> : <MessagesSquare />}
       <span className="wayName">
         <span className="nodeName">
-          <b className="cut">{w.label}</b>
-          {w.grown && <AutoTag of={w.grown.s} />}
+          <b className="cut">{x.name}</b>
+          {own && <AutoTag of={own} />}
         </span>
         <Parts of={from} />
       </span>
-      <Rail w={w} act={act} />
+      {x.kind === 'text' ? <Rail w={x.way} act={act} /> : <PlainRail x={x} act={act} />}
     </div>
   )
 }
 
 /** What happens now, in a few words. */
-function Now({ ctx, ways, tests: { run } }: { ctx: Ctx; ways: Way[]; tests: Tests }) {
+function Now({ ctx, skills, tests: { run } }: { ctx: Ctx; skills: Skill[]; tests: Tests }) {
   const { t } = useI18n()
-  const waiting = ways.filter(asks).length,
-    queued = ways.filter((w) => w.state === 'line').length,
-    untested = ways.filter((w) => w.state === 'added' && w.before === undefined).length
+  const texts = skills.filter((x) => x.kind === 'text')
+  const waiting = skills.filter(asks).length,
+    queued = texts.filter((x) => x.state === 'line').length,
+    untested = texts.filter((x) => x.state === 'added' && !x.proven).length
   function say(): [ReactNode, string, string?] {
     if (run)
       return [
@@ -174,7 +210,9 @@ function Now({ ctx, ways, tests: { run } }: { ctx: Ctx; ways: Way[]; tests: Test
     if (queued) return [<Clock />, t('way.queued', { count: queued })]
     const next = t(learnsAlone(ctx.a) ? 'way.restAuto' : 'way.restByHand')
     if (untested) return [<Check />, t('way.restSome', { count: untested }), next]
-    return ways.length ? [<CircleCheck />, t('way.rest'), next] : [null, t('way.empty')]
+    return texts.length
+      ? [<CircleCheck />, t('way.rest'), next]
+      : [null, skills.length ? next : t('way.empty')]
   }
   const [mark, text, hint] = say()
   return (

@@ -83,10 +83,12 @@ const note = z.object({
   source: z.enum(['history', 'agent', 'resource', 'import']),
   sessions: z.array(z.string()),
   resource: z.string().optional(),
-  /** When the user last said it. */
+  /** When the user last said it, or when it was noted. */
   at: z.number().optional(),
   /** The agent added it by itself, so it may also replace it. */
   auto: z.boolean().optional(),
+  /** Since when every session starts with it. */
+  since: z.number().optional(),
 })
 export type Note = z.infer<typeof note>
 const check = z.object({
@@ -422,6 +424,8 @@ export type View = Omit<Agent, 'undo' | 'profiles'> & {
     warnings?: Text[]
   }
   canUndo: boolean
+  /** The convention that a waiting one goes against, by the ID of the waiting one. */
+  against?: Record<string, string>
   /** The folder of the project is missing, so nothing can be started or saved in it. */
   folderGone?: boolean
   running: boolean

@@ -85,7 +85,7 @@ export type Selection =
   | { pane: 'skill'; key: string }
   | { pane: 'document'; key: string }
   | { pane: 'client'; key: Client }
-  | { pane: 'rules' | 'commands' | 'skills' }
+  | { pane: 'skills' }
 export type Open = (selection: Selection) => void
 
 const ports = { skill: 'skill-', document: 'file-', client: 'client-' }

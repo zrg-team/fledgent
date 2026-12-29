@@ -6,21 +6,21 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { learnsAlone } from '../../lib/evaluation'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import { Advanced } from '../grow/Advanced'
+import type { Skill } from './growing'
 import { better, type Grown } from './model'
-import type { Way } from './ways'
 
 /** Where every way ends: the project with its skills. */
 export function AgentNode({
   ctx,
   all,
-  ways,
+  skills,
   fresh,
   port,
   test,
 }: {
   ctx: Ctx
   all: Grown[]
-  ways: Way[]
+  skills: Skill[]
   /** A skill has arrived just now. */
   fresh: boolean
   port: Port
@@ -31,7 +31,8 @@ export function AgentNode({
   const alone = learnsAlone(a)
   const ids = all.flatMap((g) => g.kit?.id ?? []),
     used = all.reduce((n, g) => n + g.used, 0),
-    help = all.filter(better).length
+    help = all.filter(better).length,
+    has = skills.filter((x) => x.has).length
   const byHand = (
     <>
       {!!ids.length && (
@@ -57,13 +58,13 @@ export function AgentNode({
         <span className="hubRing">
           <Places
             added={all.length}
-            testing={ways.filter((w) => !w.grown && w.state === 'testing').length}
+            testing={skills.filter((x) => !x.has && x.state === 'testing').length}
           />
           <AgentAvatar id={a.id} />
         </span>
         <b>{a.name}</b>
-        <strong key={all.length}>{fmt.number(all.length)}</strong>
-        <small>{t('way.ofMost', { most: maxSkills })}</small>
+        <strong key={has}>{fmt.number(has)}</strong>
+        <small>{t('overview.skillsWord', { count: has })}</small>
         {!!all.length && (
           <span className="hubFacts">
             {!!help && <small>{t('grown.helpCount', { count: help })}</small>}

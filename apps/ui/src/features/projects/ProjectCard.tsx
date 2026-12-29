@@ -22,7 +22,7 @@ import { useMoment } from '../../lib/useSecond'
 import { preview } from '../../services/api'
 import { AgentAvatar, useAgentColor } from '../agents/AgentAvatars'
 import { appName } from '../apps/model'
-import { grownCount } from '../grown/ways'
+import { grownCount } from '../grown/growing'
 import { isOver, seenIn, showSeen, type Seen } from '../terminals/seen'
 
 const learning = {

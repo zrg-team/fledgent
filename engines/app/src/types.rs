@@ -54,10 +54,12 @@ pub struct Note {
     pub source: NoteSource,
     pub sessions: Vec<String>,
     pub resource: Option<String>,
-    /// When the user last said it.
+    /// When the user last said it, or when it was noted.
     pub at: Option<f64>,
     /// The agent added it by itself, so it may also replace it.
     pub auto: Option<bool>,
+    /// Since when every session starts with it.
+    pub since: Option<f64>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Check {

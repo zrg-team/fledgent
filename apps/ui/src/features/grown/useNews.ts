@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Link } from '../../components/canvas/board'
-import type { Way, WayState } from './ways'
+import type { WayState } from './ways'
 
 /** As long as a light needs for a wire, see canvas.css, and once more. */
 const shining = 2900
 
 /** What has just come or was added, for as long as a light runs along its wire. */
-export function useNews(ways: Way[]) {
+export function useNews(ways: { key: string; state: WayState }[]) {
   const last = useRef<Map<string, WayState>>(undefined),
     [news, tell] = useState<ReadonlyMap<string, 'draft' | 'added'>>(new Map())
   const now = ways.map((w) => w.key + ' ' + w.state).join('\n')

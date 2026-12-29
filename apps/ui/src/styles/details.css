@@ -234,23 +234,6 @@
   height: 15px;
   color: var(--muted);
 }
-/* Sessions of the last days */
-.dayChart {
-  display: flex;
-  align-items: end;
-  gap: 3px;
-  height: 92px;
-  border-bottom: 1px solid var(--hair2);
-}
-.dayChart span {
-  flex: 1;
-  min-height: 2px;
-  border-radius: 3px 3px 0 0;
-  background: var(--k, var(--accent));
-}
-.dayChart span:hover {
-  filter: brightness(1.15);
-}
 
 /* No room for two columns: the details go below the page. */
 @container stage (max-width: 700px) {

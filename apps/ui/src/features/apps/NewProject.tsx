@@ -1,10 +1,10 @@
 import { slug, type App, type Client, type Machine, type View } from '@fledgent/contracts'
-import { FolderOpen, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ClientChoice } from '../../components/ClientChoice'
+import { FolderPick } from '../../components/FolderPick'
 import { Tick } from '../../components/Tick'
 import { useI18n } from '../../i18n/I18nProvider'
-import { demo, folder as chooseFolder, native } from '../../services/api'
 import { freeName, joined } from './model'
 import { Places } from './Places'
 import type { Plan } from './useSetUp'
@@ -34,14 +34,6 @@ export function NewProject({
   const client = picked ?? machine?.client
   const valid = slug.safeParse(name).success,
     noGit = !!machine && !machine.programs.git
-  async function browse() {
-    try {
-      const found = await chooseFolder()
-      if (found) move(found)
-    } catch {
-      fail(t('apps.browseFailed'))
-    }
-  }
   return (
     <form
       className="form"
@@ -67,28 +59,13 @@ export function NewProject({
         )}
       </label>
       <div className="formPart">
-        <label>
-          {t('apps.folder')}
-          <span className="flex">
-            <input
-              required
-              value={folder}
-              placeholder={t('agents.absolutePath')}
-              onChange={(e) => move(e.target.value)}
-            />
-            {native && !demo && (
-              <button
-                type="button"
-                className="iconBtn line"
-                aria-label={t('apps.browse')}
-                data-tip={t('apps.browse')}
-                onClick={browse}
-              >
-                <FolderOpen />
-              </button>
-            )}
-          </span>
-        </label>
+        <span className="formName">{t('apps.folder')}</span>
+        <FolderPick
+          label={t('apps.folder')}
+          path={folder}
+          choose={move}
+          failed={() => fail(t('overview.noWindow'))}
+        />
         {machine && <Places places={machine.places} folder={folder.trim()} move={move} />}
         <small>
           {problem || (folder && valid && t('apps.becomes', { path: joined(folder.trim(), name) }))}

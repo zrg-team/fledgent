@@ -1,6 +1,6 @@
 //! Requests and background work of a whole app, in a home of its own. The clients and the other
 //! programs are stand-ins, so nothing is asked and nothing leaves the computer.
-use super::{watch::Rest, Own, Service};
+use super::{learn::Noted, watch::Rest, Own, Service};
 use crate::{
     clients::{
         profile::install,
@@ -12,7 +12,7 @@ use crate::{
     paths::{dirname, join},
     project::{hash, short},
     testing::{stand_in, Desk},
-    types::{now, Agent, Client, DocumentPlace, Documents, Draft, Skill},
+    types::{now, Agent, Client, DocumentPlace, Documents, Draft, Grow, Skill},
 };
 use fledgent_js as js;
 use serde_json::{json, Value};
@@ -689,10 +689,43 @@ fn an_agent_can_note_a_convention_when_it_may_learn() {
     let h = home("note");
     assert!(h.app.note(&h.agent(), "Always use tabs").unwrap_err().is("learningRequired"));
     let a = h.change(|a| a.settings.enabled = true);
-    assert!(h.app.note(&a, "Always use tabs").unwrap());
+    assert_eq!(h.app.note(&a, "Always use tabs").unwrap(), Noted::Waits);
     // The user has decided about it, so it is not asked again.
     h.change(|a| a.policy.blocked = vec![a.pending.remove(0).id]);
-    assert!(!h.app.note(&a, "Always use tabs").unwrap());
+    assert_eq!(h.app.note(&a, "Always use tabs").unwrap(), Noted::Known);
+}
+#[test]
+fn what_needs_no_question_is_there_at_once() {
+    let h = home("alone");
+    let texts = |a: &Agent| a.policy.rules.iter().map(|n| n.text.clone()).collect::<Vec<_>>();
+    let a = h.change(|a| a.settings.enabled = true);
+    assert_eq!(h.app.note(&a, "Always use tabs").unwrap(), Noted::Waits);
+    let grow = |sessions, documents| {
+        move |a: &mut Agent| {
+            a.grow = Some(Grow {
+                sessions: Some(sessions),
+                documents: Some(documents),
+                ..Grow::default()
+            })
+        }
+    };
+    let a = h.change(grow(true, false));
+    // It also takes along what has waited.
+    assert_eq!(h.app.note(&a, "Always use bun").unwrap(), Noted::Published);
+    assert_eq!(texts(&h.agent()), ["Always use tabs", "Always use bun"]);
+    // What goes against a convention of the user waits, and the interface can say why.
+    h.change(|a| a.policy.rules[0].auto = None);
+    assert_eq!(h.app.note(&h.agent(), "Never use tabs").unwrap(), Noted::Waits);
+    let a = h.agent();
+    let view = fledgent_js::parse(&h.app.snapshot(std::slice::from_ref(&a)).unwrap()).unwrap();
+    let (new, old) = (&*a.pending[0].id, &*a.policy.rules[0].id);
+    assert_eq!(view["agents"][0]["against"], serde_json::json!({ new: old }));
+    let file = h.desk.write("shop/RULES.md", "Rule: Always lint first\n");
+    h.app.resource(&a, &file).unwrap();
+    assert_eq!((h.agent().pending.len(), h.agent().policy.rules.len()), (2, 2));
+    h.change(grow(true, true));
+    h.app.resource(&h.agent(), &file).unwrap();
+    assert_eq!(texts(&h.agent())[2], "Always lint first");
 }
 #[test]
 fn an_agent_of_the_first_version_is_taken_over() {

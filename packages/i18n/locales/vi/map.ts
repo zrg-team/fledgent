@@ -48,7 +48,6 @@ export const map: Translated<'map'> = {
   notApplied: 'Chưa áp dụng',
   convention: 'Quy ước',
   viewProfile: 'Xem profile',
-  draftExpires: 'Duyệt sẽ làm bản nháp của v{rev} hết hiệu lực.',
   approve: 'Duyệt',
   allProposals: 'Tất cả đề xuất',
   passFail: '{passes} đạt · {fails} lỗi',

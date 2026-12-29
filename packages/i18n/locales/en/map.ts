@@ -46,7 +46,6 @@ export const map = {
   notApplied: 'Not applied',
   convention: 'Convention',
   viewProfile: 'View profile',
-  draftExpires: 'Approving this makes the draft for v{rev} outdated.',
   approve: 'Approve',
   allProposals: 'All proposals',
   passFail: '{passes} passed · {fails} failed',

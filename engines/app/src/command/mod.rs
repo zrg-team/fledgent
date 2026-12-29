@@ -27,7 +27,7 @@ use crate::{
     programs::hidden,
     project::name_of,
     say::Say,
-    service::Service,
+    service::{learn::Noted, Service},
     skills,
     store::skill_version,
     types::{Agent, Client, Origin},
@@ -387,8 +387,9 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
         }
         "run" => return start(world, &d, o),
         "note" => {
-            let queued = d.app.note(a, &input()?)?;
-            return print(world, json!({ "queued": queued }));
+            let noted = d.app.note(a, &input()?)?;
+            let (queued, published) = (noted == Noted::Waits, noted == Noted::Published);
+            return print(world, json!({ "queued": queued, "published": published }));
         }
         "resource" => {
             if what.is_empty() {

@@ -258,10 +258,10 @@ const runs = (state: TerminalLook['state'], ago: number, tasks: TerminalTask[]):
 })
 let outside: ElsewhereSession[] = [
   {
-    ...{ client: 'claude', key: 'demo-out-1', name: null, title: '{{demo.storedLogin}}', prompt: null },
-    ...{ state: 'idle', since: born - 9 * minute, started: born - 80 * minute },
+    ...{ client: 'codex', key: '019b2f64-5a0e-7c11-8a3f-6c0d5e2b7f10', name: null, title: '{{demo.liveFilters}}', prompt: null },
+    ...{ state: 'working', since: born - 3 * minute, started: born - 18 * minute },
     ...{ dir: '~/Projects/web-dashboard', agent: 'demo-0', host: 'terminal', app: 'windowsterminal' },
-    look: runs('idle', 9, [
+    look: runs('working', 3, [
       task('out-dev', 'command', 74, {
         ...{ title: '{{demo.liveServer}}', detail: 'pnpm dev' },
         line: 'GET /projects 200 in 14ms',
@@ -281,8 +281,8 @@ let outside: ElsewhereSession[] = [
     ]),
   },
   {
-    ...{ client: 'claude', key: 'demo-out-3', name: null, title: '{{demo.storedLinks}}', prompt: null },
-    ...{ state: 'idle', since: born - 40 * minute, started: born - 95 * minute },
+    ...{ client: 'opencode', key: 'ses_5d3e1b7f2a90c4', name: null, title: '{{demo.liveNotes}}', prompt: null },
+    ...{ state: 'idle', since: born - 34 * minute, started: born - 71 * minute },
     ...{ dir: '~/Projects/web-dashboard', agent: 'demo-0', host: 'app', app: 'code' },
   },
 ]

@@ -94,8 +94,8 @@ Fledgent opens in your browser. Four steps, and somebody is at work:
 
 <table>
 <tr><td width="82"><img src="docs/assets/bit/home.svg" width="56" alt=""></td><td><b>1. Open your project</b><br>Select <b>Choose project folder</b> and pick one of your projects. Fledgent reads what is already there, and changes none of your files.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/learning.svg" width="56" alt=""></td><td><b>2. Let it learn</b><br>On the <b>Overview</b>, select <b>Create skill from sessions</b>, or add your files and select <b>Create skills from documents</b>.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/testing.svg" width="56" alt=""></td><td><b>3. Keep what helps</b><br>Your harness tests each new skill, and only the ones that help are added. Or tick <b>Learn automatically</b>, and steps 2 and 3 happen by themselves.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/learning.svg" width="56" alt=""></td><td><b>2. Let it learn</b><br>The <b>Overview</b> shows what your sessions already taught it. Add your documents there, and they become skills too.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/testing.svg" width="56" alt=""></td><td><b>3. Keep what helps</b><br>Your harness tests each new skill, and only the ones that help are published. Or turn on <b>Learn from sessions</b> and <b>Learn from documents</b>, and steps 2 and 3 happen by themselves.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/launch.svg" width="56" alt=""></td><td><b>4. Put somebody to work</b><br><b>Run agent</b> starts the harness of your choice with everything your project has learned, right inside the app.</td></tr>
 </table>
 

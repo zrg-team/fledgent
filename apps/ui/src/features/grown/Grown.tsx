@@ -7,7 +7,7 @@ import { TestSkills } from '../skills/TestSkills'
 import { AgentNode } from './AgentNode'
 import { Details } from './Details'
 import { DocumentNodes } from './DocumentNodes'
-import { HabitNodes } from './HabitNodes'
+import { growingOf } from './growing'
 import { grownOf, portOf, type Selection } from './model'
 import { SessionNodes } from './SessionNodes'
 import { SkillNodes } from './SkillNodes'
@@ -26,10 +26,11 @@ export function Grown({ ctx }: { ctx: Ctx }) {
   const { a } = ctx
   const all = grownOf(a, t),
     ways = waysOf(a, t),
-    files = filesOf(ways),
+    skills = growingOf(a, ways, t),
+    files = filesOf(skills),
     tests = useTests(ctx),
     nearby = useNearby(ctx)
-  const { moves, added } = useNews(ways)
+  const { moves, added } = useNews(skills)
   const focus = ways.find((w) => ctx.focusSkill && w.skill?.name === ctx.focusSkill)
   const [sel, open] = useState<Selection | undefined>(focus && { pane: 'skill', key: focus.key }),
     [testing, test] = useState<string[]>()
@@ -40,32 +41,37 @@ export function Grown({ ctx }: { ctx: Ctx }) {
       name="grownBoard"
       place={a.id + '/ways'}
       label={t('grown.region')}
-      facts={<Totals ctx={ctx} all={all} files={filesRead(a, ways)} />}
+      facts={<Totals ctx={ctx} all={all} files={filesRead(a, skills)} />}
       content={[a, news]}
       moves={moves}
       columns={(port) => [
         <>
-          <SessionNodes ctx={ctx} ways={ways} port={port} open={open} />
+          <SessionNodes ctx={ctx} skills={skills} port={port} open={open} />
           <DocumentNodes
             ctx={ctx}
             files={files}
-            read={filesRead(a, ways)}
+            read={filesRead(a, skills)}
             nearby={nearby}
-            empty={!ways.length}
+            empty={!skills.length}
             port={port}
             open={open}
           />
         </>,
-        <>
-          <HabitNodes ctx={ctx} port={port} open={open} />
-          <SkillNodes ctx={ctx} ways={ways} tests={tests} port={port} open={open} />
-        </>,
-        <AgentNode ctx={ctx} all={all} ways={ways} fresh={added} port={port} test={test} />,
+        <SkillNodes ctx={ctx} skills={skills} tests={tests} port={port} open={open} />,
+        <AgentNode ctx={ctx} all={all} skills={skills} fresh={added} port={port} test={test} />,
       ]}
       chosen={sel && portOf(sel)}
       details={
         sel && (
-          <Details ctx={ctx} sel={sel} ways={ways} tests={tests} open={open} test={test} close={close} />
+          <Details
+            ctx={ctx}
+            sel={sel}
+            skills={skills}
+            tests={tests}
+            open={open}
+            test={test}
+            close={close}
+          />
         )
       }
       dialogs={

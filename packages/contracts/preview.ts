@@ -74,6 +74,8 @@ export const PreviewAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('previewRead'), id, path }).strict(),
   /** Answers with the address of a file, on a server that only this computer reaches. */
   z.object({ op: z.literal('previewOpen'), id, path }).strict(),
+  /** Answers with the address of a small picture of a file, or null when there is nothing to draw. */
+  z.object({ op: z.literal('previewStill'), id, path }).strict(),
   /** Starts the website of the project. With `install` its packages are installed first. */
   z.object({ op: z.literal('previewRun'), id, install: z.boolean().optional() }).strict(),
   z.object({ op: z.literal('previewStop'), id }).strict(),

@@ -12,6 +12,7 @@ import {
   RotateCcw,
   SquareTerminal,
   Undo2,
+  Upload,
   X,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -434,8 +435,8 @@ function End({ ctx, w, tests }: Props) {
             disabled={!w.grown && tests.free <= 0}
             onClick={() => tests.add(w)}
           >
-            <Check />
-            {t('way.add')}
+            <Upload />
+            {t('overview.publish')}
           </button>
           {dismiss}
         </Acts>

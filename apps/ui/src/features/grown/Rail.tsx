@@ -6,11 +6,13 @@ import {
   Play,
   RotateCcw,
   TriangleAlert,
+  Upload,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
-import { stageOf, stages, type Stage, type Way } from './ways'
+import type { Skill } from './growing'
+import { stageOf, stages, type Stage, type Way, type WayState } from './ways'
 
 export const stageIcons: Record<Stage, LucideIcon> = {
   draft: FilePenLine,
@@ -58,7 +60,13 @@ export function Pill({
 }
 
 /** The state of a skill in a word or two. */
-export function StatePill({ w, id }: { w: Way; id?: string }) {
+export function StatePill({
+  w,
+  id,
+}: {
+  w: Pick<Way, 'state' | 'step' | 'steps' | 'before' | 'after' | 'trial'>
+  id?: string
+}) {
   const { t } = useI18n()
   switch (w.state) {
     case 'asks':
@@ -137,6 +145,15 @@ export function Change({ before, after }: { before: number; after: number }) {
 /** What a click on the next stop does, and in a few words what that takes. */
 export type Act = { run: () => void; tip?: string }
 
+function NextStep({ icon, name, of, act }: { icon: ReactNode; name: string; of: string; act: Act }) {
+  return (
+    <button className="nextStep" aria-label={name + ' · ' + of} data-tip={act.tip} onClick={act.run}>
+      {icon}
+      <span>{name}</span>
+    </button>
+  )
+}
+
 /**
  * The way of a skill as a line with three stops, each below its name in the head of the card. What was
  * passed says what came of it, and the next stop has what can be done now.
@@ -146,17 +163,7 @@ export function Rail({ w, act }: { w: Way; act?: Act }) {
   const at = stages.indexOf(stageOf(w))
   const tested = w.before !== undefined && w.after !== undefined
   const next = (icon: ReactNode, name: string) =>
-    act && (
-      <button
-        className="nextStep"
-        aria-label={name + ' · ' + w.label}
-        data-tip={act.tip}
-        onClick={act.run}
-      >
-        {icon}
-        <span>{name}</span>
-      </button>
-    )
+    act && <NextStep icon={icon} name={name} of={w.label} act={act} />
   const now = (
     <Stop key="now" at="now">
       <StatePill w={w} id={w.key} />
@@ -198,7 +205,7 @@ export function Rail({ w, act }: { w: Way; act?: Act }) {
         {w.state === 'failed'
           ? next(<RotateCcw />, t('way.tryAgain'))
           : w.state === 'ready'
-            ? next(<Check />, t('way.add'))
+            ? next(<Upload />, t('overview.publish'))
             : undefined}
       </Stop>
     )
@@ -211,8 +218,49 @@ export function Rail({ w, act }: { w: Way; act?: Act }) {
   )
 }
 
+/** The same line for a skill that every session starts with. There is no choice in it to test. */
+export function PlainRail({ x, act }: { x: Skill; act?: Act }) {
+  const { t } = useI18n()
+  const { state } = x,
+    why = x.kind === 'rule' && x.why
+  const last =
+    state === 'added' ? (
+      <Stop at="now">
+        <Pill id={x.key} tone="good" mark={<Check />}>
+          {t('way.added')}
+        </Pill>
+      </Stop>
+    ) : state === 'same' ? (
+      <Stop at="never" below={why && t(why === 'full' ? 'overview.full' : 'overview.opposite')}>
+        <em>{t('way.leftOut')}</em>
+      </Stop>
+    ) : (
+      <Stop at="ahead" below={state === 'line' && t('overview.publishedSoon')}>
+        {act && <NextStep icon={<Upload />} name={t('overview.publish')} of={x.name} act={act} />}
+      </Stop>
+    )
+  return (
+    <span className="rail" data-s={state}>
+      {state === 'added' || state === 'same' ? (
+        <Stop at="done" below={x.sessions > 0 && t('common.sessions', { count: x.sessions })} />
+      ) : (
+        <Stop at="now">
+          <Pill id={x.key} tone={state === 'ready' ? 'ask' : undefined} mark={<FilePenLine />}>
+            {t('way.draft')}
+          </Pill>
+        </Stop>
+      )}
+      <Stop
+        at={state === 'added' || state === 'same' ? 'done' : 'ahead'}
+        below={x.has && t('overview.everySession')}
+      />
+      {last}
+    </span>
+  )
+}
+
 /** One small mark for each skill of a source, in the state it is in. */
-export function Pips({ ways }: { ways: Way[] }) {
+export function Pips({ ways }: { ways: { key: string; state: WayState }[] }) {
   return (
     <span className="pips" aria-hidden="true">
       {ways.map((w) => (

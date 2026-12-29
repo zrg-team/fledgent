@@ -1,4 +1,4 @@
-import { ArrowRight, Check, FileText, ListChecks, RefreshCw, ThumbsUp, X } from 'lucide-react'
+import { ArrowRight, FileText, ListChecks, RefreshCw, ThumbsUp, Upload, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { DetailsPanel } from '../../components/details/DetailsPanel'
@@ -8,7 +8,7 @@ import { Origin } from '../../components/Origin'
 import { Fact, PageBar } from '../../components/PageBar'
 import { ToolButton } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
-import { needsUser, untested } from '../../lib/evaluation'
+import { untested } from '../../lib/evaluation'
 import { RuleDetails } from '../library/RuleDetails'
 
 /** What the agent would like to learn from the sessions. Each line can be approved right there. */
@@ -41,14 +41,6 @@ export function Inbox({ ctx }: { ctx: Ctx }) {
         />
       </PageBar>
       <div className="learned">
-        {needsUser(a) && (
-          <Notice>
-            {t('inbox.draftOpen')}{' '}
-            <button className="link" onClick={() => go('studio')}>
-              {t('common.viewDraft')}
-            </button>
-          </Notice>
-        )}
         {fresh > 0 && (
           <Notice>
             {t('review.toTest', { count: fresh })}{' '}
@@ -78,11 +70,11 @@ export function Inbox({ ctx }: { ctx: Ctx }) {
                 </button>
                 <button
                   className="btn small"
-                  aria-label={t('inbox.approve') + ' · ' + x.text}
+                  aria-label={t('overview.publish') + ' · ' + x.text}
                   onClick={review(x.id, 'adopt')}
                 >
-                  <Check />
-                  {t('map.approve')}
+                  <Upload />
+                  {t('overview.publish')}
                 </button>
               </OpenRow>
             ))}

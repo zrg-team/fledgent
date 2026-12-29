@@ -72,8 +72,12 @@ export function useAnswer<T extends { rev: string }>(
 /** Every place where something is remembered. Nothing is asked while nobody `needs` it. */
 export const useHome = (needs = true) => useAnswer<MemoryHome>(needs ? '' : undefined, memory.home)
 /** Everything in one place, or in all of them `together`. Without an ID nothing is asked. */
-export const usePlace = (id: string | undefined) =>
-  useAnswer<MemoryPage>(id, (rev) => memory.place(id === together ? undefined : id, rev))
+export const usePlace = (id: string | undefined, pace = again) =>
+  useAnswer<MemoryPage>(
+    id,
+    (rev) => memory.place(id === together ? undefined : id, rev),
+    () => pace,
+  )
 
 /** What has all of these words, the best first. Nothing while nothing is looked for. */
 export function useFound(text: string, place?: string, count = all): MemoryHits | undefined {

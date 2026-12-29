@@ -97,7 +97,10 @@ impl Agent {
         } else if self.pending.len() < 40 {
             let sessions = sessions.iter().take(16).cloned().collect();
             let id = id.clone();
-            self.pending.push(Note { id, text, source, resource, sessions, at: None, auto: None });
+            // The time of what the user said is known from the session.
+            let at = (source != NoteSource::History).then(now);
+            let (auto, since) = (None, None);
+            self.pending.push(Note { id, text, source, resource, sessions, at, auto, since });
         }
         Ok(Some(id))
     }
@@ -137,10 +140,17 @@ impl Agent {
         let kind = match action {
             Review::Adopt | Review::Dismiss => {
                 let at = self.pending.iter().position(|n| n.id == key);
-                let note = self.pending[at.ok_or_else(|| fault!("proposalChanged"))?].clone();
+                let mut note = self.pending[at.ok_or_else(|| fault!("proposalChanged"))?].clone();
                 let adopt = matches!(action, Review::Adopt);
                 if adopt {
                     self.checkpoint();
+                    // An agent that is told both would follow one of them by chance.
+                    let (gone, kept) = std::mem::take(&mut self.policy.rules)
+                        .into_iter()
+                        .partition(|rule: &Note| rules::opposed(&rule.text, &note.text));
+                    self.policy.rules = kept;
+                    self.policy.blocked.extend(gone.into_iter().map(|rule| rule.id));
+                    note.since = Some(now());
                     self.policy.rules.push(note);
                 } else {
                     self.policy.blocked.push(key.to_owned());
@@ -259,5 +269,24 @@ mod tests {
             a.checkpoint();
         }
         assert_eq!(a.undo.len(), 10);
+    }
+    #[test]
+    fn a_convention_takes_the_place_of_its_opposite() {
+        let (_desk, mut a) = agent("opposite");
+        let add = |a: &mut Agent, text: &str| {
+            let id = a.propose(text, NoteSource::Agent, &[], None).unwrap().unwrap();
+            a.review(Review::Adopt, &id).unwrap();
+            id
+        };
+        let old = add(&mut a, "Always use tabs");
+        add(&mut a, "Never edit the generated files");
+        add(&mut a, "Never use tabs");
+        let texts = |a: &Agent| a.policy.rules.iter().map(|n| n.text.clone()).collect::<Vec<_>>();
+        assert_eq!(texts(&a), ["Never edit the generated files", "Never use tabs"]);
+        assert!(a.policy.rules.iter().all(|n| n.since.is_some()));
+        assert_eq!(a.policy.blocked, [old], "it is not proposed again");
+        // That was one step.
+        a.rollback().unwrap();
+        assert_eq!(texts(&a), ["Always use tabs", "Never edit the generated files"]);
     }
 }

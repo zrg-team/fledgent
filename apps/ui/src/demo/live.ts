@@ -420,7 +420,22 @@ const outside: [pid: number, label: string, about: Partial<Live['programs'][numb
   [7340, 'typescript-language-server --stdio', { editor: true, load: load(0.4, 310, 14) }, 270],
   [7368, 'eslintServer.js --stdio', { editor: true, load: load(0.1, 188, 12) }, 270],
 ]
+/** The other projects have one session each, which the app has started. */
+const single: Record<string, [client: Client, terminal: string]> = {
+  'demo-1': ['codex', '0000000000000003'],
+  'demo-2': ['opencode', '0000000000000004'],
+}
 export function sampleLive(agent?: string): Live {
+  const live = busy(agent)
+  if (!agent || agent === 'demo-0') return live
+  const [client, terminal] = single[agent] ?? []
+  const sessions = live.sessions.filter((s) => s.client === client)
+  return {
+    ...{ ...live, trees: [], programs: [] },
+    sessions: sessions.map((s) => ({ ...s, tree: null, terminal: terminal! })),
+  }
+}
+function busy(agent?: string): Live {
   const now = Date.now()
   return {
     ...{ at: now, branch: 'main', unread: [], room: 32e9 },

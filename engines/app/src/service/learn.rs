@@ -11,6 +11,7 @@ use crate::{
         grow::{run_test, script_exists, settle, testable},
         learn,
         optimize::{evidence, optimize},
+        rules::take_over,
         Input,
     },
     paths::{dirname, join, real, relative},
@@ -24,6 +25,14 @@ use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeMap, fs};
 
+/// What came of a convention that an agent noted.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Noted {
+    /// It is there already, or the user does not want it.
+    Known,
+    Waits,
+    Published,
+}
 /// `Read` saves what history shows. `Learn` also drafts a skill when there are enough examples.
 /// `Watch` does so for changed evidence only, and only if the user chose it. An agent that may learn
 /// by itself also tests and applies the skill. `Open` is a `Read` that the app starts when the user
@@ -212,20 +221,34 @@ impl Service {
         })?;
         Ok(())
     }
-    /// A convention that an agent proposes itself. False when it is known already.
-    pub fn note(&self, a: &Agent, text: &str) -> Res<bool> {
+    /// A change of what waits. What the user allows without a question has it at once.
+    fn propose(&self, x: &mut Agent, change: impl FnOnce(&mut Agent) -> Res<()>) -> Res<()> {
+        self.followed(x, |x| {
+            change(x)?;
+            take_over(x);
+            Ok(false)
+        })
+    }
+    /// A convention that an agent proposes itself. `Known` when nothing has come of it.
+    pub fn note(&self, a: &Agent, text: &str) -> Res<Noted> {
         if !a.settings.enabled {
             return Err(fault!("learningRequired"));
         }
         // The background can have saved since this agent was read. The note still has to arrive.
-        let (_, queued) = self.commit(&a.id, |x| {
-            let id = x.propose(text, NoteSource::Agent, &[], None)?;
-            if let Some(id) = &id {
-                x.event("note", id);
-            }
-            Ok(id.is_some())
+        let (_, noted) = self.commit(&a.id, |x| {
+            let mut new = None;
+            self.propose(x, |x| {
+                new = x.propose(text, NoteSource::Agent, &[], None)?;
+                if let Some(id) = &new {
+                    x.event("note", id);
+                }
+                Ok(())
+            })?;
+            let Some(id) = new else { return Ok(Noted::Known) };
+            let has = x.policy.rules.iter().any(|n| n.id == id);
+            Ok(if has { Noted::Published } else { Noted::Waits })
         })?;
-        Ok(queued)
+        Ok(noted)
     }
     /// Reads the conventions in one file.
     pub fn resource(&self, a: &Agent, value: &str) -> Res<()> {
@@ -238,18 +261,20 @@ impl Service {
         }
         let (name, text) = (relative(&a.root, &file), fs::read(&file)?);
         self.pool.get()?.change(&a.id, a.version, |x| {
-            let before = x.pending.len();
-            for line in String::from_utf8_lossy(&text).split('\n') {
-                let line = line.strip_suffix('\r').unwrap_or(line);
-                let said = js::pattern!(r"(?i)^\s*(?:[-*]\s+)?(?:rule|quy ước)\s*:\s*(.+)$");
-                let Some(said) = said.captures(line) else { continue };
-                if rule(&said[1]).is_some() {
-                    x.propose(&said[1], NoteSource::Resource, &[], Some(name.clone()))?;
+            self.propose(x, |x| {
+                let before = x.pending.len();
+                for line in String::from_utf8_lossy(&text).split('\n') {
+                    let line = line.strip_suffix('\r').unwrap_or(line);
+                    let said = js::pattern!(r"(?i)^\s*(?:[-*]\s+)?(?:rule|quy ước)\s*:\s*(.+)$");
+                    let Some(said) = said.captures(line) else { continue };
+                    if rule(&said[1]).is_some() {
+                        x.propose(&said[1], NoteSource::Resource, &[], Some(name.clone()))?;
+                    }
                 }
-            }
-            let new = x.pending.len() - before;
-            x.event("resource", &format!("{name} · {new}"));
-            Ok(())
+                let new = x.pending.len() - before;
+                x.event("resource", &format!("{name} · {new}"));
+                Ok(())
+            })
         })?;
         Ok(())
     }

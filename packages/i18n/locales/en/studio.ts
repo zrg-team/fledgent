@@ -35,7 +35,7 @@ export const studio = {
   manualBody:
     'From the root of the selected repo, get the requests and pass each one to the client in a separate context. Return JSON that maps each request ID to its answer through stdin.',
   simulate: 'Simulate check',
-  runHere: 'Test and add the skill',
+  runHere: 'Test and publish the skill',
   addedTitle: 'The project has a new skill',
   addedBody: 'The right command was chosen more often with it.',
   sameTitle: 'The last draft did not help',

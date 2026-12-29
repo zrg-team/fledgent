@@ -87,13 +87,14 @@ function setup(t) {
     env.PATH = path.join(base, 'bin') + path.delimiter + safePath
   }
   /** Turns it on without the background process, so each step of a test can be checked. */
-  const grow = (what) => {
+  const grow = (what) => still('grow', what, 'on')
+  const still = (...args) => {
     const db = new DatabaseSync(path.join(env.FLEDGENT_HOME, 'agents.db'), { timeout: 8000 })
     // Before the command, or the process could already test something on a busy computer.
     db.exec(
       "CREATE TRIGGER still AFTER INSERT ON workers BEGIN UPDATE workers SET generation='none'; END",
     )
-    ok('grow', what, 'on')
+    ok(...args)
     db.exec('DROP TRIGGER still')
     db.close()
   }
@@ -162,6 +163,7 @@ function setup(t) {
     raw,
     ok,
     grow,
+    still,
     learn,
     write,
     session,
@@ -627,6 +629,51 @@ test('conventions from sessions are added, replaced and never taken from the use
     f.state().pending.map((n) => n.text),
     ['Always use bun instead of pnpm.'],
   )
+})
+test('rules from an agent and from a document need no question either, and the user has the last word', (t) => {
+  const f = setup(t)
+  const texts = (list) => list.map((n) => n.text).sort()
+  const rules = () => texts(f.state().policy.rules)
+  const note = (text) => {
+    const r = spawnSync(program, ['note'], { cwd: f.root, env: f.env, input: text, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+  }
+  // As long as the user decides, both wait.
+  f.still('auto', 'on')
+  assert.deepEqual(note('Always use pnpm for tests.'), { queued: true, published: false })
+  f.write('RULES.md', '- Rule: Use a stable ordering for the events.\n')
+  f.ok('resource', 'RULES.md')
+  assert.deepEqual([rules().length, f.state().pending.length], [0, 2])
+  f.ok('adopt', f.state().pending.find((n) => n.source === 'agent').id)
+
+  // Each switch is for its own source.
+  f.grow('sessions')
+  assert.deepEqual(note('Dates are always saved in UTC.'), { queued: false, published: true })
+  assert.deepEqual(rules(), ['Always use pnpm for tests.', 'Dates are always saved in UTC.'])
+  assert.deepEqual(texts(f.state().pending), ['Use a stable ordering for the events.'])
+  const own = f.state().policy.rules.find((n) => n.text.startsWith('Dates'))
+  assert.ok(own.auto && own.since > 0)
+  f.grow('documents')
+  f.write('MORE.md', 'Rule: Money is kept in cents.\n')
+  f.ok('resource', 'MORE.md')
+  assert.ok(rules().includes('Money is kept in cents.'))
+  // What was known before the switch follows with the next reading.
+  f.ok('learn')
+  assert.ok(rules().includes('Use a stable ordering for the events.'))
+
+  // It says the opposite of what the user approved, so it is left out until they want it.
+  assert.deepEqual(note('Always use bun instead of pnpm for tests.'), { queued: true, published: false })
+  assert.ok(rules().includes('Always use pnpm for tests.'))
+  const [left] = f.state().pending
+  const before = f.state().rev
+  f.ok('adopt', left.id)
+  assert.ok(!rules().includes('Always use pnpm for tests.'))
+  assert.ok(rules().includes('Always use bun instead of pnpm for tests.'))
+  // One step takes back both.
+  assert.equal(f.state().rev, before + 1)
+  f.ok('rollback')
+  assert.ok(rules().includes('Always use pnpm for tests.'))
 })
 test(
   'a skill from sessions is tested by the client, applied, and deleted with its command',

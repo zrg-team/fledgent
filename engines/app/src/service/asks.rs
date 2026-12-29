@@ -91,6 +91,7 @@ pub enum PreviewAsk {
     PreviewList { session: Option<Value> },
     PreviewRead { path: String },
     PreviewOpen { path: String },
+    PreviewStill { path: String },
     PreviewRun { install: Option<bool> },
     PreviewStop,
     PreviewShow { path: String, r#where: Where },

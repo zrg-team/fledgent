@@ -9,6 +9,7 @@ import {
   minExamples,
   builtins,
   presetOf,
+  type Note,
   type Progress,
   type Route,
   type Snapshot,
@@ -17,7 +18,7 @@ import {
 import { AppError } from '@fledgent/i18n'
 import { recent } from '../lib/dates'
 import { simulateApp, simulateDrop, suggested } from './apps'
-import { sampleDocuments, simulateDocuments } from './documents'
+import { inTest, sampleDocuments, samplePayments, simulateDocuments } from './documents'
 import {
   addSample,
   advance,
@@ -33,6 +34,7 @@ import { sampleLog } from './log'
 import { openRuns } from './runs'
 import { shareMemory } from './memory'
 import { changeMemory, isMemory, tidiesItself } from './tidy'
+import { addFolder } from './memory'
 import { activity, atlas, sampleTools } from './sample'
 import { changeStorage } from './storage'
 import { dropSample } from './terminals'
@@ -191,13 +193,14 @@ function agent(
     },
     profiles: each((c) => ({
       path: c === 'codex' ? `.agents/skills/${name}/SKILL.md` : `.${c}/agents/${name}.md`,
-      state: !empty && (c === client || n === 0) ? 'ready' : 'absent',
+      state: !empty && (c === client || (n === 0 && c === 'codex')) ? 'ready' : 'absent',
     })),
     scan,
     settings: { source: 'all', enabled, poll: scan.at, error: '', interval: 3600 },
-    pending: empty
-      ? []
-      : samples.map((text, i) => ({
+    pending: [
+      ...(n === 1 && !empty ? [noted] : []),
+      ...(empty ? [] : samples).map(
+        (text, i): Note => ({
           id: 'n' + i,
           text,
           source: 'history',
@@ -205,11 +208,13 @@ function agent(
             { length: 4 - i },
             (_, j) => clients[i] + '-' + (11034334343 + j * 918273).toString(16),
           ),
-        })),
+        }),
+      ),
+    ],
     policy: {
-      skills: [],
+      skills: n === 1 && !empty ? [samplePayments(now).skill] : [],
       blocked: [],
-      rules: [],
+      rules: n === 1 && !empty ? [{ ...kept, since: now - 9 * 86400000 }] : [],
       checks: [],
       automatic: empty
         ? []
@@ -225,9 +230,20 @@ function agent(
           })),
     },
     ...(n === 0 && !empty ? { ...primary, documents: sampleDocuments(now), kit: sampleKit(now) } : {}),
+    ...(n === 1 && !empty && { documents: samplePayments(now).documents, against: { n9: 'r0' } }),
+    ...(n > 0 && !empty && { kit: { at: now - 3600000, days: 90, removed: [], skills: [] } }),
     events: sampleLog(n, client, empty),
   }
 }
+
+/** A rule that the user has approved, and what an agent has noted later against it. */
+const kept: Note = {
+    id: 'r0',
+    text: '{{demo.rulePnpm}}',
+    source: 'history',
+    sessions: ['codex-29a1c07'],
+  },
+  noted: Note = { id: 'n9', text: '{{demo.ruleNpm}}', source: 'agent', sessions: [] }
 
 let db: Snapshot | undefined
 // The first three ids belong to the sample projects, even after one is removed.
@@ -252,6 +268,7 @@ export function simulate(r: Request) {
     // One project was set up with an app, so that its page and its card on the map have something to show.
     const { id, version } = db.agents[0]!
     simulateApp(db.agents[0]!, { op: 'useApp', id, version, app: 'landing-page', client: 'claude' })
+    beginDrafts(db.agents[0]!, [inTest], 'claude', false, 9000)
   }
   for (const a of db.agents) catchUp(a)
   if (r.op === 'unlockVault' || r.op === 'lockVault' || r.op === 'changePasscode') {
@@ -264,6 +281,7 @@ export function simulate(r: Request) {
     for (const route of db.agents[0]?.freehand?.routes || [])
       if (route.localId) newItem.freehand?.routes?.push({ ...route, enabled: false })
     db.agents.push(newItem)
+    addFolder(newItem.id, newItem.name)
   }
   if (r.op === 'removeAgent') {
     db.agents = db.agents.filter((a) => a.id !== r.id)
@@ -480,7 +498,10 @@ export function simulate(r: Request) {
         stack.push(structuredClone({ policy: a.policy, usage: a.usage }))
         a.rev++
       }
-      if (r.action === 'adopt') a.policy.rules.push(a.pending.find((n) => n.id === r.key)!)
+      if (r.action === 'adopt') {
+        a.policy.rules = a.policy.rules.filter((n) => n.id !== a.against?.[r.key])
+        a.policy.rules.push({ ...a.pending.find((n) => n.id === r.key)!, since: Date.now() })
+      }
       a.pending = a.pending.filter((n) => n.id !== r.key)
       if (r.action === 'approve') {
         const item = a.scan.candidates.find((c) => c.id === r.key)

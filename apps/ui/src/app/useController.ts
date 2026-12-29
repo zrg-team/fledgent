@@ -308,13 +308,16 @@ export function useController() {
           learner = data.agents.find((x) => x.id === found?.id)
         // On its own page a new draft is visible already, and so it is on the page with all of them.
         const pages: Page[] = [found?.from === 'documents' ? 'documents' : 'studio', 'grown']
+        // The first page shows what has come of it in its nodes, and nothing opens over them.
+        const inPlace = shown.current.page === 'home' && shown.current.id === learner?.id
         const visible =
-          !!learner &&
-          shown.current.id === learner.id &&
-          pages.includes(shown.current.page) &&
-          (found?.from === 'documents'
-            ? !!learner.documents?.last?.drafts
-            : learner.trial?.mode === 'sleep')
+          inPlace ||
+          (!!learner &&
+            shown.current.id === learner.id &&
+            pages.includes(shown.current.page) &&
+            (found?.from === 'documents'
+              ? !!learner.documents?.last?.drafts
+              : learner.trial?.mode === 'sleep'))
         // Whoever has moved on finds the result in the message.
         const now = !!found && !visible && same
         if (now) void present(found)
@@ -327,7 +330,7 @@ export function useController() {
               unread: !same,
               say: (t) => t(found.from === 'sessions' ? 'notices.learned' : 'notices.documentsRead'),
             },
-            now || visible,
+            now || (visible && !inPlace),
           )
         else if (r.op !== 'list')
           notices.add(

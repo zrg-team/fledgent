@@ -94,8 +94,10 @@ if (!native && !demo)
     }).catch(() => {})
   })
 
-export const folder = () => invoke<string | null>('folder')
-export const chooseDocuments = () => invoke<string[]>('documents')
+/** Whether there is a window of the system to choose files and folders in. */
+export const canPick = native || demo
+export const folder = () => (demo ? sample.pickFolder() : invoke<string | null>('folder'))
+export const chooseDocuments = () => (demo ? sample.pickFiles() : invoke<string[]>('documents'))
 /** The title bar of the desktop window. Without a theme it is like the system. */
 export const titleBar = (theme: 'dark' | 'light' | null) => invoke<void>('theme', { theme })
 
@@ -307,6 +309,10 @@ const results = {
   /** The address of a result. The sample has the page itself instead. */
   open: async (id: string, path: string): Promise<{ url: string; page?: string }> => ({
     url: await ask<string>({ op: 'previewOpen', id, path }),
+  }),
+  /** The address of a small picture, or null when there is nothing to draw. */
+  still: async (id: string, path: string): Promise<{ url: string | null; page?: string }> => ({
+    url: await ask<string | null>({ op: 'previewStill', id, path }),
   }),
   run: (id: string, install: boolean) => ask<null>({ op: 'previewRun', id, install }),
   stop: (id: string) => ask<null>({ op: 'previewStop', id }),

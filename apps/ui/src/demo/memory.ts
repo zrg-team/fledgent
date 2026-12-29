@@ -187,6 +187,8 @@ function waysTo(id: string): Record<Client, MemoryWay> {
     }),
   }
 }
+/** A project that was added has a place for memories, too. */
+export const addFolder = (id: string, name: string) => void folders.push({ id, name })
 const nameOf = (id: string) => folders.find((f) => f.id === id)?.name ?? ''
 const howOf = (n: Note, c: Client): MemoryHow => {
   if (n.own) return n.own

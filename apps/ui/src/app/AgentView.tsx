@@ -1,8 +1,7 @@
 import { useState, type ReactNode, type Ref } from 'react'
-import { clients } from '@fledgent/contracts'
 import { Freehand } from '../features/freehand/Freehand'
 import { Grown } from '../features/grown/Grown'
-import { AgentMap } from '../features/map/AgentMap'
+import { Overview } from '../features/overview/Overview'
 import { Preview } from '../features/preview/Preview'
 import { FolderGone } from '../features/projects/FolderGone'
 import { Running } from '../features/running/Running'
@@ -78,14 +77,8 @@ export function AgentView({
               {t('app.workerWaiting')}
             </button>
           )}
-          {page === 'home' &&
-            clients.some((c) => ['modified', 'stale'].includes(a.profiles[c].state)) && (
-              <button className="graphWarning" onClick={() => go('settings')}>
-                {t('app.profileOutOfSync')}
-              </button>
-            )}
           {page === 'home' ? (
-            <AgentMap key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} />
+            <Overview key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} now={live} />
           ) : page === 'agentTerminals' ? (
             <AgentTerminals ctx={ctx} />
           ) : page === 'running' ? (

@@ -19,7 +19,7 @@ export const grow: Translated<'grow'> = {
   stopped: 'Tiến trình nền không chạy.',
   restart: 'Chạy lại',
   lastChange: 'Thay đổi gần nhất {time}: {changes}',
-  added: 'thêm {count}',
+  added: 'phát hành {count}',
   updated: 'cập nhật {count}',
   removed: 'xóa {count}',
   left: 'Còn {count} mục đang chờ chỗ trống. Mỗi dự án có tối đa {most} skill.',

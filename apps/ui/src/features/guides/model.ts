@@ -11,9 +11,6 @@ import { onComputer } from '../../lib/agent'
 import { names } from '../../lib/clients'
 import { lastPart } from '../../lib/paths'
 
-/** The text that comes from Fledgent itself. It has a row beside the files. */
-export const ownGuide = 'fledgent'
-
 /** A short name for the map. The details have the whole path. */
 export function shortName({ kind, label, clients: [writer] }: GuideFile, t: Translator) {
   if (kind === 'memory' && writer) return t('guides.memory', { client: names[writer] })

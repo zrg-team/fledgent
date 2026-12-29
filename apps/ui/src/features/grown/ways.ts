@@ -161,29 +161,27 @@ export function waysOf(a: View, t: Translator): Way[] {
       firstLine(x) - firstLine(y),
   )
 }
-/** Every skill of the Grown page: what the project uses, and the drafts. */
-export const grownCount = (a: View, t: Translator) => waysOf(a, t).length
 
-export function stageOf({ state, before }: Way): Stage {
+export function stageOf({ state, before }: Pick<Way, 'state' | 'before'>): Stage {
   if (state === 'added') return 'added'
   const tested = ['testing', 'same', 'failed'].includes(state)
   return tested || (state === 'ready' && before !== undefined) ? 'test' : 'draft'
 }
 /** The user can start its test. */
-export const open = ({ state }: Way) => state === 'asks' || state === 'failed'
+export const open = ({ state }: Pick<Way, 'state'>) => state === 'asks' || state === 'failed'
 /** Nothing goes on with it until the user has decided something. */
-export const asks = (w: Way) => open(w) || w.state === 'ready' || w.state === 'old'
+export const asks = (w: Pick<Way, 'state'>) => open(w) || w.state === 'ready' || w.state === 'old'
 
 /** The files with their skills, in the order of the skills, so that no wire crosses another one. */
-export function filesOf(ways: Way[]) {
-  const files = new Map<string, Way[]>()
-  for (const w of ways) if (w.file) files.set(w.file, [...(files.get(w.file) ?? []), w])
+export function filesOf<T extends { file?: string }>(skills: T[]) {
+  const files = new Map<string, T[]>()
+  for (const x of skills) if (x.file) files.set(x.file, [...(files.get(x.file) ?? []), x])
   return [...files]
 }
 
 /** Files that it reads, with those that have taught something before and are no longer read. */
-export const filesRead = (a: View, ways: Way[]) =>
-  new Set([...Object.keys(a.documents?.files ?? {}), ...ways.flatMap((w) => w.file ?? [])]).size
+export const filesRead = (a: View, skills: { file?: string }[]) =>
+  new Set([...Object.keys(a.documents?.files ?? {}), ...skills.flatMap((x) => x.file ?? [])]).size
 
 /** Line numbers in a few characters: 63–66, 70. */
 export function rangesOf(s?: Skill) {

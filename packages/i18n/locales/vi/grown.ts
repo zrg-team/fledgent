@@ -74,7 +74,7 @@ export const grown: Translated<'grown'> = {
   terminal: 'Terminal',
   lastUse: 'Gần nhất {time}',
   neverUsed: 'Chưa agent nào dùng skill này.',
-  countHint: 'Tính trong các phiên mở từ Fledgent, kể từ khi skill được thêm.',
+  countHint: 'Tính trong các phiên mở từ Fledgent, kể từ khi skill được phát hành.',
   wayRead: 'Agent thấy tên skill và mở ra khi công việc cần.',
   wayDirect: 'Nội dung nằm trong profile nên phiên nào cũng nhận được.',
   readyFor: 'Sẵn sàng cho {clients}.',

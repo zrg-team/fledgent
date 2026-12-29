@@ -70,8 +70,7 @@
 }
 .nodeRow:focus-visible,
 .nodeHead:focus-visible,
-.nodeLine:focus-visible,
-.guideRow:focus-visible {
+.nodeLine:focus-visible {
   outline-offset: -2px;
 }
 .nodeRow > svg {
@@ -124,22 +123,6 @@
 }
 .nodeRow[aria-expanded='true'] > em + svg {
   rotate: 180deg;
-}
-/* It shows what a click does as soon as somebody is there. Until then the text can have most of its place. */
-.nodeRow > .nodeAct {
-  width: 14px;
-  height: 14px;
-  margin-left: -9px;
-  opacity: 0;
-  translate: -4px 0;
-  transition:
-    opacity 0.15s,
-    translate 0.2s var(--ease);
-}
-.nodeRow:is(:hover, :focus-visible) > .nodeAct {
-  color: var(--accent);
-  opacity: 1;
-  translate: 0 0;
 }
 .node [data-asks] {
   color: var(--caution);
@@ -224,15 +207,6 @@
   gap: 1px;
   margin-inline: -6px;
 }
-.nodeGroup {
-  display: flex;
-  gap: 6px;
-  padding: 2px 6px 3px;
-  font-weight: 500;
-}
-.nodeGroup em {
-  font-style: normal;
-}
 .nodeLine {
   justify-content: flex-start;
   gap: 9px;
@@ -279,9 +253,6 @@
   color: var(--muted);
   font-size: 11px;
 }
-.nodeLine.isHint {
-  color: var(--muted);
-}
 .nodeLine.isAsking,
 .nodeLine.isAsking svg {
   color: var(--caution);
@@ -294,120 +265,6 @@
   width: 20px;
   height: 20px;
   border-radius: 6px;
-  font-size: 11px;
-}
-.nodeActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.nodeActions .btn {
-  flex: 1 1 auto;
-}
-.nodePlan {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.nodePlan label {
-  flex: 1;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-.nodePlan select {
-  height: 32px;
-}
-.nodePlan .iconBtn {
-  width: 32px;
-  height: 32px;
-}
-/* A skill with all that is known about it. */
-.nodeSkill {
-  display: grid;
-  grid-template-columns: 100%;
-  gap: 5px;
-  width: 100%;
-  margin-bottom: 7px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  color: var(--body);
-  font-size: 12px;
-  text-align: left;
-}
-.nodeSkill:hover {
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.nodeSkill.isDraft {
-  margin-bottom: 0;
-  background: none;
-  box-shadow: none;
-  outline: 1.5px dashed var(--hair2);
-  outline-offset: -1.5px;
-}
-.nodeSkillTop {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.nodeSkillTop b {
-  flex: 1;
-  font-weight: 550;
-}
-.nodeSkill b {
-  color: var(--ink);
-  font-size: 13.5px;
-}
-.nodeSkillTop > em {
-  color: var(--accent);
-  font-size: 12px;
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.nodeSkillTop > svg {
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-}
-.nodeUse {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-}
-.nodeUse i {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-.nodeUse[data-s='read'] {
-  color: var(--accent);
-}
-.nodeUse[data-s='read'] i {
-  background: currentColor;
-}
-.nodeUse[data-s='loaded'] {
-  color: var(--body);
-}
-.nodeUse[data-s='loaded'] i {
-  border-radius: 2px;
-}
-.nodeProof {
-  margin-top: 3px;
-  padding-top: 7px;
-  border-top: 1px solid var(--hair);
-  overflow-wrap: anywhere;
-}
-.nodeProof small {
-  display: block;
-  margin-top: 4px;
-  font-family: var(--mono);
   font-size: 11px;
 }
 

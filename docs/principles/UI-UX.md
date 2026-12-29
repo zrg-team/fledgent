@@ -10,7 +10,7 @@ What belongs to the whole computer is in the main menu. What belongs to one proj
 
 - Facts about the whole computer, such as subscriptions and price lists, are not shown inside a project.
 - A page opens on what the project has. Finding more is the second tab.
-- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page.
+- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page. The one exception is what a project does by itself: **Auto learn** is at hand on every page, and the **Overview** shows the same switches because the whole project is led from there. They share one state (`features/grow/chosen.ts`), so they can never differ.
 
 ## The same thing looks the same everywhere
 
@@ -88,8 +88,8 @@ Opening a project is enough to see its figures. A change to what it knows, the u
 - What can run by itself has a switch that is off at first. Once it is on, nothing waits for a click any more, and the buttons that do the same by hand move behind a closed **Advanced** line.
 - Work that people start has no limit, and **Stop** is always there. Work that starts by itself always has one, to protect their plan.
 - What comes from elsewhere is shown before it runs: the text of a skill, the command or address of a server, and everything in an app. A skill that failed a safety check is left out until somebody has read the warnings and agreed.
-- Only a session of **Optimize project** may change the instructions, servers and skills of a project. Any other session can only suggest a convention.
-- Only one thing is added without a click: up to three check commands that have passed in at least two sessions and never failed.
+- Only a session of **Optimize project** may change the instructions, servers and skills of a project. Any other session can only note a rule after the user has corrected it. The rule waits for the user, or is published when they let the project learn from sessions by itself.
+- As long as nothing is automatic, only one thing is added without a click: up to three check commands that have passed in at least two sessions and never failed.
 
 ## Every change can be taken back
 

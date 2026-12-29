@@ -1,0 +1,43 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { Ctx } from '../../app/context'
+import { useGrow } from '../grow/useGrow'
+import { useAutoTidy } from '../memory/tidy/useAutoTidy'
+
+/**
+ * What the project does without a question, with a switch for each. What it does by itself asks for
+ * nothing any more from the click on, and not only once the first reading has come to its end.
+ */
+export function useAlone(ctx: Ctx) {
+  const { a } = ctx
+  const sessions = useGrow(ctx, 'sessions'),
+    documents = useGrow(ctx, 'documents'),
+    memories = useAutoTidy(ctx),
+    all = { sessions, documents, memories }
+  /** Several can be chosen at once. While the first one still learns, the others wait for their turn. */
+  const [later, wait] = useState<{ id: Alone; on: boolean }[]>([])
+  useEffect(() => {
+    const [next, ...rest] = later
+    if (!next || ctx.working || Object.values(all).some((x) => x.busy)) return
+    wait(rest)
+    void all[next.id].set(next.on)
+  })
+  const is = (id: Alone) => later.find((x) => x.id === id)?.on ?? all[id].on
+  const on = { sessions: is('sessions'), documents: is('documents'), memories: is('memories') }
+  const shown = useMemo(
+    () => ({
+      ...a,
+      grow: { ...a.grow, sessions: on.sessions, documents: on.documents },
+      trial: a.trial && on.sessions ? { ...a.trial, auto: true } : a.trial,
+    }),
+    [a, on.sessions, on.documents],
+  )
+  return {
+    on,
+    /** The project as it is with these choices. */
+    ctx: { ...ctx, a: shown },
+    choose: (id: Alone, value: boolean) =>
+      wait((old) => [...old.filter((x) => x.id !== id), { id, on: value }]),
+  }
+}
+type Alone = 'sessions' | 'documents' | 'memories'
+export type ByItself = ReturnType<typeof useAlone>

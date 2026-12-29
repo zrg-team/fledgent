@@ -1,24 +1,8 @@
-/*
- * The overview of an agent. Fledgent is in the middle. On its left is what it learns from and what it
- * was given, on its right what the clients get. The nodes themselves are in nodes.css.
- */
-.overBoard {
-  grid-template-columns: 15.4% 25% 12.6% 19.5% 15.4%;
-}
-/* With little room a name is worth more than the number beside it. */
-.overBoard[data-narrow] {
-  grid-template-columns: 16.4% 25.4% 12.4% 19.4% 17.2%;
-  padding: 0 12px;
-}
-.overBoard[data-narrow] .nodeRow {
-  gap: 9px;
-  padding-inline: 10px;
-}
-.overBoard[data-narrow] :is([data-move='clients'], [data-move='documents']) .nodeRow > em {
-  display: none;
-}
-
 /* ---------- How one skill was made ---------- */
+.barRest > select {
+  width: auto;
+  max-width: 340px;
+}
 .skillMap {
   height: 650px;
 }

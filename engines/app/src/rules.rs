@@ -85,32 +85,51 @@ fn subject(text: &str) -> String {
         }
     }
 }
-/// What a convention wants, and what it does not want.
-fn stance(text: &str) -> (String, String) {
-    let refusal =
-        pattern!(r"(?i)^(?:never|do not|don't|stop|không bao giờ|không được|không|đừng)\s+");
-    let swap = pattern!(r"(?i)^(.+?)\s+(?:instead of|rather than|thay cho|thay vì)\s+(.+)$");
-    let mut s = js::trim(&text.nfc().collect::<String>()).to_owned();
-    while opening().is_match(&s) {
-        s = opening().replace(&s, "").into_owned();
+/// What a convention wants, and what it does not want. Reading it out of a text takes most of the time,
+/// so whoever compares many texts reads each one once.
+pub struct Stance {
+    wants: String,
+    refuses: String,
+}
+impl Stance {
+    pub fn of(text: &str) -> Self {
+        let refusal =
+            pattern!(r"(?i)^(?:never|do not|don't|stop|không bao giờ|không được|không|đừng)\s+");
+        let swap = pattern!(r"(?i)^(.+?)\s+(?:instead of|rather than|thay cho|thay vì)\s+(.+)$");
+        let mut s = js::trim(&text.nfc().collect::<String>()).to_owned();
+        while opening().is_match(&s) {
+            s = opening().replace(&s, "").into_owned();
+        }
+        let (wants, refuses) = if let Some(both) = swap.captures(&s) {
+            (subject(&both[1]), subject(&both[2]))
+        } else if refusal.is_match(&s) {
+            (String::new(), subject(&refusal.replace(&s, "")))
+        } else {
+            (subject(&s), String::new())
+        };
+        Self { wants, refuses }
     }
-    if let Some(both) = swap.captures(&s) {
-        return (subject(&both[1]), subject(&both[2]));
+    fn ends(&self, older: &Self) -> bool {
+        if !self.wants.is_empty() && self.wants == older.wants {
+            return false;
+        }
+        (!self.refuses.is_empty()
+            && format!(" {} ", older.wants).contains(&format!(" {} ", self.refuses)))
+            || (!self.wants.is_empty() && self.wants == older.refuses)
     }
-    match refusal.is_match(&s) {
-        true => (String::new(), subject(&refusal.replace(&s, ""))),
-        false => (subject(&s), String::new()),
+    /// Whether nobody can follow both.
+    pub fn opposes(&self, other: &Self) -> bool {
+        self.ends(other) || other.ends(self)
     }
 }
 /// Whether `newer` takes back `older`: "use bun instead of pnpm" ends "always use pnpm". A narrower
 /// exception, such as "never use tabs in YAML", ends nothing.
 pub fn takes_back(newer: &str, older: &str) -> bool {
-    let ((wants, refuses), (wanted, refused)) = (stance(newer), stance(older));
-    if !wants.is_empty() && wants == wanted {
-        return false;
-    }
-    (!refuses.is_empty() && format!(" {wanted} ").contains(&format!(" {refuses} ")))
-        || (!wants.is_empty() && wants == refused)
+    Stance::of(newer).ends(&Stance::of(older))
+}
+/// Whether nobody can follow both.
+pub fn opposed(one: &str, other: &str) -> bool {
+    Stance::of(one).opposes(&Stance::of(other))
 }
 
 #[cfg(test)]

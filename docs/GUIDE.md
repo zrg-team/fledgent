@@ -58,10 +58,11 @@ Select **Save** to keep your choices for this project. **Reset** followed by **S
 ## First steps
 
 1. Select **Choose project folder** and pick a repo. Fledgent suggests the client that most of your projects use, and you can take any other. When you open the project, Fledgent reads its past sessions by itself: how many there are, which check commands passed, and conventions you repeat. That is local and calls no model.
-2. Let it learn from the context you have:
-   - **Create skill from sessions** reads the session history, keeps the check commands that worked and drafts a skill once three sessions qualify. If there are too few, it tells you why and what to ask for next time. **Test and add the skill** then tests the draft with a client you are signed in to, in a terminal on the page. If the answers are better with it, the project gets the skill. The test usually takes 5 to 15 calls and has no limit unless you set one. You can open other pages meanwhile, or stop it at any time.
-   - **Create skills from documents** drafts skills from the files and folders you add. **Test and add skills** then tests them the same way. See [Learning from documents](#learning-from-documents).
-   - **Proposals** are conventions found in the sessions, such as corrections you repeat. The **Overview** lists them under **Pending review** in the **Grown** card. Check the source of each one, then choose **Approve convention** or **Dismiss**.
+2. Let it learn from the context you have. The **Grown** card on the **Overview** lists every skill, with where it is from and how far it is:
+   - **From sessions.** What comes back in your sessions becomes a skill: a rule that you repeat, the check commands that worked, or a short text on how a task is done. **Find skills** in the card reads the session history. A text needs three sessions that qualify. If there are too few, it tells you so.
+   - **From documents.** Select **Add** in the **Documents** card and choose what was found in your project, or other files and folders. See [Learning from documents](#learning-from-documents).
+   - **Test** lets a client you are signed in to solve short tasks with and without the skill. If the answers get better, your project gets it. The test usually takes 5 to 15 calls and has no limit unless you set one. You can open other pages meanwhile, or stop it at any time.
+   - **Publish** is the button for a rule. It is one sentence that every session starts with, so it has no test. Open its row to see where it is from, or to dismiss it.
 3. Select **Run agent**, choose a client and select **Start session**. The session opens in the app, on the **Sessions** tab of the project. The first start also saves the profile of the project in the repo.
 
 To let all of this happen without asking, see [Learning automatically](#learning-automatically).
@@ -70,16 +71,37 @@ The sessions are read when there is a reason to: each time you open the project 
 
 ## Overview
 
-The **Overview** shows how it all comes together, with your project in the middle:
+The **Overview** shows your whole project on one map, from left to right:
 
-- **On the left** is what goes in. Your project learns from your sessions and documents, and what it has learned is one card with three parts: **Sessions**, **Documents** and **Check commands**. Below it is what you gave the project: **MCP servers**, **Installed skills**, **Apps**, the command-line tools of this computer and the project folder.
-- **On the right** is what Fledgent gives to your clients: **Freehand**, the one tool that reaches your servers, and the **Instructions** that a session starts with.
+1. **What it learns from.** Your **Sessions** and your **Documents**, with what became of them.
+2. **What it has.** The **Grown** card lists its skills, and below it are its **Memory** and what you gave it: **Instructions**, **MCP servers**, **Installed skills**, **Apps**, the command-line tools of this computer, **Freehand** and the project folder.
+3. **Your project,** in the middle of it all. It says how much it has learned and how much of that is from this week. Below are the three things that it can do by itself.
+4. **Who works with it.** **Your clients** with what each of them gets, the sessions that are **Running** now, and the newest **Results**.
 
-Each part is closed at first and says in a line what is in it. Select it to open it, or **Details** to see everything at once, down to the session IDs and line numbers. **Compact** closes it again. The bar at the bottom has what concerns the whole project: **Rescan**, **Profile** and **Optimize project**. Details of a source, a convention, a command or an instruction file open in a panel on the right. The page makes room for it, so nothing is covered, and marks what you selected. **Overview**, **Running**, **Grown** and **Freehand** all work this way. Escape closes the panel.
+**Every node opens in its place.** Select it for what is in it, and select one of its lines for more. **Details** opens all of them at once, and **Compact** closes them. Nodes make room for each other, so nothing is covered. You can drag them, and the map keeps their places.
+
+**The usual next step is a button on the node:** rescan the sessions, add documents, a server or a client, test or publish a skill, write a memory or your own instructions, start a session, open a result or the folder. All of it happens on the map. Only links with the name of a page, such as **Open Sessions**, and the arrow in the head of a card lead to another page.
+
+**What waits for you is orange,** and the button at the top right has the number. Select it for the whole list, with a button for each entry.
+
+The bar at the bottom has what concerns the whole project: **Rescan**, **Profile** and **Optimize project**.
+
+### Skills on the Overview
+
+Everything that grows in your project is a skill, however it is kept: a text that a client loads when it needs it, a rule that every session starts with, or the commands to run after a change. Each has a row with its source, its status and its result:
+
+| Status | What it means |
+| --- | --- |
+| **Draft** | It was found or written, and nothing uses it yet. Test it or publish it |
+| **Testing** | A client answers short questions with and without it |
+| **Published** | Your project has it. Beside it are the right answers before and after, or that it is in every session |
+| **Left out** | It did not help, or it says the opposite of a rule that you have. Open the row for the reason. You can still publish it |
+
+Six skills have a row at first: what waits for you, then what is new and what has the best proof. The last line opens the others. With [learning by itself](#learning-automatically) on, nothing here waits for you.
 
 ### Instructions
 
-Every client reads files of its own before your first request. The **Instructions** card lists the ones that apply in this project, with a line to each client that reads them. Select a file to see its text, who reads it, and why another client does not.
+Every client reads files of its own before your first request. The **Instructions** node lists the ones that apply in this project. Select a file to see who reads it, and why another client does not.
 
 | Client | In the project and above it | For all projects |
 | --- | --- | --- |
@@ -87,7 +109,7 @@ Every client reads files of its own before your first request. The **Instruction
 | Codex | `AGENTS.override.md` or `AGENTS.md`, from the root of the Git repo down to the project | `~/.codex/AGENTS.override.md` or `AGENTS.md` |
 | OpenCode | `AGENTS.md`, or `CLAUDE.md` where there is none, and the files named in its settings | `~/.config/opencode/AGENTS.md`, or else `~/.claude/CLAUDE.md` |
 
-The first row, **From Fledgent**, is the text that Fledgent adds to every session it starts, in every client. Select it to write your own instructions for this project. They are saved in Fledgent and not in your repo, and the next session starts with them. **Undo** on the **Learned** page takes a change back. Fledgent never changes the other files.
+The first row, **Your own instructions**, is the text that Fledgent adds to every session it starts, in every client. Select **Edit** to write it. They are saved in Fledgent and not in your repo, and the next session starts with them. **Undo** on the **Learned** page takes a change back. Fledgent never changes the other files.
 
 ### Optimize project
 
@@ -182,7 +204,7 @@ Fledgent skips files over 1 MiB, hidden and generated folders, and repos inside 
 
 ## Learning automatically
 
-Turn on **Auto learn** at the top of a project for sessions, documents or both. The same choice is called **Learn automatically** in their part of the **Grown** card on the **Overview**, on the **Grown** page and in the project's **Settings**. The project then writes, tests, adds, updates and deletes what it learned without asking. Both are off until you turn them on. While it is on, the buttons for doing it yourself are out of the way: open **Advanced** in the card to use them.
+Turn on **Learn from sessions**, **Learn from documents** or both under your project on the **Overview**. **Auto learn** at the top of a project has the same switches on every page, and so have the **Grown** page and the project's **Settings**. The project then writes, tests, publishes, updates and deletes what it learned without asking. Both are off until you turn them on. While it is on, the buttons for doing it yourself are out of the way: open **Advanced** in a row to use them.
 
 Both work the same way: the project drafts a skill, a client you are signed in to tests it, and only a skill that helps is added. This includes skills the project already has but nobody has tested. If the test of one shows no gain, the project stops using it. You find it on the **Documents** page with its result, where **Add anyway** brings it back, and so does **Undo** on the **Learned** page. Skills you added yourself stay, whatever their test shows. Only when you edit their document later does the project look after them like its own. The card, the **Documents** page and the notifications show how far the tests are, and in **Sessions** you can read [each question and its answer](#what-fledgent-itself-asks).
 
@@ -198,7 +220,8 @@ Skills you made about a topic of your own are never updated or deleted. When a d
 
 **From sessions.** Fledgent reads new sessions in the background:
 
-- Conventions you state are added, up to 20. When you later say the opposite, the new one replaces the old one. Conventions you approved yourself are never deleted, and one that contradicts them waits for you. So do conventions that an agent suggested.
+- Rules you state are published, up to 20. When you later say the opposite, the new one replaces the old one. The same goes for a rule that an agent noted because you corrected it, and with **Learn from documents** for the rules in your documents.
+- A rule that you published yourself always stays. One that says the opposite is **Left out**, and its row names the rule that it is against. **Publish instead** puts it in the place of the other one.
 - When there are three new examples, a client you are signed in to tests a new skill. This uses your plan: up to 24 short questions, at most once a day. The project keeps the skill only if the answers are better with it.
 - The skill is deleted when its check commands are no longer in `package.json`.
 
@@ -286,13 +309,15 @@ On this page Fledgent only looks, unless you select **Move here** or **Stop**. B
 
 ## Grown
 
-The **Grown** page shows the way of every skill, from its source to your project. Your sessions and documents are on the left, each skill has a row in the middle, and your project is on the right. A line leads from the source of a skill through its row to the project. Point at a source, a skill or your project to see what belongs together.
+The **Grown** page shows the way of every skill, from its source to your project. Your sessions and documents are on the left, each skill has a row in the middle, and your project is on the right. It is the same list as in the **Grown** card of the **Overview**, with room for the whole way of each one. A line leads from the source of a skill through its row to the project. Point at a source, a skill or your project to see what belongs together.
 
 Every row has three stops:
 
 1. **Draft.** The skill was written from your sessions or a document. Nothing uses it yet.
 2. **Testing.** A client you are signed in to solves short tasks with and without the skill. You see how far the test is, and then the share of right answers without and with it.
-3. **Added.** The answers got better, so your project has the skill now. If they did not, the skill is left out. It stays in the last row of the list, and you can still add it.
+3. **Published.** The answers got better, so your project has the skill now. If they did not, the skill is left out. It stays at the end of the list, and you can still publish it.
+
+A rule is one sentence that every session starts with, and check commands have already passed in your sessions. So neither needs a test, and they go from **Draft** to **Published**.
 
 What waits for you is orange. **Test** in a row tests that skill, and the button at the top of the list tests all of them. The number of short questions is beside it. They use your plan, not an API key. **Stop** ends the tests. With **Learn automatically** on, the project does all of this by itself.
 
@@ -303,11 +328,9 @@ Select a skill to see its whole way:
 - **Where it comes from.** The sessions or the document, with its lines.
 - **What it teaches.** Its text, with the line of the document beside each rule. The grade comes from the same checks as on the **Skills** page.
 - **The test.** The share of right answers without and with it. A skill from sessions is tested on past sessions that were held back from learning. **Questions and answers** shows what the client was asked.
-- **Added.** The version it was added in and how often each client loaded or opened it. Only sessions started from Fledgent count, from the moment the project got the skill. **Undo** takes back the last change.
+- **Published.** The version it was published in and how often each client loaded or opened it. Only sessions started from Fledgent count, from the moment the project got the skill. **Undo** takes back the last change.
 
-Here you can also add a draft without a test, dismiss it, copy a skill's text or remove a skill from the next version of the profile. With **Learn automatically** on, some of these buttons are under **Advanced**.
-
-**Conventions** and **Check commands** are part of every session, so they have no test. Select **Conventions** to accept the ones that wait for you.
+Here you can also publish a draft without a test, dismiss it, copy a skill's text or remove a skill from the next version of the profile. With **Learn automatically** on, some of these buttons are under **Advanced**.
 
 **Test skills** below the project tests skills that the project already has. The ones without a test are chosen already, and the tested ones are below them with their last result.
 

@@ -37,19 +37,6 @@ export function partOf(s: Skill, key: string) {
   return key === 'skill' ? '' : key
 }
 
-export type Pane = 'map' | 'skill' | 'proof' | 'source' | 'document' | 'command' | 'guide'
-
-export type Selection = { pane: Pane; key: string }
-
-/** The name of the node whose details are open. */
-export function portOf({ pane, key }: Selection) {
-  if (pane === 'source') return key
-  if (pane === 'document') return 'file-' + key
-  if (pane === 'command') return 'commands'
-  if (pane === 'guide') return 'guide-' + key
-  return pane === 'proof' ? 'learn' : ''
-}
-
 export const cut = (s: string, n = 23) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 export const percent = (v: number | undefined) => (v == null ? '—' : Math.round(100 * v) + '%')

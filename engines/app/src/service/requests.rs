@@ -24,6 +24,7 @@ use crate::{
         documents::{configure, decide, distill, refuse, settled, stop, Want},
         grow::allow,
         optimize::{optimize, resolve},
+        rules::take_over,
         runs,
         trial::{chance, try_skill},
     },
@@ -32,7 +33,7 @@ use crate::{
     project::{check_root, member},
     skills,
     terminal::{About, Kind, Task},
-    types::{now, Agent, Client, Skill, SkillTest, TrialState},
+    types::{now, Agent, Client, Note, Skill, SkillTest, TrialState},
 };
 use fledgent_js as js;
 use serde::Deserialize;
@@ -250,7 +251,11 @@ impl Service {
             }
             Request::Grow { sessions, documents, now } => {
                 let next = self.change(&a, |x| {
-                    allow(x, sessions, documents);
+                    unaffected(x, |x| {
+                        allow(x, sessions, documents);
+                        take_over(x);
+                        Ok(())
+                    })?;
                     refresh(world, x)
                 })?;
                 let done = self.learn_now(
@@ -402,7 +407,13 @@ impl Service {
                     "approve" => Review::Approve,
                     _ => Review::Revoke,
                 };
-                x.review(action, &key)?;
+                // A draft of a skill does not depend on the conventions. A command it does.
+                let is = |n: &Note| n.id == key;
+                if x.pending.iter().any(is) || x.policy.rules.iter().any(is) {
+                    unaffected(x, |x| x.review(action, &key))?;
+                } else {
+                    x.review(action, &key)?;
+                }
                 refresh(world, x)?;
             }
             _ => return Err(fault!("invalidInput")),

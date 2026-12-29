@@ -17,7 +17,7 @@ export const grow = {
   stopped: 'The background process is not running.',
   restart: 'Start again',
   lastChange: 'Last change {time}: {changes}',
-  added: '{count} added',
+  added: '{count} published',
   updated: '{count} updated',
   removed: '{count} deleted',
   left: {

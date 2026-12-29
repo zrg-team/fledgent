@@ -75,7 +75,7 @@ export const grown = {
   terminal: 'Terminal',
   lastUse: 'Last {time}',
   neverUsed: 'No agent has used it yet.',
-  countHint: 'Counted in sessions started from Fledgent since the skill was added.',
+  countHint: 'Counted in sessions started from Fledgent since the skill was published.',
   wayRead: 'Agents see its name and open it when a task needs it.',
   wayDirect: 'Its text is in the profile, so every session gets it.',
   readyFor: 'Ready for {clients}.',

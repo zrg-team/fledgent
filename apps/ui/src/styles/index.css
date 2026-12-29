@@ -38,6 +38,7 @@
 @import './ways.css';
 @import './mcp.css';
 @import './running.css';
+@import './overview.css';
 @import '@xterm/xterm/css/xterm.css';
 @import './terminal.css';
 @import './terminals.css';

@@ -1,0 +1,126 @@
+import type { View } from '@fledgent/contracts'
+import { useCallback, useEffect, useState } from 'react'
+import type { Ctx } from '../../app/context'
+import { useBoard } from '../../components/canvas/useBoard'
+import { Choices } from '../../components/Choices'
+import { Fact, PageBar } from '../../components/PageBar'
+import { useI18n } from '../../i18n/I18nProvider'
+import { learnsAlone } from '../../lib/evaluation'
+import { kitOf } from '../../lib/kit'
+import { part } from '../../lib/part'
+import type { LiveState } from '../../lib/useLive'
+import { useTests } from '../grown/useTests'
+import { useGuides } from '../guides/useGuides'
+import { Dock } from '../map/Dock'
+import { OptimizePanel } from '../optimize/OptimizePanel'
+import { useOptimize } from '../optimize/useOptimize'
+import { TestSkills } from '../skills/TestSkills'
+import { Board } from './Board'
+import { useFolds } from './folds'
+import { bytesOf, tokensOf, type Reveal } from './model'
+import { useAlone } from './useAlone'
+import { useWhole } from './useWhole'
+
+const SkillMap = part(() => import('../map/SkillMap').then((m) => m.SkillMap))
+
+/** The first page of a project: everything about it at one look, and the way to all other pages. */
+export function Overview({ ctx, now, initial }: { ctx: Ctx; now: LiveState; initial: string }) {
+  // How one skill was made is a map of its own.
+  const [name, open] = useState(initial),
+    back = useCallback(() => open(''), [])
+  const skill = ctx.a.policy.skills?.find((s) => s.name === name)
+  return skill ? (
+    <SkillMap key={name} ctx={ctx} s={skill} open={(s) => open(s.name)} back={back} />
+  ) : (
+    <WholeProject ctx={ctx} now={now} />
+  )
+}
+
+/** Where nothing grows yet, the first step has to be in view. Otherwise the map starts closed. */
+const firstSteps = (a: View) =>
+  a.policy.skills?.length || a.documents?.drafts.length || a.trial || learnsAlone(a) ? [] : ['documents']
+
+/** So long the node that a click has led to stands out. */
+const standsOut = 2600
+
+function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
+  const { t, fmt } = useI18n()
+  const alone = useAlone(given),
+    { ctx } = alone,
+    { a } = ctx
+  const whole = useWhole(ctx, now.live, alone.on.memories),
+    guides = useGuides(a.id, a.version),
+    tests = useTests(ctx),
+    optimize = useOptimize(ctx),
+    folds = useFolds(a.id, firstSteps(a))
+  /** The node that something else on the map has just led to. It stands out for a moment. */
+  const [seen, see] = useState(''),
+    [testing, test] = useState<string[]>()
+  // Nodes keep apart by themselves, also when one that somebody has moved gets longer.
+  const board = useBoard(a.id + (folds.all ? '/whole-details' : '/whole'), undefined, true)
+  const reveal: Reveal = (ids, port) => {
+    folds.show(ids)
+    see(port)
+  }
+  useEffect(() => {
+    if (!seen) return
+    const timer = setTimeout(() => see(''), standsOut)
+    return () => clearTimeout(timer)
+  }, [seen])
+  function mode(next: boolean) {
+    folds.setAll(next)
+    board.home()
+  }
+  const { waiting } = whole,
+    { nodes } = waiting,
+    deciding = nodes.length > 0 && !folds.all && nodes.every(folds.isOpen)
+  /** Opens every node in which something waits, so that all of it can be decided on the map. */
+  function decide() {
+    if (deciding) return mode(false)
+    if (!nodes.length) return see('running')
+    folds.only(nodes)
+    board.home()
+  }
+  const tokens = tokensOf(whole.usage, a.id),
+    bytes = bytesOf(whole.storage, a.id)
+  return (
+    <>
+      <PageBar
+        lead={
+          <Choices
+            label={t('map.detailLevel')}
+            items={[
+              { id: false, name: t('map.compact') },
+              { id: true, name: t('map.details') },
+            ]}
+            chosen={folds.mode}
+            choose={mode}
+          />
+        }
+        facts={
+          <>
+            {tokens && <Fact>{t('overview.tokensWeek', { tokens: fmt.compact(tokens.week) })}</Fact>}
+            {bytes !== undefined && <Fact>{t('overview.onDisk', { size: fmt.bytes(bytes) })}</Fact>}
+          </>
+        }
+      >
+        {waiting.count > 0 && (
+          <button
+            className="btn small whAsk"
+            aria-expanded={deciding}
+            data-tip={t('overview.waitsAbout')}
+            onClick={decide}
+          >
+            {t('overview.waits', { count: waiting.count })}
+          </button>
+        )}
+      </PageBar>
+      <Board
+        {...{ ctx, board, whole, alone, guides, folds, reveal, seen, tests, test }}
+        dock={<Dock ctx={ctx} optimize={optimize} />}
+      />
+      {optimize.open && <OptimizePanel ctx={ctx} now={optimize} />}
+      {testing && <TestSkills ctx={ctx} kit={kitOf(a)} ids={testing} close={() => test(undefined)} />}
+    </>
+  )
+}

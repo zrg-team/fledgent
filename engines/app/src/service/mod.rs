@@ -5,7 +5,7 @@ pub mod asks;
 mod attachments;
 mod changes;
 mod find;
-mod learn;
+pub mod learn;
 mod memory;
 mod moves;
 mod open;
@@ -36,7 +36,7 @@ use crate::{
     helpers::fields,
     history::{live::Watcher, usage, Limits, Programs},
     home::World,
-    learning::{documents::places::nearby, runs::Runs},
+    learning::{documents::places::nearby, rules::against, runs::Runs},
     paths::inside,
     project::{folder_there, hash, short},
     skills::{market, Kits},
@@ -127,6 +127,8 @@ struct View<'a> {
     report: Option<Value>,
     freehand: ShownFreehand<'a>,
     can_undo: bool,
+    /// What a proposal goes against, by its ID.
+    against: IndexMap<&'a str, &'a str>,
     /// The folder of the project is missing, so nothing can be started or saved in it.
     folder_gone: Option<bool>,
     /// The background process of this agent is alive.
@@ -301,6 +303,7 @@ impl Service {
                 warnings: shown.warnings,
             },
             can_undo: !a.undo.is_empty(),
+            against: against(a),
             folder_gone: gone.then_some(true),
             awake,
             memory_auto: tidies.is_on(&a.id).then_some(true),

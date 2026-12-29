@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef } from 'react'
 import type { Live, View } from '@fledgent/contracts'
-import { grownCount } from '../features/grown/ways'
+import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import { agentTabs, panelId, tabId, type AgentTab } from './tabs'

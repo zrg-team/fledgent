@@ -31,7 +31,7 @@ export const studio: Translated<'studio'> = {
   manualBody:
     'Từ thư mục gốc của repo đã chọn, lấy câu hỏi rồi chuyển từng câu cho client trong ngữ cảnh độc lập. Trả JSON ghép mã câu hỏi với câu trả lời qua stdin.',
   simulate: 'Mô phỏng kiểm tra',
-  runHere: 'Kiểm tra và thêm skill',
+  runHere: 'Kiểm tra và phát hành skill',
   addedTitle: 'Dự án có skill mới',
   addedBody: 'Agent chọn đúng lệnh nhiều hơn khi có skill.',
   sameTitle: 'Bản nháp gần nhất chưa có ích',

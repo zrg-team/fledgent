@@ -18,7 +18,6 @@ use crate::{
 use fledgent_js as js;
 use indexmap::IndexMap;
 use rules::{own_rules, Said};
-use std::collections::HashSet;
 
 /// How good a check is. One that ever failed, or that passed only once, is not good enough.
 pub fn score(passes: f64, failures: f64) -> f64 {
@@ -129,7 +128,7 @@ fn follow(a: &mut Agent, said: &IndexMap<&str, Said>, there: &dyn Fn(&str) -> bo
     };
     let best: Vec<Check> = a.scan.candidates.iter().filter(good).take(3).cloned().collect();
     let switched = ids(&best) != ids(&p.automatic);
-    let own = alone.then(|| own_rules(a, said));
+    let own = own_rules(a, said);
     // A skill about commands that the project no longer has would only mislead.
     let useless = p.skills().iter().position(|s| {
         let taught = s.proof.as_ref().and_then(|proof| proof.examples.as_ref());
@@ -141,7 +140,7 @@ fn follow(a: &mut Agent, said: &IndexMap<&str, Said>, there: &dyn Fn(&str) -> bo
             && !taught.iter().any(|e| works(&e.expected))
     });
     // One look at the sessions is one step back for the user.
-    if switched || own.as_ref().is_some_and(|own| own.changed) || useless.is_some() {
+    if switched || own.changed || useless.is_some() {
         a.checkpoint();
     }
     a.policy.automatic = best;
@@ -149,15 +148,7 @@ fn follow(a: &mut Agent, said: &IndexMap<&str, Said>, there: &dyn Fn(&str) -> bo
         let commands: Vec<&str> = a.policy.automatic.iter().map(|c| &*c.command).collect();
         a.event("learn", &commands.join(", "));
     }
-    if let Some(own) = own {
-        let kept = own.rules.iter().map(|n| n.id.clone());
-        let settled: HashSet<String> = kept.chain(own.outdated).collect();
-        a.policy.rules = own.rules;
-        a.pending.retain(|n| !settled.contains(&n.id));
-        if own.changed {
-            a.event("growRules", &format!("+{} ~0 -{}", own.added, own.removed));
-        }
-    }
+    own.settle(a);
     if let (Some(at), Some(skills)) = (useless, &mut a.policy.skills) {
         skills.remove(at);
         a.event("growSessions", "+0 ~0 -1");

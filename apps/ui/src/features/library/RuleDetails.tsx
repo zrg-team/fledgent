@@ -4,7 +4,9 @@ import type { ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
 import { DetailsTitle } from '../../components/details/DetailsTitle'
 import { More } from '../../components/More'
+import { Notice } from '../../components/Notice'
 import { Origin } from '../../components/Origin'
+import { RuleText } from '../../components/RuleText'
 import { SourceIds } from '../../components/SourceIds'
 import { useI18n } from '../../i18n/I18nProvider'
 import { installed } from '../../lib/agent'
@@ -16,7 +18,8 @@ export function RuleDetails({ ctx, n, children }: { ctx: Ctx; n: Note; children?
   const { t } = useI18n()
   const { a, send } = ctx,
     active = a.policy.rules.some((r) => r.id === n.id),
-    ready = installed(a)
+    ready = installed(a),
+    rival = !active && a.policy.rules.find((r) => r.id === a.against?.[n.id])
   const review = (action: 'adopt' | 'dismiss' | 'revoke') => () =>
     void send({ op: 'review', action, key: n.id })
   return (
@@ -41,7 +44,7 @@ export function RuleDetails({ ctx, n, children }: { ctx: Ctx; n: Note; children?
           <>
             <button className="btn primary" onClick={review('adopt')}>
               <Check />
-              {t('inbox.approve')}
+              {t(rival ? 'overview.publishInstead' : 'overview.publish')}
             </button>
             <button className="btn" onClick={review('dismiss')}>
               <X />
@@ -51,7 +54,11 @@ export function RuleDetails({ ctx, n, children }: { ctx: Ctx; n: Note; children?
         )}
       </div>
       {!active && <small>{t('inbox.dismissHint')}</small>}
-      {!active && a.trial && <small>{t('map.draftExpires', { rev: a.rev })}</small>}
+      {rival && (
+        <Notice>
+          <RuleText text={t('overview.oppositeWhy', { rule: rival.text })} />
+        </Notice>
+      )}
       <div className="miniFlow">
         <span>
           <MessagesSquare />

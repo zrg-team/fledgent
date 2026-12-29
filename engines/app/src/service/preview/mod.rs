@@ -1,6 +1,7 @@
 //! Shows what the agents made. Servers and programs only run while they are used.
 mod files;
 mod server;
+mod still;
 mod viewer;
 
 use super::{
@@ -26,6 +27,7 @@ use serde_json::{json, value::to_raw_value, value::RawValue, Map, Value};
 use serde_with::skip_serializing_none;
 use server::{PreviewServer, Target};
 use std::{collections::HashMap, sync::Arc, thread};
+use still::still;
 
 /// How that program is doing.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -78,6 +80,9 @@ impl Previews {
             PreviewAsk::PreviewRead { path } => return Ok(to_raw_value(&read(a, &path)?)?),
             PreviewAsk::PreviewOpen { path } => {
                 return Ok(to_raw_value(&self.open(app, a, &path)?)?)
+            }
+            PreviewAsk::PreviewStill { path } => {
+                return Ok(to_raw_value(&self.still(app, a, &path)?)?)
             }
             PreviewAsk::PreviewRun { install } => self.run(app, a, install == Some(true))?,
             PreviewAsk::PreviewStop => self.stop(app, &a.id),
@@ -138,6 +143,12 @@ impl Previews {
         }
         let kind = kind.filter(|_| found.is.is_file());
         Ok(self.server_of(app, a)?.open(name, kind))
+    }
+    /// The address of a small picture of a file, or nothing when there is nothing to draw.
+    fn still(&self, app: &Arc<Service>, a: &Agent, name: &str) -> Res<Option<String>> {
+        let found = within(&a.root, name).filter(|x| x.is.is_file());
+        let drawn = found.is_some_and(|x| still(name, &x, kind_of(&x.file)).is_some());
+        Ok(if drawn { Some(self.server_of(app, a)?.still(name)) } else { None })
     }
     fn server_of(&self, app: &Arc<Service>, a: &Agent) -> Res<Arc<PreviewServer>> {
         let mut all = self.files.lock();

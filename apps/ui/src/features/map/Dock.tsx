@@ -1,7 +1,8 @@
-import { BookOpen, type LucideIcon, RefreshCw, Sparkles } from 'lucide-react'
+import { type LucideIcon, RefreshCw, Sparkles } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { Optimize } from '../optimize/useOptimize'
+import { Profile } from '../overview/Profile'
 
 /**
  * What can be done with the whole project, on a bar that floats above its map. What is about one part
@@ -9,7 +10,7 @@ import type { Optimize } from '../optimize/useOptimize'
  */
 export function Dock({ ctx, optimize }: { ctx: Ctx; optimize: Optimize }) {
   const { t } = useI18n()
-  const { a, go, send } = ctx
+  const { a, send } = ctx
   return (
     <div className="dock" role="toolbar" aria-label={t('map.work')} data-foot>
       {/* An agent that learns by itself reads new sessions as they come. */}
@@ -22,7 +23,7 @@ export function Dock({ ctx, optimize }: { ctx: Ctx; optimize: Optimize }) {
           act={() => send({ op: 'scan', source: a.settings.source })}
         />
       )}
-      <Act icon={BookOpen} name={t('common.profile')} act={() => go('library')} />
+      <Profile ctx={ctx} />
       <button
         className="btn primary"
         aria-expanded={optimize.open}

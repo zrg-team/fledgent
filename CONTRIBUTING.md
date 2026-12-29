@@ -65,7 +65,7 @@ Inside `apps/ui/src`:
 | Folder | Contents |
 | --- | --- |
 | `app/` | Window bar, main menu, header and tabs of a project, navigation and shared state |
-| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `documents`, `freehand`, `grow`, `grown`, `guides`, `inbox`, `library`, `map` (the **Overview** tab), `mcp`, `memory`, `notices`, `optimize`, `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `skills`, `storage`, `studio`, `terminals`, `vault` |
+| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `documents`, `freehand`, `grow`, `grown`, `guides`, `inbox`, `library`, `map` (how one skill was made), `mcp`, `memory`, `notices`, `optimize`, `overview` (the **Overview** tab), `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `skills`, `storage`, `studio`, `terminals`, `vault` |
 | `components/` | Small parts used by several screens, such as dialogs and notices, see [Pages](#pages). `components/shelf/` has the parts that the Skills and MCP pages share, `components/details/` the panel on the right, `components/report/` the charts, `components/canvas/` the map that all diagrams are drawn on, and `components/graph/` the map of dots that moves like real things |
 | `lib/`, `services/` | Shared helpers, and requests to the local server or desktop shell |
 | `i18n/` | Current language, language menu and saved choice |
@@ -101,7 +101,7 @@ The styles of the page say where the nodes are at first. Below a width of 1180 p
 
 **When something comes, goes or grows**, `motion.ts` compares where all nodes were with where they are: those that are still there glide, new ones come out of what they belong to, and a picture of the others fades. This works for every map, as long as `usePorts` is told about each change. `data-glide="name"` does the same for something that is neither a node nor movable, such as a line of text. Do not animate the place of a node in the stylesheets, and keep the height of a card the same while only its text changes.
 
-**Grown** shows the way of every skill: from its source to a draft, its test and the project. `features/grown/ways.ts` makes one list out of the drafts, the tests and what the project has. Every part of the page reads that list, so a new state belongs there first. A skill keeps its key from the first draft on, so its row stays in its place while its state changes. `tests/ways.test.mjs` checks this.
+**Grown** shows the way of every skill: from its source to a draft, its test and the project. `features/grown/ways.ts` makes one list out of the drafts, the tests and what the project has, and `growing.ts` adds the rules and the check commands, because for its user everything that grows is a skill. The Grown page, the **Grown** card of the Overview and the number on the tab all read that list, so a new state belongs there first. A skill keeps its key from the first draft on, so its row stays in its place while its state changes. `tests/ways.test.mjs` and `tests/overview.test.mjs` check this.
 
 **Running** is a `live` map (third argument of `useBoard`), because its nodes come and go by themselves. There a node that is dragged along its column changes its turn (`order.ts`), and one that is put elsewhere is free: its column closes up, and it steps aside while something else needs its place (`dodge.ts`). So cards never lie on each other and leave no holes. `ownRuns.ts` makes a session out of what Fledgent itself asks a client, so the map, its details and the list in **Sessions** show it like every other one.
 
@@ -176,7 +176,15 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 
 ### Overview and instructions
 
-`features/map` draws the **Overview** tab. The file of a client in `engines/app/src/clients` says which files with instructions it reads by itself, and `guides.rs` makes one list of them. When a client changes its rules, change them in its file and in `tests/optimize.test.mjs`, and check them with the real client.
+`features/overview` draws the **Overview** tab. `Board.tsx` has the four columns, `useWhole.ts` gets what they show, and each node has a file. Keep to these rules:
+
+- **One flow from left to right.** Nothing goes below the map or around it, and no wire goes back.
+- **A node opens in its place.** `folds.ts` knows what is open. Nothing opens a panel or another page, except for a link that has the name of that page.
+- **The usual next step is a button on the node,** made with `Quick`. It does the work right there and says what came of it.
+- **What waits for the user** comes from `waitingOf` in `model.ts`, for the button at the top and for its list. With learning by itself on, nothing of what grows is in it.
+- **Only what is seen is asked for.** A figure that changes rarely is read rarely, see `useWhole.ts`.
+
+The file of a client in `engines/app/src/clients` says which files with instructions it reads by itself, and `guides.rs` makes one list of them. When a client changes its rules, change them in its file and in `tests/optimize.test.mjs`, and check them with the real client.
 
 **Optimize project** starts a normal session with `--optimize`. That flag reaches the Bash of the session through `engines/freehand`, and only then does `engines/app/src/command/manage.rs` allow `freehand instructions set`, `freehand mcp add` and `freehand skills add`. What the session is told is in `engines/app/src/clients/profile.rs`.
 
