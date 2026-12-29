@@ -765,3 +765,18 @@ fn a_request_says_when_the_next_one_can_begin() {
     h.app.apply_when(raw, &begun).unwrap();
     assert_eq!(count.get(), 1);
 }
+
+#[test]
+fn questions_at_the_same_time_share_one_list() {
+    let home = home("listing");
+    let since = Instant::now();
+    let ask = |app: Arc<Service>| thread::spawn(move || app.listing(since).unwrap());
+    let asked: Vec<_> = (0..6).map(|_| ask(home.app.clone())).collect();
+    let all: Vec<_> = asked.into_iter().map(|one| one.join().unwrap()).collect();
+    assert!(all.iter().all(|one| Arc::ptr_eq(one, &all[0])));
+    assert!(all[0].text.contains("\"name\":\"shop\""));
+    // Who asks after a change never gets the list from before it.
+    home.change(|a| a.name = "store".into());
+    let next = home.app.listing(Instant::now()).unwrap();
+    assert!(next.text.contains("\"name\":\"store\"") && next.mark != all[0].mark);
+}

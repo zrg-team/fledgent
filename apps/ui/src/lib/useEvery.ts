@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { unseen } from './sight'
 
 /**
  * Asks again and again while the window is visible, each time after the last answer. It starts
@@ -16,7 +17,7 @@ export function useEvery(pace: number, about: string, ask: (current: () => boole
       clearTimeout(timer)
       if (asking) return
       asking = true
-      if (!document.hidden)
+      if (!unseen())
         try {
           await latest.current(() => !stopped)
         } catch {
@@ -26,7 +27,7 @@ export function useEvery(pace: number, about: string, ask: (current: () => boole
       if (!stopped) timer = window.setTimeout(next, pace)
     }
     const seen = () => {
-      if (!document.hidden) void next()
+      if (!unseen()) void next()
     }
     void next()
     document.addEventListener('visibilitychange', seen)

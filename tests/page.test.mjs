@@ -95,7 +95,7 @@ test('what moves without an end is moved by one slow clock', async () => {
   }
   const options = { entryPoints: ['apps/ui/src/lib/calm.ts'], bundle: true, write: false }
   const { outputFiles } = await build({ ...options, format: 'iife', globalName: 'made' })
-  const { calm } = vm.runInNewContext(outputFiles[0].text + ';made', page)
+  const { calm, rest } = vm.runInNewContext(outputFiles[0].text + ';made', page)
   function pass(ms) {
     const end = now + ms
     for (;;) {
@@ -141,4 +141,69 @@ test('what moves without an end is moved by one slow clock', async () => {
   pass(2000)
   assert.equal(fades.moved, moved)
   assert.equal(timers.size, 0)
+
+  // Where a lot moves, and for the figures on every page, it does not wait until it is calm.
+  const light = start({ transform: 'none' }),
+    figure = start({ transform: 'none' })
+  calm(light, 'crowd')
+  calm(figure, 'figures')
+  assert.deepEqual([light.playState, figure.playState], ['paused', 'paused'])
+  pass(4000)
+  assert.ok(light.moved > 45 && light.moved < 52, String(light.moved))
+  assert.ok(figure.moved > 20 && figure.moved < 34, String(figure.moved))
+  assert.ok(Math.abs(figure.time - 4500) < 170, String(figure.time))
+  // The figures rest while somebody works elsewhere, and then go on from where they stopped.
+  rest(true)
+  const [lit, still, stopped] = [light.moved, figure.moved, figure.time]
+  pass(4000)
+  assert.ok(light.moved > lit + 45)
+  assert.deepEqual([figure.moved, figure.time], [still, stopped])
+  light.playState = 'idle'
+  pass(1000)
+  assert.equal(timers.size, 0)
+  rest(false)
+  pass(1000)
+  assert.ok(figure.time > stopped + 850 && figure.time <= stopped + 1000, String(figure.time - stopped))
+})
+
+test('a page behind other windows stands still until somebody can see it', async () => {
+  const options = { entryPoints: ['apps/ui/src/lib/sight.ts'], bundle: true, write: false }
+  const { outputFiles } = await build({ ...options, format: 'iife', globalName: 'made' })
+  const page = new EventTarget(),
+    root = new EventTarget(),
+    document = Object.assign(new EventTarget(), { hidden: false, documentElement: root })
+  const world = { document, Event, addEventListener: page.addEventListener.bind(page) }
+  const { unseen, untilSeen, watchSight } = vm.runInNewContext(outputFiles[0].text + ';made', world)
+  watchSight()
+  let told = 0,
+    drawn = 0
+  document.addEventListener('visibilitychange', () => told++)
+  const cover = (detail) => page.dispatchEvent(new CustomEvent('covered', { detail }))
+  const draw = () => untilSeen().then(() => drawn++)
+  const settle = () => new Promise((done) => setImmediate(done))
+
+  assert.equal(unseen(), false)
+  await draw()
+  cover(true)
+  cover(true)
+  assert.deepEqual([unseen(), told], [true, 1])
+  void draw()
+  await settle()
+  assert.equal(drawn, 1)
+  cover(false)
+  await settle()
+  assert.deepEqual([unseen(), told, drawn], [false, 2, 2])
+  // The app can not know about a window that lets one see through. The pointer and the keyboard do.
+  for (const [who, event] of [
+    [root, 'pointerenter'],
+    [page, 'focus'],
+  ]) {
+    cover(true)
+    assert.equal(unseen(), true)
+    who.dispatchEvent(new Event(event))
+    assert.equal(unseen(), false)
+  }
+  // The browser hides a minimized window by itself.
+  document.hidden = true
+  assert.equal(unseen(), true)
 })

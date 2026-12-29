@@ -1,7 +1,7 @@
 //! The programs that run now: who started them, where, and what to call them.
 use crate::{
-    clients::own,
-    gauge,
+    clients::{own, Mark},
+    gauge::{self, Row},
     model::{Load, Process},
     ports,
     text::{base, short},
@@ -12,15 +12,18 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 /// The start of a program is only known in whole seconds, and a clock can be set.
 const NEAR: i64 = 2000;
 /// Asking for all programs costs more than reading the logs, and changes less often.
 const EVERY: Duration = Duration::from_millis(2800);
+/// A program that is older than this has shown all that it shows of itself.
+const YOUNG: i64 = 10_000;
 /// A program opens its ports once. On macOS another program has to look for them.
 const HEARD: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 8000 } else { 2500 });
 
+#[derive(Default)]
 pub struct Proc {
     pub pid: u32,
     pub parent: Option<u32>,
@@ -40,11 +43,16 @@ pub struct Proc {
     pub tool: bool,
     /// It cannot show its environment. Programs of Git Bash do not get a real one on Windows.
     pub blind: bool,
+    /// Its exact start, on a system that tells it. A number can be given to another program later.
+    born: u64,
+    /// Processor time so far, in seconds, and how much of one processor it took since the last look.
+    used: f64,
     cpu: f32,
     memory: u64,
     threads: u32,
 }
 pub struct Procs {
+    /// Only where the system has to be asked about each program every time.
     system: Option<System>,
     read: Option<Instant>,
     cores: f32,
@@ -175,6 +183,52 @@ fn tidy(arg: &str, root: &str, home: &str) -> String {
     arg.to_owned()
 }
 
+type Marks = Vec<(Client, &'static Mark)>;
+fn marks() -> Marks {
+    Client::ALL.iter().flat_map(|c| own(*c).marks().iter().map(|m| (*c, m))).collect()
+}
+/// Lower case, without a folder or ".exe".
+fn plain(name: &str) -> String {
+    let name = base(name).trim_start_matches('-').to_lowercase();
+    name.strip_suffix(".exe").unwrap_or(&name).to_owned()
+}
+fn made(p: &sysinfo::Process, marks: &Marks) -> Proc {
+    let args: Vec<String> = p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
+    // Programs with many names, such as busybox, say in the first argument which one it is.
+    let name = args.first().filter(|a| !a.is_empty()).cloned();
+    let name = name.unwrap_or_else(|| p.name().to_string_lossy().into_owned());
+    let (mut of, mut terminal) = (vec![], None);
+    let (mut tool, mut blind) = (false, true);
+    for row in p.environ() {
+        let Some((key, value)) = row.to_str().and_then(|r| r.split_once('=')) else { continue };
+        if let Some((client, mark)) = marks.iter().find(|(_, m)| m.name == key) {
+            of.extend(mark.key.then(|| (*client, value.to_owned())));
+            tool |= mark.tool;
+        } else if key == "FLEDGENT_TERMINAL" {
+            terminal = Some(value.to_owned());
+        } else {
+            blind &= !key.eq_ignore_ascii_case("path");
+        }
+    }
+    of.sort();
+    let proc = Proc {
+        pid: p.pid().as_u32(),
+        parent: p.parent().map(|p| p.as_u32()),
+        start: p.start_time() as i64 * 1000,
+        name: plain(&name),
+        args,
+        cwd: p.cwd().map(|c| c.to_owned()),
+        of,
+        terminal,
+        tool,
+        blind,
+        cpu: p.cpu_usage(),
+        memory: p.memory(),
+        ..Proc::default()
+    };
+    proc.known()
+}
+
 /// Programs that belong together: one that was started and everything below it.
 pub struct Group {
     pub root: u32,
@@ -189,73 +243,89 @@ impl Procs {
         if self.read.is_some_and(|at| at.elapsed() < EVERY) {
             return;
         }
-        if self.system.is_none() {
-            self.system = System::new().ok();
-            if let Some(system) = &mut self.system {
+        if self.room == 0 {
+            if let Ok(mut system) = System::new() {
                 system.refresh_memory();
                 self.room = system.total_memory();
             }
         }
-        let Some(system) = &mut self.system else { return };
+        let done = match gauge::all() {
+            Some(rows) => self.add_new(rows),
+            None => self.read_all(),
+        };
+        if done.is_none() {
+            return;
+        }
+        self.read = Some(Instant::now());
+        self.kids.clear();
+        for p in self.all.values() {
+            if let Some(parent) = p.parent {
+                self.kids.entry(parent).or_default().push(p.pid);
+            }
+        }
+        let all = &self.all;
+        self.heard.retain(|pid, _| all.contains_key(pid));
+    }
+    /// Asks only about programs that are new. Where one runs and with which words never changes, and
+    /// to ask that of hundreds of programs takes much longer than all the rest of a look.
+    fn add_new(&mut self, rows: HashMap<u32, Row>) -> Option<()> {
+        let passed = self.read.map_or(0.0, |at| at.elapsed().as_secs_f64());
+        self.all.retain(|pid, p| rows.get(pid).is_some_and(|row| row.born == p.born));
+        // In its first moment a program does not have its words yet. Later there is another reason.
+        let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |at| at.as_millis() as i64);
+        let is_open = |pid: &u32, row: &Row| {
+            self.all.get(pid).is_none_or(|p| p.args.is_empty() && now - row.start < YOUNG)
+        };
+        let new = rows.iter().filter(|(pid, row)| is_open(pid, row));
+        let new: Vec<Pid> = new.map(|(pid, _)| Pid::from_u32(*pid)).collect();
+        if !new.is_empty() {
+            let mut system = System::new().ok()?;
+            let kind = ProcessRefreshKind::nothing().without_tasks();
+            let all = UpdateKind::Always;
+            let kind = kind.with_cwd(all).with_cmd(all).with_environ(all);
+            system.refresh_processes_specifics(ProcessesToUpdate::Some(&new), true, kind);
+            let marks = marks();
+            for pid in &new {
+                let (pid, row) = (pid.as_u32(), &rows[&pid.as_u32()]);
+                let found = system.process(Pid::from_u32(pid)).map(|p| made(p, &marks));
+                // Another program can have the number by now. The next look has that one.
+                let found = found.filter(|p| (p.start - row.start).abs() <= NEAR || p.start == 0);
+                let parent = Some(row.parent).filter(|parent| *parent != 0);
+                // Nobody may look into some programs of the system. Their names are known.
+                let bare = || Proc { name: plain(&row.name), blind: true, ..Proc::default() };
+                let p = found.unwrap_or_else(|| bare().known());
+                let p = Proc { pid, parent, start: row.start, born: row.born, ..p };
+                self.all.insert(pid, Proc { used: row.used, ..p });
+            }
+        }
+        for (pid, p) in &mut self.all {
+            let row = &rows[pid];
+            let cpu = if passed > 0.0 { (row.used - p.used) / passed * 100.0 } else { 0.0 };
+            (p.cpu, p.used) = (cpu.max(0.0) as f32, row.used);
+            (p.memory, p.threads) = (row.own.memory, row.own.threads);
+        }
+        Some(())
+    }
+    fn read_all(&mut self) -> Option<()> {
+        if self.system.is_none() {
+            self.system = System::new().ok();
+        }
+        let system = self.system.as_mut()?;
         let once = UpdateKind::OnlyIfNotSet;
         let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().without_tasks();
         let kind = kind.with_cwd(once).with_cmd(once).with_environ(once);
         system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
-        self.read = Some(Instant::now());
         self.all.clear();
-        self.kids.clear();
         let sizes = gauge::own(&system.processes().keys().map(|p| p.as_u32()).collect::<Vec<_>>());
-        let marks = Client::ALL.iter().flat_map(|c| own(*c).marks().iter().map(|m| (*c, m)));
-        let marks: Vec<_> = marks.collect();
+        let marks = marks();
         for (pid, p) in system.processes() {
-            let args: Vec<String> =
-                p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
-            // Programs with many names, such as busybox, say in the first argument which one it is.
-            let name = args.first().filter(|a| !a.is_empty()).cloned();
-            let name = name.unwrap_or_else(|| p.name().to_string_lossy().into_owned());
-            let name = base(&name).trim_start_matches('-').to_lowercase();
-            let (mut of, mut terminal) = (vec![], None);
-            let (mut tool, mut blind) = (false, true);
-            for row in p.environ() {
-                let Some((key, value)) = row.to_str().and_then(|r| r.split_once('=')) else {
-                    continue;
-                };
-                if let Some((client, mark)) = marks.iter().find(|(_, m)| m.name == key) {
-                    of.extend(mark.key.then(|| (*client, value.to_owned())));
-                    tool |= mark.tool;
-                } else if key == "FLEDGENT_TERMINAL" {
-                    terminal = Some(value.to_owned());
-                } else {
-                    blind &= !key.eq_ignore_ascii_case("path");
-                }
-            }
-            of.sort();
-            let (pid, parent) = (pid.as_u32(), p.parent().map(|p| p.as_u32()));
-            if let Some(parent) = parent {
-                self.kids.entry(parent).or_default().push(pid);
-            }
-            let size = sizes.get(&pid);
-            let proc = Proc {
-                pid,
-                parent,
-                start: p.start_time() as i64 * 1000,
-                name: name.strip_suffix(".exe").unwrap_or(&name).to_owned(),
-                args,
-                cwd: p.cwd().map(|c| c.to_owned()),
-                client: None,
-                of,
-                terminal,
-                tool,
-                blind,
-                cpu: p.cpu_usage(),
-                // With the shared part, when the system does not say more.
-                memory: size.map_or(p.memory(), |o| o.memory),
-                threads: size.map_or(1, |o| o.threads),
-            };
-            self.all.insert(pid, proc.known());
+            let p = made(p, &marks);
+            let size = sizes.get(&pid.as_u32());
+            // With the shared part, when the system does not say more.
+            let memory = size.map_or(p.memory, |o| o.memory);
+            self.all.insert(p.pid, Proc { memory, threads: size.map_or(1, |o| o.threads), ..p });
         }
-        let all = &self.all;
-        self.heard.retain(|pid, _| all.contains_key(pid));
+        Some(())
     }
     /// Finds out on which ports these programs answer. Then `port` knows it.
     pub fn listen(&mut self, pids: &[u32]) {
@@ -515,15 +585,9 @@ pub fn proc(pid: u32, parent: u32, start: i64, args: &[&str]) -> Proc {
         start,
         name: base(args[0]).trim_end_matches(".exe").to_owned(),
         args: args.iter().map(|s| s.to_string()).collect(),
-        cwd: None,
-        client: None,
-        of: vec![],
-        terminal: None,
-        tool: false,
-        blind: false,
-        cpu: 0.0,
         memory: 1,
         threads: 1,
+        ..Proc::default()
     }
     .known()
 }
@@ -547,6 +611,45 @@ impl Procs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn asks_about_each_program_once() {
+        let here = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let words: &[&str] = match cfg!(windows) {
+            true => &["cmd", "/d", "/c", "ping -n 60 127.0.0.1 >nul"],
+            false => &["sh", "-c", "sleep 60; true"],
+        };
+        let mut child = std::process::Command::new(words[0])
+            .args(&words[1..])
+            .current_dir(&here)
+            .env("FLEDGENT_TERMINAL", "t-1")
+            .spawn()
+            .unwrap();
+        let (pid, mut procs) = (child.id(), Procs::default());
+        procs.refresh();
+        let p = &procs.all[&pid];
+        assert_eq!((p.name.as_str(), p.terminal.as_deref()), (words[0], Some("t-1")));
+        assert_eq!((p.parent, p.args.len()), (Some(std::process::id()), words.len()));
+        assert_eq!(std::fs::canonicalize(p.cwd.as_ref().unwrap()).unwrap(), here);
+        assert!(p.threads > 0 && p.memory > 0 && p.start > 0);
+        assert!(procs.below(std::process::id()).contains(&pid) && procs.room > 1 << 28);
+        // A look soon after that uses the same list, and a later one keeps what never changes.
+        procs.all.get_mut(&pid).unwrap().name = "kept".into();
+        let work = std::time::Instant::now();
+        while work.elapsed() < Duration::from_millis(300) {}
+        let again = |procs: &mut Procs| {
+            procs.read = Instant::now().checked_sub(EVERY);
+            procs.refresh();
+        };
+        again(&mut procs);
+        assert_eq!(procs.all[&pid].name, if cfg!(windows) { "kept" } else { words[0] });
+        // This test has kept a processor busy, and the other one only waits.
+        let own = procs.all[&std::process::id()].cpu;
+        assert!(own > 1.0 && procs.all[&pid].cpu < own, "{own}");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        again(&mut procs);
+        assert!(!procs.all.contains_key(&pid));
+    }
     #[test]
     fn names_programs_like_a_person() {
         let label = |args: &[&str]| proc(1, 0, 0, args).label(r"C:\repo", r"C:\Users\me");

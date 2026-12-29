@@ -23,9 +23,11 @@ use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
 use std::{
     fs,
+    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
+    rc::Rc,
     sync::LazyLock,
-    time::Instant,
+    time::{Instant, SystemTime},
 };
 
 /// The start of the current turn is nearly always in the last part of a log.
@@ -201,6 +203,7 @@ fn call(tool: &str, text: &str, root: &str) -> (Act, String, Asked) {
     }
 }
 
+#[derive(Clone)]
 struct Thread {
     id: String,
     log: PathBuf,
@@ -259,8 +262,54 @@ fn children(home: &Path, id: &str) -> Vec<String> {
     // Older versions have no such table.
     read().unwrap_or_default()
 }
-fn threads(home: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
-    let Some(path) = database(home) else { return Err(rusqlite::Error::QueryReturnedNoRows) };
+/// What the database looked like. It is different after everything that is written to it.
+#[derive(PartialEq)]
+struct Look {
+    path: PathBuf,
+    size: u64,
+    at: Option<SystemTime>,
+    /// How often it was changed. While a program has it open, what is new is in a log beside it, and
+    /// a third file starts with what is in that log.
+    counts: [Option<Vec<u8>>; 2],
+}
+impl Look {
+    fn at(path: &Path) -> Option<Self> {
+        let part = |file: &Path, from: u64, size: usize| {
+            let mut bytes = vec![0; size];
+            let mut file = fs::File::open(file).ok()?;
+            file.seek(SeekFrom::Start(from)).ok()?;
+            file.read_exact(&mut bytes).ok()?;
+            Some(bytes)
+        };
+        let mut index = path.as_os_str().to_owned();
+        index.push("-shm");
+        let about = fs::metadata(path).ok()?;
+        let counts = [part(path, 24, 4), part(index.as_ref(), 0, 48)];
+        Some(Look { path: path.to_owned(), size: about.len(), at: about.modified().ok(), counts })
+    }
+}
+/// The threads as they were read last, for all folders.
+#[derive(Default)]
+struct Last {
+    look: Option<Look>,
+    since: i64,
+    list: Rc<Vec<Thread>>,
+}
+impl Last {
+    /// Only reads the database when somebody has written to it. It is not kept open, because then
+    /// Codex could not replace it.
+    fn threads(&mut self, path: &Path, since: i64) -> rusqlite::Result<Rc<Vec<Thread>>> {
+        // Looked at first, so that a change while it is read is seen the next time.
+        let look = Look::at(path);
+        if look.is_none() || look != self.look || since != self.since {
+            self.look = None;
+            self.list = Rc::new(threads(path, since)?);
+            (self.look, self.since) = (look, since);
+        }
+        Ok(self.list.clone())
+    }
+}
+fn threads(path: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let db = Connection::open_with_flags(path, flags)?;
     db.busy_timeout(std::time::Duration::from_millis(400))?;
@@ -279,9 +328,10 @@ fn threads(home: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
     } else {
         "NULL"
     };
+    // With the plus sign it looks for the time first. Else it would go through all threads there are.
     let sql = format!(
         "SELECT id,rollout_path,cwd,{},title,{},{},{},{},{},{},created_at,source,{parent}
-         FROM threads WHERE archived=0 AND updated_at>=? ORDER BY updated_at DESC LIMIT 400",
+         FROM threads WHERE +archived=0 AND updated_at>=? ORDER BY updated_at DESC LIMIT 400",
         col("name"),
         col("first_user_message"),
         col("model"),
@@ -346,13 +396,14 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
     let Some(oldest) = programs.iter().map(|p| p.1).min() else { return Ok(vec![]) };
     let pids: Vec<u32> =
         w.procs.all.values().filter(|p| p.client == Some(Client::Codex)).map(|p| p.pid).collect();
-    if database(home).is_none() {
+    let Some(base) = database(home) else {
         // Fine for one that only works elsewhere. One in this folder should have left a record.
         let dirs: Vec<PathBuf> = pids.iter().filter_map(|p| w.procs.all[p].cwd.clone()).collect();
         return if dirs.iter().any(|d| w.inside(d)) { Err(()) } else { Ok(vec![]) };
-    }
-    let list = threads(home, oldest).map_err(|_| ())?;
-    let list: Vec<Thread> = list.into_iter().filter(|t| w.inside(&t.cwd)).take(MOST).collect();
+    };
+    let list = w.shared.of::<Last>().threads(&base, oldest).map_err(|_| ())?;
+    let list: Vec<Thread> =
+        list.iter().filter(|t| w.inside(&t.cwd)).take(MOST).cloned().collect();
     let mut out: Vec<Found> = Vec::new();
     let mut children: Vec<(Option<String>, Task)> = Vec::new();
     let mut ended: Vec<(Option<String>, Past)> = Vec::new();
@@ -491,13 +542,54 @@ mod tests {
         )
         .unwrap();
         drop(db);
-        let list = threads(&dir, 5000).unwrap();
+        let list = threads(&database(&dir).unwrap(), 5000).unwrap();
         assert_eq!(list.len(), 2);
         let b = list.iter().find(|t| t.id == "b").unwrap();
         assert_eq!(
             (b.child, b.parent.as_deref(), b.nick.as_deref()),
             (true, Some("a"), Some("Ada"))
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn reads_the_database_only_after_somebody_wrote_to_it() {
+        let dir = std::env::temp_dir().join(format!("fl-codex-last-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for mode in ["wal", "delete"] {
+            let path = dir.join(format!("{mode}.sqlite"));
+            let db = Connection::open(&path).unwrap();
+            db.query_row(&format!("PRAGMA journal_mode={mode}"), [], |_| Ok(())).unwrap();
+            db.execute_batch("CREATE TABLE threads(id TEXT,rollout_path TEXT,created_at INT,updated_at INT,source TEXT,cwd TEXT,title TEXT,archived INT)").unwrap();
+            let add = |db: &Connection, id: &str| {
+                let sql = "INSERT INTO threads VALUES(?1,'/l',1,9,'cli','/repo',?1,0)";
+                db.execute(sql, [id]).unwrap();
+            };
+            let mut last = Last::default();
+            let mut ids = |since| {
+                let list = last.threads(&path, since).unwrap();
+                let ids: Vec<_> = list.iter().map(|t| t.id.clone()).collect();
+                (Rc::as_ptr(&list), ids.join(" "))
+            };
+            assert_eq!(ids(0).1, "");
+            add(&db, "a");
+            let one = ids(0);
+            assert_eq!((one.1.as_str(), ids(0).0), ("a", one.0), "{mode}");
+            // The size of a file with a log beside it stays the same.
+            add(&db, "b");
+            assert_eq!(ids(0).1.len(), 3, "{mode}");
+            db.execute("UPDATE threads SET archived=1 WHERE id='a'", []).unwrap();
+            assert_eq!(ids(0).1, "b", "{mode}");
+            // Another time is another question.
+            assert_eq!((ids(20_000).1.as_str(), ids(0).1.as_str()), ("", "b"), "{mode}");
+            // A program that came and went between two looks.
+            drop(db);
+            assert_eq!(ids(0).1, "b", "{mode}");
+            add(&Connection::open(&path).unwrap(), "c");
+            assert_eq!(ids(0).1.len(), 3, "{mode}");
+            // And nobody else is kept from replacing it.
+            fs::remove_file(&path).unwrap();
+            assert!(last.threads(&path, 0).is_err(), "{mode}");
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -23,8 +23,10 @@ use std::{collections::HashMap, sync::Arc, thread, time::Duration};
 
 /// How often it looks whether a session that is waited for is done.
 const PACE: Duration = Duration::from_secs(2);
-/// The title of a session changes rarely, and looking for it means looking at the whole disk.
-const RARE: f64 = 60_000.0;
+/// Looking for the title of a session means looking at the whole disk. A new one can get its title
+/// soon, so it is looked for again after a minute, and then less and less often.
+const SOON: f64 = 60_000.0;
+const RARE: f64 = 3_600_000.0;
 
 /// A session that goes on in a terminal of the app.
 pub struct Opening {
@@ -64,13 +66,32 @@ pub struct Elsewhere {
 #[serde(transparent)]
 struct Nullable(Option<String>);
 
+/// What was found on the disk about a session that does not tell its title.
+#[derive(Default)]
+struct Known {
+    /// When it was looked for last, and how long that is enough.
+    at: f64,
+    wait: f64,
+    found: Option<Arc<Stored>>,
+}
+impl Known {
+    fn is_due(&self, now: f64) -> bool {
+        now - self.at >= self.wait
+    }
+    fn note(&mut self, now: f64, found: Option<Arc<Stored>>) {
+        // When the disk could not be read, the last answer is still the best one.
+        self.found = found.or(self.found.take());
+        let has_title = self.found.as_ref().is_some_and(|old| word(old, "title").is_some());
+        self.wait = if has_title { RARE } else { (self.wait * 2.0).clamp(SOON, RARE) };
+        self.at = now;
+    }
+}
 #[derive(Default)]
 struct State {
     /// Those that come over when they are done with what they do now.
     waiting: HashMap<String, Move>,
     problems: HashMap<String, Text>,
-    /// What was found on the disk about sessions that do not tell their title.
-    named: HashMap<String, (f64, Option<Arc<Stored>>)>,
+    named: HashMap<String, Known>,
     /// Something looks after those that wait.
     watched: bool,
 }
@@ -102,7 +123,7 @@ impl Moves {
         let state = self.0.lock();
         let shown =
             |((s, (look, agent)), id): ((Session, (Option<Look>, Option<String>)), &String)| {
-                let old = state.named.get(id).and_then(|(_, old)| old.as_deref());
+                let old = state.named.get(id).and_then(|known| known.found.as_deref());
                 let known = |name| old.and_then(|old| word(old, name)).map(str::to_owned);
                 let key = s.key.unwrap_or_default();
                 let copy = copy(&here, s.client, &key, s.host.as_deref()).map(|x| x.id.clone());
@@ -137,22 +158,22 @@ impl Moves {
     }
     /// Reads the titles of sessions from their logs. Without them the list still works.
     fn learn(&self, app: &Service, keys: Vec<String>) {
-        let wanted: Vec<String> = {
-            let state = self.0.lock();
-            let old = |id: &String| state.named.get(id).is_none_or(|(at, _)| now() - at > RARE);
-            keys.into_iter().filter(old).collect()
-        };
-        if wanted.is_empty() {
-            return;
-        }
         let at = now();
-        let found = app.storage.named(app, &wanted, 500).unwrap_or_default();
+        {
+            let state = self.0.lock();
+            let due = |id: &String| state.named.get(id).is_none_or(|known| known.is_due(at));
+            if !keys.iter().any(due) {
+                return;
+            }
+        }
+        // One look finds all of them, so the others do not need one of their own later.
+        let found = app.storage.named(app, &keys, 500).unwrap_or_default();
         let mut by: HashMap<String, Arc<Stored>> =
             found.into_iter().map(|s| (stored_key(&s), Arc::new(s))).collect();
         let mut state = self.0.lock();
-        for id in wanted {
-            let old = by.remove(&id);
-            state.named.insert(id, (at, old));
+        for id in keys {
+            let found = by.remove(&id);
+            state.named.entry(id).or_default().note(at, found);
         }
     }
     pub fn stay(&self, client: Client, key: &str) {
@@ -315,6 +336,33 @@ mod tests {
         let long = "a".repeat(48);
         let next = free_name(&format!("/x/{long}"), &[long.clone()]);
         assert_eq!((next.len(), next.ends_with("-2")), (46, true));
+    }
+    #[test]
+    fn the_disk_is_searched_less_and_less_often_for_a_title() {
+        let mut known = Known::default();
+        assert!(known.is_due(now()));
+        let (mut at, mut looks) = (now(), 0);
+        let day = at + 24.0 * RARE;
+        while at < day {
+            if known.is_due(at) {
+                known.note(at, None);
+                looks += 1;
+            }
+            at += SOON;
+        }
+        // Once a minute would be 1440 times.
+        assert_eq!((looks, known.wait), (29, RARE));
+
+        let stored = |v| Some(Arc::new(serde_json::from_value::<Stored>(v).unwrap()));
+        let mut known = Known::default();
+        known.note(0.0, stored(serde_json::json!({ "prompt": "Hello" })));
+        assert_eq!(known.wait, SOON);
+        known.note(SOON, stored(serde_json::json!({ "title": "A shop" })));
+        assert_eq!(known.wait, RARE);
+        // It is not lost when the disk cannot be read the next time.
+        known.note(2.0 * RARE, None);
+        assert_eq!(word(known.found.as_ref().unwrap(), "title"), Some("A shop"));
+        assert!(!known.is_due(2.0 * RARE + SOON) && known.is_due(3.0 * RARE));
     }
     #[test]
     fn a_session_is_found_in_the_terminals_here() {

@@ -1,5 +1,6 @@
 import type { LiveDone, LiveOf } from '@fledgent/contracts'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { unseen } from '../../lib/sight'
 import { running } from '../../services/api'
 import { usualOf, type Usual } from './effort'
 import type { Kept, Session, Sign } from './model'
@@ -40,7 +41,7 @@ export function useWork(id: string, kept: Kept[] | undefined) {
       if (asking) return
       asking = true
       let wait = near
-      if (!document.hidden)
+      if (!unseen())
         try {
           const asked = here.current
           const { sessions, more } = await running.work(id, asked)
@@ -70,7 +71,7 @@ export function useWork(id: string, kept: Kept[] | undefined) {
       if (!stopped) timer = window.setTimeout(next, wait)
     }
     const seen = () => {
-      if (!document.hidden) void next()
+      if (!unseen()) void next()
     }
     void next()
     document.addEventListener('visibilitychange', seen)

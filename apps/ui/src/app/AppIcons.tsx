@@ -2,6 +2,7 @@ import type { Live } from '@fledgent/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { AgentAvatars, picturesOf } from '../features/agents/AgentAvatars'
 import { useWorks } from '../features/notices/useWorks'
+import { unseen } from '../lib/sight'
 import { bitScene, type BitActivity } from './bitScene'
 import { SidePanel } from './SidePanel'
 import type { useController } from './useController'
@@ -27,7 +28,7 @@ export function AppIcons({
     let timer = 0
     function tick() {
       clearTimeout(timer)
-      if (document.hidden) return
+      if (unseen()) return
       refresh((n) => n + 1)
       timer = window.setTimeout(tick, 60000 - (Date.now() % 60000))
     }

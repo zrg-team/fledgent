@@ -2,6 +2,7 @@ import type { AgentTerminal, LiveRun } from '@fledgent/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
+import { unseen } from '../../lib/sight'
 import { demo, terminal } from '../../services/api'
 import { lookOf } from '../running/ownRuns'
 import { type Mood, moodOf, type Spot } from './model'
@@ -86,8 +87,8 @@ export function useTerminals(
     const before = moods.current
     moods.current = new Map(next.map((x) => [x.id, moodOf(x)]))
     const done = new Set<string>(),
-      beside = (x: AgentTerminal) => x.id === watched && !document.hidden,
-      here = (x: AgentTerminal) => (open && !document.hidden && listed(x)) || beside(x),
+      beside = (x: AgentTerminal) => x.id === watched && !unseen(),
+      here = (x: AgentTerminal) => (open && !unseen() && listed(x)) || beside(x),
       looked = (x: AgentTerminal) => beside(x) || (here(x) && (view === 'all' || x.id === chosen))
     for (const x of next) {
       // The work that it belongs to has a message of its own.
@@ -135,11 +136,11 @@ export function useTerminals(
       stopped = false
     async function next() {
       clearTimeout(timer)
-      if (!document.hidden) await refresh()
+      if (!unseen()) await refresh()
       if (!stopped) timer = window.setTimeout(next, open || watched ? near : running ? far : rare)
     }
     const seen = () => {
-      if (!document.hidden) void next()
+      if (!unseen()) void next()
     }
     void next()
     document.addEventListener('visibilitychange', seen)

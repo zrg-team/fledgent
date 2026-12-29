@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { localizeSample } from '../demo/localize'
 import { useI18n } from '../i18n/I18nProvider'
 import { pageKey, typist, windows } from '../lib/screen'
+import { untilSeen } from '../lib/sight'
 import { linkNames, openScreen } from '../lib/xterm'
 import { demo, terminal } from '../services/api'
 import { Notice } from './Notice'
@@ -15,7 +16,7 @@ const settled = 90
  * New output is asked for when the last one can be drawn. A window that nobody sees draws nothing,
  * so its terminals cost nothing. When it is seen again, they get the picture as it is then.
  */
-const drawn = () => new Promise((done) => requestAnimationFrame(done))
+const drawn = () => untilSeen().then(() => new Promise((done) => requestAnimationFrame(done)))
 
 function isEmpty({ buffer: { active } }: Screen) {
   for (let i = 0; i < active.length; i++) if (active.getLine(i)?.translateToString(true)) return false

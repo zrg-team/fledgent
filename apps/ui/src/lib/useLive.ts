@@ -2,14 +2,17 @@ import type { Live } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useEffect, useState } from 'react'
 import { live as look } from '../services/api'
+import { unseen } from './sight'
 
 /** On its own page every tool call should show. Elsewhere only the number in the tab changes. */
 const near = 1500
 const far = 10000
+/** Behind other windows nobody looks, but news still leads to a reading of the sessions. */
+const behind = 60000
 
 export type LiveState = { live?: Live; problem?: Text }
 
-/** Follows what runs in the folder of an agent. It rests while the window is hidden. */
+/** Follows what runs in the folder of an agent. It rests while the window is minimized. */
 export function useLive(id: string | undefined, watching: boolean): LiveState {
   const [state, set] = useState<LiveState & { id?: string }>({})
   useEffect(() => {
@@ -34,10 +37,10 @@ export function useLive(id: string | undefined, watching: boolean): LiveState {
             }))
         }
       asking = false
-      if (!stopped) timer = window.setTimeout(next, watching ? near : far)
+      if (!stopped) timer = window.setTimeout(next, unseen() ? behind : watching ? near : far)
     }
     const seen = () => {
-      if (!document.hidden) void next()
+      if (!unseen()) void next()
     }
     void next()
     document.addEventListener('visibilitychange', seen)

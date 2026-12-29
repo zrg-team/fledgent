@@ -8,26 +8,52 @@ pub struct Own {
     pub memory: u64,
     pub threads: u32,
 }
+/// What the system says about a program without opening it.
+#[derive(Default, Debug, PartialEq)]
+pub struct Row {
+    pub parent: u32,
+    pub name: String,
+    /// The exact start. Together with the number it belongs to one program only.
+    pub born: u64,
+    /// The same in milliseconds since 1970, in whole seconds like on the other systems.
+    pub start: i64,
+    /// Processor time so far, in seconds.
+    pub used: f64,
+    pub own: Own,
+}
 /// Of these programs. One that the system says nothing about is left out.
 pub fn own(pids: &[u32]) -> HashMap<u32, Own> {
     system::own(pids)
 }
+/// All programs, on a system that tells this with one question.
+pub fn all() -> Option<HashMap<u32, Row>> {
+    system::all()
+}
 
 #[cfg(windows)]
 mod system {
-    use super::Own;
-    use std::collections::HashMap;
+    use super::{Own, Row};
+    use std::{
+        collections::HashMap,
+        ops::Range,
+        sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    };
     use windows_sys::{
         Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation},
         Win32::System::WindowsProgramming::SYSTEM_PROCESS_INFORMATION,
     };
     const TOO_SMALL: i32 = 0xC000_0004_u32 as i32;
 
+    pub fn own(pids: &[u32]) -> HashMap<u32, Own> {
+        let mut rows = all().unwrap_or_default();
+        pids.iter().filter_map(|pid| Some((*pid, rows.remove(pid)?.own))).collect()
+    }
     /// One question for all programs of the computer takes less time than one for each.
-    pub fn own(_: &[u32]) -> HashMap<u32, Own> {
-        let mut out = HashMap::new();
+    pub fn all() -> Option<HashMap<u32, Row>> {
+        // How much room it took last time. A list that is too short is a question for nothing.
+        static ROOM: AtomicUsize = AtomicUsize::new(64 << 10);
         // The entries start at places that are divisible by 8.
-        let mut list: Vec<u64> = vec![0; 64 << 10];
+        let mut list: Vec<u64> = vec![0; ROOM.load(Relaxed)];
         for _ in 0..6 {
             let mut need = 0;
             let size = (list.len() * 8) as u32;
@@ -39,16 +65,17 @@ mod system {
             if state == TOO_SMALL {
                 // Programs can start between the two questions.
                 list.resize(need as usize / 8 + (16 << 10), 0);
+                ROOM.store(list.len(), Relaxed);
                 continue;
             }
-            if state == 0 {
-                read(&list, &mut out);
-            }
-            break;
+            return (state == 0).then(|| read(&list));
         }
-        out
+        None
     }
-    fn read(list: &[u64], out: &mut HashMap<u32, Own>) {
+    fn read(list: &[u64]) -> HashMap<u32, Row> {
+        let mut out = HashMap::new();
+        let within = list.as_ptr_range();
+        let within = within.start.cast::<u8>()..within.end.cast::<u8>();
         let mut at = 0;
         while at + size_of::<SYSTEM_PROCESS_INFORMATION>() <= list.len() * 8 {
             // SAFETY: the entry lies within the list, as was just checked, and any bytes are valid.
@@ -59,15 +86,37 @@ mod system {
                     .cast::<SYSTEM_PROCESS_INFORMATION>()
                     .read_unaligned()
             };
-            // WorkingSetPrivateSize is the first of the fields that the header calls reserved.
-            let memory = u64::from_le_bytes(one.Reserved1[..8].try_into().unwrap());
-            let own = Own { memory, threads: one.NumberOfThreads };
-            out.insert(one.UniqueProcessId as usize as u32, own);
+            // The fields that the header calls reserved: WorkingSetPrivateSize is the first of them,
+            // and the last three are CreateTime, UserTime and KernelTime.
+            let number =
+                |from: usize| u64::from_le_bytes(one.Reserved1[from..from + 8].try_into().unwrap());
+            let (memory, born) = (number(0), number(24));
+            let row = Row {
+                parent: one.Reserved2 as usize as u32,
+                name: name(one.ImageName.Buffer, one.ImageName.Length, &within),
+                born,
+                start: (born / 10_000_000) as i64 * 1000 - 11_644_473_600_000,
+                used: (number(32) + number(40)) as f64 / 1e7,
+                own: Own { memory, threads: one.NumberOfThreads },
+            };
+            out.insert(one.UniqueProcessId as usize as u32, row);
             if one.NextEntryOffset == 0 {
                 break;
             }
             at += one.NextEntryOffset as usize;
         }
+        out
+    }
+    /// The name of a program. It is in the same list, behind its entry.
+    fn name(from: *const u16, bytes: u16, within: &Range<*const u8>) -> String {
+        let start = from.cast::<u8>();
+        let room = (within.end as usize).saturating_sub(start as usize);
+        if !within.contains(&start) || room < bytes as usize || !from.is_aligned() {
+            return String::new();
+        }
+        // SAFETY: it lies within the list, as was just checked, and any bytes are valid.
+        let letters = unsafe { std::slice::from_raw_parts(from, bytes as usize / 2) };
+        String::from_utf16_lossy(letters)
     }
 }
 #[cfg(target_os = "macos")]
@@ -75,6 +124,9 @@ mod system {
     use super::Own;
     use std::{collections::HashMap, mem::MaybeUninit};
 
+    pub fn all() -> Option<HashMap<u32, super::Row>> {
+        None
+    }
     pub fn own(pids: &[u32]) -> HashMap<u32, Own> {
         pids.iter().filter_map(|pid| Some((*pid, one(*pid as i32)?))).collect()
     }
@@ -100,6 +152,9 @@ mod system {
     use super::Own;
     use std::{collections::HashMap, fs};
 
+    pub fn all() -> Option<HashMap<u32, super::Row>> {
+        None
+    }
     pub fn own(pids: &[u32]) -> HashMap<u32, Own> {
         let one = |pid: &u32| {
             Some((*pid, read(&fs::read_to_string(format!("/proc/{pid}/status")).ok()?)?))

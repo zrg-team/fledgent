@@ -1,6 +1,7 @@
 import type { Evaluations, View } from '@fledgent/contracts'
 import { finished, isRunning } from '@fledgent/contracts'
 import { useEffect, useRef, useState } from 'react'
+import { unseen } from '../lib/sight'
 import { evaluation } from '../services/api'
 
 const every = 1000
@@ -31,7 +32,7 @@ export function useEvaluation(a: View | undefined, refresh: () => void) {
     let timer = 0,
       stopped = false
     async function look() {
-      if (!document.hidden)
+      if (!unseen())
         try {
           const found = await evaluation(id!)
           if (stopped) return

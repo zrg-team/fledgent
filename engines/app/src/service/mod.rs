@@ -148,6 +148,12 @@ struct Snapshot<'a> {
     tidied: Option<tidy::Tidied>,
     agents: Vec<Box<RawValue>>,
 }
+/// The projects as the page shows them.
+struct Listing {
+    begun: Instant,
+    text: String,
+    mark: String,
+}
 /// Only a change of the storage, of a memory or of a mismatch has a result of its own.
 pub enum Own {
     Storage(Value),
@@ -180,6 +186,8 @@ pub struct Service {
     /// Which sessions with a request were read in full, so that happens once per change.
     looked: Mutex<HashMap<String, String>>,
     found: Mutex<HashMap<String, Found>>,
+    /// The last answer with all projects.
+    listing: Mutex<Option<Arc<Listing>>>,
     /// The skills of all agents at the last answer. Other processes also add some.
     grown: Mutex<Option<String>>,
 }
@@ -207,6 +215,7 @@ impl Service {
             tools: Mutex::default(),
             looked: Mutex::default(),
             found: Mutex::default(),
+            listing: Mutex::default(),
             grown: Mutex::default(),
             world,
         }))
@@ -329,6 +338,21 @@ impl Service {
         }))
     }
 
+    /// All projects as they are now or later than `since`. Questions at the same time share one answer,
+    /// because making it takes much more memory than the answer itself.
+    fn listing(self: &Arc<Self>, since: Instant) -> Res<Arc<Listing>> {
+        let mut last = self.listing.lock();
+        if let Some(last) = last.as_ref().filter(|last| last.begun >= since) {
+            return Ok(last.clone());
+        }
+        let begun = Instant::now();
+        let agents = self.pool.get()?.list()?;
+        let text = self.snapshot(&agents)?;
+        let made = Arc::new(Listing { begun, mark: short(&text), text });
+        *last = Some(made.clone());
+        Ok(made)
+    }
+
     /// Long work leaves other requests free to change the agent, so it saves on its present version.
     fn commit<T>(&self, id: &str, change: impl FnOnce(&mut Agent) -> Res<T>) -> Res<(Agent, T)> {
         self.pool.get()?.commit(id, change)
@@ -427,8 +451,7 @@ impl Service {
     /// Looks around each agent before the first question, while the window is still being made. The
     /// first question meets the same problem and tells the user about it.
     pub fn warm(self: &Arc<Self>) {
-        let agents = self.pool.get().and_then(|store| store.list());
-        let _ = agents.and_then(|agents| self.snapshot(&agents));
+        let _ = self.listing(Instant::now());
         self.refresh_skills(SKILLS_FOR);
     }
     /// The answer to a request, as a JSON text.
@@ -511,30 +534,28 @@ impl Service {
         if !list && !matches!(own, Some(Own::Memory(_))) {
             self.found.lock().clear();
         }
-        let agents = self.pool.get()?.list()?;
         if let Some(own) = own {
-            let text = self.snapshot(&agents)?;
+            let all = self.listing(Instant::now())?;
             let (name, done) = match own {
                 Own::Storage(done) => ("storage", js::text(&done)),
                 Own::Memory(done) => ("memory", js::text(&done)),
                 Own::Sync(done) => ("sync", js::text(&done)),
             };
-            return told(&with(&text, name, &done)?);
+            return told(&with(&all.text, name, &done)?);
         }
         // A change can add an agent or a skill, so its answer waits for the new list. The regular
         // update and a reading that the app started do not wait. They get it the next time.
         let changed = !list && op != "setIcon" && !auto;
-        let waited = self.look_at_skills(&agents, changed);
-        let agents = if waited { self.pool.get()?.list()? } else { agents };
-        let text = self.snapshot(&agents)?;
-        let mark = short(&text);
-        if list && seen.as_ref() == Some(&mark) {
+        let agents = self.pool.get()?.list()?;
+        self.look_at_skills(&agents, changed);
+        let all = self.listing(Instant::now())?;
+        if list && seen.as_ref() == Some(&all.mark) {
             return told(&json!({ "unchanged": true }));
         }
-        told(&with(&text, "mark", &js::text(&mark))?)
+        told(&with(&all.text, "mark", &js::text(&all.mark))?)
     }
-    /// True when it has waited, so that something can have changed meanwhile.
-    fn look_at_skills(self: &Arc<Self>, agents: &[Agent], changed: bool) -> bool {
+    /// Starts to read the skills again when that is due, and waits for it when an answer needs it.
+    fn look_at_skills(self: &Arc<Self>, agents: &[Agent], changed: bool) {
         let of = |a: &Agent| {
             let skills = a.policy.skills().iter().map(|s| {
                 let at = s.proof.as_ref().and_then(|p| p.applied_at);
@@ -553,9 +574,9 @@ impl Service {
         }
         let look = self.refresh_skills(SKILLS_FOR);
         // The rest of the app does not wait long for it: a first start can be slow.
-        let Some(look) = look.filter(|_| changed || !self.kits.is_ready()) else { return false };
-        let _ = look.recv_timeout(Duration::from_millis(if changed { 5000 } else { 1500 }));
-        true
+        if let Some(look) = look.filter(|_| changed || !self.kits.is_ready()) {
+            let _ = look.recv_timeout(Duration::from_millis(if changed { 5000 } else { 1500 }));
+        }
     }
 }
 /// Adds a field to the text of an object that has some.

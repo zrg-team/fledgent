@@ -39,7 +39,8 @@ function due(a: View, opened: number, news: number, tried: Map<string, number>):
 
 /**
  * Keeps the figures of an open agent up to date, so nobody has to press a button to see them.
- * It runs beside everything else: no button waits for it. It calls no model.
+ * It runs beside everything else: no button waits for it. It calls no model. Behind other windows it
+ * goes on, so a project also learns while somebody works elsewhere.
  */
 export function useAutoScan({
   a,

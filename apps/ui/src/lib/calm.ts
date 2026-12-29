@@ -1,3 +1,4 @@
+import { unseen } from './sight'
 /**
  * One slow clock for everything that moves without an end. The browser would draw such a thing with
  * every picture of the screen, up to 120 times a second, and the whole window with it, for as long
@@ -6,16 +7,21 @@
 type Held = { from: number; base: number; pace: number; last: number }
 
 /**
- * Fading looks smooth with few pictures, and a movement needs those of a film. Figures made of pixels
- * have as many as a drawn film. They are on every page and move all day.
+ * Fading looks smooth with few pictures, and a movement needs those of a film. Twelve a second are
+ * enough for a map with many small things that move. Figures made of pixels have as many as a drawn
+ * film. They are on every page and move all day, and each picture costs the same as for a large thing.
  */
 const fading = 100,
   moving = 40,
-  figure = 80
+  many = 80,
+  figure = 125
 /** Most things that turn are gone before this, so they turn as smoothly as the screen can. */
 const patience = 3000
+/** Figures rest when somebody has worked in another window for this long. */
+const alone = 60_000
 const held = new Map<Animation, Held>()
-let timer = 0
+let timer = 0,
+  resting = false
 
 const moves = ['transform', 'translate', 'rotate', 'left', 'right', 'width', 'strokeDashoffset']
 const paceOf = (effect: KeyframeEffect) =>
@@ -23,12 +29,13 @@ const paceOf = (effect: KeyframeEffect) =>
     ? moving
     : fading
 
+const awake = () => [...held].filter(([, at]) => !resting || at.pace !== figure)
 function tick() {
   const now = performance.now()
   // An element that is gone or a class that was taken off ends it. Setting the time would revive it.
   // All are asked before the first one is moved, or the browser would work out the styles for each.
   for (const run of [...held.keys()]) if (run.playState !== 'paused') held.delete(run)
-  for (const [run, at] of held)
+  for (const [run, at] of awake())
     if (now - at.last >= at.pace - 8) {
       at.last = now
       run.currentTime = at.base + now - at.from
@@ -39,9 +46,8 @@ function tick() {
 function plan() {
   clearTimeout(timer)
   timer = 0
-  if (!held.size || document.hidden) return
-  const pace = Math.min(...Array.from(held.values(), (at) => at.pace))
-  timer = window.setTimeout(tick, pace)
+  const all = unseen() ? [] : awake()
+  if (all.length) timer = window.setTimeout(tick, Math.min(...all.map(([, at]) => at.pace)))
 }
 function hold(run: Animation, pace: number) {
   if (held.has(run) || run.playState !== 'running') return
@@ -51,12 +57,26 @@ function hold(run: Animation, pace: number) {
   held.set(run, { base, from: now, last: now, pace })
   plan()
 }
+/** Lets the figures rest, or go on from where they stopped. */
+export function rest(on: boolean) {
+  if (on === resting) return
+  resting = on
+  const now = performance.now()
+  for (const [run, at] of held)
+    if (!on && at.pace === figure && run.playState === 'paused')
+      Object.assign(at, { base: Number(run.currentTime ?? 0), from: now })
+  plan()
+}
 
 const isEndless = (run: Animation) => run.effect?.getTiming().iterations === Infinity
 
-/** Puts an endless animation on the slow clock. One with an end is left as it is. */
-export function calm(run: Animation) {
+/**
+ * Puts an endless animation on the slow clock. One with an end is left as it is. What is `among` others
+ * like it gets few pictures from the start. It often starts anew, so it would never be calm otherwise.
+ */
+export function calm(run: Animation, among?: 'crowd' | 'figures') {
   if (!(run.effect instanceof KeyframeEffect) || !isEndless(run)) return
+  if (among) return hold(run, among === 'crowd' ? many : figure)
   const pace = paceOf(run.effect)
   if (pace === fading) hold(run, pace)
   else window.setTimeout(() => hold(run, pace), patience)
@@ -66,20 +86,39 @@ export function calm(run: Animation) {
 const isLookedAt = (el: Element) => !!el.closest('button, label, .avatar, .bit')?.matches(':hover')
 
 /**
- * Watches for endless animations of the style sheets. Those in `free` may move as they like, and
- * those in `figures` get fewer pictures from the start.
+ * Watches for endless animations of the style sheets. Those in `free` may move as they like. Those in
+ * `figures` and in a `crowd` get fewer pictures from the start.
  */
-export function calmDown({ free, figures }: { free: string; figures: string }) {
+export function calmDown({ free, figures, crowd }: Record<'free' | 'figures' | 'crowd', string>) {
   document.addEventListener('animationstart', (event) => {
     const target = event.target as Element
     if (target.closest(free)) return
-    const slow = !!target.closest(figures) && !isLookedAt(target)
+    const kind = target.closest(figures)
+      ? isLookedAt(target)
+        ? undefined
+        : 'figures'
+      : target.closest(crowd)
+        ? 'crowd'
+        : undefined
     for (const run of target.getAnimations({ subtree: true })) {
       const mine = run instanceof CSSAnimation && run.animationName === event.animationName
-      if (!mine || held.has(run)) continue
-      if (slow && isEndless(run)) hold(run, figure)
-      else calm(run)
+      if (mine && !held.has(run)) calm(run, kind)
     }
   })
   document.addEventListener('visibilitychange', plan)
+  let later = 0
+  const wake = () => {
+    clearTimeout(later)
+    rest(false)
+  }
+  const leave = () => {
+    clearTimeout(later)
+    if (!document.hasFocus()) later = window.setTimeout(() => rest(true), alone)
+  }
+  addEventListener('focus', wake)
+  addEventListener('blur', leave)
+  // Whoever has the pointer over the window looks at it, also while another one has the keyboard.
+  document.documentElement.addEventListener('pointerenter', wake)
+  document.documentElement.addEventListener('pointerleave', leave)
+  leave()
 }

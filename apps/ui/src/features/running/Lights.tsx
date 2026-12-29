@@ -1,17 +1,16 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { CanvasBoard, Link } from '../../components/canvas/board'
-import { pointsOf } from '../../components/canvas/route'
+import { courseOf } from '../../components/canvas/route'
 import { calm } from '../../lib/calm'
 
 export type Flow = 'on' | 'back'
-const trail = 5
 const lap = 2600
 /** Light waits this long for a wire that moves, because new light for every step would be slow. */
 const settled = 90
 
 /**
- * Light that runs along the wires of working agents. Only position and opacity change, and the slow
- * clock moves it, because this page can stay open all day.
+ * Light that runs along the wires of working agents. Each one is a single piece where only position
+ * and opacity change, and the slow clock moves it, because this page can stay open all day.
  */
 export function Lights({ board, flow }: { board: CanvasBoard; flow: (link: Link) => Flow | undefined }) {
   const links = useSyncExternalStore(board.follow, () => board.links)
@@ -19,44 +18,35 @@ export function Lights({ board, flow }: { board: CanvasBoard; flow: (link: Link)
     <div className="rnLights" aria-hidden="true">
       {links.map((link) => {
         const way = flow(link)
-        return way && <Light key={link.source + '-' + link.target} link={link} way={way} />
+        return way && <Light key={link.source + '-' + link.target + way} link={link} way={way} />
       })}
     </div>
   )
 }
 function Light({ link, way }: { link: Link; way: Flow }) {
-  const ref = useRef<HTMLSpanElement>(null)
+  const ref = useRef<HTMLElement>(null),
+    /** It goes on where it was after its wire was measured again. */
+    started = useRef<CSSNumberish | null>(null)
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const path = pointsOf(link)
-    if (way === 'back') path.reverse()
-    const frames = path.map(({ x, y }, i) => ({
-      transform: `translate(${x}px, ${y}px)`,
-      opacity: i === 0 || i === path.length - 1 ? 0 : 1,
-    }))
-    let all: Animation[] = []
-    const span = ref.current!
+    let run: Animation | undefined
     const timer = window.setTimeout(() => {
-      span.dataset.on = 'true'
-      all = Array.from(span.children, (dot, i) => {
-        const run = dot.animate(frames, { duration: lap, iterations: Infinity })
-        // One clock for all, so a wire that is measured again does not start over.
-        run.startTime = i * 34
-        calm(run)
-        return run
-      })
+      const light = ref.current!,
+        { stops, long } = courseOf(link, way === 'back')
+      const frames = stops.map(({ x, y, turn }, i) => ({
+        transform: `translate(${x}px, ${y}px) rotate(${turn}rad)`,
+        opacity: i === 0 || i === stops.length - 1 ? 0 : 1,
+      }))
+      // The faster it is, the longer its tail.
+      light.style.setProperty('--tail', Math.min(36, Math.max(9, long * 0.08)) + 'px')
+      run = light.animate(frames, { duration: lap, iterations: Infinity })
+      run.startTime = started.current ??= document.timeline.currentTime
+      calm(run, 'crowd')
     }, settled)
     return () => {
       clearTimeout(timer)
-      delete span.dataset.on
-      all.forEach((run) => run.cancel())
+      run?.cancel()
     }
   }, [link.d, way])
-  return (
-    <span ref={ref}>
-      {Array.from({ length: trail }, (_, i) => (
-        <i key={i} />
-      ))}
-    </span>
-  )
+  return <i ref={ref} />
 }

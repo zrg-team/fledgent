@@ -769,7 +769,8 @@ select option {
   width: 11px;
   height: 144px;
   fill: var(--accent);
-  animation: beat 1.1s steps(12) infinite;
+  /* A step for each picture that the slow clock gives a figure. */
+  animation: beat 1.5s steps(12) infinite;
 }
 @keyframes beat {
   to {

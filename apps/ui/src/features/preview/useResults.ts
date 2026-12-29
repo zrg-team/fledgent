@@ -3,6 +3,7 @@ import { toText, type Text } from '@fledgent/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
+import { unseen } from '../../lib/sight'
 import { demo, preview } from '../../services/api'
 
 /** While the website starts, while an agent works, and else. */
@@ -35,7 +36,7 @@ export function useResults(
     async function next() {
       clearTimeout(timer)
       const mine = ++round
-      if (!document.hidden)
+      if (!unseen())
         try {
           const results = await preview.list(agent, session)
           if (!stopped && mine === round) set({ of, results })
@@ -48,7 +49,7 @@ export function useResults(
     }
     again.current = next
     const seen = () => {
-      if (!document.hidden) void next()
+      if (!unseen()) void next()
     }
     void next()
     document.addEventListener('visibilitychange', seen)

@@ -1,6 +1,8 @@
 //! The linked worktrees of a repository, read from its .git folder.
 use crate::model::Tree;
 use std::{
+    cell::RefCell,
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -40,21 +42,39 @@ pub fn list(root: &Path) -> Vec<Tree> {
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out
 }
+/// The real places of folders. The same few are asked for again and again in one look, and each
+/// time the system has to open them.
+#[derive(Default)]
+pub struct Real(RefCell<HashMap<PathBuf, PathBuf>>);
+impl Real {
+    pub fn of(&self, dir: &Path) -> PathBuf {
+        if let Some(known) = self.0.borrow().get(dir) {
+            return known.clone();
+        }
+        // One that is not there yet can come.
+        let Ok(real) = fs::canonicalize(dir) else { return dir.to_owned() };
+        self.0.borrow_mut().insert(dir.to_owned(), real.clone());
+        real
+    }
+    /// A folder can be moved, or a link can lead elsewhere later.
+    pub fn forget(&self) {
+        self.0.borrow_mut().clear();
+    }
+}
 /// The worktree a folder is in.
-pub fn holds(trees: &[Tree], dir: &Path) -> Option<String> {
-    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
+pub fn holds(trees: &[Tree], dir: &Path, real: &Real) -> Option<String> {
     if trees.is_empty() {
         return None;
     }
-    let dir = real(dir);
-    let mine = trees.iter().filter(|t| dir.starts_with(real(Path::new(&t.path))));
+    let dir = real.of(dir);
+    let mine = trees.iter().filter(|t| dir.starts_with(real.of(Path::new(&t.path))));
     // One worktree can be inside another. The deepest one is meant.
     mine.max_by_key(|t| t.path.len()).map(|t| t.id.clone())
 }
 /// A folder below the project or worktree, for display.
-pub fn below(root: &Path, dir: &Path) -> Option<String> {
-    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
-    let rest = real(dir).strip_prefix(real(root)).ok()?.to_string_lossy().replace('\\', "/");
+pub fn below(root: &Path, dir: &Path, real: &Real) -> Option<String> {
+    let dir = real.of(dir);
+    let rest = dir.strip_prefix(real.of(root)).ok()?.to_string_lossy().replace('\\', "/");
     (!rest.is_empty()).then_some(rest)
 }
 
@@ -78,9 +98,18 @@ mod tests {
         let trees = list(&dir.join("repo"));
         assert_eq!(trees.len(), 1);
         assert_eq!(trees[0].branch.as_deref(), Some("0123456"));
-        assert_eq!(holds(&trees, &tree.join("src")).as_deref(), Some("fix"));
-        assert_eq!(holds(&trees, &dir.join("repo")), None);
-        assert_eq!(below(&tree, &tree.join("src")).as_deref(), Some("src"));
+        let real = Real::default();
+        assert_eq!(holds(&trees, &tree.join("src"), &real).as_deref(), Some("fix"));
+        assert_eq!(holds(&trees, &dir.join("repo"), &real), None);
+        assert_eq!(below(&tree, &tree.join("src"), &real).as_deref(), Some("src"));
+        // A folder that comes later is found, and one that was found is not asked for again.
+        assert_eq!(below(&tree, &tree.join("new"), &real).as_deref(), None);
+        fs::create_dir_all(tree.join("new")).unwrap();
+        assert_eq!(below(&tree, &tree.join("new"), &real).as_deref(), Some("new"));
+        fs::remove_dir(tree.join("new")).unwrap();
+        assert_eq!(below(&tree, &tree.join("new"), &real).as_deref(), Some("new"));
+        real.forget();
+        assert_eq!(real.of(&tree.join("new")), tree.join("new"));
         assert_eq!(git_dir(&dir.join("repo")).and_then(|g| branch(&g)).as_deref(), Some("main"));
         assert_eq!(git_dir(&tree).and_then(|g| branch(&g)).as_deref(), Some("0123456"));
         fs::remove_dir_all(dir).unwrap();

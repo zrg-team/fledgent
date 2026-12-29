@@ -91,3 +91,24 @@ export function pointsOf({ from, to }: Curve, count = 24): Point[] {
     }
   })
 }
+
+/**
+ * The way of something that has a front: each point with the turn it has there, in radians, and how
+ * long all of it is.
+ */
+export function courseOf(curve: Curve, back = false) {
+  const path = pointsOf(curve)
+  if (back) path.reverse()
+  let turn = 0,
+    long = 0
+  const stops = path.map((at, i) => {
+    const from = path[Math.max(0, i - 1)]!,
+      to = path[Math.max(1, i)]!
+    const angle = Math.atan2(to.y - from.y, to.x - from.x)
+    // The same direction has many numbers. With the nearest one it never spins between two points.
+    turn = i ? angle + 2 * Math.PI * Math.round((turn - angle) / (2 * Math.PI)) : angle
+    if (i) long += Math.hypot(to.x - from.x, to.y - from.y)
+    return { ...at, turn }
+  })
+  return { stops, long }
+}

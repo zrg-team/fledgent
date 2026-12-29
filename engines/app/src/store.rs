@@ -14,8 +14,9 @@ use rusqlite::{ffi::ErrorCode, params, CachedStatement, Connection, OptionalExte
 use serde_json::{json, Map, Value};
 use std::{
     cell::Cell,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
+    sync::Arc,
     time::Duration,
 };
 
@@ -70,9 +71,15 @@ pub struct ReadLog {
     pub found: String,
 }
 
+/// The agents that were read, each with the text it was made from. Reading and checking that text is
+/// most of the work of a project list, and it rarely changes.
+type Read = Arc<Mutex<HashMap<String, (String, Agent)>>>;
+
 pub struct Store {
     pub dir: String,
     db: Connection,
+    /// All connections of a program share it.
+    read: Read,
     /// A transaction in a transaction is part of the outer one.
     within: Cell<bool>,
 }
@@ -98,7 +105,8 @@ impl Store {
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF")?;
         keep_log(&db)?;
-        let store = Store { dir: dir.to_owned(), db, within: Cell::new(false) };
+        let store =
+            Store { dir: dir.to_owned(), db, read: Read::default(), within: Cell::new(false) };
         if store.format()? == 0 {
             store.transaction(|| {
                 Ok(store.db.execute_batch(
@@ -232,8 +240,19 @@ impl Store {
         Ok(())
     }
     pub fn list(&self) -> Res<Vec<Agent>> {
-        let sql = "SELECT body FROM agents ORDER BY rowid";
-        self.rows(sql, [], |r| r.get::<_, String>(0))?.iter().map(|body| agent(body)).collect()
+        let sql = "SELECT id,body FROM agents ORDER BY rowid";
+        let rows: Vec<(String, String)> = self.rows(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        self.read.lock().retain(|id, _| rows.iter().any(|(known, _)| known == id));
+        rows.into_iter().map(|(id, body)| self.made(&id, body)).collect()
+    }
+    /// The agent that is saved as this text.
+    fn made(&self, id: &str, body: String) -> Res<Agent> {
+        if let Some((_, a)) = self.read.lock().get(id).filter(|(known, _)| *known == body) {
+            return Ok(a.clone());
+        }
+        let a = agent(&body)?;
+        self.read.lock().insert(id.to_owned(), (body, a.clone()));
+        Ok(a)
     }
     /// The ID and folder of each agent. It does not read the agents, so it can be asked often.
     pub fn roots(&self) -> Res<Vec<(String, String)>> {
@@ -246,7 +265,8 @@ impl Store {
     pub fn look(&self, id: &str) -> Res<(Agent, String)> {
         let body = self.body("SELECT body FROM agents WHERE id=?", [id])?;
         let body = body.ok_or_else(|| fault!("agentMissing"))?;
-        Ok((agent(&body)?, hash(body)))
+        let mark = hash(&body);
+        Ok((self.made(id, body)?, mark))
     }
     /// The agent of the project that a folder belongs to.
     pub fn find(&self, dir: &str) -> Res<Agent> {
@@ -397,6 +417,7 @@ impl Store {
 pub struct Pool {
     pub dir: String,
     idle: Mutex<Vec<Store>>,
+    read: Read,
 }
 pub struct Held<'a> {
     store: Option<Store>,
@@ -405,11 +426,15 @@ pub struct Held<'a> {
 impl Pool {
     pub fn open(world: &World) -> Res<Self> {
         let first = Store::open(world)?;
-        Ok(Pool { dir: first.dir.clone(), idle: Mutex::new(vec![first]) })
+        let (dir, read) = (first.dir.clone(), first.read.clone());
+        Ok(Pool { dir, idle: Mutex::new(vec![first]), read })
     }
     pub fn get(&self) -> Res<Held<'_>> {
         let idle = self.idle.lock().pop();
-        let store = idle.map_or_else(|| Store::open_in(&self.dir), Ok)?;
+        let store = match idle {
+            Some(store) => store,
+            None => Store { read: self.read.clone(), ..Store::open_in(&self.dir)? },
+        };
         Ok(Held { store: Some(store), pool: self })
     }
 }
@@ -464,6 +489,29 @@ mod tests {
             self.store.add(&a).unwrap();
             a
         }
+    }
+    #[test]
+    fn an_agent_is_read_again_only_after_a_change() {
+        let mut home = home("read-once");
+        home.agent("one");
+        let two = home.agent("two");
+        let dir = home.store.dir.clone();
+        let read = Read::default();
+        home.store.read = read.clone();
+        let same = Store { read: read.clone(), ..Store::open_in(&dir).unwrap() };
+        assert_eq!(home.store.list().unwrap().len(), 2);
+        // What is kept is used, also by another connection of this program.
+        read.lock().get_mut(&two.id).unwrap().1.name = "kept".into();
+        assert_eq!(same.get(&two.id).unwrap().name, "kept");
+        assert_eq!(same.list().unwrap()[1].name, "kept");
+        // Another program changes it.
+        let other = Store::open_in(&dir).unwrap();
+        other.commit(&two.id, |a| Ok(a.name = "new".into())).unwrap();
+        let list = home.store.list().unwrap();
+        assert_eq!((&*list[0].name, &*list[1].name), ("one", "new"));
+        other.remove(&two.id).unwrap();
+        assert_eq!((home.store.list().unwrap().len(), read.lock().len()), (1, 1));
+        assert!(same.get(&two.id).is_err());
     }
     fn skill(name: &str, body: &str) -> Skill {
         Skill {

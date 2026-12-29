@@ -2,6 +2,7 @@ import type { Guides } from '@fledgent/contracts'
 import { useEffect, useMemo, useState } from 'react'
 import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
+import { unseen } from '../../lib/sight'
 import { demo, guides } from '../../services/api'
 
 /** The files can change at any time, also outside of the app. */
@@ -14,7 +15,7 @@ export function useGuides(id: string, version: number): Guides | undefined {
   useEffect(() => {
     let stopped = false
     const look = () => {
-      if (document.hidden) return
+      if (unseen()) return
       guides(id)
         .then((next) => {
           if (stopped) return

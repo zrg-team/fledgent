@@ -10,7 +10,7 @@ use crate::{
     model::{Act, Host, Kind, Past, Phase, Session, State, Task},
     procs::Proc,
     text::{between, short, LONG},
-    track::{modified, Asked, Job, JobKind, Tail, Track},
+    track::{millis, modified, Asked, Job, JobKind, Tail, Track},
     trees,
     view::Talk,
     watch::{Found, Start, Watch, SETTLED, TRUST},
@@ -127,8 +127,12 @@ impl Known {
         Some(path)
     }
     fn meta(&mut self, log: &Path) -> Option<Meta> {
+        let about = fs::metadata(log.with_extension("meta.json")).ok()?;
+        self.meta_of(log, about.modified().ok()?)
+    }
+    /// The same when it is known when that file was written.
+    fn meta_of(&mut self, log: &Path, at: SystemTime) -> Option<Meta> {
         let path = log.with_extension("meta.json");
-        let at = fs::metadata(&path).and_then(|m| m.modified()).ok()?;
         if let Some((known, meta)) = self.metas.get(&path) {
             if *known == at {
                 return Some(meta.clone());
@@ -718,17 +722,15 @@ fn past(w: &mut Watch, main: &Track, folder: &Path, tasks: &[Task]) -> Vec<Past>
         out.push(one);
     }
     for (parent, dir) in dirs {
-        for (id, path) in logs(&dir) {
-            if tasks.iter().any(|t| t.id == id) {
+        for log in logs(&dir) {
+            if tasks.iter().any(|t| t.id == log.id) {
                 continue;
             }
-            let at = modified(&path);
-            let made = fs::metadata(&path).and_then(|m| m.created()).ok();
-            let made = made.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-            let since = made.map_or(at, |d| (d.as_millis() as i64).min(at));
-            let meta = known(w).meta(&path).unwrap_or_default();
+            let at = log.written;
+            let since = log.made.map_or(at, |made| made.min(at));
+            let meta = log.meta(w);
             let title = meta.description.map(|d| short(&d, LONG)).unwrap_or_default();
-            let mut one = Past::new(id, Kind::Agent, title, since, at);
+            let mut one = Past::new(log.id, Kind::Agent, title, since, at);
             one.detail = meta.agent_type.filter(|k| k != "workflow-subagent");
             one.parent = parent.clone();
             out.push(one);
@@ -760,29 +762,57 @@ impl Agent {
         task.doing = t.doing();
         task.steps = t.steps();
         task.beat = t.pulse(now);
-        task.tree = t.cwd.as_ref().and_then(|d| trees::holds(&w.trees, Path::new(d)));
+        task.tree = t.cwd.as_ref().and_then(|d| trees::holds(&w.trees, Path::new(d), &w.real));
         Some((task, t))
     }
 }
-/// The logs of the sub-agents in a folder, with their IDs.
-fn logs(dir: &Path) -> Vec<(String, PathBuf)> {
-    let list = fs::read_dir(dir).into_iter().flatten().flatten();
-    list.filter_map(|file| {
+/// The log of a sub-agent as its folder lists it. A session can have hundreds of them, and to open
+/// each one only for its times takes longer than all the rest.
+struct Log {
+    id: String,
+    path: PathBuf,
+    /// Milliseconds since 1970. For a log that a program has open it can be an older time.
+    written: i64,
+    made: Option<i64>,
+    /// When the file about it was written.
+    about: Option<SystemTime>,
+}
+impl Log {
+    fn meta(&self, w: &mut Watch) -> Meta {
+        self.about.and_then(|at| known(w).meta_of(&self.path, at)).unwrap_or_default()
+    }
+}
+fn logs(dir: &Path) -> Vec<Log> {
+    let mut abouts: HashMap<String, SystemTime> = HashMap::new();
+    let mut out = Vec::new();
+    for file in fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = file.file_name();
-        let id = name.to_str()?.strip_prefix("agent-")?.strip_suffix(".jsonl")?;
-        Some((id.to_owned(), file.path()))
-    })
-    .collect()
+        let Some(name) = name.to_str().and_then(|n| n.strip_prefix("agent-")) else { continue };
+        let of = || file.metadata().ok();
+        if let Some(id) = name.strip_suffix(".meta.json") {
+            abouts.extend(of().and_then(|m| Some((id.to_owned(), m.modified().ok()?))));
+        } else if let Some(id) = name.strip_suffix(".jsonl") {
+            let Some(m) = of() else { continue };
+            let written = m.modified().map_or(0, millis);
+            let made = m.created().ok().map(millis);
+            out.push(Log { id: id.to_owned(), path: file.path(), written, made, about: None });
+        }
+    }
+    for log in &mut out {
+        log.about = abouts.remove(&log.id);
+    }
+    out
 }
 /// Sub-agents that can still be running: not marked as finished, and written to by this program.
 fn candidates(w: &mut Watch, dir: &Path, start: i64) -> Vec<Agent> {
     let mut out = Vec::new();
-    for (id, path) in logs(dir) {
-        let written = modified(&path);
-        let meta = known(w).meta(&path).unwrap_or_default();
-        let resumed = meta.finished && written > modified(&path.with_extension("meta.json")) + 3000;
+    for log in logs(dir) {
+        let meta = log.meta(w);
+        // One that works can have its log open, and then only the file itself tells the time.
+        let written = if meta.finished { log.written } else { modified(&log.path) };
+        let resumed = meta.finished && log.about.is_some_and(|at| written > millis(at) + 3000);
         if written >= start && (!meta.finished || resumed) {
-            out.push(Agent { id, path, meta, resumed });
+            out.push(Agent { id: log.id, path: log.path, meta, resumed });
         }
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));

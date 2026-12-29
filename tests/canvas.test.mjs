@@ -13,7 +13,7 @@ async function load(name) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 }
 const camera = await load('camera'),
-  { route, pathOf, pointsOf } = await load('route'),
+  { route, pathOf, pointsOf, courseOf } = await load('route'),
   { readOrder, readPlaces, saveOrder, savePlaces } = await load('places'),
   { dodge } = await load('dodge'),
   { inOrder, turnFor, turnOf } = await load('order')
@@ -120,6 +120,32 @@ test('light runs along the wire as it is drawn', () => {
   assert.deepEqual([points[0].x, points[0].y], [curve.from.x, curve.from.y])
   assert.deepEqual([points.at(-1).x, points.at(-1).y], [curve.to.x, curve.to.y])
   assert.match(pathOf(curve), /^M103 20 C[\d. ]+ 297 220$/)
+})
+
+test('what runs along a wire looks ahead and never spins', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, `${a} is not ${b}`)
+  for (const [a, b] of [
+    [box(0, 0, 100, 40), box(300, 200, 100, 40)],
+    [box(300, 200, 100, 40), box(0, 0, 100, 40)],
+    [box(0, 0, 100, 40), box(300, 0, 100, 40)],
+    [box(0, 0, 100, 40), box(20, 300, 100, 40)],
+  ])
+    for (const back of [false, true]) {
+      const curve = route(a, b, false, false),
+        { stops, long } = courseOf(curve, back)
+      const [first, last] = back ? [curve.to, curve.from] : [curve.from, curve.to]
+      assert.deepEqual([stops[0].x, stops[0].y], [first.x, first.y])
+      near(stops.at(-1).x, last.x)
+      assert.ok(long >= Math.hypot(last.x - first.x, last.y - first.y) - 0.01)
+      for (const [i, { x, y, turn }] of stops.entries()) {
+        if (!i) continue
+        const before = stops[i - 1]
+        assert.ok(Math.abs(turn - before.turn) < 1, `${before.turn} to ${turn}`)
+        const step = Math.hypot(x - before.x, y - before.y)
+        near(before.x + step * Math.cos(turn), x)
+        near(before.y + step * Math.sin(turn), y)
+      }
+    }
 })
 
 test('an arrangement is kept, and anything else in its place is ignored', () => {

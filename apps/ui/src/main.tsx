@@ -4,6 +4,7 @@ import { firstTexts, I18nProvider } from './i18n/I18nProvider'
 import { calmDown } from './lib/calm'
 import { mac } from './lib/keys'
 import { orAnew } from './lib/part'
+import { watchSight } from './lib/sight'
 import { prepare } from './services/api'
 import { colorClients } from './theme/clients'
 import { showTheme } from './theme/store'
@@ -15,8 +16,10 @@ colorClients()
 // Scrollbars look different there, see base.css.
 document.documentElement.toggleAttribute('data-mac', mac)
 // The pictures of the apps move only for a moment or under the pointer. The signs of a session are on
-// every page and as small as a figure, so they share its pictures.
-calmDown({ free: '.cover', figures: '.avatar, .bit, .beat, .dot' })
+// every page and as small as a figure, so they share its pictures. On the map of what runs, the most
+// things move at once, and the light on a line makes the browser draw the whole diagram.
+watchSight()
+calmDown({ free: '.cover', figures: '.avatar, .bit, .beat, .dot', crowd: '.rnBoard, .wireLight' })
 async function start() {
   await Promise.all([firstTexts(), prepare()])
   sessionStorage.removeItem('fledgent-anew')

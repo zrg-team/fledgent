@@ -15,6 +15,8 @@ use std::{
 #[cfg(windows)]
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
+#[cfg(windows)]
+mod sight;
 
 #[tauri::command]
 async fn folder() -> Result<Option<String>, String> {
@@ -236,18 +238,29 @@ fn rest(window: &tauri::Window, resting: &AtomicBool) {
 }
 
 fn main() {
+    let app = tauri::Builder::default().manage(Slot::new(None));
     #[cfg(windows)]
-    let resting = AtomicBool::new(false);
-    let app = tauri::Builder::default()
-        .manage(Slot::new(None))
-        .on_window_event(move |_window, event| {
-            #[cfg(windows)]
-            if let tauri::WindowEvent::Resized(_) = event {
-                rest(_window, &resting);
+    let app = {
+        let resting = AtomicBool::new(false);
+        let tell = |app: &tauri::AppHandle, news| {
+            if let Some(sight) = app.try_state::<Sender<sight::News>>() {
+                let _ = sight.send(news);
             }
-            #[cfg(not(windows))]
-            let _ = event;
+        };
+        app.setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                app.manage(sight::watch(window));
+            }
+            Ok(())
         })
+        .on_page_load(move |view, _| tell(view.app_handle(), sight::News::Loaded))
+        .on_window_event(move |window, event| match event {
+            tauri::WindowEvent::Resized(_) => rest(window, &resting),
+            tauri::WindowEvent::Focused(on) => tell(window.app_handle(), sight::News::Focus(*on)),
+            _ => {}
+        })
+    };
+    let app = app
         .invoke_handler(tauri::generate_handler![request, folder, documents, theme])
         .build(tauri::generate_context!())
         .expect("Fledgent desktop");

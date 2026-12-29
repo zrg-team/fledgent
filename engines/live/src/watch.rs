@@ -90,19 +90,24 @@ pub struct Watch {
     root: PathBuf,
     scope: Option<(Instant, Scope)>,
     places: HashMap<PathBuf, bool>,
+    pub real: trees::Real,
     tracks: HashMap<PathBuf, Track>,
     used: HashSet<PathBuf>,
     pub kept: Kept,
+    /// The same for all folders, such as what a client writes down for all of them in one place.
+    pub shared: Kept,
     held: HashMap<PathBuf, Held>,
 }
 /// Several folders are watched in turn when agents of several projects run. Each keeps its place
-/// in the logs, and all share the list of programs, where the sessions work and the runs.
+/// in the logs, and all share the list of programs, where the sessions work, the runs and what the
+/// clients have in one place.
 #[derive(Default)]
 pub struct Watches {
     folders: HashMap<PathBuf, (Instant, Watch)>,
     procs: Procs,
     dirs: Dirs,
     runs: Runs,
+    shared: Kept,
 }
 impl Watches {
     pub fn look(&mut self, q: &Ask, now: i64) -> std::io::Result<Live> {
@@ -120,6 +125,7 @@ impl Watches {
         std::mem::swap(&mut self.procs, &mut watch.procs);
         std::mem::swap(&mut self.dirs, &mut watch.dirs);
         std::mem::swap(&mut self.runs, &mut watch.runs);
+        std::mem::swap(&mut self.shared, &mut watch.shared);
     }
     /// All runs that are written down, also those that have ended.
     pub fn runs(&mut self, q: &runs::Ask, now: i64) -> Vec<Run> {
@@ -171,8 +177,7 @@ impl Watch {
         known
     }
     pub fn same(&self, a: &Path, b: &Path) -> bool {
-        let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
-        real(a) == real(b)
+        self.real.of(a) == self.real.of(b)
     }
     /// A session with the place it works in filled in.
     pub fn at(&self, client: Client, dir: &Path) -> Session {
@@ -182,11 +187,11 @@ impl Watch {
             let place = Where { dir, ..Default::default() };
             return Session { place: Some(place), ..new };
         }
-        let tree = trees::holds(&self.trees, dir);
+        let tree = trees::holds(&self.trees, dir, &self.real);
         let base = tree.as_ref().and_then(|id| self.trees.iter().find(|t| t.id == *id));
         let base = base.map_or(self.root.clone(), |t| t.path.clone().into());
         let branch = trees::git_dir(&base).and_then(|g| trees::branch(&g));
-        Session { tree, folder: trees::below(&base, dir), branch, ..new }
+        Session { tree, folder: trees::below(&base, dir, &self.real), branch, ..new }
     }
     pub fn describe(&self, s: &mut Session, t: &Track, now: i64) {
         s.model = t.model.clone();
@@ -340,6 +345,7 @@ impl Watch {
             let scope = Scope::new(&self.root_text, &q.neutral, &q.home)?;
             self.scope = Some((Instant::now(), scope));
             self.places.clear();
+            self.real.forget();
         }
         self.procs.refresh();
         self.trees = trees::list(&self.root);
@@ -398,9 +404,9 @@ impl Watch {
             let here = |i: &usize| {
                 let f = found[*i].session.folder.as_deref().unwrap_or("");
                 let base = self.at_path(&found[*i].session).join(f);
-                p.cwd
-                    .as_ref()
-                    .is_some_and(|c| trees::below(&base, c).is_some() || self.same(c, &base))
+                p.cwd.as_ref().is_some_and(|c| {
+                    trees::below(&base, c, &self.real).is_some() || self.same(c, &base)
+                })
             };
             list.retain(here);
         }

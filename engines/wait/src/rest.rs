@@ -14,6 +14,8 @@ use std::{
 
 /// The app takes an agent for asleep when it has heard nothing for 15 seconds.
 const PULSE: Duration = Duration::from_secs(3);
+/// Looking at all documents costs much more than a pulse, and nobody waits for it.
+const DOCUMENTS: Duration = Duration::from_secs(15);
 /// A new build of the app is complete after this many milliseconds.
 const BUILDING: f64 = 5000.0;
 
@@ -62,6 +64,11 @@ fn open(task: &Task) -> rusqlite::Result<Connection> {
     // A lost pulse does no harm, so it does not have to reach the disk at once.
     db.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA cache_size=-128")?;
     Ok(db)
+}
+/// How long to leave the documents alone after a look that took this long. Many files on a slow
+/// drive are looked at less often.
+fn pause(took: Duration) -> Duration {
+    DOCUMENTS.max(took * 50)
 }
 /// Says that the agent is awake, and looks whether anybody has changed it.
 fn ask(db: &Connection, task: &Task, seen: &mut i64) -> rusqlite::Result<Look> {
@@ -150,13 +157,24 @@ pub fn run() -> Result<(), String> {
         if let (false, Some(documents)) = (due || Instant::now() < next, &task.documents) {
             let start = Instant::now();
             due = documents.changed();
-            // Many files on a slow drive are looked at less often.
-            next = Instant::now() + start.elapsed() * 50;
+            next = Instant::now() + pause(start.elapsed());
         }
         // The program can be missing for a moment while the app is updated. Then it is tried again.
         if due && wake(&task).is_ok() {
             return Ok(());
         }
         sleep(PULSE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn documents_are_looked_at_less_often_than_the_pulse() {
+        assert_eq!(pause(Duration::from_millis(5)), DOCUMENTS);
+        assert_eq!(pause(Duration::from_secs(1)), Duration::from_secs(50));
+        // The app starts another process after 15 seconds without a pulse.
+        assert!(PULSE * 3 < Duration::from_secs(15));
     }
 }

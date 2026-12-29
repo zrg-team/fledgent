@@ -20,7 +20,7 @@ Measured on December 29, 2026, with the Memory page open for 20 seconds, nobody 
 **Two causes explain most of what is left:**
 
 - **Work is repeated although nothing has changed.** The memory program builds everything again every 15 seconds while its page is open, the cost report adds up all logs again, and the project list reads the same files once per project.
-- **Small figures move all the time.** The mascot and the project icons make the browser compute the layout 5 to 11 times a second on every page.
+- **Small figures move all the time.** Each picture of the mascot or of a project icon makes the browser draw the window once more. Since December 30, 2026 they have 8 pictures a second and [rest when nobody looks](#a-page-that-nobody-sees).
 
 The amount of code at the start is not one of them. About 40 % of it belongs to pages that are not open yet, but loading those later [brought nothing](#what-was-tried-without-gain).
 
@@ -61,6 +61,7 @@ A change that breaks one of these limits needs a reason or a fix. "ms/s" is proc
 | Open window at rest, page and graphics together | 60 ms/s | 63 ms/s in the open app |
 | Sessions page with one working agent | 80 ms/s | 56 to 70 ms/s |
 | Window that is minimised or hidden | 0 requests, 0 pictures | 0.0 ms/s and 107 MB over 20 s |
+| Window with others over all of it | 0 pictures, one look at the sessions per minute | 0.0 ms/s for the page and graphics, was 165 (December 30, start page) |
 | Cold page until the projects are visible | 500 ms | 637 ms with 12 projects and 720 sessions |
 | Background program until its first project list | 350 ms | 355 ms |
 | A repeated request when nothing has changed | 5 ms | Project list 8 to 14 ms, the other lists 0.4 to 2 ms |
@@ -83,17 +84,30 @@ The number of pictures per second decides the cost, and the kind of element deci
 | --- | --- | --- | --- |
 | Part of an SVG, endless CSS animation | about 265 | 5 | No |
 | HTML element, endless CSS animation | about 255 | 1 | No |
-| Part of an SVG, moved every 80 ms (today's slow clock) | about 50 | about 95 | For drawings that exist |
+| Part of an SVG, moved every 80 ms (the slow clock) | about 50 | about 95 | For drawings that exist |
 | HTML element, CSS `steps(8)` | about 55 | 1 | Best for new figures |
 | Canvas, drawn every 80 ms | about 50 | 1 | For many figures at once |
 
 - **Endless CSS animations** go to the slow clock in `lib/calm.ts` by themselves. Pass endless ones made in code to `calm()`.
-- **Figures that are always visible** belong in `figures` in `main.tsx` (`.avatar, .bit`), so they get 12 pictures a second. Today they still cause about 21 style updates and 5 to 11 layouts per second on every page, because parts of an SVG move.
-- **New figures** should be HTML layers or one small strip of pictures with `steps()`. They need no script and no layout.
+- **Count pictures, not layouts.** On the Overview the figures took about 40 ms/s, and the layouts were 1 ms/s of it. So half the pictures save half, and another kind of element saves almost nothing.
+- **Figures that are always visible** belong in `figures` in `main.tsx` (`.avatar, .bit, .beat, .dot`), so they get 8 pictures a second. Under the pointer they move smoothly.
+- **Where many things move at once,** name the place in `crowd` in `main.tsx`, or pass `'crowd'` to `calm()`. They get 12 pictures a second from their first moment on. The light on a line of a diagram is one of them: alone on the Overview it took 100 ms/s with 25 pictures, and half of that with 12.
+- **What starts again and again never gets calm.** The slow clock lets a movement run freely for its first 3 seconds. The lights on the Running page began anew with each step of an agent, so they always had 118 pictures a second. As a crowd, the page takes 210 instead of 600 ms/s (sample data with several busy agents, December 30, 2026).
+- **New figures** can be HTML layers or one small strip of pictures with `steps()`. They need no script.
 - **Animate only `transform` and `opacity`.** `width` is still animated in `shell.css`, `storage.css`, `running.css` and `notices.css`. That is fine for one short movement and wrong for anything that repeats.
 - **`backdrop-filter`, `drop-shadow` and large blurred shadows** are drawn again whenever something behind or below them moves. No style uses `backdrop-filter` any more, and only `agentIcons.css` and `covers.css` use `drop-shadow`. Keep them off moving things.
 - **Things that move side by side** belong on one strip of pictures. Three moving bars cost three layers, and one strip with `steps()` costs one.
 - **A figure with a fixed size and place** (`position: absolute`) costs a tenth of the layout work, because nothing around it can move.
+
+### A page that nobody sees
+
+The browser stops a minimised window by itself. It does not know when other windows lie over the whole of ours, so `sight.rs` in the desktop window looks once a second while another window has the keyboard. Then it tells the page, and `lib/sight.ts` keeps the answer.
+
+- **Ask `unseen()`, not `document.hidden`,** before the page asks for something or draws. Both changes arrive as the event `visibilitychange`.
+- **The page stays drawn.** It stands still but is not hidden, so nothing flashes when the other window is moved away. It goes on after half a second at most, and at once when it gets the keyboard or the pointer.
+- **Learning goes on.** What reads new sessions by itself uses `document.hidden` on purpose, and `useLive` still looks once a minute. A project also learns while somebody works in another window.
+- **The figures rest earlier.** When somebody has worked in another window for a minute, the mascot and the icons stop where they are, also when a part of the page can be seen.
+- **Only on Windows so far.** The browser of macOS is said to notice covered windows by itself, which nobody has tried with Fledgent. On Linux nothing tells the page.
 
 ### Start
 
@@ -111,12 +125,12 @@ The page loads 1,118 KB of code before the first picture. With made-up data and 
 - **Drawing again in React** was not measurable while agents work, 17 ms/s for all scripts. Do not add `memo` or `useMemo` without a profile that shows the need.
 - **What moves with the pointer** is set directly on the element, never through a CSS variable on a parent. A variable is inherited by everything inside and made each step of a drag several times slower.
 - **Diagrams** rest completely when nothing moves. `components/canvas` and `components/graph` ask for the next picture only while something is on its way.
-- **The Overview** shows something of almost every page, so it asks rarely. Memories are read when a session stops working and else every 5 minutes, results when work starts or ends, figures of cost and disk after an action. Its small pictures of results are pages without scripts. At rest it takes 27 ms/s, and the simpler page before it took 22 (December 30, 2026, sample data, both measured at the same time). While a skill is tested, it is drawn once a second.
+- **The Overview** shows something of almost every page, so it asks rarely. Memories are read when a session stops working and else every 5 minutes, results when work starts or ends, figures of cost and disk after an action. Its small pictures of results are pages without scripts. At rest it takes 27 ms/s, and the simpler page before it took 22 (December 30, 2026, sample data, both measured at the same time). While a skill is tested, it is drawn once a second. These two numbers are the work of the page alone. With graphics and browser process, while one agent works and the sample acts out a skill test, it takes 155 ms/s, and the page before took 92. It was 210 until the light on the line got fewer pictures.
 - **Many colors on a canvas** cost nothing if everything of one color is drawn at once. The map of 600 memories and 1,727 lines takes 2.9 ms for each picture with a color for each group. With three colors, drawn dot by dot, it took 3.3 ms.
 
 ### Asking for news
 
-- **Use `useEvery` or `useLive`** for anything that repeats. They stop while the window is hidden and never ask twice at once.
+- **Use `useEvery` or `useLive`** for anything that repeats. They rest while [nobody sees the page](#a-page-that-nobody-sees) and never ask twice at once.
 - **Ask for changes, not for everything.** `terminalList` and `terminalElsewhere` answer with what is new since the last time, in 0.4 to 2 ms.
 - **Follow events where one exists.** A session that ends is a reason to read. The clock is only the fallback.
 
@@ -180,7 +194,7 @@ With real data of 4 projects, the list takes 12 to 16 ms and is 216 KB large. Th
 - **Which MCP servers each project has** takes another quarter. `servers()` in `engines/app/src/clients/routes.rs` looks at the settings files of all clients. One look is shared by all projects of an answer.
 - **The rest** are database questions, and turning everything into text and hashing it, only to find out that nothing is new.
 
-The next step is to keep what was read for as long as its saved text and the time stamps of the files are the same. After that comes the size. Of the 50 KB per project, 26 KB are the built-in Freehand tools, which are the same for all projects. Only projects that changed need to be sent, the way `Changes` does it for terminals.
+Since December 30, 2026 a saved project is read again only when its text has changed, and questions at the same time share one answer. With 12 made-up projects this helps only in the second case: four questions at once take 4.3 instead of 7.6 ms of processor time each. A single one still takes 7 to 8 ms, and the memory is the same. So reading the projects was not what costs. The next step is the size. Of the 50 KB per project, 26 KB are the built-in Freehand tools, which are the same for all projects. Only projects that changed need to be sent, the way `Changes` does it for terminals.
 
 **A shared look belongs to one answer only.** The first trial kept it until the end of the current step. A test then saw an old server list right after a change was saved. Pass the shared look as an argument, and never keep it in the module.
 
@@ -213,9 +227,9 @@ Work that reads many files, compares, counts or waits belongs in a program under
 | --- | --- | --- |
 | `fledgent-app` | Answers the window, the browser and the command line, and learns in the background | 8.7 MB after 180 questions, short commands after 19 ms |
 | `fledgent-scan` | Finds projects, tools and clients | 80 ms for a machine check, was 425 ms |
-| `fledgent-live` | What runs now, conversations, search | 2–3 ms per look, reads only new lines |
+| `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines |
 | `fledgent-term` | Holds the terminals | 0 ms/s for ten sessions while nobody looks, was 27 |
-| `fledgent-wait` | Waits in place of the larger program | 0.6 MB each |
+| `fledgent-wait` | Waits in place of the larger program | 0.6 MB each. Looks at the documents every 15 s, was 3 s |
 | `fledgent-disk` | Storage totals | 7–24 ms after the first count |
 | `fledgent-meter` | Costs | 290–376 ms every time, should be close to 0 |
 | `fledgent-memory` | Memory page | 12 ms per look when nothing has changed, was 105. Ends 30 s after the page is left |
@@ -229,12 +243,20 @@ Work that reads many files, compares, counts or waits belongs in a program under
 - **`fledgent-meter`** knows from its database which logs are unchanged, and still adds up everything and returns the whole list. It should keep the finished sums and send only what differs.
 - **`fledgent-wait`** writes a sign of life every 3 seconds. Each of these writes looks like a change to all other waiting programs, so they read and check their project again. Two cost little and twenty would not. The sign of life belongs in a file or database of its own.
 
+### Three searches that found nothing new
+
+All three were in `fledgent-live` or beside it, and were found by counting files and bytes, not by reading the code (December 30, 2026).
+
+- **The titles of new sessions** were looked for on the whole disk every minute. Now the time between two looks doubles up to an hour, 29 looks a day instead of 1,440.
+- **The database of Codex** was read with every look, 1.6 MB. Its header has a counter that changes with every write, so now three small reads decide if it is needed. That is 13 KB per look.
+- **An index can make a question slower.** The same database has one for archived sessions, and SQLite read all 515 rows through it. `WHERE +archived=0` tells it not to.
+
 ### How to write one
 
 1. **Compare time and size first.** Read a file only if one of them differs.
 2. **Read on from the last position.** A log only grows, so the program keeps the position and reads new lines.
-3. **Set a budget for watching.** The document check in `fledgent-wait` may use 2 % of a core: after a look of 10 ms it rests for at least 500 ms.
-4. **Ask Windows about single programs, not about all.** A list of all programs with their command lines took between 2 and 37 seconds while the computer was busy.
+3. **Set a budget for watching.** The document check in `fledgent-wait` rests for at least 15 seconds and for 50 times as long as its last look took, so it never uses more than 2 % of a core.
+4. **Ask Windows about single programs, not about all.** A list of all programs with their command lines took between 2 and 37 seconds while the computer was busy. `gauge.rs` in `engines/live` gets number, parent, start and use of all 500 programs in one question, and only new ones are asked for their command line. A list went from 160–420 to about 50 ms.
 5. **Answer with changes.** Turning a large answer into text, sending it and reading it in Node often costs more than finding it.
 6. **Use a second program for slow questions.** `fledgent-live` runs once for looks and once for the open conversation, so a long first look never blocks the page.
 
@@ -372,10 +394,10 @@ The first five are small changes, and the first three are felt every day. "Tried
 | 3 | One look at the files per project list, statements kept | `clients/routes.rs`, `store.rs` in `engines/app` | 27 to 40 % less per list | Small | Done |
 | 4 | Memory program returns at once when no file has changed | `engines/memory/src/state.rs` | 105 to 12 ms per look when nothing has changed | Small | Done |
 | 5 | Run the 91 real calls several at once | Routes test | 3.7 seconds instead of 3.5 minutes | Small | Done |
-| 6 | Keep what was read of a project until it changes. Send the built-in tools once, then only changed projects | `engines/app/src/service`, `apps/ui/src/lib` | List close to 0 ms when nothing is new. About 70 instead of 262 KB, later almost nothing | Medium | Not started |
+| 6 | Keep what was read of a project until it changes. Send the built-in tools once, then only changed projects | `engines/app/src/service`, `apps/ui/src/lib` | List close to 0 ms when nothing is new. About 70 instead of 262 KB, later almost nothing | Medium | First half done on December 30. A single list is not faster, several at once take half |
 | 7 | Cost report keeps its sums and sends differences | `engines/meter` | A few ms instead of 290 to 376 | Medium | Not started |
 | 8 | Load the pages of a project later | `app/AgentView.tsx`, `lib/part.ts` | None, although 437 KB less are loaded before the first picture | Medium | Tried, not taken |
-| 9 | Mascot and project icons as HTML layers with `steps()` | `components`, `agentIcons.css` | 5 to 11 fewer layouts per second on every page | Medium | Tried with one figure |
+| 9 | Mascot and project icons as HTML layers with `steps()` | `components`, `agentIcons.css` | About 1 ms/s. The number of pictures decides, not the layouts | Medium | Not taken. Fewer pictures instead, done |
 | 10 | Sign of life of waiting programs outside the shared database | `engines/wait`, `engines/app/src/service/watch.rs` | Cost no longer grows with the square of the waiting projects | Medium | Not started |
 | 11 | Remember the list of results until something changes | `engines/app/src/service/preview` | 30 to 60 ms less per question | Medium | Not started |
 | 12 | One Rust program with ten commands | `engines` | Smaller install, SQLite once instead of six times | Large | Not started |
@@ -429,7 +451,8 @@ A change is finished when the app costs no more at rest than before. Go through 
 **Page**
 
 - [ ] Nothing moves forever, except through the slow clock or `steps()`.
-- [ ] Repeated questions use `useEvery` or `useLive` and stop while the window is hidden.
+- [ ] Repeated questions use `useEvery`, `useLive` or `unseen()` and stop while nobody sees the page.
+- [ ] What starts anew all the time is in `crowd` or `figures`.
 - [ ] A list that can have more than 100 rows uses `useRows`.
 - [ ] A large new part loads with `part()`, and `tests/page.test.mjs` passes.
 

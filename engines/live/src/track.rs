@@ -32,9 +32,10 @@ pub enum Read {
 }
 /// When a file was written last. 0 when it is gone.
 pub fn modified(path: &Path) -> i64 {
-    let at = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-    let at = at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-    at.map_or(0, |d| d.as_millis() as i64)
+    std::fs::metadata(path).and_then(|m| m.modified()).map_or(0, millis)
+}
+pub fn millis(at: std::time::SystemTime) -> i64 {
+    at.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 /// Hands out complete lines, each exactly once.
 #[derive(Default)]

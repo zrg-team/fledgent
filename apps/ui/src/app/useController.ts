@@ -15,6 +15,7 @@ import { useOutside } from '../features/terminals/useOutside'
 import { useTerminals, type Event } from '../features/terminals/useTerminals'
 import { outcomeOf as resultOf } from '../lib/evaluation'
 import { inField } from '../lib/fields'
+import { unseen } from '../lib/sight'
 import { demo, news, rpc } from '../services/api'
 import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page } from './context'
 import { doneMessage } from './doneMessage'
@@ -409,7 +410,7 @@ export function useController() {
   useEffect(() => {
     void submit({ op: 'list' })
     const interval = window.setInterval(() => {
-      if (!demo && !document.hidden && !dialogOpen()) void submit({ op: 'list' }, true)
+      if (!demo && !unseen() && !dialogOpen()) void submit({ op: 'list' }, true)
     }, refreshEvery)
     function key(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k' && !dialogOpen()) {

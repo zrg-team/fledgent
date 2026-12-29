@@ -243,7 +243,7 @@
   box-shadow: none;
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
-  animation: rnSpin 1.8s linear infinite;
+  animation: rnSpin 2.4s linear infinite;
 }
 .rnOrb[data-state='working'] > i:last-of-type {
   background: radial-gradient(closest-side, var(--accent-edge), transparent);
@@ -273,7 +273,7 @@
   overflow: hidden;
 }
 .rnNow > span {
-  animation: rnStep 0.34s var(--ease);
+  animation: rnStep 0.22s var(--ease);
 }
 .rnStep {
   display: flex;
@@ -351,7 +351,7 @@
   background: var(--hair2);
   transform: scaleY(var(--h));
   transform-origin: bottom;
-  transition: transform 0.6s ease;
+  transition: transform 0.3s ease;
 }
 .rnBeat i[data-on='true'] {
   background: color-mix(in oklab, var(--accent) 55%, var(--surface));
@@ -558,51 +558,32 @@
   inset: 0;
   pointer-events: none;
 }
-.rnLights span {
-  opacity: 0;
-}
-.rnLights span[data-on] {
-  opacity: 1;
-  transition: opacity 0.4s ease;
-}
 .rnLights i {
   position: absolute;
   top: -3px;
-  left: -3px;
-  width: 6px;
+  left: calc(3px - var(--tail, 9px));
+  width: var(--tail, 9px);
   height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
+  /* It turns around its head, which is on the wire. */
+  transform-origin: calc(100% - 3px) 50%;
   opacity: 0;
   will-change: transform, opacity;
 }
-.rnLights i:last-child {
+.rnLights i::before,
+.rnLights i::after {
+  content: '';
+  position: absolute;
+  inset: 0 3px 0 0;
+  background: linear-gradient(90deg, transparent, var(--accent) 60%);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.rnLights i::after {
+  inset: 0 0 0 auto;
+  width: 6px;
+  border-radius: 50%;
   background: var(--spark);
   box-shadow: 0 0 9px 2px var(--accent);
-}
-.rnLights i:nth-child(1) {
-  top: -1px;
-  left: -1px;
-  width: 2px;
-  height: 2px;
-}
-.rnLights i:nth-child(2) {
-  top: -1.5px;
-  left: -1.5px;
-  width: 3px;
-  height: 3px;
-}
-.rnLights i:nth-child(3) {
-  top: -2px;
-  left: -2px;
-  width: 4px;
-  height: 4px;
-}
-.rnLights i:nth-child(4) {
-  top: -2.5px;
-  left: -2.5px;
-  width: 5px;
-  height: 5px;
+  clip-path: none;
 }
 
 /* ---------- Nobody here ---------- */

@@ -1,5 +1,6 @@
 import type { Progress } from '@fledgent/contracts'
 import { useEffect, useRef, useState } from 'react'
+import { unseen } from '../../lib/sight'
 import { progress } from '../../services/api'
 import { merge, type Started, type Work } from './model'
 
@@ -18,7 +19,7 @@ export function useWorks(started: Started[], ended: (work: Progress) => void): W
       stopped = false
     async function look() {
       // A missed reading is harmless. The request itself reports any failure.
-      const now = document.hidden ? undefined : await progress().catch(() => undefined)
+      const now = unseen() ? undefined : await progress().catch(() => undefined)
       if (stopped) return
       if (now && (now.length || last.current.length)) {
         const gone = last.current.filter((w) => !now.some((x) => x.key === w.key))
