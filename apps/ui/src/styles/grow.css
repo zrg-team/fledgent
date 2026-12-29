@@ -1,0 +1,248 @@
+/* Learning without questions: the checkbox, its state and the marks on what it wrote. */
+.autoLearn {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 4px;
+}
+.autoLearn label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.autoLearn > :is(small, .testProgress, .growAdvanced) {
+  padding-left: 25px;
+}
+.autoLearn small {
+  line-height: 1.5;
+}
+.autoProblem {
+  color: var(--caution);
+}
+.autoRestart {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nodeBody > .autoLearn {
+  margin-top: 1px;
+  padding-top: 11px;
+  border-top: 1px solid var(--hair);
+}
+/* Buttons for what the agent does by itself. They are closed, and quiet when they are open. */
+.growAdvanced > summary {
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.growAdvanced > summary:hover {
+  color: var(--ink);
+}
+.growAdvanced > div {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 9px;
+  padding-top: 8px;
+}
+.growAdvanced .btn.primary {
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--ink);
+}
+.nodeLinks .growAdvanced {
+  padding: 4px 11px;
+}
+.nodeLinks .growAdvanced > div {
+  gap: 1px;
+  margin-inline: -11px;
+}
+
+/* A client tests new skills */
+.testProgress {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.testProgress b {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+/* Written by the agent itself */
+.autoTag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 550;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* New skills on their way to the agent, see features/grow/ReviewCard.tsx */
+.review {
+  display: grid;
+  grid-template-columns: 100%;
+}
+.reviewHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 44px;
+  padding: 20px 22px 18px;
+}
+.reviewHead p {
+  max-width: 66ch;
+  margin-top: 4px;
+}
+.review > .notice {
+  margin: 0 22px 16px;
+}
+/* Drafted, tested, added */
+.reviewPath {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reviewPath li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.reviewPath li + li::before {
+  content: '';
+  width: 26px;
+  height: 1px;
+  margin-right: 3px;
+  background: var(--line);
+}
+.reviewPath li > span:last-child {
+  display: grid;
+}
+.reviewPath b {
+  font-size: 15px;
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.reviewPath small {
+  white-space: nowrap;
+}
+/* What happens next. It stays in view while the list passes. */
+.reviewBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  container: review / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--hair);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: color-mix(in oklab, var(--ink) 2.5%, var(--surface));
+}
+.reviewBar > .notice {
+  flex: 1 1 100%;
+}
+.reviewBar > :is(.grow, .testProgress, .autoLearn) {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.reviewBar small {
+  line-height: 1.5;
+}
+.reviewActs {
+  display: flex;
+  gap: 9px;
+  margin-left: auto;
+}
+.reviewClient {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* The names on the buttons say enough, and in a very narrow bar the one that is chosen. */
+@container review (max-width: 440px) {
+  .reviewClient > span {
+    display: none;
+  }
+}
+@container review (max-width: 330px) {
+  .reviewClient button:not([aria-pressed='true']) > span:not(.clientLogo) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* How many of the examples that a draft needs were found, see components/Readiness.tsx */
+.readiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.readySteps {
+  display: flex;
+  gap: 4px;
+}
+.readySteps i {
+  width: 18px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--line);
+}
+.readySteps [data-met] {
+  background: var(--accent);
+}
+@container stage (max-width: 1080px) {
+  .reviewHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container stage (max-width: 560px) {
+  .reviewPath li + li::before {
+    display: none;
+  }
+  .reviewHead,
+  .reviewBar {
+    padding-inline: 16px;
+  }
+  /* The details stand below the list then, and little of it is left. */
+  .detailsPage:has(.detailsPanel) .reviewBar {
+    position: static;
+  }
+}
+@container stage (max-width: 420px) {
+  .reviewPath .tile {
+    display: none;
+  }
+}

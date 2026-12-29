@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{name}</title>
+    <link rel="stylesheet" href="course.css" />
+    <style>
+      /* The look of this course. Colours, type and shapes come from the subject. */
+      :root {
+        --brand: light-dark(#2458a6, #9cc3ff);
+        --on-brand: light-dark(#ffffff, #0d2242);
+      }
+    </style>
+  </head>
+  <body>
+    <main data-id="{name}">
+      <section data-minutes="3" data-source="https://en.wikipedia.org/wiki/Tide">
+        <h1>Replace this lesson</h1>
+        <p>
+          A lesson starts with something that people know or wonder about, and answers it with one idea.
+          Then a picture that shows the idea, then a question that uses it.
+        </p>
+        <figure>
+          <svg viewBox="0 0 640 240" role="img" aria-label="The Moon pulls the water on both sides of the Earth">
+            <rect width="640" height="240" rx="18" fill="#10233f" />
+            <ellipse cx="220" cy="120" rx="118" ry="78" fill="#3f86d8" />
+            <circle cx="220" cy="120" r="66" fill="#7bbf7a" />
+            <circle cx="540" cy="120" r="24" fill="#e9e4d4" />
+            <path d="M360 120h140" stroke="#ffffff88" stroke-width="3" stroke-dasharray="6 9" />
+          </svg>
+          <figcaption>A drawing in the page stays sharp and can move.</figcaption>
+        </figure>
+        <div data-quiz>
+          <p>How many high tides does most of the coast see in a day?</p>
+          <ul>
+            <li data-why="There is a bulge of water on the far side as well.">One</li>
+            <li data-right data-why="The Earth turns through both bulges once a day.">Two</li>
+            <li data-why="That would need four bulges.">Four</li>
+          </ul>
+        </div>
+        <dl data-cards>
+          <dt>What pulls the sea into a tide?</dt>
+          <dd>Mostly the Moon, and to a smaller part the Sun</dd>
+          <dt>Why are there two high tides a day and not one?</dt>
+          <dd>The water also bulges on the side that is turned away from the Moon</dd>
+        </dl>
+      </section>
+      <section data-minutes="4" data-source="https://en.wikipedia.org/wiki/Tide">
+        <h1>The second lesson builds on the first</h1>
+        <p>Each lesson has its own heading, picture, question and cards.</p>
+      </section>
+    </main>
+    <script src="course.js"></script>
+  </body>
+</html>

@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="{language}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style>
+      :root {
+        --back: #f4efe4;
+        --ink: #23201c;
+        --accent: #b4472e;
+        --soft: color-mix(in srgb, var(--ink) 64%, var(--back));
+        --line: color-mix(in srgb, var(--ink) 17%, var(--back));
+        --mark: color-mix(in srgb, var(--accent) 26%, var(--back));
+        --read:
+          'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Noto Serif', Georgia, serif;
+        --plain: 'Avenir Next', 'Segoe UI Variable Text', 'Segoe UI', Inter, Roboto, sans-serif;
+        --wide: min(1080px, 100% - 2 * clamp(20px, 5vw, 72px));
+      }
+      :lang(vi) {
+        --read: 'Palatino Linotype', 'Noto Serif', Georgia, 'Times New Roman', serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        padding-bottom: 170px;
+        background: var(--back);
+        color: var(--ink);
+        font: 21px/1.62 var(--read);
+      }
+      header {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 18px 60px;
+        align-items: end;
+        width: var(--wide);
+        margin: 0 auto;
+        padding: clamp(44px, 9vh, 110px) 0 clamp(26px, 5vh, 54px);
+        border-bottom: 2px solid var(--ink);
+      }
+      h1 {
+        max-width: 17ch;
+        font: 500 clamp(46px, 8vw, 108px) / 1.02 var(--read);
+        letter-spacing: -0.03em;
+        text-wrap: balance;
+      }
+      :lang(vi) h1 {
+        line-height: 1.12;
+      }
+      header p {
+        max-width: 34ch;
+        color: var(--soft);
+        font-size: 21px;
+        line-height: 1.45;
+        text-wrap: pretty;
+      }
+      .from {
+        margin-top: 10px;
+        font: 600 16px/1.4 var(--plain);
+        color: var(--soft);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 660px);
+        width: var(--wide);
+        margin: 0 auto;
+      }
+      aside {
+        padding: 46px 32px 0 0;
+      }
+      aside ol {
+        position: sticky;
+        top: 40px;
+        display: grid;
+        gap: 2px;
+        max-width: 260px;
+        padding: 0;
+        list-style: none;
+        font: 500 15.5px/1.35 var(--plain);
+      }
+      aside button {
+        display: grid;
+        grid-template-columns: 3.2em 1fr;
+        width: 100%;
+        padding: 7px 0;
+        color: var(--soft);
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+      }
+      aside button:hover,
+      aside [aria-current] {
+        color: var(--ink);
+      }
+      aside [aria-current] {
+        font-weight: 700;
+      }
+      article {
+        grid-column: 2;
+        padding-top: 40px;
+      }
+      h2 {
+        margin: 1.7em 0 0.5em;
+        font: 500 clamp(30px, 3.6vw, 42px) / 1.15 var(--read);
+        letter-spacing: -0.018em;
+        cursor: pointer;
+      }
+      article > h2:first-child {
+        margin-top: 0;
+      }
+      .part {
+        position: relative;
+        margin-bottom: 0.95em;
+        text-wrap: pretty;
+      }
+      .who {
+        position: absolute;
+        right: calc(100% + 26px);
+        color: var(--soft);
+        font: 650 16px/2.12 var(--plain);
+        white-space: nowrap;
+      }
+      .part[data-voice='0'] .who {
+        color: var(--accent);
+      }
+      .part[data-voice='1'] .who {
+        color: var(--ink);
+      }
+      .line {
+        cursor: pointer;
+        text-decoration-color: transparent;
+      }
+      .line:hover {
+        background: color-mix(in srgb, var(--ink) 6%, transparent);
+      }
+      .line[data-on] {
+        background: color-mix(in srgb, var(--accent) 11%, transparent);
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+        border-radius: 3px;
+      }
+      .line b {
+        font-weight: inherit;
+      }
+      .line b[data-on] {
+        border-radius: 3px;
+        background: var(--mark);
+        box-shadow: 0 0 0 2px var(--mark);
+      }
+      body[data-live] .line:not([data-done], [data-on]) {
+        color: var(--soft);
+      }
+      .ends {
+        margin-top: 3em;
+        color: var(--soft);
+        font: 500 15px/1.5 var(--plain);
+      }
+      footer {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 2;
+        border-top: 1px solid var(--line);
+        background: var(--back);
+        font: 600 15px/1 var(--plain);
+      }
+      footer > div {
+        display: grid;
+        grid-template-columns: auto auto auto 1fr auto;
+        gap: 0 14px;
+        align-items: center;
+        width: var(--wide);
+        margin: 0 auto;
+        padding: 16px 0 18px;
+      }
+      button {
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      #time:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      #play {
+        display: grid;
+        place-items: center;
+        width: 66px;
+        height: 66px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--back);
+        transition: transform 0.12s;
+      }
+      #play:active {
+        transform: scale(0.94);
+      }
+      #play svg {
+        width: 26px;
+        height: 26px;
+        fill: currentColor;
+      }
+      #play .stop,
+      #play[aria-pressed='true'] .go {
+        display: none;
+      }
+      #play .go {
+        translate: 2px 0;
+      }
+      #play[aria-pressed='true'] .stop {
+        display: block;
+      }
+      .jump {
+        height: 40px;
+        padding: 0 8px;
+        border-radius: 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      .jump:hover {
+        background: var(--line);
+      }
+      #time {
+        height: 58px;
+        cursor: pointer;
+        touch-action: none;
+      }
+      #time canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .side {
+        display: grid;
+        justify-items: end;
+        gap: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+      #back {
+        position: absolute;
+        right: clamp(20px, 5vw, 72px);
+        bottom: calc(100% + 14px);
+        padding: 12px 16px;
+        border-radius: 10px;
+        background: var(--ink);
+        color: var(--back);
+      }
+      @media (max-width: 900px) {
+        body {
+          font-size: 19px;
+        }
+        header {
+          grid-template-columns: 1fr;
+        }
+        main {
+          grid-template-columns: 1fr;
+        }
+        article {
+          grid-column: 1;
+        }
+        aside {
+          padding: 28px 0 0;
+        }
+        aside ol {
+          position: static;
+        }
+        .who {
+          position: static;
+          display: block;
+          line-height: 1.6;
+        }
+        footer > div {
+          grid-template-columns: auto auto auto 1fr;
+        }
+        #time {
+          grid-column: 1 / -1;
+          grid-row: 1;
+          height: 40px;
+          margin-bottom: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1></h1>
+      <div>
+        <p class="about"></p>
+        <p class="from"></p>
+      </div>
+    </header>
+    <main>
+      <aside><ol></ol></aside>
+      <article></article>
+    </main>
+    <footer>
+      <button id="back" hidden></button>
+      <div>
+        <button id="play" aria-pressed="false">
+          <svg class="go" viewBox="0 0 24 24">
+            <path d="M5 2.6v18.8a1 1 0 0 0 1.5.86l16-9.4a1 1 0 0 0 0-1.72l-16-9.4A1 1 0 0 0 5 2.6z" />
+          </svg>
+          <svg class="stop" viewBox="0 0 24 24">
+            <rect x="4" y="3" width="5.6" height="18" rx="1.4" />
+            <rect x="14.4" y="3" width="5.6" height="18" rx="1.4" />
+          </svg>
+        </button>
+        <button class="jump" data-by="-15">−15</button>
+        <button class="jump" data-by="15">+15</button>
+        <div id="time" tabindex="0" role="slider"><canvas></canvas></div>
+        <div class="side"><span id="clock"></span><button class="jump" id="speed">1×</button></div>
+      </div>
+    </footer>
+    <audio preload="auto"></audio>
+    <script>
+      window.data = '{data}'
+    </script>
+    <script>
+      const words = {
+        en: {
+          play: 'Listen',
+          by: 'By',
+          back: 'Back to the voice',
+          speed: 'Speed',
+          place: 'Place in the recording',
+          minutes: 'min',
+          lost: 'The sound file is not next to this page.',
+        },
+        vi: {
+          play: 'Nghe',
+          by: 'Tác giả:',
+          back: 'Về chỗ đang đọc',
+          speed: 'Tốc độ',
+          place: 'Vị trí trong bản ghi',
+          minutes: 'phút',
+          lost: 'Không tìm thấy tệp âm thanh bên cạnh trang này.',
+        },
+      }
+      const d = window.data,
+        t = words[document.documentElement.lang.slice(0, 2)] ?? words.en,
+        $ = (q) => document.querySelector(q),
+        root = document.documentElement,
+        audio = $('audio')
+      for (const name of ['back', 'ink', 'accent'])
+        if (d.look?.[name]) root.style.setProperty('--' + name, d.look[name])
+      const clock = (s) =>
+        (s >= 3600
+          ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0')
+          : Math.floor(s / 60)) +
+        ':' +
+        String(Math.floor(s % 60)).padStart(2, '0')
+      const make = (tag, more = {}, ...inside) => {
+        const el = Object.assign(document.createElement(tag), more)
+        el.append(...inside)
+        return el
+      }
+      $('h1').textContent = d.title
+      $('.about').textContent = d.about ?? ''
+      $('.from').textContent = [d.series, d.author && `${t.by} ${d.author}`].filter(Boolean).join('. ')
+      $('.from').hidden = !$('.from').textContent
+      $('#play').ariaLabel = t.play
+      $('#speed').ariaLabel = t.speed
+      $('#time').ariaLabel = t.place
+      $('#back').textContent = t.back
+
+      // The text: chapters, turns, sentences, words
+      const lines = [],
+        all = []
+      let block = -1,
+        chapter = -1,
+        voice,
+        box
+      for (const l of d.lines) {
+        const c = d.chapters.find((x) => x.index === l.chapter)
+        if (l.chapter !== chapter) {
+          chapter = l.chapter
+          block = -1
+          voice = undefined
+          if (c && !c.untitled && !l.title)
+            $('article').append(make('h2', { textContent: c.title, onclick: () => go(c.at) }))
+        }
+        if (l.block !== block) {
+          block = l.block
+          box = l.title ? make('h2') : make('p', { className: 'part' })
+          box.dataset.voice = d.voices.indexOf(l.voice)
+          if (d.many && !l.title && l.voice !== voice)
+            box.append(make('span', { className: 'who', textContent: l.voice }))
+          voice = l.voice
+          $('article').append(box)
+        }
+        const el = make('span', { className: 'line', onclick: () => go(l.from) })
+        l.words.forEach(([text, from, to], i) => {
+          const b = make('b', { textContent: text })
+          el.append(b, i < l.words.length - 1 ? ' ' : '')
+          all.push({ el: b, from, to })
+        })
+        box.append(el, ' ')
+        lines.push({ ...l, el })
+      }
+      if (d.credits.length)
+        $('article').append(make('p', { className: 'ends', textContent: d.credits.join('. ') }))
+      const named = d.chapters.filter((c) => !c.untitled)
+      if (named.length > 1)
+        for (const c of named) {
+          const b = make(
+            'button',
+            { onclick: () => go(c.at) },
+            make('span', { textContent: clock(c.at) }),
+            make('span', { textContent: c.title }),
+          )
+          c.el = b
+          $('aside ol').append(make('li', {}, b))
+        }
+
+      // Playing
+      let follow = true,
+        line = null,
+        word = null,
+        aim = null
+      audio.src = d.src
+      audio.onerror = () => ($('.about').textContent = t.lost)
+      const now = () => aim ?? audio.currentTime
+      function go(at, play = true) {
+        follow = true
+        audio.currentTime = at + 0.01
+        if (play) audio.play()
+        update()
+      }
+      $('#play').onclick = () => (audio.paused ? audio.play() : audio.pause())
+      audio.onplay = audio.onpause = () => {
+        $('#play').ariaPressed = !audio.paused
+        document.body.toggleAttribute('data-live', !audio.paused || audio.currentTime > 0.5)
+        tick()
+      }
+      audio.onseeked = () => update()
+      for (const b of document.querySelectorAll('[data-by]'))
+        b.onclick = () => go(Math.max(0, audio.currentTime + Number(b.dataset.by)), !audio.paused)
+      const speeds = [1, 1.15, 1.3, 1.5, 0.85]
+      $('#speed').onclick = () => {
+        audio.playbackRate = speeds[(speeds.indexOf(audio.playbackRate) + 1) % speeds.length] ?? 1
+        $('#speed').textContent = audio.playbackRate + '×'
+      }
+      function tick() {
+        update()
+        if (!audio.paused) requestAnimationFrame(tick)
+      }
+      function update() {
+        const at = now()
+        const l = lines.findLast((x) => at >= x.from - 0.05) ?? null,
+          sounds = l && at < l.to + 0.25
+        if (l !== line || !sounds !== !line?.el.hasAttribute('data-on')) {
+          lines.forEach((x) => {
+            x.el.toggleAttribute('data-on', x === l && !!sounds)
+            x.el.toggleAttribute('data-done', !!l && x.from < l.from + 0.001)
+          })
+          if (l !== line && l && follow && !audio.paused) keep(l.el)
+          line = l
+        }
+        const w = sounds ? all.findLast((x) => at >= x.from - 0.02) : null
+        if (w !== word) {
+          word?.el.removeAttribute('data-on')
+          w?.el.setAttribute('data-on', '')
+          word = w
+        }
+        const c = named.findLast((x) => at >= x.at - 0.05)
+        for (const x of named)
+          x === c ? x.el?.setAttribute('aria-current', 'true') : x.el?.removeAttribute('aria-current')
+        $('#clock').textContent = `${clock(at)} / ${clock(d.seconds)}`
+        $('#time').ariaValueNow = Math.round(at)
+        draw(at)
+      }
+      // The page follows the voice until the reader scrolls. Then it waits for the button.
+      let moving = 0
+      function keep(el) {
+        const r = el.getBoundingClientRect(),
+          room = innerHeight - 130
+        if (r.top > room * 0.18 && r.bottom < room * 0.72) return
+        moving = performance.now() + 900
+        scrollTo({
+          top: scrollY + r.top - room * 0.32,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        })
+      }
+      const left = () => {
+        if (performance.now() < moving || audio.paused) return
+        follow = false
+        $('#back').hidden = false
+      }
+      addEventListener('wheel', left, { passive: true })
+      addEventListener('touchmove', left, { passive: true })
+      $('#back').onclick = () => {
+        follow = true
+        $('#back').hidden = true
+        if (line) keep(line.el)
+      }
+
+      function draw(at) {
+        const canvas = $('#time canvas'),
+          k = Math.min(2, devicePixelRatio || 1),
+          w = canvas.clientWidth,
+          h = canvas.clientHeight
+        if (canvas.width !== Math.round(w * k)) {
+          canvas.width = Math.round(w * k)
+          canvas.height = Math.round(h * k)
+        }
+        const c = canvas.getContext('2d'),
+          css = getComputedStyle(root),
+          count = Math.floor(w / 4),
+          top = Math.max(...d.wave)
+        c.setTransform(k, 0, 0, k, 0, 0)
+        c.clearRect(0, 0, w, h)
+        for (let i = 0; i < count; i++) {
+          const a = Math.floor((i / count) * d.wave.length),
+            b = Math.max(a + 1, Math.floor(((i + 1) / count) * d.wave.length)),
+            size = Math.max(2.4, (Math.max(...d.wave.slice(a, b)) / top) ** 0.8 * (h - 6)),
+            done = i / count <= at / d.seconds
+          c.fillStyle = css.getPropertyValue(done ? '--accent' : '--ink')
+          c.globalAlpha = done ? 1 : 0.32
+          c.beginPath()
+          c.roundRect(i * 4, (h - size) / 2, 2.4, size, 1.2)
+          c.fill()
+        }
+        c.globalAlpha = 1
+        c.fillStyle = css.getPropertyValue('--ink')
+        for (const x of named.slice(1)) c.fillRect((x.at / d.seconds) * w - 3, 0, 1.6, h)
+      }
+      const seek = (e) => {
+        const r = $('#time').getBoundingClientRect()
+        aim = Math.max(0, Math.min(d.seconds - 0.1, ((e.clientX - r.left) / r.width) * d.seconds))
+        update()
+      }
+      $('#time').onpointerdown = (e) => {
+        $('#time').setPointerCapture(e.pointerId)
+        seek(e)
+      }
+      $('#time').onpointermove = (e) => $('#time').hasPointerCapture(e.pointerId) && seek(e)
+      $('#time').onpointerup = () => {
+        const at = aim
+        aim = null
+        go(at, !audio.paused)
+      }
+      addEventListener('keydown', (e) => {
+        if (e.target.matches('button, a') && (e.key === ' ' || e.key === 'Enter')) return
+        if (e.key === ' ') $('#play').click()
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+          go(Math.max(0, audio.currentTime + (e.key === 'ArrowLeft' ? -5 : 5)), !audio.paused)
+        else return
+        e.preventDefault()
+      })
+      $('#time').ariaValueMin = 0
+      $('#time').ariaValueMax = Math.round(d.seconds)
+      addEventListener('resize', () => draw(now()))
+      update()
+    </script>
+  </body>
+</html>

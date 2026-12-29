@@ -1,0 +1,521 @@
+/*
+ * The nodes of the maps: Overview, Freehand and Grown. A node is a card with one row or with several,
+ * and each row can have wires of its own.
+ */
+.board {
+  display: grid;
+  align-items: start;
+  justify-content: space-between;
+  padding: 0 24px;
+}
+/* A lower column stands in the middle of the first screen, a higher one starts at its top. */
+.boardColumn {
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--fold);
+}
+.node {
+  min-width: 0;
+  overflow: clip;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--lift);
+  color: var(--ink);
+  line-height: 1.42;
+  text-align: left;
+  transition:
+    box-shadow 0.18s,
+    background-color var(--fast);
+}
+/* What Fledgent itself gives. */
+.node.main {
+  background: color-mix(in oklab, var(--accent) 7%, var(--surface));
+  box-shadow:
+    0 0 0 1px var(--accent-edge),
+    var(--lift);
+}
+.node:has(.nodeHead) {
+  background: var(--surface);
+}
+
+/* ---------- Rows ---------- */
+.nodeRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 13px;
+  text-align: left;
+}
+.node > .nodeRow + .nodeRow,
+.nodePart + .nodePart,
+.nodeHead + .nodePart {
+  border-top: 1px solid var(--hair);
+}
+.nodeRow:is(button):hover {
+  background: var(--rest);
+}
+.node.nodeRow:hover {
+  background: color-mix(in oklab, var(--ink) 3.5%, var(--surface));
+}
+.node.main.nodeRow:hover {
+  background: color-mix(in oklab, var(--accent) 12%, var(--surface));
+}
+.nodeRow:focus-visible,
+.nodeHead:focus-visible,
+.nodeLine:focus-visible,
+.guideRow:focus-visible {
+  outline-offset: -2px;
+}
+.nodeRow > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+}
+.node.main.nodeRow > svg:first-child {
+  color: var(--accent);
+}
+.nodeRow > span:not(.clientLogo) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nodeRow > span.cut:not(.clientLogo) {
+  display: block;
+}
+.nodeRow b {
+  font-size: 13.5px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+.nodeName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* How many there are. */
+.nodeRow > em,
+.nodeHead > em,
+.nodeLine > em {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nodeRow > em + svg {
+  width: 14px;
+  height: 14px;
+  margin-left: -5px;
+  transition: rotate 0.2s var(--ease);
+}
+.nodeRow[aria-expanded='true'] > em + svg {
+  rotate: 180deg;
+}
+/* It shows what a click does as soon as somebody is there. Until then the text can have most of its place. */
+.nodeRow > .nodeAct {
+  width: 14px;
+  height: 14px;
+  margin-left: -9px;
+  opacity: 0;
+  translate: -4px 0;
+  transition:
+    opacity 0.15s,
+    translate 0.2s var(--ease);
+}
+.nodeRow:is(:hover, :focus-visible) > .nodeAct {
+  color: var(--accent);
+  opacity: 1;
+  translate: 0 0;
+}
+.node [data-asks] {
+  color: var(--caution);
+}
+.nodeRow.nodeSub {
+  min-height: 34px;
+  padding-block: 5px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.nodeRow.nodeSub > svg {
+  width: 15px;
+  height: 15px;
+  margin-inline: 1px;
+}
+.nodeNote {
+  display: block;
+  padding: 0 4px;
+  line-height: 1.5;
+}
+.node > .nodeNote {
+  padding: 9px 13px 11px;
+  border-top: 1px solid var(--hair);
+}
+
+/* ---------- The head of a node ---------- */
+.nodeHead {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 13%, transparent), transparent);
+  font-size: 14.5px;
+  text-align: left;
+}
+.nodeHead > strong {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: -0.014em;
+}
+.nodeHead > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+}
+.nodeHead > svg:last-child:not(:first-child) {
+  width: 15px;
+  height: 15px;
+  transition: translate 0.2s var(--ease);
+}
+.nodeHead:is(button):hover {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 19%, transparent), transparent);
+}
+.nodeHead:is(button):hover > svg:last-child {
+  translate: 2px -2px;
+}
+.nodeHead.isQuiet {
+  background: none;
+  font-size: 13.5px;
+}
+.nodeHead.isQuiet > svg:first-child {
+  color: var(--muted);
+}
+
+/* ---------- What a row shows when it is open ---------- */
+.nodeBody {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 13px 14px;
+}
+.nodeBody > small {
+  line-height: 1.5;
+}
+.nodeLines {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 1px;
+  margin-inline: -6px;
+}
+.nodeGroup {
+  display: flex;
+  gap: 6px;
+  padding: 2px 6px 3px;
+  font-weight: 500;
+}
+.nodeGroup em {
+  font-style: normal;
+}
+.nodeLine {
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 31px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 12.5px;
+  text-align: left;
+}
+.nodeLine:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.nodeLine > span:not(.shelfMark, .clientLogo) {
+  flex: 1;
+  min-width: 0;
+}
+.nodeLine > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.nodeLine > em {
+  font-size: 12px;
+}
+.nodeLine > em svg {
+  width: 13px;
+  height: 13px;
+}
+.nodeLine > em > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.nodeLine code {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.nodeLine > em code {
+  color: var(--muted);
+  font-size: 11px;
+}
+.nodeLine.isHint {
+  color: var(--muted);
+}
+.nodeLine.isAsking,
+.nodeLine.isAsking svg {
+  color: var(--caution);
+}
+.nodeLine small {
+  display: block;
+  font-size: 11.5px;
+}
+.nodeLine .shelfMark {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.nodeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nodeActions .btn {
+  flex: 1 1 auto;
+}
+.nodePlan {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.nodePlan label {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.nodePlan select {
+  height: 32px;
+}
+.nodePlan .iconBtn {
+  width: 32px;
+  height: 32px;
+}
+/* A skill with all that is known about it. */
+.nodeSkill {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 5px;
+  width: 100%;
+  margin-bottom: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+  font-size: 12px;
+  text-align: left;
+}
+.nodeSkill:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.nodeSkill.isDraft {
+  margin-bottom: 0;
+  background: none;
+  box-shadow: none;
+  outline: 1.5px dashed var(--hair2);
+  outline-offset: -1.5px;
+}
+.nodeSkillTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nodeSkillTop b {
+  flex: 1;
+  font-weight: 550;
+}
+.nodeSkill b {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.nodeSkillTop > em {
+  color: var(--accent);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nodeSkillTop > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.nodeUse {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+.nodeUse i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.nodeUse[data-s='read'] {
+  color: var(--accent);
+}
+.nodeUse[data-s='read'] i {
+  background: currentColor;
+}
+.nodeUse[data-s='loaded'] {
+  color: var(--body);
+}
+.nodeUse[data-s='loaded'] i {
+  border-radius: 2px;
+}
+.nodeProof {
+  margin-top: 3px;
+  padding-top: 7px;
+  border-top: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+.nodeProof small {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* What the node offers, or how it is doing, below its rows. */
+.nodeFoot {
+  padding: 11px 13px 12px;
+  border-top: 1px solid var(--hair);
+}
+
+/* ---------- Where everything comes together ---------- */
+.node.hub {
+  display: grid;
+  grid-template-columns: 100%;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 22px 12px 18px;
+  background: radial-gradient(
+    120% 90% at 50% 0,
+    color-mix(in oklab, var(--accent) 17%, var(--surface)),
+    var(--surface) 80%
+  );
+  box-shadow:
+    0 0 0 1px var(--accent-edge),
+    var(--lift),
+    0 0 90px -8px color-mix(in oklab, var(--accent) 34%, transparent);
+  text-align: center;
+}
+/* Four times the size it is drawn in, so that its pixels stay sharp. */
+.hub > .avatar {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 9px;
+  background: none;
+}
+.hub > .avatar .agentSprite {
+  width: 64px;
+  height: 64px;
+}
+.hub > .clientLogo {
+  margin-bottom: 8px;
+}
+.hub > .clientLogo svg {
+  width: 34px;
+  height: 34px;
+}
+.hub > b {
+  max-width: 100%;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.hub > strong {
+  color: var(--accent);
+  font-size: 38px;
+  font-weight: 620;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.hub > small {
+  max-width: 100%;
+}
+/* A node with what can be done with it. All of it moves together. */
+.nodeStack {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 10px;
+  min-width: 0;
+}
+.nodeLinks {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 1px;
+}
+.nodeLinks .btn {
+  justify-content: flex-start;
+  width: 100%;
+  font-weight: 450;
+}
+.nodeLinks .btn > svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+/* ---------- The pointer is on a node, or its details are open ---------- */
+.canvasSheet[data-near] [data-port] {
+  transition: opacity 0.18s 0.05s;
+}
+.canvasSheet[data-near] [data-port][data-lit='false']:not(:has([data-lit='true'])) {
+  opacity: 0.45;
+}
+.node[data-lit='true'],
+.node:has([data-lit='true']) {
+  box-shadow:
+    0 0 0 1px var(--accent-edge),
+    var(--lift);
+}
+.node.hub[data-lit='true'] {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    var(--lift),
+    0 0 90px -8px color-mix(in oklab, var(--accent) 50%, transparent);
+}
+.node [data-chosen='true'] {
+  background: var(--sel);
+}
+.node[data-chosen='true'],
+.node:has([data-chosen='true']) {
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    var(--lift);
+}

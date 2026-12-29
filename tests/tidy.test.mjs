@@ -1,0 +1,185 @@
+// Better memories: a client compares them, the user agrees, and everything can be taken back.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { until } from './home.mjs'
+import { merge, shop } from './notes.mjs'
+
+test('a client finds what repeats, and the user decides', { timeout: 120000 }, async (t) => {
+  const w = await shop(t)
+  const before = await w.tidy()
+  assert.deepEqual(
+    [before.auto, before.run, before.problem, before.places.length],
+    [false, null, null, 1],
+  )
+  const [room] = before.places
+  assert.deepEqual(
+    [room.at, room.notes, room.fresh, room.questions, room.clients],
+    [0, 3, 3, 2, ['claude']],
+  )
+  assert.equal(await w.tidy({ rev: before.rev }), null, 'nothing is new')
+
+  // While the client thinks, everybody sees how far it is.
+  w.says(merge)
+  w.put('hold', '')
+  const work = w.look()
+  const { run: now } = await until(async () => {
+    const found = await w.tidy({ rev: before.rev })
+    return found?.run && w.asked().length ? found : undefined
+  }, 'the question')
+  assert.deepEqual([now.place, now.client, now.auto, now.step, now.steps], [w.id, 'claude', false, 0, 2])
+  const [shown] = await w.ask({ op: 'progress' })
+  assert.deepEqual([shown.op, shown.id, shown.phase, shown.steps], ['memoryLook', w.id, 'testing', 2])
+  const second = await w.reply({ op: 'memoryLook', place: w.id, language: 'English' })
+  assert.equal(second.message.code, 'memoryLooking', 'one at a time')
+  fs.rmSync(path.join(w.base, 'hold'))
+  assert.deepEqual(await work, { id: null, token: null, found: 1 })
+  assert.equal(w.asked().length, 1, 'nothing gets lost, so nobody has to check it')
+  assert.ok(!w.asked()[0].includes('Sommer-2026'), 'a password stays here')
+  assert.match(w.asked()[0], /English/)
+
+  const { places, run } = await w.tidy()
+  const [change] = places[0].changes
+  assert.deepEqual([run, places[0].fresh, places[0].changes.length], [null, 0, 1])
+  assert.deepEqual(
+    [change.kind, change.safe, change.notes.map((n) => n.title)],
+    ['merge', true, ['Run the tests', 'Test again']],
+  )
+  assert.deepEqual(w.files(), w.notes, 'nothing was changed yet')
+
+  const done = (await w.ask({ op: 'memoryApply', place: w.id })).memory
+  assert.equal(done.tokens.length, 1)
+  const { 'again.md': gone, 'port.md': port, 'MEMORY.md': list, 'run.md': kept } = w.files()
+  assert.deepEqual([gone, kept], [undefined, w.notes['run.md']])
+  assert.match(port, /See \[\[run\]\]/)
+  assert.doesNotMatch(list, /again/)
+  const after = (await w.tidy()).places[0]
+  assert.deepEqual(
+    [after.changes, after.done.map((d) => [d.title, d.less, d.auto])],
+    [[], [['Run the tests', 1, false]]],
+  )
+  // One question was paid for, and it counts for this project.
+  const paid = (await w.ask({ op: 'usage' })).rows.filter((r) => r.agent === w.id)
+  assert.equal(
+    paid.reduce((sum, r) => sum + r.input, 0),
+    900,
+  )
+
+  // It is as it was, and the same is not proposed again.
+  await w.ask({ op: 'memoryRestore', token: done.tokens })
+  assert.deepEqual(w.files(), w.notes)
+  assert.equal((await w.look()).found, 0)
+})
+
+test(
+  'what would get lost is for the user, and a look can be stopped',
+  { timeout: 120000 },
+  async (t) => {
+    const w = await shop(t)
+    const move = (text) => ({
+      ...{ type: 'update', targets: ['port.md'], confidence: 0.9 },
+      edits: [{ find: 'The dev server is on port 5173.', put: text }],
+      evidence: [{ entry: 'run.md', quote: 'before you say that a change is done.' }],
+      ...{ summary: 'There is no dev server', reason: 'The run note says so' },
+    })
+    w.says(move('There is no dev server.'))
+    w.put('check.txt', JSON.stringify({ changes: [{ change: 1, lost: [1], unproven: [] }] }))
+    assert.equal((await w.look()).found, 1)
+    assert.equal(w.asked().length, 2)
+    const [change] = (await w.tidy()).places[0].changes
+    assert.deepEqual([change.kind, change.checked, change.safe], ['update', true, false])
+    assert.deepEqual(change.gone, [
+      { note: 0, part: 'text', text: 'The dev server is on port 5173.', doubt: true },
+    ])
+    assert.deepEqual(
+      [change.proof[0].title, change.new.text.includes('Sommer-2026!')],
+      ['Run the tests', true],
+    )
+    const none = await w.reply({ op: 'memoryApply', place: w.id })
+    assert.equal(none.message.code, 'memoryGone', 'nothing here is safe')
+    await w.ask({ op: 'memoryApply', place: w.id, change: change.id })
+    assert.match(w.files()['port.md'], /There is no dev server\. The password is Sommer-2026!\./)
+
+    // The user wants the other one as it is. A slip can be undone.
+    w.says(merge)
+    await w.look()
+    const [open] = (await w.tidy()).places[0].changes
+    const leave = { op: 'memoryLeave', place: w.id, change: open.id }
+    await w.ask(leave)
+    assert.deepEqual((await w.tidy()).places[0].changes, [])
+    await w.ask({ ...leave, back: true })
+    assert.deepEqual((await w.tidy()).places[0].changes, [open])
+    await w.ask(leave)
+    assert.deepEqual((await w.tidy()).places[0].changes, [])
+
+    w.put('answer.txt', 'I would rather not.')
+    const bad = await w.reply({ op: 'memoryLook', place: w.id, language: 'English' })
+    assert.equal(bad.message.code, 'tidyAnswer')
+    w.put('hold', '')
+    const work = w.look()
+    await until(async () => w.asked().length === 5, 'the next question')
+    await w.ask({ op: 'memoryStop' })
+    assert.deepEqual(await work, { id: null, token: null, found: 0, stopped: true })
+    assert.equal((await w.tidy()).run, null)
+  },
+)
+
+test('it works by itself only after the user has turned it on', { timeout: 120000 }, async (t) => {
+  const w = await shop(t)
+  w.says(merge)
+  await w.ask({ op: 'memoryAuto', on: true, language: 'Tiếng Việt' })
+  const { tidied } = await until(async () => {
+    const all = await w.ask({ op: 'list' })
+    return all.tidied && all
+  }, 'the change')
+  assert.deepEqual([tidied.place, tidied.count], [w.id, 1])
+  assert.match(w.asked()[0], /Tiếng Việt/)
+  const { places, auto } = await w.tidy()
+  assert.deepEqual([auto, places[0].changes, places[0].done.map((d) => d.auto)], [true, [], [true]])
+  assert.equal(w.files()['again.md'], undefined)
+  await w.ask({ op: 'memoryRestore', token: places[0].done[0].token })
+  assert.deepEqual(w.files(), w.notes)
+  await w.ask({ op: 'memoryAuto', on: false, language: 'English' })
+  assert.equal((await w.tidy()).auto, false)
+
+  // A client that gives no answer is told about, but only on the page.
+  const other = await shop(t)
+  other.put('answer.txt', 'no')
+  await other.ask({ op: 'memoryAuto', on: true, client: 'claude', language: 'English' })
+  const { problem, client } = await until(async () => {
+    const found = await other.tidy()
+    return found.problem && found
+  }, 'the problem')
+  assert.deepEqual([problem.code, client], ['tidyAnswer', 'claude'])
+  assert.deepEqual(other.files(), other.notes)
+})
+
+test('it can work by itself in one project only', { timeout: 120000 }, async (t) => {
+  const w = await shop(t)
+  w.says(merge)
+  const second = w.init('second'),
+    auto = (more) => w.ask({ op: 'memoryAuto', language: 'English', ...more })
+  const on = ({ agents }) => agents.filter((a) => a.memoryAuto).map((a) => a.id)
+  assert.deepEqual(on(await w.ask({ op: 'list' })), [])
+  w.put('hold', '')
+  // The answer already shows it on, and that somebody compares there.
+  assert.deepEqual(on(await auto({ place: w.id, on: true })), [w.id])
+  const { run } = await w.tidy()
+  assert.deepEqual([run.place, run.auto], [w.id, true])
+  fs.rmSync(path.join(w.base, 'hold'))
+  await until(async () => (await w.tidy()).places[0].done.length, 'the change')
+  assert.equal(w.files()['again.md'], undefined)
+
+  const all = () => w.ask({ op: 'memoryTidy' })
+  assert.deepEqual([(await all()).auto, (await all()).except], [false, [w.id]])
+  assert.equal((await w.ask({ op: 'memoryTidy', place: second })).auto, false)
+  // For all of them it counts everywhere, until one of them is taken out.
+  assert.deepEqual(on(await auto({ on: true, client: 'claude' })).sort(), [w.id, second].sort())
+  assert.deepEqual(on(await auto({ place: second, on: false })), [w.id])
+  const { client, except } = await all()
+  assert.deepEqual([client, except], ['claude', [second]])
+  assert.deepEqual(on(await auto({ on: false })), [])
+  const nowhere = await w.reply({ op: 'memoryAuto', place: 'nowhere', on: true, language: 'English' })
+  assert.equal(nowhere.message.code, 'memoryGone')
+})

@@ -1,0 +1,191 @@
+import type { AgentTerminal, LiveRun } from '@fledgent/contracts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { localizeSample } from '../../demo/localize'
+import { useI18n } from '../../i18n/I18nProvider'
+import { demo, terminal } from '../../services/api'
+import { lookOf } from '../running/ownRuns'
+import { type Mood, moodOf, type Spot } from './model'
+
+/** How often the sessions are asked for: on their page, while some run, and else. */
+const near = 1200
+const far = 4000
+const rare = 15000
+
+export type View = 'one' | 'all'
+/** Something that the user should hear about, or `seen` when that is no longer needed. */
+export type Event = 'waiting' | 'done' | 'failed' | 'seen'
+
+function eventOf(before: Mood | undefined, now: Mood, seen: boolean): Event | undefined {
+  if (seen) return 'seen'
+  // At the first look everything is new, but only a question still needs the user.
+  if (now === 'waiting') return before === now ? undefined : 'waiting'
+  if (before === 'working' && now === 'idle') return 'done'
+  if (before && before !== now && now === 'failed') return 'failed'
+  return before && before !== now ? 'seen' : undefined
+}
+
+/** Follows the agents in the terminals of the app, on every page. */
+export function useTerminals(
+  open: boolean,
+  /** The projects in their order, which the list follows. */
+  agents: { id: string }[],
+  tell: (x: AgentTerminal, what: Event) => void,
+  /** The project whose sessions are on the page. Without it the page has those of all. */
+  only?: string,
+) {
+  const { t } = useI18n()
+  const [found, setList] = useState<AgentTerminal[]>([]),
+    [ready, setReady] = useState(false),
+    [picked, choose] = useState<string>(),
+    [spot, setSpot] = useState<Spot>(),
+    [view, setView] = useState<View>('one'),
+    /** One that is in view on another page. */
+    [watched, watch] = useState<string>(),
+    /** Sessions that finished their work while nobody was looking. */
+    [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  const asking = useRef<Promise<void>>(undefined),
+    moods = useRef(new Map<string, Mood>()),
+    /** Sessions that a message is about. */
+    told = useRef(new Map<string, AgentTerminal>()),
+    latest = useRef<AgentTerminal[]>([])
+  const list = useMemo(() => {
+    const place = new Map(agents.map((a, i) => [a.id, i]))
+    const of = (x: AgentTerminal) => place.get(x.agent) ?? agents.length
+    // Those that run keep their place. Of the ended ones, the last is the most wanted.
+    const sorted = [...found].sort(
+      (a, b) =>
+        of(a) - of(b) ||
+        +!!a.ended - +!!b.ended ||
+        (a.ended && b.ended ? b.ended.at - a.ended.at : a.since - b.since),
+    )
+    // A run of Fledgent itself has no client that would tell about it.
+    const all = sorted.map((x) => {
+      if (!x.run) return x
+      const look = lookOf(x.run, t)
+      return { ...x, title: look.title!, ...(!x.ended && { look }) }
+    })
+    return demo ? localizeSample(all, t) : all
+  }, [found, agents, t])
+  // A closed session leaves its place to one that needs the user, or else to the newest one.
+  const listed = (x: AgentTerminal) => !only || x.agent === only
+  /** What Fledgent does itself only comes first when there is nothing else. */
+  const newest = (ok: (x: AgentTerminal) => boolean) =>
+    found.findLast((x) => !x.run && ok(x)) ?? found.findLast(ok)
+  const chosen = (
+    list.find((x) => x.id === picked && listed(x)) ??
+    list.find((x) => moodOf(x) === 'waiting' && listed(x)) ??
+    newest((x) => !x.ended && listed(x)) ??
+    newest(listed)
+  )?.id
+  const now = useRef({ open, view, chosen, watched, tell, listed })
+  now.current = { open, view, chosen, watched, tell, listed }
+
+  const take = useCallback((next: AgentTerminal[]) => {
+    const { open, view, chosen, watched, tell, listed } = now.current
+    latest.current = next
+    const before = moods.current
+    moods.current = new Map(next.map((x) => [x.id, moodOf(x)]))
+    const done = new Set<string>(),
+      beside = (x: AgentTerminal) => x.id === watched && !document.hidden,
+      here = (x: AgentTerminal) => (open && !document.hidden && listed(x)) || beside(x),
+      looked = (x: AgentTerminal) => beside(x) || (here(x) && (view === 'all' || x.id === chosen))
+    for (const x of next) {
+      // The work that it belongs to has a message of its own.
+      if (x.run) continue
+      const mood = moods.current.get(x.id)!,
+        seen = looked(x)
+      const event = eventOf(before.get(x.id), mood, seen)
+      // On the page itself the list says it.
+      if (event && event !== 'seen' && !here(x)) {
+        tell(x, event)
+        told.current.set(x.id, x)
+      } else if ((event || here(x)) && told.current.delete(x.id)) tell(x, 'seen')
+      if (event === 'done') done.add(x.id)
+    }
+    for (const [id, x] of told.current)
+      if (!moods.current.has(id)) {
+        told.current.delete(id)
+        tell(x, 'seen')
+      }
+    setFresh((old) => {
+      for (const x of next)
+        if (old.has(x.id) && !looked(x) && moods.current.get(x.id) === 'idle') done.add(x.id)
+      return done.size === old.size && [...done].every((id) => old.has(id)) ? old : done
+    })
+    setList(next)
+    setReady(true)
+  }, [])
+  const refresh = useCallback(async () => {
+    // An answer on its way can be older than what has just been changed.
+    await asking.current
+    asking.current ??= terminal
+      .list()
+      .then(take)
+      // The next question can have an answer again. An open terminal shows its own problems.
+      .catch(() => {})
+      .finally(() => {
+        asking.current = undefined
+      })
+    return asking.current
+  }, [])
+
+  const running = list.some((x) => !x.ended)
+  useEffect(() => {
+    let timer = 0,
+      stopped = false
+    async function next() {
+      clearTimeout(timer)
+      if (!document.hidden) await refresh()
+      if (!stopped) timer = window.setTimeout(next, open || watched ? near : running ? far : rare)
+    }
+    const seen = () => {
+      if (!document.hidden) void next()
+    }
+    void next()
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [open, watched, running, refresh])
+  useEffect(() => {
+    if (!open || !ready) return
+    // The page stays with this one, whatever the others do.
+    choose(chosen)
+    // What is looked at now is no longer news.
+    take(found)
+  }, [open, view, chosen])
+
+  return {
+    list,
+    ready,
+    /** The session that has the keyboard. */
+    chosen,
+    /** Also one that has just been started. */
+    find: (id: string) => latest.current.find((x) => x.id === id),
+    /** What this work has asked a client since then, in one project or anywhere. */
+    async runOf(op: LiveRun['op'], since: number, agent?: string) {
+      await refresh()
+      const its = (x: AgentTerminal) => x.run?.op === op && x.since >= since
+      return latest.current.findLast((x) => its(x) && (!agent || x.agent === agent))?.id
+    },
+    choose(id: string) {
+      setSpot(undefined)
+      choose(id)
+    },
+    /** Shown in place of the terminal: a part of its work, or a session of another window. */
+    spot: spot?.kind === 'stored' && spot.agent !== only ? undefined : spot,
+    look(next: Spot) {
+      setSpot(next)
+      if (next.kind === 'task') choose(next.terminal)
+    },
+    view,
+    setView,
+    /** Tells which session is in view on another page. Nobody needs a message about that one. */
+    watch,
+    fresh,
+    refresh,
+  }
+}
+export type Terminals = ReturnType<typeof useTerminals>

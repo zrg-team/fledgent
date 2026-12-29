@@ -1,0 +1,136 @@
+import { ownDraftTests, ownTestLimit, usesFreehand } from '@fledgent/contracts'
+import { ChevronDown, Sprout } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
+import { Popover } from '../components/Popover'
+import { Toggle } from '../components/Toggle'
+import { AutoState } from '../features/grow/AutoState'
+import { useGrow } from '../features/grow/useGrow'
+import { TidyState } from '../features/memory/tidy/TidyState'
+import { useAutoTidy } from '../features/memory/tidy/useAutoTidy'
+import { wantTidy } from '../features/memory/tidy/useTidy'
+import { useI18n } from '../i18n/I18nProvider'
+import { learnState } from '../lib/agent'
+import type { Ctx } from './context'
+
+/** Turns on or off what an agent does by itself, and Freehand, from every page of it. */
+export function AutoMenu({ ctx }: { ctx: Ctx }) {
+  const { t } = useI18n()
+  const { a, send, go } = ctx
+  const [open, show] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  // Turning one on also learns at once. They live here, so that shows while the list is closed.
+  const sessions = useGrow(ctx, 'sessions'),
+    documents = useGrow(ctx, 'documents'),
+    memories = useAutoTidy(ctx),
+    freehand = usesFreehand(a)
+  const starting = [sessions, documents].some((x) => x.on && x.busy),
+    grow = { sessions: sessions.on, documents: documents.on }
+  const learns = learnState({ grow, awake: a.awake || starting }),
+    // The memories need no background process, so nothing waits for one.
+    state = learns === 'off' && memories.on ? 'on' : learns
+  function showTidy() {
+    show(false)
+    go('memory')
+    wantTidy()
+  }
+  return (
+    <>
+      <button
+        ref={button}
+        className="btn autoButton"
+        data-state={state}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={t('app.autoLearn') + ' · ' + t(`app.auto_${state}`)}
+        data-tip={t('app.autoTitle')}
+        onClick={() => show(!open)}
+      >
+        <Sprout />
+        <span>{t('app.autoLearn')}</span>
+        <em>{t(`app.auto_${state}`)}</em>
+        <ChevronDown />
+      </button>
+      {open && (
+        <Popover
+          at={button}
+          close={() => show(false)}
+          label={t('app.autoTitle')}
+          align="right"
+          name="autoPanel"
+        >
+          <h3>{t('grow.title')}</h3>
+          <Choice
+            title={t('grow.sessions')}
+            on={sessions.on}
+            busy={sessions.busy}
+            flip={() => void sessions.set(!sessions.on)}
+          >
+            {sessions.on ? (
+              <AutoState ctx={ctx} from="sessions" />
+            ) : (
+              <small>{t('app.autoSessions', { count: ownTestLimit })}</small>
+            )}
+          </Choice>
+          <Choice
+            title={t('grow.documents')}
+            on={documents.on}
+            busy={documents.busy}
+            flip={() => void documents.set(!documents.on)}
+          >
+            {documents.on ? (
+              <AutoState ctx={ctx} from="documents" />
+            ) : (
+              <small>{t('app.autoDocuments', { count: ownDraftTests })}</small>
+            )}
+          </Choice>
+          <h3>{t('tidy.auto')}</h3>
+          <Choice
+            title={t('tidy.autoWhat')}
+            on={memories.on}
+            busy={memories.busy}
+            flip={() => void memories.set(!memories.on)}
+          >
+            {memories.on ? (
+              <TidyState id={a.id} open={showTidy} />
+            ) : (
+              <small>{t('app.autoMemories')}</small>
+            )}
+          </Choice>
+          <h3>{t('app.newSessions')}</h3>
+          <Choice
+            title={t('app.page_free')}
+            on={freehand}
+            flip={() => void send({ op: 'freehand', enabled: !freehand })}
+          >
+            <small>{t(freehand ? 'app.freehandOn' : 'app.freehandOff')}</small>
+          </Choice>
+        </Popover>
+      )}
+    </>
+  )
+}
+
+function Choice({
+  title,
+  on,
+  busy,
+  flip,
+  children,
+}: {
+  title: string
+  on: boolean
+  busy?: boolean
+  flip: () => void
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="autoChoice" title={busy ? t('app.busy') : undefined}>
+      <div>
+        <b>{title}</b>
+        {children}
+      </div>
+      <Toggle label={title} on={on} disabled={busy} flip={flip} />
+    </div>
+  )
+}

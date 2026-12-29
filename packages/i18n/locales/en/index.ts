@@ -1,0 +1,97 @@
+import { meta } from './meta'
+import { common } from './common'
+import { app } from './app'
+import { projects } from './projects'
+import { search } from './search'
+import { apps } from './apps'
+import { appText } from './appText'
+import { notices } from './notices'
+import { agents } from './agents'
+import { activity } from './activity'
+import { settings } from './settings'
+import { theme } from './theme'
+import { inbox } from './inbox'
+import { library } from './library'
+import { grown } from './grown'
+import { way } from './way'
+import { terminals } from './terminals'
+import { preview } from './preview'
+import { running } from './running'
+import { freehand } from './freehand'
+import { studio } from './studio'
+import { command } from './command'
+import { drive } from './drive'
+import { map } from './map'
+import { guides } from './guides'
+import { optimize } from './optimize'
+import { documents } from './documents'
+import { grow } from './grow'
+import { result } from './result'
+import { review } from './review'
+import { skills } from './skills'
+import { mcp } from './mcp'
+import { presetAbout } from './presetAbout'
+import { vault } from './vault'
+import { costs } from './costs'
+import { storage } from './storage'
+import { report } from './report'
+import { memory } from './memory'
+import { memoryText } from './memoryText'
+import { tidy } from './tidy'
+import { tidyText } from './tidyText'
+import { errors } from './errors'
+import { demo } from './demo'
+import { toolGroup } from './toolGroup'
+import { toolName } from './toolName'
+import { toolAbout } from './toolAbout'
+
+export const en = {
+  meta,
+  messages: {
+    common,
+    app,
+    projects,
+    search,
+    apps,
+    appText,
+    notices,
+    agents,
+    activity,
+    settings,
+    theme,
+    inbox,
+    library,
+    grown,
+    way,
+    terminals,
+    preview,
+    running,
+    freehand,
+    studio,
+    command,
+    drive,
+    map,
+    guides,
+    optimize,
+    documents,
+    grow,
+    result,
+    review,
+    skills,
+    mcp,
+    presetAbout,
+    vault,
+    costs,
+    storage,
+    report,
+    memory,
+    memoryText,
+    tidy,
+    tidyText,
+    errors,
+    demo,
+    toolGroup,
+    toolName,
+    toolAbout,
+  },
+}

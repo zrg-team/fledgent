@@ -1,0 +1,225 @@
+/*
+ * The parts of one skill: its result, its text, where it is from and who uses it. They are shown on the
+ * Grown, Documents and Skills pages.
+ */
+.grownPart {
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.grownPart h3 {
+  font-size: 13.5px;
+  font-weight: 580;
+}
+.grownPart p {
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.grownPart > :is(.btn, .link) {
+  justify-self: start;
+}
+.grownPart summary {
+  padding: 3px 0;
+}
+.grownPart .more {
+  padding: 10px 0 2px;
+}
+.grownActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hair);
+}
+
+/* All parts of one skill, below each other */
+.inspector.hasParts > .grownPart + .grownPart {
+  padding-top: 18px;
+  border-top: 1px solid var(--hair);
+}
+
+/* From the source to the profile */
+.grownPath {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grownPath li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.grownPath li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 32px;
+  bottom: 4px;
+  left: 13.5px;
+  width: 1px;
+  background: var(--hair2);
+}
+.grownPath li:last-child {
+  padding-bottom: 0;
+}
+.grownPath i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.grownPath svg {
+  width: 14px;
+  height: 14px;
+}
+.grownPath span {
+  min-width: 0;
+  padding-top: 3px;
+}
+.grownPath b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.grownPath small {
+  display: block;
+}
+
+/* The text of a skill */
+.lessonText {
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.lessonText h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 580;
+}
+.lessonText p + h4 {
+  margin-top: 8px;
+}
+.lessonText p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lessonText strong {
+  color: var(--ink);
+}
+.lessonText em {
+  flex: none;
+  color: var(--muted);
+  font: normal 11.5px/1.5 var(--mono);
+}
+
+/* Results */
+.grownScore {
+  display: grid;
+  gap: 10px;
+}
+.grownScore .between {
+  align-items: baseline;
+}
+.grownScore b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.grownScore .between b:last-child {
+  flex: none;
+}
+.grownScore .grownGain {
+  color: var(--accent);
+}
+.grownScore dl {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+.grownScore dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.grownScore dt {
+  color: var(--body);
+  font-size: 13px;
+}
+.grownScore dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.grownScore dd b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.grownScore [data-side='without'] .meter {
+  --k: var(--muted);
+}
+.grownTests,
+.grownUses {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.grownTests li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 14px 62px;
+  align-items: center;
+  gap: 8px;
+}
+.grownTests small,
+.grownUses small {
+  display: block;
+}
+.grownTests li > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.markRight,
+.markWrong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.grownTests span svg {
+  width: 15px;
+  height: 15px;
+}
+.markRight svg {
+  color: var(--accent);
+}
+.markWrong svg {
+  color: var(--caution);
+}
+.grownUses li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.grownUses b {
+  min-width: 26px;
+  font-weight: 550;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

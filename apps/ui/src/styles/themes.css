@@ -1,0 +1,111 @@
+/* The choice of a theme in the settings. Each small picture has the colors of its own theme. */
+.themes {
+  display: grid;
+  gap: 18px;
+}
+.themes h2 + p {
+  margin-top: 5px;
+}
+.themeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 14px;
+}
+.themeCard {
+  position: relative;
+  gap: 8px;
+  color: var(--body);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.themeCard input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.themeViews {
+  display: grid;
+  overflow: hidden;
+  height: 78px;
+  border: 1px solid var(--hair2);
+  border-radius: 10px;
+}
+.themeCard:hover .themeViews {
+  border-color: var(--line);
+}
+.themeCard:has(:checked) {
+  color: var(--ink);
+}
+.themeCard:has(:checked) .themeViews {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.themeCard:has(:focus-visible) .themeViews {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.themeView {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: 20% 1fr;
+  background: var(--bg);
+}
+/* The system theme shows both of its themes. */
+.themeView + .themeView {
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+}
+.themeView > i {
+  border-right: 1px solid var(--hair);
+  background: var(--nav);
+}
+.themeView > span {
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  margin: 11px;
+  padding: 0 10px;
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.themeView :is(b, em, u) {
+  width: 78%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.themeView em {
+  width: 56%;
+  background: var(--muted);
+}
+.themeView u {
+  width: 40%;
+  height: 9px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.themeOwn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 26px;
+}
+.themeOwn label {
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+}
+.themeOwn label span {
+  display: grid;
+}
+.themeOwn small {
+  font-family: var(--mono);
+}
+.themeOwn p {
+  flex: 1 1 260px;
+  font-size: 12.5px;
+}

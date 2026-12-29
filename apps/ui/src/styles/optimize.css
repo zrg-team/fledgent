@@ -1,0 +1,132 @@
+/* The session that improves an agent, to the right of its overview. Neither covers the other. */
+.optimizePanel {
+  flex-direction: column;
+  width: clamp(400px, var(--optimize, 46%), calc(100% - 340px));
+}
+.optimizePanel > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 58px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--hair);
+}
+.optimizePanel > header > .seg {
+  margin-right: 5px;
+}
+.optimizePanel > header > .seg button {
+  padding: 0 8px;
+}
+.optimizeTitle {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.optimizeTitle b {
+  font-size: 13.5px;
+}
+.optimizeRoom {
+  display: grid;
+  flex: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+}
+.optimizeRoom:last-child {
+  border-radius: 0 0 13px 13px;
+  overflow: hidden;
+}
+.optimizeStarting {
+  display: flex;
+  align-items: center;
+  place-self: center;
+  gap: 10px;
+}
+.optimizeStarting svg {
+  width: 16px;
+  height: 16px;
+}
+.optimizeBegin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  justify-items: start;
+  gap: 16px;
+  padding: 20px 22px 24px;
+  overflow: auto;
+}
+.optimizeBegin > :is(.notice, form, .link) {
+  max-width: 100%;
+}
+.optimizeBegin h3 {
+  font-size: 15px;
+}
+.optimizeBegin code {
+  overflow-wrap: anywhere;
+}
+.optimizeRequests {
+  width: 100%;
+  margin-top: -4px;
+}
+.optimizeRequests button {
+  gap: 13px;
+  padding: 10px 14px;
+}
+.optimizeRequests .tile svg {
+  color: var(--accent);
+}
+.optimizeRequests :is(b, small) {
+  display: block;
+}
+.optimizeRequests b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.optimizeBegin form {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: 100%;
+}
+.optimizeBegin form > label {
+  width: 100%;
+}
+
+/* The next request, below the terminal. It keeps its height, so the terminal does not jump. */
+.optimizeNext {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 45px;
+  padding: 0 12px;
+  border-top: 1px solid var(--hair);
+}
+.optimizeNext .fitAll > div {
+  display: flex;
+  gap: 6px;
+}
+
+/* It goes on while the panel is closed. */
+.dock .optimizeLive {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* No room for two columns: the terminal goes below the page. */
+@container stage (max-width: 780px) {
+  .detailsPage:has(.optimizePanel) {
+    flex-direction: column;
+  }
+  .optimizePanel {
+    width: auto;
+    height: 58%;
+    margin: 0 10px 10px;
+  }
+  .optimizePanel > .splitter {
+    display: none;
+  }
+}

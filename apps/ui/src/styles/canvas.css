@@ -1,0 +1,409 @@
+/*
+ * A map that is dragged and zoomed. Its nodes are in nodes.css, and where they are at first is in the
+ * file of the page. --fold is the height of the first screen.
+ */
+.canvas {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* A map takes all the room of its page, and what can be done with it floats at its lower edge. */
+.mapRoom {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+/* That covers no node of a map that fits, see layout() in board.ts. */
+.mapRoom > .canvas {
+  padding-bottom: 68px;
+}
+.canvas:focus-visible {
+  outline: 1px solid var(--wire);
+  outline-offset: -2px;
+}
+/* The dots move with the map, see board.ts. Towards the edges they fade into the page. */
+.canvas::before,
+.canvas::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+.canvas::before {
+  background-image: radial-gradient(circle at center, rgb(var(--veil) / 13%) 1px, transparent 1.4px);
+  background-position: inherit;
+  background-size: inherit;
+}
+.canvas::after {
+  background: radial-gradient(ellipse 78% 78% at 50% 48%, transparent 38%, var(--bg) 100%);
+}
+.canvasSheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+/* Nodes lie above the wires, and the one that is dragged above all others. */
+.canvas [data-move] {
+  position: relative;
+  z-index: 1;
+}
+.canvas .skillMap > [data-move] {
+  position: absolute;
+}
+.canvas [data-held='true'] {
+  z-index: 999 !important;
+}
+.canvas [data-held='true']:not([data-loose], .vnode, .skillCore),
+.canvas [data-held='true'] > .node {
+  box-shadow:
+    0 0 0 1px var(--accent-edge),
+    var(--float);
+}
+.canvas[data-dragging],
+.canvas[data-dragging] * {
+  cursor: grabbing !important;
+}
+/* Only on request, so the map is never late while it is dragged. The slow one goes with the nodes. */
+.canvasSheet[data-gliding] {
+  transition: transform 0.2s ease-out;
+}
+.canvasSheet[data-gliding='slow'] {
+  transition: transform 0.46s cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+/* ---------- Wires ---------- */
+/* As high as the columns are. Once somebody has moved every node out of them nothing is left of that,
+   and a browser draws no lines at all in a picture without a height. */
+.wires {
+  position: absolute;
+  inset: 0;
+  min-height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.wires path {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 1.5;
+  opacity: 0.62;
+  transition: opacity 0.18s;
+}
+.wires circle {
+  fill: var(--accent);
+}
+.wires g[data-planned='true'] path:first-child {
+  stroke-dasharray: 3 5;
+  opacity: 0.4;
+}
+.wires g[data-highlight='yes'] path {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  opacity: 1;
+}
+.wires g[data-highlight='no'] path {
+  opacity: 0.16;
+}
+/* A light runs along the wire: once when the map opens, and for as long as something moves there. */
+.wires .wireLight {
+  stroke: var(--accent-hi);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 3 97;
+  stroke-dashoffset: 4;
+  opacity: 0;
+  animation: wireLight 1.5s linear infinite;
+}
+.wires .wireLight[data-once='true'] {
+  animation: wireLight 0.9s ease-in-out;
+}
+@keyframes wireLight {
+  0% {
+    stroke-dashoffset: 3;
+    opacity: 0;
+  }
+  12%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -97;
+    opacity: 0;
+  }
+}
+
+/* What has just come shines for a moment, and its wire draws itself. */
+.canvas [data-fresh='true']:is([data-port], [data-move]) {
+  animation: nodeFresh 1.6s ease-out;
+}
+.wires g[data-fresh] path:first-child {
+  animation: wireFade 0.5s ease-out backwards;
+}
+.wires g[data-fresh] path[pathLength='1'] {
+  animation: wireDraw 0.5s ease-out backwards;
+}
+.wires g[data-gone] {
+  opacity: 0;
+  animation: wireGone 0.24s ease-out;
+}
+@keyframes nodeFresh {
+  from {
+    box-shadow: 0 0 0 4px var(--accent-edge);
+  }
+}
+@keyframes wireDraw {
+  from {
+    stroke-dasharray: 0 1;
+  }
+  to {
+    stroke-dasharray: 1 0;
+  }
+}
+@keyframes wireFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wireGone {
+  from {
+    opacity: 1;
+  }
+}
+/* Pictures of what has left. */
+.canvasGhosts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.canvasGhosts * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* A map of dots is one picture, see components/graph. */
+.graph > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.graph[data-over] {
+  cursor: pointer;
+}
+/* What the dots have in common. board.ts puts these elements where they belong with every picture. */
+.graphHubs {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.graphHubs > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.graphFace {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1.5px color-mix(in oklab, var(--k) 62%, var(--surface)),
+    0 0 0 4px var(--bg),
+    var(--lift);
+  color: var(--k);
+  translate: -50% -50%;
+}
+.graphFace > svg:not(.bit) {
+  width: 17px;
+  height: 17px;
+}
+.graphFace .avatar {
+  width: 28px;
+  height: 28px;
+}
+/* The map rests while nobody touches it, and so do the figures on it. They move in the side panel. */
+.graphHubs .graphFace .avatar * {
+  animation: none;
+}
+.graphFace > [data-client] {
+  display: contents;
+}
+.graphFace .clientLogo svg {
+  width: 19px;
+  height: 19px;
+  color: var(--k);
+}
+.graphHubs > [data-root='true'] > .graphFace {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  box-shadow:
+    0 0 0 1px var(--accent-edge),
+    0 0 0 4px var(--bg),
+    0 0 34px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+.graphHubs > [data-root='true'] :is(.avatar, .bit) {
+  width: 36px;
+  height: 36px;
+}
+.graphHubs > [data-focus] > .graphFace {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The same letters as `hubFont` in graph/paint.ts, which measures how much room they need. */
+.graphName {
+  position: absolute;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 17px;
+  text-shadow:
+    0 0 3px var(--bg),
+    0 0 3px var(--bg),
+    0 1px 5px var(--bg),
+    0 -1px 5px var(--bg);
+  white-space: nowrap;
+}
+.graphName em {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 500;
+}
+.graph > .graphDot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- The tools of a map, and what can be done with it ---------- */
+/* The bar is in the middle as long as the tools in the corner leave it the room. */
+.mapFoot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: end;
+  gap: 10px;
+  padding: 0 12px 12px;
+  pointer-events: none;
+}
+.mapFoot > * {
+  pointer-events: auto;
+}
+.mapFoot > .dock {
+  grid-column: 2;
+}
+.mapFoot > .mapTools {
+  grid-column: 3;
+  justify-self: end;
+}
+/* The lines of the map must not shine through. */
+.mapTools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--lift);
+}
+.mapTools .iconBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.mapPercent {
+  width: 44px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mapPercent:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  animation: dockIn 0.5s var(--ease) 0.08s backwards;
+}
+@keyframes dockIn {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+.dock .btn {
+  height: 38px;
+}
+.dock .btn.primary {
+  margin-left: 5px;
+}
+@container stage (max-width: 860px) {
+  .dock .btn.ghost {
+    padding: 0 11px;
+  }
+  .dock .btn.ghost > span {
+    display: none;
+  }
+}
+/* The wheel and the keyboard zoom as well. */
+@container stage (max-width: 560px) {
+  .dock ~ .mapTools > :not(.mapPercent, :last-child) {
+    display: none;
+  }
+}
+@container stage (max-width: 440px) {
+  .dock .btn.primary {
+    padding: 0 12px;
+  }
+  .dock .btn.primary > span {
+    display: none;
+  }
+}
+/* Above a panel in a small window, the little that is left of a map stays free. */
+@container stage (max-height: 330px) {
+  .mapFoot {
+    display: none;
+  }
+  .mapRoom > .canvas {
+    padding-bottom: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wires .wireLight {
+    display: none;
+  }
+}

@@ -1,0 +1,58 @@
+/* The settings of an agent: what it does by itself at the left, and at the right how things stand. */
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(350px, 36cqw, 540px);
+  align-items: start;
+  gap: 18px;
+  max-width: 1360px;
+}
+.settings .space {
+  gap: 18px;
+}
+.settings .card > p {
+  margin-top: 3px;
+}
+.settings .rowList {
+  margin-top: 14px;
+}
+.settings .rowList > button {
+  gap: 12px;
+  padding-block: 10px;
+}
+.settings .rowList :is(b, small) {
+  display: block;
+}
+.settings .rowList b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.settingsNote {
+  grid-column: 1 / -1;
+  max-width: 900px;
+  padding: 0 4px;
+  line-height: 1.6;
+}
+/* The sessions of each client, and what part of all they are. */
+.sources {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 14px;
+}
+.sources > div {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+}
+.sources b {
+  min-width: 82px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@container stage (max-width: 900px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

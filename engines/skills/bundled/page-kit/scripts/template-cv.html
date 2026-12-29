@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{name}</title>
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <style>
+      /* Grey on purpose. The order of the elements is the order in which programs read them: keep it. */
+      :root {
+        --paper: #fff;
+        --ink: #222;
+        --accent: #888;
+        --head: Arial, 'Helvetica Neue', Roboto, sans-serif;
+        --text: Arial, 'Helvetica Neue', Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      section {
+        padding: 18mm 20mm;
+        background: var(--paper);
+        color: var(--ink);
+        font: 10pt/1.45 var(--text);
+      }
+      h1 {
+        font: 700 26pt/1.05 var(--head);
+      }
+      h2 {
+        margin: 7mm 0 2mm;
+        font: 700 11pt/1.2 var(--head);
+        color: var(--accent);
+      }
+      /* The place stands left and the dates right, on one line. They stay in one order. */
+      h3 {
+        display: flex;
+        justify-content: space-between;
+        gap: 6mm;
+        margin-top: 3.5mm;
+        font: 700 10.5pt/1.35 var(--text);
+      }
+      h3 span {
+        flex: none;
+        font-weight: 400;
+        /* A date never breaks. In a column on the left, make the column as wide as the longest date. */
+        white-space: nowrap;
+      }
+      ul {
+        padding-left: 4mm;
+      }
+      li {
+        margin-top: 0.8mm;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-size="{size}" data-kind="{kind}">
+      <section>
+        <h1 data-fact="F1" data-sample>Name</h1>
+        <p data-fact="F2" data-sample>Town, telephone, name@example.com</p>
+        <h2>Experience</h2>
+        <h3 data-fact="F3" data-sample>Role, employer <span>2021 to now</span></h3>
+        <ul>
+          <li data-fact="F4" data-sample>
+            What changed because of this person, with a number that is in facts.md.
+          </li>
+        </ul>
+        <h2>Education</h2>
+        <h3 data-fact="F5" data-sample>Degree, school <span>2015 to 2018</span></h3>
+        <h2>Skills</h2>
+        <p data-fact="F6" data-sample>Only what the person can really do.</p>
+      </section>
+      <!-- The letter. data-file gives it a PDF of its own: NAME-letter.pdf. Leave it out if nobody asked. -->
+      <section data-file="letter">
+        <h1 data-fact="F1" data-sample>Name</h1>
+        <p data-fact="F2" data-sample>Town, telephone, name@example.com</p>
+        <p data-fact="F3 F4" data-sample>
+          Three short parts: why this job, what proves it, what comes next.
+        </p>
+      </section>
+    </main>
+    <script src="pages.js"></script>
+  </body>
+</html>

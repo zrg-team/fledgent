@@ -1,0 +1,349 @@
+/*
+ * The frame of a course. A course gets its own look with the variables, which index.html sets, and
+ * with styles of its own after this file.
+ */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f7f6f2, #14171b);
+  --card: light-dark(#ffffff, #1c2127);
+  --ink: light-dark(#1c2228, #edf0f2);
+  --soft: light-dark(#5c6670, #a6b0b9);
+  --line: light-dark(#dcdcd4, #343b43);
+  --brand: light-dark(#2458a6, #9cc3ff);
+  --on-brand: light-dark(#ffffff, #0d2242);
+  --good: light-dark(#1c6b45, #86dcae);
+  --bad: light-dark(#a33b1f, #ffb19c);
+  --head: Georgia, 'Times New Roman', serif;
+  --text: system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 18px/1.65 var(--text);
+}
+.course {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 100vh;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+h1:focus {
+  outline: none;
+}
+.burger {
+  display: none;
+}
+.rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 28px 18px;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+}
+.rail .head {
+  display: grid;
+  gap: 10px;
+  padding: 0 10px;
+}
+.rail strong {
+  font: 700 21px/1.25 var(--head);
+}
+.rail small {
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.progress {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--line);
+}
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 0.4s;
+}
+.rail ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  counter-reset: n;
+  list-style: none;
+}
+.rail :is(li button, .practise) {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px 10px 48px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+  line-height: 1.35;
+}
+.rail li button::before {
+  counter-increment: n;
+  content: counter(n);
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+}
+.rail li button[data-done]::before {
+  content: '\2713';
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.rail b {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.rail button:hover {
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+.rail button[aria-current] {
+  background: color-mix(in srgb, var(--brand) 15%, transparent);
+}
+.rail .practise {
+  padding-left: 16px;
+  border: 1px solid var(--line);
+}
+.rail .practise[data-due] {
+  border-color: var(--brand);
+}
+.rail .reset {
+  align-self: start;
+  min-height: 36px;
+  margin-top: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--soft);
+  font-size: 14px;
+}
+main {
+  min-width: 0;
+  padding: clamp(28px, 6vw, 84px) clamp(20px, 6vw, 96px) 90px;
+}
+main > section {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+main > section[hidden] {
+  display: none;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+main h1 {
+  margin: 0 0 24px;
+  font-size: clamp(34px, 5vw, 54px);
+}
+main h2 {
+  margin: 44px 0 12px;
+  font-size: 28px;
+}
+main :is(svg, img, video, canvas) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+figure {
+  margin: 30px 0;
+}
+figcaption {
+  margin-top: 10px;
+  color: var(--soft);
+  font-size: 15px;
+}
+:is(.steps, .quiz, .practice) button {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  font-weight: 600;
+}
+:is(.steps, .practice) .go,
+.quiz .row button {
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.quiz button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 54px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+}
+.sources {
+  flex: 1 1 100%;
+  margin: 8px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+.sources a {
+  color: inherit;
+}
+.quiz {
+  margin: 36px 0;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+.quiz fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.quiz legend {
+  margin-bottom: 14px;
+  padding: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.quiz label {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  min-height: 48px;
+  padding: 11px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.quiz label:hover {
+  border-color: var(--brand);
+}
+.quiz label:has(:checked) {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+.quiz input {
+  accent-color: var(--brand);
+}
+.quiz[data-state='right'] label:has(:checked) {
+  border-color: var(--good);
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+.quiz[data-state='wrong'] label:has(:checked) {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+.why {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.5;
+}
+.practice .card {
+  display: grid;
+  align-content: center;
+  min-height: 280px;
+  margin: 22px 0;
+  padding: 34px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 18px 50px #0000001c;
+  text-align: center;
+}
+.practice .front {
+  font: 600 clamp(22px, 3.4vw, 30px) / 1.35 var(--head);
+}
+.practice .back {
+  margin-top: 26px;
+  padding-top: 26px;
+  border-top: 1px dashed var(--line);
+  font-size: 20px;
+}
+.practice .row {
+  justify-content: center;
+}
+@media (max-width: 900px) {
+  .course {
+    display: block;
+  }
+  .burger {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+    font-weight: 600;
+  }
+  .rail {
+    position: static;
+    display: none;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  [data-menu] .rail {
+    display: flex;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+  }
+}

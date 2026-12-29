@@ -1,0 +1,14 @@
+{
+  "name": "@fledgent/i18n",
+  "version": "0.14.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "browser": {
+    "./catalogs.ts": "./catalogs.browser.ts"
+  },
+  "exports": {
+    ".": "./index.ts",
+    "./locales/*": "./locales/*.ts"
+  }
+}

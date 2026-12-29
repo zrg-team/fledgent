@@ -1,0 +1,63 @@
+import { build } from 'esbuild'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, writeFileSync, readFileSync, utimesSync } from 'node:fs'
+import { writeContracts } from './contracts.mjs'
+import { notices as rustNotices } from './notices.mjs'
+import { place } from './place.mjs'
+import { buildRust } from './rust.mjs'
+import { writeTools } from './tools.mjs'
+import { buildUi } from './ui.mjs'
+execFileSync(
+  process.env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+  ['scripts/engine.py'],
+  { stdio: 'inherit' },
+)
+mkdirSync('dist/ui', { recursive: true })
+await writeTools()
+await writeContracts()
+const engines = ['app', 'scan', 'meter', 'skills', 'live', 'term', 'wait', 'disk', 'memory', 'tools']
+const program = (name) => 'dist/fledgent-' + name + (process.platform === 'win32' ? '.exe' : '')
+// An open window starts its programs again when the app has a new date, and it needs all of them from
+// the same build. So everything is built first, and that date is set when the last one is in place.
+const changed = engines
+  .map((name) => [buildRust(name), program(name)])
+  .filter(([from, to]) => place(from, to))
+if (changed.length) utimesSync(program('app'), new Date(), new Date())
+const notices = [
+  'react',
+  'react-dom',
+  'scheduler',
+  'lucide-react',
+  'zod',
+  '@tauri-apps/api',
+  '@xterm/xterm',
+  '@xterm/addon-fit',
+  '@xterm/addon-unicode11',
+  '@xterm/addon-web-links',
+  '@xterm/addon-webgl',
+  'three',
+].map(
+  (pkg) =>
+    pkg +
+    '\n' +
+    readFileSync(
+      'node_modules/' + pkg + '/' + (pkg === '@tauri-apps/api' ? 'LICENSE_MIT' : 'LICENSE'),
+      'utf8',
+    ),
+)
+const inter = readFileSync('apps/ui/src/styles/fonts.css', 'utf8').match(/\/\* Inter,[\s\S]*?\*\//)?.[0]
+writeFileSync('dist/NOTICES.txt', [...notices, inter, ...rustNotices(engines)].join('\n\n'))
+// npm wants a script for the command `fledgent`. It only starts the program beside it.
+copyFileSync('scripts/cli.mjs', 'dist/cli.mjs')
+await buildUi()
+// The view of 3D files is large, and only a page that shows one loads it.
+await build({
+  entryPoints: ['packages/viewer/index.ts'],
+  bundle: true,
+  minify: true,
+  platform: 'browser',
+  format: 'iife',
+  target: ['chrome110', 'safari16', 'firefox110'],
+  outfile: 'dist/model.js',
+  legalComments: 'inline',
+})

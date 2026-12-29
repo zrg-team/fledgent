@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>{name}</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      background: #1b2030;
+    }
+    main {
+      position: relative;
+      width: {width}px;
+      height: {height}px;
+      overflow: hidden;
+      background: #1b2030;
+      color: #fff6e0;
+    }
+    section {
+      position: absolute;
+      inset: 0;
+    }
+    .title {
+      position: absolute;
+      inset: 90px 0 auto;
+      margin: 0;
+      text-align: center;
+      font: italic 700 100px/1.1 Georgia, 'Times New Roman', serif;
+      text-shadow: 0 4px 22px #1b2030;
+      animation: up 1s 2.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    @keyframes up {
+      from {
+        opacity: 0;
+        transform: translateY(24px);
+      }
+    }
+    .captions {
+      position: absolute;
+      left: 160px;
+      right: 160px;
+      bottom: 58px;
+      z-index: 5;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0 14px;
+      font: 700 50px/1.25 'Trebuchet MS', 'Segoe UI', sans-serif;
+      text-shadow:
+        0 0 14px #1b2030,
+        0 3px 0 #1b2030,
+        0 0 4px #1b2030;
+    }
+    /* Every speaker has a colour. */
+    .captions[data-who='bo'] {
+      color: #ffd9a0;
+    }
+    [data-shape='tall'] .title {
+      inset: 320px 192px auto 120px;
+      font-size: 92px;
+    }
+    [data-shape='tall'] .captions {
+      left: 120px;
+      right: 300px;
+      bottom: 690px;
+      font-size: 60px;
+    }
+  </style>
+  <main data-size="{width}x{height}">
+    <!-- The voices: data-voice and data-pitch are the same for a person in the whole story. -->
+    <section id="meet" data-length="4.4">
+      <p
+        data-say="Did you see my ball?"
+        data-from="1.9"
+        data-who="ana"
+        data-voice="en_US-kristin-medium"
+        data-pitch="1.12"
+      ></p>
+    </section>
+    <section id="answer" data-length="4">
+      <p
+        data-say="No. What does it look like?"
+        data-from="0.4"
+        data-who="bo"
+        data-voice="en_US-norman-medium"
+        data-pitch="0.92"
+      ></p>
+    </section>
+    <section id="end" data-length="5.4">
+      <p
+        data-say="Like the thing behind you!"
+        data-from="0.4"
+        data-who="ana"
+        data-voice="en_US-kristin-medium"
+        data-pitch="1.12"
+      ></p>
+      <h1 class="title">The ball</h1>
+    </section>
+    <div class="captions" data-chars="34" data-chars-tall="20"></div>
+  </main>
+  <script src="voice/voice.js"></script>
+  <script src="cast.js"></script>
+  <script>
+    // Who plays. The guide has all kinds, clothes and colours.
+    cast.people({
+      ana: {
+        kind: 'child',
+        height: 400,
+        hair: 'ponytail',
+        hairColor: '#7a3f22',
+        top: 'sweater',
+        topColor: '#2f8f83',
+        pattern: 'stripes',
+        bottomColor: '#3b4a6b',
+        shoes: '#d8503f',
+      },
+      bo: { kind: 'bear', height: 560, scarf: '#d8a13a' },
+    })
+    // What happens in each section: the place, the light, the camera, and what everybody does when.
+    cast.shot('meet', {
+      set: 'meadow',
+      light: 'day',
+      camera: 'wide',
+      ana: 'at 260; 0 run 760; 2 show; 3.4 look bo',
+      bo: 'at 1330 facing left; relax; 0.8 look ana; 1.2 happy',
+      props: 'ball 1590 70',
+    })
+    cast.shot('answer', {
+      set: 'meadow',
+      light: 'day',
+      camera: 'medium bo',
+      ana: 'at 700 facing right; stand',
+      bo: 'at 1330 facing left; stand; 0.3 shake; 1.2 thinking think; 3 stand calm',
+    })
+    cast.shot('end', {
+      set: 'meadow',
+      light: 'day',
+      camera: 'wide',
+      ana: 'at 760 facing right; happy; 0.3 point; 2.2 laughing stand',
+      bo: 'at 1330 facing left; stand; 1.6 turn right look down; 2.1 startle surprised; 3.2 happy',
+      props: 'ball 1590 70',
+    })
+  </script>
+  <script src="stage.js"></script>
+</html>

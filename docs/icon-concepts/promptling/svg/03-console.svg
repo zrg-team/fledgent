@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fledgent Promptling, Console">
+  <path fill="#B7B1FF" d="M43 0H85C101 0 110 1 118 9S128 27 128 43V85C128 101 126 111 118 119S101 128 85 128H43C27 128 18 127 10 119S0 101 0 85V43C0 27 2 17 10 9S27 0 43 0Z" />
+  <g transform="translate(17.0 17.0) scale(0.97916667)">
+    <g transform="translate(5 0) scale(0.9 0.82)">
+      <path fill="#18192E" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z" />
+    </g>
+    <rect fill="#18192E" x="25" y="84" width="46" height="9" rx="3" />
+    <rect fill="#18192E" x="37" y="73" width="22" height="14" rx="0" />
+    <rect fill="#18192E" x="7" y="22" width="82" height="59" rx="12" />
+    <rect fill="#FFFAE4" x="7" y="20" width="82" height="57" rx="12" />
+    <rect fill="#20213F" x="13" y="26" width="70" height="44" rx="8" />
+    <g transform="translate(48 48) scale(0.99)">
+      <path fill="#D5FF67" d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z M4 4H26V14H4Z" />
+    </g>
+    <rect fill="#F9906A" x="62" y="72" width="11" height="3" rx="1" />
+  </g>
+</svg>

@@ -1,0 +1,32 @@
+import type { ComponentType } from 'react'
+import { Activity } from '../features/activity/Activity'
+import { AgentApps } from '../features/apps/AgentApps'
+import { AgentCosts } from '../features/costs/AgentCosts'
+import { Documents } from '../features/documents/Documents'
+import { Inbox } from '../features/inbox/Inbox'
+import { Library } from '../features/library/Library'
+import { Mcp } from '../features/mcp/Mcp'
+import { Settings } from '../features/settings/Settings'
+import { Skills } from '../features/skills/Skills'
+import { AgentStorage } from '../features/storage/AgentStorage'
+import { Studio } from '../features/studio/Studio'
+import type { AgentPage, Ctx } from './context'
+
+/** Pages that scroll in a frame. The maps fill the window instead. */
+export type FramedPage = Exclude<
+  AgentPage,
+  'home' | 'agentTerminals' | 'running' | 'results' | 'memory' | 'grown' | 'free'
+>
+export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
+  inbox: Inbox,
+  studio: Studio,
+  documents: Documents,
+  library: Library,
+  skills: Skills,
+  mcp: Mcp,
+  agentApps: AgentApps,
+  costs: AgentCosts,
+  storage: AgentStorage,
+  log: Activity,
+  settings: Settings,
+}

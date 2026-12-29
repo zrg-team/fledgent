@@ -1,0 +1,820 @@
+/*
+ * What holds the content of a page: its head, cards, tables, figures and notes. And what lies above a
+ * page: popovers, dialogs and the name of a button.
+ */
+
+/* ---------- The head of a page ---------- */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px 20px;
+}
+.heading > div:first-child {
+  min-width: 0;
+}
+.heading > div + div,
+.heading > .flex {
+  flex-wrap: wrap;
+}
+/* What the page is about, or how things stand right now. */
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 20px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* The name of a group of cards or rows. */
+.part {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+}
+
+/* ---------- Cards ---------- */
+.card {
+  min-width: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--hair),
+    var(--lift);
+}
+.card.pad {
+  padding: 18px 22px;
+}
+/* The whole card is a button. */
+button.card {
+  text-align: left;
+  transition:
+    box-shadow 0.2s,
+    translate 0.25s var(--ease);
+}
+button.card:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px var(--hair2),
+    inset 0 1px 0 var(--glint),
+    0 14px 34px -14px rgb(0 0 0 / calc(75% * var(--depth)));
+}
+/* One option with its explanation, and the control at the end of the line. */
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 0;
+}
+.setting + .setting {
+  border-top: 1px solid var(--hair);
+}
+.card > .setting:first-child {
+  padding-top: 0;
+}
+.card > .setting:last-child {
+  padding-bottom: 0;
+}
+.setting p {
+  max-width: 560px;
+  margin-top: 2px;
+}
+.setting select {
+  flex: none;
+  width: auto;
+  min-width: 160px;
+  max-width: 240px;
+}
+
+/* ---------- Figures and tables ---------- */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 18px 0;
+  font-variant-numeric: tabular-nums;
+}
+.figures > div {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 22px;
+}
+.figures > div + div {
+  border-left: 1px solid var(--hair);
+}
+.figures > div > span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.figures strong {
+  font-size: 25px;
+  font-weight: 610;
+  letter-spacing: -0.035em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.table {
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  padding: 11px 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+.table th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.table td {
+  border-top: 1px solid var(--hair);
+  color: var(--body);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.table :is(th, td):is(:first-child, [data-side='left']) {
+  text-align: left;
+}
+.table :is(th, td):first-child {
+  padding-left: 20px;
+}
+.table td b {
+  color: var(--ink);
+  font-weight: 560;
+}
+.table tbody tr {
+  transition: background-color var(--fast);
+}
+.table tbody tr:hover {
+  background: var(--rest);
+}
+.table tbody tr[data-on='true'] {
+  background: var(--sel);
+}
+/* With less room, some columns are left out. What a line opens still says it. */
+@container stage (max-width: 940px) {
+  .table [data-from='l'] {
+    display: none;
+  }
+}
+@container stage (max-width: 620px) {
+  .table [data-from='m'] {
+    display: none;
+  }
+}
+
+/* Things that belong together, one below the other. Each may lead somewhere. */
+.rowList {
+  display: grid;
+  grid-template-columns: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: 0 0 0 1px var(--hair);
+  list-style: none;
+}
+.rowList > * + * {
+  border-top: 1px solid var(--hair);
+}
+/* A row can have a button of its own at its end. */
+.rowList :is(button:not(:where(.row *)), .row) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+.rowList button:not(:where(.row *)):hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.rowList button:not(:where(.row *)):focus-visible {
+  outline-offset: -2px;
+}
+.rowList :is(button, .row) > span:not(.clientLogo, .shelfMark, .avatar, .tile, .chip) {
+  flex: 1;
+  min-width: 0;
+}
+.rowList svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.rowList :is(button, .row) > small {
+  flex: none;
+}
+.rowList label.row {
+  flex-direction: row;
+  font-weight: 400;
+}
+/* One that opens its details, see components/details/OpenRow.tsx. The button is as large as the row. */
+.rowList .openRow {
+  position: relative;
+  gap: 13px;
+  min-height: 60px;
+  padding: 10px 14px;
+  transition: background-color var(--fast);
+}
+.openRow:hover {
+  background: var(--hov);
+}
+.openRow[data-on='true'] {
+  background: var(--sel);
+}
+.rowOpen {
+  display: grid;
+  flex: 1;
+  justify-content: stretch;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+.rowOpen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.rowOpen:focus-visible {
+  outline: 0;
+}
+.rowOpen:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.rowOpen b {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.openRow > :is(.btn, .iconBtn, input) {
+  position: relative;
+  z-index: 1;
+}
+/* One with a check box, see components/Tick.tsx. */
+.rowList .tick {
+  gap: 12px;
+  padding: 9px 13px;
+}
+.rowList label.tick:not(:has(:disabled)) {
+  cursor: pointer;
+}
+.rowList label.tick:hover:not(:has(:disabled)) {
+  background: var(--hov);
+}
+.rowList .tick:has(:disabled) > * {
+  opacity: 0.55;
+}
+.tick :is(b, small, .cut) {
+  display: block;
+}
+.tick b {
+  color: var(--ink);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.tick em {
+  flex: none;
+  font-size: 12.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Where something is from, see components/Origin.tsx. */
+.origin {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.origin > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.origin svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- Notes ---------- */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 15px;
+  border-radius: 11px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.notice > svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.notice > div {
+  flex: 1;
+  min-width: 0;
+}
+.notice p {
+  margin-top: 4px;
+  color: inherit;
+}
+.notice.warn {
+  background: var(--caution-soft);
+  box-shadow: none;
+  color: var(--caution);
+}
+.notice.warn :is(p, small, strong, b, > svg) {
+  color: inherit;
+}
+.notice.warn code {
+  background: rgb(0 0 0 / calc(20% * var(--depth)));
+  color: inherit;
+}
+.notice .link,
+.notice.warn .link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.notice .between {
+  align-items: flex-start;
+}
+/* A place where nothing is yet, or nothing fits. */
+.blank {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 220px;
+  padding: 30px;
+  color: var(--muted);
+  text-align: center;
+}
+.blank > svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 8px;
+  color: var(--accent);
+  stroke-width: 1.6;
+}
+.blank > :is(b, h2, h3) {
+  color: var(--ink);
+  font-size: 15px;
+}
+.blank > p {
+  max-width: 420px;
+}
+.blank > :is(.btn, .flex) {
+  margin-top: 12px;
+}
+/* More about something, closed at first. */
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 0 2px;
+}
+.more > .btn {
+  align-self: flex-start;
+}
+/* Text as it is in a file or a terminal. */
+.codeText {
+  display: block;
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+  font: 12px/1.65 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* Text to copy. */
+.codeblock,
+.cmd {
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.codeblock > .between {
+  padding: 10px 8px 10px 15px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 13px;
+  font-weight: 550;
+}
+.codeblock pre {
+  max-height: 320px;
+  padding: 14px 16px;
+  overflow: auto;
+  color: var(--body);
+}
+.cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 6px 6px 14px;
+}
+.cmd code {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  padding: 0;
+  overflow: auto;
+  background: none;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Above the page ---------- */
+.pop {
+  position: absolute;
+  z-index: 40;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  transform-origin: var(--from, top left);
+  animation: popIn 0.2s var(--ease);
+}
+/* One that is placed by components/Popover.tsx, also above a dialog. */
+.popAt {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 94;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+.pop:focus {
+  outline: 0;
+}
+@keyframes popIn {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 -4px;
+  }
+}
+/* A list of actions or choices in a popover. */
+.menu {
+  display: grid;
+  min-width: 190px;
+  padding: 5px;
+}
+.menu button {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 33px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 13px;
+  text-align: left;
+}
+.menu button:is(:hover, :focus-visible):not(:disabled) {
+  outline: 0;
+  background: var(--hov);
+  color: var(--ink);
+}
+.menu button svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.menu button.danger:is(:hover, :focus-visible),
+.menu button.danger:is(:hover, :focus-visible) svg {
+  color: var(--danger);
+}
+/* What a group of choices is about, and a word about one of them. The chosen ones have a check mark. */
+.menu h3 {
+  padding: 7px 10px 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.menu button > span:not(.clientLogo) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.menu button[aria-checked='true'] {
+  color: var(--ink);
+}
+.menu button[aria-checked='true'] > svg:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+/* A choice with a picture, a word about it, or how many there are of it, see components/Pick.tsx. */
+.pickMenu {
+  min-width: 210px;
+  max-width: 340px;
+}
+.pickMenu .avatar {
+  width: 20px;
+  height: 20px;
+  margin-inline: -2px;
+}
+.pickName small {
+  font-size: 12px;
+}
+.pickMenu em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.pickMenu:has([aria-checked='true'] > svg:last-child) button:not([aria-checked='true']) {
+  padding-right: 35px;
+}
+.menu hr {
+  width: calc(100% + 10px);
+  margin: 5px -5px;
+  border: 0;
+  border-top: 1px solid var(--hair);
+}
+/* The name of a button that shows only an icon, see components/Tips.tsx. */
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 99;
+  max-width: 300px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--shade);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 -3px;
+  transition:
+    opacity 0.12s,
+    translate 0.16s var(--ease);
+}
+.tip[data-from='left'] {
+  translate: -4px 0;
+}
+.tip[data-from='bottom'] {
+  translate: 0 3px;
+}
+.tip[data-on='true'] {
+  opacity: 1;
+  translate: 0 0;
+}
+/* A dialog has the whole window. Only the window bar stays above it, so that the window can always be
+   moved and closed. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  container: stage / size;
+  display: grid;
+  place-items: center;
+  padding: 40px 12px 16px;
+  background: var(--backdrop);
+  animation: veilIn 0.16s;
+}
+@keyframes veilIn {
+  from {
+    opacity: 0;
+  }
+}
+dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-width: none;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float),
+    0 40px 120px rgb(0 0 0 / calc(60% * var(--depth)));
+  color: var(--ink);
+  animation: dialogIn 0.24s var(--ease);
+}
+/* It gets the focus when it has no field to start with. */
+dialog[tabindex]:focus-visible {
+  outline: 0;
+}
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 -10px;
+  }
+}
+.dialogTop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 14px 4px 24px;
+}
+.dialogTop h2 {
+  min-width: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.dialogBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 12px 24px 22px;
+  overflow: auto;
+}
+.dialogBody > * {
+  flex: none;
+}
+.dialogBody > p {
+  color: var(--body);
+}
+.dialogBody section {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 10px;
+}
+.dialogBody > .link {
+  align-self: flex-start;
+}
+.dialogBody code {
+  overflow-wrap: anywhere;
+}
+/* One that holds a list. */
+.wideDialog {
+  width: min(600px, 100%);
+}
+/* ---------- Forms ---------- */
+.form,
+.formPart {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 18px;
+  min-width: 0;
+}
+.formPart {
+  align-content: start;
+  gap: 8px;
+}
+.formName {
+  font-size: 13px;
+  font-weight: 550;
+}
+:is(.form, .formPart) > .seg {
+  justify-self: start;
+}
+/* Two short fields beside each other. */
+.formPair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 14px;
+}
+.formPair > :first-child:not(:only-child),
+.formPair.even > * {
+  flex: 1 1 200px;
+}
+/* One of several things to choose, each with a word about it. */
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 1px 10px;
+  padding: 12px 13px;
+  border-radius: 11px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  text-align: left;
+}
+.option:hover:not(:disabled) {
+  background: var(--hov);
+}
+.option[aria-pressed='true'] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.option b {
+  max-width: 100%;
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.option small {
+  grid-column: 2 / -1;
+}
+.option[data-asks] small {
+  color: var(--caution);
+}
+
+/* What the dialog leads to. It stays in view while the rest scrolls. */
+.formEnd {
+  position: sticky;
+  bottom: -22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  margin: 4px -24px -22px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--hair);
+  background: color-mix(in oklab, var(--ink) 2.5%, var(--surface));
+}
+.formEnd > small {
+  flex: 1;
+  line-height: 1.45;
+}
+@container stage (max-width: 900px) {
+  .figures > div {
+    padding: 0 16px;
+  }
+  .figures strong {
+    font-size: 22px;
+  }
+}
+@container stage (max-width: 660px) {
+  .figures {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 0;
+  }
+  .figures > div:nth-child(3) {
+    border-left: 0;
+  }
+}
+@container stage (max-width: 560px) {
+  .card.pad {
+    padding: 15px 16px;
+  }
+  .setting {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .dialogTop {
+    padding-left: 18px;
+  }
+  .dialogBody {
+    padding-inline: 18px;
+  }
+  .formEnd {
+    flex-wrap: wrap;
+    margin-inline: -18px;
+    padding-inline: 18px;
+  }
+}

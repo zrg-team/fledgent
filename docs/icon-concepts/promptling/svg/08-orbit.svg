@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fledgent Promptling, Orbit">
+  <path fill="#332667" d="M43 0H85C101 0 110 1 118 9S128 27 128 43V85C128 101 126 111 118 119S101 128 85 128H43C27 128 18 127 10 119S0 101 0 85V43C0 27 2 17 10 9S27 0 43 0Z" />
+  <g transform="translate(16.0 16.0) scale(1.00000000)">
+    <path fill="#D5FF67" d="M43 30V20Q23 20 21 4 38 2 47 13 52 1 74 1 74 20 53 20V30Z" />
+    <circle fill="#A59EFF" cx="48" cy="57" r="38" />
+    <rect fill="#AAA3FF" x="0" y="42" width="20" height="29" rx="9" />
+    <rect fill="#AAA3FF" x="76" y="42" width="20" height="29" rx="9" />
+    <circle fill="#F6F0FF" cx="48" cy="53" r="37" />
+    <rect fill="#18152F" x="15" y="32" width="66" height="43" rx="20" />
+    <g transform="translate(48 53) scale(0.92)">
+      <path d="M-21 -11 -9 0 -21 11 M5 11H21" fill="none" stroke="#D5FF67" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <rect fill="#7765CE" x="39" y="83" width="18" height="5" rx="2.5" />
+  </g>
+</svg>

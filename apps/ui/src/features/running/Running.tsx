@@ -1,0 +1,62 @@
+import { translateText } from '@fledgent/i18n'
+import { useCallback, useState } from 'react'
+import type { Ctx } from '../../app/context'
+import { useBoard } from '../../components/canvas/useBoard'
+import { Notice } from '../../components/Notice'
+import { PageBar } from '../../components/PageBar'
+import { useI18n } from '../../i18n/I18nProvider'
+import { names } from '../../lib/clients'
+import type { LiveState } from '../../lib/useLive'
+import { useLocal } from '../../lib/useLocal'
+import { Board } from './Board'
+import { Details } from './Details'
+import { Empty } from './Empty'
+import type { Selection } from './nodes'
+import { Orb } from './Orb'
+import { Totals } from './Totals'
+import { useKept } from './useKept'
+
+/** A live map of everything that runs in the folder of this agent. */
+export function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
+  const { t } = useI18n()
+  const live = useLocal(now.live)
+  const sessions = useKept(live)
+  const board = useBoard(ctx.a.id + '/sessions', undefined, true)
+  const [sel, open] = useState<Selection>()
+  const close = useCallback(() => open(undefined), [])
+
+  return (
+    <>
+      <PageBar facts={sessions && <Totals sessions={sessions} problem={now.problem} />} />
+      {now.problem && <Notice kind="warn">{translateText(now.problem, t)}</Notice>}
+      {!live && !now.problem && (
+        <div className="blank rnBlank isLoading" role="status">
+          <Orb client={ctx.client} state="working" />
+          <p>{t('running.looking')}</p>
+        </div>
+      )}
+      {live && live.unread.length > 0 && (
+        <Notice kind="warn">
+          {t('running.unread', {
+            clients: live.unread.map((c) => names[c]).join(', '),
+          })}
+        </Notice>
+      )}
+      {live && sessions && !sessions.length && <Empty ctx={ctx} />}
+      {live && sessions && (sessions.length > 0 || live.programs.length > 0) && (
+        <Board
+          agent={ctx.a.id}
+          root={ctx.a.root}
+          live={live}
+          sessions={sessions}
+          board={board}
+          sel={sel}
+          open={open}
+        />
+      )}
+      {sel && live && sessions && (
+        <Details ctx={ctx} sel={sel} live={live} sessions={sessions} open={open} close={close} />
+      )}
+    </>
+  )
+}

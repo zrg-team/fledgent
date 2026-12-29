@@ -1,0 +1,309 @@
+/* The first page: one card for each agent. */
+.projectGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  gap: 16px;
+}
+/* `--c` is the color of the agent. */
+.project {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 232px;
+  padding: 18px 18px 14px;
+  transition:
+    box-shadow 0.2s,
+    translate 0.25s var(--ease);
+}
+.project::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    260px circle at var(--x, 50%) var(--y, 0),
+    color-mix(in oklab, var(--c) 13%, transparent),
+    transparent 72%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.project:hover {
+  translate: 0 -2px;
+  box-shadow:
+    inset 0 0 0 1px var(--hair2),
+    inset 0 1px 0 var(--glint),
+    0 14px 34px -14px rgb(0 0 0 / calc(75% * var(--depth)));
+}
+.project:hover::before {
+  opacity: 1;
+}
+.projectOpen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.project :is(.projectNow, .iconBtn, footer .btn) {
+  position: relative;
+  z-index: 1;
+}
+.projectHead {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  pointer-events: none;
+}
+.projectHead > span:not(.projectPlate) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.projectHead b {
+  font-size: 15.5px;
+  letter-spacing: -0.018em;
+  line-height: 1.35;
+}
+.projectHead small {
+  pointer-events: auto;
+}
+.projectPlate {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: radial-gradient(
+    circle at 50% 30%,
+    color-mix(in oklab, var(--c) 30%, var(--surface)),
+    color-mix(in oklab, var(--c) 11%, var(--surface)) 78%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 22%, transparent);
+}
+.projectPlate .avatar,
+.projectPlate .avatar .agentSprite {
+  width: 32px;
+  height: 32px;
+}
+.projectHead .iconBtn {
+  align-self: flex-start;
+  margin: -5px -6px 0 -4px;
+  opacity: 0;
+  pointer-events: auto;
+}
+.project:hover .iconBtn,
+.project .iconBtn:is(:focus-visible, [aria-expanded='true']) {
+  opacity: 1;
+}
+/* The session that matters most, or a way to start one. */
+.projectNow {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink);
+  line-height: 1.45;
+  text-align: left;
+}
+p.projectNow {
+  display: flex;
+  align-items: center;
+}
+button.projectNow:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.projectNow > :is(.dot, .beat, svg) {
+  width: 12px;
+}
+.projectNow > .dot {
+  width: 7px;
+  margin-inline: 2.5px;
+}
+.projectNow > svg {
+  height: 14px;
+  color: var(--muted);
+}
+.projectNow b {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 550;
+}
+.projectNow > span:last-child {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.projectNow[data-s='none'] b {
+  color: var(--muted);
+  font-weight: 500;
+}
+.projectNow[data-s='none']:hover b {
+  color: var(--ink);
+}
+.projectNow:is([data-s='waiting'], [data-s='gone']) {
+  background: var(--caution-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--caution) 26%, transparent);
+}
+.projectNow[data-s='waiting'] > span:last-child,
+.projectNow[data-s='gone'] :is(svg, b) {
+  color: var(--caution);
+}
+.projectNow[data-s='working'] > span:last-child {
+  color: var(--accent);
+}
+.project dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  pointer-events: none;
+}
+.project dl > div {
+  min-width: 0;
+}
+.project dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+}
+.project dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.project [data-waiting='true'] dd {
+  color: var(--caution);
+}
+.project footer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 43px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+  color: var(--body);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.project footer > span {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.project footer > span:first-child {
+  flex: none;
+}
+.project footer svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.project footer .projectLearns {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  transition: opacity 0.15s;
+}
+.projectLearns .dot {
+  width: 6px;
+  height: 6px;
+}
+/* The button takes the place of the state while the pointer is on the card. */
+.project footer .btn {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  translate: 4px 0;
+  pointer-events: auto;
+  transition:
+    opacity 0.18s,
+    translate 0.25s var(--ease),
+    background-color var(--fast);
+}
+.project:hover footer .btn,
+.project footer .btn:focus-visible {
+  opacity: 1;
+  translate: 0 0;
+}
+.project:hover .projectLearns:not(:last-child),
+.project footer:has(.btn:focus-visible) .projectLearns {
+  opacity: 0;
+}
+@media (hover: none) {
+  .project .iconBtn {
+    opacity: 1;
+  }
+}
+.projectAdd {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 232px;
+  border: 1.5px dashed var(--hair2);
+  border-radius: var(--radius);
+  color: var(--body);
+}
+.projectAdd:hover {
+  border-color: var(--accent-edge);
+  background: var(--rest);
+}
+.projectAdd i {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 9px;
+  border-radius: 12px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--accent);
+  transition: scale 0.25s var(--ease);
+}
+.projectAdd:hover i {
+  scale: 1.07;
+}
+.projectAdd svg {
+  width: 19px;
+  height: 19px;
+}
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+.sub:has(.statusLine) {
+  margin-top: 2px;
+}
+
+/* What is lost and what stays when an agent is deleted. */
+/* On every page of an agent whose folder is missing. */
+.notice.folderGone {
+  flex: none;
+  margin: 0 20px 12px;
+}
+.folderGone code {
+  overflow-wrap: anywhere;
+}
+.folderGone .between {
+  align-items: center;
+  gap: 20px;
+}

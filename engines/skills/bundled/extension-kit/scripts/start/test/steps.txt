@@ -1,0 +1,10 @@
+# The words of the page are read, and the speed is remembered. All steps: references/testing.md.
+page "https://news.example/article" = "article.html"
+see "Seven words"
+popup
+see "7 words"
+see "1 min"
+picture "Over an article"
+type "Words a minute" = "300"
+popup
+value "Words a minute" = "300"

@@ -1,0 +1,1115 @@
+/*
+ * The agents in the app: a list of sessions beside a terminal, or all of them side by side. `--light`
+ * is the color of how a session is doing, and `--under` what lies below its mark.
+ */
+.tmMain,
+.tmPage {
+  --under: var(--bg);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+[data-mood] {
+  --light: var(--line);
+}
+[data-mood='working'] {
+  --light: var(--accent);
+}
+[data-mood='waiting'] {
+  --light: var(--caution);
+}
+:is([data-mood='idle'], [data-mood='open']) {
+  --light: var(--wire);
+}
+[data-mood='failed'] {
+  --light: var(--danger);
+}
+
+/* ---------- The list ---------- */
+.tmSplit {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 296px minmax(0, 1fr);
+  min-height: 0;
+}
+.tmList {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--hair);
+}
+.tmList > .shelfSearch {
+  flex: none;
+  width: auto;
+  margin: 10px 10px 6px;
+}
+.tmScroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 10px 14px;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+/* Only the lines that can be seen are here, between two empty elements, see lib/rows.ts. */
+.tmRows {
+  flex: none;
+}
+.tmLine {
+  display: flow-root;
+  padding-bottom: 1px;
+}
+.tmLine[data-kind='part']:not([data-close]) {
+  padding-top: 12px;
+}
+/* The name of a project, or of another part. A click closes it. */
+.tmList header {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-height: 30px;
+  padding: 0;
+}
+.tmList h2 {
+  flex: 1;
+  min-width: 0;
+}
+.tmList header .avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.tmFold {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 6px 0 5px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 520;
+  letter-spacing: -0.006em;
+  text-align: left;
+}
+.tmFold:hover {
+  color: var(--ink);
+}
+.tmFold > svg {
+  width: 13px;
+  height: 13px;
+  margin-right: -2px;
+  opacity: 0.75;
+  transition: rotate 0.2s var(--ease);
+}
+.tmFold[aria-expanded='false'] > svg {
+  rotate: -90deg;
+}
+.tmFold > .count {
+  margin-left: auto;
+}
+.tmFold[data-holds='true'] {
+  background: var(--sel);
+  color: var(--ink);
+}
+.tmFold:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+.tmFold:disabled > svg {
+  display: none;
+}
+.tmList header .link {
+  padding: 2px 6px;
+}
+.tmList header > .turning {
+  margin: 0 7px;
+  color: var(--muted);
+}
+/* One session. What it does stands below its name. */
+.tmRow {
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 10px 7px 9px;
+  border-radius: 11px;
+  text-align: left;
+}
+.tmRow > span:not(.tile, .tmMark) {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.tmRow b {
+  font-size: 13px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+.tmRow:hover {
+  --under: color-mix(in srgb, rgb(var(--veil)) 6%, var(--bg));
+  background: var(--hov);
+}
+.tmRow[aria-current] {
+  --under: color-mix(in srgb, rgb(var(--veil)) 9%, var(--bg));
+  background: var(--sel);
+  box-shadow: inset 0 1px 0 var(--glint);
+}
+.tmRow:is([data-mood='ended'], [data-mood='stopped']):not([aria-current]) :is(b, .tmMark) {
+  opacity: 0.68;
+}
+:is(.tmRow, .tmWork, .tmMore, .tmPlace, .tmFold):focus-visible {
+  outline-offset: -2px;
+}
+/* What the keys do, while there is room for it. */
+.tmList footer {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding: 28px 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tmList footer p {
+  font-size: inherit;
+}
+.tmList dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.tmList dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tmList dd {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+}
+
+/*
+ * What a session runs beside itself: its sub-agents, commands, timers and servers. A line goes
+ * from the mark of the session to each of them, and from a sub-agent to what it has started.
+ */
+.tmEntry {
+  --wire-tone: var(--hair2);
+}
+.tmEntry[data-on='true'] {
+  --wire-tone: var(--line);
+}
+:is(.tmWorks, .tmWorks ul) {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0 0 0 25px;
+  list-style: none;
+}
+.tmWorks {
+  padding-block: 2px 5px;
+}
+.tmWorks ul {
+  padding-left: 13px;
+}
+.tmWorks li {
+  position: relative;
+  min-width: 0;
+  padding-left: 14px;
+}
+.tmWorks li::before,
+.tmWorks li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 0;
+  border: 0 solid var(--wire-tone);
+  border-left-width: 1px;
+  pointer-events: none;
+}
+.tmWorks li::before {
+  width: 13px;
+  height: 24px;
+  border-bottom-width: 1px;
+  border-bottom-left-radius: 9px;
+}
+.tmWorks li:has(> .tmMore)::before {
+  height: 17px;
+}
+.tmWorks li:not(:last-child)::after {
+  bottom: 0;
+}
+.tmWork,
+.tmMore {
+  justify-content: flex-start;
+  width: 100%;
+  border-radius: 9px;
+  color: var(--muted);
+  text-align: left;
+}
+.tmWork {
+  gap: 9px;
+  min-height: 38px;
+  padding: 4px 9px 4px 7px;
+}
+.tmWork > svg {
+  width: 14px;
+  height: 14px;
+}
+.tmWorks li[data-runs='true'] > .tmWork:not([data-kind='server']) > svg {
+  color: var(--accent);
+}
+.tmWork[data-failed='true'] > svg {
+  color: var(--danger);
+}
+.tmWork > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.tmWork b {
+  color: var(--body);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.tmWork :is(small, time) {
+  font-size: 11.5px;
+}
+.tmWork time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.tmWork:hover {
+  background: var(--hov);
+}
+.tmWork[aria-current] {
+  background: var(--sel);
+}
+.tmWork:is(:hover, [aria-current]) b {
+  color: var(--ink);
+}
+.tmMore {
+  gap: 9px;
+  min-height: 27px;
+  padding: 3px 9px 3px 7px;
+  font-size: 12px;
+}
+.tmMore svg {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.2s var(--ease);
+}
+.tmMore[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.tmMore:hover {
+  color: var(--ink);
+}
+
+/* Sessions in other windows. The button at the end of a row brings one over. */
+.tmOut {
+  position: relative;
+}
+.tmOut > .tmRow {
+  padding-right: 46px;
+}
+.tmOut > .iconBtn {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+}
+.tmOut > .iconBtn:not(:disabled, :hover) {
+  color: var(--accent);
+}
+/* A copy of it goes on in the app. */
+.tmOut[data-copied='true'] > .tmRow > * {
+  opacity: 0.62;
+}
+
+/* ---------- The mark of a client with its light ---------- */
+.tmMark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+}
+.tmMark i {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  box-sizing: content-box;
+  place-items: center;
+  width: 8px;
+  height: 8px;
+  border: 2.5px solid var(--under, var(--bg));
+  border-radius: 50%;
+  background: var(--light);
+  background-clip: padding-box;
+  transition: border-color var(--fast);
+}
+/* Only how clear it is changes, so the graphics card can do this alone. */
+.tmMark[data-mood='working'] i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--under, var(--bg));
+  animation: tmPulse 1.6s ease-in-out infinite;
+}
+.tmMark[data-fresh='true'] i {
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  background-clip: padding-box;
+  color: var(--on-accent);
+}
+.tmMark i svg {
+  width: 9px;
+  height: 9px;
+  stroke-width: 4;
+}
+@keyframes tmPulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+/* What it does right now, or what it waits for. */
+.tmDoing {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tmDoing svg {
+  width: 12px;
+  height: 12px;
+}
+.tmDoing:is([data-mood='waiting'], [data-mood='failed']) {
+  color: var(--light);
+  font-weight: 560;
+}
+.tmDoing[data-fresh='true'] {
+  color: var(--accent);
+}
+/* The worktree of a session. The name gives way first, because the icon already says it. */
+.tmTree {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tmTree svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- One session ---------- */
+.tmPane {
+  container: pane / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--inset);
+}
+.tmPane > header {
+  container: paneHead / inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--hair);
+  background: var(--bg);
+}
+.tmTitle {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.tmTitle b {
+  font-size: 13.5px;
+  font-weight: 580;
+  letter-spacing: -0.012em;
+}
+.tmPane > header > .tmTree {
+  flex: 0 1 auto;
+  max-width: 190px;
+}
+.tmPane > header > .tmDoing {
+  flex: 0 1 auto;
+  max-width: 34%;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.tmPane > header > .tmDoing[data-mood='waiting'] {
+  background: var(--caution-soft);
+  box-shadow: none;
+}
+.tmPane > header > .tmDoing[data-mood='working'] svg {
+  color: var(--accent);
+}
+.tmTools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.tmTools .iconBtn {
+  width: 32px;
+  height: 32px;
+}
+/* Where a sub-agent or a command comes from. It leads back there. */
+.tmFrom {
+  flex: none;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 18px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+}
+.tmFrom > .cut {
+  flex: 0 1 auto;
+  color: var(--body);
+  font-weight: 550;
+}
+.tmFrom > .cut + .cut {
+  color: var(--muted);
+  font-weight: 400;
+}
+.tmFrom > svg {
+  width: 14px;
+  height: 14px;
+}
+.tmFrom:hover {
+  color: var(--ink);
+}
+.tmFrom:hover > svg {
+  color: var(--accent);
+}
+.tmFrom:focus-visible {
+  outline-offset: -2px;
+}
+.tmPane .terminalBox {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 2px 8px 16px;
+  border: 0;
+  border-radius: 0;
+}
+.terminalBox[hidden] {
+  display: none;
+}
+.tmPane > .notice {
+  margin: 0 12px 12px;
+}
+.tmPane > footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 18px;
+  border-top: 1px solid var(--hair);
+  background: var(--bg);
+}
+.tmPane > footer p {
+  flex: 1;
+  color: var(--body);
+}
+.tmQuiet {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.tmQuiet > .turning {
+  margin-right: 7px;
+  vertical-align: -2px;
+}
+
+/* ---------- A sub-agent, a command, a timer ---------- */
+.tmCommand {
+  flex: none;
+  max-height: 78px;
+  padding: 10px 18px;
+  overflow: auto;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  background: var(--bg);
+  line-height: 1.6;
+}
+.tmOutput {
+  position: relative;
+}
+.tmOutput > div {
+  height: 100%;
+}
+.tmOutput > .tmQuiet {
+  position: absolute;
+  inset: 16px 20px auto;
+}
+.tmFacts {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 14px;
+  padding: 18px 20px;
+  overflow-y: auto;
+  color: var(--body);
+}
+.tmFacts p:not(.tmQuiet) {
+  color: inherit;
+}
+.tmMembers {
+  display: grid;
+  gap: 2px;
+  max-width: 620px;
+}
+.tmTask .tmMark svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.tmPane > .tmNow {
+  min-height: 40px;
+  padding-block: 8px;
+}
+.tmNow .rnNow {
+  flex: 1;
+}
+
+/* ---------- Side by side ---------- */
+/* Which kinds of work are part of it. */
+.tmSorts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 10px 10px 0;
+}
+.tmSorts button {
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 520;
+}
+.tmSorts button:hover {
+  background: var(--rest);
+  color: var(--ink);
+}
+.tmSorts button[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--ink);
+}
+.tmSorts em {
+  color: var(--muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.tmGrid {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(260px, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+  padding: 10px;
+  overflow-y: auto;
+}
+.tmTile {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.tmGrid .tmPane {
+  --under: var(--surface);
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--hair2);
+  transition: box-shadow 0.18s;
+}
+.tmGrid .tmPane > :is(header, .tmFrom) {
+  background: var(--surface);
+}
+.tmGrid .tmPane > header {
+  height: 48px;
+  padding-left: 12px;
+}
+.tmGrid .tmMark {
+  width: 28px;
+  height: 28px;
+}
+.tmGrid .terminalBox {
+  padding-left: 12px;
+}
+/* Side by side, the names need the room. The other buttons come with the pointer or the keyboard. */
+.tmGrid .tmPane:not(:hover, :focus-within) .tmTools .iconBtn:not([data-main]) {
+  display: none;
+}
+.tmGrid .tmPane[data-active='true'] {
+  box-shadow: 0 0 0 1.5px var(--line);
+}
+.tmGrid .tmPane[data-mood='waiting'] {
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--caution) 60%, transparent);
+}
+/* An odd one takes the rest of its row. */
+.tmTile:last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+/* No session yet */
+.tmAlone {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- Dialogs ---------- */
+.startDialog {
+  width: min(620px, 100%);
+}
+.startDialog textarea {
+  min-height: 92px;
+}
+.startDialog > .dialogBody {
+  gap: 18px;
+}
+.startDialog .formEnd {
+  margin-top: 0;
+}
+.startDialog summary {
+  justify-self: start;
+  width: fit-content;
+}
+.formEnd small code {
+  padding: 0;
+  background: none;
+  font-size: 11px;
+}
+.tmAttach {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 10px;
+}
+.tmAttach ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 172px;
+  margin: 0;
+  padding: 1px;
+  overflow-y: auto;
+  list-style: none;
+}
+.tmAttach li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 230px;
+  padding: 6px;
+  border-radius: 11px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.tmAttach li > :is(img, svg) {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  background: var(--inset);
+  object-fit: cover;
+}
+.tmAttach li > svg {
+  padding: 10px;
+  color: var(--muted);
+}
+.tmAttach li > span {
+  display: grid;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.tmAttach li b {
+  font-weight: 550;
+}
+/* The one that finds any session of the computer */
+.bringDialog {
+  width: min(720px, 100%);
+}
+.tmBring {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 12px;
+}
+.tmFind {
+  display: flex;
+  gap: 10px;
+}
+.tmFind .shelfSearch {
+  flex: 1;
+  width: auto;
+}
+.tmFound {
+  height: min(52vh, 480px);
+  margin-inline: -10px;
+  padding-inline: 10px;
+  overflow-y: auto;
+}
+.tmFound h3 {
+  padding: 12px 10px 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.tmFound > div:first-child h3 {
+  padding-top: 2px;
+}
+.tmHit {
+  justify-content: flex-start;
+  gap: 13px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px 6px 11px;
+  border-radius: 10px;
+  text-align: left;
+  scroll-margin-block: 34px;
+}
+.tmHit[data-active='true'] {
+  background: var(--sel);
+}
+.tmHit > span:has(b) {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.tmHit b {
+  font-size: 13.5px;
+  font-weight: 540;
+}
+.tmHit time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tmFound > .tmQuiet {
+  display: grid;
+  place-items: center;
+  padding: 60px 0;
+}
+
+/* ---------- Little room ---------- */
+/*
+ * The name of the session in the header opens the list of all sessions, see Picker.tsx. The header
+ * stands above the terminal, so that the list is not behind it.
+ */
+.tmSplit[data-narrow='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tmPane > header:has(> .tmPick) {
+  position: relative;
+  z-index: 3;
+}
+.tmPick {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+/* It reads as the title it is beside the list. Only the arrows say that there is more to choose. */
+.tmPick > button {
+  justify-content: flex-start;
+  gap: 12px;
+  max-width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  text-align: left;
+}
+.tmPick > button > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.tmPick > button:is(:hover, [aria-expanded='true']) > svg {
+  color: var(--ink);
+}
+.tmPickList {
+  --under: var(--surface);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  width: max(min(100%, 560px), min(400px, 100cqi - 18px));
+  max-height: min(600px, 100cqh - 170px);
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  animation: popIn 0.2s var(--ease);
+}
+.tmPickList > .tmList {
+  flex: 1;
+  border: 0;
+}
+.tmPickList .tmRow:hover {
+  --under: color-mix(in srgb, rgb(var(--veil)) 6%, var(--surface));
+}
+.tmPickList .tmRow[aria-current] {
+  --under: color-mix(in srgb, rgb(var(--veil)) 9%, var(--surface));
+}
+@container stage (max-width: 900px) {
+  .tmGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tmTile:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+@container stage (max-width: 560px) {
+  .tmPane > header > .tmDoing {
+    display: none;
+  }
+  .tmPane > footer:not(.tmNow) {
+    flex-wrap: wrap;
+  }
+  .tmFind {
+    flex-direction: column;
+  }
+  .tmPane > footer p {
+    flex-basis: 100%;
+  }
+}
+@container stage (min-width: 1500px) {
+  .tmGrid:not([data-count='2'], [data-count='4']) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tmGrid:not([data-count='2'], [data-count='4']) .tmTile:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+/* ---------- What a search has found in conversations ---------- */
+.tmList .tmQuiet {
+  padding: 12px 10px;
+}
+.tmScroll > .notice {
+  margin: 6px 0;
+}
+.tmSaid {
+  padding-bottom: 6px;
+}
+.tmPlace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: var(--body);
+  font-size: 12.5px;
+  text-align: left;
+}
+.tmSaid .tmPlace {
+  width: calc(100% - 42px);
+  margin-left: 42px;
+  padding: 4px 9px;
+}
+.tmPlace:hover {
+  background: var(--hov);
+}
+.tmPlace[aria-current] {
+  background: var(--sel);
+}
+.tmPlace small {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tmMorePlaces {
+  color: var(--muted);
+}
+.tmSnippet {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tmHits .tmSnippet {
+  -webkit-line-clamp: 3;
+}
+::highlight(found) {
+  background: var(--mark, #6b5420);
+  color: var(--on-mark, #ffe9b8);
+}
+/* Finding something in the conversation on the page. It stands beside it, never over it. */
+.tmBoth {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.tmFindIn {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: min(330px, 42%);
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--hair);
+  background: var(--bg);
+}
+.tmFindIn > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 6px;
+}
+.tmFindIn > header .shelfSearch {
+  flex: 1;
+  width: auto;
+}
+.tmFindBar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px 8px 14px;
+  border-bottom: 1px solid var(--hair);
+}
+.tmFindBar > span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tmFindIn > .notice {
+  margin: 10px;
+}
+.tmHits {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+.tmHits > .btn {
+  height: auto;
+  min-height: 36px;
+  margin: 4px 2px;
+  padding-block: 7px;
+  text-align: left;
+  white-space: normal;
+}
+.tmHits > .tmQuiet {
+  padding: 10px;
+}
+/* Too narrow for both, also beside the results: the places stand above the conversation. */
+@container pane (max-width: 800px) {
+  .tmBoth:has(.tmFindIn) {
+    flex-direction: column-reverse;
+  }
+  .tmFindIn {
+    width: auto;
+    max-height: 42%;
+    border-bottom: 1px solid var(--hair);
+    border-left: 0;
+  }
+}
+
+/* ---------- A session and, to its right, what it has made. Neither covers the other. ---------- */
+.tmBeside {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.tmBeside > .tmPane {
+  flex: 1;
+}
+.tmMade {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: clamp(340px, var(--made, 46%), calc(100% - 360px));
+  min-height: 0;
+  border-left: 1px solid var(--hair);
+  background: var(--bg);
+}
+.splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  z-index: 2;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  inset: 0 3px 0 4px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.splitter:is(:hover, :active, :focus-visible)::after {
+  opacity: 1;
+}
+.splitter:focus-visible {
+  outline: 0;
+}
+@container stage (max-width: 760px) {
+  .tmBeside {
+    flex-direction: column;
+  }
+  .tmMade {
+    width: auto;
+    height: 55%;
+    border-top: 1px solid var(--hair);
+    border-left: 0;
+  }
+  .splitter {
+    display: none;
+  }
+}
+/* The dot at its mark says the same. */
+@container paneHead (max-width: 460px) {
+  .tmPane > header > .tmDoing {
+    display: none;
+  }
+}

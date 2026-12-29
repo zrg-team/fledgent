@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fledgent Promptling, Sprig">
+  <path fill="#98F0D5" d="M43 0H85C101 0 110 1 118 9S128 27 128 43V85C128 101 126 111 118 119S101 128 85 128H43C27 128 18 127 10 119S0 101 0 85V43C0 27 2 17 10 9S27 0 43 0Z" />
+  <g transform="translate(17.0 17.0) scale(0.97916667)">
+    <path fill="#102F23" d="M43 30V20Q23 20 21 4 38 2 47 13 52 1 74 1 74 20 53 20V30Z" />
+    <path fill="#102F23" d="M23 25H73Q84 25 84 36V53L48 72 12 53V36Q12 25 23 25Z" />
+    <g transform="translate(48 44) scale(0.87)">
+      <path fill="#98F0D5" d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z M4 4H26V14H4Z" />
+    </g>
+    <path fill="#197F64" d="M7 58 45 78V95L7 75Z" />
+    <path fill="#102F23" d="M89 58 51 78V95L89 75Z" />
+  </g>
+</svg>

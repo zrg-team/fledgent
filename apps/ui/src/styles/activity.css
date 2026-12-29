@@ -1,0 +1,113 @@
+/* What has changed in an agent, a part for each day. A thin line joins what follows on each other. */
+.log {
+  display: grid;
+  gap: 30px;
+  max-width: 1120px;
+}
+.log section {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 20px;
+}
+/* The day stays in view while its entries pass. */
+.log h2 {
+  position: sticky;
+  top: 6px;
+  display: grid;
+  gap: 1px;
+  padding-top: 10px;
+  font-size: 14px;
+}
+.log ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.log li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  align-items: center;
+}
+/* From one icon to the next. */
+.log li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(50% + 20px);
+  left: 91.5px;
+  width: 1px;
+  height: calc(100% - 40px);
+  background: var(--hair2);
+}
+.log time {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.logRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 11px;
+  text-align: left;
+}
+.logRow > span:not(.tile, .chip) {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.logRow b {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.logRow small {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+/* The rows need no arrow until somebody points at one. */
+.logRow > svg {
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  color: var(--muted);
+  opacity: 0;
+  translate: -4px 0;
+  transition:
+    opacity var(--fast),
+    translate 0.2s var(--ease);
+}
+button.logRow:hover {
+  background: var(--hov);
+}
+button.logRow:is(:hover, :focus-visible) > svg {
+  opacity: 1;
+  translate: 0 0;
+}
+button.logRow:hover .tile {
+  color: var(--ink);
+}
+@container stage (max-width: 700px) {
+  .log section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .log h2 {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    padding-top: 0;
+  }
+  .log li {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .log li:not(:last-child)::after {
+    left: 87.5px;
+  }
+}

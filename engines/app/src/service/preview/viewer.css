@@ -1,0 +1,29 @@
+:root { color-scheme: dark; --back: #14171a; --ink: #e6ecea; --muted: #97a5a1; --quote: #b3bfbb; --link: #7be0be;
+  --code: #22282c; --block: #1b2024; --head: #1d2327; --edge: #2c3438; --bar: #3a4540; --tile: #20252a; --tile2: #1a1e22; }
+/* The app tells a frame which theme it has. In a browser, the system decides. */
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --back: #fafbfb; --ink: #1d2020; --muted: #5d6161;
+  --quote: #3a3e3e; --link: #006e59; --code: #e9ebeb; --block: #f0f2f2; --head: #f0f2f2; --edge: #d8d9d9; --bar: #bfc4c2;
+  --tile: #eceeee; --tile2: #fff; } }
+* { box-sizing: border-box; }
+body { display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 28px;
+  background: var(--back); color: var(--ink); font: 15px/1.65 system-ui, sans-serif; }
+img, video { max-width: 100%; max-height: calc(100vh - 56px); border-radius: 4px; }
+img { cursor: zoom-in; background: repeating-conic-gradient(var(--tile) 0 25%, var(--tile2) 0 50%) 0 0/20px 20px; }
+img.small { image-rendering: pixelated; }
+body.real { place-items: start; } body.real img { max-width: none; max-height: none; cursor: zoom-out; }
+audio { width: min(620px, 90vw); }
+figure { margin: 0; } figcaption { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-self: start; gap: 18px; width: 100%; }
+.many img { display: block; width: 100%; height: 130px; margin-bottom: 6px; object-fit: contain; cursor: default; }
+article { align-self: start; width: min(760px, 100%); padding-bottom: 60px; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.25; } h2 { margin-top: 1.8em; } a { color: var(--link); }
+code { padding: 1px 5px; border-radius: 4px; background: var(--code); font-size: 0.9em; }
+pre { overflow: auto; padding: 14px 16px; border-radius: 8px; background: var(--block); } pre code { padding: 0; background: none; }
+blockquote { margin: 0; padding-left: 16px; border-left: 3px solid var(--bar); color: var(--quote); }
+.wide { width: 100%; overflow: auto; align-self: start; }
+table { border-collapse: collapse; font-size: 13.5px; } td, th { padding: 6px 12px; border: 1px solid var(--edge); text-align: left; vertical-align: top; }
+th { background: var(--head); }
+/* A 3D file keeps its dark room. Its lights and lines are made for that. */
+body.model { display: block; padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 38%, #2a3236, #14171a 72%); }
+canvas { display: block; width: 100vw; height: 100vh; outline: none; opacity: 0; transition: opacity 0.35s; touch-action: none; }
+[data-ready] canvas { opacity: 1; }

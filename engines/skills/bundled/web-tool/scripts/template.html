@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{name}</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23285e4f'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <style>
+      /* A plain start. Replace the colours, the type and the layout with ones that fit the subject. */
+      :root {
+        color-scheme: light dark;
+        --paper: light-dark(#f4f5f2, #14181a);
+        --card: light-dark(#ffffff, #1d2326);
+        --ink: light-dark(#1b2424, #edf2f1);
+        --soft: light-dark(#5b6765, #a4b1ae);
+        --line: light-dark(#d9dedb, #343d40);
+        --brand: light-dark(#1f6b57, #7fd8bb);
+        --on-brand: light-dark(#ffffff, #0c2a22);
+        --warn: light-dark(#a5371f, #ffab98);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/1.5 system-ui, sans-serif;
+      }
+      main {
+        display: grid;
+        gap: 20px;
+        width: min(720px, 100% - 32px);
+        margin: 40px auto 80px;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(28px, 6vw, 40px);
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        color: var(--soft);
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 12px;
+      }
+      label {
+        display: grid;
+        flex: 1 1 160px;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      input,
+      select,
+      button {
+        min-height: 46px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--card);
+        color: inherit;
+        font: inherit;
+      }
+      input,
+      select {
+        width: 100%;
+        padding: 0 14px;
+      }
+      button {
+        padding: 0 18px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.main {
+        border-color: transparent;
+        background: var(--brand);
+        color: var(--on-brand);
+      }
+      :focus-visible {
+        outline: 3px solid var(--brand);
+        outline-offset: 2px;
+      }
+      ul {
+        display: grid;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 8px 8px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+      }
+      li span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      /* The field for a file is a button like the others. The real field is there, but not seen. */
+      .file {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        min-height: 46px;
+        padding: 0 18px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--card);
+        font-size: inherit;
+        cursor: pointer;
+      }
+      .file input {
+        position: absolute;
+        inset: 0;
+        height: 100%;
+        opacity: 0.01;
+        cursor: pointer;
+      }
+      .file:focus-within {
+        outline: 3px solid var(--brand);
+        outline-offset: 2px;
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      [role='status'] {
+        min-height: 1.5em;
+        color: var(--soft);
+        font-size: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Replace this tool</h1>
+        <p>It only shows how the parts work together: one list, kept in the browser and in a file.</p>
+      </header>
+      <form>
+        <label>What <input name="what" required maxlength="80" autocomplete="off" /></label>
+        <button class="main">Add</button>
+      </form>
+      <ul></ul>
+      <p role="status"></p>
+      <footer>
+        <button id="undo">Undo</button>
+        <button id="save">Save to a file</button>
+        <label class="file">Open a file <input type="file" accept="application/json,.json" /></label>
+      </footer>
+    </main>
+    <script>
+      /**
+       * Keeps the data in this browser and gives it to the user as a file. A page from the disk can
+       * lose what a browser keeps, so the file is the safe copy.
+       */
+      function keep(name, empty, show) {
+        const past = []
+        let data = structuredClone(empty),
+          safe = true
+        try {
+          data = { ...data, ...JSON.parse(localStorage.getItem(name) ?? '{}') }
+        } catch {
+          safe = false
+        }
+        function put(next) {
+          data = next
+          try {
+            localStorage.setItem(name, JSON.stringify(data))
+          } catch {
+            safe = false
+          }
+          show(data, safe)
+        }
+        return {
+          get data() {
+            return data
+          },
+          /** store.change((d) => d.items.push(item)) draws the page again and can be undone. */
+          change(edit) {
+            past.push(structuredClone(data))
+            const next = structuredClone(data)
+            edit(next)
+            put(next)
+          },
+          undo() {
+            const last = past.pop()
+            if (last) put(last)
+            return !!last
+          },
+          save() {
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+            a.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+          },
+          async open(file) {
+            const next = JSON.parse(await file.text())
+            // A wrong file must not destroy what is there.
+            for (const [key, value] of Object.entries(empty))
+              if (Array.isArray(value) !== Array.isArray(next[key]) || typeof value !== typeof next[key])
+                throw Error('wrong file')
+            past.push(structuredClone(data))
+            put({ ...structuredClone(empty), ...next })
+          },
+          start: () => show(data, safe),
+        }
+      }
+
+      const $ = (query) => document.querySelector(query)
+      const say = (text) => ($('[role=status]').textContent = text)
+      const store = keep('{name}', { items: [] }, ({ items }, safe) => {
+        $('ul').replaceChildren(
+          ...items.map((item, i) => {
+            const li = document.createElement('li'),
+              text = document.createElement('span'),
+              drop = document.createElement('button')
+            // textContent, never innerHTML: what a user types is not code.
+            text.textContent = item.what
+            drop.textContent = 'Remove'
+            drop.setAttribute('aria-label', 'Remove ' + item.what)
+            drop.onclick = () => store.change((d) => d.items.splice(i, 1))
+            li.append(text, drop)
+            return li
+          }),
+        )
+        $('#undo').disabled = false
+        say(!safe ? 'This browser keeps nothing. Save to a file.' : items.length ? items.length + ' in the list' : 'Nothing here yet.')
+      })
+      $('form').onsubmit = (e) => {
+        e.preventDefault()
+        const what = e.target.what.value.trim()
+        if (!what) return
+        store.change((d) => d.items.push({ what }))
+        e.target.reset()
+        e.target.what.focus()
+      }
+      $('#undo').onclick = () => store.undo() || say('There is nothing to undo.')
+      $('#save').onclick = () => store.save()
+      $('[type=file]').onchange = async (e) => {
+        try {
+          await store.open(e.target.files[0])
+        } catch {
+          say('This is not a file of this tool. Nothing was changed.')
+        }
+        e.target.value = ''
+      }
+      store.start()
+    </script>
+  </body>
+</html>

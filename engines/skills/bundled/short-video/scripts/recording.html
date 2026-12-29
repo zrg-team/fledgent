@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>{name}</title>
+  <style>
+    :root {
+      --ink: #ffffff;
+      --accent: #ffd34d;
+      --dark: #14171c;
+    }
+    html,
+    body {
+      margin: 0;
+      background: var(--dark);
+    }
+    main {
+      position: relative;
+      width: {width}px;
+      height: {height}px;
+      overflow: hidden;
+      background: var(--dark);
+      color: var(--ink);
+      font-family: 'Segoe UI', 'Helvetica Neue', Roboto, sans-serif;
+    }
+    section,
+    .footage {
+      position: absolute;
+      inset: 0;
+    }
+    /* A title over the picture. It comes and goes with a spoken line. */
+    .title {
+      position: absolute;
+      left: 96px;
+      bottom: 210px;
+      padding: 20px 34px 24px;
+      font-size: 60px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      background: var(--dark);
+      border-radius: 6px;
+      box-shadow: inset 8px 0 0 var(--accent);
+    }
+    .captions {
+      position: absolute;
+      left: 160px;
+      right: 160px;
+      bottom: 64px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0 13px;
+      font-size: 52px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-shadow:
+        0 0 12px #000c,
+        0 2px 3px #000c;
+      -webkit-text-stroke: 7px #14171ccc;
+      paint-order: stroke fill;
+    }
+    .captions [data-now] {
+      color: var(--accent);
+    }
+    /* Upright: under the face, and away from the buttons of the apps. */
+    [data-shape='tall'] .title {
+      left: 120px;
+      right: 300px;
+      bottom: auto;
+      top: 850px;
+      width: fit-content;
+      font-size: 68px;
+    }
+    [data-shape='tall'] .captions {
+      left: 120px;
+      right: 300px;
+      bottom: 690px;
+      font-size: 68px;
+    }
+  </style>
+  <main data-size="{width}x{height}">
+    <section id="talk" data-cut>
+      <!-- data-moves: TIME ZOOM at X Y in percent, for example "0 1; @4 1.2 at 48 34; @6 1". -->
+      <div class="footage" data-moves="0 1" data-moves-tall="0 1 at 50 50">
+        <video src="{clip}" data-cut></video>
+      </div>
+      <!-- <h1 class="title" data-in="rise" data-out="fade" data-from="@{first}+0.4" data-to="@{first}.end">A title</h1> -->
+    </section>
+    <div class="captions" data-chars="30" data-chars-tall="18"></div>
+  </main>
+  <script src="cut.js"></script>
+  <script src="film.js"></script>
+  <script src="stage.js"></script>
+</html>

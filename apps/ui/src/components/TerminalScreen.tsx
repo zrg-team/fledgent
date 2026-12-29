@@ -1,0 +1,199 @@
+import type { Client } from '@fledgent/contracts'
+import type { Terminal as Screen } from '@xterm/xterm'
+import { useEffect, useRef, useState } from 'react'
+import { localizeSample } from '../demo/localize'
+import { useI18n } from '../i18n/I18nProvider'
+import { pageKey, typist, windows } from '../lib/screen'
+import { linkNames, openScreen } from '../lib/xterm'
+import { demo, terminal } from '../services/api'
+import { Notice } from './Notice'
+
+/** Dragging an edge changes the size many times. The program hears only where it ends. */
+const settled = 90
+
+/**
+ * New output is asked for when the last one can be drawn. A window that nobody sees draws nothing,
+ * so its terminals cost nothing. When it is seen again, they get the picture as it is then.
+ */
+const drawn = () => new Promise((done) => requestAnimationFrame(done))
+
+function isEmpty({ buffer: { active } }: Screen) {
+  for (let i = 0; i < active.length; i++) if (active.getLine(i)?.translateToString(true)) return false
+  return true
+}
+
+/**
+ * Shows the terminal `id` of the service and passes on what is typed. It starts with the picture
+ * as it is now and the rows above it, so a page can be left and opened again. `ended` is called at the end,
+ * with whether there is anything to see.
+ * With `client` the user works in it: it fills its place and gets every key that a client uses.
+ */
+export function TerminalScreen<Hit>({
+  id,
+  label,
+  client,
+  active = false,
+  hidden = false,
+  files,
+  ended,
+}: {
+  id: string
+  label: string
+  client?: Client
+  /** The keyboard goes to this one. */
+  active?: boolean
+  /** It goes on without being seen, so it is there at once when it is needed again. */
+  hidden?: boolean
+  /** Names of files in the text that lead to them. */
+  files?: { find: (name: string) => Hit | undefined; open: (hit: Hit) => void }
+  ended?: (empty: boolean) => void
+}) {
+  const { t } = useI18n()
+  const box = useRef<HTMLDivElement>(null)
+  const shown = useRef<Screen>(null)
+  const finish = useRef(ended)
+  finish.current = ended
+  const names = useRef(files)
+  names.current = files
+  const [lost, setLost] = useState(false),
+    [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    const place = box.current!
+    const { screen, room } = openScreen(place, client ? 'client' : 'log')
+    shown.current = screen
+    linkNames(
+      screen,
+      (name) => names.current?.find(name),
+      (hit) => names.current?.open(hit),
+    )
+    let alive = true,
+      open = true,
+      // Questions in the old output were answered when they were asked.
+      old = true
+    const type = typist((text) => terminal.write(id, text))
+
+    screen.onData((text) => {
+      if (open && !old) void type(text)
+    })
+    screen.attachCustomKeyEventHandler((e) => {
+      if (pageKey(e)) return false
+      const ctrl = e.ctrlKey || e.metaKey,
+        key = e.key.toLowerCase()
+      // The browser copies and pastes. Without a selection, Ctrl+C interrupts.
+      if (ctrl && !e.altKey && (key === 'v' || (key === 'c' && screen.hasSelection()))) return false
+      // Without a client the keyboard must be able to leave the terminal.
+      if (e.key === 'Tab') return !!client
+      if (client && e.key === 'Enter' && e.shiftKey) {
+        // Terminals send the same for both, so a new line is sent the way clients know it.
+        if (e.type === 'keydown') void type('\x1b\r')
+        e.preventDefault()
+        return false
+      }
+      return true
+    })
+    /** A picture cannot be typed. The client takes it from the clipboard when it is told to. */
+    function paste(e: ClipboardEvent) {
+      const { types = [] } = e.clipboardData ?? {}
+      if (!client || types.includes('text/plain') || !types.includes('Files')) return
+      e.preventDefault()
+      e.stopPropagation()
+      void type(client === 'claude' && windows ? '\x1bv' : '\x16')
+    }
+    place.addEventListener('paste', paste, true)
+    /**
+     * The output is laid out for the size of the real terminal, so a new size goes there first
+     * and comes back with the output. Only text that is complete can be laid out again here.
+     */
+    let asked = '',
+      timer = 0
+    function fit() {
+      const size = room()
+      if (!size) return
+      if (!open) return screen.resize(size.cols, size.rows)
+      if (asked === size.cols + 'x' + size.rows) return
+      asked = size.cols + 'x' + size.rows
+      terminal.resize(id, size).catch(() => {})
+    }
+    const sizes = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(fit, settled)
+    })
+    sizes.observe(place)
+
+    async function follow() {
+      let from = 0
+      while (alive) {
+        const part = await terminal.read(id, from)
+        if (!alive) return
+        // The picture as it is now. Someone who reads in the rows above stays where they are.
+        const { viewportY, baseY } = screen.buffer.active,
+          again = part.from > from
+        if (again) screen.reset()
+        screen.resize(part.size.cols, part.size.rows)
+        const text = demo ? localizeSample(part.text, t) : part.text
+        await new Promise<void>((done) => screen.write(text, done))
+        if (!alive) return
+        if (again && viewportY < baseY) screen.scrollToLine(viewportY)
+        from = part.to
+        // The library draws a wrong cursor on a screen without any text, so that one stays hidden.
+        const empty = part.ended && isEmpty(screen)
+        if (old && !part.more) {
+          old = false
+          setReady(!empty)
+          // The keyboard was here before the page knew that the client wants to hear about it.
+          // A client that thinks nobody is there hides its cursor.
+          if (screen.modes.sendFocusMode && document.activeElement === screen.textarea)
+            void type('\x1b[I')
+        }
+        if (!part.ended) {
+          await drawn()
+          continue
+        }
+        open = false
+        screen.options.disableStdin = true
+        await new Promise<void>((done) => screen.write('\x1b[?25l', done))
+        if (!alive) return
+        fit()
+        finish.current?.(empty)
+        return
+      }
+    }
+    follow().catch(() => {
+      open = false
+      if (!alive) return
+      setLost(true)
+      finish.current?.(true)
+    })
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      place.removeEventListener('paste', paste, true)
+      sizes.disconnect()
+      screen.dispose()
+      shown.current = null
+    }
+  }, [id, client])
+
+  useEffect(() => {
+    if (active) shown.current?.focus()
+  }, [active, id])
+
+  return (
+    <>
+      <div
+        className="terminalBox"
+        hidden={hidden}
+        role="group"
+        aria-label={label}
+        data-client={client}
+        data-ready={ready}
+        // Escape belongs to the program. On the page around it, it would go back.
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <div ref={box} />
+      </div>
+      {lost && <Notice kind="warn">{t('studio.terminalLost')}</Notice>}
+    </>
+  )
+}

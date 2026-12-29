@@ -1,0 +1,40 @@
+name: Check Fledgent
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "pydantic>=2.7,<3"
+      - run: python scripts/engine.py
+      - run: npm ci
+      - run: npm run check
+      - run: cargo test --locked --manifest-path engines/js/Cargo.toml
+      - run: cargo build --locked --examples --manifest-path engines/app/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/app/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/scan/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/meter/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/skills/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/live/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/term/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/wait/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/disk/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/memory/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/tools/Cargo.toml
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - run: npm run desktop:prepare
+      - run: cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml

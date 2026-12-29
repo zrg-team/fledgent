@@ -1,0 +1,37 @@
+/* A terminal inside a page. xterm.js draws the text, and the colors come from theme.css. */
+[data-terminals='dark'] :is(.terminalBox, .tmTalkBox, .tmLocked) {
+  color-scheme: dark;
+}
+.terminalBox {
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  background: var(--inset);
+  padding: 12px 4px 12px 14px;
+}
+.terminalBox:focus-within {
+  border-color: var(--accent-edge);
+}
+.terminalBox > div {
+  height: 340px;
+  font-family: var(--mono);
+}
+/* A client fills its place. It comes in when its first page is complete. */
+.terminalBox[data-client] > div {
+  height: 100%;
+  transition: opacity 0.12s;
+}
+.terminalBox[data-client][data-ready='false'] > div {
+  opacity: 0;
+}
+.terminalBox .xterm-viewport {
+  background: transparent !important;
+}
+.terminalBox .slider {
+  border-radius: 4px;
+}
+@container stage (max-width: 700px) {
+  .terminalBox:not([data-client]) > div {
+    height: 260px;
+  }
+}

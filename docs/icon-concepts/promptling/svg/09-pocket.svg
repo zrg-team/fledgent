@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fledgent Promptling, Pocket">
+  <path fill="#FFE5A5" d="M43 0H85C101 0 110 1 118 9S128 27 128 43V85C128 101 126 111 118 119S101 128 85 128H43C27 128 18 127 10 119S0 101 0 85V43C0 27 2 17 10 9S27 0 43 0Z" />
+  <g transform="translate(14.5 14.5) scale(1.03125000)">
+    <g transform="translate(48 48) scale(0.94) rotate(-7) translate(-48 -48)">
+      <g transform="translate(3 0) scale(0.94 0.87)">
+        <path fill="#102F23" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z" />
+      </g>
+      <path fill="#102F23" d="M19 22H77Q87 22 87 32V69Q87 92 65 92H19Q9 92 9 82V32Q9 22 19 22Z" />
+      <rect fill="#D5FF67" x="16" y="29" width="64" height="39" rx="5" />
+      <g transform="translate(48 48) scale(0.92)">
+        <path fill="#102F23" d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z M4 4H26V14H4Z" />
+      </g>
+      <path fill="#FFFAE4" d="M25 71H32V76H37V83H32V88H25V83H20V76H25Z" />
+      <circle fill="#FF9762" cx="59" cy="81" r="5.5" />
+      <circle fill="#FF9762" cx="74" cy="76" r="5.5" />
+    </g>
+  </g>
+</svg>

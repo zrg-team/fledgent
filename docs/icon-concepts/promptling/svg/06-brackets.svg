@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fledgent Promptling, Brackets">
+  <path fill="#122522" d="M43 0H85C101 0 110 1 118 9S128 27 128 43V85C128 101 126 111 118 119S101 128 85 128H43C27 128 18 127 10 119S0 101 0 85V43C0 27 2 17 10 9S27 0 43 0Z" />
+  <g transform="translate(18.5 18.5) scale(0.94791667)">
+    <path fill="#96F6D1" d="M42 32V22H32V17H26V6H41V11H49V6H56V1H70V14H64V20H54V32Z" />
+    <path fill="#D5FF67" d="M2 26H28V36H13V71H33V91H19V82H2Z M94 26H68V36H83V71H63V91H77V82H94Z" />
+    <g transform="translate(48 53) scale(0.97)">
+      <path fill="#F2FFE2" d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z M4 4H26V14H4Z" />
+    </g>
+  </g>
+</svg>

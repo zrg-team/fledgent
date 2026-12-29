@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{name}</title>
+    <style>
+      /* Replace the colours and the fonts so that they fit the subject. */
+      :root {
+        --paper: #f6f1e7;
+        --ink: #1d2433;
+        --soft: #5d6473;
+        --accent: #c2472d;
+        --head: Georgia, 'Times New Roman', serif;
+        --text: 'Segoe UI', 'Helvetica Neue', Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      section {
+        padding: 110px 130px 100px;
+        background: var(--paper);
+        color: var(--ink);
+        font: 40px/1.45 var(--text);
+      }
+      h1,
+      h2 {
+        font-family: var(--head);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: 128px;
+        line-height: 1.04;
+      }
+      h2 {
+        max-width: 1500px;
+        font-size: 72px;
+        line-height: 1.12;
+      }
+      .foot {
+        position: absolute;
+        right: 130px;
+        bottom: 54px;
+        color: var(--soft);
+        font-size: 24px;
+      }
+      .title {
+        display: grid;
+        align-content: end;
+        gap: 40px;
+      }
+      .split {
+        display: grid;
+        grid-template: auto 1fr / 1fr 1fr;
+        gap: 70px 100px;
+      }
+      .split h2 {
+        grid-column: 1 / -1;
+      }
+      .number {
+        color: var(--accent);
+        font: 600 300px/0.9 var(--head);
+        letter-spacing: -0.05em;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-size="{size}">
+      <section class="title">
+        <h1>The one thing people should take home</h1>
+        <p>Who speaks, and where</p>
+        <div class="notes">Why this matters to the people in the room.</div>
+      </section>
+      <section class="split">
+        <h2>The heading says the message, not the topic</h2>
+        <p>One picture, one number or three short points that prove it.</p>
+        <p class="number">3</p>
+        <span class="foot" data-number data-minor></span>
+        <div class="notes">What you say while this is on the screen.</div>
+      </section>
+    </main>
+    <script src="show.js"></script>
+  </body>
+</html>

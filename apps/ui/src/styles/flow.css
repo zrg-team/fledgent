@@ -1,0 +1,101 @@
+/* Pages that show what goes in, what comes of it and who gets it: Freehand and Grown. */
+.handBoard {
+  grid-template-columns: 29% 38.5% 18.4%;
+}
+.handBoard > .boardColumn,
+.grownBoard > .boardColumn {
+  gap: 12px;
+}
+
+/* The large node in the middle, and its screen */
+.node.mainNode {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 12px;
+  width: 100%;
+  padding: 15px 16px 16px;
+  background: radial-gradient(
+    130% 120% at 20% 0,
+    color-mix(in oklab, var(--accent) 14%, var(--surface)),
+    var(--surface) 75%
+  );
+  box-shadow:
+    0 0 0 1px var(--accent-edge),
+    var(--lift);
+}
+.mainTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mainTop > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.mainTop > strong {
+  flex: 1;
+  font-size: 15px;
+  letter-spacing: -0.014em;
+}
+.mainTop > em {
+  color: var(--accent);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 550;
+}
+.screen {
+  display: grid;
+  grid-template-columns: 100%;
+  /* A fixed height for its lines, so that a full screen is as high as an empty one. */
+  grid-auto-rows: 20px;
+  align-content: start;
+  height: 184px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--inset);
+  color: var(--body);
+  font: 12px/20px var(--mono);
+}
+.screen i {
+  color: var(--muted);
+  font-style: normal;
+}
+.screen code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.screen > span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.screen > [data-named='true'] {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+/* Each tool with the command that takes its place */
+.swaps {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.swaps li {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 3px;
+}
+.swaps b {
+  font: 600 12.5px/1.5 var(--mono);
+}
+.swaps .cmd {
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 5px 5px 5px 12px;
+  border-radius: 9px;
+}

@@ -1,0 +1,620 @@
+/*
+ * Apps: the gallery, the page of one app with the way into a project, and the apps of one agent. The
+ * pictures and what lies on them are in covers.css.
+ */
+
+/* ---------- The gallery: pictures first, one line of words, one state ---------- */
+.appParts {
+  display: grid;
+  gap: 28px;
+}
+.appParts > section {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 12px;
+}
+.appGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 18px;
+}
+.appCard {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.appCard:hover {
+  translate: 0 -3px;
+}
+.appCard .cover > * {
+  transition: scale 0.5s var(--ease);
+}
+.appCard:is(:hover, :focus-visible) .cover > * {
+  scale: 1.045;
+}
+.appText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px 15px;
+}
+.appText > b {
+  font-size: 14.5px;
+  letter-spacing: -0.015em;
+}
+.appText > span:not(.appFoot) {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.appFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 13px;
+  margin-top: auto;
+  padding-top: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.appFoot > :is(span, em) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.appFoot svg {
+  width: 14px;
+  height: 14px;
+}
+.appFoot em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 550;
+}
+:is(.appFoot, .appRow, .usedApp, .setUp) [data-tone='good'] {
+  color: var(--accent);
+}
+:is(.appFoot, .appRow, .usedApp, .setUp) [data-tone='ask'] {
+  color: var(--caution);
+}
+/* The ones that work in a project already are few: the picture stands beside the words. */
+.appGrid[data-part='mine'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+}
+.appGrid[data-part='mine'] .appCard {
+  flex-direction: row;
+}
+.appGrid[data-part='mine'] .cover {
+  flex: none;
+  width: 236px;
+}
+.appGrid[data-part='mine'] .appText {
+  justify-content: center;
+  padding-inline: 22px;
+}
+.appGrid[data-part='mine'] .appFoot {
+  margin-top: 0;
+}
+
+/* ---------- One app: what it makes at the left, the way into a project at the right ---------- */
+.appPage {
+  display: grid;
+  grid-template-columns: minmax(0, 860px) minmax(340px, 384px);
+  align-items: start;
+  justify-content: center;
+  gap: 32px;
+}
+.appMain {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 24px;
+}
+.appMain > section {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 12px;
+}
+.appMain > section > h2 + p {
+  margin-top: -9px;
+}
+.appMain > .bread {
+  margin-bottom: -14px;
+}
+.appTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+/* The keyboard goes on from here, see AppPage.tsx. */
+.appTitle h1:focus-visible {
+  outline: 0;
+}
+.appTitle p {
+  flex: 1 0 100%;
+  max-width: 68ch;
+  color: var(--body);
+  font-size: 14px;
+}
+.appJump {
+  display: none;
+}
+.appUsers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -8px;
+}
+.appUsers .avatar {
+  width: 20px;
+  height: 20px;
+}
+/* Examples of what to ask for. The words of the user, so they are said and not named. */
+.appTries {
+  display: grid;
+  gap: 2px;
+}
+.appTries button {
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--body);
+  font-size: 13px;
+  text-align: left;
+}
+.appTries:not(.rowList) button {
+  margin-inline: -10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.appTries button:is(:hover, [aria-pressed='true']) {
+  background: var(--hov);
+  color: var(--ink);
+}
+.appTries q {
+  quotes: '\201C' '\201D';
+}
+.appTries q::before,
+.appTries q::after {
+  color: var(--muted);
+}
+.appTries svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+/* ---------- What the agent gets, part by part ---------- */
+.appPart {
+  overflow: hidden;
+}
+.partHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 0;
+  color: var(--ink);
+}
+summary.partHead:hover {
+  background: var(--rest);
+}
+summary.partHead:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius);
+}
+.partHead > span:not(.tile) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.partHead > small {
+  flex: none;
+}
+.partHead > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.appPart > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.appPart .appRow {
+  border-top: 1px solid var(--hair);
+}
+.appRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 16px;
+}
+.appRow > :is(span:not(.shelfMark), button:not(.switch)) {
+  display: grid;
+  flex: 1;
+  justify-content: stretch;
+  justify-items: start;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+.appRow b {
+  max-width: 100%;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.appRow small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.appRow small[data-tone] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.appRow small[data-tone] svg {
+  width: 13px;
+  height: 13px;
+}
+.appRow > button:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.appRow[data-off='true'] :is(b, small, .shelfMark) {
+  opacity: 0.6;
+}
+.getProgram {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 6px;
+  padding: 6px 0 4px 42px;
+}
+.briefText {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 8px;
+}
+.briefText textarea {
+  padding: 12px 14px;
+  color: var(--body);
+  line-height: 1.65;
+}
+.appPart > .briefText {
+  padding: 0 16px 14px;
+}
+/* In the details beside a page the text has all the height there is. */
+.briefPanel > .briefText {
+  flex: 1 0 auto;
+  grid-template-rows: 1fr auto;
+}
+.briefPanel textarea {
+  min-height: 340px;
+}
+
+/* ---------- The way into a project ---------- */
+.appPanel {
+  position: sticky;
+  top: 26px;
+  max-height: calc(100cqh - 52px);
+  overflow-y: auto;
+}
+.setUp {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 18px;
+  padding: 18px;
+}
+.setUp > h2 {
+  gap: 12px;
+  font-size: 16px;
+}
+.setUp > .meter {
+  margin-top: -4px;
+}
+.setUp > p {
+  margin-top: -8px;
+}
+.setUp label .flex input {
+  flex: 1;
+}
+.setUp small {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.btn.big {
+  width: 100%;
+  height: 42px;
+  font-size: 13.5px;
+}
+.btn.big > svg {
+  flex: none;
+}
+/* The names of the clients have different lengths. */
+.seg.clientSeg {
+  justify-self: stretch;
+}
+.seg.clientSeg button {
+  flex: 1 1 auto;
+  padding-inline: 7px;
+}
+.clientSeg [aria-pressed='true'] .clientLogo svg {
+  color: var(--accent);
+}
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.places button {
+  max-width: 100%;
+}
+.projectPicks {
+  max-height: 268px;
+  overflow-y: auto;
+}
+.projectPicks .row {
+  cursor: pointer;
+}
+.projectPicks .row:hover {
+  background: var(--hov);
+}
+.projectPicks .row[data-on='true'] {
+  background: var(--sel);
+}
+.projectPicks .row[data-off='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+.projectPicks .avatar {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.projectPicks .row > span:not(.avatar) {
+  display: grid;
+}
+.projectPicks b {
+  color: var(--ink);
+  font-weight: 560;
+}
+.projectPicks .row > svg {
+  color: var(--accent);
+}
+.changeList {
+  display: grid;
+  gap: 11px;
+  padding: 14px 15px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.changeList li {
+  color: var(--body);
+  font-size: 13px;
+}
+
+/* ---------- The parts while they arrive, and later whether they are still there ---------- */
+.partList {
+  display: grid;
+  grid-template-columns: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.partList li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 0;
+  font-size: 13px;
+}
+.partList svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 1.5px;
+  color: var(--muted);
+}
+.partList li > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.partList b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.partList li > small {
+  flex: none;
+  line-height: 19px;
+}
+.partList :is([data-state='waiting'], [data-state='out']) b {
+  color: var(--muted);
+}
+.partList :is([data-state='ok'], [data-state='done'], [data-state='there'], [data-state='doing']) svg {
+  color: var(--accent);
+}
+.partList [data-state='done'] svg {
+  animation: partDone 0.28s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.partList :is([data-state='missed'], [data-state='gone'], [data-state='off']) > :is(svg, small) {
+  color: var(--caution);
+}
+@keyframes partDone {
+  from {
+    scale: 0.4;
+  }
+}
+/* Most of them are all right, so two stand side by side and only the others have a word. */
+.partList[data-short] {
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
+  gap: 0 18px;
+}
+.partList[data-short] b {
+  color: var(--body);
+}
+
+/* ---------- The first request ---------- */
+.firstRequest {
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: start;
+  gap: 12px;
+}
+.firstRequest textarea {
+  min-height: 92px;
+}
+.firstRequest select {
+  flex: 0 1 150px;
+  width: auto;
+}
+.firstRequest .btn:only-child {
+  margin-left: auto;
+}
+.setUpEnd {
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+
+/* ---------- The apps of one agent ---------- */
+.usedApp > header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 16px 18px 18px;
+  border-bottom: 1px solid var(--hair);
+}
+.usedApp > header > div {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.usedApp > header .cover {
+  flex: none;
+  width: 150px;
+  border-radius: 10px;
+}
+.usedApp > header .iconBtn {
+  align-self: flex-start;
+}
+.usedApp > header h2 {
+  font-size: 17px;
+}
+.usedState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  margin-top: 4px;
+  font-weight: 550;
+}
+.usedState svg {
+  width: 15px;
+  height: 15px;
+}
+.usedState small {
+  margin-left: 7px;
+}
+.usedBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 34px;
+  padding: 18px;
+}
+.usedParts {
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: start;
+  gap: 10px;
+}
+.usedParts > .btn {
+  justify-self: start;
+}
+.usedParts h3 {
+  font-size: 13px;
+}
+.usedParts h3 small {
+  margin-left: 6px;
+}
+.usedBrief {
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  text-align: left;
+}
+.usedBrief:is(:hover, [aria-expanded='true']) {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.usedBrief > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.usedBrief b {
+  font-size: 13px;
+  font-weight: 560;
+}
+.usedBrief svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+/* ---------- Less room ---------- */
+@container stage (max-width: 1010px) {
+  .appPage {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+  }
+}
+@container stage (max-width: 830px) {
+  .appPage,
+  .usedBody {
+    grid-template-columns: 100%;
+  }
+  .usedBody {
+    gap: 24px;
+  }
+  .appPanel {
+    position: static;
+    max-height: none;
+    scroll-margin-top: 16px;
+  }
+  .appJump {
+    display: inline-flex;
+  }
+}
+@container stage (max-width: 560px) {
+  .appGrid[data-part='mine'] .appCard {
+    flex-direction: column;
+  }
+  .appGrid[data-part='mine'] .cover {
+    width: auto;
+  }
+  .appGrid[data-part='mine'] .appText {
+    padding-inline: 16px;
+  }
+  .usedApp > header {
+    flex-wrap: wrap;
+  }
+  .usedApp > header .cover {
+    width: 100%;
+  }
+  .getProgram {
+    padding-left: 0;
+  }
+}

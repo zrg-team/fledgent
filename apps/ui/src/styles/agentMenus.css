@@ -1,0 +1,164 @@
+/* What opens from the head of an agent: the list of all agents, and what it does by itself. */
+.switcher {
+  display: grid;
+  width: min(340px, calc(100vw - 16px));
+}
+.popSearch {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--muted);
+}
+.popSearch svg {
+  width: 16px;
+  height: 16px;
+}
+.popSearch input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+.popSearch input:focus:not([type='checkbox'], [type='radio'], [type='range'], [type='color']) {
+  flex: 1;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13.5px;
+}
+.switcher ul {
+  max-height: min(350px, 50vh);
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  list-style: none;
+}
+.switcher li {
+  display: flex;
+  align-items: center;
+  padding-right: 7px;
+  border-radius: 9px;
+}
+.switcher li[aria-selected='true'] {
+  background: var(--hov);
+}
+.switcher li > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.switcher li .iconBtn {
+  opacity: 0;
+}
+.switcher li:is(:hover, :focus-within, [aria-selected='true']) .iconBtn {
+  opacity: 1;
+}
+.switchAgent {
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+.switchAgent .avatar,
+.switchAgent .avatar .agentSprite {
+  width: 24px;
+  height: 24px;
+}
+.switchAgent > span:not(.avatar) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.switchAgent b {
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.switchAgent > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.switcher > p {
+  padding: 6px 16px 16px;
+}
+.switchAdd {
+  justify-content: flex-start;
+  gap: 17px;
+  height: 46px;
+  padding: 0 19px;
+  border-top: 1px solid var(--hair);
+  color: var(--body);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.switchAdd:is(:hover, :focus-visible) {
+  outline: 0;
+  background: var(--hov);
+  color: var(--ink);
+}
+.switchAdd svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+/* The button says the name of the option, its state, and that there is more. */
+.autoButton {
+  gap: 8px;
+  margin-left: 4px;
+}
+.autoButton em {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 500;
+}
+.autoButton > svg:last-child {
+  width: 14px;
+  height: 14px;
+}
+.autoButton[data-state='on'] > :is(em, svg:first-child) {
+  color: var(--accent);
+}
+.autoButton[data-state='waiting'] > :is(em, svg:first-child) {
+  color: var(--caution);
+}
+.autoPanel {
+  width: min(360px, calc(100vw - 16px));
+  padding: 6px 17px 17px;
+}
+.autoPanel h3 {
+  padding: 12px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+}
+.autoChoice + h3 {
+  margin-top: 15px;
+  border-top: 1px solid var(--hair);
+}
+.autoChoice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-top: 10px;
+}
+.autoChoice > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.autoChoice b {
+  font-size: 13.5px;
+}
+.autoChoice small {
+  line-height: 1.5;
+}
+.autoChoice .link {
+  justify-self: start;
+}
+.autoChoice .link[data-asks] {
+  color: var(--caution);
+}

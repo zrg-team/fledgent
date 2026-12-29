@@ -1,0 +1,734 @@
+//! Requests and background work of a whole app, in a home of its own. The clients and the other
+//! programs are stand-ins, so nothing is asked and nothing leaves the computer.
+use super::{watch::Rest, Own, Service};
+use crate::{
+    clients::{
+        profile::install,
+        routes::{earlier_key, routing, Seen},
+    },
+    fault::Res,
+    home::{there, World},
+    learning::grow::wakeful,
+    paths::{dirname, join},
+    project::{hash, short},
+    testing::{stand_in, Desk},
+    types::{now, Agent, Client, DocumentPlace, Documents, Draft, Skill},
+};
+use fledgent_js as js;
+use serde_json::{json, Value};
+use std::{
+    fs,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant, SystemTime},
+};
+
+const GENERATION: &str = "0123456789abcdef0123456789abcdef";
+const OTHER: &str = "ffffffffffffffffffffffffffffffff";
+struct Home {
+    app: Arc<Service>,
+    desk: Desk,
+}
+fn program(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+/// A home with one project named "shop".
+fn home(name: &str) -> Home {
+    let desk = Desk::new(&format!("service-{name}"));
+    stand_in(&desk.at(&program("bin/claude")));
+    stand_in(&desk.at(&program("app/fledgent-app")));
+    fs::create_dir(desk.at("temp")).unwrap();
+    desk.write("shop/README.md", "# Shop\n\nRun `npm test` before a commit.\n");
+    let var = |name: &str, dir: &str| (name.to_owned(), desk.at(dir));
+    let mut vars = vec![var("PATH", "bin"), var("TEMP", "temp"), var("TMPDIR", "temp")];
+    vars.extend(std::env::var("SystemRoot").map(|dir| ("SystemRoot".to_owned(), dir)));
+    let mut world = World::new(desk.0.clone(), vars).unwrap();
+    world.app = desk.at(&program("app/fledgent-app"));
+    let app = Service::new(world).unwrap();
+    app.add(&desk.at("shop"), "shop", Client::Claude, None).unwrap();
+    Home { app, desk }
+}
+impl Home {
+    fn agent(&self) -> Agent {
+        self.app.pool.get().unwrap().list().unwrap().into_iter().next().unwrap()
+    }
+    fn change(&self, then: impl FnOnce(&mut Agent)) -> Agent {
+        let id = self.agent().id;
+        let done = self.app.commit(&id, |x| {
+            then(x);
+            Ok(())
+        });
+        done.unwrap().0
+    }
+    /// A request about the project as it is now.
+    fn ask(&self, op: &str, more: Value) -> Res<Option<Own>> {
+        let a = self.agent();
+        let mut all = json!({ "op": op, "id": a.id, "version": a.version });
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        self.app.apply(all)
+    }
+    /// The code of the problem that a request meets.
+    fn problem(&self, op: &str, more: Value) -> String {
+        let problem = self.ask(op, more).err().expect("it fails");
+        problem.0.code().unwrap_or("none").to_owned()
+    }
+    fn events(&self) -> Vec<(String, String)> {
+        self.agent().events.iter().map(|e| (e.kind.clone(), e.detail.clone())).collect()
+    }
+    fn last(&self) -> (String, String) {
+        self.events().remove(0)
+    }
+    fn generation(&self) -> Option<String> {
+        let store = self.app.pool.get().unwrap();
+        store.worker(&self.agent().id).unwrap().map(|worker| worker.generation)
+    }
+    fn lease(&self, generation: &str) {
+        self.app.pool.get().unwrap().lease(&self.agent().id, generation).unwrap();
+    }
+    /// The background process, in a thread. It has to end by itself.
+    fn watch(&self, synced: f64) -> thread::JoinHandle<Res<()>> {
+        let (app, id) = (self.app.clone(), self.agent().id);
+        thread::spawn(move || app.watch(&id, GENERATION, synced))
+    }
+}
+fn profile_file(a: &Agent) -> String {
+    let dir = join(&[&a.root, ".claude", "agents"]);
+    let file = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().file_name();
+    join(&[&dir, file.to_str().unwrap()])
+}
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+fn skill(name: &str) -> Skill {
+    let all = json!({
+        "name": name, "description": "Makes tea", "body": format!("## Tea {name}\n- Wait."),
+        "source_trajectories": ["README.md#L1"], "origin": "resource", "auto": true
+    });
+    serde_json::from_value(all).unwrap()
+}
+fn drafts(names: &[&str]) -> Documents {
+    let problem = Some(crate::fault::message("clientNoReply"));
+    let draft = |name: &&str| Draft {
+        skill: skill(name),
+        test: None,
+        problem: problem.clone(),
+        tried: Some(5.0),
+    };
+    Documents { drafts: names.iter().map(draft).collect(), ..Documents::default() }
+}
+
+#[test]
+fn a_project_is_added_once_and_removed_without_its_folder() {
+    let h = home("projects");
+    let add = |root: &str, make: bool| {
+        let mut all = json!({ "op": "create", "name": "new", "root": root, "client": "codex" });
+        if make {
+            all["make"] = json!({ "git": false });
+        }
+        h.app.apply(all).map(|_| ())
+    };
+    assert!(add(&h.desk.at("shop"), false).is_err());
+    let gone = h.desk.at("gone");
+    assert!(add(&gone, false).unwrap_err().to_string().contains("gone"));
+    assert!(!there(&gone));
+    // The user can start in a folder that the app makes.
+    add(&gone, true).unwrap();
+    assert!(there(&gone));
+    let count = || h.app.pool.get().unwrap().list().unwrap().len();
+    assert_eq!(count(), 2);
+    let new = h.app.pool.get().unwrap().find(&gone).unwrap();
+    h.app.apply(json!({ "op": "removeAgent", "id": new.id, "version": new.version })).unwrap();
+    assert_eq!((count(), there(&gone)), (1, true));
+}
+#[test]
+fn a_change_needs_the_version_that_the_user_has_seen() {
+    let h = home("versions");
+    let before = h.agent();
+    h.ask("instructions", json!({ "text": "Use tabs." })).unwrap();
+    let late =
+        json!({ "op": "instructions", "id": before.id, "version": before.version, "text": "No." });
+    assert!(h.app.apply(late).err().unwrap().is("versionChanged"));
+    assert_eq!(h.agent().policy.instructions.as_deref(), Some("Use tabs."));
+    let nobody = json!({ "op": "rollback", "id": format!("ra-{}", "0".repeat(24)), "version": 1 });
+    assert!(h.app.apply(nobody).is_err());
+    assert!(h.app.apply(json!({ "op": "nothing" })).is_err());
+}
+#[test]
+fn instructions_can_be_taken_back() {
+    let h = home("instructions");
+    h.ask("instructions", json!({ "text": "Use tabs." })).unwrap();
+    assert_eq!(h.last(), ("instructions".into(), "set".into()));
+    let set = h.agent();
+    // The same text is no change, so it is no new version of the rules and no step back.
+    h.ask("instructions", json!({ "text": "Use tabs." })).unwrap();
+    let same = h.agent();
+    assert_eq!((same.rev, same.undo.len(), same.events.len()), (set.rev, 1, set.events.len()));
+    h.ask("instructions", json!({ "text": "" })).unwrap();
+    assert_eq!(h.last(), ("instructions".into(), "cleared".into()));
+    assert_eq!(h.agent().policy.instructions, None);
+    h.ask("rollback", json!({})).unwrap();
+    assert_eq!(h.agent().policy.instructions.as_deref(), Some("Use tabs."));
+    h.ask("freehand", json!({ "enabled": false })).unwrap();
+    assert_eq!((h.agent().uses_freehand(), h.last().0.as_str()), (false, "freehandOff"));
+}
+#[test]
+fn a_skill_that_the_user_takes_away_stays_away() {
+    let h = home("take-away");
+    h.change(|x| {
+        x.policy.skills = Some(vec![skill("tea"), skill("cake")]);
+        x.documents = Some(Documents::default());
+    });
+    assert_eq!(h.problem("removeSkill", json!({ "name": "other" })), "skillNotFound");
+    h.ask("removeSkill", json!({ "name": "tea" })).unwrap();
+    let a = h.agent();
+    let names = |a: &Agent| a.policy.skills().iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+    assert_eq!((names(&a), h.last()), (vec!["cake".into()], ("removeSkill".into(), "tea".into())));
+    assert_eq!(a.documents.unwrap().dropped.len(), 1);
+    h.ask("rollback", json!({})).unwrap();
+    assert_eq!(names(&h.agent()), ["tea", "cake"]);
+}
+#[test]
+fn drafts_wait_in_line_for_their_test() {
+    let h = home("line");
+    let test = |names: &[&str]| json!({ "names": names, "client": "claude" });
+    assert_eq!(h.problem("testDrafts", test(&["one"])), "draftMissing");
+    h.change(|x| x.documents = Some(drafts(&["one", "two", "three"])));
+    assert_eq!(h.problem("testDrafts", test(&["none"])), "draftMissing");
+    h.ask("testDrafts", test(&["two", "none"])).unwrap();
+    h.ask("testDrafts", test(&["one", "two"])).unwrap();
+    let d = h.agent().documents.unwrap();
+    assert_eq!(d.queue.unwrap().names, ["two", "one"]);
+    // What went wrong the last time no longer counts for those.
+    let state: Vec<_> = d.drafts.iter().map(|x| (x.problem.is_some(), x.tried)).collect();
+    assert_eq!(state, [(false, None), (false, None), (true, Some(5.0))]);
+    // The tests run in the background.
+    assert!(h.generation().is_some_and(|generation| generation.len() == 32));
+    h.ask("stopTests", json!({})).unwrap();
+    assert!(h.agent().documents.unwrap().queue.is_none());
+    // A client that is not there cannot test anything.
+    let other = json!({ "names": ["one"], "client": "opencode" });
+    assert!(h.ask("testDrafts", other).is_err());
+}
+#[test]
+fn learning_starts_and_ends_the_background_process() {
+    let h = home("learning");
+    let auto = |on: bool| json!({ "enabled": on, "interval": 900, "source": "claude" });
+    h.ask("auto", auto(true)).unwrap();
+    let a = h.agent();
+    let set = (a.settings.enabled, a.settings.interval, a.settings.source.as_str());
+    assert_eq!((set, h.last()), ((true, 900.0, "claude"), ("on".into(), "claude".into())));
+    let first = h.generation().unwrap();
+    assert_eq!(first.len(), 32);
+    h.ask("auto", auto(false)).unwrap();
+    assert_eq!((h.generation().unwrap().as_str(), h.last().0.as_str()), ("", "off"));
+    h.ask("documents", json!({ "every": 3600 })).unwrap();
+    let second = h.generation().unwrap();
+    assert!(second.len() == 32 && second != first);
+    assert_eq!(h.last(), ("schedule".into(), "3600".into()));
+    h.ask("grow", json!({ "documents": true })).unwrap();
+    let a = h.agent();
+    assert!(wakeful(&a) && a.grow.unwrap().documents == Some(true));
+}
+#[test]
+fn an_own_server_is_saved_turned_on_and_deleted() {
+    let h = home("servers");
+    let spec = json!({
+        "name": "mine", "description": "", "transport": "stdio", "command": "npx",
+        "args": ["-y", "mine"], "env": []
+    });
+    h.ask("saveMcp", json!({ "spec": spec, "enable": true })).unwrap();
+    assert_eq!(h.last(), ("route".into(), "mine · on".into()));
+    let on = h.agent().route_keys.unwrap();
+    assert_eq!(on.len(), 1);
+    h.ask("route", json!({ "key": on[0], "enabled": false })).unwrap();
+    assert_eq!(h.last(), ("route".into(), "mine · off".into()));
+    assert_eq!(h.agent().route_keys.unwrap_or_default().len(), 0);
+    let shown: Value = js::parse(&h.app.rpc(json!({ "op": "list" }))).unwrap();
+    let routes = shown["data"]["agents"][0]["freehand"]["routes"].as_array().unwrap();
+    let own = routes.iter().find(|r| r["name"] == "mine").unwrap();
+    h.ask("deleteMcp", json!({ "localId": own["localId"] })).unwrap();
+    let again = json!({ "key": on[0], "enabled": true });
+    assert!(h.ask("route", again).is_err());
+}
+#[test]
+fn a_test_in_a_terminal_needs_a_draft() {
+    let h = home("drive");
+    assert_eq!(h.problem("drive", json!({ "client": "claude" })), "noPendingRun");
+}
+#[test]
+fn the_list_is_only_sent_when_something_changed() {
+    let h = home("list");
+    let ask = |raw: Value| -> Value { js::parse(&h.app.rpc(raw)).unwrap() };
+    let first = ask(json!({ "op": "list" }));
+    let mark = first["data"]["mark"].clone();
+    assert_eq!(
+        (&first["ok"], first["data"]["agents"][0]["name"].as_str()),
+        (&json!(true), Some("shop"))
+    );
+    let same = ask(json!({ "op": "list", "seen": mark }));
+    assert_eq!(same, json!({ "ok": true, "data": { "unchanged": true } }));
+    let a = h.agent();
+    let icon = json!({ "op": "instructions", "id": a.id, "version": a.version, "text": "Hi." });
+    assert_ne!(ask(icon)["data"]["mark"], mark);
+    assert!(ask(json!({ "op": "list", "seen": mark }))["data"]["agents"].is_array());
+    // A problem comes as a text, and with its code for the language of the user.
+    let late = json!({ "op": "rollback", "id": a.id, "version": a.version });
+    let problem = ask(late);
+    assert_eq!(
+        (&problem["ok"], &problem["message"]["code"]),
+        (&json!(false), &json!("versionChanged"))
+    );
+}
+
+#[test]
+fn the_app_starts_what_has_to_run_when_it_opens() {
+    let h = home("resume");
+    h.change(|x| x.settings.interval = 60.0);
+    h.app.resume().unwrap();
+    // Every minute was the old default. Nobody chose it.
+    assert_eq!((h.agent().settings.interval, h.generation()), (3600.0, None));
+    h.change(|x| {
+        x.settings.interval = 60.0;
+        x.settings.enabled = true;
+    });
+    h.app.resume().unwrap();
+    assert_eq!(h.agent().settings.interval, 60.0);
+    let first = h.generation().unwrap();
+    assert_eq!(first.len(), 32);
+    // It is still awake, so it does not get a second one.
+    h.app.resume().unwrap();
+    assert_eq!(h.generation().unwrap(), first);
+}
+#[test]
+fn what_node_left_behind_is_brought_up_to_date_once() {
+    let h = home("node");
+    let a = h.agent();
+    let shown = |a: &Agent| routing(&h.app.world, a, &mut Seen::default()).shown.routes;
+    let row = |name: &str| shown(&h.agent()).into_iter().find(|r| r.name == name).unwrap();
+    let (color, uuid) = (row("repo-color"), row("repo-uuid"));
+    let node = if cfg!(windows) { "node.exe" } else { "node" };
+    let [node, cli] = [node, "cli.mjs"].map(|name| join(&[&dirname(&h.app.world.app), name]));
+    let earlier = earlier_key(&a.id, "repo-color", "repo-color", &node, &cli);
+    let keys = vec!["0".repeat(32), earlier.clone()];
+    h.change(|x| {
+        x.route_keys = Some(keys.clone());
+        install(&h.app.world, x, Client::Claude).unwrap();
+        // The profile that Node wrote.
+        fs::write(profile_file(x), "old").unwrap();
+        x.profiles.claude = Some(hash("old"));
+    });
+    assert!(!row("repo-color").enabled);
+    h.app.resume().unwrap();
+    let done = h.agent();
+    assert_eq!(done.route_keys, Some(vec!["0".repeat(32), color.key]));
+    assert!(row("repo-color").enabled && !row("repo-uuid").enabled && uuid.key.len() == 32);
+    let text = fs::read_to_string(profile_file(&done)).unwrap();
+    assert!(text.len() > 100 && done.profiles.claude == Some(hash(&text)));
+    // It happens once. What the user does afterwards stays.
+    h.change(|x| x.route_keys = Some(vec![earlier.clone()]));
+    h.app.resume().unwrap();
+    assert_eq!(h.agent().route_keys, Some(vec![earlier]));
+}
+/// A home whose only client is OpenCode, with the program for memories.
+fn library(name: &str) -> Home {
+    let h = home(name);
+    stand_in(&h.app.world.sibling("memory"));
+    stand_in(&h.desk.at(&program("bin/opencode")));
+    fs::remove_file(h.desk.at(&program("bin/claude"))).unwrap();
+    h
+}
+/// What each run of Fledgent itself has written down.
+fn ran(h: &Home) -> Vec<Vec<Value>> {
+    let files = fs::read_dir(h.desk.at(".fledgent/runs")).into_iter().flatten().flatten();
+    let mut all: Vec<Vec<Value>> = files
+        .map(|file| fs::read_to_string(file.path()).unwrap())
+        .map(|text| text.lines().map(|line| js::parse(line).unwrap()).collect())
+        .collect();
+    all.sort_by_key(|run| run[0]["at"].as_i64());
+    all
+}
+fn memory(app: &Arc<Service>, raw: Value) -> Value {
+    let reply: Value = js::parse(&app.rpc(raw)).unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+    if reply["data"]["memory"].is_object() {
+        reply["data"]["memory"].clone()
+    } else {
+        reply["data"].clone()
+    }
+}
+#[test]
+fn a_client_compares_memories_and_can_be_stopped() {
+    let h = library("tidy");
+    let id = h.agent().id;
+    let look = json!({ "op": "memoryLook", "place": id, "language": "English" });
+    let done = memory(&h.app, look.clone());
+    assert_eq!(done, json!({ "id": null, "token": null, "found": 1 }));
+    // The project has a run with everything that was asked and said.
+    let run = ran(&h).remove(0);
+    let first = [&run[0]["op"], &run[0]["agent"], &run[0]["root"], &run[0]["auto"]];
+    let root = h.desk.at("shop");
+    assert_eq!(first, [&json!("memoryLook"), &json!(id), &json!(root), &json!(false)]);
+    let kinds: Vec<_> = run.iter().map(|x| x["kind"].as_str().unwrap()).collect();
+    assert_eq!((kinds.len(), &kinds[..2], kinds[6]), (7, &["run", "plan"][..], "end"));
+    assert_eq!((&run[1]["of"], &run[6]["how"]), (&json!(3), &json!("done")));
+    // Nothing has changed since, so the page gets nothing.
+    let page = |rev: &Value| {
+        let mut q = json!({ "op": "memoryTidy", "place": id });
+        if let Some(rev) = rev.as_str() {
+            q["rev"] = rev.into();
+        }
+        memory(&h.app, q)
+    };
+    let first = page(&Value::Null);
+    assert_eq!(
+        (&first["run"], &first["problem"], &first["auto"]),
+        (&json!(null), &json!(null), &json!(true))
+    );
+    assert_eq!(page(&first["rev"]), Value::Null);
+
+    let hold = h.desk.write("bin/hold", "");
+    let (app, again) = (h.app.clone(), look.clone());
+    let work = thread::spawn(move || memory(&app, again));
+    until("both questions are counted", || page(&Value::Null)["run"]["steps"] == 3);
+    let run = page(&first["rev"])["run"].clone();
+    assert_eq!(
+        (&run["place"], &run["client"], &run["step"]),
+        (&json!(id), &json!("opencode"), &json!(0))
+    );
+    // It leads to the run, and the progress does as well.
+    assert_eq!(run["id"], ran(&h)[1][0]["id"]);
+    assert_eq!(h.app.progress().unwrap()[0]["run"], run["id"]);
+    let second: Value = js::parse(&h.app.rpc(look)).unwrap();
+    assert_eq!(second["message"]["code"], "memoryLooking");
+    memory(&h.app, json!({ "op": "memoryStop" }));
+    let ended = work.join().unwrap();
+    assert_eq!(ended, json!({ "id": null, "token": null, "found": 0, "stopped": true }));
+    fs::remove_file(hold).unwrap();
+    assert_eq!(page(&Value::Null)["run"], Value::Null);
+    // Only a client that is here can do it.
+    let other = json!({ "op": "memoryLook", "client": "codex", "language": "English" });
+    assert!(h.app.apply(other).err().unwrap().is("clientNotFound"));
+    // A place without a project belongs to the whole computer.
+    memory(&h.app, json!({ "op": "memoryLook", "place": "cp-x", "language": "English" }));
+    let last = ran(&h).pop().unwrap().remove(0);
+    assert_eq!((&last["agent"], &last["root"]), (&Value::Null, &json!(h.desk.at(".fledgent"))));
+}
+#[test]
+fn whoever_stops_an_automatic_look_is_left_alone() {
+    let h = library("pause");
+    let id = h.agent().id;
+    let due = json!([{ "place": id, "client": "opencode", "near": true, "notes": [] }]);
+    h.desk.write("app/due.json", &due.to_string());
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
+    h.desk.write("bin/hold", "");
+    let page = || memory(&h.app, json!({ "op": "memoryTidy", "place": id }));
+    let asks = || until("it asks", || page()["run"]["id"].is_string());
+    let app = h.app.clone();
+    let work = thread::spawn(move || app.memory.tidy.tick(&app, None));
+    asks();
+    let run = page()["run"].clone();
+    assert_eq!(run["auto"], true);
+    // As with every other session in Terminals.
+    h.app.runs.stop(run["id"].as_str().unwrap()).unwrap();
+    work.join().unwrap();
+    let last = ran(&h).remove(0).pop().unwrap();
+    assert_eq!((&last["kind"], &last["how"]), (&json!("end"), &json!("stopped")));
+    assert_eq!((&page()["run"], &page()["problem"]), (&Value::Null, &Value::Null));
+    h.app.memory.tidy.tick(&h.app, None);
+    assert_eq!(ran(&h).len(), 1);
+    // It looks again when the user turns it on again. The answer already says so.
+    memory(&h.app, json!({ "op": "memoryAuto", "place": id, "on": true, "language": "English" }));
+    assert_eq!(page()["run"]["auto"], true);
+    asks();
+    // It ends with the app.
+    h.app.hush();
+    until("it has ended", || page()["run"].is_null());
+    assert_eq!(ran(&h).pop().unwrap().pop().unwrap()["how"], "stopped");
+}
+#[test]
+fn safe_changes_are_made_together_and_taken_back() {
+    let h = library("safe");
+    let id = h.agent().id;
+    let done = memory(&h.app, json!({ "op": "memoryApply", "place": id }));
+    // One of them is refused, and one needs the user.
+    assert_eq!(done, json!({ "id": null, "token": "c3", "tokens": ["c1", "c3"] }));
+    let one = memory(&h.app, json!({ "op": "memoryApply", "place": id, "change": "c2" }));
+    assert_eq!(one, json!({ "id": "n", "token": "c2" }));
+    let never = json!({ "op": "memoryApply", "place": id, "change": "never" });
+    assert!(h.app.apply(never).err().unwrap().is("memoryGone"));
+}
+#[test]
+fn memories_get_better_by_themselves_only_when_that_is_on() {
+    let h = library("by-itself");
+    let list = || memory(&h.app, json!({ "op": "list" }));
+    let tick = |place| h.app.memory.tidy.tick(&h.app, place);
+    // The program for memories keeps this file.
+    let chosen = |all: Value| h.desk.write(".fledgent/memory/tidy.json", &all.to_string());
+    tick(None);
+    chosen(json!({ "auto": false, "places": { "p1": { "at": 5 } } }));
+    tick(None);
+    chosen(json!({ "auto": false, "places": { "p1": { "own": { "auto": true } } } }));
+    tick(Some("p2"));
+    assert_eq!(list()["tidied"], Value::Null);
+    tick(None);
+    let done = list()["tidied"].clone();
+    assert_eq!((&done["place"], &done["count"]), (&json!("p1"), &json!(1)));
+    h.app.close();
+}
+#[test]
+fn each_project_says_whether_its_memories_get_better_by_themselves() {
+    let h = library("auto");
+    let id = h.agent().id;
+    let shown = || memory(&h.app, json!({ "op": "list" }))["agents"][0]["memoryAuto"].clone();
+    let own = |on: bool| json!({ &id: { "at": 5, "own": { "auto": on, "client": null } } });
+    assert_eq!(shown(), Value::Null);
+    for (all, place, there) in [
+        (true, json!({}), json!(true)),
+        (true, own(false), Value::Null),
+        (false, own(true), json!(true)),
+        (false, json!({}), Value::Null),
+    ] {
+        let text = json!({ "auto": all, "places": place }).to_string();
+        h.desk.write(".fledgent/memory/tidy.json", &text);
+        assert_eq!(shown(), there, "{text}");
+    }
+    // Whoever is asked stays the same until the user says something about it.
+    let told = |more: Value| {
+        let mut q = json!({ "op": "memoryAuto", "place": id, "on": false, "language": "English" });
+        q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        memory(&h.app, q);
+        let mut all: Value =
+            js::parse(&fs::read_to_string(h.desk.at("app/auto.json")).unwrap()).unwrap();
+        all.as_object_mut().unwrap().retain(|name, _| matches!(&**name, "place" | "on" | "client"));
+        all
+    };
+    assert_eq!(told(json!({})), json!({ "place": id, "on": false }));
+    assert_eq!(
+        told(json!({ "client": null })),
+        json!({ "place": id, "on": false, "client": null })
+    );
+    assert_eq!(told(json!({ "client": "codex" }))["client"], "codex");
+}
+#[test]
+fn a_project_that_is_turned_on_meanwhile_comes_next() {
+    let h = library("turn");
+    let id = h.agent().id;
+    let turn_on = |place: &str| {
+        let due = json!([{ "place": place, "client": "opencode", "near": true, "notes": [] }]);
+        h.desk.write("app/due.json", &due.to_string());
+        let q = json!({ "op": "memoryAuto", "place": place, "on": true, "language": "English" });
+        memory(&h.app, q);
+    };
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
+    let hold = h.desk.write("bin/hold", "");
+    turn_on(&id);
+    until("the first one is asked about", || ran(&h).len() == 1);
+    turn_on("p2");
+    assert_eq!(ran(&h).len(), 1, "only one at a time");
+    fs::remove_file(hold).unwrap();
+    let ended = |run: &Vec<Value>| run.last().unwrap()["kind"] == "end";
+    until("the second one had its turn", || ran(&h).get(1).is_some_and(ended));
+    let first = |n: usize| ran(&h)[n][0]["agent"].clone();
+    assert_eq!((first(0), first(1)), (json!(id), Value::Null), "p2 is no project here");
+    h.app.close();
+}
+#[test]
+fn a_problem_is_shown_where_it_was() {
+    let h = library("problem");
+    fs::remove_file(h.desk.at(&program("bin/opencode"))).unwrap();
+    let due = json!([{ "place": "p2", "client": "opencode", "near": true, "notes": [] }]);
+    h.desk.write("app/due.json", &due.to_string());
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
+    h.app.memory.tidy.tick(&h.app, None);
+    let page = |place: Value| {
+        let mut q = json!({ "op": "memoryTidy" });
+        if place.is_string() {
+            q["place"] = place;
+        }
+        memory(&h.app, q)["problem"]["code"].clone()
+    };
+    assert_eq!(page(Value::Null), "memoryNobody");
+    assert_eq!((page(json!("p2")), page(json!("p1"))), (json!("memoryNobody"), Value::Null));
+}
+#[test]
+fn a_process_without_the_task_ends_at_once() {
+    let h = home("task");
+    let id = h.agent().id;
+    h.change(|x| x.settings.enabled = true);
+    assert!(h.app.watch(&id, "x", 0.0).unwrap_err().is("invalidInput"));
+    h.lease(OTHER);
+    h.app.watch(&id, GENERATION, 0.0).unwrap();
+    assert_eq!((h.generation().unwrap().as_str(), h.agent().settings.poll), (OTHER, 0.0));
+}
+#[test]
+fn a_process_with_nothing_to_do_gives_its_task_back() {
+    let h = home("rest");
+    h.lease(GENERATION);
+    h.watch(0.0).join().unwrap().unwrap();
+    assert_eq!(h.generation().unwrap(), "");
+}
+#[test]
+fn documents_are_read_when_their_time_has_come() {
+    let h = home("documents");
+    h.change(|x| {
+        let sources = vec![DocumentPlace { path: "README.md".into(), folder: false }];
+        x.documents = Some(Documents { sources, every: 3600.0, ..Documents::default() });
+    });
+    h.lease(GENERATION);
+    let start = now();
+    let run = h.watch(0.0);
+    until("the documents are read", || h.agent().documents.unwrap().at >= start);
+    let d = h.agent().documents.unwrap();
+    assert_eq!((d.files.len(), d.last.unwrap().files, d.error), (1, 1.0, None));
+    // The user turned it off, or another process has it now.
+    h.lease(OTHER);
+    run.join().unwrap().unwrap();
+    assert_eq!(h.generation().unwrap(), OTHER);
+}
+#[test]
+fn sessions_that_cannot_be_read_are_told_and_tried_again_later() {
+    let h = home("sessions");
+    h.change(|x| x.settings.enabled = true);
+    h.lease(GENERATION);
+    // The program that reads sessions is not in this home.
+    let run = h.watch(0.0);
+    until("the problem is saved", || !h.agent().settings.error.is_empty());
+    assert_eq!(h.agent().settings.error.code(), Some("scanFailed"));
+    let saved = h.agent().version;
+    h.lease(OTHER);
+    run.join().unwrap().unwrap();
+    assert_eq!(h.agent().version, saved);
+}
+#[test]
+fn a_new_version_of_the_app_takes_over() {
+    let h = home("update");
+    // Its sessions were read just now, so it only waits.
+    h.change(|x| x.settings.enabled = true);
+    h.lease(GENERATION);
+    let run = h.watch(now());
+    let beats = || h.app.pool.get().unwrap().worker(&h.agent().id).unwrap().unwrap().pulse;
+    let first = beats();
+    until("it is at work", || beats() > first);
+    let old = SystemTime::now() - Duration::from_secs(60);
+    let file = fs::OpenOptions::new().write(true).open(&h.app.world.app).unwrap();
+    file.set_modified(old).unwrap();
+    drop(file);
+    run.join().unwrap().unwrap();
+    let next = h.generation().unwrap();
+    assert!(next.len() == 32 && next != GENERATION);
+}
+#[test]
+fn a_smaller_program_waits_in_its_place() {
+    let h = home("small");
+    let rest = Rest { agent: "hash".into(), built: 5.0, until: 9.0, synced: 7.5 };
+    let id = h.agent().id;
+    assert!(!h.app.hand_over(&id, GENERATION, &rest, None));
+    stand_in(&h.app.world.sibling("wait"));
+    assert!(h.app.hand_over(&id, GENERATION, &rest, None));
+    let app = &h.app.world.app;
+    let task = h.app.errand(&id, GENERATION, &rest, Some(json!({ "every": 2 })));
+    let wanted = json!({
+        "id": id, "generation": GENERATION, "agent": "hash", "built": 5.0, "until": 9.0,
+        "db": join(&[&h.app.pool.dir, "agents.db"]), "cli": app, "cwd": h.app.pool.dir,
+        "run": [app, "_watch", id, GENERATION, "7.5"], "documents": { "every": 2 }
+    });
+    assert_eq!(task, wanted);
+}
+
+#[test]
+fn long_work_is_shown_while_it_runs() {
+    let h = home("progress");
+    let id = h.agent().id;
+    let rows = |app: &Service| {
+        let all = app.progress().unwrap();
+        all.iter().map(|w| (js::name(w.get("op")), w["files"].as_f64())).collect::<Vec<_>>()
+    };
+    let other = Service::new((*h.app.world).clone()).unwrap();
+    let done = h.app.follow("scan", Some(&id), false, |report| {
+        report(json!({ "files": 3 }).as_object().unwrap().clone());
+        assert_eq!(rows(&h.app), [("scan".to_owned(), Some(3.0))]);
+        assert!(h.app.works.is_busy(&id) && !h.app.works.is_busy("x"));
+        // Another program of this app sees it too, but not at once.
+        assert!(rows(&other).is_empty());
+        until("it is shared", || !rows(&other).is_empty());
+        Ok(5)
+    });
+    assert_eq!((done.unwrap(), rows(&h.app).len(), rows(&other).len()), (5, 0, 0));
+    h.app
+        .follow("drive", Some(&id), false, |_| {
+            // A test saves its answers as one of its own steps.
+            h.app.follow("answers", Some(&id), false, |_| Ok(assert_eq!(rows(&h.app).len(), 1)))
+        })
+        .unwrap();
+    other.close();
+}
+#[test]
+fn a_file_of_the_project_can_name_conventions() {
+    let h = home("resource");
+    let file = h.desk.write(
+        "shop/RULES.md",
+        "# Rules\n- Rule: Always use tabs\nquy ước: Luôn dùng pnpm\r\nRule: no\nAlways use bun\n",
+    );
+    h.app.resource(&h.agent(), &file).unwrap();
+    let a = h.agent();
+    let texts: Vec<_> = a.pending.iter().map(|n| &*n.text).collect();
+    assert_eq!(texts, ["Always use tabs", "Luôn dùng pnpm"]);
+    assert_eq!(a.pending[0].resource.as_deref(), Some("RULES.md"));
+    assert_eq!(h.last(), ("resource".into(), "RULES.md · 2".into()));
+    let outside = h.desk.write("other/RULES.md", "Rule: Always use tabs");
+    assert!(h.app.resource(&a, &outside).unwrap_err().is("resourceInvalid"));
+    let program = h.desk.write("shop/run.js", "Rule: Always use tabs");
+    assert!(h.app.resource(&a, &program).unwrap_err().is("resourceInvalid"));
+}
+#[test]
+fn an_agent_can_note_a_convention_when_it_may_learn() {
+    let h = home("note");
+    assert!(h.app.note(&h.agent(), "Always use tabs").unwrap_err().is("learningRequired"));
+    let a = h.change(|a| a.settings.enabled = true);
+    assert!(h.app.note(&a, "Always use tabs").unwrap());
+    // The user has decided about it, so it is not asked again.
+    h.change(|a| a.policy.blocked = vec![a.pending.remove(0).id]);
+    assert!(!h.app.note(&a, "Always use tabs").unwrap());
+}
+#[test]
+fn an_agent_of_the_first_version_is_taken_over() {
+    let h = home("migrate");
+    let root = h.desk.at("old");
+    fs::create_dir(&root).unwrap();
+    assert!(h.app.migrate(&root).is_err());
+    let old = |root: &str| {
+        json!({
+            "root": root, "name": "Not a name", "client": "codex", "revision": 4,
+            "approved": { "x": { "command": "npm test" }, "y": { "command": "rm -rf /" } },
+            "adopted": { "a": { "text": "Always use tabs" }, "b": { "text": "no" } },
+            "pending": { "c": { "text": "Always use bun" } }, "blocked_checks": [short("z")]
+        })
+    };
+    h.desk.write(".repoagent/0123456789abcdef.json", &old(&h.desk.at("elsewhere")).to_string());
+    let e = h.app.migrate(&root).unwrap_err();
+    assert!(e.is("legacyMissing"), "{e}");
+    h.desk.write(".repoagent/1123456789abcdef.json", &old(&root).to_string());
+    let a = h.app.migrate(&root).unwrap();
+    assert!(a.name.starts_with("repo-") && a.client == Client::Codex && a.rev == 4.0);
+    assert_eq!((a.policy.checks.len(), &*a.policy.checks[0].command), (1, "npm test"));
+    assert_eq!((a.policy.rules.len(), a.pending.len()), (1, 1));
+    assert_eq!((&a.policy.blocked, &*a.events[0].detail), (&vec![short("z")], "v0.4"));
+    assert_eq!(h.app.pool.get().unwrap().find(&root).unwrap().id, a.id);
+}
+#[test]
+fn a_request_says_when_the_next_one_can_begin() {
+    let h = home("begun");
+    let a = h.agent();
+    let count = std::cell::Cell::new(0);
+    let begun = || count.set(count.get() + 1);
+    let mut raw = json!({ "op": "setIcon", "id": a.id, "version": a.version + 1.0, "icon": null });
+    assert!(h.app.apply_when(raw.clone(), &begun).err().unwrap().is("versionChanged"));
+    assert_eq!(count.get(), 0);
+    raw["version"] = a.version.into();
+    h.app.apply_when(raw, &begun).unwrap();
+    assert_eq!(count.get(), 1);
+}

@@ -1,0 +1,22 @@
+export const theme = {
+  title: 'Theme',
+  hint: 'Changes the colors of the whole app at once.',
+  name_system: 'Same as system',
+  name_own: 'Your own colors',
+  name_graphite: 'Graphite',
+  name_midnight: 'Midnight',
+  name_ember: 'Ember',
+  name_plum: 'Plum',
+  name_forest: 'Forest',
+  name_black: 'Black',
+  name_paper: 'Paper',
+  name_sand: 'Sand',
+  name_sky: 'Sky',
+  name_blossom: 'Blossom',
+  base: 'Background',
+  accent: 'Accent',
+  ownHint:
+    'All other colors are made from these two. Where text would be hard to read, they become lighter or darker.',
+  terminals: 'Keep terminals dark',
+  terminalsHint: 'For clients whose own colors are made for a dark terminal.',
+} as const

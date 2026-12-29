@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{name}</title>
+    <style>
+      /* Replace the colours, the font and every scene. Only the structure is meant to stay. */
+      :root {
+        --back: #14213d;
+        --ink: #ffffff;
+        --accent: #ffb703;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      main {
+        position: relative;
+        width: {width}px;
+        height: {height}px;
+        overflow: hidden;
+        background: var(--back);
+        color: var(--ink);
+        font: 800 96px/1.08 'Segoe UI', 'Helvetica Neue', Roboto, sans-serif;
+      }
+      section {
+        position: absolute;
+        inset: 0;
+      }
+      /* Where text is safe from the buttons of TikTok, Reels and Shorts. */
+      .safe {
+        position: absolute;
+        left: 120px;
+        top: 330px;
+        width: 660px;
+      }
+      .pop {
+        animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.7);
+          opacity: 0;
+        }
+      }
+      .captions {
+        position: absolute;
+        left: 120px;
+        width: 660px;
+        top: 1080px;
+        text-align: center;
+        font-size: 60px;
+      }
+      .captions span {
+        display: inline-block;
+        margin: 0 9px;
+        padding: 2px 8px;
+        border-radius: 12px;
+        background: #000b;
+      }
+      .captions span[data-now] {
+        background: var(--accent);
+        color: #14213d;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-size="{width}x{height}">
+      <section data-length="2.5" data-say="The hook, in one short sentence." data-sound="hit@0">
+        <h1 class="safe">The hook</h1>
+      </section>
+      <section data-length="4" data-say="The one thing that people should remember." data-sound="pop@0.2">
+        <h2 class="safe pop">One idea</h2>
+      </section>
+      <section data-length="3" data-say="The end, which leads back to the start.">
+        <h2 class="safe pop">The payoff</h2>
+      </section>
+      <div class="captions"></div>
+    </main>
+    <script src="voice/voice.js"></script>
+    <script src="stage.js"></script>
+  </body>
+</html>

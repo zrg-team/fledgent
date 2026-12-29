@@ -1,0 +1,227 @@
+//! What runs now, what a session says and what it has made. `engines/live` finds it.
+use crate::{
+    fault,
+    fault::{Fault, Res, Text},
+    helpers::{ask_with, fields, Steady},
+    home::World,
+    places::{asked, packed, Places},
+    types::Client,
+};
+use serde::Deserialize;
+use serde_json::{json, value::RawValue, Map, Value};
+use std::{sync::Arc, time::Duration};
+
+fn place(world: &World) -> Map<String, Value> {
+    let places = Places::of(world);
+    fields(json!({
+        "home": world.home, "neutral": places.neutral, "claude": world.claude(),
+        "codex": world.codex(), "opencode": places.opencode, "runs": asked(world),
+        "own": std::process::id()
+    }))
+}
+/// Only where the logs are, which is all that a question about one session needs.
+fn logs(world: &World) -> Map<String, Value> {
+    let mut all = place(world);
+    all.retain(|key, _| matches!(key.as_str(), "claude" | "codex" | "opencode"));
+    all.insert("archive".into(), packed(world).into());
+    all
+}
+/// The program has said that there is no such log.
+fn is_gone(e: &Fault) -> bool {
+    matches!(&e.0, Text::Coded { params: Some(params), .. } if params.get("detail") == Some(&"gone".into()))
+}
+
+/// What a look found, as far as this program itself uses it.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Live {
+    pub sessions: Vec<Session>,
+    pub trees: Vec<Tree>,
+}
+#[derive(Deserialize)]
+pub struct Tree {
+    pub id: String,
+    pub branch: Option<String>,
+}
+#[derive(Deserialize)]
+pub struct Session {
+    pub client: Client,
+    /// The client's own ID.
+    pub key: Option<String>,
+    /// The terminal of the app that shows it.
+    pub terminal: Option<String>,
+    pub name: Option<String>,
+    pub title: Option<String>,
+    pub prompt: Option<String>,
+    pub state: String,
+    pub since: f64,
+    pub started: f64,
+    pub model: Option<String>,
+    pub context: f64,
+    pub window: Option<f64>,
+    pub tree: Option<String>,
+    pub doing: Box<RawValue>,
+    pub steps: Vec<Box<RawValue>>,
+    pub beat: Box<RawValue>,
+    pub tasks: Vec<Map<String, Value>>,
+    pub past: Vec<Map<String, Value>>,
+    /// Only in a look at all folders: where it has to go on, and what shows it.
+    pub dir: Option<String>,
+    /// `terminal`, `app` or `agent`
+    pub host: Option<String>,
+    pub app: Option<String>,
+}
+impl Session {
+    pub fn is(&self, client: Client, key: &str) -> bool {
+        self.client == client && self.key.as_deref() == Some(key)
+    }
+}
+/// A run of Fledgent itself, as far as this program uses it.
+#[derive(Deserialize, Clone)]
+pub struct Ran {
+    pub id: String,
+    pub op: String,
+    pub agent: Option<String>,
+    pub client: Client,
+    pub since: f64,
+    pub ended: Option<RanUntil>,
+    /// Everything about it, for passing it on.
+    #[serde(skip)]
+    pub all: Box<RawValue>,
+}
+#[derive(Deserialize, Clone)]
+pub struct RanUntil {
+    pub at: f64,
+    /// `done`, `failed`, `stopped` or `lost`
+    pub how: String,
+}
+
+/// A look takes milliseconds. Only the first one reads whole logs.
+pub struct Watcher {
+    world: Arc<World>,
+    program: Steady,
+    /// Another one for the conversation on the page, which must not wait for a first look at others.
+    reader: Steady,
+}
+impl Watcher {
+    pub fn new(world: &Arc<World>) -> Self {
+        let new = || Steady::new(world, "live", &[], Some("live"), 60);
+        Watcher { world: world.clone(), program: new(), reader: new() }
+    }
+    /// What runs in a folder, or in any folder when none is given, without what it does.
+    pub fn look(&self, root: Option<&str>) -> Res<Box<RawValue>> {
+        let mut question = place(&self.world);
+        if let Some(root) = root {
+            question.insert("root".into(), root.into());
+        }
+        self.program.raw(&question)
+    }
+    /// The runs of Fledgent itself. `kept` is the folder with their files.
+    pub fn runs(&self, kept: &str) -> Res<Vec<Ran>> {
+        let all: Vec<Box<RawValue>> = self.program.ask(&json!({ "kept": kept }))?;
+        let read =
+            |all: Box<RawValue>| Ok(Ran { all: all.clone(), ..serde_json::from_str(all.get())? });
+        all.into_iter().map(read).collect()
+    }
+    /// The sessions in any folder.
+    pub fn everywhere(&self) -> Res<Vec<Session>> {
+        Ok(serde_json::from_str::<Live>(self.look(None)?.get())?.sessions)
+    }
+    /// What a session or a sub-agent says, or what a command writes to `output`. That path has to
+    /// come from an earlier look. `run` is the file of a run of Fledgent itself.
+    pub fn view(&self, view: Value) -> Res<Box<RawValue>> {
+        let mut question = logs(&self.world);
+        question.insert("view".into(), view);
+        // The client has deleted its log, or it never wrote one.
+        self.reader.raw(&question).map_err(|e| if is_gone(&e) { fault!("viewGone") } else { e })
+    }
+    pub fn close(&self) {
+        self.program.close();
+        self.reader.close();
+    }
+}
+
+/// Finds words in conversations. It has a program of its own, so that no look waits for it.
+pub struct Finder {
+    world: Arc<World>,
+    program: Steady,
+}
+impl Finder {
+    pub fn new(world: &Arc<World>) -> Self {
+        let program = Steady::new(world, "live", &["find"], Some("live"), 60);
+        Finder { world: world.clone(), program }
+    }
+    /// Up to `most` rows of each session in the question, for those that have the words.
+    pub fn find<T: serde::de::DeserializeOwned>(&self, find: Value) -> Res<T> {
+        let mut question = logs(&self.world);
+        question.insert("find".into(), find);
+        self.program.ask(&question)
+    }
+    pub fn close(&self) {
+        self.program.close();
+    }
+}
+
+/// Finds what a session has made. That looks through a whole project, so it has its own program, too.
+pub struct Maker {
+    world: Arc<World>,
+    program: Steady,
+}
+impl Maker {
+    pub fn new(world: &Arc<World>) -> Self {
+        Maker { world: world.clone(), program: Steady::new(world, "live", &["made"], None, 60) }
+    }
+    /// What it has made and changed in a project. Nothing when its client keeps no log of it.
+    pub fn made<T: serde::de::DeserializeOwned>(&self, root: &str, session: Value) -> Res<T> {
+        let mut question = logs(&self.world);
+        question.insert("root".into(), root.into());
+        question.extend(fields(session));
+        match self.program.ask(&question) {
+            Err(e) if is_gone(&e) => {
+                Ok(serde_json::from_value(json!({ "files": [], "more": 0, "site": null }))?)
+            }
+            done => done,
+        }
+    }
+    pub fn close(&self) {
+        self.program.close();
+    }
+}
+
+/// Closes the client that shows a session in a terminal outside the app.
+pub fn end_session(world: &World, client: Client, key: &str) -> Res<()> {
+    #[derive(Deserialize)]
+    struct Ended {
+        ended: bool,
+        why: Option<String>,
+    }
+    let mut question = place(world);
+    question.insert("client".into(), client.name().into());
+    question.insert("key".into(), key.into());
+    // It lists all programs, which takes long while agents use the whole computer.
+    let said = ask_with(world, "live", &["end"], question, None, Duration::from_secs(90))?;
+    let Ended { ended, why } = serde_json::from_str(&said)?;
+    match why.as_deref() {
+        _ if ended => Ok(()),
+        Some("gone") => Ok(()),
+        Some("own") => Err(fault!("moveOwn")),
+        _ => Err(fault!("moveStays")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_question_about_one_session_says_only_where_the_logs_are() {
+        let vars = [("FLEDGENT_HOME".to_owned(), "data".to_owned())];
+        let w = World::new("/me".into(), vars).unwrap();
+        let keys: Vec<String> = logs(&w).keys().cloned().collect();
+        assert_eq!(keys, ["claude", "codex", "opencode", "archive"]);
+        assert!(place(&w).contains_key("neutral"));
+        assert!(is_gone(&fault!("scannerFailed", detail = "gone")));
+        assert!(
+            !is_gone(&fault!("scannerFailed", detail = "other")) && !is_gone(&fault!("viewGone"))
+        );
+    }
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/*
+!dist/engine.pyz
+!dist/freehand.pyz
+apps/desktop/src-tauri/target/
+engines/*/target/
+apps/desktop/src-tauri/runtime/
+apps/desktop/src-tauri/gen/
+*.db*
+.DS_Store

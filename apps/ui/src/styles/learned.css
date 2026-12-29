@@ -1,0 +1,37 @@
+/* What the agent has learned, and what waits to be approved: lists that open their details. */
+.learned {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 28px 20px;
+}
+.learned > :first-child,
+.learned > :is(.notice, .rowList, .blank, .codeblock) {
+  grid-column: 1 / -1;
+}
+.learned > .notice {
+  margin-bottom: -14px;
+}
+.learned section {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 11px;
+}
+.learned .between {
+  min-height: 22px;
+}
+.learned .stat {
+  margin: -4px -9px -4px 0;
+}
+.learned .stat svg {
+  width: 14px;
+  height: 14px;
+}
+.learned .codeblock pre {
+  max-height: 460px;
+}
+@container stage (max-width: 940px) {
+  .learned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

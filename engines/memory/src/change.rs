@@ -1,0 +1,634 @@
+//! Adds, changes and removes memories where each client looks for them. Everything it touches is
+//! kept as it was, and it only writes to files that it has just found or named itself.
+use crate::{
+    block::{self, Entry},
+    claude, codex, files, index,
+    kept::{self, Back, Kept},
+    model::{Client, Done, Head, How, Item, Kind, Place, Reach, Save, Told, Way},
+    note::Note,
+    now,
+    state::{Index, ALL},
+    text::{cut, hash, lead, same, slug, words},
+};
+use chrono::{SecondsFormat, Utc};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+/// Codes for what the app says in its own words.
+pub const CHANGED: &str = "changed";
+pub const GONE: &str = "gone";
+pub const FIXED: &str = "fixed";
+const NO_WAY: &str = "noway";
+const EMPTY: &str = "empty";
+const LONG: &str = "long";
+const FULL: &str = "full";
+/// Sessions start with everything that Fledgent tells them, on one command line.
+const TOLD: usize = 40;
+pub const TOLD_TEXT: usize = 2000;
+const TOLD_ALL: usize = 8000;
+/// The longest text of one memory.
+const MOST: usize = 8000;
+
+/// What the user wants, with the parts that follow from it.
+pub struct Want<'a> {
+    pub kind: Kind,
+    /// Only when the user gave one.
+    pub title: Option<&'a str>,
+    pub text: &'a str,
+}
+impl Want<'_> {
+    fn head(&self) -> String {
+        self.title.map_or_else(|| lead(self.text, 90), str::to_owned)
+    }
+    /// The words behind the title in the list of notes.
+    fn hook(&self) -> String {
+        let all = words(self.text);
+        let head = self.head();
+        let rest = match self.title {
+            Some(_) => all.as_str(),
+            None => all.strip_prefix(head.trim_end_matches('…')).unwrap_or(""),
+        };
+        let rest = rest.trim_start_matches(['.', ',', ':', ';', '!', '?', ' ', '-', '–', '—']);
+        cut(rest.trim_end_matches('.'), 140)
+    }
+    fn entry(&self) -> Entry {
+        let title = self.title.map(str::to_owned);
+        Entry { kind: self.kind, title, text: self.text.to_owned() }
+    }
+}
+pub struct Work<'a> {
+    index: &'a Index,
+    pub back: Vec<Back>,
+    pub done: Done,
+    when: String,
+}
+fn fail(e: io::Error) -> String {
+    format!("write {}", e.kind())
+}
+
+impl Index {
+    pub fn save(&mut self, q: &Save) -> Result<Done, String> {
+        self.again();
+        let text = q.text.replace("\r\n", "\n");
+        let text = text.trim();
+        if let Some((how, path)) = q.id.as_deref().and_then(|id| self.whole(id)) {
+            return self.save_whole(how, &path, &q.text, q.seen.as_deref());
+        }
+        if text.is_empty() {
+            return Err(EMPTY.into());
+        }
+        let title = q.title.as_deref().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
+        let title = title.filter(|t| !t.is_empty());
+        let place = self.place(&q.place).cloned().ok_or(GONE)?;
+        let old = match &q.id {
+            Some(id) => {
+                let card = self.cards[self.card(id).ok_or(GONE)?].clone();
+                if q.seen.as_deref().is_some_and(|seen| seen != self.seen(&card)) {
+                    return Err(CHANGED.into());
+                }
+                if !card.edits {
+                    return Err(FIXED.into());
+                }
+                Some(card)
+            }
+            None => None,
+        };
+        // A title that only repeats the start of the text is made again from the new text.
+        let own = old.as_ref().is_some_and(|c| {
+            title.as_deref() == Some(&*c.title) && lead(self.text(c), 90) == c.title
+        });
+        let title = if own { None } else { title };
+        let want = Want { kind: q.kind, title: title.as_deref(), text };
+        self.fits(&place, q, text)?;
+        let mut work = self.work();
+        let mut left = q.clients.clone();
+        // OpenCode can read the CLAUDE.md. One entry in it is enough for both of them then.
+        let ways = self.ways(&place);
+        let other = q.clients.contains(&Client::OpenCode);
+        let shared = other && ways.get(&Client::OpenCode).is_some_and(|w| w.how == Way::Shared);
+        if let Some(card) = &old {
+            let items = card.items.iter().map(|i| &self.items[*i]);
+            let stays = card.place == place.id;
+            for item in items {
+                let wanted = item.clients.iter().any(|c| q.clients.contains(c));
+                let twice = shared && item.how == How::Rule && item.mine;
+                let split = !other && item.how == How::Entry && item.clients.len() > 1;
+                if !stays || twice || split || (!wanted && item.how != How::Told) {
+                    work.remove(item)?;
+                } else if item.how != How::Told {
+                    let titled = card.title != q.title.clone().unwrap_or_default();
+                    work.change(item, &want, titled, card.reach == Some(Reach::Lost))?;
+                    left.retain(|c| !item.clients.contains(c));
+                }
+            }
+            let told = card.items.iter().map(|i| &self.items[*i]).find(|i| i.how == How::Told);
+            if let (true, Some(item)) = (stays, told) {
+                let keep = |c: &Client| {
+                    item.clients.contains(c) || ways.get(c).is_some_and(|w| w.how == Way::Told)
+                };
+                let clients: Vec<Client> = left.iter().copied().filter(keep).collect();
+                left.retain(|c| !clients.contains(c));
+                if clients.is_empty() {
+                    work.remove(item)?;
+                } else {
+                    work.tell(&place.id, Some(item), clients, &want);
+                }
+            }
+        }
+        if shared {
+            left.retain(|c| *c != Client::Claude);
+        }
+        if !left.is_empty() {
+            work.add(&place, &left, &want)?;
+        }
+        if work.back.is_empty() {
+            return Err(NO_WAY.into());
+        }
+        let (title, kind) = (want.head(), want.kind);
+        let kept = |old: Option<&crate::model::Card>, this: &Self| Kept {
+            token: String::new(),
+            at: now(),
+            removed: false,
+            place: old.map_or(place.id.clone(), |c| c.place.clone()),
+            kind: old.map_or(kind, |c| c.kind),
+            title: old.map_or(title.clone(), |c| c.title.clone()),
+            text: old.map_or(text.to_owned(), |c| this.text(c).to_owned()),
+            clients: old.map_or(q.clients.clone(), |c| c.clients.clone()),
+            back: vec![],
+        };
+        let (back, mut done) = (work.back, work.done);
+        done.token = Some(self.keep(kept(old.as_ref(), self), back)?);
+        self.again();
+        done.id = self.id_after(&place.id, text, &done);
+        Ok(done)
+    }
+    /// Nothing is written when one of the places has no room for it.
+    fn fits(&self, place: &Place, q: &Save, text: &str) -> Result<(), String> {
+        let long = text.chars().count();
+        let ways = self.ways(place);
+        let told = q.clients.iter().any(|c| ways.get(c).is_some_and(|w| w.how == Way::Told));
+        if long > MOST || (told && long > TOLD_TEXT) {
+            return Err(LONG.into());
+        }
+        let others = self.at.told.iter().filter(|t| {
+            let own = |c: usize| self.cards[c].items.iter().any(|i| self.items[*i].id == t.id);
+            t.agent == place.id && !q.id.as_deref().and_then(|id| self.card(id)).is_some_and(own)
+        });
+        let (count, all) = others.fold((0, 0), |(n, all), t| (n + 1, all + t.text.chars().count()));
+        if told && (count >= TOLD || all + long > TOLD_ALL) {
+            return Err(FULL.into());
+        }
+        Ok(())
+    }
+    fn save_whole(
+        &mut self,
+        how: How,
+        path: &Path,
+        text: &str,
+        seen: Option<&str>,
+    ) -> Result<Done, String> {
+        let before = files::now(path).map_err(fail)?;
+        if seen.is_some_and(|seen| seen != hash(&[before.as_deref().unwrap_or_default()])) {
+            return Err(CHANGED.into());
+        }
+        // The page shows every line break the same way. The file keeps its own.
+        let windows = before.as_deref().is_some_and(|t| t.contains("\r\n"));
+        let mut text = text.replace("\r\n", "\n");
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        if windows {
+            text = text.replace('\n', "\r\n");
+        }
+        files::write(path, &text).map_err(fail)?;
+        let back = Back::File { path: path.into(), before, after: Some(hash(&[&text])) };
+        let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let kept = Kept {
+            token: String::new(),
+            at: now(),
+            removed: false,
+            place: ALL.into(),
+            kind: Kind::Project,
+            title,
+            text: String::new(),
+            clients: vec![],
+            back: vec![],
+        };
+        let token = self.keep(kept, vec![back])?;
+        self.again();
+        let id = crate::state::id_of(how, path, "");
+        Ok(Done { id: Some(id), token: Some(token), ..Default::default() })
+    }
+    pub fn remove(&mut self, id: &str, seen: Option<&str>) -> Result<Done, String> {
+        self.again();
+        let card = self.cards[self.card(id).ok_or(GONE)?].clone();
+        if seen.is_some_and(|seen| seen != self.seen(&card)) {
+            return Err(CHANGED.into());
+        }
+        if !card.edits {
+            return Err(FIXED.into());
+        }
+        let mut work = self.work();
+        for item in card.items.iter().map(|i| &self.items[*i]) {
+            work.remove(item)?;
+        }
+        let kept = Kept {
+            token: String::new(),
+            at: now(),
+            removed: true,
+            place: card.place.clone(),
+            kind: card.kind,
+            title: card.title.clone(),
+            text: self.text(&card).to_owned(),
+            clients: card.clients.clone(),
+            back: vec![],
+        };
+        let (back, mut done) = (work.back, work.done);
+        done.token = Some(self.keep(kept, back)?);
+        self.again();
+        Ok(done)
+    }
+    /// Takes a change back, unless something else has changed the same since.
+    pub fn restore(&mut self, token: &str) -> Result<Done, String> {
+        self.again();
+        let kept = self.kept.iter().find(|k| k.token == token).cloned().ok_or(GONE)?;
+        for back in &kept.back {
+            if let Back::File { path, after, .. } = back {
+                let text = files::now(path).map_err(fail)?;
+                if text.map(|t| hash(&[&t])) != *after {
+                    return Err(CHANGED.into());
+                }
+            }
+        }
+        let mut done = Done::default();
+        take_back(&kept.back, &mut done)?;
+        kept::drop(&self.at.kept, token);
+        self.again();
+        done.id = self.id_after(&kept.place, &kept.text, &done);
+        Ok(done)
+    }
+
+    /// Looks at the disk now, also right after the last look.
+    pub fn again(&mut self) {
+        self.forget();
+        let at = std::mem::take(&mut self.at);
+        self.read(&at);
+    }
+    pub fn work(&self) -> Work<'_> {
+        let when = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        Work { index: self, back: vec![], done: Done::default(), when }
+    }
+    pub fn keep(&self, mut kept: Kept, back: Vec<Back>) -> Result<String, String> {
+        kept.back = back;
+        kept::add(&self.at.kept, &kept, &self.kept).map_err(fail)
+    }
+    /// The card with this text. What Fledgent tells is only known when it has saved it.
+    fn id_after(&self, place: &str, text: &str, done: &Done) -> Option<String> {
+        let told = done.tell.last().map(|t| t.id.clone());
+        let card = self.cards.iter().find(|c| c.place == place && same(self.text(c)) == same(text));
+        match (card, told) {
+            (Some(card), Some(told)) => {
+                let first = card.hows.first().is_some_and(|how| *how < How::Told);
+                Some(if first { card.id.clone() } else { told })
+            }
+            (card, told) => card.map(|c| c.id.clone()).or(told),
+        }
+    }
+}
+/// Puts everything back as it was, the last change first.
+pub fn take_back(all: &[Back], done: &mut Done) -> Result<(), String> {
+    for back in all.iter().rev() {
+        match back {
+            Back::File { path, before: Some(text), .. } => {
+                files::write(path, text).map_err(fail)?
+            }
+            Back::File { path, before: None, .. } => gone(path)?,
+            Back::Near { path, before, after } => {
+                let text = files::now(path).map_err(fail)?;
+                if text.is_some_and(|t| hash(&[&t]) == *after) {
+                    aside(path, before)?;
+                }
+            }
+            Back::Line { path, name, before } => {
+                let text = files::now(path).map_err(fail)?.unwrap_or_default();
+                let line = before.as_ref().map(|(_, l)| l.as_str());
+                let new = index::with(&text, name, line, before.as_ref().map(|(at, _)| *at));
+                if new != text {
+                    put_list(path, &new)?;
+                }
+            }
+            Back::Entry { path, before, after } => {
+                let text = files::now(path).map_err(fail)?.unwrap_or_default();
+                let mut all = block::read(&text);
+                all.retain(|e| !after.as_ref().is_some_and(|a| a.is(e)));
+                if let Some(old) = before.as_ref().filter(|b| !all.iter().any(|e| e.is(b))) {
+                    all.push(old.clone());
+                }
+                put(path, &text, &all)?;
+            }
+            Back::Told { before: Some(told), .. } => done.tell.push(told.clone()),
+            Back::Told { before: None, after } => done.untell.extend(after.clone()),
+        }
+    }
+    Ok(())
+}
+fn gone(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(fail(e)),
+        _ => Ok(()),
+    }
+}
+/// Writes a file whose own text has not changed, so it keeps its time.
+fn aside(path: &Path, text: &str) -> Result<(), String> {
+    let at = fs::metadata(path).and_then(|m| m.modified());
+    files::write(path, text).map_err(fail)?;
+    if let (Ok(at), Ok(file)) = (at, fs::File::options().write(true).open(path)) {
+        let _ = file.set_modified(at);
+    }
+    Ok(())
+}
+/// A list without a line is no list.
+fn put_list(path: &Path, text: &str) -> Result<(), String> {
+    if text.trim().is_empty() {
+        gone(path)
+    } else {
+        files::write(path, text).map_err(fail)
+    }
+}
+/// The file with these entries. An AGENTS.md without a word would hide the file of another client.
+fn put(path: &Path, text: &str, entries: &[Entry]) -> Result<(), String> {
+    let new = block::write(text, entries);
+    if new.is_empty() && path.file_name().is_some_and(|n| n == "AGENTS.md") {
+        return gone(path);
+    }
+    files::write(path, &new).map_err(fail)
+}
+/// A name that no file in this folder has yet.
+fn free(dir: &Path, title: &str) -> (String, PathBuf) {
+    let own = slug(title);
+    // Windows keeps some names for itself, and the list has its own.
+    let kept = ["con", "prn", "aux", "nul", "memory"].contains(&&*own);
+    let own = if kept { format!("{own}-note") } else { own };
+    let names = std::iter::once(own.clone()).chain((2..).map(|n| format!("{own}-{n}")));
+    let mut all = names.map(|name| (dir.join(format!("{name}.md")), name));
+    let (path, name) = all.find(|(path, _)| !path.exists()).expect("there is always one more");
+    (name, path)
+}
+impl Work<'_> {
+    /// Brings a new memory to each of these clients.
+    fn add(&mut self, place: &Place, clients: &[Client], want: &Want) -> Result<(), String> {
+        let ways = self.index.ways(place);
+        let mut told = Vec::new();
+        for client in clients {
+            let Some(way) = ways.get(client) else { continue };
+            let file = PathBuf::from(&way.file);
+            match way.how {
+                Way::Note => self.add_note(&file, want)?,
+                Way::Rule => {
+                    let (name, path) = free(&file, &want.head());
+                    let text = claude::compose(&name, want.kind, want.title, want.text, &self.when);
+                    self.create(path, &text)?;
+                }
+                Way::Entry | Way::Shared => self.enter(&file, None, Some(want.entry()))?,
+                Way::Later => {
+                    let text =
+                        codex::compose(place.folder.as_deref(), want.kind, &want.head(), want.text);
+                    let name = codex::name(&want.head(), Utc::now());
+                    self.create(file.join(name), &text)?;
+                }
+                Way::Told => told.push(*client),
+                Way::None => {}
+            }
+        }
+        if !told.is_empty() {
+            self.tell(&place.id, None, told, want);
+        }
+        Ok(())
+    }
+    fn create(&mut self, path: PathBuf, text: &str) -> Result<(), String> {
+        if path.exists() {
+            return Err(CHANGED.into());
+        }
+        files::write(&path, text).map_err(fail)?;
+        self.back.push(Back::File { path, before: None, after: Some(hash(&[text])) });
+        Ok(())
+    }
+    fn rewrite(&mut self, path: &Path, make: impl Fn(&str) -> String) -> Result<bool, String> {
+        let before = files::now(path).map_err(fail)?.ok_or(GONE)?;
+        let text = make(&before);
+        if text == before {
+            return Ok(false);
+        }
+        files::write(path, &text).map_err(fail)?;
+        let after = Some(hash(&[&text]));
+        self.back.push(Back::File { path: path.into(), before: Some(before), after });
+        Ok(true)
+    }
+    fn delete(&mut self, path: &Path) -> Result<(), String> {
+        let before = files::now(path).map_err(fail)?;
+        gone(path)?;
+        self.back.push(Back::File { path: path.into(), before, after: None });
+        Ok(())
+    }
+    fn add_note(&mut self, dir: &Path, want: &Want) -> Result<(), String> {
+        let (name, path) = free(dir, &want.head());
+        let text = claude::compose(&name, want.kind, want.title, want.text, &self.when);
+        self.create(path, &text)?;
+        self.list(dir, &name, Some(index::line_of(&name, &want.head(), &want.hook())))
+    }
+    /// Writes the line that leads to a note, or takes it away.
+    pub fn list(&mut self, dir: &Path, name: &str, line: Option<String>) -> Result<(), String> {
+        let path = dir.join("MEMORY.md");
+        let old = files::now(&path).map_err(fail)?.unwrap_or_default();
+        let before = index::find(&old, name);
+        let text = index::with(&old, name, line.as_deref(), None);
+        if text == old {
+            return Ok(());
+        }
+        put_list(&path, &text)?;
+        self.back.push(Back::Line { path, name: name.to_owned(), before });
+        Ok(())
+    }
+    fn enter(
+        &mut self,
+        path: &Path,
+        old: Option<&Entry>,
+        new: Option<Entry>,
+    ) -> Result<(), String> {
+        let text = files::now(path).map_err(fail)?.unwrap_or_default();
+        let mut all = block::read(&text);
+        let at = old.and_then(|o| all.iter().position(|e| e.is(o)));
+        let before = at.map(|i| all[i].clone());
+        if before == new {
+            return Ok(());
+        }
+        match (at, &new) {
+            (Some(i), Some(new)) => all[i] = new.clone(),
+            (Some(i), None) => {
+                all.remove(i);
+            }
+            (None, Some(new)) if !all.iter().any(|e| e.is(new)) => all.push(new.clone()),
+            _ => return Ok(()),
+        }
+        put(path, &text, &all)?;
+        if let Some(new) = &new {
+            let mut there: Vec<String> = all.iter().map(|e| same(&e.text)).collect();
+            let entries = self.index.items.iter().filter(|i| i.how == How::Entry);
+            there.extend(entries.map(|i| same(&i.text)));
+            kept::note(&self.index.at.kept, &same(&new.text), now(), &there);
+        }
+        self.back.push(Back::Entry { path: path.into(), before, after: new });
+        Ok(())
+    }
+    fn tell(&mut self, agent: &str, old: Option<&Item>, clients: Vec<Client>, want: &Want) {
+        let at = now();
+        let before = old.and_then(|i| self.index.at.told.iter().find(|t| t.id == i.id)).cloned();
+        let id = before.as_ref().map(|t| t.id.clone());
+        let id = id.unwrap_or_else(|| hash(&[want.text, &at.to_string()])[..12].to_owned());
+        let told = Told {
+            agent: agent.to_owned(),
+            id: id.clone(),
+            title: want.title.map(str::to_owned),
+            text: want.text.to_owned(),
+            kind: want.kind,
+            clients,
+            at,
+        };
+        let same = |t: &Told| {
+            (&t.title, &t.text, t.kind, &t.clients)
+                == (&told.title, &told.text, told.kind, &told.clients)
+        };
+        if before.as_ref().is_some_and(same) {
+            return;
+        }
+        self.back.push(Back::Told { before, after: Some((agent.to_owned(), id)) });
+        self.done.tell.push(told);
+    }
+    /// `lost` says that nothing leads to a note. Saving it is enough to put it on the list.
+    fn change(&mut self, item: &Item, want: &Want, titled: bool, lost: bool) -> Result<(), String> {
+        let head = want.head();
+        match item.how {
+            How::Note | How::Helper | How::Rule => {
+                let title = titled.then_some(head.as_str());
+                let when = self.when.clone();
+                let changed = self.rewrite(&item.path, |old| {
+                    // The time alone is no change.
+                    let same = Note::read(old).body == want.text && item.kind == want.kind;
+                    if same && title.is_none() {
+                        return old.to_owned();
+                    }
+                    claude::change(old, want.kind, title, want.text, &when)
+                })?;
+                let first = |t: &str| same(t.trim().split("\n\n").next().unwrap_or_default());
+                let other = first(&item.text) != first(want.text);
+                let new = changed && (titled || other);
+                if item.how == How::Rule || !(new || lost) {
+                    return Ok(());
+                }
+                let Some(dir) = item.dir() else { return Ok(()) };
+                let list = files::now(&dir.join("MEMORY.md")).map_err(fail)?.unwrap_or_default();
+                // What the note says about itself is better than the start of its text.
+                let own = item.about.clone().filter(|_| !changed);
+                let hook = own.unwrap_or_else(|| want.hook());
+                let line = match index::find(&list, &item.name) {
+                    Some((_, old)) if new => {
+                        index::renamed(&old, &item.name, Some(&head), other.then_some(&*hook))
+                    }
+                    Some(_) => return Ok(()),
+                    None => index::line_of(&item.name, &head, &hook),
+                };
+                self.list(dir, &item.name, Some(line))
+            }
+            How::Entry => self.enter(&item.path, Some(&entry(item)), Some(want.entry())),
+            How::Later => {
+                let place = item.places.first().and_then(|p| self.index.place(p));
+                let folder = place.and_then(|p| p.folder.clone());
+                let text = codex::compose(folder.as_deref(), want.kind, &head, want.text);
+                self.rewrite(&item.path, |_| text.clone()).map(|_| ())
+            }
+            _ => Err(FIXED.into()),
+        }
+    }
+    /// Another text for a memory, and what is said about it where a session sees it first. What is not
+    /// given stays: a title that repeats the start of the text follows it, as everywhere.
+    pub fn better(
+        &mut self,
+        item: &Item,
+        kind: Kind,
+        head: &Head,
+        text: &str,
+    ) -> Result<(), String> {
+        let want = Want { kind, title: head.title.as_deref(), text };
+        match item.how {
+            How::Note | How::Helper | How::Rule => {
+                let when = self.when.clone();
+                let (about, title) = (head.about.as_deref(), head.title.as_deref());
+                self.rewrite(&item.path, |old| claude::better(old, about, title, text, &when))?;
+                let Some(dir) = item.dir() else { return Ok(()) };
+                let list = files::now(&dir.join("MEMORY.md")).map_err(fail)?.unwrap_or_default();
+                let Some((_, line)) = index::find(&list, &item.name) else { return Ok(()) };
+                let Some(old) = index::pointers(&line).pop() else { return Ok(()) };
+                // A line that only repeats what the note is about goes on doing so.
+                let both = item.about.as_ref().is_some_and(|about| same(about) == same(&old.hook));
+                let hook = head.line.as_deref().or(about.filter(|_| both));
+                let hook = hook.filter(|h| *h != old.hook);
+                let title = title.filter(|t| old.title.as_deref() != Some(t));
+                if title.is_none() && hook.is_none() {
+                    return Ok(());
+                }
+                self.list(dir, &item.name, Some(index::renamed(&line, &item.name, title, hook)))
+            }
+            How::Told => {
+                let agent = item.places.first().cloned().unwrap_or_default();
+                self.tell(&agent, Some(item), item.clients.clone(), &want);
+                Ok(())
+            }
+            _ => self.change(item, &want, false, false),
+        }
+    }
+    /// Lets another note lead to `to` instead of `from`.
+    pub fn relink(&mut self, path: &Path, from: &str, to: &str) -> Result<(), String> {
+        let Some(before) = files::now(path).map_err(fail)? else { return Ok(()) };
+        let text = index::relinked(&before, from, to);
+        if text == before {
+            return Ok(());
+        }
+        aside(path, &text)?;
+        self.back.push(Back::Near { path: path.into(), before, after: hash(&[&text]) });
+        Ok(())
+    }
+    pub fn remove(&mut self, item: &Item) -> Result<(), String> {
+        match item.how {
+            How::Note | How::Helper => {
+                self.delete(&item.path)?;
+                item.dir().map_or(Ok(()), |dir| self.list(dir, &item.name, None))
+            }
+            How::Rule | How::Later => {
+                self.delete(&item.path)?;
+                // Only goes when it is empty, and only the one that is made here.
+                if let Some(dir) = item
+                    .path
+                    .parent()
+                    .filter(|d| d.ends_with(Path::new("rules").join(claude::RULES)))
+                {
+                    let _ = fs::remove_dir(dir);
+                }
+                Ok(())
+            }
+            How::Entry => self.enter(&item.path, Some(&entry(item)), None),
+            How::Told => {
+                let before = self.index.at.told.iter().find(|t| t.id == item.id).cloned();
+                let agent = item.places.first().cloned().unwrap_or_default();
+                self.done.untell.push((agent, item.id.clone()));
+                self.back.push(Back::Told { before, after: None });
+                Ok(())
+            }
+            _ => Err(FIXED.into()),
+        }
+    }
+}
+fn entry(item: &Item) -> Entry {
+    Entry { kind: item.kind, title: None, text: item.text.clone() }
+}

@@ -1,0 +1,29 @@
+[package]
+name = "fledgent-live"
+version = "0.14.0"
+edition = "2021"
+license = "MIT"
+description = "What the local Claude Code, Codex and OpenCode agents are doing in one project folder right now"
+
+[dependencies]
+aho-corasick = "1"
+fledgent-scan = { path = "../scan" }
+memchr = "2"
+rayon = "1"
+regex = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+unicode-normalization = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_RestartManager", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

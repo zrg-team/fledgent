@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{name}</title>
+  </head>
+  <body>
+    <script>
+      window.piece = {
+        title: '{name}',
+        // One line for the wall, such as 'Light in a glass of water'.
+        about: '',
+        kind: 'shader',
+        size: [1000, 1250],
+        seed: 1,
+        // One round in seconds. t goes from 0 to 1, and the picture at 1 is the one at 0. 0 is a still picture.
+        loop: 12,
+        grain: 0.04,
+        sliders: {
+          warp: { label: 'Warp', min: 0, max: 2, step: 0.05, value: 1 },
+        },
+        // Numbers, points, colours and lists of them that chance chooses once for a seed.
+        values: ({ random }) => ({ centre: [random.range(-0.4, 0.4), random.range(-0.4, 0.4)] }),
+        // p is 0 in the middle, -1 to 1 along the short side, y goes up. The answer is a colour from 0 to 1.
+        code: /* glsl */ `
+vec3 paint(vec2 p) {
+  vec2 q = p + warp * vec2(fbm(p + seed.xy + loop(0.2), 3), fbm(p + seed.zw, 3));
+  float bands = 0.5 + 0.5 * sin(14.0 * length(q - centre));
+  return blend(vec3(0.35), vec3(0.85), bands);
+}
+`,
+      }
+    </script>
+  </body>
+</html>

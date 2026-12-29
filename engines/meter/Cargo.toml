@@ -1,0 +1,19 @@
+[package]
+name = "fledgent-meter"
+version = "0.14.0"
+edition = "2021"
+license = "MIT"
+description = "Plan limits, token use and cost of the local Claude Code, Codex and OpenCode agents"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+rayon = "1"
+fledgent-scan = { path = "../scan" }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

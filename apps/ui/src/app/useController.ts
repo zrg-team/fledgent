@@ -1,0 +1,621 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { AgentTerminal, Client, Progress, Request, Snapshot } from '@fledgent/contracts'
+import { message, toText, type Text, type Translator } from '@fledgent/i18n'
+import { localizeSample } from '../demo/localize'
+import { useI18n } from '../i18n/I18nProvider'
+import { changes, lastChange } from '../features/grow/changes'
+import { setUpMessage } from '../features/apps/model'
+import { reread } from '../features/memory/store'
+import { wantTidy } from '../features/memory/tidy/useTidy'
+import { doneText } from '../features/storage/model'
+import { pageOf, showsItself, titleOf, type Notice, type Started } from '../features/notices/model'
+import { useNotices } from '../features/notices/useNotices'
+import { eventText, keyOf, nameOf } from '../features/terminals/model'
+import { useOutside } from '../features/terminals/useOutside'
+import { useTerminals, type Event } from '../features/terminals/useTerminals'
+import { outcomeOf as resultOf } from '../lib/evaluation'
+import { inField } from '../lib/fields'
+import { demo, news, rpc } from '../services/api'
+import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page } from './context'
+import { doneMessage } from './doneMessage'
+import { useAutoScan } from './useAutoScan'
+import { useEvaluation } from './useEvaluation'
+
+const refreshEvery = 8000
+/** After its last sign of life a test in the background still has to save what it found. */
+const settling = 1500
+/** These read history or run an engine. The rest of the app stays usable meanwhile. */
+const longOps: readonly Request['op'][] = [
+  'scan',
+  'quickLearn',
+  'answers',
+  'distill',
+  'costScan',
+  'readDocuments',
+  'checkSkills',
+  'testSkills',
+  'useApp',
+  'storageChange',
+  'storageClean',
+]
+/** These mean the same after the background process has changed the agent. */
+const repeatable: readonly Request['op'][] = [
+  'scan',
+  'quickLearn',
+  'readDocuments',
+  'checkSkills',
+  'documents',
+  'grow',
+  'auto',
+  'freehand',
+  'sleepAuto',
+  'testDrafts',
+  'stopTests',
+  'documentDraft',
+  'review',
+  'useApp',
+  'removeAgent',
+  'setIcon',
+]
+async function ask(r: Request) {
+  try {
+    return await rpc(r)
+  } catch (e) {
+    const problem = toText(e)
+    if (!repeatable.includes(r.op) || !('id' in r)) throw e
+    if (typeof problem === 'string' || problem.code !== 'versionChanged') throw e
+    const now = (await rpc({ op: 'list' })).agents.find((x) => x.id === r.id)
+    if (!now) throw e
+    return rpc({ ...r, version: now.version })
+  }
+}
+/** Turning on automatic learning also learns at once, so it is shown as that. */
+function longOf(r: Request): Request['op'] | undefined {
+  if (r.op === 'grow' && r.now) return r.documents ? 'readDocuments' : 'quickLearn'
+  return longOps.includes(r.op) ? r.op : undefined
+}
+/** Two of these read everything on the computer. Any other long work is about one agent. */
+function aboutOf(r: Request) {
+  return r.op === 'checkSkills' || (r.op === 'costScan' && r.all) || !('id' in r) ? undefined : r.id
+}
+const dialogOpen = () => !!document.querySelector('dialog[open]')
+/** The user has ended the run of a client that this work needed. */
+function wasStopped(why: unknown) {
+  const text = toText(why)
+  return typeof text !== 'string' && text.code === 'runStopped'
+}
+/** Learning can end with nothing to show, so its result needs more than a short message. */
+function outcomeOf(r: Request): Outcome | undefined {
+  if (r.op === 'quickLearn') return { id: r.id, from: 'sessions' }
+  return r.op === 'readDocuments' ? { id: r.id, from: 'documents', topic: r.topic } : undefined
+}
+
+/** Application state: the data snapshot, navigation, requests and messages. */
+export function useController() {
+  const { t, fmt } = useI18n()
+  const [snapshot, update] = useState<Snapshot>({ agents: [], cli: '' }),
+    [id, select] = useState(''),
+    [page, setPage] = useState<Page>('projects'),
+    [tab, setTab] = useState(''),
+    [mapKey, resetMap] = useState(0),
+    [focusSkill, setFocusSkill] = useState(''),
+    [chosen, choose] = useState<Client>(),
+    [adding, setAdding] = useState(false),
+    [editingIcon, setEditingIcon] = useState<string>(),
+    [searching, setSearching] = useState(false),
+    [error, fail] = useState<Text>(''),
+    [ready, setReady] = useState(false),
+    [busy, setBusy] = useState(false),
+    [started, setStarted] = useState<Started[]>([]),
+    [outcome, setOutcome] = useState<Outcome>(),
+    [starting, setStarting] = useState<{ id?: string; client?: Client }>()
+  /** The state on the screen. The regular update asks only for what is different. */
+  const mark = useRef<string>(undefined)
+  mark.current = snapshot.mark
+  const lock = useRef(false),
+    // One long request for each agent, and one for the whole computer.
+    longLocks = useRef(new Set<string | undefined>()),
+    shown = useRef({ page, id }),
+    main = useRef<HTMLElement>(null)
+  const notices = useNotices()
+  const db = useMemo(() => (demo ? localizeSample(snapshot, t) : snapshot), [snapshot, t])
+  const index = Math.max(
+      0,
+      db.agents.findIndex((a) => a.id === id),
+    ),
+    a = db.agents[index]
+  shown.current = { page, id: a?.id ?? '' }
+  const own = isMain(page) ? undefined : started.find((s) => s.id === a?.id),
+    doing = (own ?? started.find((s) => !s.id))?.op
+  const { reading, readAgain } = useAutoScan({
+    a: ready && !isMain(page) ? a : undefined,
+    busy: !!doing,
+    ask,
+    update,
+    fail,
+  })
+
+  const inProject = page === 'agentTerminals',
+    onTerminals = inProject || page === 'terminals'
+  const tell = (x: AgentTerminal, what: Event) => {
+    const topic = 'terminal:' + x.id
+    if (what === 'seen') return notices.drop(topic)
+    notices.add({
+      id: x.agent,
+      topic,
+      unread: true,
+      asks: what === 'waiting',
+      say: (t) => t(eventText[what], { title: nameOf(demo ? localizeSample(x, t) : x) }),
+      open: { label: (t) => t('terminals.open'), run: () => openTerminal(x.id) },
+    })
+  }
+  const terminals = useTerminals(onTerminals, db.agents, tell, inProject ? a?.id : undefined)
+  // The sample has them on every page, because its projects have no folder to look at.
+  // The project grid also shows what the agents are doing in other windows.
+  const some = db.agents.length > 0,
+    near = onTerminals || demo || (page === 'projects' && some)
+  const outside = useOutside(near ? 'near' : some ? 'far' : undefined, {
+    async arrived(next, show) {
+      await terminals.refresh()
+      if (show) openTerminal(next)
+      // Its folder can have become a project.
+      refresh()
+    },
+    fail: (e) => fail(toText(e)),
+  })
+  /** In a project its own sessions open on the tab there. The others need the page for all. */
+  async function openTerminal(next: string, task?: string) {
+    // The page would show another one in place of a session that the list does not have yet.
+    if (!terminals.find(next)) await terminals.refresh()
+    const { page, id } = shown.current
+    if (task) terminals.look({ kind: 'task', terminal: next, id: task })
+    else terminals.choose(next)
+    go(!isMain(page) && terminals.find(next)?.agent === id ? 'agentTerminals' : 'terminals')
+  }
+
+  /** From work that failed to what its client has said, which is mostly the reason. */
+  async function answersOf(op: Request['op'], since: number, agent?: string): Promise<Notice['open']> {
+    const run = await terminals.runOf(op, since, agent)
+    return run ? { label: (t) => t('terminals.openRun'), run: () => openTerminal(run) } : undefined
+  }
+
+  function go(p: Page, part = '') {
+    setPage(p)
+    setTab(part)
+    setFocusSkill('')
+    fail('')
+    if (main.current) main.current.scrollTop = 0
+  }
+  function showMap() {
+    go('home')
+    resetMap((x) => x + 1)
+  }
+  function switchTo(next: string, to: Page = 'home') {
+    select(next)
+    choose(undefined)
+    go(to)
+  }
+  /** The list below the name changes only the agent. The page stays, so the two can be compared. */
+  function swapTo(next: string) {
+    const { page, id } = shown.current
+    if (isMain(page)) switchTo(next)
+    else if (next !== id) switchTo(next, page)
+  }
+  /** Opens what a message is about. */
+  function follow({
+    id: about,
+    op,
+    outcome: result,
+    open,
+  }: Pick<Notice, 'id' | 'op' | 'outcome' | 'open'>) {
+    if (open) return open.run()
+    if (result) return setOutcome(result)
+    const next = pageOf(op, about)
+    if (!next) return
+    if (about && about !== a?.id) switchTo(about)
+    go(next)
+  }
+  /** Opens what can be better in the memories of a project, or of all places. */
+  function showTidy(place?: string | null) {
+    if (db.agents.some((x) => x.id === place)) switchTo(place!, 'memory')
+    else go('machineMemory', place ?? '')
+    wantTidy()
+  }
+  /** Work that this window did not start has ended: learning in the background, or a terminal. */
+  async function ended({ op, id: about, auto, since }: Progress) {
+    const from = op === 'drive' ? 'sessions' : 'documents',
+      tested = op === 'drive' || op === 'testDrafts'
+    if (!tested && !(op === 'readDocuments' && auto)) return
+    await new Promise((resolve) => setTimeout(resolve, settling))
+    const data = await rpc({ op: 'list' }).catch(() => undefined),
+      x = data?.agents.find((v) => v.id === about)
+    if (!data || !x) return
+    update(data)
+    // A run begins a moment before or after the work that is shown for it.
+    const saved = x.evaluation?.[from],
+      run = tested && saved && saved.since > since - settling ? saved : undefined
+    const failed = !tested
+        ? x.documents?.error
+        : op === 'drive'
+          ? run?.items.find((i) => i.state === 'failed')?.problem
+          : run && x.documents?.halted?.problem,
+      change = lastChange(x, from),
+      detail = !tested && change && change.at >= since ? change.detail : undefined
+    const notice = { id: about, op, unread: true },
+      // Whoever is on the page with the skills sees it there.
+      seen = shown.current.id === about && showsItself(op, about, shown.current.page)
+    if (failed && wasStopped(failed)) return
+    if (failed) {
+      const open = await answersOf(op, since, about)
+      notices.add({
+        ...{ ...notice, failed, open },
+        say: (t) => t('notices.failed', { work: titleOf(op)(t) }),
+      })
+    } else if (detail)
+      notices.add({ ...notice, say: (t) => t('notices.changed', { changes: changes(detail, t) }) }, seen)
+    else if (run && resultOf(run, t))
+      notices.add({ ...notice, say: (t) => t('notices.tested', { result: resultOf(run, t) }) }, seen)
+    // Documents change all the time, and most changes teach nothing.
+    else if (op === 'drive') notices.add({ ...notice, say: (t) => t('notices.driveEnded') }, seen)
+  }
+  /** Waits for an open dialog, because the user can be typing in it. */
+  async function present(next: Outcome) {
+    while (dialogOpen()) await new Promise((resolve) => setTimeout(resolve, 400))
+    setOutcome(next)
+  }
+  async function submit(r: Request, quiet = false, failed?: (why: Text) => void) {
+    const long = longOf(r),
+      about = aboutOf(r),
+      // The page that a message leads to can belong to an agent, also when the work does not.
+      from = 'id' in r ? r.id : undefined,
+      began = Date.now()
+    /** The user is on the page that shows how this work goes. */
+    const watched = () =>
+      shown.current.id === from && showsItself(long ?? r.op, from, shown.current.page)
+    if (long ? longLocks.current.has(about) : lock.current) {
+      if (!quiet) notices.flash({ say: (t) => t('app.busy') })
+      failed?.('')
+      return false
+    }
+    if (long) longLocks.current.add(about)
+    else lock.current = true
+    if (!quiet) {
+      if (long) {
+        setStarted((old) => [...old, { op: long, id: about, since: Date.now() }])
+        if (!watched()) notices.flash({ id: about, op: long, say: titleOf(long), started: true })
+      } else setBusy(true)
+      fail('')
+    }
+    try {
+      const answer = quiet && r.op === 'list' ? await news(mark.current) : await ask(r)
+      if (!answer) return true
+      const { storage: done, memory: _, ...data } = answer
+      update(data)
+      if (!quiet) {
+        if (r.op === 'create') {
+          setAdding(false)
+          switchTo(data.agents.find((x) => !db.agents.some((old) => old.id === x.id))!.id)
+        }
+        // A long request can finish after the user has moved on. Leave that screen alone.
+        const same = shown.current.page === page && shown.current.id === (a?.id ?? '')
+        if (same && ['distill', 'resolve', 'drive', 'readDocuments'].includes(r.op))
+          main.current?.scrollTo(0, 0)
+        const found = outcomeOf(r),
+          learner = data.agents.find((x) => x.id === found?.id)
+        // On its own page a new draft is visible already, and so it is on the page with all of them.
+        const pages: Page[] = [found?.from === 'documents' ? 'documents' : 'studio', 'grown']
+        const visible =
+          !!learner &&
+          shown.current.id === learner.id &&
+          pages.includes(shown.current.page) &&
+          (found?.from === 'documents'
+            ? !!learner.documents?.last?.drafts
+            : learner.trial?.mode === 'sleep')
+        // Whoever has moved on finds the result in the message.
+        const now = !!found && !visible && same
+        if (now) void present(found)
+        if (found)
+          notices.add(
+            {
+              id: from,
+              op: long,
+              outcome: visible ? undefined : found,
+              unread: !same,
+              say: (t) => t(found.from === 'sessions' ? 'notices.learned' : 'notices.documentsRead'),
+            },
+            now || visible,
+          )
+        else if (r.op !== 'list')
+          notices.add(
+            {
+              id: r.op === 'removeAgent' ? undefined : from,
+              op: r.op,
+              unread: !!long && !same,
+              say:
+                r.op === 'useApp'
+                  ? setUpMessage(r, data)
+                  : done
+                    ? (t) => doneText(r.op === 'storageChange' ? r.act : 'clean', done, t, fmt)
+                    : doneMessage(r, demo),
+            },
+            watched(),
+          )
+      }
+      return true
+    } catch (e) {
+      failed?.(toText(e))
+      if (long && !quiet) {
+        // Whoever has stopped it knows why it ended.
+        if (wasStopped(e)) {
+          notices.flash({ say: (t) => t('app.done_stopTests') })
+          return false
+        }
+        const say = (t: Translator) => t('notices.failed', { work: titleOf(long)(t) }),
+          open = await answersOf(long, began, from)
+        notices.add({ id: from, op: long, failed: toText(e), open, unread: true, say })
+        return false
+      }
+      fail(toText(e))
+      if (main.current && shown.current.page === page) main.current.scrollTop = 0
+      return false
+    } finally {
+      setReady(true)
+      if (long) {
+        longLocks.current.delete(about)
+        setStarted((old) => old.filter((s) => s.id !== about))
+      } else {
+        lock.current = false
+        setBusy(false)
+      }
+    }
+  }
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      notices.flash({ say: (t) => t('app.copied') })
+    } catch {
+      const area = document.createElement('textarea')
+      area.value = text
+      document.body.append(area)
+      area.select()
+      const ok = document.execCommand('copy')
+      area.remove()
+      notices.flash({ say: (t) => t(ok ? 'app.copied' : 'app.copyManually') })
+    }
+  }
+  // What happened before this window was open is on the page of the memories.
+  const tidied = snapshot.tidied,
+    known = useRef<number>(undefined)
+  useEffect(() => {
+    if (!ready) return
+    const old = known.current
+    known.current = tidied?.at ?? 0
+    if (old === undefined || !tidied || tidied.at === old) return
+    reread()
+    notices.add({
+      id: tidied.place ?? undefined,
+      ...{ topic: 'tidied', unread: true },
+      say: (t) => t('tidy.did', { count: tidied.count }),
+      open: { label: (t) => t('tidy.showDone'), run: () => showTidy(tidied.place) },
+    })
+  }, [ready, tidied?.at])
+  useEffect(() => {
+    void submit({ op: 'list' })
+    const interval = window.setInterval(() => {
+      if (!demo && !document.hidden && !dialogOpen()) void submit({ op: 'list' }, true)
+    }, refreshEvery)
+    function key(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k' && !dialogOpen()) {
+        e.preventDefault()
+        setSearching(true)
+      }
+      if (e.key !== 'Escape' || dialogOpen()) return
+      // Beside a terminal, Escape is meant for the agent and must not leave the page.
+      const stays = isMain(shown.current.page) || shown.current.page === 'agentTerminals'
+      if (inField(e)) (e.target as HTMLElement).blur()
+      else if (!stays) go('home')
+    }
+    document.addEventListener('keydown', key)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('keydown', key)
+    }
+  }, [])
+
+  const send = (r: Op) => submit({ ...r, id: a.id, version: a.version })
+  const refresh = () => void submit({ op: 'list' }, true)
+  // Tests of new skills go on in the background. Their steps are asked for on their own.
+  const evaluation = useEvaluation(isMain(page) ? undefined : a, refresh)
+  const ctx: Ctx = {
+    db,
+    submit,
+    async addProject(r) {
+      const known = new Set(db.agents.map((x) => x.id)),
+        data = await rpc(r)
+      update(data)
+      return data.agents.find((x) => !known.has(x.id))!
+    },
+    // It has an answer of its own and changes no project, so nothing else has to wait for it.
+    async remember(r) {
+      const { memory, ...data } = await rpc(r)
+      update(data)
+      reread()
+      const done = memory!,
+        many = done.tokens?.length ?? 0,
+        token = done.tokens ?? done.token
+      const back = (r: MemoryRequest) => () => void ctx.remember(r).catch(ctx.fail)
+      // What was running tells about its end itself.
+      if (r.op !== 'memoryStop')
+        notices.add({
+          op: r.op,
+          topic: 'memory',
+          say: many > 1 ? (t) => t('tidy.applied', { count: many }) : doneMessage(r, demo),
+          undo: token
+            ? back({ op: 'memoryRestore', token })
+            : r.op === 'memoryLeave' && !r.back
+              ? back({ ...r, back: true })
+              : undefined,
+        })
+      return done
+    },
+    async compare(r) {
+      const from = shown.current,
+        about = { id: db.agents.find((x) => x.id === r.place)?.id, op: r.op }
+      const say = titleOf(r.op),
+        run = () => showTidy(r.place),
+        began = Date.now()
+      if (!showsItself(r.op, about.id, from.page)) notices.flash({ ...about, say, started: true })
+      try {
+        const { memory: done, ...data } = await rpc(r)
+        update(data)
+        reread()
+        const { found = 0, stopped } = done!,
+          same = shown.current.page === from.page && shown.current.id === from.id
+        notices.add({
+          ...about,
+          topic: 'tidy',
+          unread: !same && !stopped,
+          say: (t) =>
+            stopped
+              ? t('tidy.stopped')
+              : found
+                ? t('tidy.found', { count: found })
+                : t('tidy.foundNone'),
+          open: { label: (t) => t('tidy.show'), run },
+        })
+        return ''
+      } catch (e) {
+        const failed = toText(e)
+        reread()
+        const open = await answersOf(r.op, began, about.id)
+        notices.add({
+          ...about,
+          ...{ topic: 'tidy', failed, open, unread: true },
+          say: (t) => t('notices.failed', { work: say(t) }),
+        })
+        return failed
+      }
+    },
+    async removeProject({ id, version }) {
+      if (!(await submit({ op: 'removeAgent', id, version }))) return false
+      notices.forget(id)
+      await terminals.refresh()
+      return true
+    },
+    async setUp(r) {
+      let problem: Text = ''
+      const ok = await submit(r, false, (why) => (problem = why))
+      return ok ? '' : problem || message('dataChanged')
+    },
+    rescanCosts: (live) => submit({ op: 'costScan', all: true, live }),
+    setPrice: (rate, remove) => submit({ op: 'price', rate, remove }),
+    // A server can take a while to start, so this does not hold up other requests.
+    async askTools(key) {
+      try {
+        update(await rpc({ op: 'routeTools', id: a.id, version: a.version, key }))
+        return ''
+      } catch (e) {
+        return toText(e)
+      }
+    },
+    a: a && { ...a, evaluation },
+    working: !!doing,
+    doing,
+    reading,
+    readAgain,
+    firstRead: reading === 'scan' && !a.scan.at,
+    send,
+    refresh,
+    go,
+    tab,
+    error,
+    client: chosen ?? a?.client,
+    focusSkill,
+    openGrown(s) {
+      go('grown')
+      setFocusSkill(s.name)
+    },
+    openSkill(s) {
+      go('home')
+      setFocusSkill(s.name)
+    },
+    choose,
+    copy,
+    fail: (e) => fail(toText(e)),
+    cli: db.cli,
+    terminals,
+    outside,
+    bringIn(x) {
+      terminals.look({ kind: 'outside', name: keyOf(x) })
+      go(isMain(page) ? 'terminals' : 'agentTerminals')
+      void outside.bring(x)
+    },
+    run(id, client) {
+      fail('')
+      setStarting({ id, client })
+    },
+    openTerminal,
+    lookAt(x) {
+      const { page, id } = shown.current
+      terminals.look({ kind: 'outside', name: keyOf(x) })
+      go(!isMain(page) && x.agent === id ? 'agentTerminals' : 'terminals')
+    },
+    openStored(session, agent) {
+      terminals.look({ kind: 'stored', agent: agent ?? undefined, session })
+      if (agent) switchTo(agent, 'agentTerminals')
+      else go('terminals')
+    },
+    editIcon(id) {
+      fail('')
+      setEditingIcon(id)
+    },
+    openProject: (agent) => switchTo(agent),
+    openResults(agent) {
+      if (agent !== a?.id) switchTo(agent)
+      go('results')
+    },
+    openMemory: (agent) => switchTo(agent, 'memory'),
+  }
+  return {
+    ctx,
+    page,
+    main,
+    mapKey,
+    showMap,
+    submit,
+    /** From the map on, also when a page of another agent is open. */
+    openAgent: (next: string) => switchTo(next),
+    swapTo,
+    error,
+    clearError: () => fail(''),
+    started,
+    ended,
+    notices,
+    follow,
+    busy,
+    ready,
+    starting,
+    closeStarting() {
+      setStarting(undefined)
+      fail('')
+    },
+    outcome,
+    closeOutcome: () => setOutcome(undefined),
+    editingIcon: db.agents.find((x) => x.id === editingIcon),
+    closeIcon() {
+      setEditingIcon(undefined)
+      fail('')
+    },
+    adding,
+    startAdding() {
+      fail('')
+      setAdding(true)
+    },
+    stopAdding() {
+      setAdding(false)
+      fail('')
+    },
+    searching,
+    setSearching,
+  }
+}

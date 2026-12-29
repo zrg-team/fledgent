@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{name}</title>
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <style>
+      /* Grey on purpose: this is a skeleton, not a design. Replace colours, fonts, layout and all words. */
+      :root {
+        --paper: #fff;
+        --ink: #222;
+        --accent: #888;
+        --head: Arial, 'Helvetica Neue', Roboto, sans-serif;
+        --text: Arial, 'Helvetica Neue', Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      section {
+        padding: 120px;
+        background: var(--paper);
+        color: var(--ink);
+        font: 44px/1.35 var(--text);
+      }
+      h1,
+      h2 {
+        font-family: var(--head);
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: 190px;
+      }
+      h2 {
+        font-size: 96px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- data-style names the look: era, school, printing technique. See references/styles.md. -->
+    <main data-size="{size}" data-kind="{kind}" data-style="">
+      <!-- One drawing behind all pages. Its unit is the pixel, x goes on from page to page. -->
+      <svg data-thread>
+        <path d="M0 1010H99999" stroke="var(--accent)" stroke-width="6" />
+      </svg>
+      <section>
+        <h1 data-sample>At most six words</h1>
+      </section>
+      <section>
+        <h2 data-sample>One idea that also works alone</h2>
+      </section>
+      <section>
+        <h2 data-sample>What to do now</h2>
+      </section>
+    </main>
+    <script src="pages.js"></script>
+  </body>
+</html>

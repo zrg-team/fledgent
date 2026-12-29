@@ -1,0 +1,20 @@
+[package]
+name = "fledgent"
+version = "0.14.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+[dependencies]
+tauri = { version = "2.13.1", features = [] }
+serde_json = "1"
+rfd = "0.15"
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+[profile.dev]
+debug = 0
+incremental = false
+[profile.release]
+strip = true
+

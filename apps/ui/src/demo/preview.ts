@@ -1,0 +1,100 @@
+import {
+  reviewScript,
+  type Result,
+  type Results,
+  type ResultSession,
+  type ResultText,
+} from '@fledgent/contracts'
+
+const minute = 60000
+const born = Date.now()
+const result = (path: string, kind: Result['kind'], ago: number, size: number, more = {}): Result => ({
+  ...{ path, kind, size, at: born - ago * minute },
+  ...more,
+})
+const files = [
+  result('site/index.html', 'page', 4, 9200, { title: '{{demo.siteTitle}}' }),
+  result('site/icons', 'pictures', 12, 41000, { count: 8 }),
+  result('docs/launch-plan.md', 'text', 38, 5100),
+  result('handout/menu.docx', 'file', 95, 88000),
+]
+/** What one session of the sample has made. */
+const own = [
+  files[0]!,
+  files[1]!,
+  result('site/src/basket.ts', 'code', 3, 640),
+  result('site/styles.css', 'code', 5, 2100),
+]
+const code: Record<string, string> = {
+  'site/src/basket.ts': `import { money } from './money'
+
+/** One kind of bread in the basket. */
+export type Item = { name: string; price: number; count: number }
+
+// From this sum on, the delivery is free.
+const free = 25
+const delivery = 3.5
+
+export function total(items: Item[]) {
+  const sum = items.reduce((all, x) => all + x.price * x.count, 0)
+  return sum >= free || !items.length ? sum : sum + delivery
+}
+
+export function label(items: Item[]) {
+  return items.length ? \`Order for \${money(total(items))}\` : 'Your basket is empty'
+}
+`,
+  'site/styles.css': `/* The colors of the crust */
+:root {
+  --crust: #b4472a;
+  --flour: #fbf5ea;
+}
+body {
+  margin: 0;
+  background: var(--flour);
+  font: 17px/1.6 Georgia, serif;
+}
+`,
+}
+const frame = (head: string, body: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><script>${reviewScript}</script><style>${head}</style></head><body>${body}</body></html>`
+const loaf = (hue: number) =>
+  `<svg viewBox="0 0 120 80"><ellipse cx="60" cy="66" rx="50" ry="8" fill="#0002"/><path d="M10 48c0-22 24-34 50-34s50 12 50 34c0 12-10 18-20 18H30c-10 0-20-6-20-18z" fill="hsl(${hue} 58% 52%)"/><path d="M34 26l12 22M56 22l12 24M78 26l12 20" stroke="hsl(${hue} 70% 82%)" stroke-width="5" stroke-linecap="round"/></svg>`
+const site = frame(
+  `*{box-sizing:border-box;margin:0}body{background:#fbf5ea;color:#2c2118;font:17px/1.6 Georgia,serif}
+  nav{display:flex;gap:28px;align-items:center;padding:24px 6vw;font:600 15px system-ui}nav b{margin-right:auto;font:700 21px Georgia}
+  header{display:grid;grid-template-columns:1.1fr 1fr;gap:5vw;align-items:center;padding:5vh 6vw 8vh}h1{font-size:clamp(38px,5.4vw,76px);line-height:1.05;letter-spacing:-.02em}
+  header p{max-width:30em;margin:22px 0 30px;font-size:19px;color:#6b5847}.go{display:inline-block;padding:14px 26px;border-radius:99px;background:#b4472a;color:#fff;font:600 16px system-ui}
+  .big{padding:7%;border-radius:32px;background:#f0dfc2}section{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;padding:0 6vw 9vh}
+  article{padding:24px;border-radius:22px;background:#fff;box-shadow:0 1px 0 #0001}article h2{margin-top:12px;font-size:21px}article p{color:#6b5847;font:15px/1.5 system-ui}
+  @media(max-width:700px){header,section{grid-template-columns:1fr}nav span{display:none}}`,
+  `<nav><b>{{demo.siteName}}</b><span>{{demo.siteMenu}}</span><span>{{demo.siteHours}}</span></nav>
+  <header><div><h1>{{demo.siteHead}}</h1><p>{{demo.siteLine}}</p><a class="go">{{demo.siteButton}}</a></div><div class="big">${loaf(28)}</div></header>
+  <section>${[28, 18, 38].map((hue, i) => `<article>${loaf(hue)}<h2>{{demo.siteBread${i + 1}}}</h2><p>{{demo.siteAbout${i + 1}}}</p></article>`).join('')}</section>`,
+)
+// Like packages/service/preview/viewer.ts
+const plain =
+  'body{margin:0;padding:34px;background:#14171a;color:#e6ecea;font:15px/1.7 system-ui}@media(prefers-color-scheme:light){body{background:#fafbfb;color:#1d2020}}'
+const pages: Record<string, string> = {
+  'site/index.html': site,
+  'site/icons': frame(
+    plain + 'main{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}',
+    `<main>${[10, 22, 34, 46, 58, 70, 82, 94].map(loaf).join('')}</main>`,
+  ),
+  'docs/launch-plan.md': frame(
+    plain + 'main{max-width:680px;margin:auto}',
+    '<main><h1>{{demo.planTitle}}</h1><p>{{demo.planLine}}</p><ul><li>{{demo.planOne}}</li><li>{{demo.planTwo}}</li></ul></main>',
+  ),
+}
+
+/** The results of the sample. Nothing is read or started for them. */
+export const samplePreview = {
+  list: async (_: string, session?: ResultSession): Promise<Results> => ({
+    ...{ files: session ? own : files, more: 0, site: null },
+  }),
+  read: async (_: string, path: string): Promise<ResultText> => ({ text: code[path] ?? '', cut: false }),
+  open: async (_: string, path: string) => ({ url: 'about:srcdoc', page: pages[path] ?? '' }),
+  run: async () => null,
+  stop: async () => null,
+  show: async () => null,
+}

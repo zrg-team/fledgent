@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="{language}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style>
+      :root {
+        --back: #e9efe1;
+        --ink: #1d2b22;
+        --accent: #d9572b;
+        --soft: color-mix(in srgb, var(--ink) 62%, var(--back));
+        --line: color-mix(in srgb, var(--ink) 16%, var(--back));
+        --card: color-mix(in srgb, var(--back) 55%, white);
+      }
+      :root[data-dark] {
+        --card: color-mix(in srgb, var(--back) 90%, white);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        min-height: 100vh;
+        padding: clamp(20px, 4vw, 64px) clamp(18px, 4.5vw, 72px) 130px;
+        background: var(--back);
+        color: var(--ink);
+        font:
+          16px/1.45 'Avenir Next',
+          'Segoe UI Variable Text',
+          'Segoe UI',
+          Inter,
+          Roboto,
+          sans-serif;
+      }
+      header {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px 48px;
+        align-items: end;
+        padding-bottom: 28px;
+      }
+      h1 {
+        font:
+          800 clamp(44px, 8.4vw, 124px) / 0.95 'Avenir Next',
+          'Segoe UI Variable Display',
+          'Segoe UI',
+          Inter,
+          sans-serif;
+        letter-spacing: -0.045em;
+        text-wrap: balance;
+      }
+      header p {
+        max-width: 46ch;
+        color: var(--soft);
+        font-size: 18px;
+      }
+      .help {
+        max-width: 30ch;
+        text-align: right;
+        font-size: 14.5px;
+        text-wrap: balance;
+      }
+      kbd {
+        display: inline-grid;
+        place-items: center;
+        min-width: 1.7em;
+        height: 1.7em;
+        padding: 0 0.4em;
+        border: 1.5px solid var(--line);
+        border-bottom-width: 3px;
+        border-radius: 6px;
+        color: var(--ink);
+        font:
+          600 12px/1 ui-monospace,
+          'Cascadia Mono',
+          Consolas,
+          monospace;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+        grid-auto-flow: dense;
+        gap: 34px 14px;
+      }
+      section {
+        display: grid;
+        grid-template-columns: subgrid;
+        grid-template-rows: auto;
+        grid-auto-rows: 1fr;
+        gap: 14px;
+      }
+      h2 {
+        grid-column: 1 / -1;
+        padding-top: 12px;
+        border-top: 2px solid var(--ink);
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      article {
+        position: relative;
+        display: grid;
+        grid-template-rows: auto 104px auto;
+        gap: 10px;
+        padding: 16px 16px 14px;
+        border-radius: 14px;
+        background: var(--card);
+        cursor: pointer;
+        transition:
+          transform 0.12s,
+          background 0.25s,
+          color 0.25s;
+        user-select: none;
+      }
+      article[data-on] {
+        background: var(--ink);
+        color: var(--back);
+        transition-duration: 0.05s;
+      }
+      article[data-on] :is(.about, .length, .pick) {
+        color: color-mix(in srgb, var(--back) 75%, var(--ink));
+      }
+      article[data-on] kbd {
+        border-color: color-mix(in srgb, var(--back) 40%, var(--ink));
+        color: var(--back);
+      }
+      article[data-on] button:not(.pick) {
+        background: color-mix(in srgb, var(--back) 18%, transparent);
+      }
+      article[data-on] button[aria-pressed='true'] {
+        background: var(--accent);
+        color: white;
+      }
+      article:active {
+        transform: scale(0.985);
+      }
+      article:focus-visible,
+      button:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .name {
+        display: flex;
+        gap: 10px;
+        justify-content: space-between;
+      }
+      h3 {
+        font-size: 25px;
+        font-weight: 750;
+        line-height: 1.1;
+        letter-spacing: -0.025em;
+      }
+      .about {
+        color: var(--soft);
+        font-size: 14px;
+      }
+      canvas {
+        width: 100%;
+        height: 104px;
+      }
+      .takes {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      button {
+        height: 34px;
+        padding: 0 13px;
+        border: 0;
+        border-radius: 9px;
+        background: color-mix(in srgb, var(--ink) 9%, transparent);
+        color: inherit;
+        font: 650 14px/1 inherit;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: color-mix(in srgb, var(--ink) 16%, transparent);
+      }
+      button[aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--back);
+      }
+      .takes .pick {
+        margin-left: auto;
+        padding: 0 11px;
+        background: none;
+        color: var(--soft);
+      }
+      .takes .pick[aria-pressed='true'] {
+        background: var(--accent);
+        color: white;
+      }
+      .length {
+        color: var(--soft);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      footer {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 3;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        align-items: center;
+        padding: 14px clamp(18px, 4.5vw, 72px);
+        background: var(--ink);
+        color: var(--back);
+      }
+      footer button {
+        background: color-mix(in srgb, var(--back) 16%, transparent);
+      }
+      footer button:hover {
+        background: color-mix(in srgb, var(--back) 28%, transparent);
+      }
+      footer .main {
+        background: var(--accent);
+        color: white;
+      }
+      footer label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 14px;
+      }
+      input[type='range'] {
+        width: 110px;
+        accent-color: var(--accent);
+      }
+      #picks {
+        flex: 1;
+        min-width: 180px;
+        font-size: 14.5px;
+      }
+      @media (max-width: 760px) {
+        header {
+          grid-template-columns: 1fr;
+        }
+        .help {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1></h1>
+      <p class="help"></p>
+      <p class="lead"></p>
+    </header>
+    <main></main>
+    <footer>
+      <button class="main" id="all"></button>
+      <span id="picks"></span>
+      <button id="copy"></button>
+      <label><input type="checkbox" id="mixed" /> <span></span></label>
+      <label
+        ><span></span> <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8"
+      /></label>
+    </footer>
+    <script>
+      window.data = '{data}'
+    </script>
+    <script>
+      const words = {
+        en: {
+          help: 'Click a card, or use its key. Click a number to hear that take.',
+          loop: 'loop',
+          pick: 'Pick',
+          picked: 'Picked',
+          all: 'Play all',
+          stop: 'Stop',
+          none: 'Pick the take that you like best on each card.',
+          some: (n, all) => `Picked ${n} of ${all}`,
+          copy: 'Copy the list',
+          copied: 'Copied. Paste it to your agent.',
+          mixed: 'As in the game: any take, slightly different pitch',
+          volume: 'Volume',
+        },
+        vi: {
+          help: 'Bấm vào thẻ, hoặc bấm phím của thẻ. Bấm vào số để nghe bản đó.',
+          loop: 'lặp liền mạch',
+          pick: 'Chọn',
+          picked: 'Đã chọn',
+          all: 'Nghe tất cả',
+          stop: 'Dừng',
+          none: 'Chọn bản bạn thích nhất trên mỗi thẻ.',
+          some: (n, all) => `Đã chọn ${n} trên ${all}`,
+          copy: 'Sao chép danh sách',
+          copied: 'Đã sao chép. Hãy dán cho tác nhân của bạn.',
+          mixed: 'Như trong trò chơi: bản bất kỳ, cao độ hơi khác nhau',
+          volume: 'Âm lượng',
+        },
+      }
+      const d = window.data,
+        t = words[document.documentElement.lang.slice(0, 2)] ?? words.en,
+        $ = (q) => document.querySelector(q),
+        root = document.documentElement
+      for (const name of ['back', 'ink', 'accent'])
+        if (d.look?.[name]) root.style.setProperty('--' + name, d.look[name])
+      const light = (css) => {
+        const c = document.createElement('canvas').getContext('2d')
+        c.fillStyle = css
+        c.fillRect(0, 0, 1, 1)
+        const [r, g, b] = c.getImageData(0, 0, 1, 1).data
+        return (r * 0.3 + g * 0.59 + b * 0.11) / 255
+      }
+      if (light(getComputedStyle(root).getPropertyValue('--back')) < 0.4) root.dataset.dark = ''
+      $('h1').textContent = d.title
+      $('.lead').textContent = d.about ?? ''
+      $('.help').textContent = t.help
+      $('#all').textContent = t.all
+      $('#copy').textContent = t.copy
+      $('#mixed + span').textContent = t.mixed
+      $('label:last-of-type span').textContent = t.volume
+
+      let ctx, out
+      const wake = () => {
+        if (!ctx) {
+          ctx = new AudioContext()
+          out = ctx.createGain()
+          out.connect(ctx.destination)
+          out.gain.value = $('#volume').value ** 1.6
+        }
+        return ctx.resume()
+      }
+      $('#volume').oninput = (e) => out && (out.gain.value = e.target.value ** 1.6)
+      const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer
+      const ready = async (take) => (take.buffer ??= await ctx.decodeAudioData(bytes(take.audio)))
+
+      const store = 'picks ' + d.title,
+        picks = (() => {
+          try {
+            return JSON.parse(localStorage.getItem(store)) ?? {}
+          } catch {
+            return {}
+          }
+        })()
+      const keys = '1234567890qwertyuiopasdfghjklzxcvbnm',
+        cards = []
+      const groups = Map.groupBy
+        ? Map.groupBy(d.sounds, (s) => s.group ?? '')
+        : new Map([['', d.sounds]])
+      for (const [group, list] of groups) {
+        const box = document.createElement('section')
+        if (group || groups.size > 1)
+          box.append(Object.assign(document.createElement('h2'), { textContent: group || d.title }))
+        box.append(...list.map(card))
+        $('main').append(box)
+      }
+      /** A group is as wide as its cards, and its last card fills the row. So there are no holes. */
+      function arrange() {
+        const columns = getComputedStyle($('main')).gridTemplateColumns.split(' ').length
+        for (const box of document.querySelectorAll('section')) {
+          const list = box.querySelectorAll('article'),
+            width = Math.min(columns, list.length)
+          box.style.gridColumn = 'span ' + width
+          list.forEach(
+            (el, i) =>
+              (el.style.gridColumn = i === list.length - 1 ? `span ${width - (i % width)}` : ''),
+          )
+        }
+        cards.forEach(show)
+      }
+      function card(s) {
+        const el = document.createElement('article'),
+          key = keys[cards.length] ?? ''
+        el.tabIndex = 0
+        el.innerHTML = `<div><div class="name"><h3></h3>${key ? `<kbd>${key}</kbd>` : ''}</div><div class="about"></div></div><canvas></canvas><div class="takes"></div>`
+        el.querySelector('h3').textContent = s.name.replaceAll('-', ' ')
+        el.querySelector('.about').textContent = s.about ?? ''
+        const row = el.querySelector('.takes'),
+          canvas = el.querySelector('canvas'),
+          c = { s, el, key, canvas, now: picks[s.name] ? picks[s.name] - 1 : 0, playing: null }
+        s.takes.forEach((take, i) => {
+          if (s.takes.length < 2) return
+          const b = Object.assign(document.createElement('button'), {
+            textContent: i + 1,
+            ariaLabel: `${s.name} ${i + 1}`,
+          })
+          b.onclick = (e) => {
+            e.stopPropagation()
+            c.now = i
+            play(c, i)
+          }
+          row.append(b)
+        })
+        c.length = Object.assign(document.createElement('span'), { className: 'length' })
+        row.append(c.length)
+        if (s.takes.length > 1) {
+          c.pick = Object.assign(document.createElement('button'), { className: 'pick' })
+          c.pick.onclick = (e) => {
+            e.stopPropagation()
+            if (picks[s.name] === c.now + 1) delete picks[s.name]
+            else picks[s.name] = c.now + 1
+            try {
+              localStorage.setItem(store, JSON.stringify(picks))
+            } catch {}
+            show(c)
+            count()
+          }
+          row.append(c.pick)
+        }
+        el.onclick = () => (c.playing && s.loop ? halt(c) : play(c))
+        el.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            el.click()
+          }
+        }
+        cards.push(c)
+        return el
+      }
+      function show(c) {
+        const take = c.s.takes[c.now]
+        c.el
+          .querySelectorAll('.takes button:not(.pick)')
+          .forEach((b, i) => (b.ariaPressed = i === c.now))
+        c.length.textContent = `${take.seconds < 10 ? take.seconds.toFixed(2) : take.seconds.toFixed(0)} s${c.s.loop ? ', ' + t.loop : ''}`
+        if (c.pick) {
+          const on = picks[c.s.name] === c.now + 1
+          c.pick.ariaPressed = on
+          c.pick.textContent = on ? t.picked : t.pick
+        }
+        draw(c, c.part ?? -1)
+      }
+      function draw(c, part) {
+        const { canvas } = c,
+          k = devicePixelRatio || 1,
+          w = canvas.clientWidth,
+          h = canvas.clientHeight
+        if (!w) return
+        if (canvas.width !== Math.round(w * k)) {
+          canvas.width = Math.round(w * k)
+          canvas.height = Math.round(h * k)
+        }
+        const g = canvas.getContext('2d'),
+          take = c.s.takes[c.now],
+          bars = Math.floor(w / 5),
+          style = getComputedStyle(root),
+          longest = Math.max(...c.s.takes.map((x) => x.seconds)),
+          used = Math.max(6, Math.round(bars * (take.seconds / longest)))
+        g.setTransform(k, 0, 0, k, 0, 0)
+        g.clearRect(0, 0, w, h)
+        for (let i = 0; i < used; i++) {
+          const a = Math.floor((i / used) * take.wave.length),
+            b = Math.max(a + 1, Math.floor(((i + 1) / used) * take.wave.length))
+          let v = 0
+          for (let x = a; x < b; x++) v = Math.max(v, take.wave[x])
+          const size = Math.max(3, (v / take.top) ** 0.7 * h)
+          g.fillStyle = style.getPropertyValue(
+            part < 0 ? '--ink' : i / used <= part ? '--accent' : '--back',
+          )
+          g.globalAlpha = part >= 0 && i / used > part ? 0.35 : 1
+          g.beginPath()
+          g.roundRect(i * 5, (h - size) / 2, 3.4, size, 1.7)
+          g.fill()
+        }
+        g.globalAlpha = 1
+      }
+      async function play(c, which) {
+        await wake()
+        halt(c)
+        const mixed = $('#mixed').checked && !c.s.loop && which === undefined
+        if (mixed) c.now = Math.floor(Math.random() * c.s.takes.length)
+        const take = c.s.takes[c.now],
+          buffer = await ready(take),
+          source = new AudioBufferSourceNode(ctx, { buffer, loop: !!c.s.loop })
+        // Some players keep the silence that an encoder puts in front. A loop leaves it out.
+        const late = c.s.loop && buffer.length > take.samples ? take.skip / buffer.sampleRate : 0
+        if (c.s.loop) {
+          source.loopStart = late
+          source.loopEnd = late + take.seconds
+        }
+        const speed = mixed ? 2 ** ((Math.random() - 0.5) / 6) : 1
+        source.playbackRate.value = speed
+        source.connect(out)
+        source.start(0, late)
+        const run = (c.playing = { source, from: ctx.currentTime, speed })
+        source.onended = () => c.playing === run && halt(c)
+        c.el.dataset.on = ''
+        show(c)
+        const step = () => {
+          if (c.playing !== run) return
+          const at = ((ctx.currentTime - run.from) * speed) / take.seconds
+          c.part = c.s.loop ? at % 1 : Math.min(1, at)
+          draw(c, c.part)
+          requestAnimationFrame(step)
+        }
+        step()
+        return new Promise((ok) => setTimeout(ok, (take.seconds / speed) * 1000))
+      }
+      function halt(c) {
+        const run = c.playing
+        c.playing = null
+        delete c.el.dataset.on
+        c.part = undefined
+        try {
+          run?.source.stop()
+        } catch {}
+        draw(c, -1)
+      }
+      function count() {
+        const n = Object.keys(picks).length,
+          all = cards.filter((c) => c.pick).length
+        $('#copy').hidden = !n
+        $('#picks').textContent = n
+          ? `${t.some(n, all)}: ${cards
+              .filter((c) => picks[c.s.name])
+              .map((c) => `${c.s.name} ${picks[c.s.name]}`)
+              .join(', ')}`
+          : t.none
+      }
+      let tour = 0
+      $('#all').onclick = async () => {
+        const mine = ++tour
+        if ($('#all').textContent === t.stop) {
+          $('#all').textContent = t.all
+          cards.forEach(halt)
+          return
+        }
+        $('#all').textContent = t.stop
+        for (const c of cards) {
+          if (mine !== tour) return
+          c.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+          const long = play(c)
+          if (c.s.loop) await new Promise((ok) => setTimeout(ok, 3500)).then(() => halt(c))
+          else await long
+          await new Promise((ok) => setTimeout(ok, 220))
+        }
+        if (mine === tour) $('#all').textContent = t.all
+      }
+      $('#copy').onclick = async () => {
+        const text = cards
+          .filter((c) => picks[c.s.name])
+          .map((c) => `${c.s.name}: ${picks[c.s.name]}`)
+          .join('\n')
+        try {
+          await navigator.clipboard.writeText(text)
+        } catch {
+          const area = Object.assign(document.createElement('textarea'), { value: text })
+          document.body.append(area)
+          area.select()
+          document.execCommand('copy')
+          area.remove()
+        }
+        $('#copy').textContent = t.copied
+        setTimeout(() => ($('#copy').textContent = t.copy), 2500)
+      }
+      addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.matches('input')) return
+        const c = cards.find((x) => x.key === e.key.toLowerCase())
+        if (c) c.el.click()
+      })
+      addEventListener('resize', arrange)
+      arrange()
+      count()
+    </script>
+  </body>
+</html>

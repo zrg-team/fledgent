@@ -1,0 +1,823 @@
+/*
+ * The window: the side panel and the window bar lie on the frame, and the open page is a sheet with
+ * round corners on it. In an agent the sheet starts with three rows of a fixed height: its head, its tabs,
+ * and what the open page has to say and to offer.
+ */
+.app {
+  display: flex;
+  height: 100vh;
+  overflow: clip;
+  background: var(--nav);
+  color: var(--ink);
+}
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+/* Pages follow the size of the sheet and not of the window: @container stage (…). */
+.stage {
+  position: relative;
+  container: stage / size;
+  /* Nothing in a page can cover the side panel and what opens from it. */
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 8px 8px 8px 0;
+  /* Not `hidden`: that still scrolls when something is called into view. */
+  overflow: clip;
+  border-radius: 13px;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--hair),
+    0 1px 3px rgb(0 0 0 / calc(30% * var(--depth)));
+}
+main {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* A page that scrolls as a whole. */
+.subspace {
+  /* What is placed freely in a page, like a text only for screen readers, scrolls with it. */
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  /* Light around a picture can reach over the edge. It is no reason to scroll there. */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.content,
+.page {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Its edges line up with the head above it. PageFrame.tsx says how wide the scroll bar is. */
+.content {
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 26px calc(20px - var(--gutter, 0px)) 60px 20px;
+  overflow-wrap: anywhere;
+}
+.world .content {
+  padding-top: 10px;
+}
+
+/* ---------- The window bar on Windows ---------- */
+/* It stays above a dialog: a window can always be moved and closed. */
+.windowBar {
+  position: relative;
+  z-index: 92;
+  display: flex;
+  flex: 0 0 32px;
+  justify-content: flex-end;
+  user-select: none;
+}
+.windowBar + .stage {
+  margin-top: 0;
+}
+.windowBar button {
+  width: 46px;
+  height: 32px;
+  color: var(--body);
+}
+.windowBar button svg {
+  stroke-width: 2;
+}
+.windowBar button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.windowBar button:focus-visible {
+  outline-offset: -3px;
+}
+.windowBar .windowClose:hover {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* ---------- Side panel ---------- */
+/* Full or collapsed, the icons keep their place. Only the width and the names change. */
+.sidePanel {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 236px;
+  padding: 11px 10px 12px;
+  anchor-scope: --here;
+  transition: width var(--calm) var(--ease);
+}
+.sidePanel:has(+ .frame > .windowBar) {
+  padding-top: 6px;
+}
+.sidePanel[data-collapsed='true'] {
+  width: 62px;
+}
+.sideBrand {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin-bottom: 12px;
+  padding-left: 45px;
+  font-size: 17px;
+  letter-spacing: -0.035em;
+  user-select: none;
+}
+.sideBrand > :not(button) {
+  pointer-events: none;
+}
+/* It moves all day. In the row, each movement would lay out the whole window again. */
+.sideBrand .bit {
+  position: absolute;
+  top: 0;
+  left: 3px;
+  width: 34px;
+  height: 34px;
+}
+.sideBrand b {
+  flex: 1;
+  font-weight: 650;
+}
+.sideSearch {
+  flex: none;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  margin-bottom: 10px;
+  padding: 0 8px 0 12px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--placeholder);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sideSearch:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--body);
+}
+.sideSearch svg {
+  width: 16px;
+  height: 16px;
+}
+.sideSearch span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.sideList {
+  display: grid;
+  flex: none;
+  gap: 1px;
+}
+.sideItem {
+  position: relative;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  height: 35px;
+  padding: 0 9px 0 12px;
+  border-radius: 9px;
+  color: var(--body);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sideItem > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+  transition: color var(--fast);
+}
+.sideItem > .avatar {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-left: -3px;
+}
+.sideItem:hover {
+  background: var(--rest);
+  color: var(--ink);
+}
+.sideItem[aria-current] {
+  color: var(--ink);
+  anchor-name: --here;
+}
+.sideItem[aria-current] > svg {
+  color: var(--accent);
+}
+.sideName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+/* The light plate below the open page. It glides from one item to the next, across all lists. */
+.sidePanel:has(.sideItem[aria-current])::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  position-anchor: --here;
+  top: anchor(top);
+  right: 10px;
+  left: 10px;
+  height: 35px;
+  border-radius: 9px;
+  background: var(--sel);
+  box-shadow: inset 0 1px 0 var(--glint);
+  transition: top var(--calm) var(--ease);
+}
+/* Newer browsers hide it by themselves when its item is scrolled away. */
+@supports (position-visibility: anchors-visible) and (not (position-visibility: anchor-visible)) {
+  .sidePanel:has(.sideItem[aria-current])::before {
+    position-visibility: anchors-visible;
+  }
+}
+@supports not (anchor-name: --here) {
+  .sidePanel:has(.sideItem[aria-current])::before {
+    display: none;
+  }
+  .sideItem[aria-current] {
+    background: var(--sel);
+    box-shadow: inset 0 1px 0 var(--glint);
+  }
+}
+.sideTitle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin: 14px 0 3px;
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+}
+.sideAgents {
+  flex: 0 1 auto;
+  min-height: 72px;
+  margin-inline: -10px;
+  padding-inline: 10px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sideAgents .dot {
+  margin-right: 6px;
+}
+.sideAgents .beat {
+  margin-right: 4px;
+}
+/* Its figure moves already, and so does what a state in the row of a page counts. */
+:is(.sideAgents, .stat) .beat svg,
+:is(.sideAgents, .stat) .dot::after {
+  animation: none;
+}
+.sideEnd {
+  margin-top: auto;
+  padding-top: 10px;
+}
+.sideEnd .sampleBadge {
+  justify-self: start;
+  margin: 0 0 6px 11px;
+}
+.sampleBadge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* The round button on the edge of a collapsed panel. */
+.sideToggle {
+  position: absolute;
+  z-index: 5;
+  top: 17px;
+  right: -11px;
+  display: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--shade);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--lift);
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.sideToggle:hover {
+  color: var(--ink);
+}
+.sideToggle svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+.sidePanel:has(+ .frame > .windowBar) .sideToggle {
+  top: 12px;
+}
+.sidePanel:hover .sideToggle,
+.sideToggle:focus-visible {
+  opacity: 1;
+}
+/* Collapsed: icons only. Their names are the tooltips at the side, see components/Tips.tsx. */
+.sidePanel[data-collapsed='true'] {
+  .sideName,
+  .sideBrand :is(b, .iconBtn),
+  .sideSearch :is(span, kbd),
+  .sideTitle > *,
+  .sampleBadge {
+    display: none;
+  }
+  .sideToggle {
+    display: inline-flex;
+  }
+  .sideSearch {
+    padding: 0 0 0 13px;
+    background: none;
+    box-shadow: none;
+    color: var(--muted);
+  }
+  .sideSearch:hover {
+    background: var(--rest);
+    color: var(--ink);
+  }
+  .sideTitle {
+    height: 9px;
+    margin: 9px 6px 0;
+    border-top: 1px solid var(--hair);
+  }
+  /* The figures show by themselves what they do. This mark at the edge only makes it quick to find. */
+  .sideAgents :is(.dot, .beat) {
+    position: absolute;
+    top: 9px;
+    left: -10px;
+    width: 3px;
+    height: 17px;
+    margin: 0;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+  }
+  .sideAgents .dot[data-s='waiting'] {
+    background: var(--caution);
+  }
+  .sideAgents .dot::after,
+  .sideAgents .beat svg {
+    display: none;
+  }
+  .sideItem > .count {
+    position: absolute;
+    top: 3px;
+    left: 26px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--shade);
+    box-shadow: 0 0 0 2px var(--nav);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+  }
+  .sideItem > .count[data-tone='ask'] {
+    background: var(--caution);
+  }
+  .sideItem > .count[data-tone='done'] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .sideItem > .count[data-tone='bad'] {
+    background: var(--danger);
+  }
+}
+
+/* ---------- One agent: its name and its controls, and below them its tabs ---------- */
+.agentHead {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 54px;
+  padding: 0 20px;
+}
+.agentHead > i {
+  color: var(--line);
+  font-size: 16px;
+  font-style: normal;
+}
+.crumb {
+  padding: 5px 4px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.crumb:hover {
+  color: var(--ink);
+}
+/* It reads as a part of the path. Only the arrows say that there is more to choose. */
+.agentPick {
+  flex: 0 1 auto;
+  gap: 9px;
+  min-width: 60px;
+  height: 36px;
+  padding: 0 3px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+.agentPick .avatar {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.agentPick > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.agentPick:is(:hover, [aria-expanded='true']) > svg {
+  color: var(--ink);
+}
+.agentPath {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.agentTabs {
+  position: relative;
+  z-index: 11;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  height: 42px;
+  padding: 0 9px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--hair);
+  scrollbar-width: none;
+  anchor-scope: --tab;
+}
+.agentTabs button {
+  position: relative;
+  flex: none;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 520;
+  letter-spacing: -0.006em;
+  white-space: nowrap;
+}
+.agentTabs button > svg {
+  width: 15px;
+  height: 15px;
+}
+.agentTabs button:hover {
+  background: var(--rest);
+  color: var(--ink);
+}
+.agentTabs button[aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 580;
+  anchor-name: --tab;
+}
+.agentTabs button[aria-selected='true'] > svg {
+  color: var(--accent);
+}
+/* The line below the open tab. It glides to the next one. */
+.agentTabs:has([aria-selected='true'])::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  position-anchor: --tab;
+  left: calc(anchor(left) + 11px);
+  width: calc(anchor-size(width) - 22px);
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  transition:
+    left var(--calm) var(--ease),
+    width var(--calm) var(--ease);
+}
+@supports not (anchor-name: --tab) {
+  .agentTabs:has([aria-selected='true'])::after {
+    display: none;
+  }
+  .agentTabs button[aria-selected='true'] {
+    background: var(--sel);
+  }
+}
+.agentTabs .count {
+  height: 18px;
+  line-height: 18px;
+}
+.agentTools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* The facts and tools of the open page. Everywhere the same place and height, so that nothing moves on a
+   change. A page that has nothing to put there does not get an empty row. */
+.viewBar {
+  position: relative;
+  z-index: 11;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  height: 52px;
+  padding: 0 20px;
+}
+.viewBar:has(> .hide):has(> .barRest:empty) {
+  display: none;
+}
+/* What a page puts there, see components/PageBar.tsx. */
+.barRest {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+/* As many facts as there is room for. One that does not fit goes to a second line, which is not seen. */
+.barFacts {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.barFacts > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.barFacts > :empty {
+  display: none;
+}
+.barFacts > * + *::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 18px 3px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.barFacts b {
+  color: var(--body);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.barTools {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+.barTools select {
+  width: auto;
+  max-width: 190px;
+}
+/* The name of a page without a tab, and the way back to the map. */
+.bread {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.008em;
+}
+.bread button {
+  gap: 7px;
+  height: 30px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.bread button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.bread svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+/* The same row on a page of the main menu, with the name of the page. */
+.pageHead {
+  position: relative;
+  z-index: 11;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  min-height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--hair);
+}
+.pageHead h1 {
+  flex: none;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+}
+/* A map can go on below this row, up to the edge of the page. Then the row lies on the map, level with
+   the first one of the panel beside it, and the map fades out below its words. */
+.universe:has(> .underBar, > .world > .underBar) > :is(.viewBar, .pageHead) {
+  position: absolute;
+  inset: 12px 0 auto;
+  flex-wrap: nowrap;
+  gap: 16px;
+  height: 48px;
+  min-height: 0;
+  padding: 0 14px 0 18px;
+  border: 0;
+  pointer-events: none;
+}
+.universe:has(> .underBar, > .world > .underBar) > :is(.viewBar, .pageHead)::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0 -16px;
+  z-index: -1;
+  background: linear-gradient(var(--bg) 42%, transparent);
+}
+:is(.viewBar, .pageHead) :is(.seg, [data-tip]) {
+  pointer-events: auto;
+}
+/* A state that leads to what it is about. */
+.stat {
+  flex: none;
+  gap: 7px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stat:first-child {
+  margin-left: -9px;
+}
+.stat:hover:not(:disabled) {
+  background: var(--hov);
+  color: var(--ink);
+}
+.stat[data-tone='ask'] {
+  color: var(--caution);
+  font-weight: 550;
+}
+
+/* With little room, buttons above the page keep only their icons. One alone has the room for its name. */
+@container stage (max-width: 780px) {
+  .barTools .btn:not(:only-child) > svg + span {
+    display: none;
+  }
+  .barTools .btn:not(:only-child):has(> svg + span) {
+    padding: 0 11px;
+  }
+}
+
+/* The page of the open tab */
+.world {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  isolation: isolate;
+}
+.graphError,
+.graphWarning {
+  position: absolute;
+  z-index: 20;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  max-width: min(640px, calc(100% - 32px));
+  box-shadow: var(--float);
+}
+.graphError {
+  border-radius: 11px;
+}
+.world:has(> .underBar) > .graphError {
+  top: 68px;
+}
+.graphWarning {
+  padding: 8px 13px;
+  border-radius: 9px;
+  background: var(--caution-soft);
+  color: var(--caution);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+/* From wide to narrow: first the icons of the tabs, then the path, and at last the way back and the words
+   of the two buttons. */
+@container stage (max-width: 1140px) {
+  .agentTabs button > svg {
+    display: none;
+  }
+}
+@container stage (max-width: 900px) {
+  .agentPath {
+    display: none;
+  }
+  .agentTabs button {
+    padding-inline: 9px;
+  }
+  .agentTabs:has([aria-selected='true'])::after {
+    left: calc(anchor(left) + 9px);
+    width: calc(anchor-size(width) - 18px);
+  }
+}
+@container stage (max-width: 640px) {
+  .agentHead > :is(.crumb, i),
+  .autoButton > :is(span, em),
+  .runButton span {
+    display: none;
+  }
+  .runButton {
+    padding: 0 11px;
+  }
+  .viewBar {
+    flex-wrap: wrap;
+    gap: 8px;
+    height: auto;
+    min-height: 52px;
+    padding: 8px 12px;
+  }
+  :is(.viewBar, .pageHead) .seg button > svg {
+    display: none;
+  }
+  :is(.viewBar, .pageHead) .seg button {
+    padding-inline: 10px;
+  }
+  .content {
+    padding: 18px calc(14px - var(--gutter, 0px)) 40px 14px;
+  }
+  .pageHead {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 10px 14px;
+  }
+}
+@media (max-width: 600px) {
+  .sidePanel[data-collapsed='true'] {
+    width: 48px;
+    padding-inline: 3px;
+  }
+  .sidePanel[data-collapsed='true'] .sideAgents {
+    margin-inline: -3px;
+    padding-inline: 3px;
+  }
+  .sidePanel[data-collapsed='true'] .sideAgents :is(.dot, .beat) {
+    left: -3px;
+  }
+  .sidePanel:has(.sideItem[aria-current])::before {
+    right: 3px;
+    left: 3px;
+  }
+  .stage {
+    margin-right: 4px;
+  }
+}

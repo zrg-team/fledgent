@@ -1,0 +1,81 @@
+/* What only the Skills page has. Everything else is in shelf.css, shared with the MCP page. */
+/* Installs of the last weeks as one line. */
+.trend {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  cursor: crosshair;
+}
+.trend svg {
+  display: block;
+  width: 72px;
+  height: 24px;
+  color: var(--accent);
+}
+.topicRow .trend svg {
+  width: 56px;
+}
+.trend polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.trend circle {
+  fill: currentColor;
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.trendTip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  z-index: 5;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--shade);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* The clients that get a new skill, and where it is put. */
+.target {
+  gap: 7px;
+}
+.target b {
+  margin-left: 1px;
+  font-weight: inherit;
+}
+.target > svg {
+  width: 14px;
+  height: 14px;
+}
+.targetMenu {
+  width: min(276px, calc(100vw - 16px));
+}
+@container stage (max-width: 880px) {
+  .toolRow .target {
+    padding: 0 10px;
+  }
+  .toolRow .target b {
+    display: none;
+  }
+}
+/* The clients that load a skill */
+.clientsLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.clientsLine > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

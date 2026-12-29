@@ -1,0 +1,34 @@
+[package]
+name = "fledgent-tools"
+version = "0.14.0"
+edition = "2021"
+license = "MIT"
+description = "The built-in MCP servers: small tools that only read the project they are started in"
+
+[dependencies]
+fledgent-js = { path = "../js" }
+html5ever = "0.40"
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+libm = "0.2"
+libyaml-safer = "0.3"
+markup5ever_rcdom = "0.40"
+quick-xml = "0.43"
+regex = "1"
+rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+toml = { version = "1", features = ["preserve_order"] }
+unicode-normalization = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+wasmparser = "0.264"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

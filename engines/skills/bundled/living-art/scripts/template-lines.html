@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{name}</title>
+  </head>
+  <body>
+    <script>
+      window.piece = {
+        title: '{name}',
+        // One line for the wall, such as 'Black and red pen on paper'.
+        about: '',
+        kind: 'lines',
+        // Millimetres.
+        size: [210, 297],
+        margin: 20,
+        seed: 1,
+        paper: '#e4e4e4',
+        pens: [{ name: 'grey 0.4', colour: '#555', width: 0.4 }],
+        sliders: {
+          waves: { label: 'Waves', min: 0, max: 30, step: 1, value: 12 },
+        },
+        draw({ line, mask, circle, width, height, margin, noise, random, sliders }) {
+          // From front to back: what comes later stays outside of the masks.
+          const [x, y, r] = [width / 2, random.range(100, 200), 30]
+          circle(x, y, r)
+          mask((a, b) => Math.hypot(a - x, b - y) < r + 1)
+          for (let b = margin; b < height - margin; b += 3) {
+            const points = []
+            for (let a = margin; a <= width - margin; a++)
+              points.push([a, b + sliders.waves * noise(a / 60, b / 60)])
+            line(points, 0)
+          }
+        },
+      }
+    </script>
+  </body>
+</html>

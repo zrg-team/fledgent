@@ -1,0 +1,40 @@
+/* A group of skills in the dialog that tests them. Its head stays in view while the list scrolls. */
+.testGroup {
+  overflow: visible;
+}
+.testGroup > header {
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding-left: 13px;
+  border-radius: 11px 11px 0 0;
+  background: color-mix(in oklab, var(--ink) 4%, var(--surface));
+}
+.testGroup > header:only-child {
+  border-radius: 11px;
+}
+.testGroup > header button {
+  min-height: 40px;
+  padding-left: 12px;
+  background: none;
+}
+.testGroup > header b {
+  color: var(--ink);
+}
+.testGroup > header em {
+  color: var(--muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.testGroup > header svg {
+  margin-left: auto;
+  transition: rotate 0.2s var(--ease);
+}
+.testGroup > header [aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.testGroup > div > * + * {
+  border-top: 1px solid var(--hair);
+}

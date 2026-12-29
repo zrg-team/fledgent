@@ -1,0 +1,63 @@
+/*
+ * The documents page: new skills with the state of each, their test, and the files that they come from.
+ */
+.docIntro {
+  max-width: 860px;
+  margin-top: -2px;
+}
+/* What the agent reads, and beside it one file for a single skill. */
+.docSources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px;
+}
+.docSources[data-one] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.docSources .row > .iconBtn {
+  margin: -4px -6px -4px 0;
+}
+.docFiles {
+  max-height: 340px;
+  overflow: auto;
+}
+.docFiles > label:has(:checked) {
+  background: var(--sel);
+}
+
+/* All of them, below the file that each comes from. */
+.draftList {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 18px;
+  padding: 2px 22px 20px;
+}
+.draftList section {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 8px;
+}
+.draftList h3 {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.draftAll {
+  flex-direction: row;
+  align-items: center;
+  gap: 13px;
+  width: fit-content;
+  padding-left: 14px;
+  cursor: pointer;
+}
+@container stage (max-width: 860px) {
+  .docSources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container stage (max-width: 560px) {
+  .draftList {
+    padding-inline: 16px;
+  }
+}

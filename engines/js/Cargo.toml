@@ -1,0 +1,13 @@
+[package]
+name = "fledgent-js"
+version = "0.14.0"
+edition = "2021"
+license = "MIT"
+description = "The few rules of JavaScript that the answers of Fledgent depend on"
+
+[dependencies]
+regex = "1"
+ryu-js = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+unicode-normalization = "0.1"

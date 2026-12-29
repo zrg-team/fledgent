@@ -1,0 +1,322 @@
+/* Elements without a class, and a few helpers for rows and columns. */
+* {
+  box-sizing: border-box;
+}
+/* A scrollbar is a thin line without arrows. A Mac has its own, only there while somebody scrolls. */
+:root {
+  --bar: 10px;
+}
+:root[data-mac] {
+  --bar: 0px;
+}
+:root:not([data-mac]) ::-webkit-scrollbar {
+  width: var(--bar);
+  height: var(--bar);
+}
+:root:not([data-mac]) ::-webkit-scrollbar-thumb {
+  min-width: 40px;
+  min-height: 40px;
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background: var(--thumb, rgb(var(--veil) / 20%)) padding-box;
+}
+:root:not([data-mac]) ::-webkit-scrollbar-thumb:is(:hover, :active) {
+  border-width: 2px;
+  background-color: var(--thumb, rgb(var(--veil) / 36%));
+}
+:root:not([data-mac]) ::-webkit-scrollbar-corner {
+  background: none;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--thumb, rgb(var(--veil) / 20%)) transparent;
+  }
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--nav);
+  font: 400 13.5px/1.5 var(--sans);
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+h1,
+h2,
+h3,
+h4,
+p,
+blockquote,
+pre,
+figure {
+  margin: 0;
+}
+h1 {
+  font-size: 24px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  line-height: 1.35;
+}
+h3 {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+b,
+strong {
+  font-weight: 600;
+}
+p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* Something is missing, or has to be put right first. */
+small[data-tone='ask'] {
+  color: var(--caution);
+}
+code,
+pre {
+  font: 12px/1.6 var(--mono);
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--inset);
+  color: var(--body);
+}
+/* A command as a name, in the size and color of the text around it. */
+.plainCode {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.95em;
+}
+blockquote {
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--hair2);
+  color: var(--body);
+  line-height: 1.6;
+}
+/* What was looked for. */
+mark {
+  border-radius: 3px;
+  background: var(--mark);
+  color: var(--on-mark);
+}
+svg {
+  flex-shrink: 0;
+}
+/* These stay within their frame. Each clip would be one more piece for the browser to put together. */
+.lucide,
+.clientLogo svg {
+  overflow: visible;
+}
+button,
+input,
+textarea,
+select {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 1.45;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--fast),
+    border-color var(--fast),
+    box-shadow var(--fast),
+    color var(--fast);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button svg {
+  stroke-width: 1.75;
+}
+:is(button, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:hover {
+  color: var(--ink);
+}
+summary > svg:last-child {
+  margin-left: auto;
+  transition: rotate 0.2s var(--ease);
+}
+details[open] > summary > svg:last-child {
+  rotate: 180deg;
+}
+
+/* Rows and columns */
+.flex,
+.between {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.between {
+  justify-content: space-between;
+  gap: 14px;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.push {
+  flex: none;
+  margin-left: auto;
+}
+.col,
+.space,
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.space {
+  gap: 16px;
+}
+.stack {
+  gap: 18px;
+}
+.space > * {
+  min-width: 0;
+}
+.space > :is(.btn, .link, .chip) {
+  align-self: flex-start;
+}
+.cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+/* For screen readers only. */
+.hide {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Something is on its way. */
+.turning {
+  animation: turning 1s linear infinite;
+}
+@keyframes turning {
+  to {
+    rotate: 1turn;
+  }
+}
+.progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 95;
+  width: 100%;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.progress::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: passing 1.15s ease-in-out infinite;
+}
+@keyframes passing {
+  from {
+    left: -34%;
+  }
+  to {
+    left: 100%;
+  }
+}
+.busy main button {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* Without movement an unknown amount is shown as a full, dim bar. */
+  .progress::after {
+    left: 0;
+    width: 100%;
+    background: var(--accent);
+    opacity: 0.45;
+  }
+}

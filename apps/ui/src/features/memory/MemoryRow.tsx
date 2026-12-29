@@ -1,0 +1,79 @@
+import type { Memory } from '@fledgent/contracts'
+import { Clock3, TriangleAlert, UsersRound } from 'lucide-react'
+import { memo, type CSSProperties } from 'react'
+import { Marked } from '../../components/Marked'
+import { useI18n } from '../../i18n/I18nProvider'
+import { kindIcons } from './kinds'
+import { KnownBy } from './KnownBy'
+import { goesOn, isLost } from './model'
+
+/** One memory in two lines. All rows are equally high, so that long lists scroll without a jump. */
+export const MemoryRow = memo(function MemoryRow({
+  memory: m,
+  text = m.text,
+  place,
+  color,
+  who,
+  words,
+  chosen,
+  added,
+  open,
+}: {
+  memory: Memory
+  /** The part that was found. */
+  text?: string
+  /** The name of its project, where those of several stand together. */
+  place?: string
+  /** That of its dot on the graph. */
+  color?: string
+  /** Says which agents know it. */
+  who: boolean
+  /** What was looked for. The list stays the same object while nothing else is. */
+  words: string[]
+  chosen: boolean
+  /** The user has added it just now. */
+  added: boolean
+  open: (id: string) => void
+}) {
+  const { t, fmt } = useI18n()
+  const Icon = kindIcons[m.kind]
+  const about =
+    goesOn(m.title, text) || (m.mine ? t('memory.mine') : place ? '' : t(`memory.kind_${m.kind}`))
+  return (
+    <button
+      className="memRow"
+      data-id={m.id}
+      data-added={added || undefined}
+      aria-current={chosen || undefined}
+      style={color ? ({ '--k': color } as CSSProperties) : undefined}
+      onClick={() => open(m.id)}
+    >
+      <span className="tile memDyed" data-tip={t(`memory.kind_${m.kind}`)}>
+        <Icon />
+      </span>
+      <b className="cut">
+        <Marked text={m.title} words={words} />
+      </b>
+      <span className="memEnd">
+        {isLost(m) ? (
+          <TriangleAlert data-ask aria-label={t('memory.lost')} data-tip={t('memory.lostTip')} />
+        ) : m.waits ? (
+          <Clock3 aria-label={t('memory.waits')} data-tip={t('memory.waits')} />
+        ) : (
+          m.by && (
+            <UsersRound
+              aria-label={t('memory.how_helper', { name: m.by })}
+              data-tip={t('memory.how_helper', { name: m.by })}
+            />
+          )
+        )}
+        <time dateTime={new Date(m.at).toISOString()}>{fmt.moment(m.at)}</time>
+      </span>
+      <small className="cut">
+        {place && <span className={about ? 'isFirst' : undefined}>{place}</span>}
+        <Marked text={about} words={words} />
+      </small>
+      {who && <KnownBy of={m.clients} />}
+    </button>
+  )
+})

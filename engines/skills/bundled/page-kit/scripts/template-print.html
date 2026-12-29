@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{name}</title>
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <style>
+      /* Grey on purpose: this is a skeleton, not a design. Replace colours, fonts, layout and all words. */
+      :root {
+        --paper: #fff;
+        --ink: #222;
+        --accent: #888;
+        --head: Arial, 'Helvetica Neue', Roboto, sans-serif;
+        --text: Arial, 'Helvetica Neue', Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      /* Work in millimetres, and in cqw for sizes that follow the width of the page. */
+      section {
+        container-type: size;
+        background: var(--paper);
+        color: var(--ink);
+        font: 5cqw/1.35 var(--text);
+      }
+      h1,
+      p {
+        position: absolute;
+        left: 7cqw;
+        right: 7cqw;
+      }
+      h1 {
+        bottom: 24cqw;
+        font: 700 21cqw/0.9 var(--head);
+        letter-spacing: -0.03em;
+      }
+      p {
+        bottom: 7cqw;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- data-style names the look: era, school, printing technique. See references/styles.md. -->
+    <main data-size="{size}" data-kind="{kind}" data-style="">
+      <section>
+        <!-- data-bleed: 3 mm larger than the page on every side. One unit is one millimetre. -->
+        <svg data-bleed>
+          <circle cx="70%" cy="26%" r="26%" fill="var(--accent)" />
+        </svg>
+        <h1 data-sample>One thing to see</h1>
+        <p data-sample>Where, when, how much</p>
+      </section>
+    </main>
+    <script src="pages.js"></script>
+  </body>
+</html>

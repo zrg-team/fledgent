@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{name}</title>
+  </head>
+  <body>
+    <script>
+      window.piece = {
+        title: '{name}',
+        // One line for the wall, such as 'Ink on wet paper'.
+        about: '',
+        kind: 'canvas',
+        // Everything counts in these units, at every resolution.
+        size: [1000, 1250],
+        seed: 1,
+        paper: '#e4e4e4',
+        sliders: {
+          bend: { label: 'Bend', min: 0, max: 3, step: 0.1, value: 1 },
+        },
+        // A function with a star and yield: the picture grows before the eyes. Without them it is there at once.
+        *draw({ ctx, width, height, random, noise, streamlines, path, grain, sliders }) {
+          const lines = streamlines({
+            gap: 16,
+            angle: (x, y) => noise(x / 600, y / 600) * Math.PI * sliders.bend,
+            inside: (x, y) => Math.hypot(x - width / 2, y - height / 2) < 400,
+          })
+          for (const line of lines) {
+            ctx.lineWidth = random.range(2, 9)
+            ctx.strokeStyle = random.pick(['#777', '#999', '#555'])
+            ctx.stroke(path(line))
+            yield
+          }
+          grain(0.3)
+        },
+      }
+    </script>
+  </body>
+</html>

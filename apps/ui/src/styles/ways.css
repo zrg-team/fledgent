@@ -1,0 +1,991 @@
+/*
+ * The Grown page: skills on their way from a source to the project, see features/grown. Each row has a
+ * line with three stops that goes on from the wire of its source to the wire of the project.
+ */
+.grownBoard {
+  grid-template-columns: 25% 48% 16.5%;
+}
+/* Rows come and go below, and all above them stay where they are. Only the project is in the middle. */
+.grownBoard > .boardColumn:has(> :is([data-move='sessions'], [data-move='skills'])) {
+  align-content: start;
+}
+
+/* In less room the names need it more than the gaps, and what the details say as well can go. */
+.canvasSheet[data-narrow].grownBoard {
+  grid-template-columns: 24% 54% 15%;
+}
+[data-narrow].grownBoard :is(.nodeHead, .nodeRow:not(.wayRow)) {
+  gap: 8px;
+  padding-inline: 11px;
+}
+[data-narrow].grownBoard .nodeFoot {
+  padding-inline: 11px;
+}
+[data-narrow].grownBoard .nodeRow.wayRow {
+  padding-left: 11px;
+  column-gap: 9px;
+}
+[data-narrow]
+  :is(
+    .wayRow .autoTag,
+    .learnMore > em,
+    .canAdd > em > span,
+    .nodeLinks .btn > svg:last-child:not(:first-child)
+  ) {
+  display: none;
+}
+
+/* ---------- The card with the lines ---------- */
+.wayCard {
+  /* The room of the three stops. Both cards have the same, so their stops stand below each other. */
+  --rail: 50%;
+  container: ways / inline-size;
+}
+.wayHead,
+.nodeRow.wayRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail);
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.wayTop {
+  gap: 9px;
+  min-height: 48px;
+  padding-right: 10px;
+}
+.wayTop > strong {
+  flex: 1 0 auto;
+  margin-left: 2px;
+}
+.wayTop > em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What happens now, in line with the names of the stops */
+.wayHead {
+  min-height: 34px;
+}
+.wayNow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 0 8px 4px 16px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.wayNow[data-asks] {
+  color: var(--caution);
+}
+.wayNow > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+/* What stands in the way of the tests */
+.nodeRow.wayNote {
+  margin: 0;
+  border-top: 1px solid var(--hair);
+  color: var(--body);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.wayNote[data-asks] {
+  color: var(--caution);
+}
+.nodeRow.wayRow {
+  --row: var(--surface);
+  position: relative;
+  grid-template-columns: 17px minmax(0, 1fr) var(--rail);
+  min-height: 52px;
+  padding-left: 14px;
+  column-gap: 12px;
+}
+.wayCard > .wayRow {
+  border-top: 1px solid var(--hair);
+}
+.wayCard > .wayRow:first-child {
+  border-top: 0;
+}
+.wayRow > svg {
+  align-self: center;
+}
+.nodeRow > .wayName:not(.clientLogo) {
+  align-content: center;
+  padding: 7px 0;
+}
+.wayRow small {
+  line-height: 1.4;
+}
+/* What does not fit goes to a second line, which is not shown. */
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  overflow: hidden;
+}
+.parts > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+/* Solid colors, because what hides the line around a stop has the color of the row. */
+.wayRow:hover {
+  --row: color-mix(in srgb, var(--surface), rgb(var(--veil)) 3.5%);
+  background: var(--row);
+}
+.wayRow[data-chosen='true'] {
+  --row: color-mix(in srgb, var(--surface), rgb(var(--veil)) 9%);
+  background: var(--row);
+}
+/* The whole row opens its details. Only a button on its line lies above that. */
+.wayOpen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: 0;
+}
+.wayOpen:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- The line and its stops ---------- */
+.rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  pointer-events: none;
+}
+.rail button {
+  pointer-events: auto;
+}
+.rail[hidden] {
+  display: none;
+}
+.nodeRow > .rail:not(.clientLogo) {
+  display: grid;
+}
+.stop {
+  position: relative;
+  display: grid;
+  /* What is wider than its place stays in the middle of it. */
+  grid-template-columns: 100%;
+  place-items: center;
+  min-width: 0;
+}
+/* The half before a stop and the half behind it. */
+.stop::before,
+.stop::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.75px);
+  height: 0;
+  border-top: 1.5px solid var(--wire);
+  opacity: 0.62;
+  transition: opacity 0.18s;
+}
+.stop::before {
+  left: 0;
+  right: 50%;
+}
+.stop::after {
+  left: 50%;
+  right: 0;
+}
+.stop:first-child::before {
+  left: 6px;
+}
+/* What comes is dotted, like a wire that is not in use yet. */
+.stop[data-at='ahead']::before,
+.stop[data-at='ahead']::after,
+.stop[data-at='now']:not(:last-child)::after {
+  border-top-style: dashed;
+  border-image: repeating-linear-gradient(90deg, var(--wire) 0 3px, transparent 3px 8px) 2;
+  opacity: 0.5;
+}
+.stop[data-at='never']::before,
+.stop[data-at='never']::after,
+.rail[data-s='same'] .stop[data-at='now']::after {
+  display: none;
+}
+.stop > * {
+  position: relative;
+  z-index: 1;
+}
+.stop > small {
+  position: absolute;
+  top: calc(50% + 7px);
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stop > small b {
+  color: var(--body);
+  font-size: inherit;
+  font-weight: 600;
+}
+.stop > small b[data-good] {
+  color: var(--accent);
+}
+.stop > em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+/* A stop that was passed, and one that comes. */
+.spot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--wire);
+  box-shadow: 0 0 0 3px var(--row);
+}
+.stop[data-at='ahead'] > .spot,
+.spot[data-empty] {
+  background: var(--row);
+  box-shadow:
+    inset 0 0 0 1.5px var(--wire),
+    0 0 0 3px var(--row);
+}
+.stop[data-at='ahead'] > .spot {
+  opacity: 0.7;
+}
+
+/* Where something is now */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  padding: 0 10px 0 8px;
+  border-radius: 13px;
+  background: var(--shade);
+  box-shadow:
+    inset 0 0 0 1px var(--hair2),
+    0 0 0 3px var(--row);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pill svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.pill i {
+  font-style: normal;
+}
+.pill[data-tone='good'] svg {
+  color: var(--accent);
+  stroke-width: 2.6;
+}
+.pill[data-tone='ask'] {
+  background: var(--caution-soft);
+  box-shadow:
+    inset 0 0 0 1px var(--caution-edge),
+    0 0 0 3px var(--row);
+  color: var(--caution);
+}
+.pill[data-tone='ask'] svg {
+  color: inherit;
+}
+.pill[data-tone='live'] {
+  background: var(--soft);
+  box-shadow:
+    inset 0 0 0 1px var(--accent-edge),
+    0 0 0 3px var(--row);
+  color: var(--accent);
+}
+.pill[data-tone='off'] {
+  color: var(--body);
+}
+.ring {
+  rotate: -90deg;
+}
+.ring circle {
+  fill: none;
+  stroke: var(--accent-edge);
+  stroke-width: 2.6;
+}
+.ring circle + circle {
+  stroke: var(--accent);
+  /* It is 13 pixels small, so a few pictures are enough. */
+  transition: stroke-dasharray 0.5s steps(8);
+}
+/* The lines draw themselves from the source to the project: at first, and when something goes on. */
+.stop::before,
+.stop::after {
+  transform-origin: left;
+  animation: wayDraw 0.26s ease-out backwards;
+  animation-delay: calc(var(--nth, 0) * 45ms + var(--late, 0) * 1ms);
+}
+.stop:nth-child(1)::after {
+  --late: 110;
+}
+.stop:nth-child(2)::before {
+  --late: 200;
+}
+.stop:nth-child(2)::after {
+  --late: 330;
+}
+.stop:nth-child(3)::before {
+  --late: 420;
+}
+.stop:nth-child(3)::after {
+  --late: 550;
+}
+@keyframes wayDraw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* What the user can do at the next stop */
+.nextStep {
+  height: 25px;
+  gap: 5px;
+  padding: 0 11px 0 9px;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 0 0 3px var(--row);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.nextStep svg {
+  width: 11px;
+  height: 11px;
+  color: var(--muted);
+}
+.nextStep:hover {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--row);
+  color: var(--on-accent);
+}
+.nextStep:hover svg {
+  color: inherit;
+}
+
+/* A client works on it: a light runs from the draft to the test. */
+.rail[data-s='testing'] .stop[data-at='done'] > .spot::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1.5px);
+  left: 50%;
+  width: 26px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--accent-hi));
+  animation: wayLight 1.6s linear infinite;
+}
+@keyframes wayLight {
+  from {
+    transform: translateX(-10px);
+    opacity: 0;
+  }
+  20%,
+  60% {
+    opacity: 1;
+  }
+  85%,
+  to {
+    transform: translateX(62px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail[data-s='testing'] .stop > .spot::after {
+    display: none;
+  }
+}
+
+/* ---------- The names of the stops, with how many are there ---------- */
+.stageHead {
+  gap: 5px;
+  min-width: 0;
+  height: 26px;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.stageHead:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.stageHead > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stageHead svg {
+  width: 13px;
+  height: 13px;
+}
+.stageHead em {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--sel);
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+}
+.stageHead[data-some] {
+  color: var(--body);
+}
+.stageHead[data-some] em {
+  color: var(--ink);
+}
+
+/* ---------- Left out ---------- */
+.nodeRow.wayOld {
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+}
+.wayOld > span {
+  flex: none;
+}
+.wayOld > em {
+  flex: 1;
+  min-width: 0;
+}
+.pick.small {
+  flex: none;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+/* ---------- Before there is a skill ---------- */
+.stepsAhead {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 26px 14px 34px;
+  border-top: 1px solid var(--hair);
+  list-style: none;
+}
+.stepsAhead li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 0 14px;
+  text-align: center;
+}
+.stepsAhead .tile {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 9px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+.stepsAhead .tile svg {
+  width: 18px;
+  height: 18px;
+}
+.stepsAhead b {
+  font-size: 13.5px;
+  font-weight: 580;
+}
+.stepsAhead small {
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.stepsAhead li {
+  animation: stepIn 0.45s var(--ease) backwards;
+}
+.stepsAhead li:nth-child(1) {
+  animation-delay: 0.1s;
+}
+.stepsAhead li:nth-child(2) {
+  animation-delay: 0.38s;
+}
+.stepsAhead li:nth-child(3) {
+  animation-delay: 0.66s;
+}
+@keyframes stepIn {
+  from {
+    opacity: 0;
+    translate: -10px 0;
+  }
+}
+.stepsAhead li + li::before {
+  content: '';
+  position: absolute;
+  top: 19px;
+  right: calc(50% + 28px);
+  width: calc(100% - 56px);
+  border-top: 1.5px dashed;
+  border-image: repeating-linear-gradient(90deg, var(--wire) 0 3px, transparent 3px 8px) 2;
+  opacity: 0.5;
+}
+
+/* ---------- Sources ---------- */
+.nodeRow.nodeSub.isQuiet {
+  color: var(--muted);
+}
+.grownBoard :is([data-move='sessions'], [data-move='documents']) > .nodeRow:not(.nodeSub) {
+  padding-block: 7px;
+}
+.pips {
+  display: flex;
+  flex: none !important;
+  gap: 4px;
+  align-items: center;
+}
+.nodeRow > .pips:not(.clientLogo) {
+  display: flex;
+}
+.pips i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--wire);
+}
+.pips [data-s='added'] {
+  background: var(--accent);
+  box-shadow: none;
+}
+.pips [data-s='testing'] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.pips :is([data-s='asks'], [data-s='ready'], [data-s='failed'], [data-s='old']) {
+  box-shadow: inset 0 0 0 1.5px var(--caution);
+}
+.pips [data-s='same'] {
+  background: var(--line);
+  box-shadow: none;
+}
+.nodeRow[data-now] > svg {
+  color: var(--accent);
+}
+.nodeRow[data-now] small {
+  color: var(--accent);
+}
+.canAdd > em svg {
+  width: 13px;
+  height: 13px;
+}
+.canAdd:hover > em {
+  color: var(--accent);
+}
+.learnNow {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 7px;
+}
+.learnNow .btn {
+  width: 100%;
+}
+.learnNow small {
+  text-align: center;
+}
+.learnAlone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 14px;
+}
+.learnAlone > span {
+  display: grid;
+}
+/* How it goes, once it is on */
+.learnAlone > div {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 2px;
+}
+.learnAlone b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.learnAlone small {
+  line-height: 1.45;
+}
+
+/* ---------- The project ---------- */
+.hubRing {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100px;
+  height: 100px;
+  margin-bottom: 8px;
+}
+.hubRing > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hubRing > svg path {
+  fill: none;
+  stroke: var(--hair2);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke 0.5s;
+}
+.hubRing > svg [data-s='added'] {
+  stroke: var(--accent);
+}
+.hubRing > svg [data-s='testing'] {
+  stroke: var(--accent-edge);
+}
+.hubRing > .avatar {
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  background: none;
+}
+.hubRing > .avatar .agentSprite {
+  width: 56px;
+  height: 56px;
+}
+.hubFacts {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hair);
+}
+/* A skill has arrived. */
+.hub[data-pop] > .hubRing {
+  animation: hubPop 0.7s var(--ease);
+}
+.hub[data-pop] > strong {
+  animation: hubCount 0.7s var(--ease);
+}
+@keyframes hubPop {
+  35% {
+    scale: 1.07;
+  }
+}
+@keyframes hubCount {
+  from {
+    opacity: 0;
+    translate: 0 9px;
+  }
+}
+
+/* ---------- A row under the pointer, and all that belongs to it ---------- */
+.wayRow[data-lit='true'] :is(.stop::before, .stop::after) {
+  border-color: var(--accent);
+  opacity: 1;
+}
+.wayRow[data-lit='true'] .stop[data-at='done'] > .spot:not([data-empty]) {
+  background: var(--accent);
+}
+
+/* ---------- In less room ---------- */
+[data-narrow] .nodeLinks .btn {
+  gap: 6px;
+  padding-inline: 5px;
+}
+/* Words are longer in some languages. An icon stays where nothing else says what a number is. */
+@container ways (max-width: 590px) {
+  .rail {
+    grid-template-columns: 1fr 1fr 1.15fr;
+  }
+  .stop:last-child:has(> .pill) {
+    padding-right: 7px;
+  }
+  .stop[data-at='never'] > em,
+  .pill i,
+  .stageHead > svg,
+  .wayTop .pick > .cut,
+  .nextStep svg,
+  .pill:not([data-tone='good'], [data-tone='live'], :has(i)) svg {
+    display: none;
+  }
+  .pill,
+  .nextStep {
+    gap: 4px;
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+  .rail[data-s='failed'] :is(.pill, .nextStep) {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .stageHead {
+    margin-inline: 0;
+    padding: 0 2px;
+    font-size: 12px;
+  }
+  .stageHead em {
+    min-width: 0;
+    padding: 0;
+    background: none;
+  }
+}
+
+/* ---------- The details: the same way from top to bottom ---------- */
+.journey {
+  display: grid;
+  grid-template-columns: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.journey > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 13px;
+  padding-bottom: 24px;
+}
+.journey > li:last-child {
+  padding-bottom: 0;
+}
+.journey > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  bottom: 2px;
+  left: 10.25px;
+  border-left: 1.5px solid var(--wire);
+  opacity: 0.55;
+}
+.journey > li:is([data-at='now'], [data-at='asks']):not(:last-child)::before {
+  border-left-style: dashed;
+  border-image: repeating-linear-gradient(var(--wire) 0 3px, transparent 3px 8px) 2;
+}
+.journey > li > i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.journey > li > i svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+.journey > li[data-at='ahead'] > i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.journey > li[data-at='never'] > i {
+  background: var(--sel);
+  color: var(--muted);
+}
+.journey > li[data-at='asks'] > i {
+  background: var(--caution-soft);
+  box-shadow: inset 0 0 0 1.5px var(--caution);
+}
+.journey > li[data-at='now'] > i {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.journey > li:is([data-at='asks'], [data-at='now']) > i::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.journey > li[data-at='asks'] > i::after {
+  background: var(--caution);
+}
+.journey > li > div {
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: start;
+  gap: 9px;
+  min-width: 0;
+  padding-top: 1px;
+}
+.journey > li > div > h3 + small {
+  margin-top: -8px;
+}
+.journey .btn.small {
+  justify-self: start;
+}
+.journey .grownPart {
+  gap: 9px;
+}
+.journey .grownPart > h3 {
+  display: none;
+}
+.journey > li[data-at='ahead'] h3 {
+  color: var(--muted);
+}
+.cameFrom {
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  text-align: left;
+}
+.cameFrom:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cameFrom > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.cameFrom b {
+  font-size: 13px;
+  font-weight: 560;
+}
+.cameFrom svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.cameFrom svg:last-child {
+  width: 14px;
+  height: 14px;
+}
+.taught {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  list-style: none;
+}
+.taught li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.taught strong {
+  color: var(--ink);
+}
+.taught em {
+  flex: none;
+  color: var(--muted);
+  font: normal 11.5px/1.5 var(--mono);
+}
+.testSteps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  list-style: none;
+}
+.testSteps li {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  line-height: 1.45;
+}
+.testSteps svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.testSteps .spot {
+  width: 7px;
+  height: 7px;
+  margin-inline: 4px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.testSteps [data-s] {
+  color: var(--body);
+}
+.testSteps [data-s='now'] {
+  color: var(--ink);
+  font-weight: 550;
+}
+/* One below the other, with what can be done with each. */
+.oneByOne {
+  display: grid;
+  grid-template-columns: 100%;
+  margin: 0;
+  padding: 0;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  list-style: none;
+}
+.oneByOne li + li {
+  border-top: 1px solid var(--hair);
+}
+.oneByOne li,
+.oneByOne li > button:only-child {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+.oneByOne li:not(:has(> button:only-child)),
+.oneByOne li > button:only-child {
+  width: 100%;
+  padding: 10px 12px;
+}
+.oneByOne li > button:only-child:hover {
+  background: var(--hov);
+}
+.oneByOne li > span,
+.oneByOne li > button:only-child > span:not(.pill) {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.oneByOne b {
+  font-weight: 550;
+}
+.oneByOne > li > button > svg:last-child {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+:is(.oneByOne, .taught) code {
+  background: var(--sel);
+  font-size: 12px;
+}
+.beside :is(.pill, .spot) {
+  --row: transparent;
+}

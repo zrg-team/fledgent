@@ -1,0 +1,693 @@
+export * from './extras'
+export * from './documents'
+export * from './grow'
+export * from './evaluation'
+import { Documents, documentRequests, maxKeptDrafts, type Nearby, type NearbyAsk } from './documents'
+import type { Evaluations } from './evaluation'
+import { Grow, growRequest, maxSkills } from './grow'
+export * from './freehand'
+export * from './guides'
+export * from './skills'
+export * from './programs'
+export * from './apps'
+export * from './live'
+export * from './terminal'
+export * from './words'
+export * from './storage'
+export * from './memory'
+export * from './tidy'
+export * from './preview'
+export * from './review'
+import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
+import type { RouteTool } from './freehand'
+import { Instructions, type GuideAsk, type Guides } from './guides'
+import type { Live } from './live'
+import {
+  ToldMemory,
+  maxTold,
+  memoryRequests,
+  type MemoryAsk,
+  type MemoryDone,
+  type MemoryReply,
+} from './memory'
+import type { Tidied } from './tidy'
+import { AppUse, appRequests, maxApps, type PartState } from './apps'
+import type { PreviewAsk, Results, ResultText } from './preview'
+import type { Machine } from './programs'
+import {
+  storageRequests,
+  type ElsewhereSession,
+  type StorageAsk,
+  type StorageDone,
+  type StorageParts,
+  type StorageTotals,
+  type StoredIds,
+  type StoredPage,
+} from './storage'
+import {
+  TerminalSize,
+  type AgentTerminal,
+  type Matches,
+  type SearchPage,
+  type ListNews,
+  type TerminalAsk,
+  type TerminalPage,
+  type TerminalPart,
+  type TerminalState,
+} from './terminal'
+import {
+  SkillTest,
+  skillRequests,
+  type Kit,
+  type Market,
+  type MarketAsk,
+  type MarketDetail,
+  type MarketNote,
+} from './skills'
+import { text } from './text'
+import { z } from 'zod'
+import type { Message, Text } from '@fledgent/i18n'
+export const clients = ['claude', 'codex', 'opencode'] as const
+export const Client = z.enum(clients)
+export type Client = z.infer<typeof Client>
+export const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
+export const key = z.string().regex(/^[a-f0-9]{16}$/)
+const id = z.string().regex(/^ra-[a-f0-9]{24}$/)
+export const source = Client.or(z.literal('all'))
+const note = z.object({
+  id: key,
+  text: z.string().max(240),
+  source: z.enum(['history', 'agent', 'resource', 'import']),
+  sessions: z.array(z.string()),
+  resource: z.string().optional(),
+  /** When the user last said it. */
+  at: z.number().optional(),
+  /** The agent added it by itself, so it may also replace it. */
+  auto: z.boolean().optional(),
+})
+export type Note = z.infer<typeof note>
+const check = z.object({
+  id: key,
+  command: z.string(),
+  passes: z.number(),
+  fails: z.number(),
+  sessions: z.array(z.string()),
+})
+export type Check = z.infer<typeof check>
+/** Different sessions a skill draft is learned from, at least. */
+export const minExamples = 3
+/** A draft gets no more rounds of questions than this, so every run ends by itself. */
+export const maxRounds = 8
+const totals = z.object({ claude: z.number(), codex: z.number(), opencode: z.number() })
+export function emptyScan(): Scan {
+  return {
+    totals: { claude: 0, codex: 0, opencode: 0 },
+    daily: {},
+    at: 0,
+    missing: [],
+    skipped: 0,
+    limited: 0,
+    children: 0,
+    candidates: [],
+  }
+}
+const scan = z.object({
+  totals,
+  daily: z.record(totals),
+  at: z.number(),
+  missing: z.array(Client),
+  skipped: z.number(),
+  // Sessions that also worked in another folder. Counted, but never learned from.
+  limited: z.number().default(0),
+  // Logs of sub-agents, which are not sessions of their own.
+  children: z.number().default(0),
+  // Sessions that can teach a skill. Missing until a scan has counted them.
+  examples: z.number().optional(),
+  // Why the other sessions of this folder cannot. Limited ones are counted above.
+  gaps: z.object({ quiet: z.number(), unproven: z.number(), unmatched: z.number() }).optional(),
+  candidates: z.array(check),
+})
+export type Scan = z.infer<typeof scan>
+// Evidence is part of the specific version of a skill. Never recover missing
+// history by rescanning a potentially different checkout.
+const BuildProof = z.object({
+  at: z.number(),
+  inputRev: z.number(),
+  appliedAt: z.number().optional(),
+  appliedRev: z.number().optional(),
+  processed: z.number().int().nonnegative().optional(),
+  rounds: z.number().int().nonnegative().optional(),
+  fileHash: z.string().optional(),
+  omitted: z.array(z.string()).max(12).optional(),
+  refs: z
+    .array(z.object({ id: z.string(), line: z.string().max(240) }))
+    .max(12)
+    .optional(),
+  examples: z
+    .array(
+      z.object({
+        id: z.string(),
+        client: Client,
+        expected: z.string().max(128),
+        before: z.number().optional(),
+        after: z.number().optional(),
+      }),
+    )
+    .max(12)
+    .optional(),
+  gate: z.string().optional(),
+  changed: z.number().optional(),
+  rejected: z.number().optional(),
+})
+export type BuildProof = z.infer<typeof BuildProof>
+export const Skill = z.object({
+  proof: BuildProof.optional(),
+  name: slug,
+  description: z.string().max(320),
+  body: z.string().min(1).max(6100),
+  source_trajectories: z.array(z.string().max(240)),
+  origin: z.enum(['sleep', 'resource']),
+  /** The agent wrote it by itself, so it may also update and delete it. */
+  auto: z.boolean().optional(),
+  file: z.string().optional(),
+  baseline: z.number().optional(),
+  candidate: z.number().optional(),
+  validation: z.array(z.string()).optional(),
+})
+export type Skill = z.infer<typeof Skill>
+/** A skill from a document that the agent does not use yet. */
+export const Draft = Skill.extend({
+  /** The result of its test. Only a draft that did not help is still a draft after it. */
+  test: SkillTest.optional(),
+  /** Why its last test did not finish, and when that was. */
+  problem: text.optional(),
+  tried: z.number().optional(),
+})
+export type Draft = z.infer<typeof Draft>
+export const Trial = z.object({
+  proof: BuildProof.optional(),
+  state: z.enum(['waiting', 'review', 'rejected']),
+  mode: z.enum(['resource', 'sleep']),
+  /** The agent tests and applies it by itself. */
+  auto: z.boolean().optional(),
+  rev: z.number(),
+  round: z.number(),
+  baseline: z.number().min(0).max(1).optional(),
+  candidate: z.number().min(0).max(1).optional(),
+  gate: z.string().optional(),
+  skill: Skill.optional(),
+  train: z.array(z.string()).default([]),
+  validation: z.array(z.string()).default([]),
+  requests: z
+    .array(z.object({ id: key, prompt: z.string().max(50000), max_tokens: z.number() }))
+    .max(30)
+    .default([]),
+  examples: z
+    .array(
+      z.object({
+        client: Client,
+        id: z.string(),
+        intent: z.string().max(240),
+        expected: z.string().max(128),
+      }),
+    )
+    .max(12)
+    .default([]),
+  answers: z.record(key, z.string().max(8000)).default({}),
+  fileHash: z.string().optional(),
+})
+export type Trial = z.infer<typeof Trial>
+const active = z.object({
+  /** Apps this project uses, the latest first. */
+  apps: z.array(AppUse).max(maxApps).optional(),
+  skills: z.array(Skill).max(maxSkills).optional(),
+  rules: z.array(note),
+  checks: z.array(check),
+  automatic: z.array(check),
+  blocked: z.array(key),
+  /** What the user tells this agent, for every session of every client. */
+  instructions: Instructions.optional(),
+})
+export type Policy = z.infer<typeof active>
+export const iconShapes = [
+  'bot',
+  'crab',
+  'bunny',
+  'cat',
+  'fox',
+  'owl',
+  'ghost',
+  'frog',
+  'bear',
+  'bat',
+  'slime',
+  'sprout',
+  'panda',
+  'penguin',
+  'chick',
+  'dog',
+  'dino',
+  'whale',
+  'octopus',
+  'bee',
+  'mushroom',
+  'pumpkin',
+  'star',
+  'cloud',
+] as const
+export const iconMotions = [
+  'none',
+  'blink',
+  'float',
+  'bounce',
+  'tilt',
+  'pulse',
+  'swing',
+  'spin',
+  'dance',
+  'jump',
+  'jelly',
+  'flip',
+  'shake',
+  'drift',
+] as const
+export const iconSpeeds = ['slow', 'normal', 'fast'] as const
+export const iconFaces = ['classic', 'happy', 'wink', 'sleepy', 'focus', 'sparkle'] as const
+export const iconHats = [
+  'none',
+  'crown',
+  'headphones',
+  'bow',
+  'wizard',
+  'halo',
+  'flower',
+  'cap',
+] as const
+export const iconEffects = ['none', 'glow', 'sparkles', 'orbit', 'hearts'] as const
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i)
+export const AgentIcon = z
+  .object({
+    shape: z.enum(iconShapes),
+    color: hexColor,
+    motion: z.enum(iconMotions),
+    speed: z.enum(iconSpeeds),
+    accent: hexColor.optional(),
+    eyes: hexColor.optional(),
+    face: z.enum(iconFaces).optional(),
+    hat: z.enum(iconHats).optional(),
+    effect: z.enum(iconEffects).optional(),
+    hover: z.enum(iconMotions).optional(),
+    working: z.enum(iconMotions).optional(),
+    waiting: z.enum(iconMotions).optional(),
+    intensity: z.number().int().min(25).max(175).optional(),
+    blink: z.boolean().optional(),
+    /** React to project activity and the local calendar unless disabled or still. */
+    adaptive: z.boolean().optional(),
+    /** Replaces the shape with a 16 × 16 drawing. Zero is transparent. */
+    pixels: z
+      .string()
+      .regex(/^[0-4]{256}$/)
+      .regex(/[1-4]/)
+      .optional(),
+  })
+  .strict()
+export type AgentIcon = z.infer<typeof AgentIcon>
+
+export const Agent = z.object({
+  id,
+  root: z.string(),
+  name: slug,
+  client: Client,
+  icon: AgentIcon.optional(),
+  rev: z.number(),
+  version: z.number(),
+  routeKeys: z.array(z.string().regex(/^[0-9a-f]{32}$/)).optional(),
+  settings: z.object({
+    enabled: z.boolean(),
+    source,
+    interval: z.number(),
+    poll: z.number(),
+    error: text,
+    /** Off: new sessions keep the tools of the client. Missing means on. */
+    freehand: z.boolean().optional(),
+  }),
+  profiles: z.object({
+    claude: z.string().optional(),
+    codex: z.string().optional(),
+    opencode: z.string().optional(),
+  }),
+  grow: Grow.optional(),
+  sleepAuto: z.boolean().optional(),
+  sleepFingerprint: z.string().optional(),
+  sleepError: text.optional(),
+  trial: Trial.optional(),
+  documents: Documents.extend({
+    drafts: z.array(Draft).max(maxKeptDrafts),
+    /** Drafts the user sent to a test, and who answers. */
+    queue: z.object({ names: z.array(slug).max(maxKeptDrafts), client: Client }).optional(),
+    /** Why the last tests were given up, and when. */
+    halted: z.object({ at: z.number(), problem: text }).optional(),
+    error: text.optional(),
+  }).optional(),
+  pending: z.array(note),
+  /** What the user wants it to remember, for the clients that have no place for it. */
+  memories: z.array(ToldMemory).max(maxTold).optional(),
+  policy: active,
+  undo: z.array(active),
+  scan,
+  events: z.array(z.object({ at: z.number(), rev: z.number(), kind: z.string(), detail: z.string() })),
+})
+export type Agent = z.infer<typeof Agent>
+export type AgentDocuments = NonNullable<Agent['documents']>
+export type Fact = {
+  sid: string
+  client: Client
+  day: string
+  /** The time it started. Missing in caches of earlier versions. */
+  at?: number
+  checks: Record<string, boolean>
+  intent?: string
+  /** The cached copy of a session that had an intent. The intent itself is never cached. */
+  asked?: boolean
+  /** The session also worked in another folder. */
+  limited?: boolean
+  rules: string[]
+}
+/** What one log file holds. */
+export type Found = {
+  facts: Fact[]
+  /** The log of a sub-agent. */
+  child: boolean
+}
+export type SkillUsage = {
+  name: string
+  action: 'read' | 'loaded'
+  client: Client | 'freehand' | 'cli'
+  count: number
+  last: number
+}
+export type Route = {
+  key: string
+  name: string
+  origin: Client | 'freehand' | 'local' | 'builtin'
+  description?: string
+  tool?: string
+  /** The entry of the built-in list this server matches. */
+  preset?: PresetId
+  localId?: string
+  locked?: boolean
+  scope: 'user' | 'repo'
+  projectFile?: string
+  transport: 'stdio' | 'http'
+  enabled: boolean
+  issue?: Text
+  /** Filled in after the user asks an enabled server for its tools. */
+  tools?: RouteTool[]
+}
+export type View = Omit<Agent, 'undo' | 'profiles'> & {
+  usage?: SkillUsage[]
+  /** Skills in the folders that the clients read. */
+  kit?: Kit
+  report?: Report
+  guidance?: string
+  available?: Record<Client, boolean>
+  freehand?: {
+    ready: boolean
+    issue?: Text
+    routes?: Route[]
+    commands?: string[]
+    /** Programs on this machine that can download and start listed servers. */
+    runners?: string[]
+    warnings?: Text[]
+  }
+  canUndo: boolean
+  /** The folder of the project is missing, so nothing can be started or saved in it. */
+  folderGone?: boolean
+  running: boolean
+  /** The background process of this agent is alive. */
+  awake?: boolean
+  /** Its memories get better without a question. That happens while the app is open. */
+  memoryAuto?: boolean
+  /** The latest test of skills from each source. */
+  evaluation?: Evaluations
+  terminal?: TerminalState
+  profiles: Record<Client, { path: string; state: 'absent' | 'ready' | 'modified' | 'stale' }>
+}
+export type VaultState = { count: number; unlocked: boolean }
+export type Snapshot = {
+  vault?: VaultState
+  agents: View[]
+  cli: string
+  rates?: Price[]
+  /** Changes with everything else in here. */
+  mark?: string
+  /** What the app has done about the memories by itself. */
+  tidied?: Tidied
+  /** Only in the answer to a change of the storage, or of a memory. */
+  storage?: StorageDone
+  memory?: MemoryDone
+}
+/** The answer to a `list` with the mark of the state that the page already shows. */
+export type Unchanged = { unchanged: true }
+const ref = { id, version: z.number().int().nonnegative() }
+/** For requests about the whole computer. They also work before the first agent exists. */
+const anyRef = { id: ref.id.optional(), version: ref.version.optional() }
+export const Request = z.discriminatedUnion('op', [
+  ...skillRequests(ref),
+  ...appRequests(ref),
+  ...documentRequests(ref, Client),
+  growRequest(ref),
+  ...storageRequests,
+  ...memoryRequests,
+  z.object({ op: z.literal('unlockVault'), ...ref, passphrase: Passcode }).strict(),
+  z.object({ op: z.literal('lockVault'), ...ref }).strict(),
+  z.object({ op: z.literal('changePasscode'), ...ref, current: Passcode, next: Passcode }).strict(),
+  z
+    .object({
+      op: z.literal('saveMcp'),
+      ...ref,
+      spec: LocalSpec,
+      protect: Protection.optional(),
+      /** Also turn it on for this agent. */
+      enable: z.boolean().optional(),
+      replace: z
+        .string()
+        .regex(/^[0-9a-f]{32}$/)
+        .optional(),
+    })
+    .strict(),
+  z.object({ op: z.literal('deleteMcp'), ...ref, localId: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
+  z
+    .object({ op: z.literal('forgetMcpKey'), ...ref, localId: z.string().regex(/^[0-9a-f]{32}$/) })
+    .strict(),
+  /**
+   * `live` also asks the installed clients for the limits of their plans. Without `all` only the
+   * report of the named agent is saved. `auto`: the app reads by itself because an agent is open.
+   */
+  z
+    .object({
+      op: z.literal('costScan'),
+      ...anyRef,
+      all: z.boolean(),
+      live: z.boolean().optional(),
+      auto: z.boolean().optional(),
+    })
+    .strict(),
+  z.object({ op: z.literal('price'), ...anyRef, rate: Price, remove: z.boolean().optional() }).strict(),
+  z.object({ op: z.literal('sleepAuto'), ...ref, enabled: z.boolean() }).strict(),
+  z
+    .object({
+      op: z.literal('drive'),
+      ...ref,
+      client: Client,
+      /** The most calls for this run. Without it, the run goes on until the draft is done. */
+      limit: z.number().int().min(1).optional(),
+      /** The language of the terminal in the app. */
+      locale: z.string().max(12).optional(),
+      size: TerminalSize.optional(),
+    })
+    .strict(),
+  z.object({ op: z.literal('sleep'), ...ref }).strict(),
+  z.object({ op: z.literal('quickLearn'), ...ref }).strict(),
+  z
+    .object({
+      op: z.literal('answers'),
+      ...ref,
+      answers: z.record(key, z.string().trim().min(1).max(8000)),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('distill'),
+      ...ref,
+      file: z.string().max(512),
+      query: z.string().trim().min(2).max(140),
+    })
+    .strict(),
+  z.object({ op: z.literal('resolve'), ...ref, accept: z.boolean() }).strict(),
+  z.object({ op: z.literal('removeSkill'), ...ref, name: slug }).strict(),
+  /** `seen` is the mark of the last answer. The new one is empty when nothing has changed since. */
+  z.object({ op: z.literal('list'), seen: z.string().max(64).optional() }).strict(),
+  z
+    .object({
+      op: z.literal('create'),
+      name: slug,
+      root: z.string().min(1).max(4096),
+      /** Without one, the app takes the one that it suggests. */
+      client: Client.optional(),
+      icon: AgentIcon.optional(),
+      /** The folder is new. `git` also starts a repository in it. */
+      make: z.object({ git: z.boolean() }).strict().optional(),
+    })
+    .strict(),
+  /** A null icon restores the default. */
+  z.object({ op: z.literal('setIcon'), ...ref, icon: AgentIcon.nullable() }).strict(),
+  /** Takes a project out of the app. Its folder stays, and so do the sessions of the clients. */
+  z.object({ op: z.literal('removeAgent'), ...ref }).strict(),
+  z
+    .object({
+      op: z.literal('auto'),
+      ...ref,
+      enabled: z.boolean(),
+      source,
+      interval: z.number().int().min(3).max(86400),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('launch'),
+      ...ref,
+      client: Client,
+      /** What the client starts with. Without it, the user types the first request. */
+      task: z.string().trim().min(1).max(8000).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('route'),
+      ...ref,
+      key: z.string().regex(/^[0-9a-f]{32}$/),
+      enabled: z.boolean(),
+    })
+    .strict(),
+  z.object({ op: z.literal('routeTools'), ...ref, key: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
+  z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
+  /** An empty text takes them away. */
+  z.object({ op: z.literal('instructions'), ...ref, text: Instructions }).strict(),
+  z.object({ op: z.literal('install'), ...ref, client: Client }).strict(),
+  // `auto`: the app reads the history by itself because the agent was opened.
+  z.object({ op: z.literal('scan'), ...ref, source, auto: z.boolean().optional() }).strict(),
+  z.object({ op: z.literal('rollback'), ...ref }).strict(),
+  z
+    .object({
+      op: z.literal('review'),
+      ...ref,
+      action: z.enum(['adopt', 'dismiss', 'approve', 'revoke']),
+      key,
+    })
+    .strict(),
+])
+export type Request = z.infer<typeof Request>
+/** What a long request is doing now. Counts and names only, and gone when it ends. */
+export type Progress = {
+  key: string
+  op: Request['op']
+  /** The agent it is for. Without one it is about the whole computer. */
+  id?: string
+  /** Nobody asked for it just now: the app or the agent started it by itself. */
+  auto?: boolean
+  phase: 'finding' | 'reading' | 'learning' | 'engine' | 'testing' | 'setup'
+  since: number
+  files: number
+  of: number
+  bytes: number
+  total: number
+  sessions: number
+  /** Lines of guidance found in documents. */
+  lines?: number
+  /** The agent being read, when a request reads several. */
+  agent?: string
+  step?: number
+  steps?: number
+  /** A test asks in rounds, and the steps are those of one round. */
+  round?: number
+  /** The run that asks a client right now. */
+  run?: string
+  /** The parts of an app, by `partKey`. */
+  parts?: Record<string, PartState>
+}
+export type Follow = (now: Partial<Progress>) => void
+/** Questions that change nothing and are answered without a snapshot. */
+export type Ask =
+  | { op: 'progress' }
+  /** `live` first asks the clients for their plan limits, unless that was minutes ago. It takes seconds. */
+  | { op: 'usage'; live?: boolean }
+  | { op: 'live'; id: string }
+  | { op: 'evaluation'; id: string }
+  | { op: 'machine' }
+  | NearbyAsk
+  | GuideAsk
+  | MarketAsk
+  | TerminalAsk
+  | StorageAsk
+  | MemoryAsk
+  | PreviewAsk
+export type AskReply = {
+  ok: true
+  data:
+    | Unchanged
+    | Progress[]
+    | Usage
+    | Live
+    | Machine
+    | Guides
+    | Nearby[]
+    | Evaluations
+    | Market
+    | MarketNote[]
+    | MarketDetail
+    | TerminalPart
+    | TerminalPage
+    | AgentTerminal[]
+    | ElsewhereSession[]
+    | ListNews<AgentTerminal>
+    | ListNews<ElsewhereSession>
+    | Matches
+    | SearchPage
+    | StorageTotals
+    | StorageParts
+    | StoredPage
+    | StoredIds
+    | MemoryReply
+    | Results
+    | ResultText
+    | string
+    | null
+}
+export type Reply = { ok: true; data: Snapshot } | { ok: false; error: string; message?: Message }
+export const Legacy = z.object({
+  root: z.string(),
+  name: z.string().optional(),
+  client: z.string().optional(),
+  revision: z.number().int().nonnegative().optional(),
+  approved: z.record(z.object({ command: z.string() })).optional(),
+  pending: z.record(z.object({ text: z.string() })).optional(),
+  adopted: z.record(z.object({ text: z.string() })).optional(),
+  blocked_checks: z.array(key).optional(),
+})
+
+/** The CLI and the desktop copy the same SkillLens SkillSet, excluding local replay metadata. */
+export function skillSet(skills: readonly Skill[]) {
+  return {
+    skills: skills.map((s) => ({
+      name: s.name,
+      description: s.description,
+      body: s.body,
+      source_trajectories: s.source_trajectories,
+      scripts: [],
+      references: [],
+    })),
+    extraction_method: 'fledgent',
+    extractor_model: 'handoff',
+  }
+}

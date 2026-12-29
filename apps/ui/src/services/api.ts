@@ -1,0 +1,271 @@
+import { invoke } from '@tauri-apps/api/core'
+import type {
+  Ask,
+  AskReply,
+  Evaluations,
+  Guides,
+  Live,
+  Machine,
+  Market,
+  MarketAsk,
+  MarketDetail,
+  MarketNote,
+  MarketPick,
+  MemoryFull,
+  MemoryHits,
+  MemoryHome,
+  MemoryPage,
+  MemoryTidy,
+  Nearby,
+  Progress,
+  Reply,
+  Results,
+  ResultSession,
+  ResultText,
+  Request,
+  SkillSource,
+  Snapshot,
+  Unchanged,
+  AgentTerminal,
+  Client,
+  ElsewhereSession,
+  ListNews,
+  Matches,
+  SearchPage,
+  SessionFilter,
+  SessionQuery,
+  StorageParts,
+  StorageTotals,
+  StoredIds,
+  StoredPage,
+  StoredSession,
+  TerminalAsk,
+  TerminalPage,
+  TerminalPart,
+  TerminalSize,
+  Usage,
+} from '@fledgent/contracts'
+import { AppError, MessageError, fromCode } from '@fledgent/i18n'
+import type * as Sample from '../demo'
+import { Latest } from '../lib/news'
+
+export const native = '__TAURI_INTERNALS__' in window
+export const standalone = document.documentElement.dataset.demo === 'yes'
+export const demo = standalone || location.search === '?sample'
+
+/** Stands in for the computer. It is large, so only the demo has it. */
+let sample: typeof Sample
+/** Has to be done before the first question. */
+export async function prepare() {
+  if (!demo) return
+  sample = await import('../demo')
+  terminal = sample.sampleTerminals
+  storage = sample.sampleStorage
+  memory = sample.sampleMemory
+  preview = sample.samplePreview
+}
+
+let token = location.hash.slice(1)
+if (!native && !demo) {
+  if (token) {
+    sessionStorage.setItem('ra', token)
+    history.replaceState(null, '', location.pathname)
+  } else token = sessionStorage.getItem('ra') || ''
+}
+// Closing or refreshing the web UI must not leave a reusable key in a headless server.
+if (!native && !demo)
+  window.addEventListener('pagehide', () => {
+    void fetch('/lock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: '{}',
+      keepalive: true,
+    }).catch(() => {})
+  })
+
+export const folder = () => invoke<string | null>('folder')
+export const chooseDocuments = () => invoke<string[]>('documents')
+/** The title bar of the desktop window. Without a theme it is like the system. */
+export const titleBar = (theme: 'dark' | 'light' | null) => invoke<void>('theme', { theme })
+
+async function desktop(message: Request | Ask) {
+  try {
+    return await invoke<Reply | AskReply>('request', { message })
+  } catch (e) {
+    throw new MessageError(fromCode(e instanceof Error ? e.message : String(e)))
+  }
+}
+async function web(message: Request | Ask): Promise<Reply | AskReply> {
+  const response = await fetch('/rpc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(message),
+  })
+  if (!response.ok) throw new AppError('webSessionExpired')
+  return response.json()
+}
+
+export async function rpc(message: Request): Promise<Snapshot> {
+  if (demo) {
+    await sample.pretend(message)
+    return sample.simulate(message)
+  }
+  const result = native ? await desktop(message) : await web(message)
+  if (!result.ok) throw new MessageError(result.message ?? result.error)
+  return result.data as Snapshot
+}
+
+/** The state after `seen`, or nothing when that is still the state. */
+export async function news(seen: string | undefined): Promise<Snapshot | undefined> {
+  if (demo || !seen) return rpc({ op: 'list' })
+  const data: Snapshot | Unchanged = await rpc({ op: 'list', seen })
+  return 'unchanged' in data ? undefined : data
+}
+
+/** What runs now, also in the background. Nothing when there is no answer. */
+export async function progress(): Promise<Progress[] | undefined> {
+  if (demo) return [...sample.pretended(), ...sample.sampleTests()]
+  const result = native ? await desktop({ op: 'progress' }) : await web({ op: 'progress' })
+  // After an update the service can be older than this page.
+  return result.ok && Array.isArray(result.data) ? (result.data as Progress[]) : undefined
+}
+
+/** A question that needs an answer of its own, not the snapshot. */
+async function ask<T extends AskReply['data']>(message: Ask): Promise<T> {
+  const result = native ? await desktop(message) : await web(message)
+  if (!result.ok) throw new MessageError(result.message ?? result.error)
+  return result.data as T
+}
+
+/**
+ * What all local agents used and what their plans still allow. `live` first asks the clients for
+ * their limits, unless that was only minutes ago. It takes seconds.
+ */
+export const usage = async (live = false): Promise<Usage> =>
+  demo ? sample.sampleUsage(live) : ask<Usage>({ op: 'usage', live })
+
+/** How far the tests of new skills are. Asked every second while they run. */
+export const evaluation = async (id: string): Promise<Evaluations> =>
+  demo ? sample.sampleEvaluation(id) : ask<Evaluations>({ op: 'evaluation', id })
+
+/** What runs in the folder of an agent right now. */
+export const live = async (id: string): Promise<Live> =>
+  demo ? sample.sampleLive(id) : ask<Live>({ op: 'live', id })
+
+/** The files that each client reads by itself when it starts in the folder of an agent. */
+export const guides = async (id: string): Promise<Guides> =>
+  demo ? sample.sampleGuides(id) : ask<Guides>({ op: 'guides', id })
+
+/** Documents of the project that it could learn from, and does not yet. */
+export const nearby = async (id: string): Promise<Nearby[]> =>
+  demo ? sample.sampleNearby(id) : ask<Nearby[]>({ op: 'nearby', id })
+
+/**
+ * A browser opens six connections to one server, and a read that waits takes one of them. With
+ * many terminals side by side, the later ones ask again and again instead.
+ */
+const patient = 3
+let waiting = 0
+async function read(id: string, from: number): Promise<TerminalPart> {
+  const op = 'terminalRead'
+  if (native || waiting < patient)
+    try {
+      waiting++
+      return await ask<TerminalPart>({ op, id, from })
+    } finally {
+      waiting--
+    }
+  for (;;) {
+    const part = await ask<TerminalPart>({ op, id, from, now: true })
+    if (part.to > from || part.ended) return part
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+}
+type About<K extends TerminalAsk['op']> = Omit<Extract<TerminalAsk, { op: K }>, 'op'>
+/** What a new project and the apps can count on: clients, programs and places. */
+export const machineInfo = async (): Promise<Machine> =>
+  demo ? sample.sampleMachine(sample.simulate({ op: 'list' }).agents) : ask({ op: 'machine' })
+
+/** Both lists are asked for all the time, so only what is new in them comes over. */
+const mine = new Latest(
+  (since) => ask<ListNews<AgentTerminal>>({ op: 'terminalList', since }),
+  (x) => x.id,
+)
+const others = new Latest(
+  (since) => ask<ListNews<ElsewhereSession>>({ op: 'terminalElsewhere', since }),
+  (x) => x.client + ':' + x.key,
+)
+
+/** The terminals in the app. `read` waits until there is something after `from`. */
+const terminals = {
+  /** The agents of all projects. */
+  list: () => mine.next(),
+  /** Runs an agent, and resolves with the ID of its terminal. */
+  start: (what: About<'terminalStart'>) => ask<string>({ op: 'terminalStart', ...what }),
+  /** Takes it off the list, and ends what still runs in it. */
+  close: (id: string) => ask<null>({ op: 'terminalClose', id }),
+  read,
+  write: (id: string, text: string) => ask<null>({ op: 'terminalWrite', id, text }),
+  resize: (id: string, size: TerminalSize) => ask<null>({ op: 'terminalSize', id, ...size }),
+  stop: (id: string) => ask<null>({ op: 'terminalStop', id }),
+  /** What a session or a part of its work says or writes. */
+  view: (what: About<'terminalView'>) => ask<TerminalPage>({ op: 'terminalView', ...what }),
+  /** Looks for words in it, or in all conversations of this computer, one part after the other. */
+  find: (what: About<'terminalFind'>) => ask<Matches>({ op: 'terminalFind', ...what }),
+  search: (what: About<'terminalSearch'>) => ask<SearchPage>({ op: 'terminalSearch', ...what }),
+  /** The sessions that run in other windows. */
+  outside: () => others.next(),
+  /** Goes on with any session in the app. Resolves with null while it waits for its work. */
+  move: (what: About<'terminalMove'>) => ask<string | null>({ op: 'terminalMove', ...what }),
+  stay: (client: Client, key: string) => ask<null>({ op: 'terminalStay', client, key }),
+}
+export let terminal: typeof terminals = terminals
+
+/** What the sessions of all agents take on the disk. */
+const stored = {
+  totals: () => ask<StorageTotals>({ op: 'storageTotals' }),
+  parts: () => ask<StorageParts>({ op: 'storageParts' }),
+  sessions: (q: SessionQuery) => ask<StoredPage>({ op: 'storageSessions', ...q }),
+  ids: (q: SessionFilter) => ask<StoredIds>({ op: 'storageIds', ...q }),
+}
+export let storage: typeof stored = stored
+
+/** What all agents remember. With `rev` the answer is null as long as everything is as it was. */
+const memories = {
+  home: (rev?: string) => ask<MemoryHome | null>({ op: 'memoryHome', rev }),
+  /** Everything in one place. Without one, what all of them have. */
+  place: (place?: string, rev?: string) => ask<MemoryPage | null>({ op: 'memoryPlace', place, rev }),
+  find: (q: { text: string; count: number; place?: string }) =>
+    ask<MemoryHits>({ op: 'memoryFind', ...q }),
+  read: (item: string) => ask<MemoryFull>({ op: 'memoryRead', item }),
+  /** What can be better in one place, or in all of them. */
+  tidy: (place?: string, rev?: string) => ask<MemoryTidy | null>({ op: 'memoryTidy', place, rev }),
+  /** The session that a memory comes from. */
+  session: (client: Client, key: string) =>
+    ask<StoredSession | null>({ op: 'memorySession', client, key }),
+}
+export let memory: typeof memories = memories
+
+/** The skill market. The sample has a list of its own and never uses the network. */
+export const market = async (question: Extract<MarketAsk, { op: 'market' }>): Promise<Market> =>
+  demo ? sample.sampleMarket(question) : ask<Market>(question)
+export const marketNotes = async (picks: MarketPick[]): Promise<MarketNote[]> =>
+  demo ? sample.sampleNotes(picks) : ask<MarketNote[]>({ op: 'marketNotes', picks })
+export const marketSkill = async (from: SkillSource, agent?: string): Promise<MarketDetail> =>
+  demo ? sample.sampleDetail(from) : ask<MarketDetail>({ op: 'marketSkill', from, agent })
+
+/** What an agent has made. Only a question to show it starts a server for it. */
+const results = {
+  /** With `session` only what this one has made and changed. */
+  list: (id: string, session?: ResultSession) => ask<Results>({ op: 'previewList', id, session }),
+  read: (id: string, path: string) => ask<ResultText>({ op: 'previewRead', id, path }),
+  /** The address of a result. The sample has the page itself instead. */
+  open: async (id: string, path: string): Promise<{ url: string; page?: string }> => ({
+    url: await ask<string>({ op: 'previewOpen', id, path }),
+  }),
+  run: (id: string, install: boolean) => ask<null>({ op: 'previewRun', id, install }),
+  stop: (id: string) => ask<null>({ op: 'previewStop', id }),
+  show: (id: string, path: string, where: 'browser' | 'folder' | 'program') =>
+    ask<null>({ op: 'previewShow', id, path, where }),
+}
+export let preview: typeof results = results

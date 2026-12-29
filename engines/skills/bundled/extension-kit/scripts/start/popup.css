@@ -1,0 +1,49 @@
+/* A plain start. The look comes from what the extension is for. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #1b2123);
+  --ink: light-dark(#17211f, #edf2f0);
+  --soft: light-dark(#5a6764, #a5b2ae);
+  --line: light-dark(#d5dbd8, #3a4447);
+  --brand: light-dark(#1f5f50, #86d9bf);
+}
+body {
+  box-sizing: border-box;
+  width: 300px;
+  margin: 0;
+  padding: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+h1 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+}
+p {
+  margin: 6px 0 18px;
+  color: var(--soft);
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+input {
+  width: 92px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}

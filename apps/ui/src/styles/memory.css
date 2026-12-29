@@ -1,0 +1,1107 @@
+/*
+ * What the agents remember: a graph with a field to tell them something, and beside it the list. What
+ * is open stands in the place of the list, which stays where it was below it.
+ */
+.memSide {
+  /* What is in it follows its own width. */
+  container: stage / size;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: clamp(340px, var(--side, 36%), calc(100% - 352px));
+}
+.memSide:not([style]) {
+  max-width: 560px;
+}
+.memBook,
+.memOpen {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.memSide:has(> .memOpen) > .memBook {
+  visibility: hidden;
+}
+
+/* ---------- Telling them something ---------- */
+/* The field opens over the graph, so that nothing on the page moves away from the pointer. */
+.memTell {
+  position: relative;
+  height: 50px;
+}
+.memTell form {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--hair2),
+    var(--float);
+  transition: box-shadow 0.18s;
+}
+.memTell form:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--accent-edge),
+    0 0 0 4px var(--soft),
+    var(--float);
+}
+.memWrite {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 7px 7px 7px 16px;
+  cursor: text;
+}
+.memWrite > svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 9px;
+  color: var(--accent);
+}
+.memWrite textarea,
+.memWrite textarea:focus {
+  flex: 1;
+  min-height: 36px;
+  max-height: 180px;
+  padding: 7px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 14.5px;
+  line-height: 22px;
+  resize: none;
+}
+.memWrite textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memWrite .btn svg {
+  width: 15px;
+  height: 15px;
+}
+.memWrite .btn.primary:disabled {
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--muted);
+  opacity: 1;
+}
+/* A longer text that somebody has left shows its first line. */
+.memTell form:not([data-open]) textarea {
+  max-height: 36px;
+  clip-path: inset(0 0 7px);
+}
+/* What goes with the words. It is only there while somebody writes. */
+.memTellMore {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s var(--ease);
+}
+.memTellMore > div {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0.28s;
+}
+.memTell form[data-open] .memTellMore {
+  grid-template-rows: 1fr;
+}
+.memTell form[data-open] .memTellMore > div {
+  visibility: visible;
+}
+.memTell .notice {
+  margin: 0 9px 9px;
+}
+.memTellTry,
+.memTellSet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 9px 9px 16px;
+  border-top: 1px solid var(--hair);
+}
+.memTellTry small {
+  margin-right: 4px;
+}
+.memTellTry button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.memTellTry button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.memTellSet {
+  padding-left: 9px;
+}
+.memTellSet > span {
+  margin: 0 1px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.memTellSet .pick {
+  height: 30px;
+  padding: 0 8px 0 10px;
+  font-size: 12.5px;
+}
+.memTellSet .push {
+  padding-right: 6px;
+}
+.memTellSet kbd {
+  margin-right: 3px;
+}
+/* Who gets it, each in its color. */
+.memWho {
+  display: inline-flex;
+  gap: 4px;
+}
+.memWho button {
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.memWho .clientLogo svg {
+  width: 15px;
+  height: 15px;
+}
+.memWho button:hover:not([aria-disabled]) {
+  background: var(--hov);
+}
+.memWho button[aria-disabled] {
+  cursor: default;
+}
+.memWho button[aria-disabled][aria-pressed='false'] {
+  opacity: 0.45;
+}
+.memWho button[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--k) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--k) 50%, transparent);
+  color: var(--ink);
+}
+.memWho button[aria-pressed='true'] .clientLogo svg {
+  color: var(--k);
+}
+
+/* ---------- The list: two lines for each ---------- */
+/* One line for all that can be done here. What is open has one that is as high. */
+.memFind {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding: 5px;
+  border-bottom: 1px solid var(--hair);
+}
+.memFind > .toolRow {
+  gap: 6px;
+}
+/* What can be chosen, and what is chosen. */
+.memPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.memPicks button {
+  gap: 8px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--body);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.memPicks button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.memPicks button[aria-pressed='true'],
+.memFind > .memPicks button {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+  color: var(--ink);
+}
+.memPicks svg {
+  width: 14px;
+  height: 14px;
+  color: var(--k, var(--muted));
+}
+.memPicks [aria-pressed='true'] svg,
+.memFind > .memPicks svg:first-child {
+  color: var(--accent);
+}
+.memPicks .avatar {
+  width: 18px;
+  height: 18px;
+  margin-left: -2px;
+}
+.memPicks em {
+  color: var(--muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.memFilter {
+  display: grid;
+  gap: 16px;
+  width: 372px;
+  max-height: min(560px, calc(100vh - 16px));
+  padding: 14px 16px 16px;
+}
+.memFilter h3 {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.memPlace {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  margin: 0 12px 6px;
+  padding: 0 6px 0 12px;
+  border-radius: 10px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  animation: memComes 0.3s var(--ease);
+}
+@keyframes memComes {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+.memPlace > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.memPlace .avatar {
+  width: 22px;
+  height: 22px;
+}
+.memPlace > :is(b, .link) {
+  flex: none;
+}
+.memPlace > b {
+  max-width: 45%;
+  font-size: 13px;
+  font-weight: 560;
+}
+.memPlace > small {
+  flex: 1;
+}
+.memPlace + .notice {
+  margin: 0 12px 6px;
+}
+.memList {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* Its scrollbar is as wide as the space at the left. */
+  padding: 0 calc(10px - var(--bar)) 20px 8px;
+  overflow-y: auto;
+  overflow-anchor: none;
+  scroll-padding: 34px 0 20px;
+  scrollbar-gutter: stable;
+}
+.memList > * {
+  flex: none;
+}
+.memPart {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 36px;
+  padding: 2px 10px 0;
+  background: linear-gradient(var(--nav) 78%, transparent);
+}
+.memPart h2 {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.memPart small {
+  margin-left: 4px;
+  font-weight: 450;
+}
+.memPart .link[data-ask] {
+  color: var(--caution);
+}
+section + section > .memPart {
+  margin-top: 8px;
+}
+.memRow {
+  display: grid;
+  grid-template: auto auto / auto minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 1px 12px;
+  width: 100%;
+  height: 56px;
+  padding: 0 10px;
+  border-radius: 11px;
+  scroll-margin: 42px 0 8px;
+  text-align: left;
+}
+.memRow:is(:hover, [data-lit]) {
+  background: var(--rest);
+}
+.memRow[aria-current] {
+  background: var(--sel);
+}
+.memRow:focus-visible {
+  outline-offset: -2px;
+}
+.memRow .tile,
+.memBaseRow .tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.memRow > .tile {
+  grid-row: 1 / 3;
+}
+/* In the color of its dot on the graph. */
+.memDyed {
+  background: color-mix(in oklab, var(--k, var(--muted)) 13%, transparent);
+  box-shadow: none;
+  color: var(--k, var(--muted));
+}
+.memRow:is(:hover, [data-lit], [aria-current]) > .tile {
+  background: color-mix(in oklab, var(--k, var(--muted)) 24%, transparent);
+}
+/* What it says has the whole width, unless who knows it stands beside it. */
+.memRow > small:last-child {
+  grid-column: 2 / 4;
+}
+.memRow > .memKnown {
+  justify-self: end;
+}
+.memName {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+:is(.memName, .memRow) b {
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+:is(.memName, .memRow) small {
+  font-size: 12.5px;
+}
+/* The project that it is from */
+.memRow small > span {
+  color: var(--body);
+}
+.memRow small > .isFirst::after {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 8px 3px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.memRow mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.memRow time {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* What is special about it, and when it was written. */
+.memEnd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.memEnd > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.memEnd > [data-ask] {
+  color: var(--caution);
+}
+.memMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.memMark svg {
+  width: 14px;
+  height: 14px;
+}
+.memMark[data-tone='ask'] {
+  color: var(--caution);
+}
+.memKnown {
+  display: flex;
+  flex: none;
+  gap: 7px;
+}
+.memKnown i {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+.memKnown .clientLogo svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+/* The user has added it just now. */
+.memRow[data-added] {
+  animation: memBorn 1.5s var(--ease);
+}
+@keyframes memBorn {
+  0% {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+  22% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  0%,
+  55% {
+    background: color-mix(in oklab, var(--accent) 17%, transparent);
+  }
+}
+.memGone {
+  margin: 14px 10px 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+.memGone .rowList b {
+  display: block;
+  font-weight: 520;
+}
+.memList .blank .bit {
+  width: 84px;
+  height: 84px;
+  margin-bottom: 8px;
+}
+/* It is only seen when the answer takes a while. */
+.memLooking {
+  animation: memWaits 0.6s both;
+}
+@keyframes memWaits {
+  0%,
+  60% {
+    opacity: 0;
+  }
+}
+
+/* ---------- The graph, and what floats on it ---------- */
+.memStage {
+  position: relative;
+  container: map / inline-size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.memStage > .notice {
+  align-self: center;
+  margin: 0 auto 60px;
+}
+.memStage > .graph::after {
+  background: radial-gradient(
+    62% 58% at 50% 50%,
+    color-mix(in oklab, var(--accent) 7%, transparent),
+    transparent
+  );
+}
+.memStage > .graph::before {
+  opacity: 0.55;
+}
+.memTop {
+  position: absolute;
+  inset: 14px 14px auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.memTop > .seg {
+  pointer-events: auto;
+}
+.memTop .seg button {
+  height: 28px;
+}
+/* Three dots on a line, each in a color that is near to the next one. */
+.memScale i {
+  display: inline-block;
+  width: 44px;
+  height: 10px;
+  margin-right: 9px;
+  background:
+    radial-gradient(circle at 5px, var(--from) 4px, transparent 4.6px),
+    radial-gradient(circle at 22px, var(--middle) 4px, transparent 4.6px),
+    radial-gradient(circle at 39px, var(--to) 4px, transparent 4.6px),
+    linear-gradient(90deg, var(--from), var(--middle), var(--to)) center / 36px 1.5px no-repeat;
+}
+/* The lines of the graph must not shine through. */
+.universe:has(.underBar) .seg,
+.memStage .seg {
+  background-color: color-mix(in oklab, var(--inset) 94%, transparent);
+}
+/* The field is in the middle, between what the colors mean and the tools. */
+.memFoot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  display: grid;
+  grid-template:
+    'legend field tools' auto / minmax(max-content, 1fr) minmax(0, 660px)
+    minmax(max-content, 1fr);
+  align-items: end;
+  gap: 10px 12px;
+  padding: 0 12px 12px;
+  pointer-events: none;
+}
+.memFoot > * {
+  pointer-events: auto;
+}
+/* While somebody writes, it lies above its neighbours. */
+.memFoot > .memTell {
+  z-index: 1;
+  grid-area: field;
+}
+.memFoot > .mapTools {
+  grid-area: tools;
+  justify-self: end;
+}
+.memStage[data-tight] > .memFoot {
+  grid-template: 'legend tools' auto 'field field' auto / 1fr auto;
+}
+.memLegend {
+  display: grid;
+  grid-area: legend;
+  justify-self: start;
+  gap: 1px;
+  padding: 4px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--hair),
+    var(--lift);
+}
+.memLegend button {
+  justify-content: flex-start;
+  gap: 9px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.memLegend button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.memLegend button[aria-current] {
+  background: var(--sel);
+  color: var(--ink);
+}
+.memLegend .clientLogo svg {
+  width: 15px;
+  height: 15px;
+}
+.memLegend[data-colors] .clientLogo svg {
+  color: var(--k);
+}
+.memLegend b {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--muted);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.memStage[data-tight] .memLegend {
+  display: flex;
+  padding: 3px;
+}
+.memStage[data-tight] .memLegend b {
+  padding-left: 1px;
+}
+/* What the dot below the pointer says. It lies in a corner and never covers its neighbours. */
+.memPeek {
+  position: absolute;
+  bottom: 122px;
+  left: 14px;
+  z-index: 4;
+  display: grid;
+  gap: 4px;
+  width: 270px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--surface) 96%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--hair2),
+    var(--float);
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity 0.14s,
+    translate 0.2s var(--ease);
+}
+.memPeek[data-right] {
+  right: 14px;
+  left: auto;
+}
+.memPeek[data-on] {
+  opacity: 1;
+  translate: 0 0;
+}
+.memPeek small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.memPeek small svg {
+  width: 14px;
+  height: 14px;
+  color: var(--k, var(--accent));
+}
+.memPeek time {
+  margin-left: auto;
+}
+.memPeek b {
+  font-size: 13.5px;
+  font-weight: 570;
+}
+.memPeek p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--body);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+/* ---------- Below the list: what else there is to know ---------- */
+.memBase {
+  flex: none;
+  border-top: 1px solid var(--hair);
+}
+.memBase > summary {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 12.5px;
+}
+.memBase > summary:focus-visible {
+  outline-offset: -3px;
+}
+.memBase > div {
+  max-height: 40cqh;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+.memBaseRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 11px;
+  text-align: left;
+}
+.memBaseRow:hover {
+  background: var(--rest);
+}
+.memBaseRow[aria-current] {
+  background: var(--sel);
+}
+.memBaseRow > svg {
+  grid-column: 4;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.memBaseRow strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* How much of what a session reads is used. */
+.memFill {
+  display: block;
+  width: 54px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--hair2);
+}
+.memFill i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--accent);
+}
+:is(.memFill, .memUse)[data-full] i {
+  background: var(--caution);
+}
+.memUse {
+  display: grid;
+  gap: 7px;
+}
+.memUse .memFill {
+  width: auto;
+}
+.memUse[data-full] small:last-child {
+  color: var(--caution);
+}
+/* ---------- What is open, in the place of the list ---------- */
+.memOpen > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 47px;
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.memOpen > header > .push {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.memOpen > header small {
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.memOpen > .inspector > :first-child {
+  padding-right: 0;
+}
+.memInspector .detailsTitle .link {
+  display: inline;
+  font-weight: 500;
+}
+
+/* ---------- One memory ---------- */
+.memText {
+  --tk-line: 0.7em;
+  --tk-rule: var(--hair2);
+  color: var(--body);
+  font-size: 14px;
+  line-height: 1.62;
+}
+.memText b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.memText p {
+  color: inherit;
+  font-size: inherit;
+}
+.memText .tkItem {
+  column-gap: 8px;
+}
+.memText .tkItem > span:first-child {
+  color: var(--muted);
+}
+.memText .tkItem + .tkItem {
+  margin-top: 4px;
+}
+.memText code {
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink);
+  font: 500 12.5px/1.5 var(--mono);
+}
+.memText pre {
+  margin: 0;
+  padding: 11px 13px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  font-size: 12px;
+}
+.memText pre code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.memText a {
+  color: var(--accent);
+}
+.memText blockquote {
+  margin: 0;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-left: 3px solid var(--hair2);
+  background: none;
+}
+/* The name of another memory leads there. */
+.memText .memLink {
+  display: inline;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentcolor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.memText .memLink:hover {
+  text-decoration-color: currentcolor;
+}
+.memUnwritten {
+  border-bottom: 1px dashed var(--line);
+  color: var(--muted);
+}
+.memLost {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 13px;
+  border-radius: 12px;
+  background: var(--caution-soft);
+}
+.memLost > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--caution);
+}
+.memLost > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.memLost b {
+  color: var(--caution);
+  font-size: 13px;
+  font-weight: 570;
+}
+.memLost .btn {
+  background: var(--bg);
+}
+.memReaders .row {
+  gap: 12px;
+  min-height: 48px;
+}
+.memReaders .row > span:not(.clientLogo):last-child:not(:nth-child(2)) {
+  flex: none;
+}
+.memReaders :is(b, small) {
+  display: block;
+}
+.memReaders b {
+  font-weight: 550;
+}
+.memReaders .clientLogo svg {
+  width: 17px;
+  height: 17px;
+}
+.memReaders [data-on] {
+  --accent: var(--k);
+  --on-accent: var(--knob);
+}
+.memReaders [data-on] .clientLogo svg {
+  color: var(--k);
+}
+.memReaders .row:not([data-on]) b {
+  color: var(--muted);
+}
+/* The words that say why it cannot be switched belong to what is around it. */
+.memReaders .switch:disabled {
+  pointer-events: none;
+}
+.memInspector .cmd code {
+  font-size: 12px;
+}
+.memSave {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.memSave small {
+  margin-right: auto;
+}
+.memWhole textarea {
+  font: 12.5px/1.6 var(--mono);
+}
+/* The field to correct what Codex wrote stands among the rest of the panel. */
+.memInspector .memTell {
+  height: auto;
+}
+.memInspector .memTell form {
+  position: static;
+}
+
+/* ---------- How an agent remembers ---------- */
+.memTree {
+  display: grid;
+  margin: 0;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  list-style: none;
+}
+.memTree button {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 96px 26px;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 13px;
+  text-align: left;
+}
+.memTree button:hover:not(:disabled) {
+  background: var(--hov);
+  color: var(--ink);
+}
+.memTree button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.memTree button[aria-current] {
+  background: var(--sel);
+  color: var(--ink);
+}
+.memTree :is(svg, .avatar) {
+  justify-self: center;
+}
+.memTree button > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.memTree .avatar {
+  width: 20px;
+  height: 20px;
+}
+.memTree .meter {
+  height: 5px;
+}
+.memTree b {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.memInspector .keepLine[data-client] {
+  --accent: var(--k);
+  --on-accent: var(--knob);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+/* ---------- Less room ---------- */
+@container stage (max-width: 1080px) {
+  .memTellSet .push {
+    display: none;
+  }
+}
+/* Three things are on this line, so its button keeps its name with any room. */
+.memFind > .toolRow {
+  flex-wrap: nowrap;
+}
+.memFind > .toolRow > .shelfSearch {
+  order: 0;
+  flex: 1;
+}
+.memFind > .toolRow .push .btn > svg + span {
+  display: inline;
+}
+.memFind > .toolRow .push .btn:has(> svg + span) {
+  padding: 0 12px;
+}
+@container map (max-width: 540px) {
+  .memLegend button {
+    gap: 7px;
+    padding: 0 8px;
+  }
+  .memLegend button > span:not(.clientLogo) {
+    display: none;
+  }
+}
+@container map (max-width: 400px) {
+  .memFoot > .mapTools > :not(.mapPercent, :last-child) {
+    display: none;
+  }
+  .memWho button > span:not(.clientLogo),
+  .memWrite .btn > span,
+  .memTellTry button:nth-of-type(n + 2) {
+    display: none;
+  }
+}
+/* One thing at a time: the list below the field, the graph, or what is open. */
+@container stage (max-width: 700px) {
+  .beside.memSide {
+    flex: 1;
+    width: auto;
+    max-width: none;
+    height: auto;
+  }
+  .detailsPage:has(.memOpen) > .universe {
+    display: none;
+  }
+  .detailsPage:has(.memStage[data-bare]) > .universe {
+    z-index: 1;
+    container-type: inline-size;
+    flex: none;
+  }
+  .memStage[data-bare] {
+    flex: none;
+  }
+  .memStage[data-bare] > .memFoot {
+    position: static;
+    flex: 1;
+    grid-template: 'field' auto / minmax(0, 1fr);
+    padding: 10px;
+  }
+  .memStage[data-bare] .memTell form {
+    inset: 0 0 auto;
+  }
+}

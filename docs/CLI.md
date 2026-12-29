@@ -1,0 +1,67 @@
+# Fledgent command line
+
+Run this once in the Fledgent folder, after `npm run setup`, to get the `fledgent` command in every terminal:
+
+```sh
+npm link
+```
+
+To remove it again, run `npm rm -g fledgent`. Without it, use `node dist/cli.mjs` in the Fledgent folder instead of `fledgent`.
+
+Messages come in the language of your system, English or Vietnamese. To choose one yourself, set the environment variable `FLEDGENT_LOCALE` to `en` or `vi`. An agent that runs a command gets English.
+
+Inside a project folder you don't need `--root`. These examples use a repo at `../shop`. `--root` can go before or after the command.
+
+```sh
+fledgent init ../shop --name shop --client claude
+fledgent --root ../shop learn
+fledgent --root ../shop pending
+fledgent --root ../shop install claude
+fledgent --root ../shop run --client claude
+```
+
+| Command | Purpose |
+| --- | --- |
+| `init [DIR] [--name NAME] [--client NAME]` | Add a folder as a project. Without `--client`, it gets the installed client that most of your projects use. If none is installed, the command stops and says so |
+| `list`, `show`, `guide` | List your projects, show one, print its current instructions |
+| `learn [--source codex]` | Scan history, optionally from one client |
+| `adopt ID`, `dismiss ID` | Accept or reject a proposal |
+| `approve ID`, `revoke ID` | Pin a proven check command, or remove an item |
+| `rollback` | Restore the previous instructions (up to 10 versions are kept) |
+| `resource RULES.md` | Propose rules from lines such as `Rule: Use pnpm for workspace scripts.` |
+| `auto on\|off\|status` | Control background scanning |
+| `install claude\|codex\|opencode` | Install or update a client profile |
+| `run --client NAME [--task TEXT]` | Open a client with the project's profile and tools |
+| `run --client NAME --resume last` | Continue the last conversation in this project, or give its ID instead of `last` |
+| `run --client NAME --resume ID [--fork] [--folder PATH]` | Continue a session of another folder in this project. `--folder` is where the session was started, and `--fork` goes on with a copy |
+| `run --client NAME --optimize` | Let the client improve what this project has: its instructions, MCP servers and skills. It proposes first |
+| `docs [add\|remove PATH]` | List the project's documents, or add or remove a file or folder |
+| `docs read [FILE] [--query TOPIC]` | Draft skills from new and changed documents, or from one file |
+| `docs every off\|hourly\|daily\|weekly` | Read the documents on a schedule |
+| `docs test [NAME]` | Test the drafts from documents, or one of them, and add the ones that help. Uses the plan of your client |
+| `docs stop` | Stop these tests |
+| `docs accept\|dismiss NAME` | Add a draft without a test, or drop it |
+| `grow sessions\|documents on\|off` | Let the project write, update and delete what it learns by itself |
+| `distill FILE --query TEXT` | Draft a skill from one document in the repo |
+| `accept`, `discard` | Accept or drop the drafted skill |
+| `skills`, `skill NAME` | Export all skills as JSON, or print one |
+| `kit`, `kit check` | List installed skills with grades. `check` also reads the history for their use |
+| `kit find [WORDS]`, `kit install LINK [--client NAME] [--user]` | Search the skill market, or install a skill for this repo or all folders |
+| `kit test NAME --confirm-usage` | Compare answers with and without a skill, using five calls of your plan |
+| `kit remove\|restore\|keep\|unkeep NAME` | Remove a skill, bring it back, or never suggest its removal |
+| `apps`, `apps show APP` | List the ready-made apps, or show what one of them brings |
+| `apps new APP DIR [--client NAME] [--no-git]` | Make a new project folder with an app |
+| `apps use APP [--client NAME]`, `apps remove APP [--keep]` | Set up an app in this project, or take it out. `--keep` leaves its skills and tools |
+| `mcp list\|enable\|disable NAME` | Manage MCP servers for this project |
+| `costs [all]` | Report usage for this project, or for all your projects |
+
+Try skill extraction without calling a model, using the bundled `docs` folder:
+
+```sh
+fledgent init docs --name doc-example
+fledgent --root docs distill verification.md --query "worker integration tests"
+fledgent --root docs accept
+fledgent --root docs skills
+```
+
+The result should match [examples/skill_set.json](../examples/skill_set.json).

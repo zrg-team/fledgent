@@ -1,0 +1,480 @@
+/* What an agent has made: a list beside a live view, with a line below to ask for changes. */
+.pvPage {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.pvPage[data-list='true'] {
+  grid-template-columns: 296px minmax(0, 1fr);
+}
+.pvList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  padding: 10px;
+  overflow-y: auto;
+  border-right: 1px solid var(--hair);
+}
+.pvList > * {
+  flex: none;
+}
+.pvList > p {
+  padding: 10px 9px 4px;
+  font-size: 12px;
+}
+/* The project can start its own website. It stands above the files. */
+.pvSite:not(:last-child) {
+  padding-bottom: 7px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--hair);
+}
+.pvList > .fitRow {
+  margin-bottom: 8px;
+}
+.pvList > .fitRow > select {
+  width: 100%;
+}
+.pvList small[data-state='ready'] {
+  color: var(--accent);
+}
+.pvList small[data-state='failed'] {
+  color: var(--danger);
+}
+.pvList [aria-current] .tile {
+  color: var(--ink);
+}
+
+/* ---------- The view ---------- */
+.pvView {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.pvTop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 54px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--hair);
+}
+.pvTop .tmTitle small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pvTop .tmTitle small svg {
+  width: 12px;
+  height: 12px;
+}
+.pvTop > .iconBtn {
+  width: 32px;
+  height: 32px;
+}
+.pvTop .seg button {
+  height: 26px;
+}
+.pvStage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--inset) radial-gradient(rgb(var(--veil) / 5.1%) 1px, transparent 1px) 0 0 / 18px 18px;
+}
+.pvScreen {
+  overflow: hidden;
+}
+.pvStage:is([data-device='phone'], [data-device='tablet']) .pvScreen {
+  box-sizing: content-box;
+  border: 7px solid #06080a;
+  border-radius: 24px;
+  outline: 1px solid var(--line);
+  box-shadow: 0 24px 60px rgb(0 0 0 / calc(60% * var(--depth)));
+}
+.pvStage[data-device='tablet'] .pvScreen {
+  border-radius: 16px;
+}
+.pvScreen iframe {
+  display: block;
+  border: 0;
+  background: #fff;
+  color-scheme: normal;
+  transform-origin: 0 0;
+}
+/* A page of Fledgent around a file is dark or light like the theme, see preview/viewer.ts. */
+.pvStage:not([data-device]) iframe {
+  background: var(--inset);
+  color-scheme: inherit;
+}
+.pvStage[data-picking='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* Looking for something, a problem, or a file that another program has to show. */
+.pvEmpty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+.pvFile > svg {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--accent);
+  stroke-width: 1.6;
+}
+.pvFile h2 {
+  max-width: 560px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.pvFile p {
+  max-width: 480px;
+}
+.pvFile > :is(.btn, .flex) {
+  margin-top: 14px;
+}
+.pvRun {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+.pvRun p {
+  color: var(--body);
+}
+.pvRun .terminalBox {
+  flex: none;
+  width: 100%;
+}
+
+/* ---------- Over a 3D file: its size, and the ways to look at it ---------- */
+.pvModel {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.pvModel > span {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #0f1315d9;
+  box-shadow: inset 0 0 0 1px #ffffff17;
+  color: var(--body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.pvModel > span:first-child {
+  gap: 0;
+  padding: 3px 12px;
+  white-space: pre;
+}
+.pvModel b {
+  margin-right: 10px;
+  color: var(--ink);
+}
+.pvModel button {
+  min-width: 32px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--body);
+  font-size: 12px;
+  font-weight: 550;
+}
+.pvModel button:has(svg) {
+  padding: 0;
+}
+.pvModel button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.pvModel button[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--accent-hi);
+}
+.pvModel button svg {
+  width: 14px;
+  height: 14px;
+}
+.pvModel .pvSides {
+  margin-left: auto;
+}
+.pvModel .pvClips > .cut {
+  max-width: 160px;
+  padding: 0 9px 0 4px;
+}
+.pvModel select {
+  width: auto;
+  max-width: 170px;
+  height: 28px;
+  border: 0;
+  background-color: transparent;
+  color: var(--body);
+  font-size: 12px;
+}
+
+/* ---------- The line that asks for a change ---------- */
+.pvAsk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 8px;
+  padding: 11px 12px 8px;
+  border-top: 1px solid var(--hair);
+}
+.pvLine {
+  display: flex;
+  gap: 8px;
+}
+.pvLine > input {
+  flex: 1;
+}
+.pvPoint[aria-pressed='true'] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pvPoint[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.pvMarks {
+  display: grid;
+  gap: 6px;
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.pvMarks li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pvMarks i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 650;
+}
+.pvHint {
+  color: var(--accent-hi);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.pvMarks code {
+  flex: 0 1 220px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+.pvMarks input {
+  flex: 1;
+  height: 34px;
+}
+.pvTo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pvTo[hidden] {
+  display: none;
+}
+.pvTo b {
+  max-width: 260px;
+  color: var(--body);
+  font-weight: 550;
+}
+.pvTo select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 280px;
+  height: 26px;
+  padding-inline: 9px;
+  border-color: transparent;
+  background-color: var(--rest);
+  color: var(--body);
+  font-size: 12px;
+}
+.pvTo .tmMark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.pvTo .tmMark :is(img, svg) {
+  width: 13px;
+  height: 13px;
+}
+.pvTo .link {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.pvTrouble {
+  font-size: 12.5px;
+}
+.pvTrouble summary {
+  gap: 7px;
+  color: var(--caution);
+  font-size: inherit;
+}
+.pvTrouble summary svg {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  rotate: none;
+}
+.pvTrouble ul {
+  max-height: 130px;
+  margin: 8px 0;
+  padding: 0 0 0 21px;
+  overflow-y: auto;
+  color: var(--body);
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- A code file with its line numbers ---------- */
+.pvCode {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--inset);
+  color: var(--body);
+}
+.pvCode:focus-visible {
+  outline-offset: -2px;
+}
+.pvCode > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  width: max-content;
+  min-width: 100%;
+}
+.pvCode pre {
+  padding: 12px 24px 24px 14px;
+  overflow: visible;
+  color: inherit;
+  font: 12.5px/20px var(--mono);
+  tab-size: 2;
+  white-space: pre;
+}
+.pvCode pre:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-inline: 14px 12px;
+  background: var(--inset);
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+/* The line that a name with a number leads to */
+.pvCode i {
+  position: absolute;
+  top: calc(12px + var(--line) * 20px);
+  right: 0;
+  left: 0;
+  height: 20px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
+  pointer-events: none;
+}
+.pvCode > p {
+  padding: 0 16px 20px;
+  font-size: 12px;
+}
+
+/* ---------- Beside a session: the list, or one file in its place ---------- */
+.pvBeside {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  container: pvBeside / inline-size;
+}
+.pvBeside > .pvView {
+  flex: 1;
+}
+.pvBeside > .pvList {
+  flex: 1;
+  border: 0;
+}
+.pvBeside > .pvTop {
+  padding-left: 18px;
+}
+.pvBeside > .notice {
+  margin: 12px;
+}
+.pvBeside .pvTop .seg button {
+  padding: 0 9px;
+}
+@container pvBeside (max-width: 460px) {
+  .pvTop .seg {
+    display: none;
+  }
+}
+
+/* ---------- Little room ---------- */
+/* The list opens from the name of the result. */
+.pvPick {
+  --under: var(--surface);
+  width: min(420px, calc(100vw - 16px));
+}
+.pvPick > .pvList {
+  max-height: min(480px, calc(100vh - 170px));
+  border: 0;
+}
+.pvTop > .tmPick {
+  margin-left: 6px;
+}
+@container stage (max-width: 560px) {
+  .pvLine .btn > svg + span {
+    display: none;
+  }
+  .pvTo > .tmDoing {
+    display: none;
+  }
+}

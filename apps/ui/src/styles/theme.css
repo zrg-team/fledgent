@@ -1,0 +1,149 @@
+/*
+ * All colors and measures of the app, and nothing else. The first group is the theme Graphite. Other
+ * themes set it on the page itself, see theme/palette.ts. A part that is marked as dark, or a terminal
+ * that stays dark, goes back to these.
+ */
+:root,
+[data-scheme='dark'],
+[data-terminals='dark'] :is(.terminalBox, .tmTalkBox, .tmLocked) {
+  --bg: #101213;
+  --nav: #151819;
+  --surface: #1b1e20;
+  --inset: #131617;
+  --shade: #24282a;
+  --hover: #2d3335;
+  --edge: #34393b;
+  --control: #41494b;
+  --line: #515b5c;
+  --wire: #72918b;
+  --ink: #f3f6f6;
+  --body: #d3dbdc;
+  --muted: #a5b0b2;
+  --placeholder: #909c9f;
+  --accent: #79e2c1;
+  --accent-hi: #a0f0d6;
+  --on-accent: #0b2a22;
+  --soft: #192e29;
+  --selected: #204339;
+  --accent-edge: #397969;
+  --series2: #419e89;
+  --series3: #697879;
+
+  /* The rest only depends on whether the theme is dark or light. */
+  color-scheme: dark;
+  --caution: #f0c490;
+  --caution-soft: #2d251c;
+  --caution-edge: #775c38;
+  --on-caution: #2a1d0b;
+  --danger: #ffad9f;
+  --danger-soft: #3a2320;
+  --danger-edge: #7d4a42;
+  --on-danger: #33110b;
+  --mark: #6b5420;
+  --on-mark: #ffe9b8;
+  --backdrop: #040607b8;
+  /* A thin layer over any surface: rgb(var(--veil) / 7%). */
+  --veil: 255 255 255;
+  /* How strong shadows are: rgb(0 0 0 / calc(60% * var(--depth))). */
+  --depth: 1;
+  /* Light on the upper edge of what stands out, and what a chosen button is made of. */
+  --glint: rgb(255 255 255 / 5%);
+  --raise: var(--hover);
+  /* One color for each client, the same in every chart. Told apart also by people who see fewer colors. */
+  --claude: #22a68a;
+  --codex: #8a7bf0;
+  --opencode: #d2789f;
+  /* The knob of a switch, and what runs along a line. */
+  --knob: #f3f6f6;
+  --spark: #f3f6f6;
+  /* Colors that only code and the programs in a terminal use. */
+  --term-blue: #8fbaf2;
+  --term-violet: #c8abf3;
+  --term-sand: #e5b583;
+  /* A conversation, in the colors that the clients use themselves. See talk.css. */
+  --tk-strong: #fff;
+  --tk-dim: #a8a8a8;
+  --tk-ask: #323232;
+  --tk-ask-codex: #2a2e30;
+  --tk-ask-opencode: #1e2224;
+  --tk-code: #b1b9f9;
+  --tk-good: #4eba65;
+  --tk-bad: #ff6b80;
+  --tk-rule: #888;
+  --tk-more: #225c2b;
+  --tk-less: #7a2936;
+  --tk-hint: #8b9496;
+  --tk-frame: #c3cacb;
+  --tk-quote: #6d7577;
+  --tk-works: #d77757;
+}
+[data-scheme='light'] {
+  color-scheme: light;
+  --bit-head: #123d2b;
+  --bit-limbs: #477632;
+  --bit-face: #d5ff67;
+  --caution: #875000;
+  --caution-soft: #fdf0d9;
+  --caution-edge: #d9ab62;
+  --on-caution: #fff;
+  --danger: #ab2c1b;
+  --danger-soft: #fdeae6;
+  --danger-edge: #dc9b90;
+  --on-danger: #fff;
+  --mark: #ffe08a;
+  --on-mark: #3b2c00;
+  --backdrop: #1b1f2173;
+  --veil: 0 0 0;
+  --depth: 0.32;
+  --glint: rgb(255 255 255 / 90%);
+  --raise: var(--surface);
+  --claude: #0f8a6d;
+  --codex: #6a5bd8;
+  --opencode: #b5467f;
+  --knob: #fff;
+  --spark: var(--accent);
+  --term-blue: #1d5fb8;
+  --term-violet: #7b3fb5;
+  --term-sand: #8f5116;
+  --tk-strong: #000;
+  --tk-dim: #5c5c5c;
+  --tk-ask: #ebebeb;
+  --tk-ask-codex: #e9ecec;
+  --tk-ask-opencode: #eff1f1;
+  --tk-code: #4a58d8;
+  --tk-good: #2c7a39;
+  --tk-bad: #ab2b3f;
+  --tk-rule: #999;
+  --tk-more: #b4ebbd;
+  --tk-less: #ffd0d6;
+  --tk-hint: #676e70;
+  --tk-frame: #a8b0b1;
+  --tk-quote: #a8b0b1;
+  --tk-works: #b4532f;
+}
+/* Made from the colors above, so they are worked out again wherever those change. */
+:root,
+[data-scheme],
+[data-terminals='dark'] :is(.terminalBox, .tmTalkBox, .tmLocked) {
+  /* Lines between parts, and around what can be used. */
+  --hair: rgb(var(--veil) / 8%);
+  --hair2: rgb(var(--veil) / 13%);
+  /* A surface that can be used: at rest, under the pointer, chosen. */
+  --rest: rgb(var(--veil) / 3.5%);
+  --hov: rgb(var(--veil) / 6%);
+  --sel: rgb(var(--veil) / 9%);
+  /* What lies on the page, and what floats above it. */
+  --lift: inset 0 1px 0 var(--glint), 0 1px 2px rgb(0 0 0 / calc(28% * var(--depth)));
+  --float:
+    inset 0 1px 0 var(--glint), 0 2px 6px rgb(0 0 0 / calc(24% * var(--depth))),
+    0 18px 50px -8px rgb(0 0 0 / calc(62% * var(--depth)));
+}
+:root {
+  --radius: 13px;
+  --ease: cubic-bezier(0.22, 0.9, 0.26, 1);
+  --fast: 0.14s;
+  --calm: 0.3s;
+  --sans: Inter, system-ui, sans-serif;
+  --mono:
+    'Cascadia Mono', 'SF Mono', SFMono-Regular, ui-monospace, Consolas, 'Liberation Mono', monospace;
+}

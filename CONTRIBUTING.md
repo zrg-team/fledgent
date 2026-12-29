@@ -1,0 +1,191 @@
+# Contributing to Fledgent
+
+Thank you for helping. Open an issue before a large change, so we can agree on the approach first. The [vision](docs/VISION.md) says where Fledgent is going, and the [principles](docs/principles/README.md) say what has been decided and why. Run `npm run check` before you send a pull request.
+
+## Development
+
+```sh
+npm ci
+npm run check
+```
+
+`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools` or `engines/app` those of the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
+
+```sh
+# macOS and Linux
+export FLEDGENT_PYTHON="$HOME/.fledgent/python/bin/python" NODE_NO_WARNINGS=1
+```
+
+```powershell
+# Windows PowerShell
+$env:FLEDGENT_PYTHON = "$HOME\.fledgent\python\Scripts\python.exe"; $env:NODE_NO_WARNINGS = "1"
+```
+
+### Desktop app
+
+```sh
+npm run desktop:dev
+npm run desktop:build
+```
+
+A Rust program is compiled only when the content of its sources changed, or that of a program it uses. If one ever seems out of date, delete `engines/scan/target/release/built.json`, and Cargo checks all of them itself.
+
+Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, but Python for skills and client sessions. Builds are unsigned by default. Before you distribute one, sign it and include the license notices of the dependencies.
+
+### Project layout
+
+TypeScript code lives in `apps` and `packages`. Programs in any other language live in `engines`, one folder each. The only exception is the Rust window in `apps/desktop/src-tauri`, which belongs to the desktop app.
+
+| Path | Role |
+| --- | --- |
+| `apps/ui` | React interface shared by the desktop and web versions |
+| `packages/i18n` | Languages: texts, plurals, number and date formats, and error messages |
+| `apps/desktop` | Tauri 2 window. It starts `fledgent-app` and talks to it |
+| `packages/contracts` | What the page and the programs have to agree on: checks of requests and saved data, types, limits, apps and MCP servers. The build writes it to `engines/app/contracts.json` |
+| `packages/viewer` | View of 3D files on the **Results** tab |
+| `engines/app` | Rust program behind the window, the web interface and the command line, see [Background program](#background-program) |
+| `engines/js` | Rust library for texts, numbers and patterns that have to come out exactly as in JavaScript, because the page or saved data have them in that form |
+| `engines/scan` | Rust library and program that finds and reads session history |
+| `engines/meter` | Rust program that counts and prices usage and checks plan limits |
+| `engines/skills` | Rust program that finds, grades, downloads, installs and removes skills and counts their use. It also knows which programs this computer has and where projects are |
+| `engines/live` | Rust program that shows which sessions, sub-agents, workflows and commands run in a folder |
+| `engines/memory` | Rust program that finds what the clients remember, and adds, changes and removes it where each of them looks for it. It also finds what can be better there |
+| `engines/disk` | Rust program that lists sessions with their size, and compresses, deletes and cleans up |
+| `engines/term` | Rust program that runs a command in a terminal and keeps what it shows. Each terminal has its own process, so an agent goes on while the app is closed |
+| `engines/wait` | Rust program that waits in place of the larger `fledgent-app`, for work in the background and for open sessions |
+| `engines/tools` | Rust program with the 91 built-in MCP servers. Each only reads the project it is started in |
+| `engines/learning` | Bundled Python components that turn documents and session history into skills |
+| `engines/freehand` | Bundled Python program that gives client sessions their Bash tool and passes MCP calls on |
+
+Inside `apps/ui/src`:
+
+| Folder | Contents |
+| --- | --- |
+| `app/` | Window bar, main menu, header and tabs of a project, navigation and shared state |
+| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `documents`, `freehand`, `grow`, `grown`, `guides`, `inbox`, `library`, `map` (the **Overview** tab), `mcp`, `memory`, `notices`, `optimize`, `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `skills`, `storage`, `studio`, `terminals`, `vault` |
+| `components/` | Small parts used by several screens, such as dialogs and notices, see [Pages](#pages). `components/shelf/` has the parts that the Skills and MCP pages share, `components/details/` the panel on the right, `components/report/` the charts, `components/canvas/` the map that all diagrams are drawn on, and `components/graph/` the map of dots that moves like real things |
+| `lib/`, `services/` | Shared helpers, and requests to the local server or desktop shell |
+| `i18n/` | Current language, language menu and saved choice |
+| `theme/` | Themes, the colors made from their two colors, theme picker and saved choice |
+| `demo/` | Sample data |
+| `styles/` | Stylesheets, loaded in the order set by `index.css`. First comes what all pages share: `base.css`, `controls.css` (buttons, fields, chips), `surfaces.css` (cards, rows, popovers, dialogs) and `shell.css` (window, menu, rows above a page). Then each screen has a file. Pages follow the size of their own part of the window, so use `@container stage (…)` there and not `@media` |
+
+### Pages
+
+All pages are put together from the same parts, so a better part makes every page better. Look for one here before you write something new:
+
+- **The row above a page** is `PageBar`: a name or the most important figures at the left, tools at the right, the main button last. Its buttons are `ToolButton`: `main` for the one that people come for or that waits for them, `soft` for one that only has something to offer. In a narrow window they keep only their icon, and then show their name as a tooltip. A page that is one large picture, like the memories, has the class `underBar`: it goes up to the edge of the window, and the row lies on it.
+- **A list** is a `ul` with the class `rowList` and an `OpenRow` for each entry. Tables of skills or servers, with their filters and the market, come from `components/shelf`.
+- **The panel at the right** is as high as the page and the row above it together, and has a border all around. Nothing of the page may run into it, neither a line nor a row. `DetailsFrame` makes the room, and what is open goes into a `DetailsPanel`, which begins with a `DetailsTitle`. A panel that is always there, such as the list of the memories, is a `Beside`. Below 700 pixels it stands below the page, and `useBelow` says so.
+- **A new skill** that waits for the user is always a `ReviewCard`, whether it comes from sessions or from a document.
+- **A choice** is `Choices` (a few, side by side), `Pick` (many, with pictures or words) or `Popover` (anything else below a button). A dialog is `Modal`, and the question before something that cannot be undone is `Confirm`.
+- **A button with only an icon** needs `aria-label` and `data-tip`. With `data-when="icon"` the tooltip comes only while the name has no room.
+- **Buttons at the foot of a page** get `data-foot`. Messages then appear above them, not on them.
+- **Another page opens a memory,** or the field for a new one, with `askFor` in `features/memory/store.ts`.
+
+`tests/interface.test.mjs` fails when Skills and MCP are made of different parts, when a button with only an icon has no name or no tooltip, and when a class in the stylesheets is used nowhere.
+
+### Diagrams
+
+The Overview, the way of a skill, Freehand, Grown and Running are drawn on the same map, `components/canvas`. A page calls `useBoard` with a name for the arrangement and `usePorts` for its wires, and puts its nodes into `Canvas`:
+
+- `{...port('hub', 'client other~')}` names a node and says where its wires go. A `~` means that a connection is not in use yet.
+- `data-move="hub"` makes a node movable. Without it, it stays with the node or column it is in. `data-loose` is for an element that only holds others together, such as a session with what it runs.
+
+What can be done on the page goes into `dock`, a bar that floats at the bottom in the middle, beside the buttons for the zoom. A map that fits is laid out so that neither covers a node.
+
+The styles of the page say where the nodes are at first. Below a width of 1180 pixels the map gets `data-narrow`, so they can bring the columns closer together. Where somebody has moved them is kept in the browser storage, for each project and page. `board.ts` moves them without React, so only the wires are drawn again. `camera.ts` and `route.ts` have the arithmetic, and `tests/canvas.test.mjs` checks it.
+
+**When something comes, goes or grows**, `motion.ts` compares where all nodes were with where they are: those that are still there glide, new ones come out of what they belong to, and a picture of the others fades. This works for every map, as long as `usePorts` is told about each change. `data-glide="name"` does the same for something that is neither a node nor movable, such as a line of text. Do not animate the place of a node in the stylesheets, and keep the height of a card the same while only its text changes.
+
+**Grown** shows the way of every skill: from its source to a draft, its test and the project. `features/grown/ways.ts` makes one list out of the drafts, the tests and what the project has. Every part of the page reads that list, so a new state belongs there first. A skill keeps its key from the first draft on, so its row stays in its place while its state changes. `tests/ways.test.mjs` checks this.
+
+**Running** is a `live` map (third argument of `useBoard`), because its nodes come and go by themselves. There a node that is dragged along its column changes its turn (`order.ts`), and one that is put elsewhere is free: its column closes up, and it steps aside while something else needs its place (`dodge.ts`). So cards never lie on each other and leave no holes. `ownRuns.ts` makes a session out of what Fledgent itself asks a client, so the map, its details and the list in **Sessions** show it like every other one.
+
+**The map of memories** is different, because hundreds of dots move at once: `components/graph` draws them as one picture on a canvas. `physics.ts` has the forces. Dots push each other away, lines pull like springs, everything sinks to the middle, and after a moment all of it is at rest. The same dots and lines always give the same picture. `board.ts` has the mouse, the keys and the arrangement, with the same buttons as the other maps, `paint.ts` draws, and `names.ts` finds out which names have room. Nothing is drawn while nothing moves. `tests/graph.test.mjs` checks the forces, the names and the colors.
+
+The colors explain what belongs together. Each hub has a hue (`features/memory/hues.ts`), `kin.ts` puts its dots in an order in which linked ones are next to each other, and `inks.ts` makes a color of both: the place in this order turns the hue a little, and more lines make it stronger. So keep every color of a dot in `inks.ts`, where a test checks that it can be seen on each theme. `paint.ts` draws everything of one color at once. That is what makes many colors as fast as one. Use it only for a net of equal things, and `Canvas` for everything that has a direction or a content of its own.
+
+### Background program
+
+`engines/app` answers every question of the page and of the command line. One folder has one job:
+
+| Folder | What it does |
+| --- | --- |
+| `command/` | The command line, the connection to the window (`session.rs`) and the web interface (`ui.rs`) |
+| `service/` | The requests of the page, long work with its progress, the background process that learns |
+| `clients/` | Settings of the clients, MCP servers, protected keys, and how a client is started |
+| `history/` | What may be kept from sessions, and the questions to `engines/live`, `engines/memory` and `engines/disk` |
+| `learning/` | Drafts of skills, their tests, rules and documents. `runs/` asks the clients |
+| `terminal/` | The terminals inside the app |
+
+`store.rs` has the database. `home.rs` has the `World`: where data, programs and the home folder are. Every function takes it from there and never from the environment, so tests run side by side with a home of their own (`testing.rs`).
+
+- **Add a request:** describe it in `packages/contracts`, run `npm run build`, add it to `service/asks.rs`, and answer it in `service/`.
+- **Ask a client something:** use `Run::ask` in `learning/runs`, and give the question a name with `about`. Then everybody sees in **Sessions** and on the **Running** page what is asked and answered, and can stop it. The function that starts the client is private there, so nothing can ask in secret. See [the record of a run](docs/ENGINES.md#the-record-of-a-run).
+- **Saved data keeps its form.** Older versions and other programs read the same database, so fields stay in the order of `packages/contracts`.
+
+### Memory
+
+`engines/memory` knows where each client keeps what it remembers: `claude.rs` for the folders of notes, rules and sub-agents, `codex.rs` for the notebook, and `block.rs` for the part that Fledgent writes in an `AGENTS.md` or `CLAUDE.md` for all projects. `folder.rs` finds the project that a folder of notes belongs to, because Claude Code only keeps a shortened name of it. `engines/app/src/clients/memory.rs` says where the folders are and what is turned on. When a client changes its memory, change it there, and check it with the documentation and with the real client.
+
+- **What a client writes by itself is never changed** when it says so, as with the notebook of Codex. A correction goes there as a note.
+- **Nothing in a repo is written**, and no `AGENTS.md` is made that would hide the `CLAUDE.md` of another client.
+- **Every change can be taken back** (`kept.rs`), unless something else has changed the same file since then.
+- **Somebody else can have changed it.** Each save names the version it was made from (`seen`), and nothing newer gets lost.
+
+**Optimize** has three parts, and each does one thing. `tidy.rs` decides what can be compared, keeps the proposals and makes the changes. `tidy/ask.rs` writes the questions, reads the answers and says for each proposal what goes, what comes and whether that is safe. It never changes a note. `engines/app/src/service/tidy.rs` lets the client answer, with progress and **Stop**. What the client is told is in `find.md` and `check.md`. How all of it was chosen and what it costs is in [How memories are optimized](docs/MEMORY-OPTIMIZATION.md).
+
+- **A model never has the last word.** What the rules in `facts.rs` cannot find again word for word goes into a second question, and then to the user. Do not make them more generous to save that question.
+- **The same memories and answers always lead to the same question.** So nothing has to be remembered between two questions, and an answer is found again by its question. Use only collections that keep their order there.
+- **Nothing is written that was not shown.** A change belongs to the memories as they were in the question, and ends when one of them changes.
+- **What runs alone has a limit:** the numbers are at the top of `tidy.rs`.
+- **Where it runs alone is the user's choice:** `tidy.json` has one for all places, and one for each place where the user wants it otherwise. `engines/memory` writes that file. `engines/app/src/service/tidy.rs` only reads the choice in it, so a project shows whether it is on while the program for memories rests.
+
+`apps/ui/src/features/memory` has the page for all projects and the tab of one, and `tidy/` in it the panel of **Optimize**. `packages/i18n/locales/<language>/cues.ts` has the words by which the page guesses what a sentence is about.
+
+### Overview and instructions
+
+`features/map` draws the **Overview** tab. `engines/app/src/clients/guides.rs` finds the files that each client reads by itself. When a client changes its rules, change them there and in `tests/optimize.test.mjs`, and check them with the real client: its documentation does not always say what it does.
+
+**Optimize project** starts a normal session with `--optimize`. That flag reaches the Bash of the session through `engines/freehand`, and only then does `engines/app/src/command/manage.rs` allow `freehand instructions set`, `freehand mcp add` and `freehand skills add`. What the session is told is in `engines/app/src/clients/profile.rs`.
+
+### Apps
+
+An app is one file in `packages/contracts/apps`, added to the list in its `index.ts`. The type check then asks for the rest:
+
+- **Texts** in `packages/i18n/locales/<language>/appText.ts`: name, one line, what it does, three results and three requests of at most 128 characters. The first request must give something to look at quickly.
+- **A cover** in `apps/ui/src/features/apps/covers`, a small scene drawn in code that shows the result. It must look right when it stands still.
+- **Skills.** Read them, and install them once with `fledgent apps new APP DIR`. They need grade A, no key and no account. If there is no good one, write it in `engines/skills/bundled`: it is built into the Rust program, and a test checks its grade. Each skill works alone, so scripts that several of them need, such as `browser.mjs`, `survey.mjs` and `steps.mjs`, are copied into each. Change all copies together: a test compares them.
+- **Instructions** of at most 3,000 characters or so. Say how to work, how to prove that the result is good, what to choose when a request leaves something open, and what to hand over. Every command in them has to work.
+
+`apps/ui/src/features/apps` has the gallery, the page of an app and the **Apps** tab of a project. `engines/app/src/service/apps.rs` sets apps up and removes them, and `tests/apps.test.mjs` checks that.
+
+What came out of the work is shown on the **Results** tab of a project, `apps/ui/src/features/preview`. The Rust program `fledgent-scan results` finds the files, `engines/app/src/service/preview` gives them out on a local port of its own and starts websites, and `packages/contracts/review.ts` is the script inside the shown page that reports mistakes and clicks. What one session has made is found by `fledgent-live made` from its log, together with `results.rs` of `engines/scan`. It is shown by `SessionResults.tsx` beside the session, and `features/terminals/files.tsx` makes the names of these files clickable. 3D files are drawn by `packages/viewer`, which is built into `dist/model.js` and loaded only for them. `tests/preview.test.mjs` checks them.
+
+### Colors and themes
+
+`styles/theme.css` has all colors as variables. Use those, never a color of its own: it would be lost on some themes, and `tests/theme.test.mjs` finds it. Only pictures, such as the app covers, keep fixed colors. What can be used takes `--rest`, `--hov` and `--sel` as its background, lines are `--hair`, `--hair2` or `--line`, and shadows are `--lift` or `--float`. For any other thin layer use `rgb(var(--veil) / 7%)`. The accent color is for the main button and for what works right now, and `--caution` for what waits for the user or needs a look.
+
+- **Add a theme:** add its background and accent to `theme/presets.ts` and its name to `theme.ts` in every language. `theme/palette.ts` makes the other colors, and the test checks that text can be read on them.
+- **Add a variable:** if it depends on the theme, add it to `names` and `paletteOf` in `theme/palette.ts` and to the first block of `theme.css`. If it only depends on dark or light, add it to both blocks of `theme.css`.
+- **Keep a part dark** on every theme: give it `data-scheme="dark"`.
+
+### Speed and memory
+
+The app is open all day beside working agents, so what a page costs while nobody touches it counts most. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the limits, how to measure, what each part costs and what to do next.
+
+- **Endless animations** in the stylesheets are taken over by one slow clock, `lib/calm.ts`. The browser would draw the whole window for them up to 120 times a second. Write them as usual, and pass an animation made in code to `calm()`. One that ends is not touched.
+- **Parts of the page:** `scripts/ui.mjs` builds one file for the first picture and others for what is needed later: the terminal, the Apps page, the demo and each language. `part()` in `lib/part.ts` makes such a part. `tests/page.test.mjs` fails when the first files get too large, or when a large part slips into them.
+- **Work in the background program** should be short. Anything that reads many files belongs into a program of its own under `engines`, and what is found on PATH comes from `on_path` in `engines/app/src/programs.rs`.
+
+### Languages
+
+Texts live in `packages/i18n/locales/<language>/`, with one file per screen. English is the reference: a missing or misspelled key in another language fails the type check.
+
+- **Show a text:** add it to every language, then call `t('inbox.title')` from `useI18n()`. Use `fmt` from the same hook for numbers, prices and dates.
+- **Return an error:** add it to `errors.ts`, then return `fault!("code")` in Rust. The page and the command line translate the code.
+- **Print something in the terminal:** add it to `command.ts`, then call `Say::new(world).say("command.name", …)` in Rust. `scripts/contracts.mjs` lists the groups of texts that the programs get.
+- **Add a language:** copy `locales/vi`, whose files are type-checked against English, to a new folder. Translate it and register it in `locale.ts`, `cues.ts`, `catalogs.ts` and `catalogs.browser.ts` of `packages/i18n`. The language menu picks it up. The page only loads the language it is shown in, so `loadLocale` has to be done before another one is used.
+
+There is also an [interactive architecture page](docs/Fledgent-Architecture.html). Download it and open it in a browser. The project structure follows the [Memorall desktop app](https://github.com/zrg-team/memorall/tree/main/apps/desktop).

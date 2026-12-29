@@ -1,0 +1,461 @@
+/*
+ * The conversation of an agent, drawn like the terminal of its client: the same letters and lines
+ * (see lib/screen.ts), and the colors that the client uses itself (see theme.css).
+ */
+:is(.tmTalk, .tkField) {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+  font-kerning: none;
+  line-height: var(--tk-line);
+  tab-size: 8;
+}
+:is(.tmTalk, .tmLocked)[data-client='codex'] {
+  --tk-ask: var(--tk-ask-codex);
+  --tk-code: var(--wire);
+}
+:is(.tmTalk, .tmLocked)[data-client='opencode'] {
+  --tk-ask: var(--tk-ask-opencode);
+  --tk-code: var(--accent);
+}
+.tmTalkBox {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+/* It stays dark on a light page, together with the terminals. */
+[data-terminals='dark'] :is(.tmTalkBox, .tmLocked) {
+  background: var(--inset);
+  color: var(--body);
+}
+.tmTalk {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  padding: 10px 2px 0 16px;
+  scrollbar-gutter: stable;
+  --thumb: var(--edge);
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.tmTalk:focus-visible {
+  outline-offset: -3px;
+}
+/* Only the rows that can be seen are here, between two empty elements, see lib/rows.ts. */
+.tkItemBox {
+  display: flow-root;
+  padding-bottom: var(--tk-line);
+  contain: layout paint style;
+}
+.tmTalk > .tmQuiet {
+  padding-bottom: var(--tk-line);
+}
+.tmTalk > .tkWorks {
+  padding-bottom: var(--tk-line);
+}
+/* The row that a search has found */
+.tkItemBox[data-hit] > * {
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+.tmTalk :is(p, pre, code, b, i, summary, button, td, th, blockquote) {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.tmTalk :is(b, b code) {
+  font-weight: 600;
+}
+.tmTalk :is(i, blockquote) {
+  font-style: italic;
+}
+.tmTalk :is(p, pre) {
+  white-space: pre-wrap;
+}
+.tmTalk :is(code, blockquote) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.tmTalk pre {
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.tmTalk :is(a, u) {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tmTalk .tkDim {
+  color: var(--tk-dim);
+}
+.tkRow {
+  display: grid;
+  grid-template-columns: calc(2 * var(--tk-cell)) minmax(0, 1fr);
+}
+.tkRow > div {
+  min-width: 0;
+}
+.tkRow > span {
+  color: var(--tk-strong);
+}
+.tkRow[data-kind='step'] > span {
+  color: var(--tk-dim);
+}
+.tkRow + .tkRow {
+  margin-top: var(--tk-line);
+}
+.tkRow[data-kind='ask'] {
+  background: var(--tk-ask);
+  color: var(--tk-strong);
+}
+.tkRow[data-kind='ask'] > span {
+  color: var(--tk-dim);
+}
+.tkRow[data-mood='done'] > span {
+  color: var(--tk-good);
+}
+.tkRow[data-mood='failed'] > span {
+  color: var(--tk-bad);
+}
+.tkRow[data-mood='runs'] > span {
+  color: var(--tk-strong);
+  animation: tkBlink 1s steps(2, jump-none) infinite;
+}
+@keyframes tkBlink {
+  to {
+    opacity: 0;
+  }
+}
+/* Codex gives a request more room, and OpenCode puts a bar beside it. */
+.tmTalk[data-client='codex'] .tkRow[data-kind='ask'] {
+  padding-block: 9px;
+}
+.tmTalk[data-client='codex'] .tkRow:not([data-mood='failed'], [data-mood='done']) > span {
+  color: var(--tk-dim);
+}
+.tmTalk[data-client='opencode'] .tkRow[data-kind='ask'] {
+  padding: 9px 0;
+  border-left: 3px solid var(--term-blue);
+}
+.tmTalk[data-client='opencode'] .tkRow[data-kind='step'] {
+  color: var(--tk-dim);
+}
+.tmTalk[data-client='opencode'] .tkRow[data-mood='done'] > span {
+  color: var(--tk-dim);
+}
+
+/* What was written */
+.tkText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tk-line);
+}
+.tmTalk .tkText code {
+  color: var(--tk-code);
+}
+.tkNear {
+  margin-top: calc(-1 * var(--tk-line));
+}
+.tkItem {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.tmTalk .tkText blockquote {
+  display: grid;
+  gap: var(--tk-line);
+  padding-left: calc(2ch - 3px);
+  border-left: 3px solid var(--tk-quote);
+}
+.tkText hr {
+  width: 100%;
+  height: 1px;
+  margin: 8px 0 9px;
+  border: 0;
+  background: var(--tk-rule);
+}
+.tkTable {
+  overflow-x: auto;
+}
+.tmTalk table {
+  width: auto;
+  border-collapse: collapse;
+}
+.tmTalk :is(td, th) {
+  height: 36px;
+  padding: 8px 1ch;
+  border: 1px solid var(--tk-frame);
+  background: none;
+  color: var(--body);
+  text-transform: none;
+  vertical-align: top;
+}
+.tmTalk th {
+  text-align: center;
+}
+:is(.tmTalk, .pvCode) [data-tone='word'] {
+  color: var(--term-blue);
+}
+:is(.tmTalk, .pvCode) [data-tone='quote'] {
+  color: var(--term-sand);
+}
+:is(.tmTalk, .pvCode) [data-tone='number'] {
+  color: var(--term-violet);
+}
+:is(.tmTalk, .pvCode) [data-tone='note'] {
+  color: var(--accent);
+}
+:is(.tmTalk, .pvCode) [data-tone='more'] {
+  color: var(--tk-good);
+}
+:is(.tmTalk, .pvCode) [data-tone='less'] {
+  color: var(--tk-bad);
+}
+
+/* The name of a file that the session has made */
+.tkFile {
+  display: inline;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.tkFile:hover {
+  text-decoration-color: currentColor;
+}
+
+/* What was done */
+.tmTalk .tkHead {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.tmTalk button.tkHead {
+  border-radius: 0;
+  padding: 0;
+  background: none;
+}
+.tmTalk button.tkHead:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tmTalk button.tkHead:focus-visible {
+  outline-offset: -1px;
+}
+/* A wrapped Bash command continues under the opening parenthesis. */
+.tmTalk[data-client='claude'] .tkHead[data-command='true'] {
+  padding-left: calc(4 * var(--tk-cell));
+  text-indent: calc(-4 * var(--tk-cell));
+}
+.tkGiven > div {
+  min-width: 0;
+}
+.tkGiven pre {
+  word-break: break-all;
+}
+.tkGiven {
+  display: grid;
+  grid-template-columns: calc(3 * var(--tk-cell)) minmax(0, 1fr);
+}
+.tmTalk[data-client='codex'] .tkGiven {
+  grid-template-columns: calc(2 * var(--tk-cell)) minmax(0, 1fr);
+  color: var(--tk-dim);
+}
+.tmTalk[data-client='opencode'] .tkGiven {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.tkGiven > span {
+  color: var(--tk-dim);
+}
+.tkGiven[data-failed='true'] pre {
+  color: var(--tk-bad);
+}
+.tmTalk .tkGiven button {
+  display: block;
+  text-align: left;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--tk-dim);
+}
+.tmTalk .tkGiven button:hover {
+  color: var(--ink);
+}
+.tkPatch > div {
+  display: grid;
+  grid-template-columns: calc(6 * var(--tk-cell)) minmax(0, 1fr);
+}
+.tkPatch span {
+  padding-right: 1ch;
+  color: var(--tk-dim);
+  text-align: right;
+}
+.tkPatch code {
+  white-space: pre-wrap;
+}
+.tkPatch [data-sign='+'] {
+  background: var(--tk-more);
+}
+.tkPatch [data-sign='-'] {
+  background: var(--tk-less);
+}
+.tmTalk .tkLooked {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tmTalk .tkLooked > summary {
+  display: block;
+  min-height: 0;
+  padding: 0 0 0 calc(2 * var(--tk-cell));
+  color: var(--tk-dim);
+  cursor: pointer;
+}
+.tmTalk .tkLooked > summary:hover {
+  color: var(--ink);
+}
+.tkLooked > .tkRow {
+  margin-left: calc(2 * var(--tk-cell));
+}
+.tmTalk .tkWorks {
+  color: var(--tk-works);
+}
+.tmTalk[data-client='codex'] .tkWorks,
+.tmTalk[data-client='opencode'] .tkWorks {
+  color: var(--tk-dim);
+}
+.tmTalk .tkWorks > i {
+  display: inline-block;
+  width: var(--tk-cell);
+  font-style: normal;
+  text-align: center;
+  animation: tkBlink 1.2s ease-in-out infinite alternate;
+}
+.tmTalk[data-client='claude'] .tkWorks > i {
+  animation: tkPulse 1.2s steps(1) infinite;
+}
+@keyframes tkPulse {
+  0%,
+  100% {
+    transform: scale(0.65);
+    opacity: 0.6;
+  }
+  20%,
+  80% {
+    transform: scale(0.85) rotate(15deg);
+    opacity: 0.85;
+  }
+  40%,
+  60% {
+    transform: rotate(30deg);
+  }
+}
+.tkWorks time {
+  color: var(--tk-dim);
+}
+.tmLatest {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.tmLatest:hover {
+  background: var(--shade);
+}
+.tmLatest svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+/* The field for a message, which is locked until the session goes on in the app */
+.tmPane > footer.tmLocked {
+  display: block;
+  padding: 0 10px 8px 16px;
+  border: 0;
+  background: var(--inset);
+}
+.tkField {
+  display: grid;
+  grid-template-columns: calc(2 * var(--tk-cell)) minmax(0, 1fr);
+  padding: calc(var(--tk-line) / 2 - 1px) 0;
+  border-block: 1px solid var(--tk-rule);
+  color: var(--tk-hint);
+  cursor: not-allowed;
+}
+.tkField > span:first-child {
+  color: var(--body);
+}
+.tmLocked[data-client='codex'] .tkField {
+  padding: 10px 0;
+  border: 0;
+  background: var(--tk-ask);
+}
+.tmLocked[data-client='opencode'] .tkField {
+  padding: 10px 0;
+  border: 0;
+  border-left: 3px solid var(--term-blue);
+  background: var(--tk-ask);
+}
+.tkBelow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding-top: 6px;
+  font: 12.5px/1.5 var(--sans);
+}
+.tmPane .tkBelow p {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font: inherit;
+}
+.tkBelow .btn {
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+@container pane (max-width: 560px) {
+  .tkBelow {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tmPane .tkBelow p {
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.tkRow > span, .tkWorks > i) {
+    animation: none !important;
+  }
+}

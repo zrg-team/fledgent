@@ -1,0 +1,20 @@
+# What a user does and what they must see then. One step on each line, see references/steps.md.
+see "Nothing here yet"
+type "What" = "Milk"
+press Enter
+see "Milk"
+picture "With one entry"
+reload
+see "Milk"
+click "Save to a file"
+saved "Milk"
+clear
+not "Milk"
+open
+see "Milk"
+click "Remove Milk"
+not "Remove Milk"
+click "Undo"
+see "Milk"
+phone
+picture "On a phone"

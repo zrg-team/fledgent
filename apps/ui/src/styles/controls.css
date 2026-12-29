@@ -1,0 +1,841 @@
+/*
+ * What is used and read on every page: buttons, choices, fields, switches and small marks. A control in
+ * a row is 36 px high, and 30 px as `small`. The accent is for the main action and for what works right
+ * now. A choice that is on is only lighter than the rest.
+ */
+
+/* ---------- Buttons ---------- */
+.btn {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled),
+.btn[aria-expanded='true'],
+.btn[aria-pressed='true'] {
+  background: var(--hov);
+}
+.btn[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.btn:active:not(:disabled) {
+  scale: 0.98;
+}
+.btn svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.btn.primary {
+  background: var(--accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 30%),
+    0 1px 2px rgb(0 0 0 / calc(35% * var(--depth))),
+    0 8px 22px -12px color-mix(in oklab, var(--accent) 70%, transparent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hi);
+}
+.btn.primary svg {
+  color: inherit;
+}
+.btn.primary > .count {
+  background: color-mix(in srgb, var(--on-accent) 15%, transparent);
+  color: inherit;
+  font-weight: 650;
+}
+/* Stands out a little. */
+.btn.soft {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.btn.soft:hover:not(:disabled) {
+  background: var(--selected);
+}
+.btn.soft svg {
+  color: var(--accent);
+}
+/* How many things it is about. */
+.btn > em:not(.count) {
+  color: var(--muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.btn.danger {
+  color: var(--danger);
+}
+.btn.danger svg {
+  color: inherit;
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+.btn.ghost {
+  background: none;
+  box-shadow: none;
+  color: var(--body);
+}
+.btn.ghost:hover:not(:disabled),
+.btn.ghost[aria-expanded='true'] {
+  background: var(--hov);
+  color: var(--ink);
+}
+.btn.small {
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.btn.small svg {
+  width: 14px;
+  height: 14px;
+}
+/* A button that shows only an icon. It needs an `aria-label`, and `data-tip` for its name. */
+.iconBtn {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.iconBtn svg {
+  width: 16px;
+  height: 16px;
+}
+.iconBtn:hover:not(:disabled),
+.iconBtn[aria-expanded='true'] {
+  background: var(--hov);
+  color: var(--ink);
+}
+.iconBtn:is([aria-current], [aria-pressed='true']) {
+  background: var(--sel);
+  color: var(--ink);
+}
+.iconBtn.line {
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.iconBtn.small {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.iconBtn.small svg {
+  width: 15px;
+  height: 15px;
+}
+.iconBtn.danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+/* How many things the button leads to. */
+.iconBtn > em {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--shade);
+  box-shadow: 0 0 0 1px var(--hair2);
+  color: var(--body);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+.link {
+  gap: 5px;
+  border-radius: 5px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+}
+.link:hover:not(:disabled) {
+  color: var(--accent-hi);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link svg {
+  width: 14px;
+  height: 14px;
+}
+/* The ones that lead out of the app. */
+a:is(.btn, .iconBtn, .link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+kbd {
+  flex: none;
+  padding: 4px 5.5px;
+  border-radius: 5px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--muted);
+  font:
+    500 11px/1 Inter,
+    sans-serif;
+  white-space: nowrap;
+}
+.btn.primary kbd {
+  margin-right: -5px;
+  background: rgb(0 0 0 / 12%);
+  box-shadow: none;
+  color: inherit;
+}
+
+/* ---------- One choice out of a few, see components/Choices.tsx ---------- */
+.seg {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  anchor-scope: --picked;
+}
+.seg button {
+  position: relative;
+  z-index: 1;
+  flex: 0 1 auto;
+  gap: 7px;
+  height: 30px;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.seg
+  button:is(
+    :hover:not(:disabled),
+    [aria-pressed='true'],
+    [aria-selected='true'],
+    [aria-checked='true']
+  ) {
+  color: var(--ink);
+}
+.seg svg {
+  width: 15px;
+  height: 15px;
+}
+.seg button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) svg {
+  color: var(--accent);
+}
+.seg em {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.seg em[data-ask] {
+  color: var(--caution);
+  font-weight: 620;
+}
+.seg.wide {
+  display: flex;
+}
+.seg.wide button {
+  flex: 1;
+}
+/* The light plate below the chosen one. It glides to the next. */
+.seg button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) {
+  anchor-name: --picked;
+}
+.seg:has(> :is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']))::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  position-anchor: --picked;
+  top: anchor(top);
+  left: anchor(left);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  border-radius: 7px;
+  background: var(--raise);
+  box-shadow:
+    var(--lift),
+    0 0 0 0.5px var(--hair2);
+  pointer-events: none;
+  transition:
+    left var(--calm) var(--ease),
+    top var(--calm) var(--ease),
+    width var(--calm) var(--ease);
+}
+@supports not (anchor-name: --picked) {
+  .seg::before {
+    display: none;
+  }
+  .seg button:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) {
+    background: var(--raise);
+    box-shadow:
+      var(--lift),
+      0 0 0 0.5px var(--hair2);
+  }
+}
+
+/* ---------- Fields ---------- */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--hair2);
+  border-radius: 9px;
+  background-color: var(--inset);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+  transition:
+    border-color var(--fast),
+    box-shadow var(--fast);
+}
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+select {
+  height: 36px;
+  padding: 0 12px;
+}
+textarea {
+  min-height: 84px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+:is(input, select, textarea):hover:not(:disabled) {
+  border-color: var(--line);
+}
+/* A field shows its focus with its own edge, not with a second ring. */
+:is(
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+  select,
+  textarea
+):focus {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+:is(input, select, textarea):disabled {
+  opacity: 0.55;
+}
+input:is([type='checkbox'], [type='radio']) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+input[type='range'] {
+  min-width: 0;
+  accent-color: var(--accent);
+}
+input[type='color'] {
+  flex: none;
+  width: 42px;
+  height: 30px;
+  padding: 0;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: 0 0 0 1px var(--hair2);
+  cursor: pointer;
+}
+input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+input[type='color']::-webkit-color-swatch {
+  border: 0;
+}
+input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+/* An icon and a field without an edge of its own, in one frame. */
+.field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  min-width: 0;
+  padding: 0 11px;
+  border: 1px solid var(--hair2);
+  border-radius: 9px;
+  background: var(--inset);
+  color: var(--muted);
+  font-weight: 400;
+  transition:
+    border-color var(--fast),
+    box-shadow var(--fast);
+}
+.field:hover {
+  border-color: var(--line);
+}
+.field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+.field > svg {
+  width: 16px;
+  height: 16px;
+}
+.field input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+.field input:focus:not([type='checkbox'], [type='radio'], [type='range'], [type='color']) {
+  flex: 1;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+}
+.field > button {
+  flex: none;
+  margin-right: -5px;
+  padding: 4px;
+  border-radius: 6px;
+}
+.field > button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.field > button svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Lists to choose from ---------- */
+select {
+  padding-right: 32px;
+  overflow: hidden;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23879497' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+/* One with a picture or a word about each choice, see components/Pick.tsx. */
+.pick {
+  justify-content: flex-start;
+  gap: 8px;
+  height: 34px;
+  min-width: 0;
+  padding: 0 9px 0 11px;
+  border-radius: 9px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.pick:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pick svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.pick .avatar {
+  width: 18px;
+  height: 18px;
+}
+.pick > svg:last-child {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--muted);
+  transition: rotate 0.2s var(--ease);
+}
+.pick[aria-expanded='true'] > svg:last-child {
+  rotate: 180deg;
+}
+/* Where the browser can do it, the open list looks like every other list of the app. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-right: 10px;
+    background-image: none;
+  }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / 14px;
+    transition: rotate 0.2s var(--ease);
+  }
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+  ::picker(select) {
+    box-sizing: border-box;
+    min-width: max(anchor-size(self-inline), 150px);
+    max-height: min(360px, 60vh);
+    margin-block: 6px;
+    padding: 5px;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow:
+      0 0 0 1px var(--hair2),
+      var(--float);
+    color: var(--body);
+    opacity: 0;
+    translate: 0 -4px;
+    transition:
+      opacity var(--fast),
+      translate 0.2s var(--ease),
+      overlay var(--fast) allow-discrete,
+      display var(--fast) allow-discrete;
+  }
+  ::picker(select):popover-open {
+    opacity: 1;
+    translate: 0 0;
+  }
+  @starting-style {
+    ::picker(select):popover-open {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  select option,
+  select legend {
+    align-items: center;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: none;
+    color: var(--body);
+    font-size: 13px;
+    font-weight: 450;
+    white-space: nowrap;
+  }
+  select option {
+    display: flex;
+    gap: 9px;
+  }
+  select option:is(:hover, :focus-visible):not(:disabled) {
+    outline: 0;
+    background: var(--hov);
+    color: var(--ink);
+  }
+  select option:checked {
+    color: var(--ink);
+    font-weight: 550;
+  }
+  select option:disabled {
+    color: var(--placeholder);
+  }
+  select option::checkmark {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / 14px;
+  }
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
+/* ---------- Switches ---------- */
+.switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 20px;
+  background: var(--line);
+  transition: background-color 0.2s;
+}
+.switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 10px;
+  background: var(--knob);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  transition:
+    translate 0.24s var(--ease),
+    width 0.2s;
+}
+.switch:active:not(:disabled) span {
+  width: 19px;
+}
+.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.switch[aria-checked='true'] span {
+  background: var(--on-accent);
+  translate: 16px 0;
+}
+.switch[aria-checked='true']:active:not(:disabled) span {
+  translate: 13px 0;
+}
+/* The mark of one choice among several that are cards or rows. */
+.radio {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  transition: box-shadow var(--fast);
+}
+:is([aria-pressed='true'], [aria-checked='true'], .chosen) > .radio,
+:is([aria-pressed='true'], [aria-checked='true'], .chosen) > span > .radio {
+  box-shadow: inset 0 0 0 5px var(--accent);
+}
+
+/* ---------- Small marks ---------- */
+.count {
+  flex: none;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--sel);
+  color: var(--body);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: 19px;
+  text-align: center;
+}
+.count[data-tone='ask'] {
+  background: var(--caution);
+  color: var(--on-caution);
+  font-weight: 650;
+}
+.count:is([data-tone='done'], [data-tone='live']) {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+.count[data-tone='bad'] {
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 650;
+}
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.chip svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.chip:is([data-tone='good'], [data-tone='warn'])::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.chip[data-tone='warn']::before {
+  background: var(--caution);
+}
+.chip:is([data-tone='good'], [data-tone='warn']):has(> svg)::before {
+  display: none;
+}
+.chip[data-tone='good'] svg {
+  color: var(--accent);
+}
+.chip[data-tone='warn'] svg {
+  color: var(--caution);
+}
+.chip[data-tone='ask'] {
+  background: var(--caution-soft);
+  box-shadow: none;
+  color: var(--caution);
+}
+.chip[data-tone='ask'] svg {
+  color: inherit;
+}
+/* The state of something that lives: a session, a server. */
+.dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.dot[data-s='working'],
+.dot[data-s='on'] {
+  background: var(--accent);
+}
+.dot[data-s='waiting'] {
+  background: var(--caution);
+}
+.dot[data-s='waiting']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: ping 2.4s var(--ease) infinite;
+}
+@keyframes ping {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(2.7);
+  }
+}
+/* Three bars that move: something works here. See components/Signal.tsx for the strip of 12 pictures. */
+.beat {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 10px;
+  overflow: hidden;
+}
+.beat > svg:only-child {
+  display: block;
+  width: 11px;
+  height: 144px;
+  fill: var(--accent);
+  animation: beat 1.1s steps(12) infinite;
+}
+@keyframes beat {
+  to {
+    transform: translateY(-144px);
+  }
+}
+/* An icon on a small plate, at the start of a row or a card. */
+.tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--muted);
+}
+.tile svg {
+  width: 16px;
+  height: 16px;
+}
+.tile[data-tone='good'] {
+  background: var(--soft);
+  box-shadow: none;
+  color: var(--accent);
+}
+.tile[data-tone='warn'] {
+  background: var(--caution-soft);
+  box-shadow: none;
+  color: var(--caution);
+}
+/* The tile of a client has its color. */
+.tile[data-client] {
+  background: color-mix(in oklab, var(--k) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--k) 32%, transparent);
+}
+.tile[data-client] .clientLogo svg {
+  color: var(--k);
+}
+.clientLogo {
+  display: inline-flex;
+  flex: none;
+}
+/* The color of a client in every chart. */
+[data-client='claude'] {
+  --k: var(--claude);
+}
+[data-client='codex'] {
+  --k: var(--codex);
+}
+[data-client='opencode'] {
+  --k: var(--opencode);
+}
+/* How much of something is used. `--k` is its color. */
+.meter {
+  display: block;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--k, var(--accent)) 20%, var(--surface));
+}
+.meter i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 9px;
+  background: var(--k, var(--accent));
+}

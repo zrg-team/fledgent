@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="{language}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style>
+      :root {
+        --back: #14161f;
+        --ink: #f2ede2;
+        --soft: color-mix(in srgb, var(--ink) 66%, var(--back));
+        --faint: color-mix(in srgb, var(--ink) 13%, var(--back));
+        --edge: clamp(18px, 4vw, 64px);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        grid-template-rows: auto minmax(220px, 1fr) auto;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 560px;
+        overflow-x: hidden;
+        background: var(--back);
+        color: var(--ink);
+        font:
+          15px/1.4 'Avenir Next',
+          'Segoe UI Variable Text',
+          'Segoe UI',
+          Inter,
+          Roboto,
+          sans-serif;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 40px;
+        align-items: end;
+        justify-content: space-between;
+        padding: clamp(20px, 4vh, 44px) var(--edge) 14px;
+      }
+      h1 {
+        font:
+          750 clamp(38px, 6.4vw, 92px) / 0.98 'Avenir Next',
+          'Segoe UI Variable Display',
+          'Segoe UI',
+          Inter,
+          sans-serif;
+        letter-spacing: -0.04em;
+        text-wrap: balance;
+      }
+      .facts {
+        margin-top: 10px;
+        color: var(--soft);
+        font-size: 17px;
+      }
+      nav {
+        display: flex;
+        gap: 18px;
+        padding-bottom: 4px;
+      }
+      nav a {
+        color: var(--soft);
+        font-weight: 600;
+        text-decoration: underline;
+        text-decoration-color: var(--faint);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 6px;
+      }
+      nav a:hover {
+        color: var(--ink);
+        text-decoration-color: var(--ink);
+      }
+      #roll {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        cursor: pointer;
+      }
+      .stage {
+        position: relative;
+        min-height: 0;
+      }
+      .deck {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 14px clamp(16px, 2.4vw, 34px);
+        align-items: center;
+        padding: 16px var(--edge) clamp(16px, 3vh, 32px);
+      }
+      button {
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      #time:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 3px;
+      }
+      #play {
+        display: grid;
+        place-items: center;
+        width: 76px;
+        height: 76px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--back);
+        transition: transform 0.12s;
+      }
+      #play:active {
+        transform: scale(0.94);
+      }
+      #play svg {
+        width: 30px;
+        height: 30px;
+        fill: currentColor;
+      }
+      #play .stop,
+      #play[aria-pressed='true'] .go {
+        display: none;
+      }
+      #play .go {
+        translate: 2px 0;
+      }
+      #play[aria-pressed='true'] .stop {
+        display: block;
+      }
+      #time {
+        position: relative;
+        height: 76px;
+        cursor: pointer;
+        touch-action: none;
+      }
+      #time canvas {
+        width: 100%;
+        height: 100%;
+      }
+      .tracks {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        margin-left: -10px;
+      }
+      .tracks button {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 14.5px;
+        transition: opacity 0.15s;
+      }
+      .tracks button:hover {
+        background: var(--faint);
+      }
+      .tracks i {
+        width: 12px;
+        height: 12px;
+        border-radius: 4px;
+        background: var(--c);
+      }
+      .tracks small {
+        color: var(--soft);
+        font-size: inherit;
+      }
+      .tracks:has([aria-pressed='true']) button[aria-pressed='false'] {
+        opacity: 0.45;
+      }
+      .clock {
+        margin-left: auto;
+        align-self: center;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 700px) {
+        #play,
+        #time {
+          height: 58px;
+        }
+        #play {
+          width: 58px;
+        }
+        .tracks small {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1></h1>
+        <p class="facts"></p>
+      </div>
+      <nav></nav>
+    </header>
+    <div class="stage"><canvas id="roll"></canvas></div>
+    <div class="deck">
+      <button id="play" aria-pressed="false">
+        <svg class="go" viewBox="0 0 24 24">
+          <path d="M5 2.6v18.8a1 1 0 0 0 1.5.86l16-9.4a1 1 0 0 0 0-1.72l-16-9.4A1 1 0 0 0 5 2.6z" />
+        </svg>
+        <svg class="stop" viewBox="0 0 24 24">
+          <rect x="4" y="3" width="5.6" height="18" rx="1.4" />
+          <rect x="14.4" y="3" width="5.6" height="18" rx="1.4" />
+        </svg>
+      </button>
+      <div id="time" tabindex="0" role="slider"><canvas></canvas></div>
+      <div class="tracks"></div>
+    </div>
+    <script>
+      window.data = '{data}'
+    </script>
+    <script>
+      const words = {
+        en: { play: 'Play', loop: 'seamless loop', bpm: 'bpm', place: 'Place in the piece' },
+        vi: { play: 'Nghe', loop: 'lặp liền mạch', bpm: 'nhịp/phút', place: 'Vị trí trong bài' },
+      }
+      const d = window.data,
+        t = words[document.documentElement.lang.slice(0, 2)] ?? words.en,
+        $ = (q) => document.querySelector(q),
+        root = document.documentElement
+      if (d.look.back) root.style.setProperty('--back', d.look.back)
+      if (d.look.ink) root.style.setProperty('--ink', d.look.ink)
+      const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+      $('h1').textContent = d.title
+      $('.facts').textContent = [d.style, d.key, `${d.bpm} ${t.bpm}`, clock(d.seconds), d.loop && t.loop]
+        .filter(Boolean)
+        .join(', ')
+      $('#play').ariaLabel = t.play
+      $('#time').ariaLabel = t.place
+      for (const file of d.files)
+        $('nav').append(
+          Object.assign(document.createElement('a'), {
+            href: encodeURIComponent(file),
+            download: file,
+            textContent: file.split('.').pop().toUpperCase().replace('MID', 'MIDI'),
+          }),
+        )
+
+      // Tracks: a click shows one track alone
+      let chosen = null
+      d.tracks.forEach((track, i) => {
+        const b = document.createElement('button')
+        b.style.setProperty('--c', track.colour)
+        b.ariaPressed = false
+        b.append(document.createElement('i'), track.name + ' ')
+        if (track.plays !== track.name)
+          b.append(Object.assign(document.createElement('small'), { textContent: track.plays }))
+        b.onclick = () => {
+          chosen = chosen === i ? null : i
+          document.querySelectorAll('.tracks button').forEach((x, k) => (x.ariaPressed = k === chosen))
+          draw()
+        }
+        $('.tracks').append(b)
+      })
+      const time = Object.assign(document.createElement('span'), { className: 'clock' })
+      $('.tracks').append(time)
+
+      // Sound. It is inside of this page, so that the loop has no gap and no server is needed.
+      let ctx,
+        buffer,
+        source = null,
+        from = 0,
+        place = 0
+      const round = d.loop ? d.samples / 48000 : d.seconds
+      async function start(at = place) {
+        ctx ??= new AudioContext()
+        await ctx.resume()
+        buffer ??= await ctx.decodeAudioData(
+          Uint8Array.from(atob(d.audio), (c) => c.charCodeAt(0)).buffer,
+        )
+        stop()
+        // Some players keep the silence that the encoder puts in front.
+        const late = buffer.length > d.samples ? d.skip / buffer.sampleRate : 0
+        if (at >= round - 0.05) at = 0
+        source = new AudioBufferSourceNode(ctx, {
+          buffer,
+          loop: d.loop,
+          loopStart: late,
+          loopEnd: late + round,
+        })
+        source.connect(ctx.destination)
+        source.start(0, late + at)
+        from = ctx.currentTime - at
+        const mine = source
+        source.onended = () => {
+          if (source !== mine) return
+          source = null
+          place = 0
+          $('#play').ariaPressed = false
+          draw()
+        }
+        $('#play').ariaPressed = true
+        requestAnimationFrame(tick)
+      }
+      function stop() {
+        if (!source) return
+        const old = source
+        source = null
+        old.stop()
+        $('#play').ariaPressed = false
+      }
+      const now = () => {
+        if (!source) return place
+        const s = Math.max(0, ctx.currentTime - from - (ctx.outputLatency || 0))
+        return d.loop ? s % round : Math.min(s, round)
+      }
+      function tick() {
+        if (!source) return
+        place = now()
+        draw()
+        requestAnimationFrame(tick)
+      }
+      const toggle = () => {
+        if (!source) return start()
+        place = now()
+        stop()
+        draw()
+      }
+      $('#play').onclick = toggle
+      $('#roll').onclick = toggle
+
+      // Drawing
+      const fit = (canvas) => {
+        const k = Math.min(2, devicePixelRatio || 1),
+          w = canvas.clientWidth,
+          h = canvas.clientHeight
+        if (canvas.width !== Math.round(w * k) || canvas.height !== Math.round(h * k)) {
+          canvas.width = Math.round(w * k)
+          canvas.height = Math.round(h * k)
+        }
+        const c = canvas.getContext('2d')
+        c.setTransform(k, 0, 0, k, 0, 0)
+        c.clearRect(0, 0, w, h)
+        return { c, w, h }
+      }
+      const pitched = d.tracks.filter((x) => !x.drums),
+        all = pitched.flatMap((x) => x.notes.map((n) => n[2])),
+        low = Math.min(...all, 48) - 1,
+        high = Math.max(...all, 72) + 1,
+        kinds = [
+          'kick',
+          'low',
+          'mid',
+          'high',
+          'conga',
+          'bongo',
+          'snare',
+          'clap',
+          'snap',
+          'rim',
+          'block',
+          'tamb',
+          'shaker',
+          'hat',
+          'pedal',
+          'open',
+          'ride',
+          'bell',
+          'triangle',
+          'crash',
+          'swell',
+        ],
+        used = kinds.filter((k) => d.tracks.some((x) => x.drums && x.notes.some((n) => n[2] === k)))
+      const css = getComputedStyle(root),
+        ink = css.getPropertyValue('--ink').trim(),
+        font = getComputedStyle(document.body).fontFamily,
+        calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const bars = d.beats.filter((_, i) => i % d.meter === 0),
+        chords = d.sections.flatMap((s) => s.chords)
+      function draw() {
+        const p = place
+        roll(p)
+        line(p)
+        time.textContent = `${clock(p)} / ${clock(d.seconds)}`
+        $('#time').ariaValueNow = Math.round(p)
+      }
+      function roll(p) {
+        const { c, w, h } = fit($('#roll')),
+          span = Math.max(5, Math.min(11, w / 130)),
+          px = w / span,
+          head = Math.round(w * 0.24),
+          X = (s) => head + (s - p) * px,
+          top = 46,
+          drums = used.length ? Math.min(h * 0.2, used.length * 13 + 8) : 0,
+          floor = h - drums - 10,
+          step = (floor - top) / (high - low),
+          Y = (k) => floor - (k - low) * step,
+          thick = Math.max(3.5, Math.min(15, step * 1.25)),
+          edge = $('h1').getBoundingClientRect().left
+        const seen = (a, l) => X(a + l) > -20 && X(a) < w + 20
+        /** A loop shows its next round behind its end. */
+        const shifts = d.loop ? [-round, 0, round] : [0]
+        c.lineWidth = 1
+        for (const by of shifts) {
+          for (const b of bars) {
+            const x = X(b + by)
+            if (x < -10 || x > w + 10) continue
+            c.globalAlpha = 0.11
+            c.fillStyle = ink
+            c.fillRect(x, top - 8, 1, h - top + 8)
+          }
+          c.globalAlpha = 1
+          for (const s of d.sections) {
+            const x = X(s.from + by),
+              end = X(s.to + by)
+            if (end < 0 || x > w) continue
+            c.globalAlpha = 0.4
+            c.fillStyle = ink
+            c.fillRect(x, 0, 2, h)
+            c.globalAlpha = 1
+            c.font = `700 17px ${font}`
+            c.fillText(
+              s.name,
+              Math.min(Math.max(x + 10, edge), end - c.measureText(s.name).width - 12),
+              17,
+            )
+          }
+          c.font = `500 14px ${font}`
+          for (const [i, [at, name]] of chords.entries()) {
+            const x = X(at + by),
+              next = X((chords[i + 1]?.[0] ?? round) + by)
+            if (x < -80 || x > w || next - x < c.measureText(name).width + 6) continue
+            c.globalAlpha = at + by <= p && next > head ? 1 : 0.55
+            c.fillText(name, x + 10, 37)
+          }
+          c.globalAlpha = 1
+          // The first track of the score lies on top, so the melody is never hidden.
+          for (let i = d.tracks.length - 1; i >= 0; i--) {
+            const track = d.tracks[i],
+              dim = chosen !== null && chosen !== i
+            for (const [a, l, k, v] of track.notes) {
+              const at = a + by
+              if (at > p + span) break
+              if (!seen(at, l)) continue
+              const since = p - at,
+                on = since >= 0 && since < Math.max(l, 0.1),
+                gone = since >= l
+              c.fillStyle = track.colour
+              c.globalAlpha = dim ? 0.07 : gone ? 0.26 : on ? 1 : 0.4 + 0.45 * v
+              if (track.drums) {
+                const y = h - 10 - (used.indexOf(k) + 0.5) * (drums / used.length),
+                  hit = !calm && since >= 0 && since < 0.16 ? 1 - since / 0.16 : 0,
+                  r =
+                    (k === 'kick' ? 5.2 : k === 'snare' || k === 'clap' ? 4.6 : 3.2) *
+                    (0.6 + 0.5 * v) *
+                    (1 + hit * 1.1)
+                c.globalAlpha = dim ? 0.07 : since > 0.16 ? 0.24 : hit ? 1 : 0.65
+                c.beginPath()
+                c.arc(X(at), y, r, 0, 7)
+                c.fill()
+                continue
+              }
+              const y = Y(k),
+                wide = Math.max(4, l * px - 2),
+                x = X(at)
+              if (on && !dim && !calm) {
+                // A soft light around a note while it sounds, that fades with it.
+                c.globalAlpha = 0.28 * Math.exp(-since * 2.2)
+                c.beginPath()
+                c.roundRect(x - 5, y - thick / 2 - 5, wide + 10, thick + 10, thick)
+                c.fill()
+                c.globalAlpha = 1
+              }
+              c.beginPath()
+              c.roundRect(x, y - thick / 2, wide, thick, Math.min(thick / 2, 5))
+              c.fill()
+            }
+          }
+        }
+        c.globalAlpha = 1
+        c.fillStyle = ink
+        c.fillRect(head - 1, 0, 2, h)
+      }
+      function line(p) {
+        const { c, w, h } = fit($('#time canvas')),
+          X = (s) => (s / d.seconds) * w,
+          most = Math.max(...d.loud),
+          Y = (v) => Math.max(0.06, Math.min(1, 1 + (v - most) / 20)),
+          count = Math.floor(w / 5)
+        for (let i = 0; i < count; i++) {
+          const s = (i / count) * d.seconds,
+            v = d.loud[Math.max(0, Math.min(d.loud.length - 1, Math.round((s - 1.5) / 0.3)))] ?? -60,
+            size = Y(v) * (h - 26)
+          c.fillStyle = ink
+          c.globalAlpha = s <= p ? 1 : 0.3
+          c.beginPath()
+          c.roundRect(i * 5, h - size, 3.2, size, 1.6)
+          c.fill()
+        }
+        c.globalAlpha = 1
+        c.font = `600 13px ${font}`
+        let last = -99
+        for (const s of d.sections) {
+          const x = X(s.from)
+          c.globalAlpha = p >= s.from && p < s.to ? 1 : 0.6
+          if (x < last) continue
+          c.fillText(s.name, x, 13)
+          last = x + c.measureText(s.name).width + 10
+        }
+        c.globalAlpha = 1
+      }
+      const seek = (e) => {
+        const box = $('#time').getBoundingClientRect()
+        place = Math.max(0, Math.min(d.seconds - 0.05, ((e.clientX - box.left) / box.width) * d.seconds))
+        draw()
+      }
+      let was = false
+      $('#time').onpointerdown = (e) => {
+        $('#time').setPointerCapture(e.pointerId)
+        was = !!source
+        stop()
+        seek(e)
+      }
+      $('#time').onpointermove = (e) => $('#time').hasPointerCapture(e.pointerId) && seek(e)
+      $('#time').onpointerup = () => was && start(place)
+      addEventListener('keydown', (e) => {
+        if (e.target.matches('button, a') && (e.key === ' ' || e.key === 'Enter')) return
+        const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key]
+        if (e.key === ' ') toggle()
+        else if (by) {
+          const run = !!source
+          place = Math.max(0, Math.min(d.seconds - 0.1, now() + by))
+          stop()
+          run ? start(place) : draw()
+        } else return
+        e.preventDefault()
+      })
+      $('#time').ariaValueMin = 0
+      $('#time').ariaValueMax = Math.round(d.seconds)
+      new ResizeObserver(draw).observe($('.stage'))
+      draw()
+    </script>
+  </body>
+</html>

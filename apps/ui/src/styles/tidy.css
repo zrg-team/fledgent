@@ -1,0 +1,422 @@
+/* What can be better in the memories, see features/memory/tidy/TidyPanel.tsx. */
+
+/* New suggestions wait for the user: a light runs over the button once. */
+.tidyCall {
+  display: contents;
+}
+.tidyCall[data-new='true'] > .btn.primary {
+  position: relative;
+  overflow: hidden;
+}
+.tidyCall[data-new='true'] > .btn.primary::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 32%, rgb(255 255 255 / 50%) 50%, transparent 68%);
+  transform: translateX(100%);
+  animation: tidyGleam 1s 0.45s var(--ease) backwards;
+  content: '';
+  pointer-events: none;
+}
+@keyframes tidyGleam {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* While a client compares them, a light goes over the map. */
+.memStage[data-busy] {
+  overflow: hidden;
+}
+.memStage[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -34%;
+  z-index: 4;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.16;
+  pointer-events: none;
+  animation: tidyLight 2.6s ease-in-out infinite;
+}
+@keyframes tidyLight {
+  to {
+    transform: translateX(400%);
+  }
+}
+
+/* ---------- Before a look: what it takes ---------- */
+.tidyStart {
+  display: grid;
+  gap: 13px;
+}
+.tidyStart > .btn {
+  justify-self: start;
+}
+.tidyEffort {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  color: var(--body);
+  font-size: 13px;
+  list-style: none;
+}
+.tidyEffort li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tidyEffort svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.tidyEffort b {
+  color: var(--ink);
+  font-weight: 570;
+}
+.tidyLast {
+  display: grid;
+  gap: 3px;
+}
+.tidyLast b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 570;
+}
+.tidyLast b svg {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+}
+.inspector .tidyQuiet {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.tidyWho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  color: var(--body);
+  font-size: 13px;
+}
+.tidyWho .pick {
+  max-width: 100%;
+}
+
+/* ---------- While it runs, and by itself ---------- */
+.tidyRunning,
+.tidyAuto {
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.inspector .tidyRunning {
+  gap: 9px;
+}
+.tidyWhat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tidyWhat > span {
+  color: var(--k);
+}
+.tidyWhat .clientLogo svg {
+  width: 17px;
+  height: 17px;
+}
+.tidyWhat b {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 570;
+}
+.tidyWhat .btn svg {
+  width: 11px;
+  height: 11px;
+  fill: currentcolor;
+}
+.tidyRunning small {
+  font-variant-numeric: tabular-nums;
+}
+.inspector .tidyAuto {
+  gap: 12px;
+}
+.tidyAuto .keepLine b {
+  font-weight: 570;
+}
+/* Where it is the other way round. The switch alone would tell only half of it. */
+.tidyAuto .keepLine .tidyExcept {
+  margin-top: 5px;
+  color: var(--ink);
+}
+
+/* ---------- The suggestions ---------- */
+.tidyPlace > ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tidyBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  min-height: 30px;
+}
+.tidyBar h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+}
+.tidyBar h3 small {
+  font-weight: 450;
+}
+/* What is decided folds up, and those below it move up with it. */
+.tidyItem {
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+  padding-bottom: 10px;
+  transition:
+    grid-template-rows 0.24s var(--ease),
+    padding 0.24s var(--ease),
+    opacity 0.2s;
+}
+.tidyItem:last-child {
+  padding-bottom: 0;
+}
+.tidyItem[data-leaving] {
+  grid-template-rows: 0fr;
+  padding-bottom: 0;
+  opacity: 0;
+}
+.tidyItem[data-leaving] .tidyCard {
+  overflow: hidden;
+  padding-block: 0;
+}
+/* The notes that go move into the one that stays. */
+.tidyNotes li {
+  transition: translate 0.18s ease-in;
+}
+.tidyItem[data-leaving] .tidyNotes li + li {
+  translate: 0 -26px;
+}
+.tidyCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  min-height: 0;
+  padding: 13px 14px 12px;
+  border-radius: 12px;
+  transition: padding 0.24s var(--ease);
+  animation: tidyIn 0.26s var(--ease);
+}
+/* The one that the user comes back to */
+.tidyCard[data-shown] {
+  box-shadow:
+    inset 0 0 0 1px var(--accent-edge),
+    var(--lift);
+}
+@keyframes tidyIn {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.tidyTop {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tidyTop > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.tidyTop b {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 570;
+}
+.tidyCard .memText {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.tidySays small {
+  display: block;
+  margin-top: 4px;
+}
+.tidyName {
+  color: var(--ink);
+  font-style: normal;
+  font-weight: 550;
+}
+.tidyCard .link {
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+}
+.tidyCard .link svg {
+  width: 13px;
+  height: 13px;
+}
+.tidyNotes {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tidyNotes li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tidyNotes li > svg {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.tidyNotes small {
+  flex: none;
+  margin-left: auto;
+}
+.tidyFacts {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.tidyFacts ul {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  list-style: none;
+}
+.tidyFacts li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 9px;
+  padding: 7px 11px 7px 10px;
+}
+.tidyFacts li > svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+.tidyFacts li .memText {
+  color: var(--ink);
+}
+.tidyFacts [data-way='goes'] {
+  background: var(--danger-soft);
+}
+.tidyFacts [data-way='goes'] > svg {
+  color: var(--danger);
+}
+/* Green in every theme. The color of a theme can be close to the red one. */
+.tidyFacts [data-way='comes'] {
+  background: color-mix(in oklab, var(--tk-good) 18%, var(--surface));
+}
+.tidyFacts [data-way='comes'] > svg {
+  color: var(--tk-good);
+}
+.tidyFacts li small {
+  display: block;
+  color: var(--body);
+}
+.tidyFacts li em {
+  display: block;
+  margin-top: 3px;
+  color: var(--caution);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 570;
+}
+.tidyProof,
+.tidyAgainst {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.tidyProof blockquote, .tidyAgainst li:not(:last-child)) {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border: 0;
+  border-left: 3px solid var(--hair2);
+  background: none;
+}
+.tidyAgainst li:not(:last-child) {
+  border-color: var(--caution-edge);
+}
+.tidyWhole .memText {
+  max-height: 340px;
+  margin-top: 10px;
+  overflow: auto;
+}
+.tidyWhole h4 {
+  margin: 0 0 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 570;
+}
+.tidyActs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* ---------- What was done ---------- */
+.tidyDone .row {
+  align-items: flex-start;
+}
+.tidyDone .row > svg {
+  margin-top: 2px;
+}
+.tidyDone .row > span {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+}
+.tidyDone .link {
+  color: var(--ink);
+  font-weight: 550;
+  text-align: left;
+  white-space: normal;
+}
+.tidyDone small {
+  max-width: 100%;
+}
+.tidyDone .autoTag {
+  margin-left: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memStage[data-busy]::after {
+    inset: 0;
+    width: auto;
+    background: var(--accent);
+    opacity: 0.07;
+  }
+}

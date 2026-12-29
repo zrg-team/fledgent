@@ -1,0 +1,264 @@
+// What holds the interface together: the same parts for the same things, a name for every button, no
+// styles without a use, and the small rules behind the search, the messages, the memories and the charts.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { build } from 'esbuild'
+import ts from 'typescript'
+
+const root = 'apps/ui/src'
+const files = fs
+  .readdirSync(root, { recursive: true })
+  .map((name) => name.replaceAll('\\', '/'))
+  .filter((name) => /\.tsx?$/.test(name))
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8')
+async function load(name) {
+  const { outputFiles } = await build({
+    entryPoints: [`${root}/${name}.ts`],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    write: false,
+  })
+  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+}
+
+/** The parts of `components` with these names in their path that a file uses. */
+const partsOf = (name, wanted) =>
+  [...read(name).matchAll(/from '[./]+\/((?:components|features)\/[^']+)'/g)]
+    .map((m) => m[1])
+    .filter((x) => wanted.test(x))
+    .sort()
+
+test('the pages for skills and for servers are made of the same parts', () => {
+  const shelf = /components\/(shelf\/(?!CheckList|ShelfMark)|details\/(?!Facts)|PageBar)/
+  for (const [skills, servers] of [
+    ['skills/Mine', 'mcp/Installed'],
+    ['skills/Discover', 'mcp/Discover'],
+    ['skills/SkillPanel', 'mcp/ServerPanel'],
+    ['skills/SkillDetails', 'mcp/ServerDetails'],
+  ]) {
+    const one = partsOf(`features/${skills}.tsx`, shelf),
+      two = partsOf(`features/${servers}.tsx`, shelf)
+    assert.ok(one.length > 1, skills)
+    assert.deepEqual(one, two, `${skills} and ${servers}`)
+  }
+})
+
+test('new skills look the same, from sessions and from documents', () => {
+  const at = { sessions: 'features/studio/PendingRun.tsx', documents: 'features/documents/TestBar.tsx' }
+  for (const [from, name] of Object.entries(at))
+    for (const part of ['ReviewBar', 'TestedBy'])
+      assert.match(read(name), new RegExp(`<${part}\\b`), from)
+  for (const name of ['studio/PendingRun', 'studio/DraftReview', 'studio/LiveRun', 'documents/Review'])
+    assert.match(read(`features/${name}.tsx`), /<ReviewCard\b/, name)
+})
+
+/** Every element with this tag in the source, with its attributes. */
+function elements(name, tag) {
+  const found = [],
+    source = ts.createSourceFile(name, read(name), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const visit = (node) => {
+    if (ts.isJsxOpeningLikeElement(node) && node.tagName.getText() === tag) {
+      const own = node.attributes.properties
+      found.push({
+        line: source.getLineAndCharacterOfPosition(node.pos).line + 1,
+        has: (attribute) => own.some((a) => ts.isJsxAttribute(a) && a.name.getText() === attribute),
+        text: (attribute) =>
+          own
+            .find((a) => ts.isJsxAttribute(a) && a.name.getText() === attribute)
+            ?.initializer?.getText() ?? '',
+      })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+test('a button that shows only an icon has a name and says it', () => {
+  const silent = [],
+    nameless = []
+  for (const name of files.filter((x) => x.endsWith('.tsx')))
+    for (const tag of ['button', 'a', 'summary'])
+      for (const e of elements(name, tag)) {
+        if (!/\biconBtn\b/.test(e.text('className'))) continue
+        if (!e.has('aria-label')) nameless.push(`${name}:${e.line}`)
+        if (!e.has('data-tip')) silent.push(`${name}:${e.line}`)
+      }
+  assert.deepEqual(nameless, [])
+  // The message goes away by itself. Its cross is the only thing beside the words.
+  assert.deepEqual(
+    silent.filter((x) => !x.startsWith('features/notices/Toast.tsx')),
+    [],
+  )
+})
+
+test('every class in the styles is used', () => {
+  const words = new Set(files.flatMap((name) => read(name).match(/[A-Za-z_][\w-]*/g) ?? []))
+  const unused = [],
+    // The terminal and the icons come with classes of their own, and the marks of a cover are counted.
+    elsewhere = /^(xterm|slider$|lucide$|m\d$)/
+  for (const name of fs.readdirSync(root + '/styles').filter((x) => x.endsWith('.css'))) {
+    const css = read('styles/' + name)
+      .replace(/\/\*[^]*?\*\//g, '')
+      .replace(/url\([^)]*\)/g, '')
+    for (const [, selector] of css.matchAll(/([^{};]+)\{/g)) {
+      if (selector.trim().startsWith('@')) continue
+      for (const [, known] of selector.matchAll(/\.([A-Za-z_][\w-]*)/g))
+        if (!words.has(known) && !elsewhere.test(known)) unused.push(`${name} .${known}`)
+    }
+  }
+  assert.deepEqual([...new Set(unused)], [])
+})
+
+/** The rules of all stylesheets, without what is said about them. */
+const rules = fs
+  .readdirSync(root + '/styles')
+  .filter((x) => x.endsWith('.css'))
+  .map((name) => [name, read('styles/' + name).replace(/\/\*[^]*?\*\//g, '')])
+
+test('scrollbars look the same everywhere', () => {
+  // Either of these turns off the ones of base.css, and Windows then draws its own with arrows.
+  const others = rules.filter(
+    ([name, css]) => name !== 'base.css' && /scrollbar-(color|width: thin)/.test(css),
+  )
+  assert.deepEqual(
+    others.map(([name]) => name),
+    [],
+  )
+})
+
+test('a map keeps its lines when every node was put somewhere else', () => {
+  // Nothing is left in the columns then, and a browser draws no lines in a picture without a height.
+  const [, wires] = new Map(rules).get('canvas.css').match(/\n\.wires \{([^}]*)\}/)
+  assert.match(wires, /min-height: [1-9]/)
+})
+
+test('every panel at the right stands in the same frame', () => {
+  const beside = files.filter((name) => /className=\{?['"`]beside['"` ]/.test(read(name)))
+  assert.deepEqual(beside, ['components/details/Beside.tsx'])
+})
+
+test('the best hits come first, and a name counts more than what stands beside it', async () => {
+  const { rank, rate } = await load('features/search/rank')
+  const all = [
+    { group: 'agents', text: 'notes', note: 'C:/work/costs' },
+    { group: 'go', text: 'Cost' },
+    { group: 'go', text: 'Accost' },
+    { group: 'sessions', text: 'Show the cost of a day' },
+    { group: 'theme', text: 'Paper' },
+  ]
+  assert.deepEqual(
+    rank(all, ['cost'], 9).map((x) => x.text),
+    ['Cost', 'Accost', 'Show the cost of a day', 'notes'],
+  )
+  assert.equal(rank(all, ['cost'], 2).length, 2)
+  assert.equal(rate({ group: 'go', text: 'Cost' }, ['cost', 'day']), 0)
+  // Without accents, too.
+  assert.ok(rate({ group: 'go', text: 'Bộ nhớ' }, ['bo']) > 0)
+})
+
+test('nobody is told about work on the page that shows it', async () => {
+  const { showsItself } = await load('features/notices/model')
+  assert.equal(showsItself('testDrafts', 'a', 'documents'), true)
+  assert.equal(showsItself('testDrafts', 'a', 'home'), false)
+  assert.equal(showsItself('drive', 'a', 'studio'), true)
+  // The page of the costs only turns an icon.
+  assert.equal(showsItself('costScan', undefined, 'machineCosts'), false)
+})
+
+test('a memory does not say its title twice', async () => {
+  const { below, fits, everything, goesOn, isCut } = await load('features/memory/model')
+  assert.equal(below('Use pnpm', '# Use pnpm\n\nNever npm.'), 'Never npm.')
+  assert.equal(below('Use pnpm.', 'Use pnpm. Never npm.'), 'Never npm.')
+  assert.equal(below('Use pnpm', 'Use pnpm for all scripts'), 'Use pnpm for all scripts')
+  assert.equal(below('Prices', 'They are in cents.'), 'They are in cents.')
+  assert.ok(isCut('Prices are in…', 'Prices are in cents, never in dollars.'))
+  assert.equal(goesOn('Prices are in…', 'Prices are in cents.'), '… cents.')
+  const m = { kind: 'project', place: 'shop', clients: ['codex'], at: Date.now(), reach: 'list' }
+  assert.ok(fits(m, everything))
+  assert.ok(fits(m, { ...everything, sort: 'new', client: 'codex' }))
+  assert.ok(!fits(m, { ...everything, sort: 'check' }))
+  assert.ok(!fits(m, { ...everything, client: 'claude' }))
+})
+
+test('what Fledgent itself asks is shown like a session', async () => {
+  const { sessionOf, lookOf } = await load('features/running/ownRuns')
+  const { createTranslator } = await load('../../../packages/i18n/index')
+  const now = 1e12,
+    load1 = { cpu: 1, memory: 2, count: 1 }
+  const question = (id, since, ended = null, more) => ({
+    ...{ id, about: 'api', since: now - since, ended: ended && now - ended, failed: false },
+    ...{ load: ended ? null : load1, ...more },
+  })
+  const run = {
+    ...{ id: 'f1', op: 'testDrafts', agent: 'a', client: 'opencode', auto: true, of: 4 },
+    ...{ since: now - 60000, ended: null, load: load1, asked: [] },
+  }
+  for (const locale of ['en', 'vi']) {
+    const t = createTranslator(locale)
+    const fresh = sessionOf(run, t, now)
+    assert.equal(fresh.name, 'Fledgent')
+    assert.deepEqual([fresh.client, fresh.state, fresh.terminal], ['opencode', 'working', 'f1'])
+    assert.equal(fresh.doing.label, t('tidy.preparing'))
+    // One question is what the run does. The answers before it are its last steps, the newest first.
+    const failed = question('2', 45000, 30000, { failed: true })
+    const second = { ...run, asked: [question('1', 50000, 45000), failed, question('3', 20000)] }
+    const one = sessionOf(second, t, now)
+    assert.equal(one.doing.label, t('tidy.step', { step: 3, steps: 4 }))
+    assert.equal(one.doing.at, now - 20000)
+    assert.deepEqual(one.tasks, [])
+    assert.deepEqual(
+      one.steps.map((s) => [s.label, s.took, s.failed]),
+      [
+        [t('running.question', { n: '2' }) + ' · api', 15000, true],
+        [t('running.question', { n: '1' }) + ' · api', 5000, false],
+      ],
+    )
+    // Its activity is counted like that of a session: the last column has the last 20 seconds.
+    assert.equal(one.beat.length, 30)
+    assert.deepEqual(one.beat.slice(-4), [0, 2, 1, 1])
+    // Several of them hang beside it, on the map only.
+    const three = { ...run, asked: [question('1', 9000), question('2', 8000), question('3', 7000)] }
+    assert.deepEqual(
+      sessionOf(three, t, now).tasks.map((x) => [x.id, x.kind, x.title]),
+      ['1', '2', '3'].map((n) => [n, 'question', t('running.question', { n }) + ' · api']),
+    )
+    assert.deepEqual(lookOf(three, t).tasks, [])
+    // More questions than expected do not make "5 of 4".
+    const more = [1, 2, 3, 4].map((n) => question(String(n), 50000 - n, 40000 - n))
+    const fifth = sessionOf({ ...run, asked: [...more, question('5', 100)] }, t, now)
+    assert.equal(fifth.doing.label, t('tidy.step', { step: 5, steps: 5 }))
+  }
+})
+
+test('a chart shows days, weeks or months without a gap, and ends at a clean number', async () => {
+  const { dayOf, daysAgo, since } = await load('lib/dates'),
+    { topOf } = await load('components/report/series')
+  for (const [days, unit, most] of [
+    [3, 'day', 14],
+    [30, 'day', 31],
+    [31, 'week', 5],
+    [200, 'week', 31],
+    [700, 'month', 25],
+  ]) {
+    const { unit: found, spans } = since(dayOf(daysAgo(days)))
+    assert.equal(found, unit, days + ' days')
+    assert.ok(spans.length <= most, `${days} days are ${spans.length} columns`)
+    assert.ok(spans[0].from <= dayOf(daysAgo(days)), days + ' days')
+    assert.ok(spans.at(-1).to >= dayOf(Date.now()), days + ' days')
+    // The next one begins on the day after the last.
+    for (let i = 1; i < spans.length; i++)
+      assert.equal(Date.parse(spans[i].from) - Date.parse(spans[i - 1].to), 86400000, days + ' days')
+  }
+  for (const [max, whole, top] of [
+    [7, true, 8],
+    [1, true, 2],
+    [96, false, 100],
+    [0.031, false, 0.04],
+    [1234, true, 1500],
+  ])
+    assert.ok(Math.abs(topOf(max, whole) - top) < 1e-9, `${max}: ${topOf(max, whole)}`)
+})

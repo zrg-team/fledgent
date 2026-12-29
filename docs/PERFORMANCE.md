@@ -1,0 +1,423 @@
+# Performance
+
+## Summary
+
+With the Memory page open and nobody touching it, Fledgent needs about a tenth of one processor core and 257 MB. Minimised, it needs no processor time and 107 MB. The app is open all day beside working agents, so this resting cost matters more than any single slow click.
+
+| Part of the open app | Processor time, ms/s | Memory, MB |
+| --- | --- | --- |
+| Page | 35.3 | 97.0 |
+| Graphics | 27.6 | 65.5 |
+| Memory program | 19.9 | 13.6 |
+| Background program, then still in Node | 10.0 | 35.7 |
+| Two waiting programs | 4.6 | 1.3 |
+| Window and browser process | 2.3 | 30.4 |
+| Helpers of the browser | 0.0 | 13.8 |
+| **Together** | **99.7** | **257.3** |
+
+Measured on December 29, 2026, with the Memory page open for 20 seconds, nobody touching it, and real data. The background program has been a Rust program since that evening, see [From Node to Rust](#from-node-to-rust). The table has to be measured again with it.
+
+**Two causes explain most of what is left:**
+
+- **Work is repeated although nothing has changed.** The memory program builds everything again every 15 seconds while its page is open, the cost report adds up all logs again, and the project list reads the same files once per project.
+- **Small figures move all the time.** The mascot and the project icons make the browser compute the layout 5 to 11 times a second on every page.
+
+The amount of code at the start is not one of them. About 40 % of it belongs to pages that are not open yet, but loading those later [brought nothing](#what-was-tried-without-gain).
+
+**The order that pays off most:** start the background program before the window, ship Freehand already translated, look at each file once per project list, and let the memory program skip unchanged looks. All four are small. The first is done, and the next two have been tried in a copy.
+
+**The rule behind all of it:** measure first, do less work second, and write it in Rust third. A faster language only makes unnecessary work cheaper.
+
+## How to measure
+
+Measure the old and the new build in turns, on the same made-up home, and compare medians. A single run says nothing here: other agents often build on the same computer, and a start can take 0.27 s or 0.57 s only because of the order.
+
+| Question | Number to use | How to get it |
+| --- | --- | --- |
+| Is a still page cheap? | Processor time per second of the page and of the graphics process | `Performance.getMetrics` (`TaskDuration`) for the page, processor time of the graphics process over 3 to 6 s |
+| Does something move without need? | Layouts and style updates per second | `LayoutCount` and `RecalcStyleCount`, twice, a few seconds apart |
+| Is a request cheap? | Time of the first and of the later answers, processor time per request, size of the answer | Start `fledgent-app --session` and send the request 100 times |
+| How much memory? | The memory only this program uses (`WorkingSetPrivate`), after real work and not after the start | `Win32_PerfRawData_PerfProc_Process` |
+| Where does the time go? | Times of the parts of the slow step | `Instant` around each part and `eprintln!`, removed again afterwards, or a trace of the page |
+| Does the start feel fast? | Time until the projects are visible | Cold page and cold program, at least five times |
+
+Six mistakes that gave wrong results before:
+
+- **Measuring one easy request.** `--optimize-for-size` looked like half the memory with the project list alone. With mixed work it saved a quarter, and each list then cost more than twice the processor time.
+- **Always the same order.** The first program of a pair pays for the cold disk and the virus scanner. Swap the order in each round.
+- **Fresh `.exe` files.** Windows Defender scans a new program once, which adds up to 1.7 s to its first start.
+- **Waiting in the measuring script.** `spawnSync` blocks the script itself and shows up as a delay of the app.
+- **Too few rounds.** After two rounds, the Running page seemed to cost half as much again as before its new look. After four it was the same, 113 instead of 112 ms/s.
+- **Reading reserved memory.** Bun showed 220 MB reserved but used 36 MB. Report the used memory, and mention the reserved one only when it is large.
+
+Use a made-up home with many sessions (12 projects, 720 sessions, a few long ones). Never measure with paid client calls: `FLEDGENT_PLAN` and a stand-in client replace them.
+
+## Budgets
+
+A change that breaks one of these limits needs a reason or a fix. "ms/s" is processor time per second: 100 ms/s is a tenth of one processor core.
+
+| What | Limit | Measured on 29 December 2026 |
+| --- | --- | --- |
+| Open window at rest, page and graphics together | 60 ms/s | 63 ms/s in the open app |
+| Sessions page with one working agent | 80 ms/s | 56 to 70 ms/s |
+| Window that is minimised or hidden | 0 requests, 0 pictures | 0.0 ms/s and 107 MB over 20 s |
+| Cold page until the projects are visible | 500 ms | 637 ms with 12 projects and 720 sessions |
+| Background program until its first project list | 350 ms | 355 ms |
+| A repeated request when nothing has changed | 5 ms | Project list 8 to 14 ms, the other lists 0.4 to 2 ms |
+| Background program in use | 40 MB | 36 MB |
+| Rust program that stays open | 15 MB, under 5 ms/s | Memory program 13.6 MB, but 20 ms/s |
+| Program that only waits | 1 MB, 1 ms/s | 0.7 MB, 5 ms/s when it also watches documents |
+| Freehand, start of each client session | 200 ms | 329 ms |
+
+The limits are proposals based on what was reached or tried, not on user studies.
+
+## Window and page
+
+A page costs most through what moves on it, not through React. The browser draws the whole window for every picture of an endless animation, up to 120 times a second.
+
+### Animations
+
+The number of pictures per second decides the cost, and the kind of element decides the rest. One 40-pixel figure that moves all day, on a page with 60 cards:
+
+| How it moves | Graphics, ms/s | Layouts in 5 s | Use it |
+| --- | --- | --- | --- |
+| Part of an SVG, endless CSS animation | about 265 | 5 | No |
+| HTML element, endless CSS animation | about 255 | 1 | No |
+| Part of an SVG, moved every 80 ms (today's slow clock) | about 50 | about 95 | For drawings that exist |
+| HTML element, CSS `steps(8)` | about 55 | 1 | Best for new figures |
+| Canvas, drawn every 80 ms | about 50 | 1 | For many figures at once |
+
+- **Endless CSS animations** go to the slow clock in `lib/calm.ts` by themselves. Pass endless ones made in code to `calm()`.
+- **Figures that are always visible** belong in `figures` in `main.tsx` (`.avatar, .bit`), so they get 12 pictures a second. Today they still cause about 21 style updates and 5 to 11 layouts per second on every page, because parts of an SVG move.
+- **New figures** should be HTML layers or one small strip of pictures with `steps()`. They need no script and no layout.
+- **Animate only `transform` and `opacity`.** `width` is still animated in `shell.css`, `storage.css`, `running.css` and `notices.css`. That is fine for one short movement and wrong for anything that repeats.
+- **`backdrop-filter`, `drop-shadow` and large blurred shadows** are drawn again whenever something behind or below them moves. No style uses `backdrop-filter` any more, and only `agentIcons.css` and `covers.css` use `drop-shadow`. Keep them off moving things.
+- **Things that move side by side** belong on one strip of pictures. Three moving bars cost three layers, and one strip with `steps()` costs one.
+- **A figure with a fixed size and place** (`position: absolute`) costs a tenth of the layout work, because nothing around it can move.
+
+### Start
+
+The page loads 1,118 KB of code before the first picture. With made-up data and in a browser without a window, that picture is there after 170 ms and the projects after 230 ms. All scripts together run for 101 ms of it.
+
+- **Largest parts:** `react-dom` 181 KB, the packages 147 KB, terminals 85 KB, icons 79 KB, apps 77 KB, `zod` 60 KB.
+- **Less code does not make the start faster.** The browser only looks over what is not called, so 437 KB less [brought nothing](#what-was-tried-without-gain). What runs at the start is what counts.
+- **Parts of their own** pay off when they are very large, such as the terminal, or hold many pictures, such as the page of the apps.
+- **The font** sits inside `app.css` as text, 83 KB of 308 KB.
+- **Never import** `TerminalScreen.tsx`, `OutputScreen.tsx` or `lib/xterm.ts` directly. That brings 507 KB of terminal code back into the start.
+
+### Lists and React
+
+- **Long lists** draw only what is visible, with `useRows` from `lib/rows.ts`. Do not add `content-visibility` or the scroll anchoring of the browser there: both work against it.
+- **Drawing again in React** was not measurable while agents work, 17 ms/s for all scripts. Do not add `memo` or `useMemo` without a profile that shows the need.
+- **What moves with the pointer** is set directly on the element, never through a CSS variable on a parent. A variable is inherited by everything inside and made each step of a drag several times slower.
+- **Diagrams** rest completely when nothing moves. `components/canvas` and `components/graph` ask for the next picture only while something is on its way.
+- **Many colors on a canvas** cost nothing if everything of one color is drawn at once. The map of 600 memories and 1,727 lines takes 2.9 ms for each picture with a color for each group. With three colors, drawn dot by dot, it took 3.3 ms.
+
+### Asking for news
+
+- **Use `useEvery` or `useLive`** for anything that repeats. They stop while the window is hidden and never ask twice at once.
+- **Ask for changes, not for everything.** `terminalList` and `terminalElsewhere` answer with what is new since the last time, in 0.4 to 2 ms.
+- **Follow events where one exists.** A session that ends is a reason to read. The clock is only the fallback.
+
+## Background program
+
+The background program should only pass questions on and answer from what it already knows. The project list is its largest regular cost, because the page asks for it every 8 seconds.
+
+### What each request costs
+
+Measured with a made-up home of 12 projects and 720 sessions, when this program still ran in Node. "First" is the first time after a start, "later" is every time after that.
+
+| Request | First, ms | Later, ms | Asked every | Remark |
+| --- | --- | --- | --- | --- |
+| `list` | 270–570 | 17–26 | 8 s | 262 KB for 12 projects |
+| `progress` | 1 | 0.3 | 0.3 s busy, 2.5 s idle | Fine |
+| `terminalList` | 1 | 0.4 | 1.2 to 15 s | Sends only changes |
+| `terminalElsewhere` | 104–589 | 1–2 | 2.5 s | Sends only changes |
+| `live` | 10 | 2–3 | 1.5 s watched, 10 s otherwise | Fine |
+| `memoryHome` | 57–594 | 3.5–8 | 15 s | The Rust program does more than needed |
+| `memoryTidy` | 230 | 3–16 | 15 s on the Memory page | 3 KB with 509 memories, and 23 letters when nothing is new. The first one starts the Rust program |
+| `storageTotals` | 243–994 | 7–24 | On opening | 73 KB |
+| `costScan` | 258–837 | 290–376 | On opening and on events | Repeats all the work |
+| `previewList` | 30–60 | 30–60 | 1 to 9 s | Repeats all the work |
+
+**Plan limits are the slowest question, and nothing waits for it.** Claude Code took 4 to 6 seconds for its usage command, 3.9 of them processor time (December 29, 2026, with 68 sessions in the last week). So the clients are asked only while somebody sees the **Cost** page: at once when it opens, and then every 30 minutes, which is 2.2 ms/s. Who opens the page again and again cannot start them each time. A client that told something or was asked in the last 5 minutes is left alone, also when it did not answer, and the page has its figures after 0.2 seconds. How long it is left alone is `PAUSE` in `engines/meter/src/plans/mod.rs`, and how soon an open page asks again is `pace` in `features/costs/useLimits.ts`.
+
+### The project list
+
+With real data of 4 projects, the list takes 12 to 16 ms and is 216 KB large. That is only a third faster than with Node, because most of the time is not lost in the language:
+
+- **Reading and checking the saved projects** takes about a quarter, although hardly ever one of them has changed.
+- **Which MCP servers each project has** takes another quarter. `servers()` in `engines/app/src/clients/routes.rs` looks at the settings files of all clients. One look is shared by all projects of an answer.
+- **The rest** are database questions, and turning everything into text and hashing it, only to find out that nothing is new.
+
+The next step is to keep what was read for as long as its saved text and the time stamps of the files are the same. After that comes the size. Of the 50 KB per project, 26 KB are the built-in Freehand tools, which are the same for all projects. Only projects that changed need to be sent, the way `Changes` does it for terminals.
+
+**A shared look belongs to one answer only.** The first trial kept it until the end of the current step. A test then saw an old server list right after a change was saved. Pass the shared look as an argument, and never keep it in the module.
+
+### Start
+
+The first answer comes about 2.8 times sooner than with Node, see [From Node to Rust](#from-node-to-rust). What helps:
+
+- **Start it before the window exists.** Changing the order in `main.rs` brought the window with its projects from 0.93 to 0.60 s.
+- **Look around early.** `Service::warm` prepares the first list while the window is still being made.
+
+### Memory
+
+After 180 questions with a copy of real data, the program holds 8.7 MB of its own. With Node it was 62.3 MB, already with `--max-semi-space-size=1`.
+
+- **Never keep whole logs or long lines.** Read a part, answer, let go.
+- **Each request runs in a thread of its own.** A thread that waits costs almost nothing, so none of them needs a trick to stay free.
+
+### Rules
+
+- **No list request waits for a program.** It answers with what is known and marks the rest as loading.
+- **No large program only waits.** `fledgent-wait` does that with 0.6 MB.
+- **Changes begin in the order in which they were sent.** Questions run side by side, but two changes of the same project must not overtake each other (`Turns` in `command/session.rs`).
+- **Programs for repeated questions stay open** with `Steady` and end by themselves after 30 to 60 seconds without one.
+
+## Rust programs
+
+Work that reads many files, compares, counts or waits belongs in a program under `engines/`. A Rust program is not fast by itself, though. It has to skip what has not changed, or it repeats the same work faster.
+
+| Program | What it does | State |
+| --- | --- | --- |
+| `fledgent-app` | Answers the window, the browser and the command line, and learns in the background | 8.7 MB after 180 questions, short commands after 19 ms |
+| `fledgent-scan` | Finds projects, tools and clients | 80 ms for a machine check, was 425 ms |
+| `fledgent-live` | What runs now, conversations, search | 2–3 ms per look, reads only new lines |
+| `fledgent-term` | Holds the terminals | 0 ms/s for ten sessions while nobody looks, was 27 |
+| `fledgent-wait` | Waits in place of the larger program | 0.6 MB each |
+| `fledgent-disk` | Storage totals | 7–24 ms after the first count |
+| `fledgent-meter` | Costs | 290–376 ms every time, should be close to 0 |
+| `fledgent-memory` | Memory page | 12 ms per look when nothing has changed, was 105. Ends 30 s after the page is left |
+| `fledgent-tools` | The 91 built-in MCP servers | First answer after 16 ms with 0.8 MB each, was 380 ms and 49 MB with Node |
+| `fledgent-skills` | Checks and tests skills | Runs only on request |
+
+### Two programs that still repeat work
+
+`fledgent-memory` was one of them. It now takes size and time of every file from the listing of its folder, returns at once when all are the same as last time, and only opens the files that changed.
+
+- **`fledgent-meter`** knows from its database which logs are unchanged, and still adds up everything and returns the whole list. It should keep the finished sums and send only what differs.
+- **`fledgent-wait`** writes a sign of life every 3 seconds. Each of these writes looks like a change to all other waiting programs, so they read and check their project again. Two cost little and twenty would not. The sign of life belongs in a file or database of its own.
+
+### How to write one
+
+1. **Compare time and size first.** Read a file only if one of them differs.
+2. **Read on from the last position.** A log only grows, so the program keeps the position and reads new lines.
+3. **Set a budget for watching.** The document check in `fledgent-wait` may use 2 % of a core: after a look of 10 ms it rests for at least 500 ms.
+4. **Ask Windows about single programs, not about all.** A list of all programs with their command lines took between 2 and 37 seconds while the computer was busy.
+5. **Answer with changes.** Turning a large answer into text, sending it and reading it in Node often costs more than finding it.
+6. **Use a second program for slow questions.** `fledgent-live` runs once for looks and once for the open conversation, so a long first look never blocks the page.
+
+## Terminals and long chats
+
+The cost of a session must depend on what is visible, never on how long the session already is. Chats of 600 MB and terminals that run for days are normal here.
+
+### Terminals
+
+- **Keep the picture, not the output.** `engines/term` holds the screen, its modes and 10,000 rows above it. A page that opens gets about 3,000 characters first, not megabytes.
+- **Send only while somebody looks.** Ten busy sessions went from 27 to 0 ms/s in the background program.
+- **Ask once per frame.** A minimised window then stops by itself, and a flood of 100,000 lines becomes a few pictures.
+- **Never cut raw output.** The start of the output holds the modes of the client. Without them, a pasted text with several lines was sent as several messages.
+- **Stay compatible.** Programs from before an update are still running. A new way of talking needs a new version number.
+
+One agent on the Sessions page went from about 300 to about 65 ms/s, four agents from 473 to 192.
+
+### Chats
+
+- **Read by position.** A chat is read in parts by its place in the log. The page gets the end first, and other parts when the user scrolls there.
+- **Keep at most 12,000 rows** in the page. Rows far away from the reader are dropped and read again when needed.
+- **Never let the view jump.** What the reader looks at stays in place when rows are added above or below it.
+- **Search without an index.** Several threads read 7.4 GB in about 3 seconds. An index would cost disk space, and work after every line that an agent writes.
+
+### What to test
+
+| Case | Size | Must stay true |
+| --- | --- | --- |
+| Many sessions | 330 in the list, 1,500 old ones | Page work at rest about 10 ms/s, was over 400 |
+| One very long chat | 300 MB | No frame above 50 ms while scrolling, was up to 110 |
+| Flood of output | 100,000 lines while the page is open | Typing stays immediate |
+| Ten full-screen clients | 1.3 MB of output each | 0 ms/s while nobody looks, was 27 |
+
+All four run with made-up sessions and a stand-in for the client, so they never use a paid plan.
+
+## Databases and files on disk
+
+The databases are small and fast. Time is lost by opening them too often and by looking at the same file many times.
+
+### Databases
+
+- **Open once.** A connection belongs to the program, not to a request. The app keeps a few open and lends them to its threads (`Pool` in `store.rs`).
+- **Prepare once.** Keep a statement after its first use. `engines/app/src/store.rs` does this for all of its statements.
+- **Many changes, one transaction.** Each transaction waits for the disk. A hundred single inserts wait a hundred times.
+- **Use `WAL`,** so that reading never waits for writing. The main database has it already.
+- **Signs of life do not belong in a shared database.** Each write there makes every waiting program read again.
+- **Databases of the clients are read only,** with a short waiting time (400 ms in `fledgent-live`). If a client is writing, show the last known state.
+
+### Files
+
+- **Look at each file once per answer.** On Windows the virus scanner takes part in opening files, so many small looks add up.
+- **Time and size decide** if a file is read. Its content is compared only where a mistake would be serious.
+- **Read folders, not single files,** in Rust. Windows gives the time and size of every file together with the list of the folder, so no second question is needed.
+- **Skip early.** `node_modules`, `.git`, `target` and hidden folders are left out before they are opened.
+- **Write in one step.** Write a new file and rename it, so that nobody reads half a file and nobody needs a lock.
+
+### What grows
+
+| What | Why it grows | Limit |
+| --- | --- | --- |
+| Client logs | Every session, several GB | Storage page, only when the user asks |
+| Cost database | One row per log, 13 MB for 720 sessions | None. Rows of deleted logs stay, so their costs stay counted |
+| Picture of a terminal | Output | 10,000 rows per terminal |
+| Temporary folders of Freehand | A session that is stopped hard leaves its folder. One computer had 185 of them, about 4 KB each | None yet. The next start could remove old ones |
+
+## Client sessions
+
+Every Claude Code, Codex or OpenCode session starts Fledgent's own programs with it. Their start time delays each session, and their memory counts once per session.
+
+### Freehand
+
+Freehand's first answer takes 329 ms at every session start. An empty Python needs 34 ms, so most of the rest is Python translating its own source files again, because the archive holds only `.py` files.
+
+With translated `.pyc` files next to them in the archive, the first answer came after 196 ms. This was tried in a copy. Two things matter when it is built:
+
+- **The Python version has to match.** Another version ignores the `.pyc` files and reads the `.py` files, so both stay in the archive.
+- **The files must not check the source time.** They are built as "unchecked", because times inside an archive are not reliable.
+
+Imports that only one tool needs belong inside that tool. The answer to "which tools do you have" should need nothing but the list of tools.
+
+### Short commands
+
+Hooks and skills call Fledgent's command line, and each call starts the program again. `--help` takes 19 ms, instead of 206 ms with Node on the same busy computer.
+
+The command `fledgent` that `npm link` makes still goes through Node, because npm wants a script there. It costs about 65 ms more. Everything that Fledgent starts itself calls `fledgent-app` directly.
+
+### MCP servers
+
+- **One server per session is the rule of the clients,** so each megabyte counts as often as sessions are open. Ten sessions with a Node server of 56 MB hold 560 MB, ten of the built-in ones 8 MB.
+- **Start late.** A server of the library starts when its first tool is used, if the client allows it.
+- **Keep the list of tools short.** It costs time once, and tokens in every message.
+- **End with the session.** A server whose client is gone has to notice it by itself and stop.
+
+## Build, tests and install size
+
+One test takes more time than all of the build. Slow checks are run less often, so their time matters for quality too.
+
+### Tests
+
+| Group | Sum of all tests, s | Longest test |
+| --- | --- | --- |
+| Routes | 254 | 201 s for "91 built-in schemas and 91 real calls" |
+| First half of the others | 192 | – |
+| Grown skills | 166 | – |
+| Second half of the others | 153 | 38.6 s for "Node ends while an agent has nothing to do" |
+
+- **Run the 91 real calls several at once.** They do not depend on each other and now run one after the other. With four at once, the test should take about a minute.
+- **Shorten waiting with a setting.** The 38-second test waits for real rest times. A variable that makes them shorter, only for tests, keeps the check and drops the waiting.
+- **Do not start more groups than the computer has room for.** Tests with a time limit fail when everything runs at once.
+
+### Build
+
+A normal build takes 1.3 seconds for the page. One changed Rust program adds 30 to 50 seconds, and `fledgent-app` more, because of `lto = "thin"` and `codegen-units = 1`.
+
+- **While developing,** build with a profile that leaves both out. Keep them for the installed app.
+- **Only changed programs** are built, and libraries they have in common are built once. After a change that touches several programs, they are still built one after the other.
+
+### Install size
+
+| Part | MB |
+| --- | --- |
+| Ten Rust programs together | 53.3 |
+| Page with all its parts | 3 |
+
+`node.exe` with 87 MB is no longer part of it. Most of the ten Rust programs contain their own copy of SQLite. One program with ten commands would hold it once. It would also be loaded from disk once, which helps the first start after a restart of the computer. The memory per running program stays about the same.
+
+## What to do next
+
+The first five are small changes, and the first three are felt every day. "Tried" means measured in a copy of the project. Every other gain is an estimate until somebody measures it.
+
+| # | Change | Where | Gain | Effort | State |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Start the background program before the window | `apps/desktop/src-tauri/src/main.rs` | Window with projects after 0.60 instead of 0.93 s | Small | Done on December 29 |
+| 2 | Translated files in the Freehand archive | `scripts/engine.py` | 196 instead of 329 ms at every session start | Small | Done |
+| 3 | One look at the files per project list, statements kept | `clients/routes.rs`, `store.rs` in `engines/app` | 27 to 40 % less per list | Small | Done |
+| 4 | Memory program returns at once when no file has changed | `engines/memory/src/state.rs` | 105 to 12 ms per look when nothing has changed | Small | Done |
+| 5 | Run the 91 real calls several at once | Routes test | 3.7 seconds instead of 3.5 minutes | Small | Done |
+| 6 | Keep what was read of a project until it changes. Send the built-in tools once, then only changed projects | `engines/app/src/service`, `apps/ui/src/lib` | List close to 0 ms when nothing is new. About 70 instead of 262 KB, later almost nothing | Medium | Not started |
+| 7 | Cost report keeps its sums and sends differences | `engines/meter` | A few ms instead of 290 to 376 | Medium | Not started |
+| 8 | Load the pages of a project later | `app/AgentView.tsx`, `lib/part.ts` | None, although 437 KB less are loaded before the first picture | Medium | Tried, not taken |
+| 9 | Mascot and project icons as HTML layers with `steps()` | `components`, `agentIcons.css` | 5 to 11 fewer layouts per second on every page | Medium | Tried with one figure |
+| 10 | Sign of life of waiting programs outside the shared database | `engines/wait`, `engines/app/src/service/watch.rs` | Cost no longer grows with the square of the waiting projects | Medium | Not started |
+| 11 | Remember the list of results until something changes | `engines/app/src/service/preview` | 30 to 60 ms less per question | Medium | Not started |
+| 12 | One Rust program with ten commands | `engines` | Smaller install, SQLite once instead of six times | Large | Not started |
+
+None of the open ones restarts the desktop window, so terminals stay open.
+
+### From Node to Rust
+
+Until December 29, 2026, the background program, the command line and the built-in MCP servers ran in Node. Now they are Rust programs, `engines/app` and `engines/tools`, and Node is no longer shipped with the app. It is only needed to build Fledgent and to run its tests.
+
+| | With Node | In Rust |
+| --- | --- | --- |
+| Own memory of the background program after 180 questions | 62.3 MB | 8.7 MB |
+| The same in the open window | 35.7 MB | 13.4 MB |
+| First answer after a start | 588 ms | 211 ms |
+| Project list | 23.7 ms | 16.3 ms |
+| Short command, `--help` | 206 ms | 19 ms |
+| First answer of a built-in MCP server | 380 ms | 16 ms |
+| Memory of a built-in MCP server | 49 MB | 0.8 MB |
+| Shipped with the app | `node.exe`, 87 MB | `fledgent-app`, 11 MB |
+
+Old and new are from the same computer, in turns, on a copy of real data. The computer was fully busy with other work, so the times are longer than on a quiet one. What counts is the difference. Each part was compared with the old one on the same input before it replaced it, in several hundred thousand answers.
+
+**What stays TypeScript:** the page (`apps/ui`), what the page and the programs have to agree on (`packages/contracts`), and the texts in both languages (`packages/i18n`). `scripts/contracts.mjs` writes the last two into `engines/app/contracts.json`, so nothing is written twice.
+
+Three things made the MCP servers fast, and only one of them is the language. Windows needs far longer to open a file than a program needs to read it, so each file is opened once and all checks ask the opened file. Sizes come from the listing of a folder. And up to eight files are read at the same time.
+
+## What was tried without gain
+
+These ideas sound right and did not pay off here. Try them again only when something named in the last column has changed.
+
+| Idea | Result | Look again when |
+| --- | --- | --- |
+| Bun instead of Node | First answer 221 instead of 306 ms, list 9 instead of 14 ms, but 36 instead of 22 MB at rest. It also runs code named in `bunfig.toml` and reads keys from `.env` in project folders | It needs less memory at rest. The two risks can be switched off with `--no-env-file` and an empty `--config` |
+| Bun as a single file | First answer after 153 ms, 31 MB at rest, same risks | As above |
+| `--optimize-for-size` for Node | A quarter less memory in the middle of the work, 1.5 MB less at the end, 2.4 times the processor time per list | The list no longer creates large answers |
+| Heap limit `--max-old-space-size=48` | No useful gain, and the program can crash with large data | Never |
+| Pages of a project loaded while the start page rests | 672 instead of 1,109 KB at the start, but the first picture after 172 to 176 instead of 170 ms. A project opens in 45 to 66 instead of 42 ms the first time | The page comes over a network |
+| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile |
+| Graphics settings of WebView2 | No measurable difference | A new major version of WebView2 |
+| Fewer graphics layers | No measurable difference | Never without a profile |
+| `memo` and `useMemo` in React | Drawing again was too small to measure | A profile shows long React tasks |
+| Reading each program's data only once in `fledgent-live` | No measurable difference | Hundreds of programs run at once |
+
+Bun's own SQLite could not be used as a drop-in either: a database file stayed locked after it was closed, and one test failed because of that.
+
+## Checklist for every change
+
+A change is finished when the app costs no more at rest than before. Go through the part that fits.
+
+**Page**
+
+- [ ] Nothing moves forever, except through the slow clock or `steps()`.
+- [ ] Repeated questions use `useEvery` or `useLive` and stop while the window is hidden.
+- [ ] A list that can have more than 100 rows uses `useRows`.
+- [ ] A large new part loads with `part()`, and `tests/page.test.mjs` passes.
+
+**Background program**
+
+- [ ] No request waits for a program or reads many files.
+- [ ] A question that repeats is answered with changes only.
+- [ ] A shared look at files belongs to one answer.
+- [ ] Nothing keeps whole logs or long lines.
+
+**Rust program**
+
+- [ ] It returns early when time and size of all files are the same.
+- [ ] It reads on from the last position.
+- [ ] It ends by itself when nobody asks.
+
+**Before and after**
+
+- [ ] Both versions are measured in turns, with the same made-up data.
+- [ ] The open app was measured for 20 seconds without touching it.
+- [ ] All tests pass, not only those of the changed part.

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fledgent Promptling, Stride">
+  <path fill="#D5FF67" d="M43 0H85C101 0 110 1 118 9S128 27 128 43V85C128 101 126 111 118 119S101 128 85 128H43C27 128 18 127 10 119S0 101 0 85V43C0 27 2 17 10 9S27 0 43 0Z" />
+  <g transform="translate(17.5 17.5) scale(0.96875000)">
+    <path fill="#477732" d="M6 33H22V40H6Z M0 46H17V53H0Z M34 64H51V78H42V85H18V79H8V65H21V74H34Z M56 61H72V75H85V92H70V85H56Z" />
+    <g transform="matrix(1 0 -0.18 1 12 0)">
+      <path fill="#102F23" d="M49 29V21H35V15H27V5H44V10H51V3H66V16H60V29Z" />
+      <path fill="#102F23" d="M28 25H81V32H89V61H82V69H29V62H21V33H28Z" />
+      <g transform="translate(55 47) scale(0.95)">
+        <path fill="#D5FF67" d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z M4 4H26V14H4Z" />
+      </g>
+    </g>
+  </g>
+</svg>

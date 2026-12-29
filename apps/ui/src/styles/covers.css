@@ -1,0 +1,849 @@
+/* The pictures of the apps. They stand still until `data-playing` says otherwise. */
+.cover {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--sky, #22303a);
+}
+.cover > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cover[data-scene='sprite-stack'] {
+  --sky: radial-gradient(circle at 50% 62%, #40586b, #1d2a35 78%);
+}
+.cover[data-scene='short-video'] {
+  --sky: linear-gradient(150deg, #3a2550, #171a30);
+}
+.cover[data-scene='explainer-video'] {
+  --sky: #10151c;
+}
+.cover[data-scene='slides'] {
+  --sky: linear-gradient(160deg, #cdbfa5, #a3947b);
+}
+.cover[data-scene='landing-page'] {
+  --sky: linear-gradient(150deg, #e9a06c, #b4553f);
+}
+.cover[data-scene='data-report'] {
+  --sky: linear-gradient(150deg, #1f3b38, #132322);
+}
+.cover[data-scene='diagram'] {
+  --sky: #1d2740;
+}
+.cover[data-scene='browser-game'] {
+  --sky: #6cc3e8;
+}
+.cover[data-scene='pixel-art'] {
+  --sky: linear-gradient(#3b4a7a, #7f7fb0 78%);
+}
+.cover[data-scene='model-3d'] {
+  --sky: radial-gradient(circle at 50% 55%, #4a5563, #20262f 80%);
+}
+.cover[data-scene='logo'] {
+  --sky: linear-gradient(150deg, #4b3b8f, #251d4d);
+}
+.cover[data-scene='print-3d'] {
+  --sky: radial-gradient(circle at 50% 70%, #35485a, #171f28 75%);
+}
+.cover[data-scene='research'] {
+  --sky: linear-gradient(150deg, #33525c, #1b2d36);
+}
+.cover[data-scene='small-tool'] {
+  --sky: linear-gradient(150deg, #f7b48a, #d96a45);
+}
+.cover[data-scene='spreadsheet'] {
+  --sky: linear-gradient(150deg, #8fc9a4, #3f8f6b);
+}
+.cover[data-scene='course'] {
+  --sky: linear-gradient(150deg, #e8b66d, #b9793a);
+}
+.cover[data-scene='knowledge-base'] {
+  --sky: radial-gradient(circle at 64% 50%, #3b2f63, #191530 80%);
+}
+.cover[data-scene='chrome-extension'] {
+  --sky: linear-gradient(150deg, #7f9bf0, #3d54b8);
+}
+.cover[data-scene='website-audit'] {
+  --sky: linear-gradient(150deg, #24424a, #12232a);
+}
+.cover[data-scene='mcp-server'] {
+  --sky: radial-gradient(circle at 48% 50%, #33436a, #141b2e 82%);
+}
+.cover[data-scene='scene-3d'] {
+  --sky: radial-gradient(circle at 50% 42%, #47506a, #171a26 82%);
+}
+.cover[data-scene='house-3d'] {
+  --sky: linear-gradient(150deg, #2f5d86, #17324d);
+}
+.cover[data-scene='city-3d'] {
+  --sky: radial-gradient(circle at 50% 60%, #55738a, #23323f 80%);
+}
+.cover[data-scene='game-3d'] {
+  --sky: #5b6fd6;
+}
+.cover[data-scene='launch-film'] {
+  --sky: #0d0f14;
+}
+.cover[data-scene='story-film'] {
+  --sky: linear-gradient(#14234b, #35558f 62%);
+}
+.cover[data-scene='edit-recording'] {
+  --sky: linear-gradient(150deg, #33465e, #1a2432);
+}
+.cover[data-scene='carousel'] {
+  --sky: linear-gradient(150deg, #7d6bd6, #b5679f);
+}
+.cover[data-scene='poster'] {
+  --sky: linear-gradient(120deg, #8c979c, #6f7b81);
+}
+.cover[data-scene='generative-art'] {
+  --sky: #12161f;
+}
+.cover[data-scene='sound-effects'] {
+  --sky: linear-gradient(150deg, #56407e, #2a2347);
+}
+.cover[data-scene='music'] {
+  --sky: linear-gradient(150deg, #2b3157, #12152a);
+}
+.cover[data-scene='audiobook'] {
+  --sky: linear-gradient(#2a1f4a, #4b2c4d);
+}
+.cover[data-scene='resume'] {
+  --sky: linear-gradient(150deg, #6f9bb0, #3f6379);
+}
+.appCard .cover[data-playing='false'] > * {
+  animation: coverSettle 0.3s ease-out;
+}
+@keyframes coverSettle {
+  from {
+    opacity: 0.4;
+  }
+}
+/* The large picture of an app, with its colors shining on the page around it. */
+.appHero {
+  position: relative;
+  isolation: isolate;
+}
+.appHero > .cover {
+  aspect-ratio: 16 / 8.2;
+  border-radius: var(--radius);
+}
+.appHero > .heroGlow {
+  position: absolute;
+  z-index: -1;
+  inset: -20% -12% -30%;
+  aspect-ratio: auto;
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  opacity: calc(0.3 * var(--depth));
+  pointer-events: none;
+}
+.heroHint,
+.heroPlay {
+  position: absolute;
+  bottom: 14px;
+  background: #0d1214d9;
+  box-shadow: 0 0 0 1px #ffffff26;
+  color: #eef4f3;
+}
+.heroHint {
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  pointer-events: none;
+}
+.heroHint svg {
+  width: 14px;
+  height: 14px;
+}
+.heroPlay {
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.heroPlay:hover {
+  background: #0d1214;
+  box-shadow: 0 0 0 1px #ffffff59;
+}
+.heroPlay svg {
+  width: 15px;
+  height: 15px;
+}
+.coverCanvas.turnable {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.coverCanvas.turnable:active {
+  cursor: grabbing;
+}
+.coverCanvas.turnable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+/*
+ * A negative delay picks the moment that a still picture shows. The scenes set their animation in
+ * more specific rules, which would start it again without the word at the end.
+ */
+.cover:not([data-playing='true']) .scene * {
+  animation-play-state: paused !important;
+}
+
+/* Short video */
+.videoScene .clip {
+  opacity: 0.75;
+}
+.videoScene .clip.a {
+  fill: #7c6ff0;
+}
+.videoScene .clip.b {
+  fill: #e2679a;
+}
+.videoScene .clip.sound {
+  fill: #2f7f86;
+}
+.videoScene .wave {
+  fill: none;
+  stroke: #9fe6e2;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.videoScene .head path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+.videoScene .head .tip {
+  fill: #fff;
+  stroke: none;
+}
+.videoScene .head {
+  animation: videoHead 6s linear -1.6s infinite;
+}
+.videoScene .phone {
+  fill: #0c0d14;
+  stroke: #ffffff40;
+}
+.videoScene .reel {
+  animation: videoReel 6s cubic-bezier(0.7, 0, 0.2, 1) -1.6s infinite;
+}
+.videoScene .ring {
+  transform-origin: 160px 76px;
+  animation: videoRing 1.5s ease-in-out infinite alternate;
+}
+.videoScene .words rect {
+  fill: #fff;
+  animation: videoWord 2s steps(1) -1.6s infinite;
+}
+.videoScene .words rect:nth-child(2) {
+  animation-delay: -1.1s;
+}
+.videoScene .words rect:nth-child(3) {
+  animation-delay: -0.5s;
+}
+.videoScene .played {
+  transform-origin: 131px 0;
+  animation: videoPlayed 6s linear -1.6s infinite;
+}
+@keyframes videoHead {
+  from {
+    transform: translateX(6px);
+  }
+  to {
+    transform: translateX(286px);
+  }
+}
+@keyframes videoReel {
+  0%,
+  28% {
+    transform: translateY(0);
+  }
+  34%,
+  61% {
+    transform: translateY(-154px);
+  }
+  67%,
+  96% {
+    transform: translateY(-308px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes videoRing {
+  to {
+    transform: scale(1.35);
+    opacity: 0.35;
+  }
+}
+@keyframes videoWord {
+  0% {
+    fill: #ffe04a;
+  }
+  30% {
+    fill: #fff;
+  }
+}
+@keyframes videoPlayed {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Browser game */
+.gameScene .clouds {
+  animation: gameMove 26s linear infinite;
+}
+.gameScene .hills {
+  animation: gameMove 12s linear infinite;
+}
+.gameScene .ground {
+  animation: gameMove 4s linear -0.2s infinite;
+}
+.gameScene .hero {
+  animation: gameJump 2s linear -0.65s infinite;
+}
+@keyframes gameMove {
+  to {
+    transform: translateX(-320px);
+  }
+}
+@keyframes gameJump {
+  0%,
+  22%,
+  52%,
+  76%,
+  100% {
+    transform: translateY(0);
+  }
+  26% {
+    transform: translateY(-26px);
+  }
+  37% {
+    transform: translateY(-54px);
+  }
+  48% {
+    transform: translateY(-26px);
+  }
+  80%,
+  93% {
+    transform: translateY(-22px);
+  }
+  86% {
+    transform: translateY(-34px);
+  }
+}
+
+/* Mathematics */
+.mathScene path,
+.mathScene circle {
+  fill: none;
+}
+.mathScene .grid path {
+  stroke: #2a3a4b;
+  stroke-width: 0.7;
+}
+.mathScene .axis {
+  stroke: #7e8e9e;
+  stroke-width: 1.2;
+}
+.mathScene .orbit {
+  stroke: #58c4dd;
+  stroke-width: 2.6;
+}
+.mathScene .arm {
+  transform-origin: 70px 90px;
+  animation: mathTurn 5s linear -3.1s infinite;
+}
+.mathScene .arm path {
+  stroke: #ffff8a;
+  stroke-width: 2.2;
+}
+.mathScene :is(.arm, .tracer) circle {
+  fill: #ffff8a;
+}
+.mathScene .curve {
+  stroke: #fc6255;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  animation: draw 10s linear -8.1s infinite;
+}
+.mathScene .curve.faint {
+  stroke: #fc625533;
+  stroke-width: 2;
+  stroke-dasharray: none;
+  animation: none;
+}
+.mathScene .tracer {
+  animation: mathAcross 10s linear -8.1s infinite;
+}
+.mathScene .tracer circle {
+  animation: mathWave 5s linear -3.1s infinite;
+}
+@keyframes mathTurn {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes mathAcross {
+  to {
+    transform: translateX(168px);
+  }
+}
+@keyframes mathWave {
+  0% {
+    transform: translateY(-0px);
+  }
+  4.17% {
+    transform: translateY(-11.4px);
+  }
+  8.33% {
+    transform: translateY(-22px);
+  }
+  12.5% {
+    transform: translateY(-31.1px);
+  }
+  16.67% {
+    transform: translateY(-38.1px);
+  }
+  20.83% {
+    transform: translateY(-42.5px);
+  }
+  25% {
+    transform: translateY(-44px);
+  }
+  29.17% {
+    transform: translateY(-42.5px);
+  }
+  33.33% {
+    transform: translateY(-38.1px);
+  }
+  37.5% {
+    transform: translateY(-31.1px);
+  }
+  41.67% {
+    transform: translateY(-22px);
+  }
+  45.83% {
+    transform: translateY(-11.4px);
+  }
+  50% {
+    transform: translateY(-0px);
+  }
+  54.17% {
+    transform: translateY(11.4px);
+  }
+  58.33% {
+    transform: translateY(22px);
+  }
+  62.5% {
+    transform: translateY(31.1px);
+  }
+  66.67% {
+    transform: translateY(38.1px);
+  }
+  70.83% {
+    transform: translateY(42.5px);
+  }
+  75% {
+    transform: translateY(44px);
+  }
+  79.17% {
+    transform: translateY(42.5px);
+  }
+  83.33% {
+    transform: translateY(38.1px);
+  }
+  87.5% {
+    transform: translateY(31.1px);
+  }
+  91.67% {
+    transform: translateY(22px);
+  }
+  95.83% {
+    transform: translateY(11.4px);
+  }
+  100% {
+    transform: translateY(0px);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Slides */
+.slidesScene .slide {
+  transform-origin: 160px 87px;
+  filter: drop-shadow(0 5px 7px #0004);
+  animation: slideTurn 7.5s cubic-bezier(0.6, 0, 0.2, 1) -1s infinite;
+}
+.slidesScene .slide:nth-child(1) {
+  animation-delay: -6s;
+}
+.slidesScene .slide:nth-child(2) {
+  animation-delay: -3.5s;
+}
+@keyframes slideTurn {
+  0%,
+  26% {
+    transform: translateY(14px) scale(1);
+    z-index: 3;
+    opacity: 1;
+  }
+  33% {
+    transform: translateY(70px) scale(1.04);
+    opacity: 0;
+  }
+  34% {
+    transform: translateY(-34px) scale(0.76);
+    opacity: 0;
+  }
+  40%,
+  60% {
+    transform: translateY(-20px) scale(0.82);
+    opacity: 1;
+  }
+  67%,
+  93% {
+    transform: translateY(-3px) scale(0.91);
+    opacity: 1;
+  }
+}
+
+/* Web page */
+.pageScene .browser {
+  fill: #fffaf2;
+  filter: drop-shadow(0 7px 10px #0003);
+}
+.pageScene .fold {
+  display: none;
+}
+.pageScene .build > * {
+  animation: pageRise 6s cubic-bezier(0.2, 0.8, 0.2, 1) -3s infinite;
+}
+.pageScene .build > :nth-child(2) {
+  animation-delay: -2.75s;
+}
+.pageScene .build > :nth-child(3) {
+  animation-delay: -2.55s;
+}
+.pageScene .build > :nth-child(4) {
+  animation-delay: -2.35s;
+}
+.pageScene .build > :nth-child(5) {
+  animation-delay: -2.1s;
+}
+.pageScene .build > :nth-child(6) {
+  animation-delay: -1.8s;
+}
+.pageScene .pointer {
+  fill: #1d2529;
+  stroke: #fff;
+  stroke-width: 1.4;
+  animation: pagePointer 6s ease-in-out -3s infinite;
+}
+@keyframes pageRise {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  12%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pagePointer {
+  0%,
+  30% {
+    transform: translate(236px, 150px);
+  }
+  50%,
+  56% {
+    transform: translate(82px, 121px);
+  }
+  53% {
+    transform: translate(82px, 121px) scale(0.84);
+  }
+  100% {
+    transform: translate(236px, 150px);
+  }
+}
+
+/* Data report */
+.chartScene .sheet {
+  fill: #0f1c1b;
+  stroke: #ffffff1c;
+}
+.chartScene .rule {
+  stroke: #ffffff14;
+}
+.chartScene .base {
+  stroke: #ffffff44;
+}
+.chartScene .columns rect {
+  fill: #3f8576;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: chartGrow 5s cubic-bezier(0.2, 0.8, 0.2, 1) -3s infinite;
+}
+.chartScene .columns .top {
+  fill: #79e2c1;
+}
+.chartScene .trendLine {
+  fill: none;
+  stroke: #ffcf6b;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  animation: chartLine 5s ease-in-out -3s infinite;
+}
+.chartScene .label {
+  transform-origin: 246px 37px;
+  animation: chartLabel 5s cubic-bezier(0.3, 1.5, 0.5, 1) -3s infinite;
+}
+.chartScene .label rect:first-child {
+  fill: #a0f0d6;
+}
+.chartScene .ticks {
+  fill: #ffffff33;
+}
+@keyframes chartGrow {
+  0% {
+    transform: scaleY(0);
+  }
+  22%,
+  95% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes chartLine {
+  0%,
+  18% {
+    stroke-dashoffset: 1;
+  }
+  46%,
+  95% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes chartLabel {
+  0%,
+  46% {
+    transform: scale(0);
+  }
+  54%,
+  95% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Diagram */
+.flowScene .dots {
+  opacity: 0.5;
+}
+.flowScene pattern circle {
+  fill: #ffffff24;
+}
+.flowScene .wire,
+.flowScene .run {
+  fill: none;
+  stroke: #6d7fb0;
+  stroke-width: 2;
+}
+.flowScene .run {
+  stroke: #9fe8ff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.16 1.84;
+  stroke-dashoffset: 0.17;
+  animation: flowRun 3s ease-in-out -0.9s infinite;
+}
+.flowScene g:nth-of-type(n + 3) > .run {
+  animation-name: flowRunLater;
+  animation-delay: -1.9s;
+}
+.flowScene .box > rect:first-child {
+  fill: #2b3a63;
+  stroke: #7f93cd;
+  stroke-width: 1.6;
+}
+.flowScene .box.start > rect:first-child {
+  fill: #ffcf6b;
+  stroke: none;
+}
+.flowScene .box.end > rect:first-child {
+  fill: #79e2c1;
+  stroke: none;
+}
+.flowScene .ink {
+  fill: #dfe7ff;
+}
+.flowScene :is(.start, .end) .ink {
+  fill: #1d2740;
+}
+.scene .ink.soft {
+  opacity: 0.55;
+}
+@keyframes flowRun {
+  0% {
+    stroke-dashoffset: 0.17;
+  }
+  45%,
+  100% {
+    stroke-dashoffset: -1.02;
+  }
+}
+@keyframes flowRunLater {
+  0%,
+  45% {
+    stroke-dashoffset: 0.17;
+  }
+  95%,
+  100% {
+    stroke-dashoffset: -1.02;
+  }
+}
+
+/* Icons */
+.iconScene .iconTile {
+  fill: #ffffff12;
+  stroke: #ffffff26;
+}
+.iconScene .iconLine {
+  fill: none;
+  stroke: #ffe3a3;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+  animation: iconDraw 5s ease-in-out infinite both;
+}
+.cover[data-playing='false'] .iconLine {
+  animation: none;
+}
+@keyframes iconDraw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  26%,
+  92% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* Sources */
+.sourceScene .source > rect:first-child {
+  fill: #f3efe6;
+}
+.sourceScene .source .ink {
+  fill: #7d8a8c;
+}
+.sourceScene .mark {
+  fill: #e8613c;
+}
+.sourceScene .mark.m1 {
+  fill: #4a7bd8;
+}
+.sourceScene .mark.m2 {
+  fill: #c69a2d;
+}
+.sourceScene .answer {
+  fill: #fffaf0;
+  filter: drop-shadow(0 6px 9px #0004);
+}
+.sourceScene .thread {
+  fill: none;
+  stroke: #79e2c1;
+  stroke-width: 2;
+  stroke-dasharray: 1 1;
+  animation: threadDraw 5s ease-out infinite both;
+}
+.sourceScene .lines > g {
+  animation: lineCome 5s steps(1) infinite both;
+}
+.sourceScene .lines > g:nth-child(n + 5) {
+  animation-delay: 0.9s;
+}
+.sourceScene .lines > g:nth-child(n + 9) {
+  animation-delay: 1.7s;
+}
+.cover[data-playing='false'] :is(.thread, .lines > g) {
+  animation: none;
+}
+@keyframes threadDraw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  20%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes lineCome {
+  0% {
+    opacity: 0.12;
+  }
+  22% {
+    opacity: 1;
+  }
+}
+
+/* Pixel art: one frame at a time */
+.pixelScene .frame,
+.pixelScene .now {
+  opacity: 0;
+  animation: pixelFrame 0.72s steps(1) infinite;
+}
+.pixelScene .now {
+  fill: #46528a;
+}
+.pixelScene .turf {
+  animation: pixelTurf 1.44s steps(16) infinite;
+}
+@keyframes pixelFrame {
+  0% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pixelTurf {
+  to {
+    transform: translateX(-112px);
+  }
+}

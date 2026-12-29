@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 660" role="img" aria-label="Five steps, and somebody works on each of them. Your project takes in what is already there, drafts short rules and skills, tests them, keeps what helps, and works in every harness. On the last step, Bit has wings made of sessions, skills, documents, tools and rules." font-family="'Segoe UI', Inter, system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+<style>.scene :is(.head, .prop, .all, .face, .armR) { transform-box: fill-box; transform-origin: center; }
+.armR { transform-origin: bottom left; }
+@media (prefers-reduced-motion: no-preference) {
+  .working :is(.armL, .armR) { animation: type .8s steps(2) infinite; }
+  .working .armL { animation-delay: -.4s; }
+  .cursor { animation: blink 2.4s steps(1) infinite; }
+  .waiting .prop { animation: ask 2.6s ease-in-out infinite; }
+  .thinking .prop { animation: think 2.4s steps(4) infinite; }
+  .searching .prop { animation: scan 2.8s ease-in-out infinite; }
+  .learning .face { animation: read 3.2s steps(4) infinite; }
+  .testing .prop { animation: mix 2.4s ease-in-out infinite; }
+  .multitasking .prop { animation: balance 2s ease-in-out infinite; }
+  .launch .all { animation: launch 1.8s ease-in-out infinite; }
+  .done .all { animation: hop 2s ease-out infinite; }
+  .sleep .head { animation: breathe 4s ease-in-out infinite; }
+  .sleep .prop { animation: dream 4s ease-in-out infinite; }
+  .wake .all { animation: stretch 6s ease-in-out infinite; }
+  .lunch .prop { animation: sip 6s ease-in-out infinite; }
+  :is(.asking, .home, .key, .lock, .back, .language, .plug, .flag, .rules, .memory, .results, .storage, .market, .terminal, .apps) .prop { animation: nod 3.2s ease-in-out infinite; }
+  .tools .prop { animation: mix 2.4s ease-in-out infinite; }
+  .costs .prop { animation: ask 2.6s ease-in-out infinite; }
+  .running .prop { animation: balance 5s ease-in-out infinite; }
+  .pick { animation: go 10s ease-in-out infinite; }
+  .hi { animation: hi 1.6s ease-in-out infinite; }
+  .lead { animation: lead 12s ease-in-out infinite; }
+  .climb { animation: climb 12s ease-in-out infinite; }
+  .into { animation: into 3.6s ease-in infinite; }
+  .marking .prop { animation: write 2.6s ease-in-out infinite; }
+  .mark { animation: mark 1.1s ease-out both; }
+  .weekend .head { animation: groove 4s ease-in-out infinite; }
+  .fly { animation: float 6s ease-in-out infinite; }
+  .wingR { animation: flap 3s ease-in-out infinite; }
+  .wingL { animation: flapL 3s ease-in-out infinite; }
+  .flow { animation: flow 1.6s linear infinite; }
+  .star { animation: star 5s ease-in-out infinite; }
+  .tile { animation: come 3.5s ease-in infinite; }
+  .bubble { animation: rise 5s linear infinite; }
+  .task { animation: go 9s ease-in-out infinite; }
+}
+.hi { transform-box: fill-box; transform-origin: 15% 90%; }
+.mark { transform-box: fill-box; transform-origin: left center; }
+.wingR { transform-origin: 84px 56px; } .wingL { transform-origin: 12px 56px; }
+@keyframes type { 50% { transform: translateY(10px); } }
+@keyframes blink { 65% { opacity: .24; } 88% { opacity: 1; } }
+@keyframes ask { 15%, 45% { transform: translateY(-9px); } 30% { transform: translateY(0); } }
+@keyframes think { 50% { transform: translate(5px, -9px); opacity: .4; } }
+@keyframes scan { 30% { transform: translate(-26px, 7px); } 65% { transform: translate(-12px, -17px); } }
+@keyframes read { 20%, 65% { transform: translate(-4px, 4px); } 48%, 90% { transform: translate(5px, 4px); } }
+@keyframes mix { 30% { transform: rotate(-14deg); } 60% { transform: rotate(13deg); } }
+@keyframes balance { 25% { transform: rotate(13deg); } 75% { transform: rotate(-13deg); } }
+@keyframes launch { 30% { transform: translateY(4px); } 60%, 75% { transform: translateY(-11px); } }
+@keyframes hop { 16% { transform: translateY(-13px); } 32% { transform: translateY(0); } 42% { transform: translateY(-6px); } 52% { transform: translateY(0); } }
+@keyframes breathe { 50% { transform: translateY(6px) scaleY(1.05); } }
+@keyframes dream { from { transform: translate(-6px, 7px); opacity: .35; } 50% { opacity: 1; } to { transform: translate(6px, -12px); opacity: 0; } }
+@keyframes stretch { 35% { transform: translateY(-4px) scale(.94, 1.13); } 62% { transform: scale(1.04, .96); } }
+@keyframes sip { 35%, 50% { transform: translate(-12px, -14px) rotate(-12deg); } 72% { transform: none; } }
+@keyframes nod { 50% { transform: translateY(-5px); } }
+@keyframes hi { 25%, 75% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } }
+@keyframes lead { 0%, 22% { transform: none; } 32%, 52% { transform: translate(-222px, -52px); } 62%, 82% { transform: translate(-332px, 0); } }
+@keyframes climb { 0%, 16% { transform: translate(-920px, 132px); } 28%, 46% { transform: translate(-556px, 60px); } 58%, 100% { transform: none; } }
+@keyframes into { from { transform: translate(-46px, -10px); opacity: 0; } 25%, 75% { opacity: 1; } to { transform: translate(44px, 8px); opacity: 0; } }
+@keyframes write { 25% { transform: translate(-7px, 3px) rotate(-4deg); } 60% { transform: translate(5px, -3px) rotate(3deg); } }
+@keyframes mark { from { transform: scaleX(0); } }
+@keyframes groove { 25% { transform: translateY(4px) rotate(7deg); } 75% { transform: translateY(4px) rotate(-7deg); } }
+@keyframes float { 50% { transform: translateY(-12px); } }
+@keyframes flap { 50% { transform: rotate(-9deg); } }
+@keyframes flapL { 50% { transform: rotate(9deg); } }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+@keyframes star { 50% { opacity: .15; } }
+@keyframes come { from { transform: translate(-22px, -16px); opacity: 0; } 35% { opacity: 1; } 80% { opacity: 1; } to { transform: translate(52px, 26px); opacity: 0; } }
+@keyframes rise { from { transform: translateY(20px); opacity: 0; } 30% { opacity: .6; } to { transform: translateY(-150px); opacity: 0; } }
+@keyframes go { 0%, 14% { transform: none; } 26%, 40% { transform: translateX(152px); } 52%, 66% { transform: translateX(304px); } 78%, 93% { transform: translateX(456px); } }</style>
+<defs><linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0D1714"/><stop offset="1" stop-color="#17362D"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#3A8F72" stop-opacity=".55"/><stop offset="1" stop-color="#3A8F72" stop-opacity="0"/></radialGradient><linearGradient id="step" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F4C40"/><stop offset="1" stop-color="#11231E"/></linearGradient></defs>
+<rect width="1280" height="660" rx="28" fill="url(#night)"/>
+<circle cx="1090" cy="170" r="330" fill="url(#glow)"/>
+<rect class="star" x="760" y="70" width="7" height="7" fill="#85F4C0" opacity="0.5" style="animation-delay:-0.0s"/><rect class="star" x="840" y="190" width="6" height="6" fill="#A59CFF" opacity="0.5" style="animation-delay:-1.3s"/><rect class="star" x="1236" y="60" width="7" height="7" fill="#D5FF67" opacity="0.5" style="animation-delay:-2.6s"/><rect class="star" x="930" y="60" width="6" height="6" fill="#FFB86B" opacity="0.6" style="animation-delay:-3.9s"/><rect class="star" x="520" y="260" width="6" height="6" fill="#85F4C0" opacity="0.3" style="animation-delay:-0.2s"/><rect class="star" x="60" y="300" width="6" height="6" fill="#A59CFF" opacity="0.3" style="animation-delay:-1.5s"/><rect class="star" x="1246" y="250" width="6" height="6" fill="#85F4C0" opacity="0.5" style="animation-delay:-2.8s"/>
+<text x="56" y="104" font-size="50" fill="#F3F6F6" font-weight="700" text-anchor="start" letter-spacing="-1">Your project learns.</text>
+<text x="58" y="146" font-size="23" fill="#C9D8D2" font-weight="400" text-anchor="start">What comes in is drafted and tested. Only what helps stays.</text>
+<path d="M40 596V476H272V596Z" fill="url(#step)"/><rect x="40" y="476" width="232" height="7" fill="#7CD7A3"/>
+<text x="60" y="526" font-size="29" fill="#F3F6F6" font-weight="700" text-anchor="start">Takes in</text>
+<text x="60" y="556" font-size="19" fill="#C9D8D2" font-weight="400" text-anchor="start">what is already there</text>
+<g class="scene takes" transform="translate(102 364) scale(1.22)"><g class="all"><g class="limbs" fill="#4FAE86"><path class="armL" d="M2 45H18V65H2Z"/><path class="armR" d="M78 45H94V65H78Z"/><path d="M21 71H38V91H21Z M58 71H75V91H58Z"/></g><g class="head"><path fill="#85F4C0" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z"/><path fill="#85F4C0" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z"/><g class="face" fill="#102B22"><g transform="translate(48 50) scale(1.04)"><path d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z"/><path class="cursor" d="M4 4H26V14H4Z"/></g></g></g></g><g class="prop" fill="#102B22"><rect class="tile" x="-36" y="-20" width="13" height="15" fill="#85F4C0" style="animation-delay:-0.0s"/><rect class="tile" x="-12" y="-8" width="13" height="15" fill="#A59CFF" style="animation-delay:-0.7s"/><rect class="tile" x="-50" y="10" width="13" height="15" fill="#FFB86B" style="animation-delay:-1.4s"/><rect class="tile" x="-26" y="22" width="13" height="15" fill="#F2F7F4" style="animation-delay:-2.1s"/><rect class="tile" x="-46" y="42" width="13" height="15" fill="#7CD7A3" style="animation-delay:-2.8s"/></g></g>
+<path d="M282 596V428H514V596Z" fill="url(#step)"/><rect x="282" y="428" width="232" height="7" fill="#A59CFF"/>
+<text x="302" y="478" font-size="29" fill="#F3F6F6" font-weight="700" text-anchor="start">Drafts</text>
+<text x="302" y="508" font-size="19" fill="#C9D8D2" font-weight="400" text-anchor="start">short rules and skills</text>
+<g class="scene learning" transform="translate(344 316) scale(1.22)"><g class="all"><g class="limbs" fill="#7D75D8"><path class="armL" d="M2 45H18V65H2Z"/><path class="armR" d="M78 45H94V65H78Z"/><path d="M21 71H38V91H21Z M58 71H75V91H58Z"/></g><g class="head"><path fill="#A59CFF" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z"/><path fill="#A59CFF" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z"/><g class="face" fill="#102B22"><g transform="translate(48 50) scale(1.04)"><path d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z"/><path class="cursor" d="M4 4H26V14H4Z"/></g></g></g></g><g class="prop" fill="#102B22"><path fill="#A59CFF" stroke="#102B22" stroke-width="5" d="M10 65L48 74 86 65V91L48 101 10 91Z"/><path d="M45 73H51V100H45Z"/><path fill="#FFF5D0" d="M15 68L45 75V81L15 74Z M81 68L51 75V81L81 74Z"/></g></g>
+<path d="M524 596V380H756V596Z" fill="url(#step)"/><rect x="524" y="380" width="232" height="7" fill="#FFB86B"/>
+<text x="544" y="430" font-size="29" fill="#F3F6F6" font-weight="700" text-anchor="start">Tests</text>
+<text x="544" y="460" font-size="19" fill="#C9D8D2" font-weight="400" text-anchor="start">without and with it</text>
+<g class="scene testing" transform="translate(586 268) scale(1.22)"><g class="all"><g class="limbs" fill="#D98A3A"><path class="armL" d="M2 45H18V65H2Z"/><path class="armR" d="M78 45H94V65H78Z"/><path d="M21 71H38V91H21Z M58 71H75V91H58Z"/></g><g class="head"><path fill="#FFB86B" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z"/><path fill="#FFB86B" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z"/><g class="face" fill="#102B22"><g transform="translate(48 50) scale(1.04)"><path d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z"/><path class="cursor" d="M4 4H26V14H4Z"/></g></g></g></g><g class="prop" fill="#102B22"><path fill="#EFFFD9" stroke="#102B22" stroke-width="6" d="M70 45H88V61L102 87V92H56V87L70 61Z"/><path fill="#6462BA" d="M71 71H87L95 87H63Z"/><circle fill="#8F88F0" cx="94" cy="31" r="6"/></g></g>
+<path d="M766 596V332H998V596Z" fill="url(#step)"/><rect x="766" y="332" width="232" height="7" fill="#85F4C0"/>
+<text x="786" y="382" font-size="29" fill="#F3F6F6" font-weight="700" text-anchor="start">Keeps</text>
+<text x="786" y="412" font-size="19" fill="#C9D8D2" font-weight="400" text-anchor="start">what really helps</text>
+<g class="scene done" transform="translate(828 220) scale(1.22)"><g class="all"><g class="limbs" fill="#A9BDB5"><path class="armL" d="M2 45H18V65H2Z"/><path class="armR" d="M78 45H94V65H78Z"/><path d="M21 71H38V91H21Z M58 71H75V91H58Z"/></g><g class="head"><path fill="#F2F7F4" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z"/><path fill="#F2F7F4" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z"/><g class="face" fill="#102B22"><g transform="translate(48 50) scale(1.04)"><path d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z"/><path class="cursor" d="M4 4H26V14H4Z"/></g></g></g></g><g class="prop" fill="#102B22"><path d="M70 16L81 27 103 2" fill="none" stroke="#85F4C0" stroke-width="10"/></g></g>
+<path d="M1008 596V284H1240V596Z" fill="url(#step)"/><rect x="1008" y="284" width="232" height="7" fill="#D5FF67"/>
+<text x="1028" y="334" font-size="29" fill="#F3F6F6" font-weight="700" text-anchor="start">Works</text>
+<text x="1028" y="364" font-size="19" fill="#C9D8D2" font-weight="400" text-anchor="start">in every harness</text>
+<g class="fly"><g class="scene idle" transform="translate(1042 78) scale(1.26)"><g class="all"><g class="wingR"><path fill="#85F4C0" d="M84 24H104V16H132V8H172V18H158V26H126V34H84Z"/><path fill="#A59CFF" d="M84 36H116V28H168V38H152V46H84Z"/><path fill="#FFB86B" d="M84 48H128V40H158V50H142V58H84Z"/><path fill="#F2F7F4" d="M84 60H118V52H144V62H128V70H84Z"/><path fill="#7CD7A3" d="M84 72H104V64H126V74H110V80H84Z"/></g><g class="wingL"><g transform="translate(96 0) scale(-1 1)"><path fill="#85F4C0" d="M84 24H104V16H132V8H172V18H158V26H126V34H84Z"/><path fill="#A59CFF" d="M84 36H116V28H168V38H152V46H84Z"/><path fill="#FFB86B" d="M84 48H128V40H158V50H142V58H84Z"/><path fill="#F2F7F4" d="M84 60H118V52H144V62H128V70H84Z"/><path fill="#7CD7A3" d="M84 72H104V64H126V74H110V80H84Z"/></g></g><g class="limbs" fill="#7CD7A3"><path d="M21 71H38V91H21Z M58 71H75V91H58Z"/></g><g class="head"><path fill="#D5FF67" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z"/><path fill="#D5FF67" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z"/><g class="face" fill="#102B22"><g transform="translate(48 50) scale(1.04)"><path d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z"/><path class="cursor" d="M4 4H26V14H4Z"/></g></g></g></g></g></g>
+<text x="58" y="634" font-size="18" fill="#93A9A1" font-weight="400" text-anchor="start">Each feather is something you already have:</text>
+<rect x="440" y="620" width="15" height="15" fill="#85F4C0"/><text x="465" y="634" font-size="18" fill="#C9D8D2" font-weight="600" text-anchor="start">sessions</text>
+<rect x="576.0" y="620" width="15" height="15" fill="#A59CFF"/><text x="601.0" y="634" font-size="18" fill="#C9D8D2" font-weight="600" text-anchor="start">skills</text>
+<rect x="691.0" y="620" width="15" height="15" fill="#FFB86B"/><text x="716.0" y="634" font-size="18" fill="#C9D8D2" font-weight="600" text-anchor="start">documents</text>
+<rect x="837.5" y="620" width="15" height="15" fill="#F2F7F4"/><text x="862.5" y="634" font-size="18" fill="#C9D8D2" font-weight="600" text-anchor="start">tools</text>
+<rect x="942.0" y="620" width="15" height="15" fill="#7CD7A3"/><text x="967.0" y="634" font-size="18" fill="#C9D8D2" font-weight="600" text-anchor="start">rules</text>
+</svg>

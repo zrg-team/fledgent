@@ -1,0 +1,89 @@
+import { Check, GitBranch } from 'lucide-react'
+import type { LiveTree } from '@fledgent/contracts'
+import type { Port } from '../../components/canvas/useBoard'
+import { useI18n } from '../../i18n/I18nProvider'
+import { elapsed } from '../../lib/elapsed'
+import { Elapsed } from './Elapsed'
+import { kinds } from './icons'
+import type { Task } from './model'
+import { taskPort, type Open } from './nodes'
+import { Phases } from './Phases'
+import { NowLine } from './StepLine'
+
+type Props = {
+  session: string
+  task: Task
+  /** The ports of what it started itself. */
+  kids?: string
+  /** For what another task has started, which can be moved by itself. */
+  depth?: number
+  trees: LiveTree[]
+  port: Port
+  open: Open
+}
+
+/** Something a session runs: a sub-agent, a workflow, a command, a timer. */
+export function TaskNode({ session, task, kids = '', depth, trees, port, open }: Props) {
+  const { t } = useI18n()
+  const Icon = task.ended ? Check : kinds[task.kind]
+  const tree = task.tree && trees.find((x) => x.id === task.tree)
+  return (
+    <button
+      className="node rnTask"
+      data-kind={task.kind}
+      data-ended={!!task.ended}
+      style={depth ? { marginLeft: depth * 16 } : undefined}
+      {...port(taskPort(session, task.id), kids)}
+      data-move={depth === undefined ? undefined : taskPort(session, task.id)}
+      onClick={() => open({ pane: 'task', session, id: task.id })}
+    >
+      <i className="tile">
+        <Icon />
+      </i>
+      <span className="rnWhat">
+        <span className="rnName">
+          <b className="cut" title={task.title}>
+            {task.title || t(`running.one_${task.kind}`)}
+          </b>
+          {tree && (
+            <small className="rnTree" title={tree.path}>
+              <GitBranch />
+              <span className="cut">{tree.branch ?? tree.id}</span>
+            </small>
+          )}
+        </span>
+        {task.kind === 'workflow' && !task.ended && <Phases list={task.phases} />}
+        <span className="rnSub">
+          <Line task={task} />
+          {task.ended ? (
+            <time>{elapsed(t, task.ended - task.since)}</time>
+          ) : (
+            <Elapsed since={task.since} until={task.kind === 'timer' ? task.until : null} />
+          )}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+function Line({ task }: { task: Task }) {
+  const { t } = useI18n()
+  if (task.ended) return <small>{t('running.ended')}</small>
+  if (task.kind === 'agent') return <NowLine doing={task.doing} steps={task.steps} />
+  if (task.kind === 'question') return <small>{t('running.answering')}</small>
+  if (task.kind === 'workflow')
+    return <small>{task.of > 0 && t('running.agentsDone', { done: task.done, of: task.of })}</small>
+  if (task.kind === 'timer') return <small className="cut">{task.detail ?? t('running.wakes')}</small>
+  if (task.kind === 'program') return <small>{t('running.leftRunning')}</small>
+  // The newest line of output, the way a terminal shows it.
+  const text = task.line ?? task.detail
+  return text ? (
+    <code className="rnTty" data-live={!!task.line}>
+      <span className="cut" key={text}>
+        {text}
+      </span>
+    </code>
+  ) : (
+    <small>{t('running.noOutput')}</small>
+  )
+}

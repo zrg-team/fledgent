@@ -1,0 +1,12 @@
+// All that the page needs to work without a computer behind it. Only the demo loads it.
+export { sampleMachine } from './apps'
+export { sampleNearby } from './documents'
+export { sampleGuides } from './guides'
+export { sampleLive } from './live'
+export { sampleDetail, sampleMarket, sampleNotes } from './market'
+export { sampleMemory } from './tidy'
+export { samplePreview } from './preview'
+export { pretend, pretended } from './progress'
+export { sampleEvaluation, sampleTests, sampleUsage, simulate } from './simulate'
+export { sampleStorage } from './storage'
+export { sampleTerminals } from './terminals'

@@ -1,0 +1,11 @@
+{
+  "living": "living|lounge|wohn|salon|séjour|sala\\b|phòng khách|khách",
+  "kitchen": "kitchen|küche|cuisine|cocina|bếp",
+  "child": "child|\\bkids?\\b|kinder|enfant|niñ|trẻ|phòng con|\\bcon\\b",
+  "bedroom": "\\bbed|bedroom|schlaf|chambre|dormitor|ngủ",
+  "bath": "bath|shower|\\bwc\\b|toilet|\\bbad\\b|bagno|baño|tắm|vệ sinh",
+  "dining": "dining|\\bess|manger|comedor|phòng ăn",
+  "office": "office|study|\\bwork|büro|bureau|làm việc",
+  "laundry": "laundry|utility|storage|wasch|giặt|\\bkho\\b",
+  "hall": "hall|entry|entrance|corridor|flur|diele|couloir|pasillo|hành lang|sảnh"
+}

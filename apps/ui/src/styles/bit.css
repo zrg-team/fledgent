@@ -1,0 +1,290 @@
+/* Transparent artwork. The model and accessories share the current theme's contrast. */
+[data-scheme='light'] .bit .bitHead {
+  fill: var(--bit-head);
+}
+[data-scheme='light'] .bit .bitProp {
+  color: var(--bit-head);
+}
+[data-scheme='light'] .bit .bitLimbs {
+  fill: var(--bit-limbs);
+}
+[data-scheme='light'] .bit .bitFace {
+  fill: var(--bit-face);
+}
+
+.bit[data-scene] :is(.bitHead, .bitProp, .bitBody, .bitFace, .bitRight) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bit[data-scene] .bitRight {
+  transform-origin: bottom left;
+}
+.bit[data-scene='sleep'] .bitHead {
+  transform: translateY(10px);
+}
+.bit[data-scene='thinking'] .bitHead {
+  transform: rotate(-7deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bit[data-scene='working'] .bitRight,
+  .bit[data-scene='working'] .bitLeft {
+    animation: bitType 0.8s steps(2) infinite;
+  }
+  .bit[data-scene='working'] .bitLeft {
+    animation-delay: -0.4s;
+  }
+  .bit[data-scene='working'] .bitCursor,
+  .bit[data-scene='idle'] .bitCursor {
+    animation: bitCursor 2.4s steps(1) infinite;
+  }
+  .bit[data-scene='waiting'] .bitProp {
+    animation: bitAsk 2.6s ease-in-out infinite;
+  }
+  .bit[data-scene='launch'] .bitBody {
+    animation: bitLaunch 1.8s ease-in-out infinite;
+  }
+  .bit[data-scene='thinking'] .bitProp {
+    animation: bitThink 2.4s steps(4) infinite;
+  }
+  .bit[data-scene='searching'] .bitProp {
+    animation: bitScan 2.8s ease-in-out infinite;
+  }
+  .bit[data-scene='learning'] .bitFace {
+    animation: bitRead 3.2s steps(4) infinite;
+  }
+  .bit[data-scene='testing'] .bitProp {
+    animation: bitMix 2.4s ease-in-out infinite;
+  }
+  .bit[data-scene='multitasking'] .bitProp {
+    animation: bitBalance 2s ease-in-out infinite;
+  }
+  .bit[data-scene='done'] .bitBody {
+    animation: bitHop 2s ease-out infinite;
+  }
+  .bit[data-scene='error'] .bitHead {
+    animation: bitShake 3s ease-in-out infinite;
+  }
+  .bit[data-scene='sleep'] .bitHead {
+    animation: bitBreathe 4s ease-in-out infinite;
+  }
+  .bit[data-scene='sleep'] .bitProp {
+    animation: bitDream 4s ease-in-out infinite;
+  }
+  .bit[data-scene='wake'] .bitBody {
+    animation: bitStretch 6s ease-in-out infinite;
+  }
+  .bit[data-scene='wave'] .bitRight {
+    animation: bitWave 6s ease-in-out infinite;
+  }
+  .bit[data-scene='lunch'] .bitProp {
+    animation: bitSip 6s ease-in-out infinite;
+  }
+  .bit[data-scene='evening'] .bitProp {
+    animation: bitMoon 7s ease-in-out infinite;
+  }
+  .bit[data-scene='weekend'] .bitHead {
+    animation: bitGroove 4s ease-in-out infinite;
+  }
+  .bit[data-scene='calendar'] .bitProp {
+    animation: bitFlip 5s ease-in-out infinite;
+  }
+  .bit[data-scene='party'] .bitProp {
+    animation: bitConfetti 3.6s steps(8) infinite;
+  }
+  .bit[data-scene='heart'] .bitProp {
+    animation: bitHeart 3s ease-in-out infinite;
+  }
+}
+@keyframes bitType {
+  50% {
+    transform: translateY(10px);
+  }
+}
+@keyframes bitCursor {
+  65% {
+    opacity: 0.24;
+  }
+  88% {
+    opacity: 1;
+  }
+}
+@keyframes bitAsk {
+  15%,
+  45% {
+    transform: translateY(-9px);
+  }
+  30% {
+    transform: translateY(0);
+  }
+}
+@keyframes bitLaunch {
+  30% {
+    transform: translateY(4px);
+  }
+  60%,
+  75% {
+    transform: translateY(-11px);
+  }
+}
+@keyframes bitThink {
+  50% {
+    transform: translate(5px, -9px);
+    opacity: 0.4;
+  }
+}
+@keyframes bitScan {
+  30% {
+    transform: translate(-26px, 7px);
+  }
+  65% {
+    transform: translate(-12px, -17px);
+  }
+}
+@keyframes bitRead {
+  20%,
+  65% {
+    transform: translate(-4px, 4px);
+  }
+  48%,
+  90% {
+    transform: translate(5px, 4px);
+  }
+}
+@keyframes bitMix {
+  30% {
+    transform: rotate(-14deg);
+  }
+  60% {
+    transform: rotate(13deg);
+  }
+}
+@keyframes bitBalance {
+  25% {
+    transform: rotate(13deg);
+  }
+  75% {
+    transform: rotate(-13deg);
+  }
+}
+@keyframes bitHop {
+  16% {
+    transform: translateY(-13px);
+  }
+  32% {
+    transform: translateY(0);
+  }
+  42% {
+    transform: translateY(-6px);
+  }
+  52% {
+    transform: translateY(0);
+  }
+}
+@keyframes bitShake {
+  8%,
+  24% {
+    transform: translateX(-5px);
+  }
+  16%,
+  32% {
+    transform: translateX(5px);
+  }
+  40% {
+    transform: translateX(0);
+  }
+}
+@keyframes bitBreathe {
+  50% {
+    transform: translateY(6px) scaleY(1.05);
+  }
+}
+@keyframes bitDream {
+  from {
+    transform: translate(-6px, 7px);
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(6px, -12px);
+    opacity: 0;
+  }
+}
+@keyframes bitStretch {
+  35% {
+    transform: translateY(-4px) scale(0.94, 1.13);
+  }
+  62% {
+    transform: scale(1.04, 0.96);
+  }
+}
+@keyframes bitWave {
+  8%,
+  24% {
+    transform: rotate(20deg);
+  }
+  16%,
+  32% {
+    transform: rotate(-10deg);
+  }
+  40% {
+    transform: rotate(0);
+  }
+}
+@keyframes bitSip {
+  35%,
+  50% {
+    transform: translate(-12px, -14px) rotate(-12deg);
+  }
+  72% {
+    transform: none;
+  }
+}
+@keyframes bitMoon {
+  50% {
+    transform: translate(-6px, -6px) rotate(-18deg);
+  }
+}
+@keyframes bitGroove {
+  25% {
+    transform: translateY(4px) rotate(7deg);
+  }
+  75% {
+    transform: translateY(4px) rotate(-7deg);
+  }
+}
+@keyframes bitFlip {
+  36% {
+    transform: scaleY(1);
+  }
+  48% {
+    transform: scaleY(0.12);
+  }
+  60% {
+    transform: scaleY(1);
+  }
+}
+@keyframes bitConfetti {
+  0% {
+    opacity: 0;
+  }
+  20%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@keyframes bitHeart {
+  12%,
+  34% {
+    transform: scale(1.2);
+  }
+  22%,
+  45% {
+    transform: scale(1);
+  }
+}

@@ -1,0 +1,665 @@
+/* The frame stays still so even the smallest agent is easy to click. */
+.avatar {
+  background: var(--soft);
+}
+.avatar .agentSprite {
+  max-width: 100%;
+  max-height: 100%;
+}
+/* Out of the text like what it holds in its hand. Otherwise each movement draws the whole page again. */
+.avatar[data-motion] .agentSprite {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+[data-scheme='light'] .avatar[data-tone='light'] .agentSprite,
+[data-scheme='dark'] .avatar[data-tone='dark'] .agentSprite {
+  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 0.5px var(--ink));
+}
+.iconEdit .avatar {
+  background: none;
+}
+.iconEdit .avatar,
+.iconEdit .avatar .agentSprite {
+  width: 22px;
+  height: 22px;
+}
+
+.avatar[data-motion] {
+  position: relative;
+  --icon-period: 3.2s;
+}
+.avatar[data-speed='slow'] {
+  --icon-period: 5s;
+}
+.avatar[data-speed='fast'] {
+  --icon-period: 1.8s;
+}
+.avatar[data-effect='glow']::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(closest-side, var(--effect-color), transparent);
+  opacity: 0.48;
+  pointer-events: none;
+}
+.avatar:is([data-effect='sparkles'], [data-effect='hearts'], [data-effect='orbit'])::after,
+.avatar:is([data-effect='sparkles'], [data-effect='hearts'], [data-effect='orbit'])::before {
+  content: '';
+  position: absolute;
+  width: 26%;
+  aspect-ratio: 1;
+  right: -3%;
+  top: 0;
+  pointer-events: none;
+  background: var(--effect-color);
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+.avatar[data-effect='hearts']::after,
+.avatar[data-effect='hearts']::before {
+  clip-path: polygon(0 12%, 35% 12%, 50% 28%, 65% 12%, 100% 12%, 100% 50%, 50% 98%, 0 50%);
+}
+.avatar[data-effect='orbit']::after,
+.avatar[data-effect='orbit']::before {
+  clip-path: circle(34%);
+  transform-origin: -104% 192%;
+}
+.avatar:is([data-effect='sparkles'], [data-effect='hearts'], [data-effect='orbit'])::before {
+  left: -5%;
+  top: 65%;
+  transform-origin: 210% -58%;
+}
+/* Props use Bit's coordinates while the project artwork keeps its own 16px grid. */
+.avatar .agentCue {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+/* Move the book and tools below the eyes, and signals clear of ears and hats. */
+.agentCue:is([data-scene='working'], [data-scene='testing'], [data-scene='searching']) {
+  translate: 7% 8%;
+}
+.agentCue:is([data-scene='learning'], [data-scene='heart'], [data-scene='lunch']) {
+  translate: 0 7%;
+}
+.agentCue:is([data-scene='waiting'], [data-scene='sleep'], [data-scene='done'], [data-scene='evening']) {
+  translate: 7% -6%;
+}
+.avatar .agentCue .bitProp {
+  animation-delay: var(--icon-delay);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .avatar .agentSprite {
+    animation: var(--icon-motion) var(--icon-period) ease-in-out var(--icon-delay) infinite;
+  }
+  /* A quiet typing rhythm and slow breathing suit a grid of projects. */
+  .avatar[data-scene='sleep'] .agentSprite {
+    transform-origin: bottom;
+    animation-duration: calc(var(--icon-period) * 1.6);
+  }
+  .avatar .spriteEyes {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: var(--icon-eyes) var(--icon-period) var(--icon-delay) infinite;
+  }
+  .avatar:hover .agentSprite,
+  :is(button, .iconScene, .projectPicks label):hover .avatar .agentSprite {
+    animation-name: var(--icon-hover);
+  }
+  .avatar:hover .spriteEyes,
+  :is(button, .iconScene, .projectPicks label):hover .avatar .spriteEyes {
+    animation-name: var(--icon-hover-eyes);
+  }
+  .avatar[data-effect='glow']::before {
+    animation: agentLight var(--icon-period) ease-in-out infinite;
+  }
+  .avatar[data-effect='sparkles'] {
+    --ornament: agentTwinkle;
+  }
+  .avatar[data-effect='hearts'] {
+    --ornament: agentHearts;
+  }
+  .avatar[data-effect='orbit'] {
+    --ornament: agentOrbit;
+  }
+  .avatar:is([data-effect='sparkles'], [data-effect='hearts'], [data-effect='orbit'])::after,
+  .avatar:is([data-effect='sparkles'], [data-effect='hearts'], [data-effect='orbit'])::before {
+    animation: var(--ornament) var(--icon-period) linear var(--icon-delay) infinite;
+  }
+  .avatar:is([data-effect='sparkles'], [data-effect='hearts'])::before {
+    animation-delay: calc(var(--icon-delay) - var(--icon-period) / 2);
+  }
+  .iconReduced {
+    display: none;
+  }
+}
+@keyframes projectType {
+  8%,
+  30%,
+  54% {
+    transform: translateY(calc(5% * var(--amount)));
+  }
+  18%,
+  42%,
+  68% {
+    transform: translateY(0);
+  }
+}
+@keyframes projectBreathe {
+  50% {
+    transform: scaleY(calc(1 - 0.07 * var(--amount)));
+  }
+}
+@keyframes projectRead {
+  20%,
+  65% {
+    transform: translateX(-8%);
+  }
+  50%,
+  85% {
+    transform: translateX(8%);
+  }
+}
+@keyframes agentLight {
+  50% {
+    opacity: 0.83;
+    transform: scale(1.15);
+  }
+}
+@keyframes agentTwinkle {
+  0%,
+  100% {
+    transform: scale(0.42);
+    opacity: 0.5;
+  }
+  48% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+@keyframes agentHearts {
+  0% {
+    transform: translateY(55%) scale(0.5);
+    opacity: 0;
+  }
+  30%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-60%) scale(1.05);
+    opacity: 0;
+  }
+}
+@keyframes agentOrbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes agentBlink {
+  0%,
+  12%,
+  18%,
+  100% {
+    transform: scaleY(1);
+  }
+  15% {
+    transform: scaleY(0.15);
+  }
+}
+@keyframes agent-float {
+  0%,
+  100% {
+    transform: translateY(calc(5% * var(--amount)));
+  }
+  50% {
+    transform: translateY(calc(-8% * var(--amount)));
+  }
+}
+@keyframes agent-bounce {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  7%,
+  29% {
+    transform: scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+  18% {
+    transform: translateY(calc(-14% * var(--amount))) scale(0.97, 1.04);
+    animation-timing-function: ease-in;
+  }
+  35% {
+    transform: translateY(-3%);
+  }
+}
+@keyframes agent-tilt {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  16% {
+    transform: rotate(calc(-10deg * var(--amount)));
+  }
+  36% {
+    transform: rotate(calc(9deg * var(--amount)));
+  }
+}
+@keyframes agent-pulse {
+  0%,
+  65%,
+  100% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(calc(1 + 0.12 * var(--amount)));
+  }
+}
+@keyframes agent-swing {
+  0%,
+  100% {
+    transform: translateX(calc(-5% * var(--amount))) rotate(calc(14deg * var(--amount)));
+  }
+  50% {
+    transform: translateX(calc(5% * var(--amount))) rotate(calc(-14deg * var(--amount)));
+  }
+}
+@keyframes agent-spin {
+  0%,
+  5% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(calc(-20deg * var(--amount)));
+  }
+  60%,
+  100% {
+    transform: rotate(1turn);
+  }
+}
+@keyframes agent-dance {
+  0%,
+  50%,
+  100% {
+    transform: translateY(4%) scaleY(0.94);
+  }
+  22% {
+    transform: translate(calc(-8% * var(--amount)), -7%) rotate(calc(-14deg * var(--amount)));
+  }
+  72% {
+    transform: translate(calc(8% * var(--amount)), -7%) rotate(calc(14deg * var(--amount)));
+  }
+}
+@keyframes agent-jump {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  9%,
+  37% {
+    transform: translateY(5%) scale(1.1, 0.8);
+  }
+  23% {
+    transform: translateY(calc(-22% * var(--amount))) rotate(calc(7deg * var(--amount)));
+  }
+}
+@keyframes agent-jelly {
+  0%,
+  65%,
+  100% {
+    transform: none;
+  }
+  12%,
+  37% {
+    transform: scaleX(calc(1 + 0.13 * var(--amount))) scaleY(0.84);
+  }
+  24%,
+  49% {
+    transform: scaleY(calc(1 + 0.13 * var(--amount))) scaleX(0.84);
+  }
+}
+@keyframes agent-flip {
+  0%,
+  65%,
+  100% {
+    transform: none;
+  }
+  32% {
+    transform: rotateY(180deg) translateY(calc(-9% * var(--amount)));
+  }
+}
+@keyframes agent-shake {
+  0%,
+  42%,
+  100% {
+    transform: none;
+  }
+  7%,
+  21%,
+  35% {
+    transform: translateX(calc(-7% * var(--amount))) rotate(-4deg);
+  }
+  14%,
+  28% {
+    transform: translateX(calc(7% * var(--amount))) rotate(4deg);
+  }
+}
+@keyframes agent-drift {
+  0%,
+  100% {
+    transform: translateX(calc(-9% * var(--amount)));
+  }
+  25% {
+    transform: translateY(calc(-8% * var(--amount)));
+  }
+  50% {
+    transform: translateX(calc(9% * var(--amount)));
+  }
+  75% {
+    transform: translateY(calc(8% * var(--amount)));
+  }
+}
+
+/* ---------- The dialog that changes an icon ---------- */
+.iconDialog {
+  width: min(800px, 100%);
+}
+/* The preview stays beside all four sets of controls. */
+.iconEditor {
+  display: grid;
+  grid-template-columns: 218px minmax(0, 1fr);
+  gap: 18px 26px;
+}
+.iconEditor > :is(small, .formEnd) {
+  grid-column: 1 / -1;
+}
+.iconPreview {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  min-width: 0;
+  /* All of it can be seen, also in a low window. */
+  height: min(478px, 100cqh - 190px);
+  padding: 18px;
+  border-radius: 14px;
+  background:
+    radial-gradient(
+      ellipse at 50% 36%,
+      color-mix(in oklab, var(--preview-color) 22%, transparent),
+      transparent 68%
+    ),
+    var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  grid-template-rows: 1fr;
+}
+.iconScene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  place-self: stretch;
+}
+.iconScene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgb(var(--veil) / 11%) 1px, transparent 1px) 0 0 / 12px 12px;
+  mask-image: radial-gradient(closest-side, #000 40%, transparent);
+  pointer-events: none;
+}
+.iconPreview .avatar,
+.iconPreview .agentSprite {
+  width: 112px;
+  height: 112px;
+  background: none;
+}
+.iconCaption {
+  display: grid;
+  justify-self: stretch;
+  gap: 2px;
+  min-width: 0;
+  font-size: 15px;
+  text-align: center;
+}
+.iconTest {
+  justify-self: stretch;
+}
+.iconControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  min-height: 478px;
+}
+.iconEditor h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.iconEditor h3 .link[aria-pressed='true'] {
+  color: var(--muted);
+}
+/* The field lies over what it stands for, so that keys and screen readers find a plain one. */
+.iconEditor :is(.iconShapes, .iconSwatches, .iconHex) label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.iconEditor :is(.iconShapes, .iconSwatches, .iconHex) :is([type='radio'], [type='color']) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.iconEditor label:has([type='radio']:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.iconShapes {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 7px;
+}
+.iconShapes label {
+  height: 50px;
+  border-radius: 10px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  transition:
+    background-color var(--fast),
+    box-shadow var(--fast);
+}
+.iconShapes label:hover {
+  background: var(--hov);
+}
+.iconShapes label:has(:checked) {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.iconShapes .avatar,
+.iconShapes .agentSprite {
+  width: 34px;
+  height: 34px;
+  background: none;
+}
+.iconColors {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.iconSwatches {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+}
+.iconSwatches label {
+  height: 25px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgb(var(--veil) / 15%);
+}
+.iconSwatches label:hover {
+  outline: 1px solid var(--line);
+  outline-offset: 2px;
+}
+.iconSwatches label:has(:checked) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.iconHex {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 36px;
+  border: 1px solid var(--hair2);
+  border-radius: 9px;
+  background: var(--inset);
+  color: var(--muted);
+  font: 12.5px var(--mono);
+}
+.iconHex:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+.iconHex:has([aria-invalid='true']) {
+  border-color: var(--caution);
+}
+.iconHex label {
+  width: 34px;
+  height: 100%;
+  margin-right: 9px;
+  border-right: 1px solid var(--hair2);
+}
+.iconHex label:is(:hover, :focus-within) {
+  color: var(--ink);
+}
+.iconHex svg {
+  width: 15px;
+  height: 15px;
+}
+.iconHex input[type='text']:not(#\0) {
+  width: 7.5ch;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  text-transform: uppercase;
+}
+.iconMotion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.iconIntensity b {
+  color: var(--body);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.iconIntensity input {
+  height: 20px;
+  cursor: pointer;
+}
+.iconEditor .formEnd .link {
+  margin-right: auto;
+}
+@container stage (max-width: 760px) {
+  .iconEditor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .iconPreview {
+    position: static;
+    display: flex;
+    gap: 16px;
+    height: auto;
+    padding: 12px 16px;
+  }
+  .iconPreview .avatar,
+  .iconPreview .agentSprite {
+    width: 60px;
+    height: 60px;
+  }
+  .iconCaption {
+    flex: 1;
+    text-align: left;
+  }
+  .iconTest {
+    flex: 0 1 170px;
+  }
+  .iconControls {
+    min-height: 0;
+  }
+}
+@container stage (max-width: 520px) {
+  .iconTabs svg {
+    display: none;
+  }
+  .iconShapes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .iconColors {
+    flex-wrap: wrap;
+  }
+  .iconPreview {
+    flex-wrap: wrap;
+  }
+  .iconTest {
+    order: 1;
+    flex: 1 0 100%;
+  }
+}
+
+/* The name of a new agent, and its icon to click on. */
+.agentName {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 14px;
+}
+.agentName > small {
+  grid-column: 2;
+}
+.agentFace {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  border-radius: 14px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.agentFace:hover {
+  background: var(--hov);
+}
+.agentFace :is(.avatar, .agentSprite) {
+  width: 40px;
+  height: 40px;
+  background: none;
+}
+.agentFace > svg {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 23px;
+  height: 23px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--raise);
+  box-shadow: 0 0 0 1px var(--hair2);
+  color: var(--body);
+}

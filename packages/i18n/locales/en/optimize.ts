@@ -1,0 +1,40 @@
+export const optimize = {
+  title: 'Optimize project',
+  about: 'Instructions, MCP servers and skills. It asks before each change.',
+  asks: 'Asks you before each change',
+  running: 'A session is running',
+  start: 'Start with {client}',
+  starting: '{client} is starting…',
+  again: 'Start a new session',
+  enlarge: 'Show in Sessions',
+  ask: 'What should it do?',
+  own: 'Or write your own request',
+  ownHint: 'For example: answer in short sentences from now on',
+  plan: 'Nothing runs until you choose. Then it uses your {client} plan.',
+  before: 'Back to: {name}',
+  do_all: 'Review everything',
+  do_instructions: 'Write instructions',
+  do_servers: 'Find MCP servers',
+  do_skills: 'Find skills',
+  do_clean: 'Clean up',
+  about_all: 'A short list of what would help the next sessions',
+  about_instructions: 'What every session should know about this project',
+  about_servers: 'Tools that fit the work in this project',
+  about_skills: 'Know-how that fits the work in this project',
+  about_clean: 'Remove what is out of date or not needed',
+  short_all: 'Review',
+  short_instructions: 'Instructions',
+  short_servers: 'MCP servers',
+  short_skills: 'Skills',
+  short_clean: 'Clean up',
+  task_all:
+    'Look at this project and at what it has now. Then tell me in a short list what would help its next sessions: instructions, MCP servers or skills to add or remove, each with the reason. Change nothing until I agree.',
+  task_instructions:
+    'Look at this project and draft short instructions for the agents that work on it: the commands, conventions and limits that every session should know and that the code does not show at once. Keep what is still right in the ones it has. Show me the text first, and save it only when I agree.',
+  task_servers:
+    'Look at what this project works with, and search for MCP servers that would really help here. Tell me which ones to turn on, what each of them can do, and why. Change nothing until I agree.',
+  task_skills:
+    'Look at what this project works with, and search for skills that fit. Tell me which ones to install and why. Change nothing until I agree.',
+  task_clean:
+    'Check the instructions, MCP servers and skills that this project has now. Tell me what is out of date, there twice or not needed in this project, and why. Change nothing until I agree.',
+} as const

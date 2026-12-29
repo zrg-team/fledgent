@@ -1,0 +1,274 @@
+//! What the Running screen receives.
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Live {
+    pub at: i64,
+    pub branch: Option<String>,
+    pub sessions: Vec<Session>,
+    /// What Fledgent itself asks a client for this project.
+    pub runs: Vec<Run>,
+    /// Running in this folder, but not started by a session above.
+    pub programs: Vec<Program>,
+    pub trees: Vec<Tree>,
+    /// Clients whose sessions could not be read. Their programs are still listed.
+    pub unread: Vec<&'static str>,
+}
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    /// Needs an answer from the user.
+    Waiting,
+    Working,
+    Idle,
+    /// The program runs, but it left no record of what it does.
+    #[default]
+    Unknown,
+}
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub id: String,
+    pub client: &'static str,
+    /// The client's own ID, which its resume command takes.
+    pub key: Option<String>,
+    pub pid: Option<u32>,
+    /// The terminal of the app that shows it.
+    pub terminal: Option<String>,
+    pub name: Option<String>,
+    pub title: Option<String>,
+    pub prompt: Option<String>,
+    pub state: State,
+    /// When this state began.
+    pub since: i64,
+    pub started: i64,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// Tokens in the context now, and how many fit when the client says so.
+    pub context: u64,
+    pub window: Option<u64>,
+    pub branch: Option<String>,
+    /// Below the project folder. Absent when it is the folder itself.
+    pub folder: Option<String>,
+    pub tree: Option<String>,
+    pub doing: Option<Step>,
+    pub steps: Vec<Step>,
+    pub beat: Vec<u16>,
+    pub load: Load,
+    pub tasks: Vec<Task>,
+    /// Sub-agents and background work that ended, newest first.
+    pub past: Vec<Past>,
+    /// Only in a look at all folders.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Where>,
+}
+/// Where a session runs, whatever its folder is.
+#[derive(Serialize, Clone, Default, Debug)]
+pub struct Where {
+    pub dir: String,
+    pub host: Host,
+    /// The program that shows it, such as an editor. Lower case, as its file is called.
+    pub app: Option<String>,
+}
+impl Where {
+    pub fn own(&self) -> bool {
+        self.host == Host::Terminal
+    }
+}
+#[derive(Serialize, Clone, Copy, PartialEq, Default, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Host {
+    /// A person sees the client itself, so it can be stopped there and go on somewhere else.
+    Terminal,
+    /// Another program talks to the client. It would start it again, or miss it.
+    #[default]
+    App,
+    /// Another session or Fledgent itself started it for a task.
+    Agent,
+}
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Act {
+    Read,
+    Edit,
+    Run,
+    Search,
+    Web,
+    Agent,
+    Skill,
+    Plan,
+    Ask,
+    Mcp,
+    Wait,
+    Other,
+}
+#[derive(Serialize, Clone, Debug)]
+pub struct Step {
+    pub act: Act,
+    pub label: String,
+    pub at: i64,
+    /// Absent while it runs.
+    pub took: Option<i64>,
+    pub failed: bool,
+}
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Agent,
+    Workflow,
+    Command,
+    Monitor,
+    Timer,
+    Server,
+    /// Still running although the command that started it has ended.
+    Program,
+}
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    pub id: String,
+    pub kind: Kind,
+    /// The sub-agent or workflow it belongs to.
+    pub parent: Option<String>,
+    pub title: String,
+    pub detail: Option<String>,
+    pub since: i64,
+    /// When a timer fires.
+    pub until: Option<i64>,
+    pub model: Option<String>,
+    pub context: u64,
+    pub tree: Option<String>,
+    pub doing: Option<Step>,
+    pub steps: Vec<Step>,
+    pub beat: Vec<u16>,
+    pub phases: Vec<Phase>,
+    /// Finished and started agents of a workflow.
+    pub done: usize,
+    pub of: usize,
+    pub load: Option<Load>,
+    /// Where a command writes, and the last line it wrote.
+    pub output: Option<String>,
+    pub line: Option<String>,
+}
+impl Task {
+    pub fn new(id: impl Into<String>, kind: Kind, title: impl Into<String>, since: i64) -> Self {
+        Task {
+            id: id.into(),
+            kind,
+            title: title.into(),
+            since,
+            parent: None,
+            detail: None,
+            until: None,
+            model: None,
+            context: 0,
+            tree: None,
+            doing: None,
+            steps: vec![],
+            beat: vec![],
+            phases: vec![],
+            done: 0,
+            of: 0,
+            load: None,
+            output: None,
+            line: None,
+        }
+    }
+}
+/// Work of a session that has ended. What it said or wrote can still be read.
+#[derive(Serialize, Clone, Debug)]
+pub struct Past {
+    pub id: String,
+    pub kind: Kind,
+    /// The workflow it belonged to.
+    pub parent: Option<String>,
+    pub title: String,
+    pub detail: Option<String>,
+    pub since: i64,
+    pub ended: i64,
+    pub failed: bool,
+    pub output: Option<String>,
+}
+impl Past {
+    pub fn new(id: String, kind: Kind, title: String, since: i64, ended: i64) -> Self {
+        let (parent, detail, output) = (None, None, None);
+        Past { id, kind, parent, title, detail, since, ended, failed: false, output }
+    }
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Phase {
+    pub title: String,
+    pub state: &'static str,
+}
+#[derive(Serialize, Clone, Copy, Default, Debug)]
+pub struct Load {
+    /// Share of the whole computer, in percent.
+    pub cpu: f32,
+    pub memory: u64,
+    pub count: usize,
+}
+/// Work that Fledgent gives to a client itself, one question after the other.
+#[derive(Serialize, Clone, Default)]
+pub struct Run {
+    pub id: String,
+    /// What it is for: the name of the request that began it.
+    pub op: String,
+    /// The project. Absent for what belongs to the whole computer.
+    pub agent: Option<String>,
+    pub client: String,
+    /// It began without a click, because the user allows that.
+    pub auto: bool,
+    pub since: i64,
+    pub ended: Option<Ended>,
+    /// How many questions there will probably be.
+    pub of: usize,
+    /// In the order in which they were asked.
+    pub asked: Vec<Question>,
+    pub load: Load,
+}
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct Ended {
+    pub at: i64,
+    pub how: How,
+}
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum How {
+    Done,
+    Failed,
+    /// The user ended it.
+    Stopped,
+    /// Its program was closed before the run could end.
+    Lost,
+}
+#[derive(Serialize, Clone, Default)]
+pub struct Question {
+    pub id: String,
+    /// What it is about, in a few words.
+    pub about: Option<String>,
+    pub since: i64,
+    /// When the answer came. Absent as well when the run ended before.
+    pub ended: Option<i64>,
+    /// The client gave no answer.
+    pub failed: bool,
+    /// Only while the client works on it.
+    pub load: Option<Load>,
+}
+#[derive(Serialize)]
+pub struct Program {
+    pub pid: u32,
+    pub label: String,
+    /// The servers an editor starts for its own use.
+    pub editor: bool,
+    /// Started by a session that has ended.
+    pub left: bool,
+    pub since: i64,
+    pub load: Load,
+}
+#[derive(Serialize, Clone, Debug)]
+pub struct Tree {
+    pub id: String,
+    pub path: String,
+    pub branch: Option<String>,
+}

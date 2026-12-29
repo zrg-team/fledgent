@@ -1,0 +1,11 @@
+{
+  "start": ["node", "server.mjs", "example"],
+  "calls": [
+    { "tool": "search_notes", "with": { "text": "saturday" }, "see": "hours.md:3" },
+    { "tool": "search_notes", "with": { "text": "zebra" }, "see": "Try a shorter word" },
+    { "tool": "read_note", "with": { "name": "hours.md" }, "see": "6 am to 1 pm" },
+    { "tool": "read_note", "with": { "name": "missing.md" }, "error": "Use search_notes" },
+    { "tool": "read_note", "with": { "name": "../server.mjs" }, "error": "" },
+    { "tool": "read_note", "with": {}, "error": "name" }
+  ]
+}

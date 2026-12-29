@@ -1,0 +1,352 @@
+/* Running work and messages: an item of the main menu, the list that it opens, and the newest message. */
+.noticeIcon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+}
+.noticeIcon > svg:first-child {
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+}
+.noticeButton[aria-expanded='true'] {
+  background: var(--rest);
+  color: var(--ink);
+}
+/* How far the work is. */
+.noticeIcon .noticeRing {
+  position: absolute;
+  inset: -5.5px;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--hair2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.noticeRing circle + circle {
+  stroke: var(--accent);
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dasharray 0.25s linear;
+}
+.noticeIcon:has(.noticeRing) > svg:first-child {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+
+.noticePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(384px, calc(100vw - 16px));
+  max-height: min(600px, calc(100vh - 16px));
+  padding: 14px;
+}
+.noticePanel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  padding-inline: 4px;
+}
+.noticePanel ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.noticePanel .noticeRows {
+  gap: 1px;
+}
+.noticeEmpty {
+  display: grid;
+  gap: 4px;
+  padding: 26px 10px 24px;
+  text-align: center;
+}
+
+/* One task */
+.noticeWork {
+  display: grid;
+  gap: 10px;
+  padding: 11px 12px 13px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.noticeWork > button {
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+}
+.noticeWork > button > span:not(.avatar) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.noticeWork b {
+  font-size: 13px;
+}
+.noticeWork .avatar,
+.noticeWork .avatar .agentSprite {
+  width: 26px;
+  height: 26px;
+}
+.noticeWork i.avatar {
+  display: grid;
+  place-items: center;
+}
+.noticeWork i.avatar svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.noticeWork strong {
+  color: var(--accent);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.noticeWork > button > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transition: rotate 0.2s var(--ease);
+}
+.noticeWork > button[aria-expanded='true'] > svg {
+  rotate: 180deg;
+}
+.workBar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--hov);
+}
+.workBar i {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+.workBar.open i {
+  width: 34%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: passing 1.15s ease-in-out infinite;
+}
+.noticeDetails {
+  display: grid;
+  gap: 10px;
+}
+.noticeDetails p {
+  color: var(--body);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.noticeDetails dl {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 4px 20px;
+  margin: 0;
+}
+.noticeDetails dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.noticeDetails dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.noticeDetails > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* One message in the list */
+.noticeRows li > * {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+.noticeRows li > button:hover {
+  background: var(--hov);
+}
+.noticeRows li[data-unread='true'] > * {
+  background: var(--rest);
+}
+.noticeRows span {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.noticeRows b {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.noticeRows em {
+  align-self: center;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.noticeRows .link {
+  align-self: center;
+}
+.noticeRows button > svg:last-child {
+  align-self: center;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+:is(.noticeRows li > *, .toast) > svg:first-child {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+:is(.noticeRows li > *, .toast) > svg[data-asks] {
+  color: var(--caution);
+}
+:is(.noticeRows li > *, .toast) > svg[data-failed] {
+  color: var(--danger);
+}
+.noticeWhy {
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+
+/* The newest message. A line at its lower edge shows how long it stays. */
+.toast {
+  --low: 92px;
+  position: fixed;
+  z-index: 93;
+  bottom: max(var(--low), var(--foot, 0px) + 12px);
+  left: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 216px;
+  padding: 11px 8px 12px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  text-align: left;
+  transition: bottom 0.25s var(--ease);
+  animation: toastIn 0.4s var(--ease);
+}
+.toast[data-small='true'] {
+  --low: 14px;
+  left: 70px;
+  width: min(330px, calc(100vw - 84px));
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: -14px 0;
+  }
+}
+.toast > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.toast b {
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.toast div > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  min-width: 0;
+  margin-top: 4px;
+}
+.toast .link {
+  flex: none;
+}
+.toast .iconBtn {
+  width: 24px;
+  height: 24px;
+  margin: -3px -1px 0 0;
+}
+.toast .iconBtn svg {
+  width: 13px;
+  height: 13px;
+}
+.toast::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.6;
+  transform-origin: left;
+  animation: toastTime var(--stays) linear forwards;
+}
+.toast[data-tone='ask']::after {
+  background: var(--caution);
+}
+.toast[data-tone='bad']::after {
+  background: var(--danger);
+}
+.toast:hover::after {
+  animation-play-state: paused;
+}
+@keyframes toastTime {
+  to {
+    transform: scaleX(0);
+  }
+}
+/* Beside a dialog there is no room for it. At the top it covers no button. */
+@media (max-width: 1060px) {
+  .app:has(> .veil) .toast {
+    top: 8px;
+    bottom: auto;
+  }
+}
+@media (max-width: 600px) {
+  .toast[data-small='true'] {
+    left: 54px;
+    width: calc(100vw - 62px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast::after {
+    display: none;
+  }
+  .workBar.open i {
+    width: 100%;
+    background: var(--accent);
+    opacity: 0.45;
+  }
+}

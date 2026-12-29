@@ -1,0 +1,73 @@
+import type { Request } from '@fledgent/contracts'
+import type { Key, Translator } from '@fledgent/i18n'
+
+type DoneKey = Extract<Key, `app.done${string}`>
+
+function doneKey(r: Request, sample: boolean): DoneKey {
+  switch (r.op) {
+    case 'documentDraft':
+      return r.accept ? 'app.done_accept' : 'app.done_discard'
+    case 'review':
+      return r.action === 'dismiss' ? 'app.done_dismiss' : 'app.done_review'
+    case 'resolve':
+      return r.accept ? 'app.done_accept' : 'app.done_discard'
+    case 'saveMcp':
+      return r.enable ? 'app.done_addMcp' : 'app.done_saveMcp'
+    case 'grow':
+      return r.sessions || r.documents ? 'app.done_growOn' : 'app.done_growOff'
+    case 'freehand':
+      return r.enabled ? 'app.done_freehandOn' : 'app.done_freehandOff'
+    case 'drive':
+      return sample ? 'app.done_driveSample' : 'app.done_drive'
+    case 'launch':
+      return sample ? 'app.done_launchSample' : 'app.done_launch'
+    case 'memorySave':
+      return r.item ? 'app.done_memoryChange' : 'app.done_memorySave'
+    case 'memoryCodex':
+      return r.on ? 'app.done_memoryCodexOn' : 'app.done_memoryCodexOff'
+    case 'memoryLeave':
+      return r.back ? 'app.done_memoryLeaveBack' : 'app.done_memoryLeave'
+    case 'memoryAuto':
+      return r.on ? 'app.done_memoryAutoOn' : 'app.done_memoryAutoOff'
+    case 'memoryApply':
+    case 'memoryRemove':
+    case 'memoryRestore':
+    case 'scan':
+    case 'unlockVault':
+    case 'lockVault':
+    case 'changePasscode':
+    case 'forgetMcpKey':
+    case 'deleteMcp':
+    case 'price':
+    case 'costScan':
+    case 'route':
+    case 'install':
+    case 'distill':
+    case 'readDocuments':
+    case 'testDrafts':
+    case 'stopTests':
+    case 'documents':
+    case 'checkSkills':
+    case 'testSkills':
+    case 'installSkill':
+    case 'removeSkills':
+    case 'restoreSkill':
+    case 'useApp':
+    case 'dropApp':
+    case 'rollback':
+    case 'instructions':
+    case 'create':
+    case 'setIcon':
+    case 'removeAgent':
+      return `app.done_${r.op}`
+    default:
+      return 'app.done'
+  }
+}
+
+/** The confirmation shown after a request succeeds. */
+export function doneMessage(r: Request, sample: boolean) {
+  // Only the key is kept with the message. The request can hold a passcode.
+  const key = doneKey(r, sample)
+  return (t: Translator) => (sample ? t('app.simulated', { text: t(key) }) : t(key))
+}

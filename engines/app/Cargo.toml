@@ -1,0 +1,44 @@
+[package]
+name = "fledgent-app"
+version = "0.14.0"
+edition = "2021"
+license = "MIT"
+description = "The background program and the command line of Fledgent"
+
+[dependencies]
+aes-gcm = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+fancy-regex = "0.16"
+fledgent-js = { path = "../js" }
+getrandom = "0.3"
+httparse = "1"
+indexmap = { version = "2", features = ["serde"] }
+parking_lot = "0.12"
+regex = "1"
+rpassword = "7"
+rusqlite = { version = "0.44", features = ["bundled"] }
+scrypt = { version = "0.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_with = { version = "3", default-features = false, features = ["macros"] }
+sha2 = "0.11"
+toml = { version = "1", features = ["preserve_order"] }
+unicode-normalization = "0.1"
+url = "2"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
+
+# Opening the vault takes many seconds without this, and the tests do it often.
+[profile.dev.package]
+scrypt = { opt-level = 3 }
+salsa20 = { opt-level = 3 }

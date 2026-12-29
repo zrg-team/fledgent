@@ -1,0 +1,55 @@
+{
+  "name": "fledgent",
+  "private": true,
+  "version": "0.14.0",
+  "description": "Work on your project, not on your agents. Fledgent keeps everything about your project in one place, lets it learn from the work, and works with the coding agents that you already have. No API key.",
+  "keywords": [
+    "agent-memory",
+    "ai-agents",
+    "ai-coding",
+    "claude-code",
+    "codex",
+    "coding-agent",
+    "context-engineering",
+    "developer-tools",
+    "local-first",
+    "mcp",
+    "opencode",
+    "self-improving-agent"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.1"
+  },
+  "bin": {
+    "fledgent": "dist/cli.mjs"
+  },
+  "workspaces": [
+    "apps/desktop",
+    "apps/ui",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "npm run build && node scripts/setup-engine.mjs",
+    "start": "node dist/cli.mjs ui",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm test",
+    "ui": "node dist/cli.mjs ui",
+    "demo": "node dist/cli.mjs ui --demo",
+    "desktop:prepare": "npm run build && node scripts/stage.mjs",
+    "desktop:dev": "npm run build && node scripts/stage.mjs --dev && npm run tauri -w @fledgent/desktop -- dev",
+    "desktop:build": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build",
+    "engine": "python scripts/engine.py"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.28.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

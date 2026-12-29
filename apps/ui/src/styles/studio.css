@@ -1,0 +1,80 @@
+/* The page that makes a skill: the ways to one, and a draft on its way to the agent. */
+.studio {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px;
+}
+.studio > section,
+.studioLast {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 16px;
+}
+.studio .btn {
+  justify-self: start;
+}
+.studio .setting {
+  padding: 14px 0 0;
+  border-top: 1px solid var(--hair);
+}
+/* What the last test showed */
+.studioLast {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 44px;
+}
+.studioLast > div:first-child {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.studioLast > details {
+  grid-column: 1 / -1;
+}
+
+/* A draft */
+.draftBody {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 18px;
+  padding: 2px 22px 20px;
+}
+/* What it is made from, and beside that what tests it. */
+.sessionSet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px 20px;
+}
+.sessionSet section {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 2px;
+}
+.sessionSet .rowList {
+  margin-top: 9px;
+}
+.sessionSet .row > svg {
+  width: 13px;
+  height: 13px;
+}
+.draftLimit .setting {
+  padding: 2px 0;
+}
+@container stage (max-width: 820px) {
+  .studio,
+  .studioLast {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container stage (max-width: 660px) {
+  .sessionSet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container stage (max-width: 560px) {
+  .draftBody {
+    padding-inline: 16px;
+  }
+}

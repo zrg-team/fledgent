@@ -1,0 +1,18 @@
+{
+  "skills": [
+    {
+      "name": "doc-worker-integration-tests-7e7fe178d",
+      "description": "worker integration tests",
+      "body": "## Worker integration tests\n- Run npm run check before submitting changes to the history parser or the worker.\n- The integration suite uses temporary homes so the tests never need a real Claude Code or Codex account.\n- Keep tests for nested git directories, failed checks and concurrent changes to the same profile.",
+      "source_trajectories": [
+        "verification.md#L4",
+        "verification.md#L3",
+        "verification.md#L5"
+      ],
+      "scripts": [],
+      "references": []
+    }
+  ],
+  "extraction_method": "fledgent",
+  "extractor_model": "handoff"
+}

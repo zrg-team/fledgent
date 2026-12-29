@@ -1,0 +1,16 @@
+export const search = {
+  hint: 'Search sessions, projects, memories, pages and themes…',
+  group_sessions: 'Sessions',
+  group_agents: 'Projects',
+  group_do: 'Do',
+  group_go: 'Go to',
+  group_theme: 'Look and language',
+  group_memory: 'Memory',
+  group_keep: 'Write it down',
+  inUse: 'In use',
+  remember: 'Remember “{text}”',
+  rememberHint: 'Choose who should know it',
+  none: 'Nothing found for “{text}”',
+  choose: 'Choose',
+  open: 'Open',
+} as const

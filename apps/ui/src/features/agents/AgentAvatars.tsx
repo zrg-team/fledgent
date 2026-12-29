@@ -1,0 +1,69 @@
+import type { AgentIcon, AgentTerminal, View } from '@fledgent/contracts'
+import { createContext, useContext, type ReactNode } from 'react'
+import { bitScene, idleScene, type BitActivity, type BitScene } from '../../app/bitScene'
+import { Bot, defaultIcon } from '../../components/Brand'
+import { projectPose } from './projectPose'
+
+type Picture = { n: number; icon: AgentIcon; scene?: BitScene }
+const Pictures = createContext<ReadonlyMap<string, Picture>>(new Map())
+
+type Sources = Partial<Pick<BitActivity, 'works' | 'outside' | 'live' | 'notice'>> & {
+  /** The running tab only reports live activity for the open project. */
+  liveProject?: string
+}
+
+/** Group once. Machine-wide work and unattributed sessions belong to the sidebar only. */
+export function picturesOf(
+  agents: Pick<View, 'id' | 'icon'>[],
+  sessions: AgentTerminal[],
+  { works, outside, live, liveProject, notice }: Sources = {},
+  now = new Date(),
+) {
+  const byProject = new Map<string, BitActivity>()
+  function activity(id: string) {
+    let found = byProject.get(id)
+    if (!found) {
+      found = { sessions: [], works: [], busy: false }
+      byProject.set(id, found)
+    }
+    return found
+  }
+  for (const session of sessions) activity(session.agent).sessions.push(session)
+  for (const job of works ?? []) if (job.id) activity(job.id).works.push(job)
+  if (outside) {
+    for (const session of outside) {
+      if (session.agent) (activity(session.agent).outside ??= []).push(session)
+    }
+  } else if (liveProject && live) activity(liveProject).live = live
+  if (notice?.id) activity(notice.id).notice = notice
+
+  const idle = idleScene(now)
+  return new Map(
+    agents.map(({ id, icon }, n) => {
+      const own = byProject.get(id)
+      const scene = own ? bitScene(own, now) : idle
+      return [id, { n, ...projectPose(icon ?? defaultIcon(n), scene) }]
+    }),
+  )
+}
+
+export function AgentAvatars({
+  pictures,
+  children,
+}: {
+  pictures: ReadonlyMap<string, Picture>
+  children: ReactNode
+}) {
+  return <Pictures value={pictures}>{children}</Pictures>
+}
+
+/** The main color of its figure, for what belongs to the agent. */
+export const useAgentColor = (id: string) => useContext(Pictures).get(id)?.icon.color
+
+/** Whether it is an agent of the app, and so has a figure. */
+export const useIsAgent = (id: string) => useContext(Pictures).has(id)
+
+export function AgentAvatar({ id }: { id: string }) {
+  const picture = useContext(Pictures).get(id)
+  return <Bot n={picture?.n ?? 0} icon={picture?.icon} scene={picture?.scene} />
+}

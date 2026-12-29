@@ -1,0 +1,100 @@
+export const grown = {
+  region: 'Map of what has grown',
+  fromSources: 'from {sessions} and {files}',
+  testedOf: '{count} of {total} tested',
+
+  sessions: 'Sessions',
+  documents: 'Documents',
+  rules: { one: '{count} convention', other: '{count} conventions' },
+  taughtNothing: 'Nothing learned from here yet',
+  noSessions: 'No sessions here',
+  moreFiles: { one: '{count} more file', other: '{count} more files' },
+  manageSessions: 'Session settings',
+  manageDocuments: 'Manage documents',
+  addDocuments: 'Add documents',
+
+  skillsTitle: 'Skills',
+  usedTimes: { one: 'Used {count} time', other: 'Used {count} times' },
+  conventions: 'Conventions',
+  toReview: { one: '{count} waits for your review', other: '{count} wait for your review' },
+  helpCount: {
+    one: '{count} gives better answers',
+    other: '{count} give better answers',
+  },
+
+  howTitle: 'How skills grow',
+  howUse: 'Skills from documents are opened when a task needs them. The rest is part of every session.',
+  howUndo: 'Every change makes a new version of the profile. Undo on the Learned page takes it back.',
+
+  copyAll: 'Copy as JSON',
+
+  testAll: 'Test skills',
+
+  split: '{train} to learn, {check} to test',
+  change: '{before} → {after}',
+  points: { one: '{sign}{count} point', other: '{sign}{count} points' },
+  noGain: 'No difference',
+  times: '{count}×',
+  notUsed: 'Not used yet',
+
+  origin: 'Where it came from',
+  usableLines: { one: '{count} usable line', other: '{count} usable lines' },
+  keptLines: { one: '{count} line kept', other: '{count} lines kept' },
+  lineNumbers: 'Line {lines}',
+  approvedIn: 'You approved it in v{rev}',
+  approved: 'You approved it',
+  viewMap: 'Show in Overview',
+
+  teaches: 'What it teaches',
+  fromLine: 'Line {line} of {file}',
+  fullText: 'Full text',
+
+  result: 'Evaluation',
+  bySessions: 'Right command chosen in your past sessions',
+  byClient: 'Short tasks solved by {client}',
+  without: 'Without it',
+  with: 'With it',
+  sessionsHint:
+    'These sessions were held back from learning. The agent had to name the check command that worked back then. Nothing was run again.',
+  easyHint: 'Everything was solved without the skill too, so this test cannot show a difference.',
+  picked: 'Picked at the right time: {percent}',
+  testSessions: { one: '{count} test session', other: '{count} test sessions' },
+  expected: 'Expected {command}',
+  right: 'right',
+  wrong: 'wrong',
+  untestedAuto: 'Not tested yet. Your client tests it by itself, up to {count} skills a day.',
+  untestedHint:
+    'A client you are signed in to can solve short tasks with and without this skill to show whether it helps.',
+  test: 'Test it',
+  testAgain: 'Test again',
+
+  use: 'Use',
+  use_read: 'Opened when needed',
+  use_loaded: 'Sent with a session',
+  use_terminal: 'Read in a terminal',
+  terminal: 'Terminal',
+  lastUse: 'Last {time}',
+  neverUsed: 'No agent has used it yet.',
+  countHint: 'Counted in sessions started from Fledgent since the skill was added.',
+  wayRead: 'Agents see its name and open it when a task needs it.',
+  wayDirect: 'Its text is in the profile, so every session gets it.',
+  readyFor: 'Ready for {clients}.',
+  readyNone: 'No client has the profile yet, so no agent can use it.',
+  openRun: 'Install the profile',
+  costRead: { one: 'About {count} token each time', other: 'About {count} tokens each time' },
+  costAlways: { one: 'About {count} token per session', other: 'About {count} tokens per session' },
+
+  copyText: 'Copy text',
+  remove: 'Remove skill',
+  removeTitle: 'Remove “{name}”?',
+  removeBody:
+    'The next version of the profile leaves it out. You can bring it back with Undo on the Learned page.',
+
+  draftAuto: 'Is tested automatically',
+  draftReady: 'Ready to review',
+
+  called: 'Read ×{times}',
+  loaded: 'Loaded ×{times}',
+  cliRead: 'CLI read ×{times}',
+  noUsage: 'Not used yet',
+} as const

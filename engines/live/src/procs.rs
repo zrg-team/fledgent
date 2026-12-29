@@ -1,0 +1,628 @@
+//! The programs that run now: who started them, where, and what to call them.
+use crate::{
+    model::Load,
+    text::{base, short},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+/// The start of a program is only known in whole seconds, and a clock can be set.
+const NEAR: i64 = 2000;
+/// Asking for all programs costs more than reading the logs, and changes less often.
+const EVERY: Duration = Duration::from_millis(2800);
+
+pub struct Proc {
+    pub pid: u32,
+    pub parent: Option<u32>,
+    pub start: i64,
+    /// Lower case, without a folder or ".exe".
+    pub name: String,
+    pub args: Vec<String>,
+    pub cwd: Option<PathBuf>,
+    /// The Claude Code session or Codex thread it was started in. Children inherit it, so
+    /// this also finds programs whose parent has ended.
+    pub session: Option<String>,
+    pub thread: Option<String>,
+    /// The terminal of the app that it runs in.
+    pub terminal: Option<String>,
+    /// Started by a tool call and not by the client itself, such as an MCP server.
+    pub tool: bool,
+    /// It cannot show its environment. Programs of Git Bash do not get a real one on Windows.
+    pub blind: bool,
+    cpu: f32,
+    memory: u64,
+}
+pub struct Procs {
+    system: Option<System>,
+    read: Option<Instant>,
+    cores: f32,
+    pub all: HashMap<u32, Proc>,
+    kids: HashMap<u32, Vec<u32>>,
+}
+impl Default for Procs {
+    fn default() -> Self {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+        Procs { system: None, read: None, cores, all: HashMap::new(), kids: HashMap::new() }
+    }
+}
+const SHELLS: &[&str] = &[
+    "bash",
+    "sh",
+    "zsh",
+    "fish",
+    "dash",
+    "cmd",
+    "pwsh",
+    "powershell",
+    "conhost",
+    "openconsole",
+    "env",
+    "timeout",
+    "winpty",
+    "sudo",
+    "login",
+    "tmux",
+    "screen",
+    "script",
+];
+impl Proc {
+    pub fn is_shell(&self) -> bool {
+        SHELLS.contains(&self.name.as_str())
+    }
+    pub fn has(&self, text: &str) -> bool {
+        self.args.iter().any(|a| a.contains(text))
+    }
+    /// A part of Fledgent itself: its way to a client, or one of the small programs around that.
+    /// It is there for every session and says nothing about the work. What it starts does.
+    pub fn is_ours(&self) -> bool {
+        let bridge = |a: &String| base(a) == "freehand.pyz";
+        // The app in a browser is a server that somebody has started like any other.
+        let page = self.name == "fledgent-app" && self.args.get(1).is_some_and(|a| a == "ui");
+        self.name.starts_with("fledgent-") && !page
+            || self.name.starts_with("py") && self.args.iter().skip(1).take(6).any(bridge)
+    }
+    /// Which client this is, if it is one that can hold a session.
+    pub fn client(&self) -> Option<&'static str> {
+        let first = self.args.get(1).map_or("", String::as_str);
+        let script = |part: &str| {
+            matches!(self.name.as_str(), "node" | "bun" | "deno")
+                && self.args.iter().take(4).any(|a| a.replace('\\', "/").contains(part))
+        };
+        if self.name == "claude" || script("claude-code/cli.") {
+            let helper = self.has("--ant-") || self.has("--type=");
+            let other = ["mcp", "daemon", "update", "doctor", "install", "plugin", "auth"];
+            return (!helper && !other.contains(&first)).then_some("claude");
+        }
+        if self.name == "codex" || script("codex/bin/codex.js") {
+            return Some("codex");
+        }
+        (self.name == "opencode" || script("opencode-ai/bin/")).then_some("opencode")
+    }
+    /// Whether a command mentions this program. "node" alone says little, so its script counts.
+    fn named_in(&self, command: &str) -> bool {
+        let label = self.label("", "");
+        let mut words = label.split(' ');
+        let name = words.next().unwrap_or_default();
+        let runs = ["node", "bun", "deno", "python", "python3", "ruby", "perl", "java"];
+        let script = words.find(|w| !w.starts_with('-')).filter(|_| runs.contains(&name));
+        !name.is_empty()
+            && command.contains(name)
+            && script.is_none_or(|s| command.contains(base(s)))
+    }
+    /// The command the way a person would write it.
+    pub fn label(&self, root: &str, home: &str) -> String {
+        let mut args = self.args.iter().skip(1).map(String::as_str).peekable();
+        let mut name = self.name.as_str();
+        if matches!(name, "node" | "bun" | "deno") {
+            // Skip the options of Node itself to find the script.
+            let rest: Vec<&str> = args.clone().collect();
+            let at = rest.iter().position(|a| !a.starts_with('-'));
+            match at.map(|i| base(rest[i])) {
+                Some("npm-cli.js") => name = "npm",
+                Some("npx-cli.js") => name = "npx",
+                Some("yarn.js") => name = "yarn",
+                Some("pnpm.cjs") => name = "pnpm",
+                _ => {}
+            }
+            if name != self.name {
+                args.nth(at.unwrap_or(0));
+            }
+        }
+        let mut out = name.to_owned();
+        for arg in args {
+            out += " ";
+            out += &tidy(arg, root, home);
+            if out.len() > 600 {
+                break;
+            }
+        }
+        short(&out, 160)
+    }
+}
+/// A path inside the project or a package reads better without its folders.
+fn tidy(arg: &str, root: &str, home: &str) -> String {
+    let path = arg.replace('\\', "/");
+    if let Some((_, rest)) = path.rsplit_once("node_modules/") {
+        let mut parts = rest.split('/').filter(|p| !p.is_empty() && *p != ".bin" && *p != "..");
+        let first = parts.next().unwrap_or_default();
+        return match parts.next() {
+            Some(second) if first.starts_with('@') => format!("{first}/{second}"),
+            _ => first.to_owned(),
+        };
+    }
+    for (folder, short) in [(root, ""), (home, "~/")] {
+        let folder = folder.trim_start_matches(r"\\?\").replace('\\', "/");
+        let n = folder.len();
+        let head = path.get(..n).is_some_and(|h| h.eq_ignore_ascii_case(&folder));
+        if n > 1 && head && path[n..].starts_with('/') {
+            return short.to_owned() + &path[n + 1..];
+        }
+    }
+    arg.to_owned()
+}
+
+/// Programs that belong together: one that was started and everything below it.
+pub struct Group {
+    pub root: u32,
+    pub start: i64,
+    pub pids: Vec<u32>,
+    /// The command a shell runs, when a log says so. Its own arguments can leave it out.
+    pub script: String,
+}
+
+impl Procs {
+    pub fn refresh(&mut self) {
+        if self.read.is_some_and(|at| at.elapsed() < EVERY) {
+            return;
+        }
+        if self.system.is_none() {
+            self.system = System::new().ok();
+        }
+        let Some(system) = &mut self.system else { return };
+        let once = UpdateKind::OnlyIfNotSet;
+        let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().without_tasks();
+        let kind = kind.with_cwd(once).with_cmd(once).with_environ(once);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        self.read = Some(Instant::now());
+        self.all.clear();
+        self.kids.clear();
+        for (pid, p) in system.processes() {
+            let args: Vec<String> =
+                p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
+            // Programs with many names, such as busybox, say in the first argument which one it is.
+            let name = args.first().filter(|a| !a.is_empty()).cloned();
+            let name = name.unwrap_or_else(|| p.name().to_string_lossy().into_owned());
+            let name = base(&name).trim_start_matches('-').to_lowercase();
+            let (mut session, mut thread, mut terminal) = (None, None, None);
+            let (mut tool, mut blind) = (false, true);
+            for row in p.environ() {
+                let Some((key, value)) = row.to_str().and_then(|r| r.split_once('=')) else {
+                    continue;
+                };
+                match key {
+                    "CLAUDE_CODE_SESSION_ID" => session = Some(value.to_owned()),
+                    "CODEX_THREAD_ID" => (thread, tool) = (Some(value.to_owned()), true),
+                    "CLAUDE_PID" => tool = true,
+                    "FLEDGENT_TERMINAL" => terminal = Some(value.to_owned()),
+                    _ => blind &= !key.eq_ignore_ascii_case("path"),
+                }
+            }
+            let (pid, parent) = (pid.as_u32(), p.parent().map(|p| p.as_u32()));
+            if let Some(parent) = parent {
+                self.kids.entry(parent).or_default().push(pid);
+            }
+            let proc = Proc {
+                pid,
+                parent,
+                start: p.start_time() as i64 * 1000,
+                name: name.strip_suffix(".exe").unwrap_or(&name).to_owned(),
+                args,
+                cwd: p.cwd().map(|c| c.to_owned()),
+                session,
+                thread,
+                terminal,
+                tool,
+                blind,
+                cpu: p.cpu_usage(),
+                memory: p.memory(),
+            };
+            self.all.insert(pid, proc);
+        }
+    }
+    /// The parent, unless its number now belongs to a program that started later.
+    pub fn parent(&self, p: &Proc) -> Option<&Proc> {
+        self.all.get(&p.parent?).filter(|a| a.pid != p.pid && a.start <= p.start)
+    }
+    /// Whether the program that had this number at a time still runs. The list can be a little older
+    /// than that time, and then it cannot know.
+    pub fn lives(&self, pid: u32, at: i64, now: i64) -> bool {
+        let Some(read) = self.read else { return true };
+        let listed = now - read.elapsed().as_millis() as i64;
+        listed < at + NEAR || self.all.get(&pid).is_some_and(|p| p.start <= at + NEAR)
+    }
+    /// Whether the program that started this one has ended.
+    pub fn lost(&self, p: &Proc) -> bool {
+        self.parent(p).is_none()
+    }
+    /// Every program below this one.
+    pub fn below(&self, pid: u32) -> Vec<u32> {
+        let mut list = vec![pid];
+        let mut i = 0;
+        while let Some(at) = list.get(i).copied() {
+            for kid in self.kids.get(&at).into_iter().flatten() {
+                let real =
+                    self.all.get(kid).and_then(|k| self.parent(k)).is_some_and(|a| a.pid == at);
+                if real && !list.contains(kid) {
+                    list.push(*kid);
+                }
+            }
+            i += 1;
+        }
+        list.split_off(1)
+    }
+    /// The nearest program above this one that matches.
+    pub fn above(&self, p: &Proc, mut test: impl FnMut(&Proc) -> bool) -> Option<&Proc> {
+        let mut at = self.parent(p);
+        for _ in 0..64 {
+            let a = at?;
+            if test(a) {
+                return Some(a);
+            }
+            at = self.parent(a);
+        }
+        None
+    }
+    /// The program with the window in which this one runs.
+    pub fn app(&self, p: &Proc) -> Option<String> {
+        let part = |a: &Proc| {
+            let inner = ["node", "bun", "deno", "init", "systemd", "launchd", "explorer"];
+            a.is_shell()
+                || a.client() == p.client() && !a.args.is_empty() && a.args.len() > 1
+                || inner.contains(&a.name.as_str())
+        };
+        let name = self.above(p, |a| !part(a))?.name.clone();
+        // Services of the system start programs too, and they have no window.
+        let system = ["svchost", "services", "wininit", "winlogon", "userinit", "sshd"];
+        (!name.is_empty() && !system.contains(&name.as_str())).then_some(name)
+    }
+    pub fn load(&self, pids: &[u32]) -> Load {
+        let mut out = Load::default();
+        for p in pids.iter().filter_map(|pid| self.all.get(pid)) {
+            // The window that Windows gives every console program is not one of its own.
+            if p.name != "conhost" {
+                out.count += 1;
+            }
+            out.cpu += p.cpu / self.cores;
+            out.memory += p.memory;
+        }
+        out
+    }
+    pub fn groups(&self, pids: &HashSet<u32>) -> Vec<Group> {
+        let mut out: Vec<Group> = pids
+            .iter()
+            .filter_map(|pid| self.all.get(pid))
+            .filter(|p| self.parent(p).is_none_or(|a| !pids.contains(&a.pid)))
+            .map(|p| {
+                let mut list = vec![p.pid];
+                let mut i = 0;
+                while let Some(pid) = list.get(i).copied() {
+                    let kids = self.kids.get(&pid).into_iter().flatten();
+                    let real = |k: &u32| self.parent(&self.all[k]).is_some_and(|a| a.pid == pid);
+                    let mine = kids.filter(|k| pids.contains(k) && !list.contains(k) && real(k));
+                    let mine: Vec<u32> = mine.copied().collect();
+                    list.extend(mine);
+                    i += 1;
+                }
+                Group { root: p.pid, start: p.start, pids: list, script: String::new() }
+            })
+            .collect();
+        out.sort_by_key(|g| (g.start, g.root));
+        out
+    }
+    /// Whether a client started this group to run a command.
+    pub fn is_call(&self, g: &Group) -> bool {
+        let Some(p) = self.all.get(&g.root) else { return false };
+        let shell = p.tool || p.blind && p.is_shell();
+        shell && self.parent(p).is_some_and(|a| a.client().is_some())
+    }
+    /// Whether a group runs this command: its shell was given it, or a program in it is named.
+    fn runs(&self, g: &Group, script: &str) -> bool {
+        let script = script.trim();
+        let given = |p: &Proc| p.is_shell() && p.args.iter().any(|a| a.contains(script));
+        let list = || g.pids.iter().filter_map(|pid| self.all.get(pid));
+        !script.is_empty()
+            && (list().any(given) || list().any(|p| !p.is_shell() && p.named_in(script)))
+    }
+    /// Which call, a time and a command, started which group, by their places in the lists. A
+    /// command that only one call has decides. The rest keep their order: the nearest time can
+    /// mislead, because a client can start a shell seconds before it writes the call down.
+    pub fn pair(
+        &self,
+        calls: &[(i64, &str)],
+        groups: &[&Group],
+        early: i64,
+    ) -> Vec<(usize, usize)> {
+        let gap = |c: usize, g: usize| {
+            let gap = groups[g].start - calls[c].0;
+            (-early..9000).contains(&gap).then_some(gap.abs())
+        };
+        let mut sure = Vec::new();
+        for (g, group) in groups.iter().enumerate() {
+            let mut says = (0..calls.len())
+                .filter_map(|c| Some((gap(c, g)?, c, g)))
+                .filter(|(_, c, _)| self.runs(group, calls[*c].1));
+            if let (Some(one), None) = (says.next(), says.next()) {
+                sure.push(one);
+            }
+        }
+        sure.sort();
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        for (_, c, g) in sure {
+            if out.iter().all(|(taken, _)| *taken != c) {
+                out.push((c, g));
+            }
+        }
+        let mut left: Vec<usize> =
+            (0..calls.len()).filter(|c| out.iter().all(|o| o.0 != *c)).collect();
+        let mut free: Vec<usize> =
+            (0..groups.len()).filter(|g| out.iter().all(|o| o.1 != *g)).collect();
+        left.sort_by_key(|c| calls[*c].0);
+        free.sort_by_key(|g| groups[*g].start);
+        // As many pairs as possible without crossing, and then the smallest gaps.
+        let mut best = vec![vec![(0, 0); free.len() + 1]; left.len() + 1];
+        let with = |best: &[Vec<(i64, i64)>], i: usize, j: usize| {
+            let (pairs, near) = best[i + 1][j + 1];
+            gap(left[i], free[j]).map(|gap| (pairs + 1, near - gap))
+        };
+        for i in (0..left.len()).rev() {
+            for j in (0..free.len()).rev() {
+                let skip = best[i + 1][j].max(best[i][j + 1]);
+                best[i][j] = with(&best, i, j).map_or(skip, |pair| pair.max(skip));
+            }
+        }
+        let (mut i, mut j) = (0, 0);
+        while i < left.len() && j < free.len() {
+            if with(&best, i, j) == Some(best[i][j]) {
+                out.push((left[i], free[j]));
+                (i, j) = (i + 1, j + 1);
+            } else if best[i + 1][j] == best[i][j] {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        out
+    }
+    /// On Windows a shell loses the programs it starts: their parent is a helper that ends at
+    /// once. This puts them back under the call that is still running, if there is one.
+    pub fn rejoin(&self, groups: &mut Vec<Group>, ended: &[(i64, i64)]) {
+        let (mut calls, lost): (Vec<Group>, Vec<Group>) =
+            std::mem::take(groups).into_iter().partition(|g| self.is_call(g));
+        for g in lost {
+            let Some(p) = self.all.get(&g.root) else { continue };
+            let fits = |c: &&mut Group| (p.tool || p.blind) && c.start <= g.start + 1000;
+            let says = |c: &Group| {
+                let shell = self.all.get(&c.root);
+                p.named_in(&c.script) || shell.is_some_and(|s| p.named_in(&s.args.join(" ")))
+            };
+            // The newest call that names the program, or else simply the newest.
+            let best = calls.iter_mut().filter(fits).max_by_key(|c| (says(c), c.start));
+            // A program that an ended call left behind is a thing of its own.
+            let left = ended.iter().any(|(from, to)| (*from..=*to).contains(&g.start));
+            match best.filter(|c| says(c) || !left) {
+                Some(call) => call.pids.extend(g.pids),
+                None => groups.push(g),
+            }
+        }
+        groups.extend(calls);
+        groups.sort_by_key(|g| (g.start, g.root));
+    }
+    /// The program that gives a group its name: the first below the shells that started it.
+    pub fn main(&self, group: &Group) -> Option<&Proc> {
+        let mut found: Vec<&Proc> = group
+            .pids
+            .iter()
+            .filter_map(|pid| self.all.get(pid))
+            .filter(|p| !p.is_shell())
+            .filter(|p| self.above(p, |a| group.pids.contains(&a.pid) && !a.is_shell()).is_none())
+            .collect();
+        found.sort_by_key(|p| (p.start, p.pid));
+        found.first().copied()
+    }
+}
+
+#[cfg(test)]
+pub fn proc(pid: u32, parent: u32, start: i64, args: &[&str]) -> Proc {
+    Proc {
+        pid,
+        parent: Some(parent),
+        start,
+        name: base(args[0]).trim_end_matches(".exe").to_owned(),
+        args: args.iter().map(|s| s.to_string()).collect(),
+        cwd: None,
+        session: None,
+        thread: None,
+        terminal: None,
+        tool: false,
+        blind: false,
+        cpu: 0.0,
+        memory: 1,
+    }
+}
+#[cfg(test)]
+impl Procs {
+    pub fn of(list: Vec<Proc>) -> Self {
+        let mut out = Procs::default();
+        for p in list {
+            out.kids.entry(p.parent.unwrap()).or_default().push(p.pid);
+            out.all.insert(p.pid, p);
+        }
+        out
+    }
+    /// A list that was made so many milliseconds ago.
+    pub fn seen(ago: u64, list: Vec<Proc>) -> Self {
+        let read = Instant::now().checked_sub(Duration::from_millis(ago));
+        Procs { read, ..Procs::of(list) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn names_programs_like_a_person() {
+        let label = |args: &[&str]| proc(1, 0, 0, args).label(r"C:\repo", r"C:\Users\me");
+        assert_eq!(label(&["node", r"C:\n\npm\bin\npm-cli.js", "run", "dev"]), "npm run dev");
+        assert_eq!(label(&["node", r"C:\repo\dist\cli.mjs", "ui"]), "node dist/cli.mjs ui");
+        assert_eq!(
+            label(&["node", r"C:\x\node_modules\.bin\\..\@tauri-apps\cli\tauri.js", "dev"]),
+            "node @tauri-apps/cli dev"
+        );
+        assert_eq!(
+            label(&["python", r"C:\Users\me\a.py", "--token", "abcdefgh"]),
+            "python ~/a.py --token •••"
+        );
+    }
+    #[test]
+    fn finds_groups_and_their_name() {
+        let procs = Procs::of(vec![
+            proc(10, 1, 5, &["claude"]),
+            proc(11, 10, 6, &["bash", "-c", "x"]),
+            proc(12, 11, 7, &["bash"]),
+            proc(13, 12, 8, &["node", "npm-cli.js", "run", "dev"]),
+            proc(14, 13, 9, &["vite"]),
+            // Its parent has ended, and number 99 is gone.
+            proc(20, 99, 9, &["node", "server.js"]),
+            // Its parent's number was given to a newer program.
+            proc(21, 14, 2, &["sleep", "9"]),
+        ]);
+        let groups = procs.groups(&HashSet::from([11, 12, 13, 14, 20, 21]));
+        let found: Vec<_> = groups
+            .iter()
+            .map(|g| (g.root, g.pids.len(), procs.main(g).unwrap().label("", "")))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (21, 1, "sleep 9".into()),
+                (11, 4, "npm run dev".into()),
+                (20, 1, "node server.js".into())
+            ]
+        );
+    }
+    #[test]
+    fn knows_the_parts_of_fledgent() {
+        let ours = |args: &[&str]| proc(1, 0, 0, args).is_ours();
+        assert!(ours(&[
+            "python.exe",
+            "-ISB",
+            "-X",
+            "utf8",
+            r"C:\x\dist\freehand.pyz",
+            r"C:\repo",
+            "codex"
+        ]));
+        assert!(ours(&[
+            "/usr/bin/python3",
+            "-ISB",
+            "/opt/fledgent/freehand.pyz",
+            "/repo",
+            "claude"
+        ]));
+        assert!(ours(&[r"C:\x\fledgent-wait.exe", "rest"]));
+        assert!(ours(&[r"C:\x\fledgent-app.exe", "--session"]));
+        assert!(!ours(&[r"C:\x\fledgent-app.exe", "ui"]));
+        // The client is only told about it, and a server of the user is their own.
+        assert!(!ours(&[
+            "codex.exe",
+            "-c",
+            r#"mcp_servers.fledgent={args=["C:\\x\\freehand.pyz"]}"#
+        ]));
+        assert!(!ours(&["python.exe", "server.py"]));
+        // What it runs stands for itself: each shell is a group without the program above it.
+        let procs = Procs::of(vec![
+            proc(1, 0, 0, &["codex"]),
+            proc(2, 1, 1, &["python", "-ISB", "/x/freehand.pyz", "/repo", "codex"]),
+            proc(3, 2, 2, &["python", "-ISB", "/x/freehand.pyz", "/repo", "codex"]),
+            proc(4, 3, 3, &["bash", "-c", "npm run dev"]),
+            proc(5, 4, 4, &["node", "dev.js"]),
+        ]);
+        let work = (2..=5).filter(|pid| !procs.all[pid].is_ours()).collect();
+        let groups = procs.groups(&work);
+        assert_eq!(
+            groups.iter().map(|g| (g.root, g.pids.clone())).collect::<Vec<_>>(),
+            [(4, vec![4, 5])]
+        );
+    }
+    #[test]
+    fn returns_lost_programs_to_their_call() {
+        let tool = |p: Proc| Proc { tool: true, ..p };
+        let procs = Procs::of(vec![
+            proc(1, 0, 0, &["claude"]),
+            tool(proc(2, 1, 10_000, &["bash", "-c", "cargo test | grep x"])),
+            // It reads its command from its input.
+            tool(proc(3, 1, 50_000, &["bash", "-c", "read"])),
+            tool(proc(4, 99, 60_000, &["cargo", "test"])),
+            Proc { blind: true, ..proc(5, 98, 61_000, &["tail"]) },
+            // Started while a call ran that has ended since.
+            tool(proc(6, 97, 30_000, &["node", "server.js"])),
+            // Not from a shell at all.
+            proc(7, 1, 70_000, &["node", "mcp.js"]),
+            // Its parent runs, but nobody could tell whose that is.
+            tool(proc(8, 9, 62_000, &["node", "shot.js"])),
+            proc(9, 96, 62_000, &["timeout", "60"]),
+            // An older call names the same program.
+            tool(proc(10, 1, 9_000, &["bash", "-c", "node old.js"])),
+        ]);
+        let mut groups = procs.groups(&HashSet::from([2, 3, 4, 5, 6, 7, 8, 10]));
+        let call = groups.iter_mut().find(|g| g.root == 3).unwrap();
+        call.script = "timeout 60 node shot.js".into();
+        procs.rejoin(&mut groups, &[(29_000, 31_000)]);
+        let found: Vec<_> = groups.iter().map(|g| g.pids.clone()).collect();
+        assert_eq!(found, [vec![10], vec![2, 4], vec![6], vec![3, 5, 8], vec![7]]);
+        assert_eq!(procs.below(9), [8]);
+    }
+    #[test]
+    fn pairs_calls_with_their_shells() {
+        let tool = |p: Proc| Proc { tool: true, ..p };
+        // Shells start before their calls are written down. These are times of a real session.
+        let procs = Procs::of(vec![
+            proc(1, 0, 0, &["claude"]),
+            tool(proc(2, 1, 50_000, &["bash", "-c", "read"])),
+            tool(proc(3, 1, 52_000, &["bash", "-c", "read"])),
+            tool(proc(4, 1, 53_000, &["bash", "-c", "read"])),
+            proc(5, 4, 54_000, &["node", "dist/cli.mjs", "ui"]),
+        ]);
+        let groups = procs.groups(&HashSet::from([2, 3, 4, 5]));
+        let pairs = |calls: &[(i64, &str)], roots: &[u32]| {
+            let groups: Vec<_> = groups.iter().filter(|g| roots.contains(&g.root)).collect();
+            assert!(groups.iter().all(|g| procs.is_call(g)));
+            let mut out: Vec<_> = procs.pair(calls, &groups, 6000).into_iter().collect();
+            out.sort();
+            out.into_iter().map(|(c, g)| (c, groups[g].root)).collect::<Vec<_>>()
+        };
+        let (serve, shot, wait) =
+            ((52_373, "node dist/cli.mjs ui"), (54_626, "node shot.js"), (55_237, "Get-Date"));
+        // The order decides, not the nearest time. The last call has not started yet.
+        assert_eq!(pairs(&[shot, serve, wait], &[2, 3]), [(0, 3), (1, 2)]);
+        // A program that only one of them names decides, against the order.
+        assert_eq!(pairs(&[serve, shot, wait], &[3, 4]), [(0, 4), (1, 3)]);
+        // The same command twice says nothing.
+        assert_eq!(pairs(&[serve, (54_000, serve.1)], &[3, 4]), [(0, 3), (1, 4)]);
+        // Too far away.
+        assert_eq!(pairs(&[(90_000, serve.1)], &[4]), []);
+    }
+    #[test]
+    fn knows_the_clients() {
+        let client = |args: &[&str]| proc(1, 0, 0, args).client();
+        assert_eq!(client(&[r"C:\bin\claude.exe", "--print"]), Some("claude"));
+        assert_eq!(client(&["claude", "mcp", "serve"]), None);
+        assert_eq!(client(&["node", "/x/@anthropic-ai/claude-code/cli.js"]), Some("claude"));
+        assert_eq!(client(&["codex", "app-server"]), Some("codex"));
+        assert_eq!(client(&["rg", "--ant-search-server"]), None);
+    }
+}

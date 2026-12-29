@@ -1,0 +1,120 @@
+import {
+  clients,
+  type Client,
+  type Memory,
+  type MemoryKind,
+  type MemoryPlace,
+  type MemoryWay,
+  type Snapshot,
+} from '@fledgent/contracts'
+import type { Translator } from '@fledgent/i18n'
+
+/** The place for everything that counts in all projects. */
+export const everywhere = 'all'
+/** Not a place: what is remembered in all of them, as one list. */
+export const together = '*'
+export const isEverywhere = (id: string) => id === everywhere
+
+/** What is open to the right of the page. */
+export type Opened =
+  /** `from` is the suggestion that led here. */
+  | { kind: 'memory'; id: string; from?: string }
+  | { kind: 'file'; id: string }
+  | { kind: 'keeper'; client: Client }
+  | { kind: 'guide'; path: string }
+  | { kind: 'own' }
+  /** What can be better. `at` is the suggestion to come back to. */
+  | { kind: 'tidy'; at?: string }
+
+/** A project has the name that the user gave it, and any other folder its own. */
+export function placeName(p: Pick<MemoryPlace, 'id' | 'agent' | 'name'>, db: Snapshot, t: Translator) {
+  if (isEverywhere(p.id)) return t('memory.global')
+  return db.agents.find((a) => a.id === p.agent)?.name ?? p.name
+}
+/** The same for a memory, which only knows the ID of its place. */
+export const placeOf = (id: string, places: MemoryPlace[] | undefined, db: Snapshot, t: Translator) => {
+  const place = places?.find((p) => p.id === id)
+  return placeName(place ?? { id, agent: id, name: '' }, db, t)
+}
+
+/** The folder of a place, or what is known about one that is gone. `short` cuts long paths. */
+export function folderOf(p: MemoryPlace, t: Translator, short = (path: string) => path) {
+  if (isEverywhere(p.id)) return t('memory.allAbout')
+  if (p.folder) return short(p.folder)
+  return p.near ? t('memory.wasIn', { folder: short(p.near) }) : t('memory.unknownFolder')
+}
+
+/** How each client gets something in a place. */
+export type Ways = Partial<Record<Client, MemoryWay>>
+/** Those who can know something in this place. Before that is known, everybody on this computer. */
+export const able = (here: readonly Client[], ways: Ways | undefined) =>
+  here.filter((c) => !ways || (ways[c]?.how ?? 'none') !== 'none')
+/** OpenCode then reads the file of Claude Code, so what one of them knows, the other knows too. */
+export const isShared = (ways: Ways | undefined, chosen: readonly Client[]) =>
+  ways?.opencode?.how === 'shared' && chosen.includes('opencode')
+
+/** The clients in the order in which they are shown everywhere. */
+export const inOrder = (list: readonly Client[]) => clients.filter((c) => list.includes(c))
+
+/** Most short memories have no title of their own, only the start of their text. */
+export function isStart(title: string, text: string) {
+  const words = (s: string) =>
+    s
+      .replace(/[*`_#>]/g, '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .join(' ')
+  return words(text).startsWith(words(title.replace(/…$/, '')))
+}
+
+/** A title that is only the first words of a long sentence. */
+export const isCut = (title: string, text: string) => title.endsWith('…') && isStart(title, text)
+
+/** What a text says after its title: without the heading or the first sentence that is the title already. */
+export function below(title: string, text: string) {
+  const [, head, rest] = /^\s*#{1,6}[ \t]+(.+)\n\s*(\S[^]*)$/.exec(text) ?? []
+  if (head && rest && isStart(title, head)) return rest
+  if (isCut(title, text) || !text.startsWith(title)) return text
+  // Only a whole sentence or a whole line can be left out.
+  const after = text.slice(title.length),
+    end = (/[.!?。]$/.test(title) ? /^\s+/ : /^(?:[.!?。:]+(?=\s|$)|[ \t]*(?=\n|$))\s*/).exec(after)
+  return end ? after.slice(end[0].length) : text
+}
+/** The same in one line. A title that was cut goes on there. */
+export function goesOn(title: string, text: string) {
+  const start = title.replace(/…$/, '').trimEnd()
+  if (title !== start && text.startsWith(start)) return '…' + text.slice(start.length)
+  return below(title, text)
+}
+
+/** What was written or changed in the last seven days is new. */
+const week = 7 * 86400000
+export const isNew = (m: Pick<Memory, 'at'>) => Date.now() - m.at < week
+/** Sessions of Claude Code do not find it. */
+export const isLost = (m: Pick<Memory, 'reach'>) => m.reach === 'lost'
+
+/** What a list shows. An empty choice leaves all of them. */
+export type Choice = {
+  sort: 'all' | 'new' | 'check'
+  kind: MemoryKind | ''
+  place: string
+  client: Client | ''
+}
+export const everything: Choice = { sort: 'all', kind: '', place: '', client: '' }
+export const sorts = { all: () => true, new: isNew, check: isLost }
+export const fits = (m: Memory, { sort, kind, place, client }: Choice) =>
+  (!kind || m.kind === kind) &&
+  (!place || m.place === place) &&
+  (!client || m.clients.includes(client)) &&
+  sorts[sort](m)
+
+/** Who else gets it: one that reads the same file knows it, too. */
+export const reached = (ways: Ways | undefined, chosen: readonly Client[]) =>
+  isShared(ways, chosen) ? inOrder([...chosen, 'claude']) : inOrder(chosen)
+
+/** How many each client knows. */
+export function countBy(list: readonly Memory[]) {
+  const count = Object.fromEntries(clients.map((c) => [c, 0])) as Record<Client, number>
+  for (const m of list) for (const c of m.clients) count[c]++
+  return count
+}

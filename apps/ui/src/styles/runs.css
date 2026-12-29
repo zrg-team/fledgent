@@ -1,0 +1,38 @@
+/* Work that Fledgent gives to a client itself, see features/terminals/OwnRunPane.tsx. */
+
+/* Its questions, and beside them what was asked and answered. */
+.ownBoth {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.ownBoth > :not(.ownAsked) {
+  flex: 1;
+  min-width: 0;
+}
+.ownAsked {
+  flex: none;
+  width: 226px;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--hair);
+  background: var(--bg);
+}
+.ownAsked .tmWork[data-ended='false'] > svg {
+  color: var(--accent);
+}
+/* Too narrow for both: the questions stand above the conversation. */
+@container pane (max-width: 660px) {
+  .ownBoth {
+    flex-direction: column;
+  }
+  .ownBoth > :not(.ownAsked) {
+    min-height: 0;
+  }
+  .ownAsked {
+    width: auto;
+    max-height: 38%;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+  }
+}
