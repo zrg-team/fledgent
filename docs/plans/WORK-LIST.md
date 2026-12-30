@@ -16,7 +16,8 @@ In a project, the user sees in one place what is finished, what waits for a deci
 | A skill or rule is ready | `waysOf`, `growingOf`: `ready` | Grown, Overview | Yes | Opens it in Grown on the map | Publish, for all of them |
 | A draft has no test yet, or its test was cut off | the same: `asks`, `failed` | Grown, Overview | Yes | Opens it in Grown on the map | Test |
 | A draft is older than the project | the same: `old` | Grown, Overview | Yes | Opens it in Grown on the map | None, it has to be looked at |
-| The clients differ | `syncLook` | Overview | Yes | Opens the differences in Your clients | Solve those with one right side |
+| The clients differ | `syncLook` | Overview: Your clients, Instructions, the switch **Sync instructions** | Yes | Opens the differences in Your clients | Solve those with one right side. On Instructions: Sync, which turns the rule on |
+| Memories that not every client knows | `apartOf`, while `sync.share` is off | Overview: Memory, the switch **One shared memory**; Memory | Yes | Opens the switch in the Memory tab, as the user asked for | None, the switch is there |
 | A client has an older version, or somebody edited its file | `profiles[client].state` | Overview | Yes | Opens the client | Update |
 | A memory that no client reads | `reach: 'lost'` | Memory, Overview | Yes | Opens Memory on the map | None |
 | Suggestions for the memories | the last comparison | Memory, notifications | Yes | Opens Memory on the map | None |

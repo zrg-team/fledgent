@@ -1,4 +1,12 @@
-import { ArrowUpRight, Check, ChevronDown, LoaderCircle, Trash2, type LucideIcon } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  LoaderCircle,
+  Trash2,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -55,6 +63,16 @@ export function Quick({ icon, name, tip = name, as, plain, busy, disabled, act }
     >
       <Icon className={turns ? 'turning' : undefined} />
       {!plain && <span>{name}</span>}
+    </button>
+  )
+}
+
+/** Something is not as it should be. A click leads to where it is solved. */
+export function Warn({ text, tip, act }: { text: string; tip: string; act: () => void }) {
+  return (
+    <button type="button" className="whWarn" aria-label={text} data-tip={tip} onClick={act}>
+      <TriangleAlert />
+      <span className="cut">{text}</span>
     </button>
   )
 }

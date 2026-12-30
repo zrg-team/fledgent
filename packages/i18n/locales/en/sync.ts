@@ -45,7 +45,7 @@ export const sync = {
   rest_most: 'The one most clients have',
   rest_one: 'The one of {client}',
 
-  auto: 'Settle what differs later',
+  auto: 'Sync instructions and skills',
   autoOn: 'When their instructions or skills differ, a new session starts with this one:',
   autoOff: 'It waits for you on the Overview.',
 

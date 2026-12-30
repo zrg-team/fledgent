@@ -53,3 +53,16 @@ export function sumUp({ gaps }: SyncLook, a: View, own: Client[]) {
   }
 }
 export type Sum = ReturnType<typeof sumUp>
+
+/** The rule settles these by itself. A server starts a program, so people turn it on. */
+const settlesItself = (g: Mismatch) => g.area !== 'servers' && (g.safe || g.choice)
+/**
+ * How much of what the clients are told is not the same for all of them. With `auto` it is only what
+ * no rule may decide.
+ */
+export function driftOf(look: SyncLook | undefined, a: View, own: Client[], auto: boolean) {
+  const open = look ? sumUp(look, a, own).open.filter((g) => !auto || !settlesItself(g)) : [],
+    count = (area: Area) => open.filter((g) => g.area === area).length
+  return { instructions: count('instructions'), skills: count('skills') }
+}
+export type Drift = ReturnType<typeof driftOf>

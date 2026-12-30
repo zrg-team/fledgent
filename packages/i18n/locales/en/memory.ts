@@ -66,6 +66,14 @@ export const memory = {
     'All of them read and write the same notes. What one writes down, the others know from their next session.',
   shareOff:
     'Each client knows only its own notes. Turned on, all of them read and write the same ones, and the provider of each client gets them.',
+  shareAll:
+    'Turned on, all clients read and write the same notes, and the provider of each client gets them.',
+  tidyAuto:
+    'Merges what is said twice and corrects what is no longer true, at most once a day with your plan.',
+  apart: {
+    one: '{count} of these memories is unknown to {clients}.',
+    other: '{count} of these memories are unknown to {clients}.',
+  },
   keepers: 'How each client remembers',
   keeper: 'Knows what you add here',
   keeperOn: 'Remembers by itself',

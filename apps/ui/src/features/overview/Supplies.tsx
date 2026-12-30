@@ -8,6 +8,7 @@ import {
   Hand,
   PencilLine,
   Plus,
+  RefreshCw,
   ScrollText,
   Sparkles,
   Wrench,
@@ -24,8 +25,8 @@ import { shortName } from '../guides/model'
 import type { Shared } from './Board'
 import { AppRows, CliRows, FreehandBody, GuideRows, KitRows, PlaceRows, ServerRows } from './Given'
 import { to } from './shown'
-import { inLine, supplies, type Supply } from './model'
-import { Quick, Row } from './parts'
+import { connected, inLine, supplies, type Supply } from './model'
+import { Quick, Row, Warn } from './parts'
 
 const icons: Record<Supply, LucideIcon> = {
   instructions: ScrollText,
@@ -58,6 +59,8 @@ const inside = {
 type Says = {
   /** What it is, in a few names. */
   text: string
+  /** What is wrong with it. It stands there instead. */
+  warn?: ReactNode
   count?: string
   /** What most people want to do with it. */
   quick?: ReactNode
@@ -68,7 +71,7 @@ type Says = {
 /** What the project was given. Each kind is a node of its own and leads into the project. */
 export function Supplies(shared: Shared & { guides?: Guides }) {
   const { t, fmt } = useI18n()
-  const { ctx, whole, guides, folds, port } = shared
+  const { ctx, whole, alone, drift, guides, folds, port, reveal } = shared
   const { a, send } = ctx
   const kit = kitOf(a),
     skills = folderSkills(kit).sort(byUse),
@@ -84,19 +87,38 @@ export function Supplies(shared: Shared & { guides?: Guides }) {
   const free = usesFreehand(a),
     { after, before } = countTools(a, ctx.client)
   const some = (n: number) => (n ? fmt.number(n) : undefined)
+  /** The list of what is not the same is in the node of the clients. */
+  const showDrift = () => reveal(['alike'], 'dest-' + connected(a).at(-1))
   const says: Record<Supply, Says> = {
     instructions: {
       text: inLine([...own, ...files.map((f) => shortName(f, t))], 2) || t('guides.ownEmpty'),
       count: some(own.length + files.length),
       none: !own.length && !files.length,
-      quick: (
-        <Quick
-          icon={PencilLine}
-          name={t('memory.edit')}
-          tip={t('overview.editOwn')}
-          act={() => folds.show(['instructions', 'in-own'])}
+      warn: drift.instructions > 0 && (
+        <Warn
+          text={t('overview.drift', { count: drift.instructions })}
+          tip={t('overview.driftAbout')}
+          act={showDrift}
         />
       ),
+      // With the rule on, only what it may not decide is left.
+      quick:
+        drift.instructions > 0 && !alone.on.sync ? (
+          <Quick
+            icon={RefreshCw}
+            as="asks"
+            name={t('overview.syncNow')}
+            tip={t('overview.syncAbout')}
+            act={() => alone.choose('sync', true)}
+          />
+        ) : (
+          <Quick
+            icon={PencilLine}
+            name={t('memory.edit')}
+            tip={t('overview.editOwn')}
+            act={() => folds.show(['instructions', 'in-own'])}
+          />
+        ),
     },
     mcp: {
       text: inLine(servers.map((r) => r.name)) || t('map.chooseServers'),
@@ -190,7 +212,7 @@ export function Supplies(shared: Shared & { guides?: Guides }) {
     .map((id) => {
       const Icon = icons[id],
         Inside = inside[id],
-        { text, count, quick, none } = says[id],
+        { text, warn, count, quick, none } = says[id],
         isOpen = folds.isOpen(id)
       return (
         <div
@@ -202,7 +224,7 @@ export function Supplies(shared: Shared & { guides?: Guides }) {
           <Row id={id} folds={folds} label={t(titles[id])} name="whTool">
             <Icon />
             <b>{t(titles[id])}</b>
-            <small className="cut">{!isOpen && text}</small>
+            {warn || <small className="cut">{!isOpen && text}</small>}
             {count && <em>{count}</em>}
             {quick}
           </Row>

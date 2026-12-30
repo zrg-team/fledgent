@@ -14,6 +14,9 @@ export function onComputer({ available }: View) {
   return clients.filter((c) => !available || available[c])
 }
 
+/** The clients that start with what the project knows. */
+export const connected = (a: View) => clients.filter((c) => a.profiles[c].state !== 'absent')
+
 /** The clients that have this agent's profile. */
 export function installed(a: View) {
   return clients.filter((c) => a.profiles[c].state === 'ready')

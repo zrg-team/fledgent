@@ -10,7 +10,7 @@ What belongs to the whole computer is in the main menu. What belongs to one proj
 
 - Facts about the whole computer, such as subscriptions and price lists, are not shown inside a project.
 - A page opens on what the project has. Finding more is the second tab.
-- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page. The one exception is what a project does by itself: **Auto learn** is at hand on every page, and the **Overview** shows the same switches because the whole project is led from there. They share one state (`features/grow/chosen.ts`), so they can never differ.
+- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page. The one exception is what a project does by itself: **Auto learn** is at hand on every page, the **Overview** shows the same switches because the whole project is led from there, and the **Memory** tab has the two about memories. They share one state (`features/grow/chosen.ts`), so they can never differ.
 
 ## The same thing looks the same everywhere
 

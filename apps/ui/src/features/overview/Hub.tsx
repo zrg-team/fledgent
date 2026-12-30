@@ -1,4 +1,15 @@
-import { Brain, ChevronDown, Files, GraduationCap, MessagesSquare } from 'lucide-react'
+import {
+  Brain,
+  ChevronDown,
+  Files,
+  GraduationCap,
+  MessagesSquare,
+  RefreshCw,
+  Share2,
+  Sparkles,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { AgentAvatar } from '../agents/AgentAvatars'
@@ -7,7 +18,7 @@ import { to } from './shown'
 import { connected, hurdle, newOf, span } from './model'
 import { Rest } from './parts'
 import { Growth } from './pictures'
-import type { ByItself } from './useAlone'
+import type { Alone } from './useAlone'
 
 const kinds = { skill: GraduationCap, memory: Brain }
 /** So many of the last things that it has learned are named. */
@@ -17,7 +28,9 @@ const latest = 6
  * The project in the middle: what it knows by now, how that has grown, and everything that it can do
  * by itself to know more.
  */
-export function Hub({ ctx, alone, whole: { lessons, memory, unread }, folds, port, reveal }: Shared) {
+export function Hub(shared: Shared) {
+  const { ctx, whole, folds, port, reveal } = shared,
+    { lessons, memory, unread } = whole
   const { t, fmt } = useI18n()
   const { a } = ctx
   const fresh = newOf(lessons),
@@ -51,12 +64,7 @@ export function Hub({ ctx, alone, whole: { lessons, memory, unread }, folds, por
             {lessons.slice(0, latest).map((x) => {
               const Icon = kinds[x.kind]
               return (
-                <button
-                  key={x.key}
-                  className="nodeLine"
-                  title={x.name}
-                  onClick={() => reveal(...x.place)}
-                >
+                <button key={x.key} className="nodeLine" title={x.name} onClick={() => reveal(...x.place)}>
                   <Icon aria-label={t(`overview.kind_${x.kind}`)} />
                   <span>
                     <span className="cut">{x.name}</span>
@@ -73,30 +81,52 @@ export function Hub({ ctx, alone, whole: { lessons, memory, unread }, folds, por
           <Rest id="agent" folds={folds} page={t('app.page_log')} go={() => ctx.go('log')} />
         </div>
       )}
-      <Switches {...alone} />
+      <Switches {...shared} />
     </div>
   )
 }
 
-const options = [
+const options: { id: Alone; icon: LucideIcon }[] = [
   { id: 'sessions', icon: MessagesSquare },
   { id: 'documents', icon: Files },
-  { id: 'memories', icon: Brain },
-] as const
-/** What the project does without a question. Each has a switch of its own, and all are in view. */
-function Switches({ on: now, choose }: ByItself) {
+  { id: 'memories', icon: Sparkles },
+  { id: 'share', icon: Share2 },
+  { id: 'sync', icon: RefreshCw },
+]
+/**
+ * What the project does without a question. Each has a switch of its own, and all are in view. One
+ * that would solve a problem says which.
+ */
+function Switches({ alone: { on: now, choose }, apart, drift }: Shared) {
   const { t } = useI18n()
+  const { instructions, skills } = drift,
+    drifted = [
+      instructions && t('sync.instructions', { count: instructions }),
+      skills && t('sync.skills', { count: skills }),
+    ].filter(Boolean)
+  const problems: Partial<Record<Alone, string | false>> = {
+    share: !!apart && t('overview.apart', { count: apart.count }),
+    // With the switch on, only what no rule decides is left, and people have to look at it.
+    sync:
+      now.sync && drifted.length
+        ? t('overview.toCheck', { count: instructions + skills })
+        : drifted.join(' · '),
+  }
   return (
     <div className="whAuto" role="group" aria-label={t('overview.byItself')}>
       <small>{t('overview.byItself')}</small>
       {options.map(({ id, icon: Icon }) => {
-        const on = now[id]
+        const on = now[id],
+          problem = problems[id],
+          Sign = problem ? TriangleAlert : Icon
         return (
-          <label key={id} data-on={on || undefined}>
-            <Icon />
+          <label key={id} data-on={on || undefined} data-problem={!!problem || undefined}>
+            <Sign />
             <span>
               {t(`overview.auto_${id}`)}
-              <small>{t(`overview.${on ? 'on' : 'off'}_${id}`)}</small>
+              <small data-asks={!!problem || undefined}>
+                {problem || t(`overview.${on ? 'on' : 'off'}_${id}`)}
+              </small>
             </span>
             <Toggle label={t(`overview.auto_${id}`)} on={on} flip={() => choose(id, !on)} />
           </label>

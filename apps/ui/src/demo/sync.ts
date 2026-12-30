@@ -89,8 +89,17 @@ export function settleSample(a: View, r: Settle) {
     if (route) route.enabled = enabled
   }
   let count = 1
-  if (r.op === 'syncAuto') sync.rule = r.rule
-  else if (r.op === 'syncSolve' || r.op === 'setUp') {
+  if (r.op === 'syncAuto') {
+    const { rule } = r
+    sync.rule = rule
+    // With a rule, what is there already is settled as well. A server waits for the user.
+    const news = alikeSample(a).gaps.flatMap((g) => {
+      const side = g.safe ? (g.likely?.side ?? 0) : g.choice && rule ? g.by?.[rule] : undefined
+      if (g.status !== 'open' || g.area === 'servers' || side === undefined) return []
+      return [{ id: g.id, area: g.area, side: g.sides[side]!.key }]
+    })
+    if (rule) sync.solved = [...(sync.solved ?? []), ...news]
+  } else if (r.op === 'syncSolve' || r.op === 'setUp') {
     const open = alikeSample(a).gaps.filter((g) => g.status === 'open')
     const chosen: { gap: string; side?: string }[] = r.picks ?? [],
       kept = 'left' in r ? (r.left ?? []) : [],

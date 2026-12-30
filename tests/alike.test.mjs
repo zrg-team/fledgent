@@ -6,7 +6,8 @@ import { build } from 'esbuild'
 const { outputFiles } = await build({
   stdin: {
     contents: [
-      "export { sumUp } from './features/sync/model'",
+      "export { driftOf, sumUp } from './features/sync/model'",
+      "export { apartOf } from './features/memory/apart'",
       "export { alikeSample, settleSample } from './demo/sync'",
     ].join('\n'),
     resolveDir: 'apps/ui/src',
@@ -17,7 +18,7 @@ const { outputFiles } = await build({
   platform: 'node',
   write: false,
 })
-const { alikeSample, settleSample, sumUp } = await import(
+const { alikeSample, apartOf, driftOf, settleSample, sumUp } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
 )
 
@@ -99,4 +100,42 @@ test('the sample solves, leaves and takes back like the real one', () => {
   assert.deepEqual([now().open.length, ids(now().settled)], [4, [first.open[0].id]])
   settleSample(a, { op: 'syncLeave', gap: first.open[0].id, back: true })
   assert.equal(now().open.length, 5)
+})
+
+test('the Overview warns about instructions and skills, with a rule only about what no rule decides', () => {
+  const versions = [side('claude'), side('codex')]
+  const gaps = [
+    gap('told'),
+    gap('two', { state: 'differs', sides: versions, without: [], safe: false, choice: true }),
+    gap('hard', { state: 'differs', sides: versions, without: [], safe: false }),
+    gap('skill', { area: 'skills' }),
+    gap('server', { area: 'servers' }),
+    gap('done', { status: 'solved' }),
+  ]
+  const drift = (auto, own = ['claude', 'codex']) =>
+    driftOf({ clients: own, same: 0, gaps }, { events: [] }, own, auto)
+  assert.deepEqual(drift(false), { instructions: 3, skills: 1 })
+  assert.deepEqual(drift(true), { instructions: 1, skills: 0 })
+  // Before the service has answered, nothing is known, so nothing is wrong.
+  assert.deepEqual(driftOf(undefined, { events: [] }, ['claude'], false), { instructions: 0, skills: 0 })
+})
+
+test('memories are apart only when a client of the project does not know them', () => {
+  const list = [{ clients: ['claude'] }, { clients: ['claude', 'codex'] }, { clients: ['codex'] }]
+  assert.deepEqual(apartOf(list, ['claude', 'codex']), { count: 2, without: ['claude', 'codex'] })
+  assert.deepEqual(apartOf(list.slice(0, 2), ['claude', 'codex']), { count: 1, without: ['codex'] })
+  assert.equal(apartOf(list.slice(1, 2), ['claude', 'codex']), undefined)
+  assert.equal(apartOf(list.slice(0, 1), ['claude']), undefined)
+  assert.equal(apartOf([], ['claude']), undefined)
+  assert.equal(apartOf(undefined, ['claude', 'codex']), undefined)
+})
+
+test('in the sample a rule settles what is there, and a server waits', () => {
+  const routes = [{ key: '3'.repeat(32), name: 'docs', origin: 'opencode', enabled: false }]
+  const a = { id: 'demo-0', rev: 1, events: [], freehand: { routes }, kit: { skills: [{}] } }
+  settleSample(a, { op: 'syncAuto', rule: 'newer' })
+  const { open } = sumUp(alikeSample(a), a, ['claude', 'codex'])
+  assert.deepEqual([open.map((g) => g.area), a.sync.rule, routes[0].enabled], [['servers'], 'newer', false])
+  settleSample(a, { op: 'syncAuto' })
+  assert.equal(a.sync.rule, undefined)
 })

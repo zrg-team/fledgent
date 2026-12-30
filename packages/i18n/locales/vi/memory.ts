@@ -68,6 +68,11 @@ export const memory: Translated<'memory'> = {
     'Tất cả cùng đọc và ghi một bộ ghi chú. Điều một client ghi lại, các client khác biết từ phiên kế tiếp.',
   shareOff:
     'Mỗi client chỉ biết ghi chú của riêng nó. Khi bật, tất cả cùng đọc và ghi một bộ ghi chú, và nhà cung cấp của mỗi client đều nhận được.',
+  shareAll:
+    'Khi bật, mọi client cùng đọc và ghi một bộ ghi chú, và nhà cung cấp của mỗi client đều nhận được.',
+  tidyAuto:
+    'Gộp những gì bị lặp và sửa những gì không còn đúng, tối đa mỗi ngày một lần trong gói của bạn.',
+  apart: '{clients} chưa biết {count} ghi nhớ ở đây.',
   keepers: 'Cách mỗi client ghi nhớ',
   keeper: 'Biết những gì bạn thêm ở đây',
   keeperOn: 'Tự ghi nhớ',

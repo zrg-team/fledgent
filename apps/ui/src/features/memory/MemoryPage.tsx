@@ -26,6 +26,7 @@ import { MemoryFilters } from './MemoryFilters'
 import { PlaceMark, useBoard, usePicture, type By, type Group } from './MemoryGraph'
 import { MemoryList, type Part, type Shown } from './MemoryList'
 import { MemoryPanel } from './MemoryPanel'
+import { MemorySwitches } from './MemorySwitches'
 import { MemoryStage } from './MemoryStage'
 import {
   countBy,
@@ -41,7 +42,6 @@ import {
   type Opened,
 } from './model'
 import { Scale } from './Scale'
-import { Sharing } from './Sharing'
 import { Starts } from './Starts'
 import { askFor, useAsked, useFound, useHome, usePlace } from './store'
 import { TidyButton } from './tidy/TidyButton'
@@ -96,7 +96,9 @@ export function MemoryPage({
     [opened, setOpened] = useState<Opened>(),
     [added, setAdded] = useState(''),
     /** How often the search of the app has handed over a text to write down. */
-    [begun, setBegun] = useState(0)
+    [begun, setBegun] = useState(0),
+    /** A warning on another page has just led to what happens by itself. */
+    [pointed, point] = useState(false)
   const one = useBelow(),
     asGraph = !one || view === 'graph',
     asList = !one || view === 'list'
@@ -212,11 +214,21 @@ export function MemoryPage({
     if ('open' in asked) {
       showAll()
       read(asked.open)
+    } else if ('show' in asked) {
+      setOpened(undefined)
+      // Where there is only room for one of them, they are below the list.
+      setView((last.view = 'list'))
+      point(true)
     } else {
       begin(of, asked.write)
       setBegun((n) => n + 1)
     }
   }, [asked])
+  useEffect(() => {
+    if (!pointed) return
+    const timer = setTimeout(() => point(false), 2600)
+    return () => clearTimeout(timer)
+  }, [pointed])
   /** A hub narrows the list to what hangs on it. The one in the middle shows everything again. */
   const pick = useCallback(
     ({ by, id }: Group) => {
@@ -421,7 +433,12 @@ export function MemoryPage({
             {page &&
               (project ? (
                 <>
-                  <Sharing ctx={project.ctx} />
+                  <MemorySwitches
+                    ctx={project.ctx}
+                    list={page.list}
+                    pointed={pointed}
+                    showTidy={() => show({ kind: 'tidy' })}
+                  />
                   {starts(page)}
                 </>
               ) : (
