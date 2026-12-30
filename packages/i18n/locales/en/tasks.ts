@@ -107,7 +107,8 @@ export const tasks = {
   copyEdits: 'Copy edits',
   reload: 'Reload',
   generateHandoff: 'Generate handoff',
-  saveASessionSummaryHere: 'Save a session summary here to continue the work with another client.',
+  latestCompact: 'Latest compact',
+  saveASessionSummaryHere: 'When a linked session compacts, its summary appears here automatically.',
   allProjectHandoffs: 'All project handoffs',
   couldNotLaunchTheClient: 'Could not launch the client. Check the project settings.',
   earlierSessionsCouldNotBe: 'Earlier sessions could not be loaded.',
@@ -116,7 +117,7 @@ export const tasks = {
   chooseAHandoff: 'Choose a handoff',
   theClientHasnTReported: 'The client hasn’t reported a session ID yet. You can still link this run.',
   oneCurrentMarkdownFilePer:
-    'One current Markdown file per session. Use a summary to continue in a different client.',
+    'Session summaries appear automatically. Saving, linking or starting a run keeps a local copy.',
   chooseASourceSessionGenerating:
     'Choose a source session. Generating again replaces its summary and keeps its links. Review the text before saving.',
   addToTask: 'Add to task',
@@ -154,7 +155,7 @@ export const tasks = {
   searchHandoffs: 'Search handoffs',
   searchSessionsAndRuns: 'Search sessions and runs',
   noMatchingHandoffs: 'No matching handoffs.',
-  noHandoffsYetGenerateOne: 'No handoffs yet. Generate one from a project session.',
+  noHandoffsYetGenerateOne: 'No handoffs yet. You can also generate one from a project session.',
   linkedRun: 'Linked run',
   unlink: 'Unlink',
   remove: 'Remove',

@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { zstdCompressSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { home } from './home.mjs'
 
@@ -184,6 +186,126 @@ test('the session viewer exposes a readable Claude summary without repeating it 
   const page = await w.ask({ op: 'terminalView', client: 'claude', key, from: 0 })
   assert.equal(model.summary(page.rows)?.body, content)
   assert(!page.rows.some((row) => row.kind === 'ask' && row.text === content))
+})
+
+test('a compact preview is scoped to the source session and contains only summary text', () => {
+  const row = { kind: 'compact', at: 123, place: 0, summary: 'Review task-list. token=abc123' }
+  assert.equal(model.compactNote(source, { ...row, summary: ' ' }), undefined)
+  assert.equal(model.compactNote(source, { ...row, kind: 'say' }), undefined)
+  assert.equal(model.compactNote({ ...source, key: undefined }, row), undefined)
+  const preview = model.compactNote({ ...source, terminal: { private: true } }, row)
+  assert.deepEqual(preview, {
+    ...note,
+    body: 'Review task-list. [redacted]',
+    sequence: 1,
+    saved: row.at,
+    linked: [],
+    tasks: [],
+  })
+  const file = '/project/.tasks/' + task.name
+  assert(model.belongsToTask(preview, task, file))
+  const removed = model.toggleTask(preview, task, file)
+  const read = model.readNote({ name: preview.name, text: model.noteMarkdown(removed) })
+  assert(!model.belongsToTask(read, task, file))
+  assert(model.belongsToTask(read, task, '/other/.tasks/' + task.name))
+  assert(model.belongsToTask(model.toggleTask(read, task, file), task, file))
+})
+
+test('all clients return only their latest readable compact, with incremental cursors', async (t) => {
+  const w = await home(t)
+  w.init('project')
+  const key = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001'
+  const line = (x) => JSON.stringify(x) + '\n'
+  const claude = (content) => line({ type: 'user', isCompactSummary: true, message: { content } })
+  const file = w.talk(key, w.dir('project'), ['First request'])
+  const first = claude('Older compact')
+  const last = claude([
+    { type: 'text', text: 'Review the search fix.' },
+    { type: 'thinking', text: 'private reasoning' },
+    { type: 'text', text: 'token=secret123' },
+  ])
+  const tail = line({ type: 'system', subtype: 'compact_boundary' })
+  const next = claude('Now test keyboard shortcuts.')
+  // The summary is older than a full viewer page and a search block.
+  const padding = line({ type: 'note', text: 'x'.repeat(1024) }).repeat(8300)
+  fs.appendFileSync(file, first + last + padding + tail + next.slice(0, 16))
+  const log = w.put(
+    'codex/sessions/thread.jsonl',
+    line({ type: 'compacted', payload: { message: 'Continue the review.' } }) +
+      line({
+        type: 'compacted',
+        payload: { message: '', replacement_history: [{ encrypted_content: 'opaque state' }] },
+      }) +
+      line({ type: 'compacted', payload: { message: 'Context compacted.' } }),
+  )
+  const db = new DatabaseSync(path.join(w.base, 'codex/state_5.sqlite'))
+  const archived = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a002'
+  w.put(
+    'codex/archived_sessions/rollout-2026-12-30-' + archived + '.jsonl',
+    line({ type: 'compacted', payload: { message: '已完成测试。' } }),
+  )
+  db.exec('CREATE TABLE threads(id TEXT,rollout_path TEXT)')
+  db.prepare('INSERT INTO threads VALUES(?,?)').run(key, log)
+  db.close()
+  const open = new DatabaseSync(w.env.OPENCODE_DB)
+  open.exec(
+    "CREATE TABLE session(id TEXT); INSERT INTO session VALUES('old');" +
+      'CREATE TABLE message(id TEXT,session_id TEXT,time_created INT,time_updated INT,data TEXT);' +
+      'CREATE TABLE part(id TEXT,message_id TEXT,session_id TEXT,time_updated INT,data TEXT);' +
+      "CREATE TABLE session_v2(id TEXT); INSERT INTO session_v2 VALUES('new');" +
+      'CREATE TABLE session_message(id TEXT,session_id TEXT,type TEXT,seq INT,time_created INT,time_updated INT,data TEXT);' +
+      'CREATE TABLE session_part(message_id TEXT,session_id TEXT,ordinal INT,time_updated INT,data TEXT);',
+  )
+  const message = open.prepare("INSERT INTO message VALUES(?,'old',?,?,?)")
+  const part = open.prepare("INSERT INTO part VALUES(?,?,'old',?,?)")
+  message.run('a', 1, 1, JSON.stringify({ role: 'user' }))
+  message.run('b', 2, 2, JSON.stringify({ role: 'assistant', summary: true, time: { completed: 2 } }))
+  part.run('1', 'b', 2, JSON.stringify({ type: 'text', text: 'Run the tests.' }))
+  part.run('2', 'b', 2, JSON.stringify({ type: 'text', text: 'Check the UI.' }))
+  message.run('c', 3, 3, JSON.stringify({ role: 'assistant', summary: true, time: { created: 3 } }))
+  part.run('3', 'c', 3, JSON.stringify({ type: 'text', text: 'Still in progress' }))
+  const v2 = open.prepare("INSERT INTO session_message VALUES(?,'new','compaction',?,?,?,?)")
+  v2.run('v', 1, 1, 1, JSON.stringify({ content: [{ type: 'text', text: 'Try the new format.' }] }))
+  v2.run('w', 2, 2, 2, JSON.stringify({ text: 'Failed compact', error: {} }))
+  open.close()
+  w.start()
+  const sessions = [
+    { client: 'claude', key },
+    { client: 'codex', key },
+    { client: 'opencode', key: 'old' },
+    { client: 'opencode', key: 'new' },
+    { client: 'claude', key: 'gone' },
+    { client: 'codex', key: archived },
+  ]
+  const check = (last = []) =>
+    w.ask({
+      op: 'terminalCompacts',
+      sessions: sessions.map((s, i) => ({ ...s, from: last[i]?.to ?? 0 })),
+    })
+  const pages = await check()
+  assert.deepEqual(
+    pages.map((p) => p?.row?.summary),
+    [
+      'Review the search fix.\ntoken=•••',
+      'Continue the review.',
+      'Run the tests.\nCheck the UI.',
+      'Try the new format.',
+      undefined,
+      '已完成测试。',
+    ],
+  )
+  assert.equal(pages[2].row.place, 1)
+  assert.equal(pages[4], null)
+  assert.doesNotMatch(JSON.stringify(pages), /reasoning|secret123|opaque state|First request/)
+  fs.appendFileSync(file, next.slice(16))
+  const updated = await check(pages)
+  assert.equal(updated[0].row.place, pages[0].to)
+  assert.equal(updated[0].row.summary, 'Now test keyboard shortcuts.')
+  assert(updated.slice(1).every((page) => !page?.row))
+  assert((await check(updated)).every((page) => !page?.row))
+  fs.writeFileSync(log + '.zst', zstdCompressSync(fs.readFileSync(log)))
+  fs.unlinkSync(log)
+  assert.equal((await check())[1].row.summary, 'Continue the review.')
 })
 
 test('custom columns preserve status IDs and completion semantics across Markdown edits', () => {

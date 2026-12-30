@@ -114,6 +114,10 @@ pub trait Base {
     /// Reads the parts from one place to another that were written after `since`, the oldest first.
     /// Returns when the newest of them was written.
     fn rows(&self, since: u64, from: u64, to: u64, rows: &mut Vec<Row>) -> Option<u64>;
+    /// Readable summaries only. A database can skip loading other message bodies.
+    fn compacts(&self, since: u64, rows: &mut Vec<Row>) -> Option<u64> {
+        self.rows(since, 0, i64::MAX as u64, rows)
+    }
 }
 
 /// Fails with "gone" when there is nothing to read.

@@ -54,6 +54,7 @@ import type {
   StoredPage,
   StoredSession,
   TerminalAsk,
+  CompactPage,
   TerminalPage,
   TerminalPart,
   TerminalSize,
@@ -282,6 +283,8 @@ const terminals = {
   stop: (id: string) => ask<null>({ op: 'terminalStop', id }),
   /** What a session or a part of its work says or writes. */
   view: (what: About<'terminalView'>) => ask<TerminalPage>({ op: 'terminalView', ...what }),
+  compacts: (sessions: About<'terminalCompacts'>['sessions']) =>
+    ask<CompactPage[]>({ op: 'terminalCompacts', sessions }),
   /** Looks for words in it, or in all conversations of this computer, one part after the other. */
   find: (what: About<'terminalFind'>) => ask<Matches>({ op: 'terminalFind', ...what }),
   search: (what: About<'terminalSearch'>) => ask<SearchPage>({ op: 'terminalSearch', ...what }),

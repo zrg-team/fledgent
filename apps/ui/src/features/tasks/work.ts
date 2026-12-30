@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { StoredSession, ViewRow } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { storage, terminal } from '../../services/api'
-import { useVisible } from '../../lib/useVisible'
 import { moodOf } from '../terminals/model'
 import {
   external,
@@ -11,7 +10,6 @@ import {
   reference,
   resolve,
   stable,
-  replaceSummary,
   summary,
   type Run,
   type Source,
@@ -82,26 +80,6 @@ export function useWork(ctx: Ctx, id: string) {
     }
     return all
   }, [id, history, ctx.terminals.list, ctx.outside.list])
-  // A saved session may have compacted while the app was closed.
-  useEffect(() => {
-    let cancelled = false
-    async function check() {
-      for (const saved of history) {
-        if (cancelled) return
-        const r = previous(saved)
-        const note = notes.get(stable(r))
-        if (!note || saved.runs || saved.used <= note.saved) continue
-        const rows = await transcript(r, note.sequence, () => cancelled).catch(() => [])
-        const latest = notes.get(note.name)
-        const newer = latest && replaceSummary(latest, r, rows, Date.now())
-        if (!cancelled && newer) notes.put(newer, true)
-      }
-    }
-    if (notes.loaded) void check()
-    return () => {
-      cancelled = true
-    }
-  }, [history, notes, notes.loaded])
   // A terminal can appear before its client publishes the resume key.
   useEffect(() => {
     for (const task of tasks.items) {
@@ -119,31 +97,6 @@ export function useWork(ctx: Ctx, id: string) {
 }
 export type Work = ReturnType<typeof useWork>
 export const working = (w: Work, t: Task) => t.runs.filter((r) => active(resolve(w.sources, r)))
-
-// The session index briefly caches its last-used timestamps. If a compact landed
-// since that snapshot, check just the latest page of each visible saved session.
-export function useVisibleNote({ notes }: Work, name: string, saved?: StoredSession) {
-  const row = useRef<HTMLElement>(null)
-  const visible = useVisible(row)
-  useEffect(() => {
-    const note = notes.get(name)
-    if (!visible || !saved || saved.runs || !note || saved.used > note.saved) return
-    let cancelled = false
-    void terminal.view({ client: saved.client, key: saved.key, from: 0 }).then(
-      ({ rows }) => {
-        if (cancelled) return
-        const latest = notes.get(name)
-        const newer = latest && replaceSummary(latest, previous(saved), rows, Date.now())
-        if (newer) notes.put(newer, true)
-      },
-      () => {}, // An unreadable transcript leaves the saved handoff intact.
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [visible, notes, name, saved])
-  return row
-}
 
 // Older pages can contain the last compact. Retain only that and the last four
 // messages, even for sessions with many pages of tool output.
@@ -167,54 +120,4 @@ export async function transcript(r: Run, covered = 0, stopped = () => false) {
     if (page.start >= place) break
   }
   return messages
-}
-export function useLatestNotes(ctx: Ctx, id: string) {
-  const notes = useFiles(id, 'handoffs')
-  const list = ctx.terminals.list,
-    outside = ctx.outside.list
-  const sessions = useRef<Run[]>([])
-  sessions.current = [
-    ...list.filter((x) => x.agent === id && !x.ended && !x.run && x.resume).map(runOf),
-    ...outside.filter((x) => x.agent === id && !x.copy).map(external),
-  ]
-  useEffect(() => {
-    if (!notes.items.length) return
-    let stopped = false,
-      busy = false
-    // Use the same incremental cursor as the conversation viewer. Do not
-    // reread an entire transcript on every tick or scan closed terminals.
-    const cursors = new Map<string, number>()
-    async function refresh() {
-      if (busy || document.hidden) return
-      busy = true
-      try {
-        for (const r of sessions.current) {
-          if (stopped) break
-          const key = stable(r)
-          if (!r.key || !notes.get(key)) continue
-          let from = cursors.get(key) ?? 0
-          for (;;) {
-            const page = await terminal
-              .view({ client: r.client, key: r.key, from })
-              .catch(() => undefined)
-            if (stopped || !page) break
-            const h = notes.get(key)
-            const newer = h && replaceSummary(h, r, page.rows, Date.now())
-            if (newer) notes.put(newer, true)
-            cursors.set(key, page.to)
-            if (!page.more || page.to <= from) break
-            from = page.to
-          }
-        }
-      } finally {
-        busy = false
-      }
-    }
-    void refresh()
-    const timer = setInterval(refresh, 12000)
-    return () => {
-      stopped = true
-      clearInterval(timer)
-    }
-  }, [notes, notes.items.length])
 }

@@ -122,21 +122,33 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
                 let part = result(&text, failed, changed(&v["toolUseResult"]));
                 rows.push(Row { id, at, place: line, part });
             }
-            let text = words(content);
             if v["isCompactSummary"] == true {
+                if v["isSidechain"] == true {
+                    return;
+                }
+                let text = content.as_str().map(str::to_owned).unwrap_or_else(|| {
+                    blocks
+                        .iter()
+                        .filter(|b| b["type"] == "text")
+                        .filter_map(|b| b["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                });
                 let part = crate::rows::compact(&text);
                 if let Some(row) =
                     rows.last_mut().filter(|r| matches!(r.part, Part::Compact { summary: None }))
                 {
                     row.part = part;
                     row.place = line;
+                    row.at = at;
                 } else {
                     rows.push(Row { id: id(0), at, place: line, part });
                 }
+                return;
             }
             // After a summary its text is in the log like a request.
-            let own = v["isMeta"] != true && v["isCompactSummary"] != true;
-            if own && asked(&text) {
+            let text = words(content);
+            if v["isMeta"] != true && asked(&text) {
                 rows.push(Row {
                     id: id(0),
                     at,

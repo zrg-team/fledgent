@@ -101,6 +101,8 @@ export type Handoff = {
   sequence: number
   saved: number
   tasks: string[]
+  /** A task can opt out of the implicit link from its source session. */
+  excluded?: string[]
   linked: string[]
   used: string[]
   raw?: string
@@ -426,6 +428,7 @@ export function readNote({ name, text }: WorkFile): Handoff {
     sequence: m.sequence,
     saved: Date.parse(m.saved),
     tasks: strings(m.tasks),
+    excluded: strings(m.excluded_tasks),
     linked: strings(m.linked_runs),
     used: strings(m.used_in_runs),
   }
@@ -444,17 +447,34 @@ export function noteMarkdown(h: Handoff) {
       sequence: h.sequence,
       saved: new Date(h.saved).toISOString(),
       tasks: h.tasks,
+      excluded_tasks: h.excluded?.length ? h.excluded : undefined,
       linked_runs: h.linked,
       used_in_runs: h.used,
     },
     h.body,
   )
 }
+export function belongsToTask(h: Handoff, task: Task, path: string) {
+  return (
+    h.tasks.includes(path) ||
+    (h.sequence > 0 &&
+      !h.excluded?.includes(path) &&
+      task.runs.some((r) => (r.key ? stable(r) === h.name : sameRun(r, h.run))))
+  )
+}
+export function toggleTask(h: Handoff, task: Task, path: string): Handoff {
+  const remove = belongsToTask(h, task, path)
+  const tasks = h.tasks.filter((p) => p !== path)
+  const excluded = (h.excluded ?? []).filter((p) => p !== path)
+  if (!remove) tasks.push(path)
+  else if (task.runs.some((r) => sameSession(r, h.run))) excluded.push(path)
+  return { ...h, tasks, excluded }
+}
 // Only visible speech and explicit, readable summaries. Never include tool payloads or reasoning.
 const clean = (s: string) =>
   s
     .replace(
-      /(?:bearer\s+|(?:api[_ -]?key|token|password|secret)\s*[:=]\s*|sk-)[^\s,;]+/gi,
+      /(?:bearer\s+|(?:api[_ -]?key|token|password|secret)\s*[:=]\s*|\bsk-)[^\s,;]+/gi,
       '[redacted]',
     )
     .trim()
@@ -463,6 +483,21 @@ export function replaceSummary(note: Handoff, r: Run, rows: ViewRow[], saved: nu
   const next = summary(rows)
   if (!next || next.sequence <= note.sequence) return
   return { ...note, ...next, run: reference(r), saved }
+}
+// A compact is a read-only source for a handoff until an action needs a file.
+export function compactNote(r: Run, row: ViewRow): Handoff | undefined {
+  const name = stable(r)
+  const next = summary([row])
+  if (!name || !next) return
+  return {
+    name,
+    run: reference(r),
+    ...next,
+    saved: row.at || r.at,
+    tasks: [],
+    linked: [],
+    used: [],
+  }
 }
 export function summary(rows: ViewRow[]) {
   let newest: { body: string; sequence: number } | undefined

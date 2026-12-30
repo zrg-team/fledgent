@@ -27,12 +27,30 @@ type Props = {
 export const Item = memo(
   function Item({ item: x, client, results, runs, columns, expanded, opened, toggle, hit }: Props) {
     const { t, fmt } = useI18n()
-    if (x.kind === 'compact')
+    if (x.kind === 'compact') {
+      const key = 'compact:' + x.id
+      const open = opened.has(key)
+      const label = <>✻ {t('terminals.compacted')}</>
       return (
         <div className="tkItemBox">
-          <p className="tkDim">✻ {t('terminals.compacted')}</p>
+          {x.summary ? (
+            <details className="tkLooked" open={open}>
+              <summary
+                onClick={(e) => {
+                  e.preventDefault()
+                  toggle(key)
+                }}
+              >
+                {label}
+              </summary>
+              {open && <Markdown text={x.summary} />}
+            </details>
+          ) : (
+            <p className="tkDim">{label}</p>
+          )}
         </div>
       )
+    }
     if (x.kind !== 'steps')
       return (
         <div className="tkItemBox" data-hit={x.id === hit || undefined}>
@@ -78,6 +96,8 @@ export const Item = memo(
     if (a.client !== b.client || a.runs !== b.runs || a.toggle !== b.toggle) return false
     const { item: x } = a,
       { item: y } = b
+    if (x.kind === 'compact')
+      return x === y && a.opened.has('compact:' + x.id) === b.opened.has('compact:' + x.id)
     if (x.kind !== 'steps' || y.kind !== 'steps') return x === y && (x.id === a.hit) === (x.id === b.hit)
     if (a.columns !== b.columns || a.expanded !== b.expanded) return false
     const same = (s: StepRow, i: number) =>

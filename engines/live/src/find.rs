@@ -1,5 +1,6 @@
 //! Finds words in what was said in conversations. A log is searched as it is, with all processors,
 //! and only a line that can have the words is read. Case and accents do not matter.
+pub mod compacts;
 use crate::{
     clients::{self, own, Homes},
     rows::{Part, Row},
@@ -41,6 +42,8 @@ pub struct Find {
 struct Of {
     client: Client,
     key: String,
+    #[serde(default)]
+    from: u64,
     #[serde(default)]
     task: Option<String>,
     /// Where Fledgent wrote down a run of its own.
@@ -301,8 +304,7 @@ fn whole_lines(path: &Path, from: u64, to: u64) -> Option<(Vec<u8>, u64)> {
 }
 
 /// Where each of the sessions is written down, in the order of the question.
-fn talks(q: &Ask) -> Vec<Vec<Talk>> {
-    let list = &q.find.sessions;
+fn talks(homes: &Homes, list: &[Of]) -> Vec<Vec<Talk>> {
     let run = |s: &Of| s.run.iter().map(|run| Talk::Log(run.clone(), run_row)).collect();
     let mut all: Vec<Vec<Talk>> = list.iter().map(run).collect();
     for client in Client::ALL.iter().copied() {
@@ -311,7 +313,7 @@ fn talks(q: &Ask) -> Vec<Vec<Talk>> {
         let theirs: Vec<usize> = (0..list.len()).filter(theirs).collect();
         let of = |i: &usize| clients::Of { key: &list[*i].key, task: list[*i].task.as_deref() };
         let of: Vec<_> = theirs.iter().map(of).collect();
-        for (i, talks) in theirs.into_iter().zip(own(client).talks(&q.homes, &of)) {
+        for (i, talks) in theirs.into_iter().zip(own(client).talks(homes, &of)) {
             all[i] = talks;
         }
     }
@@ -321,7 +323,7 @@ pub fn find(q: &Ask) -> Vec<Found> {
     let f = &q.find;
     let Some(words) = Words::new(&f.text) else { return vec![] };
     let mut work: Vec<(usize, Log)> = Vec::new();
-    let talks = talks(q).into_iter().enumerate();
+    let talks = talks(&q.homes, &f.sessions).into_iter().enumerate();
     for (i, talk) in talks.flat_map(|(i, talks)| talks.into_iter().map(move |talk| (i, talk))) {
         let (path, read) = match talk {
             Talk::Log(path, read) => (path, read),
@@ -364,7 +366,13 @@ pub fn find(q: &Ask) -> Vec<Found> {
 mod tests {
     use super::*;
     fn ask(home: &Path, text: &str, tools: bool, most: usize) -> Ask {
-        let of = |key: &str| Of { client: Client::Claude, key: key.into(), task: None, run: None };
+        let of = |key: &str| Of {
+            client: Client::Claude,
+            key: key.into(),
+            from: 0,
+            task: None,
+            run: None,
+        };
         let homes = serde_json::json!({ "claude": home, "archive": home.join("archive") });
         Ask {
             find: Find {
@@ -377,7 +385,7 @@ mod tests {
         }
     }
     fn of_open() -> Of {
-        Of { client: Client::Opencode, key: "r".into(), task: None, run: None }
+        Of { client: Client::Opencode, key: "r".into(), from: 0, task: None, run: None }
     }
     fn say(text: &str) -> String {
         let block = serde_json::json!({ "type": "text", "text": text });

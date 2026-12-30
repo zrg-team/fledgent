@@ -156,6 +156,11 @@ impl Finder {
         question.insert("find".into(), find);
         self.program.ask(&question)
     }
+    pub fn compacts(&self, list: Value) -> Res<Box<RawValue>> {
+        let mut question = sessions(&self.world);
+        question.insert("compacts".into(), list);
+        self.program.raw(&question)
+    }
     pub fn close(&self) {
         self.program.close();
     }

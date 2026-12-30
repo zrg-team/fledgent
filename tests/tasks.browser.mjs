@@ -77,6 +77,76 @@ setInterval(()=>{},2000)
   return { w, id, session, key, p, l, b, errors }
 }
 test(
+  'session compacts are readable everywhere and become a file only when used',
+  { timeout: 55000 },
+  async (t) => {
+    const { w, id, session, key, p, l, b, errors } = await project(t)
+    const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+    const compact = (content) =>
+      fs.appendFileSync(
+        session,
+        JSON.stringify({
+          sessionId: key,
+          cwd: w.dir('atlas-demo'),
+          timestamp: new Date().toISOString(),
+          type: 'user',
+          isCompactSummary: true,
+          message: { role: 'user', content },
+        }) + '\n',
+      )
+    const newest = 'Keep the selected search result on reload.'
+    compact('Old search summary.')
+    compact(newest)
+    compact(' ')
+    await l('#agentTab-agentTerminals').click()
+    await b('Handoffs', '.tmList').click()
+    const card = l('dialog .ftNote')
+    await card.getByText(newest).waitFor()
+    assert.equal(await card.count(), 1)
+    assert.match(await card.innerText(), /Latest compact/)
+    await card.locator('.ftName').click()
+    const marker = l('.tmPane .tkLooked').filter({ hasText: 'Conversation compacted' }).last()
+    await marker.locator('summary').click()
+    await marker.getByText(newest).waitFor()
+    await b('Handoff', '.tmPane').click()
+    await card.locator('.ftExcerpt').click()
+    assert.equal(await l('dialog .ftRaw').innerText(), newest)
+    await b('Close', 'dialog').click()
+    assert.equal((await files()).length, 0)
+
+    await b('Project settings').click()
+    await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+    await l('#agentTab-tasks').click()
+    await b('New task').click()
+    await l('dialog [aria-label="Task title"]').fill('Keep selection')
+    await b('Create task').click()
+    await b('Link run').click()
+    await b('Link run', 'dialog').click()
+    await b('Close', 'dialog').click()
+    await l('.ftPanel .ftNote').getByText(newest).waitFor()
+    const later = 'Check keyboard navigation after reload.'
+    compact(later)
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await l('.ftPanel .ftNote').getByText(later).waitFor()
+    await b('New run', '.ftNote').click()
+    assert((await l('.startDialog textarea').inputValue()).includes(later))
+    await p.keyboard.press('Escape')
+    await l('.startDialog').waitFor({ state: 'detached' })
+    assert.equal((await files()).length, 0)
+    await b('New run', '.ftNote').click()
+    await l('dialog').getByText('Codex', { exact: true }).click()
+    await l('dialog button.primary').click()
+    await until(async () => (await files()).length === 1, 'automatic copy after starting a run', 15000)
+    const [copy] = await files()
+    assert.equal(copy.name, 'claude-' + key + '.md')
+    assert(copy.text.includes(later))
+    assert.match(copy.text, /t-001\.md/)
+    assert.match(copy.text, /used_in_runs:\s+- codex\//)
+    assert.doesNotMatch(copy.text, /Old search summary|Keep the selected search/)
+    assert.deepEqual(errors, [])
+  },
+)
+test(
   'a task takes the latest session handoff into one terminal shared by Manage and Sessions',
   { timeout: 55000 },
   async (t) => {

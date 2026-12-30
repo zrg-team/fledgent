@@ -42,6 +42,7 @@ use work::Works;
 #[serde(untagged)]
 enum Question {
     View(view::Ask),
+    Compacts(find::compacts::Ask),
     Find(find::Ask),
     Work(work::Ask),
     Made(made::Made),
@@ -96,6 +97,9 @@ fn main() {
             let json = |e: serde_json::Error| e.to_string();
             match q {
                 Question::View(q) => serde_json::to_value(view::view(&q)?).map_err(json),
+                Question::Compacts(q) => {
+                    serde_json::to_value(find::compacts::read(&q)).map_err(json)
+                }
                 Question::Find(q) => serde_json::to_value(find::find(&q)).map_err(json),
                 Question::Work(q) => serde_json::to_value(works.tell(&q, now)).map_err(json),
                 Question::Made(q) => serde_json::to_value(makers.made(&q)?).map_err(json),

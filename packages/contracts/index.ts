@@ -66,6 +66,7 @@ import {
 import {
   TerminalSize,
   type AgentTerminal,
+  type CompactPage,
   type Matches,
   type SearchPage,
   type ListNews,
@@ -685,6 +686,7 @@ export type AskReply = {
     | MarketDetail
     | TerminalPart
     | TerminalPage
+    | CompactPage[]
     | AgentTerminal[]
     | ElsewhereSession[]
     | ListNews<AgentTerminal>

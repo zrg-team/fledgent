@@ -10,23 +10,65 @@ use crate::{
 use fledgent_scan::lenient::iso;
 use memchr::memmem;
 use serde_json::Value;
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 /// Sub-agents of sub-agents, and so on.
 const DEEP: usize = 3;
 
 pub fn talks(home: &Path, of: &[Of]) -> Vec<Vec<Talk>> {
-    let find = |s: &Of| database_log(home, s.task.unwrap_or(s.key));
+    // As in the storage list, an archived rollout can outlive the thread index.
+    // Only walk the folders if a requested thread is missing, once per batch.
+    let mut files = None;
+    let mut find = |s: &Of| {
+        let id = s.task.unwrap_or(s.key);
+        if let Some(path) = database_log(home, id) {
+            if path.is_file() || path.with_extension("jsonl.zst").is_file() {
+                return Some(unpacked_name(path));
+            }
+        }
+        if id.len() != 36 {
+            return None;
+        }
+        files.get_or_insert_with(|| rollouts(home)).get(id).cloned()
+    };
     of.iter().map(|s| find(s).map(|path| Talk::Log(path, row)).into_iter().collect()).collect()
+}
+fn unpacked_name(path: PathBuf) -> PathBuf {
+    if path.extension().is_some_and(|e| e == "zst") {
+        path.with_extension("")
+    } else {
+        path
+    }
+}
+fn rollouts(home: &Path) -> HashMap<String, PathBuf> {
+    let mut files = vec![];
+    for name in ["sessions", "archived_sessions"] {
+        fledgent_scan::files::walk(&home.join(name), &mut files, &mut 0);
+    }
+    let mut known = HashMap::new();
+    for path in files {
+        let path = unpacked_name(path);
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+        let Some(key) = stem.get(stem.len().saturating_sub(36)..) else { continue };
+        if stem.starts_with("rollout-") && key.len() == 36 {
+            known.entry(key.to_owned()).or_insert(path);
+        }
+    }
+    known
 }
 fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
     let (at, p) = (when(&v["timestamp"]), &v["payload"]);
     if v["type"] == "compacted" {
+        let summary =
+            p["message"].as_str().filter(|_| p["error"].is_null() && p["status"] != "failed");
         rows.push(Row {
             id: line.to_string(),
             at,
             place: line,
-            part: crate::rows::compact(p["message"].as_str().unwrap_or_default()),
+            part: crate::rows::compact(summary.unwrap_or_default()),
         });
     }
     if v["type"] != "response_item" {

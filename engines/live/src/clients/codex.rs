@@ -63,6 +63,9 @@ impl Own for Codex {
     fn talks(&self, at: &Homes, of: &[Of]) -> Vec<Vec<Talk>> {
         at.read().map_or(vec![], |Home { codex }| talk::talks(&codex, of))
     }
+    fn compact_mark(&self) -> &'static [u8] {
+        b"\"compacted\""
+    }
     fn made(&self, said: &mut Said, at: &Homes, key: &str) {
         if let Some(Home { codex }) = at.read() {
             talk::made(said, &codex, key, 0);
@@ -460,8 +463,7 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         return if dirs.iter().any(|d| w.inside(d)) { Err(()) } else { Ok(vec![]) };
     };
     let list = w.shared.of::<Last>().threads(&base, oldest).map_err(|_| ())?;
-    let list: Vec<Thread> =
-        list.iter().filter(|t| w.inside(&t.cwd)).take(MOST).cloned().collect();
+    let list: Vec<Thread> = list.iter().filter(|t| w.inside(&t.cwd)).take(MOST).cloned().collect();
     let mut out: Vec<Found> = Vec::new();
     let mut children: Vec<(Option<String>, Task)> = Vec::new();
     let mut ended: Vec<(Option<String>, Past)> = Vec::new();

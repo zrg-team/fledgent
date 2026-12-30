@@ -56,6 +56,9 @@ impl Search {
     pub fn new(world: &Arc<World>) -> Self {
         Search(Finder::new(world))
     }
+    pub fn compacts(&self, sessions: Value) -> Res<Box<RawValue>> {
+        self.0.compacts(sessions)
+    }
     pub fn one(&self, app: &Service, q: &Find) -> Res<Matches> {
         let mut session = json!({ "client": q.client, "key": q.key });
         if let Some(run) = app.runs.file(&q.key) {

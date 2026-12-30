@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Run } from './model'
+import type { Handoff, Run } from './model'
 
 type Dialog = {
   id: string
@@ -7,6 +7,8 @@ type Dialog = {
   task?: string
   raw?: boolean
   note?: string
+  /** Keep the exact preview the user opened through review and launch. */
+  preview?: Handoff
   run?: Run
 }
 let shown: Dialog | undefined

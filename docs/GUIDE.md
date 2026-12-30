@@ -421,7 +421,9 @@ Use `todo`, `in-progress` or `done` for status and `low`, `medium` or `high` for
 
 ### Handing work to another session
 
-Open **Sessions** in your project and choose **Handoffs** at the bottom of the session list. This works even with Tasks off. Choose **Generate handoff** and select the source session by name. Review the draft, remove private details and add any missing decisions or next steps. Fledgent uses readable summaries and recent conversation text when available. You can also write the note yourself.
+When a client compacts a conversation and keeps readable text, **Handoff** in that session shows the latest summary automatically. You can also expand **Conversation compacted** in the conversation. Linked tasks show the summary under **Handoffs**. Open **Sessions → Handoffs** to search the project’s summaries, even with Tasks off.
+
+Reading a **Latest compact** preview leaves it in the session. Saving an edit, linking the handoff or starting a new run from it keeps a local Markdown copy. If there’s no readable summary or you want to include more recent messages, choose **Generate handoff**. Review the draft, remove private details and add any missing decisions or next steps. You can also write the note yourself.
 
 A session has one current file under `handoffs/<project-key>/<client>-<session-id>.md` in Fledgent’s data folder. Once you save a handoff, a newer readable client summary replaces its text, including manual edits. Task and run links stay in place. An empty or unreadable summary leaves the note alone.
 

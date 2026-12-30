@@ -370,6 +370,13 @@ export const sampleTerminals = {
     const last = live?.state === 'waiting' ? live.doing?.label : undefined
     return sampleTalk(from, key, live?.title ?? undefined, live?.state, last)
   },
+  async compacts(sessions: Extract<TerminalAsk, { op: 'terminalCompacts' }>['sessions']) {
+    return sessions.map(({ key, from }) => {
+      const rows = said.get(key)?.rows ?? []
+      const row = rows.slice(from).flat().findLast((r) => r.kind === 'compact' && r.summary)
+      return { to: rows.length, row: row?.kind === 'compact' ? row : undefined }
+    })
+  },
   async find({ key, task, text, tools }: Omit<Extract<TerminalAsk, { op: 'terminalFind' }>, 'op'>) {
     return sampleFind(text, tools, rowsOfRun(key, task))
   },

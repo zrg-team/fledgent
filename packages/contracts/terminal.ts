@@ -90,6 +90,16 @@ export const TerminalAsk = z.discriminatedUnion('op', [
         .optional(),
     })
     .strict(),
+  /** The last readable compact since each cursor, in request order. */
+  z
+    .object({
+      op: z.literal('terminalCompacts'),
+      sessions: z
+        .array(z.object({ client: Client, key: Resume, from: z.number().int().nonnegative() }).strict())
+        .min(1)
+        .max(32),
+    })
+    .strict(),
   /** Where the words of `text` are in a conversation, newest first. */
   z
     .object({
@@ -223,6 +233,8 @@ export type ViewRow = { id: string; at: number; place: number } & (
   /** From here on the client only knows a summary of what came before. */
   | { kind: 'compact'; summary?: string }
 )
+/** A missing conversation returns null. The cursor can advance even without a summary. */
+export type CompactPage = { to: number; row?: Extract<ViewRow, { kind: 'compact' }> } | null
 /** A row with the words of a search, and the text around them. `marks` are the words in it. */
 export type Hit = {
   id: string

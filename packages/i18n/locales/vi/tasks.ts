@@ -108,7 +108,8 @@ export const tasks: Translated<'tasks'> = {
   copyEdits: 'Sao chép thay đổi',
   reload: 'Tải lại',
   generateHandoff: 'Tạo bản bàn giao',
-  saveASessionSummaryHere: 'Lưu tóm tắt phiên để tiếp tục công việc với ứng dụng khác.',
+  latestCompact: 'Tóm tắt gần nhất',
+  saveASessionSummaryHere: 'Khi phiên đã liên kết được rút gọn, bản tóm tắt sẽ tự hiện ở đây.',
   allProjectHandoffs: 'Tất cả bản bàn giao của dự án',
   couldNotLaunchTheClient: 'Không khởi chạy được ứng dụng. Hãy kiểm tra cài đặt dự án.',
   earlierSessionsCouldNotBe: 'Không tải được các phiên trước.',
@@ -117,7 +118,7 @@ export const tasks: Translated<'tasks'> = {
   chooseAHandoff: 'Chọn bản bàn giao',
   theClientHasnTReported: 'Ứng dụng chưa cung cấp mã phiên. Bạn vẫn có thể liên kết lượt chạy.',
   oneCurrentMarkdownFilePer:
-    'Mỗi phiên có một tệp Markdown mới nhất. Dùng bản tóm tắt để tiếp tục với ứng dụng khác.',
+    'Bản tóm tắt phiên tự hiện ở đây. Khi bạn lưu, liên kết hoặc bắt đầu lượt chạy, ứng dụng sẽ giữ một bản sao trên máy.',
   chooseASourceSessionGenerating:
     'Chọn phiên gốc. Tạo lại sẽ thay thế phần tóm tắt và giữ nguyên liên kết. Hãy xem lại nội dung trước khi lưu.',
   addToTask: 'Thêm vào công việc',
@@ -155,7 +156,7 @@ export const tasks: Translated<'tasks'> = {
   searchHandoffs: 'Tìm bản bàn giao',
   searchSessionsAndRuns: 'Tìm phiên và lượt chạy',
   noMatchingHandoffs: 'Không có bản bàn giao phù hợp.',
-  noHandoffsYetGenerateOne: 'Chưa có bản bàn giao. Hãy tạo từ một phiên của dự án.',
+  noHandoffsYetGenerateOne: 'Chưa có bản bàn giao. Bạn cũng có thể tạo từ một phiên của dự án.',
   linkedRun: 'Đã liên kết',
   unlink: 'Bỏ liên kết',
   remove: 'Xóa',

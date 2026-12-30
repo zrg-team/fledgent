@@ -73,6 +73,9 @@ pub enum TerminalAsk {
         since: Option<u64>,
     },
     TerminalView(Looked),
+    TerminalCompacts {
+        sessions: Value,
+    },
     TerminalFind(Find),
     TerminalSearch {
         text: String,

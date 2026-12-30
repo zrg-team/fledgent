@@ -56,6 +56,11 @@ pub trait Own: Sync {
     fn talks(&self, _at: &Homes, _of: &[Of]) -> Vec<Vec<Talk>> {
         vec![]
     }
+    /// A byte string in every log line that can carry a readable compact.
+    /// Without a hint the same reader can still check every row.
+    fn compact_mark(&self) -> &'static [u8] {
+        b""
+    }
     /// Reads what is new about the files that a session can have made.
     fn made(&self, _said: &mut Said, _at: &Homes, _key: &str) {}
     /// Counts what is new in the logs of a session and of its sub-agents. False when time was over

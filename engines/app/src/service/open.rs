@@ -154,6 +154,7 @@ impl Service {
                 raw(&self.listed.news(named, since)?)
             }
             TerminalAsk::TerminalView(q) => self.sessions.view(self, &q),
+            TerminalAsk::TerminalCompacts { sessions } => self.search.compacts(sessions),
             TerminalAsk::TerminalFind(q) => raw(&self.search.one(self, &q)?),
             TerminalAsk::TerminalSearch { text, agent, from } => {
                 raw(&self.search.all(self, &text, agent.as_deref(), from as usize)?)

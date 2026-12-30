@@ -92,6 +92,9 @@ impl Own for Claude {
     fn talks(&self, at: &Homes, of: &[Of]) -> Vec<Vec<Talk>> {
         at.read().map_or(vec![], |home| talk::talks(&home, of))
     }
+    fn compact_mark(&self) -> &'static [u8] {
+        b"\"isCompactSummary\""
+    }
     fn made(&self, said: &mut Said, at: &Homes, key: &str) {
         if let Some(home) = at.read() {
             talk::made(said, &home, key);

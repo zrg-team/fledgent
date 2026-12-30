@@ -29,7 +29,14 @@ pub struct Row {
 /// A boundary is still useful when the client only supplied opaque state.
 pub fn compact(value: &str) -> Part {
     let text = value.trim();
-    let readable = !text.is_empty() && text.len() <= 80_000 && text.split_whitespace().count() > 1;
+    let readable = !text.is_empty()
+        && text.len() <= 80_000
+        && !text.contains('\0')
+        && (text.split_whitespace().nth(1).is_some()
+            || text.chars().any(|c| !c.is_ascii() && c.is_alphabetic()))
+        && !["context compacted", "conversation compacted"]
+            .iter()
+            .any(|s| text.trim_end_matches('.').eq_ignore_ascii_case(s));
     Part::Compact { summary: readable.then(|| mask(text).to_string()) }
 }
 impl Row {

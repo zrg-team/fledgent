@@ -7,7 +7,10 @@ use crate::{
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+};
 
 pub fn talks(files: &[PathBuf], of: &[Of]) -> Vec<Vec<Talk>> {
     let one = |s: &Of| {
@@ -31,7 +34,10 @@ impl Base for Session {
         self.db.query_row(&sql, [&self.id], |r| r.get::<_, i64>(0)).ok().map(|n| n as u64)
     }
     fn rows(&self, since: u64, from: u64, to: u64, rows: &mut Vec<Row>) -> Option<u64> {
-        stored(&self.db, &self.table, &self.id, since, from, to, rows).ok()
+        stored(&self.db, &self.table, &self.id, since, Some(from..to), rows).ok()
+    }
+    fn compacts(&self, since: u64, rows: &mut Vec<Row>) -> Option<u64> {
+        stored(&self.db, &self.table, &self.id, since, None, rows).ok()
     }
 }
 /// The database, if it has this session, and how its messages are found.
@@ -74,6 +80,16 @@ pub fn parts(
     since: u64,
     from: u64,
     to: u64,
+    each: impl FnMut(OpenPart),
+) -> rusqlite::Result<u64> {
+    query_parts(db, table, id, since, Some(from..to), each)
+}
+fn query_parts(
+    db: &Connection,
+    table: &str,
+    id: &str,
+    since: u64,
+    range: Option<Range<u64>>,
     mut each: impl FnMut(OpenPart),
 ) -> rusqlite::Result<u64> {
     // The role, the message, its part, and when it was last written.
@@ -82,9 +98,26 @@ pub fn parts(
     } else {
         ("json_extract(m.data,'$.role')", "p.id", "m.time_created,p.id")
     };
+    // Keep the same positions as the viewer without loading tool output for handoffs.
+    let compact_only = range.is_none();
+    let bodies = if compact_only {
+        let compact = format!(
+            "({role}='compaction' OR ({role}='assistant' AND json_extract(m.data,'$.summary')=1))"
+        );
+        format!("CASE WHEN {compact} THEN m.data END,{part},CASE WHEN {compact} THEN p.data END")
+    } else {
+        format!("m.data,{part},p.data")
+    };
+    // When any part changes, reassemble the complete summary at its original position.
+    let written = "max(m.time_updated,coalesce(p.time_updated,0))";
+    let written = if compact_only {
+        format!("max({written}) OVER (PARTITION BY m.id)")
+    } else {
+        written.to_owned()
+    };
+    let Range { start: from, end: to } = range.unwrap_or(0..i64::MAX as u64);
     let sql = format!(
-        "SELECT {role},m.id,m.data,{part},p.data,
-           max(m.time_updated,coalesce(p.time_updated,0)) AS written,m.time_created
+        "SELECT {role},m.id,{bodies},{written},m.time_created
          {table} ORDER BY {order} LIMIT ?2 OFFSET ?3"
     );
     let mut query = db.prepare(&sql)?;
@@ -95,7 +128,9 @@ pub fn parts(
         at += 1;
         let written = r.get::<_, i64>(5)?.max(0) as u64;
         newest = newest.max(written);
-        if written <= since && since > 0 {
+        if (written <= since && since > 0)
+            || (compact_only && matches!(r.get_ref(2)?, rusqlite::types::ValueRef::Null))
+        {
             continue;
         }
         let text =
@@ -117,44 +152,94 @@ pub fn parts(
     }
     Ok(newest)
 }
+/// Old sessions flag an assistant message as a summary. New ones give the
+/// compaction its own role. Only finished text parts belong in the handoff.
+struct Compact {
+    id: String,
+    at: i64,
+    place: u64,
+    text: Vec<String>,
+}
+impl Compact {
+    fn new(id: String, at: i64, place: u64, role: &str, m: &Value) -> Option<Self> {
+        let pending =
+            role == "assistant" && m["time"]["completed"].is_null() && m["finish"].is_null();
+        let status = m["status"].as_str().unwrap_or_default();
+        if pending
+            || !m["error"].is_null()
+            || matches!(status, "failed" | "pending" | "running" | "cancelled")
+        {
+            return None;
+        }
+        let mut summary = Self { id, at, place, text: Vec::new() };
+        if let Some(blocks) = m["content"].as_array() {
+            for b in blocks {
+                summary.add(b);
+            }
+        } else if let Some(s) = m["text"].as_str().or(m["summary"].as_str()) {
+            summary.text.push(s.to_owned());
+        }
+        Some(summary)
+    }
+    fn add(&mut self, b: &Value) {
+        if b["type"] == "text" && b["ignored"] != true && b["synthetic"] != true {
+            if let Some(s) = b["text"].as_str() {
+                self.text.push(s.to_owned());
+            }
+        }
+    }
+    fn row(self) -> Row {
+        let Self { id, at, place, text } = self;
+        Row { id, at, place, part: crate::rows::compact(&text.join("\n")) }
+    }
+}
+
 /// The same as rows.
 fn stored(
     db: &Connection,
     table: &str,
     id: &str,
     since: u64,
-    from: u64,
-    to: u64,
+    range: Option<Range<u64>>,
     rows: &mut Vec<Row>,
 ) -> rusqlite::Result<u64> {
     let mut before = String::new();
-    parts(db, table, id, since, from, to, |x| {
+    let mut compact = false;
+    let mut summary: Option<Compact> = None;
+    let newest = query_parts(db, table, id, since, range, |x| {
         let OpenPart { role, message, data, number, part, at, place } = x;
         let json = |s: &str| serde_json::from_str::<Value>(s).unwrap_or_default();
         if message != before {
+            rows.extend(summary.take().map(Compact::row));
+            before = message.clone();
             // Version 2 can keep everything in the message itself.
             let m = json(&data);
-            let own = if m["content"].is_array() {
-                m["content"].clone()
+            compact = role == "compaction" || (role == "assistant" && m["summary"] == true);
+            if compact {
+                summary = Compact::new(message.clone(), at, place, &role, &m);
             } else {
-                serde_json::json!([{ "type": "text", "text": m["text"] }])
-            };
-            for (i, b) in own.as_array().into_iter().flatten().enumerate() {
-                row(&role, &format!("{message}-m{i}"), at, place, b, rows);
+                let own = if m["content"].is_array() {
+                    m["content"].clone()
+                } else {
+                    serde_json::json!([{ "type": "text", "text": m["text"] }])
+                };
+                for (i, b) in own.as_array().into_iter().flatten().enumerate() {
+                    row(&role, &format!("{message}-m{i}"), at, place, b, rows);
+                }
             }
-            before = message.clone();
         }
-        if !part.is_empty() {
+        if let Some(summary) = &mut summary {
+            summary.add(&json(&part));
+        } else if !compact && !part.is_empty() {
             row(&role, &format!("{message}-{number}"), at, place, &json(&part), rows);
         }
-    })
+    })?;
+    rows.extend(summary.map(Compact::row));
+    Ok(newest)
 }
 fn row(role: &str, id: &str, at: i64, place: u64, b: &Value, rows: &mut Vec<Row>) {
     let text = b["text"].as_str().unwrap_or_default();
     match (role, b["type"].as_str()) {
-        ("compaction", Some("text")) if !text.trim().is_empty() => {
-            rows.push(Row { id: id.to_owned(), at, place, part: crate::rows::compact(text) });
-        }
         ("user", Some("text")) if b["synthetic"] != true && asked(text) => {
             rows.push(Row {
                 id: id.to_owned(),
