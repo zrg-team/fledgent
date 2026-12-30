@@ -69,6 +69,26 @@ const choose = (id, line) =>
       click menu item "${line}" of menu 1 of menu bar item 1 of menu bar 1
     end tell`,
   ])
+/** Whether it is really in the menu bar. A program can run without a picture. */
+const onBar = (id) =>
+  Number(
+    run('osascript', [
+      '-e',
+      `tell application "System Events" to count menu bar items of menu bar 1 of (first process whose unix id is ${id})`,
+    ]),
+  ) > 0
+/** A newer window brings its own icon. Tells when which one was there. */
+async function followBar(log, seconds) {
+  const began = Date.now()
+  let last
+  while (Date.now() - began < seconds * 1000) {
+    const all = programs('fledgent-tray').map((id) => `${id} ${onBar(id) ? 'shown' : 'not shown'}`)
+    const now = all.join(', ') || 'no icon'
+    if (now !== last) log(`${((Date.now() - began) / 1000).toFixed(1)} s after the click:`, now)
+    last = now
+    await sleep(100)
+  }
+}
 function picture(file, env) {
   if (mac) run('screencapture', ['-x', file])
   else if (!windows) run('import', ['-window', 'root', file], env)
@@ -251,9 +271,12 @@ export async function tryIcon({ out, check, log, until }, dir) {
   else {
     const back = await until('the window', () => programs('fledgent').length).catch(() => 0)
     check('a click opens one window', back === 1, said.replace(/\s+/g, ' '))
-    await sleep(8000)
+    if (mac) await followBar(log, 20)
+    else await sleep(8000)
     picture(`${out}/icon-8-again.png`, env)
-    // The windows of this trial have a higher number than the icon, so each of them brings a new one.
+    if (mac)
+      check('the icon is in the menu bar', onBar(programs('fledgent-tray')[0]))
+      // The windows of this trial have a higher number than the icon, so each of them brings a new one.
     ;[id, ...more] = programs('fledgent-tray')
     check('there is still one icon', id && !more.length)
     check('it still starts with the computer', !!atLogin())
