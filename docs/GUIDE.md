@@ -64,6 +64,8 @@ The installed app has an icon in the taskbar on Windows, in the menu bar on a Ma
 
 While the window is closed, the icon needs about 2 MB of memory. It looks at the sessions every 15 seconds, and only while one is running. To have no icon, turn off **Icon beside the clock** in the settings.
 
+Windows puts a new icon behind the small arrow beside the clock at first. Drag it out from there to see it all the time.
+
 Some Linux desktops show no such icons by themselves. GNOME needs the extension *AppIndicator*.
 
 ## Finding your way
