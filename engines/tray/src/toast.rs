@@ -97,7 +97,7 @@ mod system {
         runtime::{Bool, ProtocolObject},
         AnyThread,
     };
-    use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
+    use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString, NSURL};
     use objc2_user_notifications::*;
     use std::cell::RefCell;
 
@@ -126,14 +126,24 @@ mod system {
     }
     thread_local!(static EAR: RefCell<Option<Retained<Ear>>> = const { RefCell::new(None) });
 
+    #[link(name = "CoreServices", kind = "framework")]
+    extern "C" {
+        fn LSRegisterURL(place: *const NSURL, again: u8) -> i32;
+    }
+    /// The system only listens to apps that it knows. It finds those in the folder with the applications
+    /// by itself, but not one inside of another.
+    fn introduce() {
+        eprintln!("REGISTERED {}", unsafe { LSRegisterURL(&*NSBundle::mainBundle().bundleURL(), 1) });
+    }
+
     pub fn show(_: &TrayIcon, note: &Note) {
-        eprintln!("BUNDLE {:?} {:?}", NSBundle::mainBundle().bundleIdentifier().map(|x| x.to_string()), NSBundle::mainBundle().bundlePath().to_string());
         if NSBundle::mainBundle().bundleIdentifier().is_none() {
             return;
         }
         let center = UNUserNotificationCenter::currentNotificationCenter();
         EAR.with_borrow_mut(|ear| {
             if ear.is_none() {
+                introduce();
                 let new = Ear::new();
                 center.setDelegate(Some(ProtocolObject::from_ref(&*new)));
                 // The center does not hold it.
