@@ -66,7 +66,6 @@
 .ftPanel > footer,
 .ftLane > header,
 .ftActions,
-.ftSetting,
 .ftStep,
 .ftProps,
 .ftEdge,
@@ -105,7 +104,6 @@
 .ftText,
 .ftCardFoot button,
 .ftFilter,
-.ftGlobal,
 .ftName,
 .ftEdge > button:first-child {
   display: inline-flex;
@@ -762,12 +760,22 @@ textarea.ftField:focus {
 .ftDest {
   flex-wrap: wrap;
 }
-.ftSetting {
-  width: 100%;
-  text-align: left;
+.ftSetting .setting:first-child {
+  flex-wrap: nowrap;
 }
-.ftSetting strong {
-  margin-right: auto;
+.ftSetting .ftFolder {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(240px, 100%);
+}
+.ftFolder :is(select, button) {
+  min-width: min(160px, 100%);
+  max-width: 100%;
+}
+.ftSetting [role='alert'] {
+  color: var(--danger);
 }
 .ftChoice {
   display: grid;
@@ -897,14 +905,6 @@ textarea.ftField:focus {
   }
   .ftProps label {
     font-size: 11px;
-  }
-}
-@media (max-width: 1400px) {
-  .ftGlobal span {
-    display: none;
-  }
-  .ftGlobal.btn {
-    padding: 6px;
   }
 }
 @media (hover: none) {

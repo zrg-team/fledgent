@@ -1,4 +1,3 @@
-import { HandoffButton } from '../features/tasks/HandoffButton'
 import { ChevronDown, Play } from 'lucide-react'
 import { memo, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
@@ -76,7 +75,6 @@ export const AgentActions = memo(function AgentActions({ ctx, page }: { ctx: Ctx
   const { a, db, go } = ctx
   return (
     <>
-      <HandoffButton id={a.id} />
       <div className="agentTools">
         {needsVault(db, a) && page !== 'mcp' && <VaultButton ctx={ctx} compact />}
         {agentTools.map(([id, Icon]) => {

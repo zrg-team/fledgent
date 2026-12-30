@@ -371,13 +371,13 @@ The number on the tab counts the sessions that run, in Fledgent and in other win
 
 ### Tasks and runs
 
-Turn on **Tasks** when you create a project, open a folder, or visit **Project settings**. Choose where to keep the files.
+Turn on **Tasks** when you create a project or open a folder. For an existing project, open **Project settings** and switch on **Tasks**. Choose the **Task folder** directly below the switch. The setting saves immediately.
 
 - **In project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
 - **Private** keeps the files in Fledgent’s data folder under `tasks/<project-key>/`.
 - **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
 
-Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off hides the tab and keeps the files.
+Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off hides the tab and keeps the files. Turning it back on restores the same folder.
 
 Open a card on **Board** or **List** and type directly in the title, description, tag or checklist. Changes save automatically. **Escape** restores the field you are editing. **Markdown** shows the file. If another program changes it during an edit, copy your changes before reloading.
 
@@ -408,7 +408,7 @@ Use `todo`, `in-progress` or `done` for status and `low`, `medium` or `high` for
 
 ### Handing work to another session
 
-**Handoffs** in the project header works even with Tasks off. Choose **Generate handoff** and select the source session by name. Review the draft, remove private details and add any missing decisions or next steps. Fledgent uses readable summaries and recent conversation text when available. You can also write the note yourself.
+Open **Sessions** in your project and choose **Handoffs** at the bottom of the session list. This works even with Tasks off. Choose **Generate handoff** and select the source session by name. Review the draft, remove private details and add any missing decisions or next steps. Fledgent uses readable summaries and recent conversation text when available. You can also write the note yourself.
 
 A session has one current file under `handoffs/<project-key>/<client>-<session-id>.md` in Fledgent’s data folder. Once you save a handoff, a newer readable client summary replaces its text, including manual edits. Task and run links stay in place. An empty or unreadable summary leaves the note alone.
 

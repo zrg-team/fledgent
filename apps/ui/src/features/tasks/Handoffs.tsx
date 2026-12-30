@@ -26,6 +26,7 @@ import {
   transcript,
   useDialog,
   useLatestNotes,
+  useVisibleNote,
   useWork,
   type Work,
 } from './work'
@@ -131,11 +132,12 @@ function NoteRow({
   const { t: tr } = useI18n()
   const { id, ctx, sources, notes, tasks } = w
   const source = resolve(sources, h.run)
+  const row = useVisibleNote(w, h.name, source?.stored)
   const read = (raw = false) => dialog({ id, view: 'read', note: h.name, task: task?.name, run, raw })
   const path = task && taskPath(tasks, task)
   const keep = () => notes.put({ ...h, linked: toggle(h.linked, ref(run!)) }, true)
   return (
-    <article className="ftNote">
+    <article className="ftNote" ref={row}>
       <div className="ftNoteTop">
         <button
           className="ftName"

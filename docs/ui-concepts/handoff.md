@@ -20,7 +20,7 @@ Task #43 opens with three sessions and two files. **Surface unanswered sessions*
 - Choose the **filename** to inspect its Markdown and local metadata. Choose the **summary** to review the note, edit its text or manage its links.
 - Choose **New run** on any row to open the existing launcher with that handoff. The source name, client, session ID, run number and applicable task appear above the editable first message. Pick a client and start. The source session stays open.
 - The task list passes the selected task into the new run. The store uses a single eligible linked task when unambiguous. With several linked tasks, no task, or Tasks disabled, a launch from the store uses the handoff alone. Opening a task first makes the association explicit.
-- **All project handoffs** opens the same store as **Handoffs** in the project header. Search by session name, ID, task, file or content. The store remains available with Tasks disabled.
+- **All project handoffs** opens the same store as **Handoffs** at the bottom of the project’s **Sessions** list. Search by session name, ID, task, file or content. The store remains available with Tasks disabled.
 
 ## Generate and update
 

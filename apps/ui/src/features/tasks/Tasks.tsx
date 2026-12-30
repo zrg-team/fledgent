@@ -7,6 +7,7 @@ import {
   Copy,
   FileCode,
   FileText,
+  FolderOpen,
   List,
   ListChecks,
   ListFilter,
@@ -23,7 +24,6 @@ import type { Ctx } from '../../app/context'
 import { Terminals } from '../terminals/Terminals'
 import { useOwn } from '../terminals/own'
 import { keyOf } from '../terminals/model'
-import { TaskSettings } from './location'
 import { blank, blocked, filename, states, taskId, taskMarkdown, type Source, type Task } from './model'
 import { dialog, resolve, status, useWork, working, type Work } from './work'
 import {
@@ -478,7 +478,9 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     return (
       <Empty>
         <h2>{tr('tasks.tasksIsOff')}</h2>
-        <TaskSettings ctx={ctx} />
+        <button className="btn" onClick={() => ctx.go('settings')}>
+          {tr('app.agentSettings')}
+        </button>
       </Empty>
     )
   const launch = () => current && dialog({ id, view: 'launch', task: current.name })
@@ -494,7 +496,16 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               </button>
             ))}
           </div>
-          <TaskSettings ctx={ctx} compact />
+          <button
+            className="btn ghost ftLocation"
+            data-tip={tr('app.agentSettings')}
+            onClick={() => ctx.go('settings')}
+          >
+            <FolderOpen />
+            <span className="cut">
+              {location?.mode === 'project' ? '.tasks/' : location?.folder || 'Fledgent'}
+            </span>
+          </button>
           {!manage && (
             <>
               <div className="ftSpacer" />

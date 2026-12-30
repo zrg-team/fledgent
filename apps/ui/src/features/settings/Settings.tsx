@@ -34,7 +34,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
       </PageBar>
       <div className="settings">
         <div className="space">
-          <TaskSettings ctx={ctx} />
+          <TaskSettings key={a.id} id={a.id} />
           <AutoSettings ctx={ctx} />
           <Reading ctx={ctx} />
         </div>

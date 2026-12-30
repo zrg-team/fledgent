@@ -23,6 +23,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { useRows } from '../../lib/useRows'
 import { save, saved } from '../../lib/saved'
 import { useSame, useShared } from '../../lib/useSteady'
+import { HandoffButton } from '../tasks/HandoffButton'
 import { nameOfSource } from './source'
 import { FindContext } from './find'
 import { fold, useClosed } from './Fold'
@@ -454,6 +455,11 @@ export function SessionList({
           </p>
         ) : null}
       </div>
+      {only && (
+        <div className="slFinished">
+          <HandoffButton id={only} onOpen={done} />
+        </div>
+      )}
       {finished && (
         <div className="slFinished">
           <MoreRow

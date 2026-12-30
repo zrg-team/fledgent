@@ -1,9 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { TaskLocation, WorkFolder } from '@fledgent/contracts'
-import { FolderOpen, ListChecks, ChevronDown } from 'lucide-react'
+import { FolderOpen } from 'lucide-react'
 import { demo, workFiles, canPick, folder } from '../../services/api'
-import { Modal } from '../../components/Modal'
-import type { Ctx } from '../../app/context'
+import { Setting } from '../../components/Setting'
+import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 
 const locations = new Map<string, WorkFolder>()
@@ -38,37 +38,38 @@ export function locationOf(id: string) {
   loading.set(id, next)
   return next
 }
-export function useTaskLocation(id?: string) {
+export function useTaskLocation(id?: string, failed?: (error: boolean) => void) {
   useEffect(() => {
-    if (id) void locationOf(id).catch(() => {})
-  }, [id])
+    if (id) void locationOf(id).catch(() => failed?.(true))
+  }, [id, failed])
   return useSyncExternalStore(subscribe, () => (id ? locations.get(id)?.location : undefined))
 }
 export async function configure(id: string, location: TaskLocation) {
   await loading.get(id)
-  if (!demo) await workFiles.configure(id, location)
-  locations.delete(id)
-  if (demo)
+  if (demo) {
+    const old = locations.get(id)?.location
+    const previous = old?.mode === 'private' || old?.mode === 'custom' ? old.mode : undefined
     locations.set(id, {
-      location,
+      location: location.mode === 'off' ? { mode: 'off', previous, folder: old?.folder } : location,
       path: location.folder || (location.mode === 'private' ? '~/.fledgent/tasks/' + id : '.tasks'),
       handoffs: '~/.fledgent/handoffs/' + id,
     })
+    listeners.forEach((fn) => fn())
+    return
+  }
+  await workFiles.configure(id, location)
+  locations.delete(id)
   await locationOf(id)
-  listeners.forEach((fn) => fn())
 }
-export function TaskChoice({
-  value,
-  change,
-  fail,
-}: {
+
+type FolderProps = {
   value: TaskLocation
   change: (value: TaskLocation) => void
   fail: (e: unknown) => void
-}) {
-  const { t: tr } = useI18n()
+}
 
-  const enabled = value.mode !== 'off'
+function TaskFolder({ value, change, fail, disabled }: FolderProps & { disabled?: boolean }) {
+  const { t } = useI18n()
   async function pick() {
     try {
       const path = await folder()
@@ -78,6 +79,45 @@ export function TaskChoice({
     }
   }
   return (
+    <>
+      <select
+        aria-label={t('tasks.taskFolder')}
+        value={value.mode}
+        disabled={disabled}
+        onChange={(e) => {
+          const mode = e.target.value
+          if (mode === 'custom') void pick()
+          else if (mode === 'project' || mode === 'private') change({ mode })
+        }}
+      >
+        <option value="project">{t('tasks.inProject')}</option>
+        <option value="private">{t('tasks.private')}</option>
+        <option value="custom" disabled={!canPick}>
+          {value.mode === 'custom' ? t('tasks.customFolder') : t('tasks.chooseAnotherFolder') + '…'}
+        </option>
+      </select>
+      {value.mode === 'custom' && (
+        <button
+          type="button"
+          className="btn small"
+          disabled={!canPick || disabled}
+          title={value.folder}
+          aria-label={t('tasks.chooseAnotherFolder')}
+          onClick={pick}
+        >
+          <FolderOpen />
+          <span className="cut">{value.folder}</span>
+        </button>
+      )}
+    </>
+  )
+}
+
+export function TaskChoice(props: FolderProps) {
+  const { t } = useI18n()
+  const { value, change } = props
+  const enabled = value.mode !== 'off'
+  return (
     <div className="ftChoice">
       <label>
         <input
@@ -85,40 +125,15 @@ export function TaskChoice({
           checked={enabled}
           onChange={() => change({ mode: enabled ? 'off' : 'project' })}
         />
-        {tr('app.page_tasks')}
-        <small>{tr('tasks.oneMarkdownFilePerTask')}</small>
+        {t('app.page_tasks')}
+        <small>{t('tasks.oneMarkdownFilePerTask')}</small>
       </label>
       {enabled && (
         <div className="ftDest">
-          <select
-            aria-label={tr('tasks.taskFolder')}
-            value={value.mode}
-            onChange={(e) =>
-              e.target.value === 'custom'
-                ? void pick()
-                : change({ mode: e.target.value as TaskLocation['mode'] })
-            }
-          >
-            <option value="project">
-              {tr('tasks.inProject')} {' · .tasks/'}
-            </option>
-            <option value="private">
-              {tr('tasks.private')} {' · Fledgent'}
-            </option>
-            <option value="custom" disabled={!canPick}>
-              {tr('tasks.chooseAnotherFolder')}…
-            </option>
-          </select>
-          {value.mode === 'custom' ? (
-            <button type="button" className="btn small" onClick={pick}>
-              <FolderOpen />
-              <span className="cut">{value.folder}</span>
-            </button>
-          ) : (
+          <TaskFolder {...props} />
+          {value.mode !== 'custom' && (
             <small>
-              {value.mode === 'private'
-                ? tr('tasks.outsideTheProjectFolder')
-                : tr('tasks.commitWithYourCodeWhen')}
+              {t(value.mode === 'private' ? 'tasks.outsideTheProjectFolder' : 'tasks.commitWithYourCodeWhen')}
             </small>
           )}
         </div>
@@ -126,62 +141,58 @@ export function TaskChoice({
     </div>
   )
 }
-export function TaskSettings({ ctx, compact = false }: { ctx: Ctx; compact?: boolean }) {
-  const { t: tr } = useI18n()
 
-  const value = useTaskLocation(ctx.a.id)
-  const [draft, set] = useState<TaskLocation>(),
-    [busy, wait] = useState(false),
-    [error, failed] = useState(false)
-  async function apply() {
-    if (!draft) return
+export function TaskSettings({ id }: { id: string }) {
+  const { t } = useI18n()
+  const [busy, wait] = useState(false)
+  const [error, failed] = useState(false)
+  const value = useTaskLocation(id, failed)
+  const enabled = !!value && value.mode !== 'off'
+  const destination: TaskLocation = enabled
+    ? value
+    : { mode: value?.previous ?? 'project', folder: value?.folder }
+
+  async function apply(next?: TaskLocation) {
     wait(true)
+    failed(false)
     try {
-      await configure(ctx.a.id, draft)
-      set(undefined)
-      if (compact && draft.mode === 'off') ctx.go('home')
+      if (next) await configure(id, next)
+      else await locationOf(id)
     } catch {
       failed(true)
     } finally {
       wait(false)
     }
   }
+
+  if (!value && error)
+    return (
+      <section className="card pad ftSetting">
+        <Setting title={t('app.page_tasks')} body={t('tasks.readError')}>
+          <button className="btn small" onClick={() => void apply()}>
+            {t('tasks.retry')}
+          </button>
+        </Setting>
+      </section>
+    )
   return (
-    <>
-      <button
-        type="button"
-        className={compact ? 'btn ghost ftLocation' : 'card pad ftSetting'}
-        onClick={() => {
-          failed(false)
-          set(value ?? { mode: 'off' })
-        }}
-      >
-        {compact ? <FolderOpen /> : <ListChecks />}
-        {!compact && <strong>{tr('app.page_tasks')}</strong>}
-        <span className="cut">
-          {!value || value.mode === 'off'
-            ? tr('tasks.off')
-            : value.mode === 'project'
-              ? '.tasks/'
-              : value.folder || 'Fledgent'}
-        </span>
-        <ChevronDown />
-      </button>
-      {draft && (
-        <Modal title={tr('app.page_tasks')} busy={busy} close={() => set(undefined)} name="ftModal">
-          <TaskChoice value={draft} change={set} fail={() => failed(true)} />
-          <p>{tr('tasks.changingTheFolderOrTurning')}</p>
-          {error && <p role="alert">{tr('tasks.couldNotOpenThisFolder')}</p>}
-          <div className="formEnd">
-            <button className="btn" disabled={busy} onClick={() => set(undefined)}>
-              {tr('common.cancel')}
-            </button>
-            <button className="btn primary" disabled={busy} onClick={apply}>
-              {tr('tasks.save')}
-            </button>
+    <section className="card pad ftSetting" aria-busy={busy || !value}>
+      <Setting title={t('app.page_tasks')} body={t('tasks.settingsHint')}>
+        <Toggle
+          label={t('app.page_tasks')}
+          on={enabled}
+          disabled={busy || !value}
+          flip={() => void apply(enabled ? { mode: 'off' } : destination)}
+        />
+      </Setting>
+      {(enabled || error) && (
+        <Setting title={t('tasks.taskFolder')} body={t('tasks.changingTheFolderOrTurning')}>
+          <div className="ftFolder">
+            <TaskFolder value={destination} change={apply} fail={() => failed(true)} disabled={busy} />
           </div>
-        </Modal>
+        </Setting>
       )}
-    </>
+      {error && <p role="alert">{t('tasks.couldNotOpenThisFolder')}</p>}
+    </section>
   )
 }

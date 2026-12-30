@@ -30,7 +30,7 @@ const offset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export type TaskLocation = { mode: 'off' | 'project' | 'private' | 'custom'; folder?: string }
 export type WorkFile = { name: string; revision: string; text: string }
 export type WorkFolder = {
-  location: TaskLocation
+  location: TaskLocation & { previous?: 'private' | 'custom' }
   path: string
   handoffs: string
   files?: WorkFile[]

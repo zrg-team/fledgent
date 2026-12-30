@@ -17,6 +17,9 @@ struct Location {
     mode: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<String>,
+    // Remember a non-default destination while the project tab is switched off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous: Option<String>,
 }
 
 fn directory(base: &Path, name: &str, create: bool) -> Res<PathBuf> {
@@ -99,7 +102,20 @@ pub(super) fn request(data: &str, id: &str, root: &str, q: FilesAsk) -> Res<Stri
         } else {
             None
         };
-        let loc = Location { mode, folder };
+        let mut loc = Location { mode, folder, previous: None };
+        if loc.mode == "off" {
+            if let Some(data) = &old {
+                let saved: Location = serde_json::from_slice(data)?;
+                match saved.mode.as_str() {
+                    "off" => loc = saved,
+                    "private" | "custom" => {
+                        loc.previous = Some(saved.mode);
+                        loc.folder = saved.folder;
+                    }
+                    _ => {}
+                }
+            }
+        }
         if loc.mode == "project" {
             directory(&fs::canonicalize(root)?, ".tasks", false)?;
         }
@@ -112,7 +128,7 @@ pub(super) fn request(data: &str, id: &str, root: &str, q: FilesAsk) -> Res<Stri
     }
     let location: Location = match old {
         Some(data) => serde_json::from_slice(&data)?,
-        None => Location { mode: "off".into(), folder: None },
+        None => Location { mode: "off".into(), folder: None, previous: None },
     };
     let (area, write) = match &q {
         FilesAsk::FilesWorkspace { area, .. } => (area.as_str(), false),

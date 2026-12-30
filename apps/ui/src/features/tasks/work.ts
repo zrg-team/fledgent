@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { StoredSession, ViewRow } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { storage, terminal } from '../../services/api'
+import { useVisible } from '../../lib/useVisible'
 import { moodOf } from '../terminals/model'
 import {
   external,
@@ -121,6 +122,32 @@ export function useWork(ctx: Ctx, id: string) {
 }
 export type Work = ReturnType<typeof useWork>
 export const working = (w: Work, t: Task) => t.runs.filter((r) => active(resolve(w.sources, r)))
+
+// The session index briefly caches its last-used timestamps. If a compact landed
+// since that snapshot, check just the latest page of each visible saved session.
+export function useVisibleNote({ notes }: Work, name: string, saved?: StoredSession) {
+  const row = useRef<HTMLElement>(null)
+  const visible = useVisible(row)
+  useEffect(() => {
+    const note = notes.get(name)
+    if (!visible || !saved || saved.runs || !note || saved.used > note.saved) return
+    let cancelled = false
+    void terminal.view({ client: saved.client, key: saved.key, from: 0 }).then(
+      ({ rows }) => {
+        if (cancelled) return
+        const latest = notes.get(name)
+        const newer = latest && replaceSummary(latest, previous(saved), rows, Date.now())
+        if (newer) notes.put(newer, true)
+      },
+      () => {}, // An unreadable transcript leaves the saved handoff intact.
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [visible, notes, name, saved])
+  return row
+}
+
 // Older pages can contain the last compact. Retain only that and the last four
 // messages, even for sessions with many pages of tool output.
 export async function transcript(r: Run, covered = 0, stopped = () => false) {
