@@ -44,7 +44,8 @@ function around(id) {
 /** Asks the icon like a panel does. */
 function panel(env, id, place, method, ...args) {
   const to = ['call', '--session', '--dest', `org.kde.StatusNotifierItem-${id}-1`]
-  return run('gdbus', [...to, '--object-path', place, '--method', method, ...args], env)
+  // Without the two dashes it takes -1 for an option.
+  return run('gdbus', [...to, '--object-path', place, '--method', method, '--', ...args], env)
 }
 /** What a click does on Windows: a message to the hidden window of the icon. */
 const press = (id) => `
@@ -83,8 +84,8 @@ export async function tryIcon({ out, check, log, until }) {
   await until('the icon', () => fs.existsSync(file))
   // The new window may still be about to replace the icon of the old one.
   await sleep(3000)
-  const place = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const [id, ...more] = programs('fledgent-tray')
+  let place = JSON.parse(fs.readFileSync(file, 'utf8'))
+  let [id, ...more] = programs('fledgent-tray')
   check('there is one icon after the update', id && !more.length, `version ${place.version}`)
   const env = around(id)
   if (!windows && !mac) {
@@ -121,7 +122,10 @@ export async function tryIcon({ out, check, log, until }) {
     check('a click opens one window', back === 1, said.replace(/\s+/g, ' '))
     await sleep(8000)
     picture(`${out}/icon-3-again.png`, env)
-    check('the icon is still the same one', String(programs('fledgent-tray')) === String(id))
+    // The windows of this trial have a higher number than the icon, so each of them brings a new one.
+    ;[id, ...more] = programs('fledgent-tray')
+    check('there is still one icon', id && !more.length)
+    place = JSON.parse(fs.readFileSync(file, 'utf8'))
   }
 
   if (windows || mac) {
