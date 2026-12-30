@@ -1,11 +1,11 @@
 import { clients, type Guides, type SyncLook } from '@fledgent/contracts'
 import { Activity, ArrowUpRight } from 'lucide-react'
+import { memo } from 'react'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
-import { keyOf } from '../terminals/model'
+import { showLive } from '../terminals/seen'
 import type { Shared } from './Board'
 import { Clients } from './Clients'
-import type { Run } from './model'
 import { Quick } from './parts'
 import { Results } from './Results'
 
@@ -27,18 +27,10 @@ const most = 6
  * The names of the sessions that run now, and nothing that changes every second: it costs next to
  * nothing while nobody looks. A click opens the session, and the button opens the page about them.
  */
-function Running({ ctx, whole: { runs }, port }: Shared) {
+const Running = memo(function Running({ ctx, whole: { runs }, port }: Shared) {
   const { t } = useI18n()
   const { go } = ctx
   const all = () => go('running')
-  function open({ terminal, client, key }: Run) {
-    if (terminal) return ctx.openTerminal(terminal)
-    const other = ctx.outside.list.find((x) => x.client === client && x.key === key)
-    if (other) return ctx.lookAt(other)
-    // The list of other windows is only read on the page with the sessions.
-    if (key) ctx.terminals.look({ kind: 'outside', name: keyOf({ client, key }) })
-    go('agentTerminals')
-  }
   return (
     <div className="node" data-move="running" {...port('running')}>
       <div className="nodeHead isQuiet whHead" data-anchor>
@@ -60,7 +52,7 @@ function Running({ ctx, whole: { runs }, port }: Shared) {
             type="button"
             className="whRun"
             data-state={r.state}
-            onClick={() => open(r)}
+            onClick={() => showLive(ctx, r)}
           >
             <Logo index={clients.indexOf(r.client)} />
             <span className="cut">{r.title ?? t('running.untitled')}</span>
@@ -75,4 +67,4 @@ function Running({ ctx, whole: { runs }, port }: Shared) {
       </div>
     </div>
   )
-}
+})

@@ -33,7 +33,7 @@
   transform-origin: center;
   transition: stroke-dasharray 0.25s linear;
 }
-.noticeIcon:has(.noticeRing) > svg:first-child {
+.noticeIcon[data-ring] > svg:first-child {
   width: 13px;
   height: 13px;
   color: var(--accent);

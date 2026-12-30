@@ -229,8 +229,6 @@ export const running = {
   stopProgram: 'No session needs it any more, but another program could.',
 
   closeThere: 'Another program has started this session, so it can only be closed there.',
-  elsewhere: 'It runs in another window. You can read it here, and write once it goes on in Fledgent.',
-  answer: 'Answer in the terminal',
-  say: 'Write to this session',
+  openInSessions: 'Open in Sessions',
   moreAbout: 'More about this session',
 } as const

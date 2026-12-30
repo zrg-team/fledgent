@@ -13,7 +13,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import type { Progress } from '@fledgent/contracts'
 import { Notices } from '../features/notices/Notices'
 import type { useController } from './useController'
@@ -24,13 +24,14 @@ import type { BitScene } from './bitScene'
 import { countOf } from '../features/terminals/model'
 import { signOf } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
+import { warm } from '../lib/part'
 import { keyName } from '../lib/keys'
 import { demo, standalone } from '../services/api'
 import { isMain, type MainPage } from './context'
 import { useSidePanel } from './useSidePanel'
 
 /** The main menu and all agents. It stays on every page, in full or as icons only. */
-export function SidePanel({
+export const SidePanel = memo(function SidePanel({
   app,
   works,
   scene,
@@ -39,7 +40,7 @@ export function SidePanel({
   works: Progress[]
   scene: BitScene
 }) {
-  const { page, ctx, notices, follow } = app
+  const { page, aim, ctx, notices, follow } = app
   const { terminals, outside, go, db } = ctx
   const { t } = useI18n()
   const { collapsed, toggle } = useSidePanel(!isMain(page))
@@ -63,8 +64,9 @@ export function SidePanel({
       icon={icon}
       label={t(`app.page_${id}`)}
       tip={collapsed}
-      current={page === id}
+      current={aim.page === id}
       count={count}
+      near={() => warm(id)}
       open={() => go(id)}
     />
   )
@@ -137,7 +139,7 @@ export function SidePanel({
                 <button
                   key={a.id}
                   className="sideItem"
-                  aria-current={!isMain(page) && ctx.a.id === a.id ? 'page' : undefined}
+                  aria-current={!isMain(aim.page) && aim.agent === a.id ? 'page' : undefined}
                   aria-label={sign ? a.name + ' · ' + t(`terminals.mood_${sign}`) : a.name}
                   data-tip={collapsed ? a.name : undefined}
                   data-side="right"
@@ -171,7 +173,7 @@ export function SidePanel({
       </div>
     </nav>
   )
-}
+})
 
 type Count = { n: number; tone?: string; title: string }
 
@@ -181,6 +183,7 @@ function Item({
   tip,
   current,
   count,
+  near,
   open,
 }: {
   icon: LucideIcon
@@ -189,6 +192,8 @@ function Item({
   tip: boolean
   current: boolean
   count?: Count
+  /** Somebody points at it. */
+  near?: () => void
   open: () => void
 }) {
   return (
@@ -198,6 +203,7 @@ function Item({
       aria-label={count ? label + ' · ' + count.title : label}
       data-tip={tip ? label + (count ? ' · ' + count.title : '') : undefined}
       data-side="right"
+      onPointerEnter={near}
       onClick={open}
     >
       <Icon />

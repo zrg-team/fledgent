@@ -1,9 +1,11 @@
 import type { AgentTerminal, LiveRun } from '@fledgent/contracts'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { localizeSample } from '../../demo/localize'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
-import { demo, terminal } from '../../services/api'
+import { useLocal } from '../../lib/useLocal'
+import { useShared, useSteady } from '../../lib/useSteady'
+import { terminal } from '../../services/api'
 import { lookOf } from '../running/ownRuns'
 import { trayOn } from '../tray/store'
 import { type Mood, moodOf, type Spot } from './model'
@@ -38,7 +40,7 @@ export function useTerminals(
   const { t } = useI18n()
   const [found, setList] = useState<AgentTerminal[]>([]),
     [ready, setReady] = useState(false),
-    [picked, choose] = useState<string>(),
+    [picked, choose] = useState<{ id?: string; explicit?: boolean }>({}),
     [spot, setSpot] = useState<Spot>(),
     [view, setView] = useState<View>('one'),
     /** One that is in view on another page. */
@@ -50,7 +52,7 @@ export function useTerminals(
     /** Sessions that a message is about. */
     told = useRef(new Map<string, AgentTerminal>()),
     latest = useRef<AgentTerminal[]>([])
-  const list = useMemo(() => {
+  const all = useMemo(() => {
     const place = new Map(agents.map((a, i) => [a.id, i]))
     const of = (x: AgentTerminal) => place.get(x.agent) ?? agents.length
     // Those that run keep their place. Of the ended ones, the last is the most wanted.
@@ -61,20 +63,20 @@ export function useTerminals(
         (a.ended && b.ended ? b.ended.at - a.ended.at : a.since - b.since),
     )
     // A run of Fledgent itself has no client that would tell about it.
-    const all = sorted.map((x) => {
+    return sorted.map((x) => {
       if (!x.run) return x
       const look = lookOf(x.run, t)
       return { ...x, title: look.title!, ...(!x.ended && { look }) }
     })
-    return demo ? localizeSample(all, t) : all
   }, [found, agents, t])
+  const list = useShared(useLocal(all))
   // A closed session leaves its place to one that needs the user, or else to the newest one.
   const listed = (x: AgentTerminal) => !only || x.agent === only
   /** What Fledgent does itself only comes first when there is nothing else. */
   const newest = (ok: (x: AgentTerminal) => boolean) =>
     found.findLast((x) => !x.run && ok(x)) ?? found.findLast(ok)
   const chosen = (
-    list.find((x) => x.id === picked && listed(x)) ??
+    list.find((x) => x.id === picked.id && listed(x)) ??
     list.find((x) => moodOf(x) === 'waiting' && listed(x)) ??
     newest((x) => !x.ended && listed(x)) ??
     newest(listed)
@@ -82,7 +84,7 @@ export function useTerminals(
   const now = useRef({ open, view, chosen, watched, tell, listed })
   now.current = { open, view, chosen, watched, tell, listed }
 
-  const take = useCallback((next: AgentTerminal[]) => {
+  const take = useCallback((next: AgentTerminal[], later = false) => {
     const { open, view, chosen, watched, tell, listed } = now.current
     latest.current = next
     const before = moods.current
@@ -114,15 +116,18 @@ export function useTerminals(
         if (old.has(x.id) && !looked(x) && moods.current.get(x.id) === 'idle') done.add(x.id)
       return done.size === old.size && [...done].every((id) => old.has(id)) ? old : done
     })
-    setList(next)
+    const show = () => setList((old) => share(old, next))
+    // Whoever has asked for them needs them now. Else the page goes on, and they are drawn beside it.
+    if (later) startTransition(show)
+    else show()
     setReady(true)
   }, [])
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (later = false) => {
     // An answer on its way can be older than what has just been changed.
     await asking.current
     asking.current ??= terminal
       .list()
-      .then(take)
+      .then((next) => take(next, later))
       // The next question can have an answer again. An open terminal shows its own problems.
       .catch(() => {})
       .finally(() => {
@@ -139,7 +144,7 @@ export function useTerminals(
       clearTimeout(timer)
       // The icon beside the clock shows how they are doing also while nobody sees the page.
       const away = unseen()
-      if (!away || trayOn()) await refresh()
+      if (!away || trayOn()) await refresh(true)
       if (!stopped)
         timer = window.setTimeout(next, away ? rare : open || watched ? near : running ? far : rare)
     }
@@ -157,16 +162,18 @@ export function useTerminals(
   useEffect(() => {
     if (!open || !ready) return
     // The page stays with this one, whatever the others do.
-    choose(chosen)
+    if (chosen !== picked.id) choose({ id: chosen })
     // What is looked at now is no longer news.
     take(found)
   }, [open, view, chosen])
 
-  return {
+  return useSteady({
     list,
     ready,
     /** The session that has the keyboard. */
     chosen,
+    /** The user picked this session, so the project should not open another one by default. */
+    explicit: picked.id === chosen && !!picked.explicit,
     /** Also one that has just been started. */
     find: (id: string) => latest.current.find((x) => x.id === id),
     /** What this work has asked a client since then, in one project or anywhere. */
@@ -177,20 +184,20 @@ export function useTerminals(
     },
     choose(id: string) {
       setSpot(undefined)
-      choose(id)
+      choose({ id, explicit: true })
     },
     /** Shown in place of the terminal: a part of its work, or a session of another window. */
     spot: spot?.kind === 'stored' && spot.agent !== only ? undefined : spot,
     look(next: Spot) {
       setSpot(next)
-      if (next.kind === 'task') choose(next.terminal)
+      if (next.kind === 'task') choose({ id: next.terminal, explicit: true })
     },
     view,
     setView,
     /** Tells which session is in view on another page. Nobody needs a message about that one. */
     watch,
     fresh,
-    refresh,
-  }
+    refresh: () => refresh(),
+  })
 }
 export type Terminals = ReturnType<typeof useTerminals>

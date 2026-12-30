@@ -1,5 +1,5 @@
 import { translateText } from '@fledgent/i18n'
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { FlowMap } from '../../components/flow/FlowMap'
 import { Notice } from '../../components/Notice'
@@ -19,7 +19,7 @@ import { Totals } from './Totals'
 import { useToolLists } from './useToolLists'
 
 /** A map of what Freehand does: many tools go in, Bash and the few it cannot replace come out. */
-export function Freehand({ ctx: app }: { ctx: Ctx }) {
+export const Freehand = memo(function Freehand({ ctx: app }: { ctx: Ctx }) {
   const { t } = useI18n()
   const { a } = app
   // The agent can name a client that is not on this computer. Show one that is.
@@ -48,13 +48,13 @@ export function Freehand({ ctx: app }: { ctx: Ctx }) {
         </>
       }
       content={[a, client]}
-      columns={(port, active) => [
+      columns={(port, board) => [
         <>
           <BuiltinNodes client={client} port={port} open={open} />
           <ServerNodes ctx={ctx} lists={lists} port={port} open={open} />
         </>,
         <>
-          <ShellNode ctx={ctx} lists={lists} active={active} port={port} open={open} />
+          <ShellNode ctx={ctx} lists={lists} board={board} port={port} open={open} />
           <KeptNodes client={client} port={port} open={open} />
         </>,
         <ClientNode ctx={ctx} port={port} open={open} />,
@@ -63,4 +63,4 @@ export function Freehand({ ctx: app }: { ctx: Ctx }) {
       details={sel && <Details ctx={ctx} sel={sel} lists={lists} ask={ask} close={close} />}
     />
   )
-}
+})

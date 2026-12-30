@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { CanvasBoard, Link } from './board'
 import { CanvasTools } from './CanvasTools'
-import type { Ports } from './useBoard'
+import { Lights, type Flow } from './Lights'
 import { Wires } from './Wires'
 
 /**
@@ -10,34 +10,44 @@ import { Wires } from './Wires'
  */
 export function Canvas({
   board,
-  ports: { active, lit, near },
   label,
   name,
-  moves,
+  flow,
   dock,
   children,
 }: {
   board: CanvasBoard
-  ports: Ports
   label: string
   /** The class with the layout: where the nodes are before somebody moves them. */
   name: string
-  /** Tells which wires show something on its way. */
-  moves?: (link: Link) => boolean
+  /** Tells which wires show something on its way, and in which direction it goes. */
+  flow?: (link: Link) => Flow | undefined
   /** What can be done on this page. It floats at the bottom, in the middle. */
   dock?: ReactNode
   /** What carries `data-move` can be dragged. */
   children: ReactNode
 }) {
   const room = useRef<HTMLDivElement>(null),
+    dots = useRef<HTMLElement>(null),
     sheet = useRef<HTMLDivElement>(null),
     ghosts = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => board.attach(room.current!, sheet.current!, ghosts.current!), [board])
+  useLayoutEffect(
+    () =>
+      board.attach({
+        room: room.current!,
+        dots: dots.current!,
+        sheet: sheet.current!,
+        ghosts: ghosts.current!,
+      }),
+    [board],
+  )
   return (
     <div className="mapRoom">
       <div className="canvas" role="region" aria-label={label} tabIndex={0} ref={room}>
-        <div className={'canvasSheet ' + name} data-near={near || undefined} ref={sheet}>
-          <Wires board={board} active={active} lit={lit} moves={moves} />
+        <i className="canvasDots" aria-hidden="true" ref={dots} />
+        <div className={'canvasSheet ' + name} ref={sheet} {...board.first}>
+          <Wires board={board} />
+          <Lights board={board} flow={flow} />
           <div className="canvasGhosts" aria-hidden="true" ref={ghosts} />
           {children}
         </div>

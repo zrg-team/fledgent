@@ -10,7 +10,6 @@ import type {
   View,
 } from '@fledgent/contracts'
 import type { Text } from '@fledgent/i18n'
-import type { Wanted } from '../features/terminals/model'
 import type { Outside } from '../features/terminals/useOutside'
 import type { Terminals } from '../features/terminals/useTerminals'
 import type { Reading } from './useAutoScan'
@@ -81,6 +80,8 @@ export type Op = OmitRef<Request>
 /** What every page receives, also while there is no agent. */
 export type AppCtx = {
   db: Snapshot
+  /** The date. A page that stays open over midnight is drawn again, because it says "today". */
+  today: string
   /** Reads the usage of all agents again. `live` also asks the clients for their plan limits. */
   rescanCosts: (live: boolean) => Promise<boolean>
   /** Sets the price of a model for the whole computer. `remove` goes back to the list price. */
@@ -122,8 +123,6 @@ export type AppCtx = {
   terminals: Terminals
   /** The sessions in other windows, and the way to bring any session into the app. */
   outside: Outside
-  /** Shows a session of another window and brings it into the app. */
-  bringIn: (x: Wanted) => void
   /** Asks what is needed to start an agent. Without `id` the user chooses the project. */
   run: (id?: string, client?: Client) => void
   /**

@@ -1,5 +1,5 @@
 import { ChevronsUpDown, Play } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
 import { AgentAvatar } from '../features/agents/AgentAvatars'
 import { VaultButton } from '../features/vault/VaultButton'
@@ -11,7 +11,7 @@ import type { AgentPage, Ctx } from './context'
 import { agentTools } from './tabs'
 
 /** Which agent this is, and what can be done with it from every tab. */
-export function AgentHeader({
+export const AgentHeader = memo(function AgentHeader({
   ctx,
   page,
   swapTo,
@@ -103,4 +103,4 @@ export function AgentHeader({
       </button>
     </header>
   )
-}
+})

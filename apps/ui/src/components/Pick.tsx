@@ -58,7 +58,7 @@ export function Pick<Id extends string>({
           label={label}
           align={align}
           role="menu"
-          name="pickMenu"
+          name={now ? 'pickMenu hasPick' : 'pickMenu'}
         >
           {items.map(({ id, name, mark, about, count }) => (
             <button

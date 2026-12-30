@@ -11,6 +11,8 @@ const beat = 45,
 const leaving = 260,
   /** A line of text that fades would be in the way of the next one. */
   passing = 140
+/** The border of a card is just outside of its edge, and stays while the card opens. */
+const rim = 2
 /** So many at once are another picture, and not something that has ended. */
 const crowd = 24
 
@@ -62,7 +64,7 @@ export function shoot(sheet: HTMLElement, off: (el: HTMLElement) => Point | unde
   return shots
 }
 /** The place on the map. */
-function whole(shots: Shots, shot: Shot): Point {
+export function whole(shots: Shots, shot: Shot): Point {
   const at = { ...shot.at }
   for (let s = shot.parent; s !== undefined; ) {
     const next = shots.get(s)
@@ -168,8 +170,8 @@ export class Motion {
     if (grown >= 5) {
       // It opens at the speed at which the nodes below make room.
       const corner = getComputedStyle(el).borderRadius
-      from.clipPath = `inset(0 0 ${grown}px round ${corner})`
-      to.clipPath = `inset(0 0 0 round ${corner})`
+      from.clipPath = `inset(-${rim}px -${rim}px ${grown - rim}px round ${corner})`
+      to.clipPath = `inset(-${rim}px round ${corner})`
     }
     this.run(el, [from, to], {})
     return by
@@ -186,7 +188,8 @@ export class Motion {
     const { x, y } = whole(old, shot),
       ghost = shot.el.cloneNode(true) as HTMLElement
     for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>(placed)])
-      for (const name of ['move', 'port', 'glide', 'out', 'fresh', 'held']) delete el.dataset[name]
+      for (const name of ['move', 'port', 'glide', 'out', 'fresh', 'held', 'dim'])
+        delete el.dataset[name]
     Object.assign(ghost.style, {
       ...{ position: 'absolute', left: x + 'px', top: y + 'px', margin: '0', translate: 'none' },
       ...{ width: shot.width + 'px', height: shot.height + 'px', zIndex: '' },

@@ -1,4 +1,4 @@
-import { FileDiff, LogIn, MessagesSquare, ListTree, SquareTerminal, TriangleAlert } from 'lucide-react'
+import { ArrowUpRight, FileDiff, ListTree, MessagesSquare, TriangleAlert } from 'lucide-react'
 import { Choices } from '../../../components/Choices'
 import { CopyLine } from '../../../components/CopyLine'
 import { Facts } from '../../../components/details/Facts'
@@ -6,6 +6,7 @@ import { More } from '../../../components/More'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { resumeCommand } from '../../../lib/commands'
+import { showLive } from '../../terminals/seen'
 import { canClose, useActs } from '../acts'
 import type { DetailsProps } from '../Details'
 import { Elapsed } from '../Elapsed'
@@ -54,25 +55,13 @@ export function SessionPane({ talk, ...props }: DetailsProps & { s: Session; tal
             </small>
           </div>
         </div>
-        {!s.ended && (
+        {!s.ended && (s.terminal || s.key) && (
           <div className="detailsActs">
-            {s.terminal ? (
-              <button className="btn primary" onClick={() => ctx.openTerminal(s.terminal!)}>
-                <SquareTerminal />
-                {t(run ? 'terminals.openRun' : 'terminals.open')}
-              </button>
-            ) : (
-              s.key && (
-                <button
-                  className="btn primary"
-                  onClick={() => ctx.bringIn({ client: s.client, key: s.key!, title, dir: ctx.a.root })}
-                >
-                  <LogIn />
-                  {t('terminals.moveHere')}
-                </button>
-              )
-            )}
-            {canClose(s) && (
+            <button className="btn primary" onClick={() => showLive(ctx, s)}>
+              <ArrowUpRight />
+              {t('running.openInSessions')}
+            </button>
+            {!talk && canClose(s) && (
               <StopButton
                 end={() => endSession(s)}
                 name={title}
@@ -96,7 +85,7 @@ export function SessionPane({ talk, ...props }: DetailsProps & { s: Session; tal
           />
         )}
       </header>
-      {talks && talk ? <SessionTalk ctx={ctx} s={s} run={run} /> : <Now {...props} run={!!run} />}
+      {talks && talk ? <SessionTalk s={s} run={run} /> : <Now {...props} run={!!run} />}
     </>
   )
 }

@@ -218,8 +218,6 @@ export const running: Translated<'running'> = {
   stopProgram: 'Không phiên nào cần nó nữa, nhưng chương trình khác thì có thể.',
 
   closeThere: 'Một chương trình khác đã mở phiên này nên chỉ có thể đóng nó ở đó.',
-  elsewhere: 'Phiên này chạy trong cửa sổ khác. Bạn đọc được ở đây, và viết được khi nó tiếp tục trong Fledgent.',
-  answer: 'Trả lời trong terminal',
-  say: 'Viết cho phiên này',
+  openInSessions: 'Mở trong thẻ Phiên',
   moreAbout: 'Thêm về phiên này',
 }

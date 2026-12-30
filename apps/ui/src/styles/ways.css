@@ -25,13 +25,7 @@
   padding-left: 11px;
   column-gap: 9px;
 }
-[data-narrow]
-  :is(
-    .wayRow .autoTag,
-    .learnMore > em,
-    .canAdd > em > span,
-    .nodeLinks .btn > svg:last-child:not(:first-child)
-  ) {
+[data-narrow] .wayRow .autoTag {
   display: none;
 }
 
@@ -138,7 +132,7 @@
   --row: color-mix(in srgb, var(--surface), rgb(var(--veil)) 3.5%);
   background: var(--row);
 }
-.wayRow[data-chosen='true'] {
+.wayRow[data-chosen] {
   --row: color-mix(in srgb, var(--surface), rgb(var(--veil)) 9%);
   background: var(--row);
 }
@@ -695,11 +689,11 @@
 }
 
 /* ---------- A row under the pointer, and all that belongs to it ---------- */
-.wayRow[data-lit='true'] :is(.stop::before, .stop::after) {
+.wayRow[data-lit] :is(.stop::before, .stop::after) {
   border-color: var(--accent);
   opacity: 1;
 }
-.wayRow[data-lit='true'] .stop[data-at='done'] > .spot:not([data-empty]) {
+.wayRow[data-lit] .stop[data-at='done'] > .spot:not([data-empty]) {
   background: var(--accent);
 }
 
@@ -721,7 +715,7 @@
   .stageHead > svg,
   .wayTop .pick > .cut,
   .nextStep svg,
-  .pill:not([data-tone='good'], [data-tone='live'], :has(i)) svg {
+  .pill:not([data-tone='good'], [data-tone='live']) svg {
     display: none;
   }
   .pill,

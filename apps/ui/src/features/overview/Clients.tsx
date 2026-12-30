@@ -1,5 +1,6 @@
 import { clients, type Guides, type SyncLook } from '@fledgent/contracts'
 import { Plug, Plus, Users } from 'lucide-react'
+import { memo } from 'react'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
@@ -10,7 +11,10 @@ import { addable, connected } from './model'
 import { Quick } from './parts'
 
 /** The clients that work with what the project knows. The others only show up to be added. */
-export function Clients({ look, ...shared }: Shared & { guides?: Guides; look?: SyncLook }) {
+export const Clients = memo(function Clients({
+  look,
+  ...shared
+}: Shared & { guides?: Guides; look?: SyncLook }) {
   const { t } = useI18n()
   const { ctx, folds, port } = shared,
     { a } = ctx
@@ -63,4 +67,4 @@ export function Clients({ look, ...shared }: Shared & { guides?: Guides; look?: 
       )}
     </div>
   )
-}
+})

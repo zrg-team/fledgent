@@ -14,6 +14,8 @@ import { able, reached } from './model'
 import { usePlace } from './store'
 
 const examples = ['memory.try1', 'memory.try2', 'memory.try3'] as const
+/** The browser makes the field as high as its text by itself, see memory.css. */
+const fits = CSS.supports('field-sizing', 'content')
 /** A click that leaves the field is over by then. What opens or closes later does not move below it. */
 const leaving = 240
 
@@ -96,6 +98,8 @@ export function Composer({
     el.setSelectionRange(el.value.length, el.value.length)
   }
   useLayoutEffect(() => {
+    // To ask for its height, the browser would have to lay out the whole page at once.
+    if (fits) return
     const el = field.current!
     el.style.height = '0'
     el.style.height = el.scrollHeight + 'px'

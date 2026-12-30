@@ -1,10 +1,10 @@
 import type { Results, ResultSession } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { localizeSample } from '../../demo/localize'
-import { useI18n } from '../../i18n/I18nProvider'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
+import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
-import { demo, preview } from '../../services/api'
+import { useLocal } from '../../lib/useLocal'
+import { preview } from '../../services/api'
 
 /** While the website starts, while an agent works, and else. */
 const near = 1000
@@ -20,7 +20,6 @@ export function useResults(
   working: boolean,
   { session, follow = true }: { session?: ResultSession; follow?: boolean } = {},
 ) {
-  const { t } = useI18n()
   const of = [id, session?.client, session?.key].join()
   const [state, set] = useState<{ of: string; results?: Results; problem?: Text }>({ of })
   const again = useRef<() => Promise<void>>(async () => {})
@@ -39,7 +38,8 @@ export function useResults(
       if (!unseen())
         try {
           const results = await preview.list(agent, session)
-          if (!stopped && mine === round) set({ of, results })
+          if (!stopped && mine === round)
+            startTransition(() => set((old) => share(old, { of, results })))
         } catch (e) {
           // The last list stays, with the reason why it stands still.
           if (!stopped && mine === round)
@@ -59,6 +59,6 @@ export function useResults(
       document.removeEventListener('visibilitychange', seen)
     }
   }, [of, wait, follow])
-  const results = useMemo(() => (demo && found ? localizeSample(found, t) : found), [found, t])
+  const results = useLocal(found)
   return { results, problem, refresh: useCallback(() => again.current(), []) }
 }

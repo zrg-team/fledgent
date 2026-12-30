@@ -1,10 +1,11 @@
 import type { Client, ElsewhereSession } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { useCallback, useMemo, useState } from 'react'
-import { localizeSample } from '../../demo/localize'
-import { useI18n } from '../../i18n/I18nProvider'
+import { startTransition, useCallback, useState } from 'react'
+import { share } from '../../lib/share'
 import { useEvery } from '../../lib/useEvery'
-import { demo, terminal } from '../../services/api'
+import { useLocal } from '../../lib/useLocal'
+import { useSteady } from '../../lib/useSteady'
+import { terminal } from '../../services/api'
 import { keyOf, type Wanted } from './model'
 import { roomFor } from './room'
 
@@ -34,16 +35,18 @@ export function useOutside(
     fail: (e: unknown) => void
   },
 ) {
-  const { t } = useI18n()
   const [found, setList] = useState<ElsewhereSession[]>([]),
     [moving, setMoving] = useState<ReadonlySet<string>>(new Set()),
     [problems, setProblems] = useState<ReadonlyMap<string, Text>>(new Map()),
     [choosing, setChoosing] = useState<Wanted>(),
     [ready, setReady] = useState(false)
-  const list = useMemo(() => (demo ? localizeSample(found, t) : found), [found, t])
+  const list = useLocal(found)
   const refresh = useCallback(async () => {
-    setList(await terminal.outside())
-    setReady(true)
+    const next = await terminal.outside()
+    startTransition(() => {
+      setList((old) => share(old, next))
+      setReady(true)
+    })
   }, [])
   useEvery(watch ? { near, far }[watch] : 0, 'outside', refresh)
 
@@ -80,7 +83,7 @@ export function useOutside(
       setMoving((old) => new Set([...old].filter((k) => k !== name)))
     }
   }
-  return {
+  return useSteady({
     /** The list is as new as it can be. */
     watching: watch === 'near',
     list,
@@ -99,6 +102,6 @@ export function useOutside(
     },
     choosing,
     stopChoosing: () => setChoosing(undefined),
-  }
+  })
 }
 export type Outside = ReturnType<typeof useOutside>

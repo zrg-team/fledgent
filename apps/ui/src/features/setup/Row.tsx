@@ -86,7 +86,7 @@ export const Row = memo(function Row({
         )
       })}
       {free && single ? (
-        <span className="mmEnd mmPicks">
+        <span className="mmEnd mmPicks" data-picked={answer === 0 || answer === 'leave' || undefined}>
           <button aria-pressed={answer === 0} onClick={() => pick(x.id, 0)}>
             {t('setup.give')}
           </button>

@@ -1,6 +1,8 @@
 import type { Progress } from '@fledgent/contracts'
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
+import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
+import { useShared } from '../../lib/useSteady'
 import { progress } from '../../services/api'
 import { merge, type Started, type Work } from './model'
 
@@ -24,7 +26,7 @@ export function useWorks(started: Started[], ended: (work: Progress) => void): W
       if (now && (now.length || last.current.length)) {
         const gone = last.current.filter((w) => !now.some((x) => x.key === w.key))
         last.current = now
-        show(now)
+        startTransition(() => show((old) => share(old, now)))
         gone.forEach((w) => done.current(w))
       }
       const busy = asked || last.current.length
@@ -36,5 +38,5 @@ export function useWorks(started: Started[], ended: (work: Progress) => void): W
       clearTimeout(timer)
     }
   }, [asked])
-  return merge(found, started)
+  return useShared(merge(found, started))
 }

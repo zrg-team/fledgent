@@ -1,5 +1,6 @@
 import { maxSkills, skillSet } from '@fledgent/contracts'
 import { BookOpen, Braces, ChevronRight, FlaskConical, Plus } from 'lucide-react'
+import { memo } from 'react'
 import type { Ctx } from '../../app/context'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -10,7 +11,7 @@ import type { Skill } from './growing'
 import { better, type Grown } from './model'
 
 /** Where every way ends: the project with its skills. */
-export function AgentNode({
+export const AgentNode = memo(function AgentNode({
   ctx,
   all,
   skills,
@@ -39,7 +40,7 @@ export function AgentNode({
         <button className="btn ghost small" disabled={working} onClick={() => test(ids)}>
           <FlaskConical />
           <span className="cut">{t('grown.testAll')}</span>
-          <ChevronRight />
+          <ChevronRight className="onlyWide" />
         </button>
       )}
       {/* One at a time: while a skill is being made from sessions, its row leads there. */}
@@ -47,7 +48,7 @@ export function AgentNode({
         <button className="btn ghost small" onClick={() => go('studio')}>
           <Plus />
           <span className="cut">{t('common.createSkill')}</span>
-          <ChevronRight />
+          <ChevronRight className="onlyWide" />
         </button>
       )}
     </>
@@ -76,7 +77,7 @@ export function AgentNode({
         <button className="btn ghost small" onClick={() => go('library')}>
           <BookOpen />
           <span className="cut">{t('map.viewProfile')}</span>
-          <ChevronRight />
+          <ChevronRight className="onlyWide" />
         </button>
         {!!all.length && (
           <button
@@ -91,7 +92,7 @@ export function AgentNode({
       </div>
     </div>
   )
-}
+})
 
 const gap = 0.09
 /** One mark for each skill that a project can have, around its figure. */

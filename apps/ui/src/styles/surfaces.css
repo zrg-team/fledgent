@@ -275,13 +275,13 @@ button.card:hover:not(:disabled) {
   gap: 12px;
   padding: 9px 13px;
 }
-.rowList label.tick:not(:has(:disabled)) {
+.rowList label.tick:not([data-off]) {
   cursor: pointer;
 }
-.rowList label.tick:hover:not(:has(:disabled)) {
+.rowList label.tick:hover:not([data-off]) {
   background: var(--hov);
 }
-.rowList .tick:has(:disabled) > * {
+.rowList .tick[data-off] > * {
   opacity: 0.55;
 }
 .tick :is(b, small, .cut) {
@@ -562,7 +562,7 @@ button.card:hover:not(:disabled) {
   font-style: normal;
   font-variant-numeric: tabular-nums;
 }
-.pickMenu:has([aria-checked='true'] > svg:last-child) button:not([aria-checked='true']) {
+.pickMenu.hasPick button:not([aria-checked='true']) {
   padding-right: 35px;
 }
 .menu hr {

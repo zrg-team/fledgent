@@ -63,6 +63,27 @@ for (const [client, name, ...said] of [
       )
       assert.equal(ok.isError, false)
       assert.equal(ok.content[0].text.split('\n')[0], client + '|' + id + '|' + path.basename(root))
+      // A program that was started detached has no console. Windows then opens a window for each one
+      // that it starts, so the agent hears of it. What Bash leaves in the background is quiet.
+      const { description } = (await send('tools/list')).result.tools[0]
+      assert.match(description, /nohup CMD > FILE 2>&1 &/)
+      assert.equal(/detached/.test(description), process.platform === 'win32')
+      const stay = 'setTimeout(()=>{},3000)'
+      // Not in the folder of the test, which could not be deleted then.
+      const quiet = await bash(`cd / && node -e '${stay}' > /dev/null 2>&1 & echo "PID $!"`)
+      assert.match(quiet.content[0].text, /^PID \d+\n\[exit 0, [\d.]+s\]$/)
+      const apart = `const c = require('child_process').spawn(process.execPath, ['-e', '${stay}'],
+        { cwd: '..', detached: true, windowsHide: true, stdio: 'ignore' }); c.unref(); console.log('PID ' + c.pid)`
+      const alone = await bash(`node <<'END'\n${apart}\nEND`)
+      assert.equal(alone.isError, false)
+      const pid = /^PID (\d+)\n/.exec(alone.content[0].text)[1]
+      const [, note, ...more] = alone.content[0].text.split('\n')
+      if (process.platform === 'win32') {
+        assert.ok(note.startsWith(`[Started detached: node.exe (PID ${pid}). `), note)
+        // The history reads from the last line how a command ended.
+        assert.match(more.join('\n'), /^\[exit 0, [\d.]+s\]$/)
+      } else assert.match(note, /^\[exit 0, /)
+      assert.doesNotMatch((await bash('echo later')).content[0].text, /detached/, 'said once')
       const fail = await bash('exit 9')
       assert.equal(fail.isError, true)
       assert.match(fail.content[0].text, /exit 9,/)

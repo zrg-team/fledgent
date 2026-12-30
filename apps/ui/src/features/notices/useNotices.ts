@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSteady } from '../../lib/useSteady'
 import type { Notice } from './model'
 
 const most = 30
@@ -54,7 +55,7 @@ export function useNotices() {
       return [next, ...(again && !first.unread && !first.failed ? old.slice(1) : old)].slice(0, most)
     })
   }
-  return {
+  return useSteady({
     list,
     latest,
     hide,
@@ -73,6 +74,6 @@ export function useNotices() {
       set((all) => all.filter((n) => n.topic !== topic))
       show((now) => (now?.topic === topic ? undefined : now))
     },
-  }
+  })
 }
 export type Notices = ReturnType<typeof useNotices>

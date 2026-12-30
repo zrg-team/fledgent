@@ -1,68 +1,72 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { CanvasBoard, Link } from './board'
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { keyOf, type CanvasBoard } from './board'
 
-/** A light runs once along every wire when the map opens. As long as that takes, see canvas.css. */
-const opening = 2600
+/** A line that stays where it is does not have to be drawn again. */
+function set(el: Element, name: string, to: string) {
+  if (el.getAttribute(name) !== to) el.setAttribute(name, to)
+}
 
-/** The lines between the nodes of a map. Those on the highlighted path stand out. */
-export function Wires({
-  board,
-  active,
-  lit,
-  moves,
-}: {
-  board: CanvasBoard
-  active: string
-  lit: Set<string>
-  /** Something is on its way here right now. */
-  moves?: (link: Link) => boolean
-}) {
-  const links = useSyncExternalStore(board.follow, () => board.links),
-    gone = useSyncExternalStore(board.follow, () => board.gone)
-  const [fresh, setFresh] = useState(true)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setFresh(false), opening)
-    return () => clearTimeout(timer)
-  }, [])
+/**
+ * The lines between the nodes of a map. Those on the highlighted path are drawn once more above the
+ * others, which step back together as one picture. Which wires there are is up to React. Where they run
+ * is not: that changes with every step of a drag, so it is set right on the lines.
+ */
+export function Wires({ board }: { board: CanvasBoard }) {
+  const { pointing } = board
+  const links = useSyncExternalStore(board.follow, () => board.net),
+    gone = useSyncExternalStore(board.follow, () => board.gone),
+    lit = useSyncExternalStore(pointing.follow, () => pointing.lit)
+  const all = useRef<SVGSVGElement>(null),
+    above = useRef<SVGSVGElement>(null)
+  const place = useCallback(() => {
+    for (const svg of [all.current, above.current])
+      for (const line of svg?.querySelectorAll('[data-wire]') ?? []) {
+        const link = board.links.get(line.getAttribute('data-wire')!)
+        if (!link) continue
+        const end = line.getAttribute('data-end')
+        if (!end) set(line, 'd', link.d)
+        else {
+          const { x, y } = end === 'from' ? link.from : link.to
+          set(line, 'cx', '' + x)
+          set(line, 'cy', '' + y)
+        }
+      }
+  }, [board])
+  useLayoutEffect(() => board.trail(place), [board, place])
+  useLayoutEffect(place, [place, links, lit])
+
+  const shown = links.filter((l) => lit.has(l.source) && lit.has(l.target))
   return (
-    <svg className="wires" aria-hidden="true" width="100%" height="100%">
-      {gone.map(({ source, target, planned, d }) => (
-        <g key={'gone ' + source + '-' + target} data-planned={planned} data-gone>
-          <path d={d} />
-        </g>
-      ))}
-      {links.map((link) => {
-        const { source, target, planned, d, from, to } = link
-        const on = !!active && lit.has(source) && lit.has(target),
-          now = !!moves?.(link)
-        return (
-          <g
-            key={source + '-' + target}
-            data-link={source + '-' + target}
-            data-planned={planned}
-            data-fresh={link.fresh || undefined}
-            data-highlight={active ? (on ? 'yes' : 'no') : 'normal'}
-          >
-            <path d={d} pathLength={link.fresh && !planned ? 1 : undefined} />
-            {on && (
-              <>
-                <circle cx={from.x} cy={from.y} r="2.6" />
-                <circle cx={to.x} cy={to.y} r="2.6" />
-              </>
-            )}
-            {(on || now || (fresh && !planned)) && (
-              <path
-                className="wireLight"
-                data-once={!on && !now}
-                d={d}
-                pathLength={100}
-                // From left to right, as the map is read.
-                style={on || now ? undefined : { animationDelay: 200 + from.x * 0.9 + 'ms' }}
-              />
-            )}
+    <>
+      <svg
+        className="wires"
+        ref={all}
+        data-back={lit.size > 0 || undefined}
+        aria-hidden="true"
+        width="100%"
+        height="100%"
+      >
+        {gone.map((l) => (
+          <g key={'gone ' + keyOf(l)} data-planned={l.planned} data-gone>
+            <path d={l.d} />
           </g>
-        )
-      })}
-    </svg>
+        ))}
+        {links.map((l) => (
+          <g key={keyOf(l)} data-planned={l.planned} data-fresh={l.fresh || undefined}>
+            <path data-wire={keyOf(l)} pathLength={l.fresh && !l.planned ? 1 : undefined} />
+          </g>
+        ))}
+      </svg>
+      {/* Always there. With a new picture on the map, all of its nodes would be laid out again. */}
+      <svg className="wires isLit" ref={above} aria-hidden="true" width="100%" height="100%">
+        {shown.map((l) => (
+          <g key={keyOf(l)} data-planned={l.planned}>
+            <path data-wire={keyOf(l)} />
+            <circle data-wire={keyOf(l)} data-end="from" r="2.6" />
+            <circle data-wire={keyOf(l)} data-end="to" r="2.6" />
+          </g>
+        ))}
+      </svg>
+    </>
   )
 }

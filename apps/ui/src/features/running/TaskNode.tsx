@@ -1,5 +1,6 @@
 import { Check, GitBranch } from 'lucide-react'
 import type { LiveTree } from '@fledgent/contracts'
+import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { elapsed } from '../../lib/elapsed'
@@ -25,7 +26,15 @@ type Props = {
 }
 
 /** Something a session runs: a sub-agent, a workflow, a website, a command, a timer. */
-export function TaskNode({ session, task, kids = '', depth, trees, port, open }: Props) {
+export const TaskNode = memo(function TaskNode({
+  session,
+  task,
+  kids = '',
+  depth,
+  trees,
+  port,
+  open,
+}: Props) {
   const { t, fmt } = useI18n()
   const Icon = task.ended ? Check : iconOf(task)
   const tree = task.tree && trees.find((x) => x.id === task.tree)
@@ -78,7 +87,7 @@ export function TaskNode({ session, task, kids = '', depth, trees, port, open }:
       )}
     </div>
   )
-}
+})
 
 function Line({ task }: { task: Task }) {
   const { t } = useI18n()

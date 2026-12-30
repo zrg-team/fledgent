@@ -13,7 +13,8 @@ export function ScreenFrame({ ctx, page, ref }: { ctx: Ctx; page: FramedPage; re
   const { enabled, source, interval, error } = a.settings
   const Screen = screens[page]
   return (
-    <PageFrame ref={ref}>
+    // Each page starts at its top.
+    <PageFrame key={page} ref={ref}>
       {error && <Notice kind="warn">{translateText(error, t)}</Notice>}
       {enabled && !a.running && (
         <button
@@ -24,7 +25,7 @@ export function ScreenFrame({ ctx, page, ref }: { ctx: Ctx; page: FramedPage; re
           {t('app.restartWorker')}
         </button>
       )}
-      <Screen key={a.id + page} ctx={ctx} />
+      <Screen key={a.id} ctx={ctx} />
     </PageFrame>
   )
 }

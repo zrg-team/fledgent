@@ -22,7 +22,8 @@ export function useOwn(ctx: Ctx): Ctx {
     )
   }
   // When everything runs in other windows, the page starts with the newest one of those.
-  const first = list.every((x) => x.run) && others[0] ? keyOf(others[0]) : undefined
+  const first =
+    !terminals.explicit && list.every((x) => x.run) && others[0] ? keyOf(others[0]) : undefined
   const start = useMemo<Spot | undefined>(
     () => (first ? { kind: 'outside', name: first } : undefined),
     [first],

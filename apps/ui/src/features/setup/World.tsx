@@ -90,7 +90,12 @@ export function World({
         })}
       </div>
       <div className="obMiddle">
-        <div className="obCore" data-node="core" data-full={(show.glow ?? part === 100) || undefined}>
+        <div
+          className="obCore"
+          data-node="core"
+          data-full={(show.glow ?? part === 100) || undefined}
+          data-asks={Object.values(show.links ?? {}).includes('ask') || undefined}
+        >
           {part === undefined ? (
             <Folder small open />
           ) : (

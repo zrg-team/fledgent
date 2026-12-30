@@ -10,22 +10,28 @@ export function orAnew(problem: unknown): never {
   throw problem
 }
 
+const files = new Map<string, () => Promise<unknown>>()
+/** Somebody points at what opens this page, so its file is read already. */
+export const warm = (page: string) =>
+  void files
+    .get(page)?.()
+    .catch(() => {})
+
 /**
  * A large part of the page with a file of its own, which is read when it is needed for the first
- * time. From then on it is there at once, like every other part.
+ * time. From then on it is there at once, like every other part. One that is a page has its name.
  */
-export function part<C extends (props: never) => ReactNode>(load: () => Promise<C>): C {
+export function part<C extends (props: never) => ReactNode>(load: () => Promise<C>, page?: string): C {
   let ready: FunctionComponent<object> | undefined
+  const read = () => load().then((loaded) => (ready = loaded as unknown as FunctionComponent<object>))
+  if (page) files.set(page, read)
   function Part(props: object) {
     const [, show] = useState(!!ready)
     useEffect(() => {
       if (!ready)
-        load()
+        read()
           .catch(orAnew)
-          .then((loaded) => {
-            ready = loaded as unknown as FunctionComponent<object>
-            show(true)
-          })
+          .then(() => show(true))
     }, [])
     return ready ? createElement(ready, props) : null
   }

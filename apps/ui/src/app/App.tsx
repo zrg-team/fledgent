@@ -22,7 +22,7 @@ const Tour = part(() => import('../features/setup/Tour').then((m) => m.Tour))
 
 export function App() {
   const app = useController()
-  const { ctx, page, editingIcon } = app
+  const { ctx, page, aim, editingIcon } = app
   const { a, db, go } = ctx
   const learner = app.outcome && db.agents.find((x) => x.id === app.outcome!.id)
   const error = app.error && <ErrorNotice error={app.error} clear={app.clearError} />
@@ -55,6 +55,7 @@ export function App() {
                 ref={app.main}
                 ctx={ctx}
                 page={page}
+                aim={isMain(aim.page) ? page : aim.page}
                 mapKey={app.mapKey}
                 showMap={app.showMap}
                 swapTo={app.swapTo}

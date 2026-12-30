@@ -6,8 +6,10 @@ The part of a version is shown in the app before people update to it, so it is a
 
 - **Fledgent stays beside the clock.** Close the window, and a small icon shows when a session needs you. A click opens it. It needs about 2 MB, and you can turn it off in the settings.
 - **Comparing memories no longer stops at one failure.** A question without an answer is asked up to three times, and then the other answers are used. **Try again** asks only about what is left.
+- **Every page is smoother.** Tabs answer at once, also in a project with a lot in it. Maps follow your hand without a stutter, and switching projects, opening details and searching take less time.
 - **Stop works at once on a Mac.** A client could go on for up to 15 seconds.
 - **A Codex session is listed once.** On Windows, one that you started in Fledgent was also under **In other windows** when the desktop app of Codex was open.
+- **Agents leave your screen alone.** On Windows, a program that an agent left running could open terminal windows and take the keyboard. Agents now learn how to start it without that.
 
 ## 0.15.0
 

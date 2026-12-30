@@ -1,3 +1,4 @@
+import { breath, slice } from '../../lib/breath'
 import { onTheme } from '../../theme/store'
 import { between, drag, zoomAt, type Box, type Point, type Size, type View } from '../canvas/camera'
 import { readPlaces, savePlaces, type Places } from '../canvas/places'
@@ -168,6 +169,8 @@ export class GraphBoard {
   private gone: { x: number; y: number; radius: number; colors: readonly string[]; left: number }[] = []
   /** How many lines the others are away from the dot that stands out. */
   private circle?: { of: number; in: Physics; far: ReadonlyMap<number, number> }
+  /** The first picture is being worked out, and nothing can be seen of it. */
+  private making = false
   /** While the picture grows: when each dot comes, and where it will be. */
   private growth?: { from: number; born: Float64Array; x: Float64Array; y: Float64Array }
   /** New ones that come from somewhere on the page, and rings around those that have arrived. */
@@ -319,12 +322,13 @@ export class GraphBoard {
       this.free = new Uint8Array(ids.length)
       this.growth = undefined
       this.held = undefined
+      this.making = false
     }
     this.filter(this.wanted)
     this.relabel()
     this.nail()
     if (!same) {
-      if (!old.ids.length) this.begin()
+      if (!old.ids.length) void this.begin()
       else if (calm()) this.rest()
       // Everything looks for another place, which takes a little longer than a new dot.
       else this.physics.wake(other)
@@ -354,27 +358,50 @@ export class GraphBoard {
   }
   /** Goes to the end of all movement. */
   private rest() {
+    const way = this.resting()
+    while (!way.next().done);
+  }
+  private *resting() {
     const { physics } = this
     // How much of the map the names need is only known when its size is.
     for (let n = 0; n < 2; n++) {
-      physics.settle()
+      yield* physics.settling()
       this.box = this.extent()
       this.makeRoom()
     }
-    physics.settle()
+    yield* physics.settling()
     this.box = this.extent()
     this.go(this.whole(), false)
   }
-  /** The first picture grows along its lines. Each dot comes out of the one that it belongs to. */
-  private begin() {
-    this.rest()
-    const { physics } = this,
-      { count, parent, depth } = physics
+  /** Finds the first picture. With hundreds of dots this takes a third of a second, so it is cut up. */
+  private async begin() {
     if (calm()) {
+      this.rest()
       this.shade.fill(1)
       this.grown.fill(1)
       return
     }
+    const { physics } = this,
+      way = this.resting()
+    this.making = true
+    let until = performance.now() + slice
+    while (!way.next().done) {
+      if (performance.now() < until) continue
+      // The names of the hubs are elements of the page, and are not to be seen yet either.
+      this.faces()
+      await breath()
+      // Another picture has come meanwhile.
+      if (this.physics !== physics) return
+      until = performance.now() + slice
+    }
+    this.making = false
+    this.sprout()
+    this.wake()
+  }
+  /** The first picture grows along its lines. Each dot comes out of the one that it belongs to. */
+  private sprout() {
+    const { physics } = this,
+      { count, parent, depth } = physics
     const far = Math.max(1, this.box.right - this.box.left)
     const born = Float64Array.from(physics.x, (x, i) =>
       parent[i]! < 0
@@ -598,13 +625,13 @@ export class GraphBoard {
 
   private wake() {
     // A hidden map moves on when it can be seen again.
-    if (this.running || !this.room || !this.size.width) return
+    if (this.running || this.making || !this.room || !this.size.width) return
     this.running = true
     this.last = performance.now()
     requestAnimationFrame(this.turn)
   }
   private turn = (now: number) => {
-    if (!this.room || !this.size.width) return void (this.running = false)
+    if (this.making || !this.room || !this.size.width) return void (this.running = false)
     const time = between(0.001, (now - this.last) / 1000, 0.05)
     this.last = now
     const grows = this.grow(now),

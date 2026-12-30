@@ -119,6 +119,59 @@ const rules = fs
   .filter((x) => x.endsWith('.css'))
   .map((name) => [name, read('styles/' + name).replace(/\/\*[^]*?\*\//g, '')])
 
+/** Cuts at `at`, but not inside of brackets. */
+function cut(text, at) {
+  const parts = ['']
+  let depth = 0
+  for (const c of text) {
+    if ('(['.includes(c)) depth++
+    if (')]'.includes(c)) depth--
+    if (!depth && at.includes(c)) parts.push('')
+    else parts[parts.length - 1] += c
+  }
+  return parts.map((x) => x.trim()).filter(Boolean)
+}
+/** Without what stands in the brackets of these. */
+function without(names, text) {
+  const start = text.search(new RegExp(`:(?:${names})\\(`))
+  if (start < 0) return text
+  let end = text.indexOf('(', start)
+  for (let depth = 1; depth; ) depth += { '(': 1, ')': -1 }[text[++end]] ?? 0
+  return without(names, text.slice(0, start) + text.slice(end + 1))
+}
+/** What the browser would look for on the whole page, see "Speed and memory" in CONTRIBUTING.md. */
+const slow = (selector) => {
+  const parts = cut(selector, ' >+~')
+  return (
+    parts.slice(0, -1).some((x) => x.includes(':has(')) &&
+    !/[.#[]/.test(without('not|has', parts.at(-1)))
+  )
+}
+test('what depends on :has() is found by its class', () => {
+  assert.ok(slow('.a:has(:disabled) > *') && slow('.a:has(.b) button:not([data-on])'))
+  assert.ok(!slow('.a:has(> i)') && !slow('.a:has(.b) > .c') && !slow('.a > button'))
+  const found = fs.readdirSync(path.join(root, 'styles')).flatMap((name) => {
+    const css = fs.readFileSync(path.join(root, 'styles', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    return [...css.matchAll(/([^{};]+)\{/g)]
+      .flatMap((m) => (m[1].trim().startsWith('@') ? [] : cut(m[1], ',')))
+      .filter(slow)
+      .map((x) => name + ': ' + x)
+  })
+  assert.deepEqual(found, [])
+})
+
+test('what changes on a narrow map is found by its class', () => {
+  // A rule for each span would make the browser look at all of them again when the map gets narrow.
+  const found = rules.flatMap(([name, css]) =>
+    [...css.matchAll(/([^{};]+)\{/g)]
+      .flatMap((m) => cut(m[1], ','))
+      .flatMap((x) => (/\[data-narrow\]/.test(x) ? cut(x, ' >+~').slice(1) : []))
+      .filter((x) => !/[.#[]/.test(without('not|has', x)))
+      .map((x) => name + ': ' + x),
+  )
+  assert.deepEqual(found, [])
+})
+
 test('scrollbars look the same everywhere', () => {
   // Either of these turns off the ones of base.css, and Windows then draws its own with arrows.
   const others = rules.filter(
@@ -301,6 +354,31 @@ test('a card says in which folder or worktree its session works', async () => {
   })
   // What Fledgent itself asks does not work in the project.
   assert.equal(at({ terminal: 'claude-7' }), null)
+})
+
+test('opening a live session selects it alone and leaves the client where it is', async () => {
+  const { showLive } = await load('features/terminals/seen')
+  const session = { client: 'codex', key: 'chat', terminal: null }
+  const other = { client: session.client, key: session.key, agent: 'shop' }
+  function open(s, list) {
+    const calls = []
+    showLive(
+      {
+        terminals: { setView: (view) => calls.push(view), look: (spot) => calls.push(spot) },
+        outside: { list },
+        lookAt: (x) => calls.push(x),
+        openTerminal: (id) => calls.push(id),
+        go: (page) => calls.push(page),
+      },
+      s,
+    )
+    return calls
+  }
+  assert.deepEqual(open(session, [{ ...other, client: 'claude' }, other]), ['one', other])
+  // A newly started session may not be on the list of other windows yet.
+  assert.deepEqual(open(session, []), ['one', { kind: 'outside', name: 'codex:chat' }, 'agentTerminals'])
+  assert.deepEqual(open({ ...session, terminal: 'here' }, [other]), ['one', 'here'])
+  assert.deepEqual(open({ ...session, terminal: 'run', key: null }, []), ['one', 'run'])
 })
 
 test('what Fledgent itself asks is shown like a session', async () => {

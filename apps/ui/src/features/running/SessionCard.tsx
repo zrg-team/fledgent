@@ -1,5 +1,6 @@
 import type { LiveTree } from '@fledgent/contracts'
 import { MessagesSquare, TriangleAlert } from 'lucide-react'
+import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
@@ -19,7 +20,7 @@ import { StopButton } from './StopButton'
 import { Where } from './Where'
 
 /** One session: who it is, what it does this second, what needs a look, and what it takes. */
-export function SessionCard({
+export const SessionCard = memo(function SessionCard({
   s,
   root,
   trees,
@@ -147,4 +148,4 @@ export function SessionCard({
       </span>
     </div>
   )
-}
+})

@@ -23,6 +23,8 @@ const address = /https?:\/\/|www\./i
 
 /** What a sentence is probably about. The user sees the guess while typing, and can choose another. */
 export function guessKind(text: string): MemoryKind {
+  // The first look with these patterns takes several milliseconds, and most fields stay empty.
+  if (!text) return 'project'
   if (self(text)) return 'user'
   const linked = address.test(text)
   if (see(text) || (linked && !order(text))) return 'reference'

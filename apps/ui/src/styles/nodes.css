@@ -15,6 +15,7 @@
   align-content: center;
   gap: 10px;
   min-width: 0;
+  --fold: inherit;
   min-height: var(--fold);
 }
 .node {
@@ -348,29 +349,30 @@
 }
 
 /* ---------- The pointer is on a node, or its details are open ---------- */
-.canvasSheet[data-near] [data-port] {
-  transition: opacity 0.18s 0.05s;
-}
-.canvasSheet[data-near] [data-port][data-lit='false']:not(:has([data-lit='true'])) {
+/* Set in canvas/pointing.ts, on the nodes and on the cards that they are a row of. */
+[data-dim] {
   opacity: 0.45;
+  transition: opacity 0.18s;
 }
-.node[data-lit='true'],
-.node:has([data-lit='true']) {
+/* Far outside of the room, see canvas/away.ts. */
+[data-away] {
+  opacity: 0;
+}
+.node[data-lit] {
   box-shadow:
     0 0 0 1px var(--accent-edge),
     var(--lift);
 }
-.node.hub[data-lit='true'] {
+.node.hub[data-lit] {
   box-shadow:
     0 0 0 1px var(--accent),
     var(--lift),
     0 0 90px -8px color-mix(in oklab, var(--accent) 50%, transparent);
 }
-.node [data-chosen='true'] {
+.node [data-chosen] {
   background: var(--sel);
 }
-.node[data-chosen='true'],
-.node:has([data-chosen='true']) {
+.node[data-chosen] {
   box-shadow:
     0 0 0 1.5px var(--accent),
     var(--lift);

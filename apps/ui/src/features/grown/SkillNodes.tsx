@@ -11,7 +11,7 @@ import {
   Square,
   Upload,
 } from 'lucide-react'
-import { type CSSProperties, type ReactNode, useState } from 'react'
+import { memo, type CSSProperties, type ReactNode, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import type { Port } from '../../components/canvas/useBoard'
 import { Logo } from '../../components/Logo'
@@ -31,7 +31,7 @@ import type { Tests } from './useTests'
 import { asks, open as canTest, rangesOf, stageOf, stages, type Way } from './ways'
 
 /** Every skill on its way: one row for each, with a line from its source to the project. */
-export function SkillNodes({
+export const SkillNodes = memo(function SkillNodes({
   ctx,
   skills,
   tests,
@@ -130,7 +130,7 @@ export function SkillNodes({
       )}
     </section>
   )
-}
+})
 
 /** What a click on the next stop of a skill does. */
 function actOf(w: Way, tests: Tests): Act | undefined {

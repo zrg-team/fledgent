@@ -89,7 +89,7 @@ export function Notices({
         data-side="right"
         onClick={() => (open ? close() : show())}
       >
-        <i className="noticeIcon">
+        <i className="noticeIcon" data-ring={!!first || loading || undefined}>
           <Bell />
           {(!!first || loading) && <Ring part={part} />}
         </i>

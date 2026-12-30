@@ -1,5 +1,5 @@
 import { translateText } from '@fledgent/i18n'
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { useBoard } from '../../components/canvas/useBoard'
 import { Notice } from '../../components/Notice'
@@ -19,7 +19,7 @@ import { useKept } from './useKept'
 import { useUsual, useWork } from './useWork'
 
 /** A live map of everything that runs in the folder of this agent. */
-export function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
+export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
   const { t } = useI18n()
   const live = useLocal(now.live)
   const sessions = useWork(ctx.a.id, useKept(live)),
@@ -64,4 +64,4 @@ export function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
       {sel && live && sessions && <Details {...{ ctx, sel, live, sessions, usual, open, close }} />}
     </ActsContext>
   )
-}
+})

@@ -366,7 +366,7 @@ The **Running** page is a live map of everything that runs in the project's fold
 
 Select anything to open it beside the map. What you can do depends on what it is:
 
-- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** is what you and the agent wrote. A session that runs in Fledgent also has a button that opens its terminal, and one that runs elsewhere has **Move here**.
+- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** shows the live conversation in read-only mode. Select **Open in Sessions** to go to that session in the project’s **Sessions** tab. A session running in another window stays there.
 - **A command or a server** can be stopped. If a browser can open it, you see its page in the panel and can open it in your browser.
 - **Changed files** are sorted by folder, and the same small change in many files is one line. Select a file to see the lines that this session has changed.
 
@@ -374,7 +374,7 @@ Select anything to open it beside the map. What you can do depends on what it is
 
 Orange means that something waits for you or needs a look, for example when two sessions change the same file or the same command fails again and again. The number on the tab counts the sessions that work. It turns orange and counts the sessions that wait for you when there are any.
 
-On this page Fledgent only looks, unless you select **Move here** or **Stop**. Before it stops something, it says what ends and what stays. A session that another app has started can only be closed there. Fledgent never answers an agent for you. The clients record different things, so one session can show more than another.
+When you select **Stop**, Fledgent tells you what will end and what will keep running before you confirm. A session that another app has started can only be closed there. Fledgent never answers an agent for you. The clients record different things, so one session can show more than another.
 
 ## Grown
 

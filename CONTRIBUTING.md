@@ -139,6 +139,8 @@ The Overview, the way of a skill, Freehand, Grown and Running are drawn on the s
 
 - `{...port('hub', 'client other~')}` names a node and says where its wires go. A `~` means that a connection is not in use yet.
 - `data-move="hub"` makes a node movable. Without it, it stays with the node or column it is in. `data-loose` is for an element that only holds others together, such as a session with what it runs.
+- `flow` of `Canvas` says which wires show a light on its way, and in which direction.
+- A node that is pointed at or connected with it has `data-lit`, the one with open details `data-chosen`, and all others `data-dim`. `pointing.ts` sets them without React, so use them in the styles and not in the code. A node far outside of the view has `data-away` and is not drawn.
 
 What can be done on the page goes into `dock`, a bar that floats at the bottom in the middle, beside the buttons for the zoom. A map that fits is laid out so that neither covers a node.
 
@@ -263,6 +265,8 @@ What came out of the work is shown on the **Results** tab of a project, `apps/ui
 The app is open all day beside working agents, so what a page costs while nobody touches it counts most. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the limits, how to measure, what each part costs and what to do next.
 
 - **Endless animations** in the stylesheets are taken over by one slow clock, `lib/calm.ts`. The browser would draw the whole window for them up to 120 times a second. Write them as usual, and pass an animation made in code to `calm()`. One that ends is not touched.
+- **A rule with `:has()`** ends with a class or an attribute, never with `> *` or `> button`. One wrong rule slows down every page, so `tests/interface.test.mjs` refuses it. The same goes for a rule below `[data-narrow]`: give what can go on a narrow map the class `onlyWide`.
+- **Answers that repeat** go through `share()` from `lib/share.ts`, so that nothing is drawn again for the same news. Put functions and values that go to a `memo` part through `useSteady()`.
 - **Parts of the page:** `scripts/ui.mjs` builds one file for the first picture and others for what is needed later: the terminal, the Apps page, the demo and each language. `part()` in `lib/part.ts` makes such a part. `tests/page.test.mjs` fails when the first files get too large, or when a large part slips into them.
 - **Work in the background program** should be short. Anything that reads many files belongs into a program of its own under `engines`, and what is found on PATH comes from `on_path` in `engines/app/src/programs.rs`.
 

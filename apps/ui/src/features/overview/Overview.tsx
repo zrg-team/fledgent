@@ -1,5 +1,5 @@
 import type { View } from '@fledgent/contracts'
-import { useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { useBoard } from '../../components/canvas/useBoard'
 import { Choices } from '../../components/Choices'
@@ -9,6 +9,7 @@ import { learnsAlone } from '../../lib/evaluation'
 import { kitOf } from '../../lib/kit'
 import { part } from '../../lib/part'
 import type { LiveState } from '../../lib/useLive'
+import { useShared, useSteady } from '../../lib/useSteady'
 import { useTests } from '../grown/useTests'
 import { useGuides } from '../guides/useGuides'
 import { apartOf } from '../memory/apart'
@@ -28,7 +29,15 @@ const OptimizePanel = part(() => import('../optimize/OptimizePanel').then((m) =>
 const SkillMap = part(() => import('../map/SkillMap').then((m) => m.SkillMap))
 
 /** The first page of a project: everything about it at one look, and the way to all other pages. */
-export function Overview({ ctx, now, initial }: { ctx: Ctx; now: LiveState; initial: string }) {
+export const Overview = memo(function Overview({
+  ctx,
+  now,
+  initial,
+}: {
+  ctx: Ctx
+  now: LiveState
+  initial: string
+}) {
   // How one skill was made is a map of its own.
   const [name, open] = useState(initial),
     back = useCallback(() => open(''), [])
@@ -38,7 +47,7 @@ export function Overview({ ctx, now, initial }: { ctx: Ctx; now: LiveState; init
   ) : (
     <WholeProject ctx={ctx} now={now} />
   )
-}
+})
 
 /** Where nothing grows yet, the first step has to be in view. Otherwise the map starts closed. */
 const firstSteps = (a: View) =>
@@ -59,17 +68,19 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
     optimize = useOptimize(ctx),
     folds = useFolds(a.id, firstSteps(a))
   const own = connected(a),
-    apart = alone.on.share ? undefined : apartOf(whole.memory?.list, own),
-    drift = driftOf(look, a, own, alone.on.sync)
+    apart = useShared(alone.on.share ? undefined : apartOf(whole.memory?.list, own)),
+    drift = useShared(driftOf(look, a, own, alone.on.sync))
   /** The node that something else on the map has just led to. It stands out for a moment. */
   const [seen, see] = useState(''),
     [testing, test] = useState<string[]>()
   // Nodes keep apart by themselves, also when one that somebody has moved gets longer.
   const board = useBoard(a.id + (folds.all ? '/whole-details' : '/whole'), undefined, true)
-  const reveal: Reveal = (ids, port) => {
-    folds.show(ids)
-    see(port)
-  }
+  const { reveal } = useSteady({
+    reveal: ((ids, port) => {
+      folds.show(ids)
+      see(port)
+    }) satisfies Reveal as Reveal,
+  })
   useEffect(() => {
     if (!seen) return
     const timer = setTimeout(() => see(''), standsOut)

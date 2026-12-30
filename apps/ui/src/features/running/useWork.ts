@@ -1,6 +1,8 @@
 import type { LiveDone, LiveOf } from '@fledgent/contracts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
+import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
+import { useShared } from '../../lib/useSteady'
 import { running } from '../../services/api'
 import { usualOf, type Usual } from './effort'
 import type { Kept, Session, Sign } from './model'
@@ -47,17 +49,19 @@ export function useWork(id: string, kept: Kept[] | undefined) {
           const { sessions, more } = await running.work(id, asked)
           if (stopped) return
           if (more) wait = soon
-          set((old) => {
-            const same = old?.id === id ? old : undefined
-            const all = new Map(same?.all),
-              read = new Set(same?.read)
-            sessions.forEach((done, i) => {
-              const name = nameOf(asked[i]!)
-              if (done) all.set(name, done)
-              if (done || !more) read.add(name)
-            })
-            return { id, all, read }
-          })
+          startTransition(() =>
+            set((old) => {
+              const same = old?.id === id ? old : undefined
+              const all = new Map(same?.all),
+                read = new Set(same?.read)
+              sessions.forEach((done, i) => {
+                const name = nameOf(asked[i]!)
+                if (done) all.set(name, share(all.get(name), done))
+                if (done || !more) read.add(name)
+              })
+              return { id, all, read }
+            }),
+          )
         } catch {
           wait = later
           // Without the figures the page still shows everything else.
@@ -82,7 +86,7 @@ export function useWork(id: string, kept: Kept[] | undefined) {
     }
   }, [id, names])
 
-  return useMemo(() => {
+  const sessions = useMemo(() => {
     const known = state?.id === id ? state : undefined
     return kept?.map((s): Session => {
       const done = known?.all.get(nameOf(s))
@@ -96,6 +100,7 @@ export function useWork(id: string, kept: Kept[] | undefined) {
       }
     })
   }, [state, id, kept])
+  return useShared(sessions)
 }
 
 /** What is usual in a project. Undefined until it is known. */

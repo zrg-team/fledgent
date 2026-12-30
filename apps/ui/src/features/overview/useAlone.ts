@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { useSteady } from '../../lib/useSteady'
 import { useGrow } from '../grow/useGrow'
 import { useAutoTidy } from '../memory/tidy/useAutoTidy'
 import { useSharing } from '../memory/useSharing'
@@ -38,13 +39,14 @@ export function useAlone(ctx: Ctx) {
     }),
     [a, on.sessions, on.documents],
   )
-  return {
+  const own = useSteady({ ...ctx, a: shown })
+  return useSteady({
     on,
     /** The project as it is with these choices. */
-    ctx: { ...ctx, a: shown },
+    ctx: own,
     choose: (id: Alone, value: boolean) =>
       wait((old) => [...old.filter((x) => x.id !== id), { id, on: value }]),
-  }
+  })
 }
 export type Alone = 'sessions' | 'documents' | 'memories' | 'share' | 'sync'
 export type ByItself = ReturnType<typeof useAlone>
