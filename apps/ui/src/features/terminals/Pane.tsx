@@ -14,7 +14,7 @@ import { FindButton } from './FindButton'
 import { Locked } from './Locked'
 import { MadeButton } from './MadeButton'
 import { Mark } from './Mark'
-import { moodOf, nameOf } from './model'
+import { leavesTalk, moodOf, nameOf } from './model'
 import { PaneTitle } from './Picker'
 import { roomFor } from './room'
 import { Tree } from './Tree'
@@ -98,7 +98,7 @@ export function Pane({
     </>
   )
   const goes = !!x.resume && !!project,
-    bare = !!x.ended && (empty || !!x.ended.lost)
+    bare = leavesTalk(x, empty)
   const end = x.ended && (
     <>
       <p>
@@ -137,12 +137,12 @@ export function Pane({
           ]
             .filter(Boolean)
             .join(' · ')}
+          session={x.resume ? { id: x.resume, copy: ctx.copy } : undefined}
         />
         <Tree name={x.look?.tree} />
         <Doing x={x} mood={mood} />
         <span className="tmTools">{tools}</span>
       </header>
-      {/* What the terminal showed is only kept while the app runs. The conversation stays. */}
       {bare ? (
         source ? (
           <Conversation from={source} ended find={find} />

@@ -25,6 +25,7 @@ export const terminals = {
   count_idle: { one: '{count} ready', other: '{count} ready' },
   running: { one: '{count} session running', other: '{count} sessions running' },
   enlarge: 'Show only this session',
+  copyId: 'Copy session ID',
   end: 'End session',
   remove: 'Remove from list',
   resume: 'Continue session',

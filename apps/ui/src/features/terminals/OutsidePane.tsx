@@ -56,6 +56,7 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
           title={title}
           about={(project ?? shortPath(x.dir)) + ' · ' + names[x.client]}
           hint={x.dir}
+          session={{ id: x.key, copy: ctx.copy }}
         />
         {/* The page says below what went wrong. */}
         {!problem && <OutsideState x={x} busy={busy} />}

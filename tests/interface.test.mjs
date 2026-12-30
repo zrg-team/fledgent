@@ -338,6 +338,21 @@ test('how complicated a session is, compared with the others of its project', as
   assert.deepEqual([few.scores, few.turns > 0], [[], true])
 })
 
+test('an ended session shows its conversation, and its terminal only after an error', async () => {
+  const { leavesTalk } = await load('features/terminals/model')
+  const session = { id: 'a', client: 'claude', since: 0, resume: 'key' }
+  const ended = (more, rest) => ({ ...session, ended: { at: 1, code: 0, ...more }, ...rest })
+  assert.equal(leavesTalk(session, false), false)
+  assert.equal(leavesTalk(ended(), false), true)
+  assert.equal(leavesTalk(ended({ code: 1, stopped: true }), false), true)
+  // The reason of an error is in the terminal, unless nothing is in it.
+  assert.equal(leavesTalk(ended({ code: 1 }), false), false)
+  assert.equal(leavesTalk(ended({ code: 1 }), true), true)
+  assert.equal(leavesTalk(ended({ code: 1, lost: true }), false), true)
+  // Without its ID there is no conversation to read.
+  assert.equal(leavesTalk(ended({}, { resume: undefined }), false), false)
+})
+
 test('a card says in which folder or worktree its session works', async () => {
   const { spotOf } = await load('features/running/model')
   const root = 'C:\\Work\\shop',

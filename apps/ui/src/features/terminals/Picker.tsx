@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { useDismiss } from '../../lib/useDismiss'
 import { CountBadge } from './Fold'
 import type { Counts } from './list'
+import { type Named, SessionId } from './SessionId'
 
 /** The list of all sessions while there is no room for it beside the terminal. */
 type Picker = {
@@ -25,12 +26,15 @@ export function PaneTitle({
   title,
   about,
   hint,
+  session,
 }: {
   mark: ReactNode
   title: string
   about?: string
   /** The whole text, when `about` has only a part of it. */
   hint?: string
+  /** Its ID stands after `about`. */
+  session?: Named
 }) {
   const { t } = useI18n()
   const picker = useContext(PickerContext)
@@ -45,8 +49,13 @@ export function PaneTitle({
           {title}
         </b>
         {about && (
-          <small className="cut" title={hint}>
-            {about}
+          <small>
+            <span className="cut" title={hint}>
+              {about}
+            </span>
+            {/* With little room all of this is one button, and there cannot be another one in it. */}
+            {session &&
+              (picker ? <span className="tmId cut">{session.id}</span> : <SessionId {...session} />)}
           </small>
         )}
       </span>

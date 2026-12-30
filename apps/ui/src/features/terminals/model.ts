@@ -24,6 +24,15 @@ export function moodOf(x: AgentTerminal): Mood {
   if (x.look && x.look.state !== 'unknown') return x.look.state
   return Date.now() - x.since < settling ? 'starting' : 'open'
 }
+/**
+ * Whether an ended session shows its conversation in place of its terminal. What a client leaves in
+ * that is often only the command to go on with, and what it showed is lost when the app closes. After
+ * an error the terminal stays, because the reason is there. `empty` says that nothing is in it.
+ */
+export function leavesTalk(x: AgentTerminal, empty: boolean) {
+  if (!x.ended) return false
+  return empty || !!x.ended.lost || (!!x.resume && moodOf(x) !== 'failed')
+}
 /** What a session is about, in the words of its client or else of the user. */
 export const nameOf = (x: AgentTerminal) =>
   x.look?.title ?? x.title ?? x.look?.prompt ?? x.task ?? names[x.client]

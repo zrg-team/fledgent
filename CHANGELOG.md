@@ -13,6 +13,7 @@ The part of a version is shown in the app before people update to it, so it is a
 - **Stop works at once on a Mac.** A client could go on for up to 15 seconds.
 - **A Codex session is listed once.** On Windows, one that you started in Fledgent was also under **In other windows** when the desktop app of Codex was open.
 - **Agents leave your screen alone.** On Windows, a program that an agent left running could open terminal windows and take the keyboard. Agents now learn how to start it without that.
+- **An ended session shows its conversation,** not the last lines that its client left behind. The ID of a session is beside the name of its client, and a click copies it.
 
 ## 0.15.0
 
