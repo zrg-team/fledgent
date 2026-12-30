@@ -475,3 +475,58 @@ test('A Codex session, and a folder where nothing runs', async (t) => {
   assert.deepEqual([s.doing.act, s.doing.label], ['run', 'npm test'])
   db.close()
 })
+
+test('A Codex session belongs to the program that has its log open', async (t) => {
+  const w = world(t)
+  const root = w.dir('repo')
+  const { live, ask } = app(w, root, t)
+  // It opens the logs it is given, like a client that has loaded these threads.
+  const codex = w.put(
+    'codex/bin/codex.js',
+    `for (const file of process.argv.slice(2).filter((a) => a.endsWith('.jsonl')))
+       require('node:fs').openSync(file, 'a')
+     setInterval(() => {}, 1000)`,
+  )
+  const start = { timestamp: stamp(), type: 'event_msg', payload: { type: 'task_started' } }
+  const log = (n) => w.put(`codex/sessions/2026/12/30/rollout-${n}.jsonl`, lines([start]))
+  const [own, other] = [log(1), log(2)]
+  // The desktop app of Codex has several programs of the same name. One works in this very folder.
+  for (let i = 0; i < 3; i++) w.run([codex, 'exec-server'], { cwd: w.base })
+  const server = w.run([codex, 'app-server', other], { cwd: root })
+  const env = { ...w.env, FLEDGENT_TERMINAL: 'terminal-1' }
+  const shown = w.run([codex, own], { cwd: root, env })
+
+  const db = new DatabaseSync(path.join(w.base, 'codex', 'state_5.sqlite'))
+  db.exec(
+    'CREATE TABLE threads(id TEXT,rollout_path TEXT,created_at INT,updated_at INT,source TEXT,cwd TEXT,title TEXT,archived INT)',
+  )
+  const now = Math.floor(Date.now() / 1000) + 1
+  const add = db.prepare('INSERT INTO threads VALUES(?,?,?,?,?,?,?,0)')
+  // On Windows it writes folders down in their long form.
+  const dir = windows ? '\\\\?\\' + root : root
+  add.run('thread-1', own, now, now, 'cli', dir, 'In the app')
+  // macOS does not say who has a file open. There only the folder tells it.
+  const says = process.platform !== 'darwin'
+  if (says) add.run('thread-2', other, now, now, 'vscode', dir, 'In the other app')
+  db.close()
+
+  const { sessions } = await until(live, (x) => x.sessions.some((s) => s.key === 'thread-1'))
+  const about = (key) => {
+    const s = sessions.find((s) => s.key === key)
+    return [s.pid, s.terminal, s.closes]
+  }
+  assert.deepEqual(about('thread-1').slice(0, 2), [shown.pid, 'terminal-1'])
+  if (says) {
+    assert.equal(about('thread-1')[2], true)
+    assert.deepEqual(about('thread-2'), [server.pid, null, false])
+  }
+  // The terminal is not there a second time, without a conversation.
+  assert.deepEqual(sessions.map((s) => s.key).sort(), says ? ['thread-1', 'thread-2'] : ['thread-1'])
+  // And what runs in the app is not in another window.
+  const outside = await ask({ op: 'terminalElsewhere' })
+  assert.equal(outside.ok, true, JSON.stringify(outside))
+  assert.deepEqual(
+    outside.data.map((s) => [s.key, s.host]),
+    says ? [['thread-2', 'app']] : [],
+  )
+})

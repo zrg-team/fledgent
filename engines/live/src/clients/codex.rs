@@ -384,15 +384,45 @@ fn follow(w: &mut Watch, path: &Path) -> Option<Track> {
     Some(far)
 }
 
+/// The program that shows a thread, and whether it can be stopped for it. `by` are the programs that
+/// have its log open. The desktop app of Codex has several programs of the same name, and they run
+/// beside the one in a terminal. So the folder only counts when nobody says who has the log.
+fn shows(w: &Watch, programs: &[u32], by: &[u32], dir: &Path) -> (Option<u32>, bool) {
+    let get = |pid: &u32| w.procs.all.get(pid);
+    let own = |pid: &u32| get(pid).is_some_and(|p| !serves(&p.args));
+    // With an npm install, it is a program below this one.
+    let has = |pid: &u32| {
+        let below = |b| w.procs.above(b, |a| a.pid == *pid).is_some();
+        by.iter().any(|b| b == pid || get(b).is_some_and(below))
+    };
+    // On Windows, Codex writes down the long form of a folder and the system says the short one.
+    let here =
+        |pid: &u32| get(pid).and_then(|p| p.cwd.as_ref()).is_some_and(|cwd| w.same(cwd, dir));
+    let mut list: Vec<u32> = programs.iter().copied().filter(has).collect();
+    if list.is_empty() {
+        list = programs.iter().copied().filter(here).collect();
+    }
+    // Only a program that shows this one thread and nothing else can be stopped for it.
+    let closes = matches!(&list[..], [pid] if own(pid));
+    let known = list.iter().find(|pid| own(pid)).or(list.first());
+    // One behind an editor has threads in many folders.
+    let editor = || programs.iter().find(|pid| !own(pid)).or(programs.first());
+    (known.or_else(editor).copied(), closes)
+}
+
 fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
     let programs: Vec<(u32, i64)> = {
         let of = |p: &&Proc| p.client == Some(Client::Codex);
         let list = w.procs.all.values().filter(of);
         // An npm install starts the real program from a script. Count the two as one.
         let real = list.filter(|p| w.procs.above(p, |a| a.client == Some(Client::Codex)).is_none());
-        real.map(|p| (p.pid, p.start)).collect()
+        let mut real: Vec<_> = real.map(|p| (p.pid, p.start)).collect();
+        // Each look has to give the same answer.
+        real.sort_by_key(|p| (p.1, p.0));
+        real
     };
-    w.clients.extend(programs.iter().map(|p| p.0));
+    let shown: Vec<u32> = programs.iter().map(|p| p.0).collect();
+    w.clients.extend(&shown);
     let Some(oldest) = programs.iter().map(|p| p.1).min() else { return Ok(vec![]) };
     let pids: Vec<u32> =
         w.procs.all.values().filter(|p| p.client == Some(Client::Codex)).map(|p| p.pid).collect();
@@ -414,8 +444,6 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         }
         let Some(t) = follow(w, &x.log) else { continue };
         let busy = t.turn.is_some_and(|(on, _)| on);
-        // The log of a loaded thread is open. If the system does not say, trust a recent one.
-        let open = |w: &mut Watch| w.held(&x.log, &pids).unwrap_or(now - t.last < 1_800_000);
         if x.child && !busy {
             let title = x.nick.or(x.title).or(x.prompt).unwrap_or_default();
             let mut past = Past::new(x.id, Kind::Agent, title, x.created, t.last);
@@ -424,7 +452,9 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
             w.keep(x.log, t);
             continue;
         }
-        if !open(w) {
+        // The log of a loaded thread is open. If the system does not say, trust a recent one.
+        let by = w.holders(&x.log, &pids);
+        if !by.as_ref().map_or(now - t.last < 1_800_000, |by| !by.is_empty()) {
             w.keep(x.log, t);
             continue;
         }
@@ -444,15 +474,7 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         }
         let mut s = w.at(Client::Codex, &x.cwd);
         w.describe(&mut s, &t, now);
-        // A program that works in this folder belongs to its own thread. Editors use one for all.
-        let here = |p: &&(u32, i64)| {
-            w.procs.all.get(&p.0).and_then(|p| p.cwd.as_ref()).is_some_and(|c| *c == x.cwd)
-        };
-        let program = programs.iter().find(here).or(programs.first());
-        s.pid = program.map(|p| p.0);
-        // Only a program that shows this one thread and nothing else can be stopped for it.
-        let list: Vec<_> = programs.iter().filter(here).collect();
-        s.closes = matches!(list[..], [p] if !serves(&w.procs.all[&p.0].args));
+        (s.pid, s.closes) = shows(w, &shown, by.as_deref().unwrap_or_default(), &x.cwd);
         if let Some(place) = &mut s.place {
             place.host = if s.closes { Host::Terminal } else { Host::App };
         }
@@ -509,6 +531,40 @@ fn serves(args: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::procs::{proc, Procs};
+    #[test]
+    fn a_thread_belongs_to_the_program_with_its_log() {
+        let repo = std::env::temp_dir().join(format!("fl-codex-shows-{}", std::process::id()));
+        fs::create_dir_all(&repo).unwrap();
+        // The form in which Codex writes it down.
+        let long = fs::canonicalize(&repo).unwrap();
+        let at = |pid, parent, args: &[&str], cwd: &Path| {
+            let mut p = proc(pid, parent, 0, args);
+            p.cwd = Some(cwd.to_owned());
+            p
+        };
+        let other = std::env::temp_dir();
+        let script = ["node", "/npm/@openai/codex/bin/codex.js"];
+        let mut w = Watch::default();
+        w.procs = Procs::of(vec![
+            at(10, 1, &["codex", "exec-server"], &other),
+            at(11, 1, &["codex", "app-server"], &repo),
+            at(12, 1, &["codex", "resume"], &repo),
+            at(13, 1, &script, &other),
+            at(14, 13, &["codex"], &other),
+        ]);
+        let of = |by: &[u32], dir: &Path| shows(&w, &[10, 11, 12, 13], by, dir);
+        assert_eq!(of(&[12], &long), (Some(12), true));
+        // It can work in another folder than its thread, and the folder can have another program.
+        assert_eq!(of(&[12], &other), (Some(12), true));
+        assert_eq!(of(&[11], &long), (Some(11), false));
+        assert_eq!(of(&[14], &long), (Some(13), true));
+        // Nobody says who has it: the one in this folder, before the one that works for an app.
+        assert_eq!(of(&[], &long), (Some(12), false));
+        assert_eq!(shows(&w, &[10, 12], &[], &long), (Some(12), true));
+        assert_eq!(shows(&w, &[12, 10], &[], Path::new("/none")), (Some(10), false));
+        fs::remove_dir_all(repo).unwrap();
+    }
     #[test]
     fn follows_turns() {
         let mut t = Track::default();
