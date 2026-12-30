@@ -202,7 +202,6 @@ test('an update replaces programs that are running, and they go on', { skip: can
       'RequestExecutionLevel user',
       `OutFile "${base}\\setup.exe"`,
       `InstallDir "${base}\\app"`,
-      `!addplugindir "${path.dirname(makensis)}\\Plugins\\x86-unicode\\additional"`,
       `!include "${path.resolve(window, 'installer.nsh')}"`,
       'Section',
       '!insertmacro NSIS_HOOK_PREINSTALL',
@@ -251,10 +250,26 @@ test('an update replaces programs that are running, and they go on', { skip: can
       .readdirSync(path.join(base, 'app/runtime'), { recursive: true })
       .filter((name) => name.endsWith('.old'))
   assert.equal(old().length, 2)
+  // It has an icon beside the clock, and so has another copy of the app.
+  const icons = [put('app/runtime/fledgent-tray.exe', fs.readFileSync('dist/fledgent-tray.exe'))]
+  icons.push(put('other/fledgent-tray.exe', fs.readFileSync(icons[0])))
+  const [own, other] = icons.map((file, i) => {
+    const home = path.dirname(put(`home${i}/empty`, ''))
+    const icon = spawn(file, [], { stdio: ['pipe', 'pipe', 'ignore'] })
+    icon.stdin.write(JSON.stringify({ app: file, file: path.join(home, 'tray.json') }) + '\n')
+    t.after(() => icon.kill())
+    return { icon, env: { ...process.env, FLEDGENT_HOME: home } }
+  })
+  await Promise.all([own, other].map(({ icon }) => once(icon.stdout, 'data')))
   // The uninstaller removes them, and so does the next update. The last words keep it from starting a
   // copy of itself, so that it is done when it comes back.
   const uninstall = [path.join(base, 'app/uninstall.exe'), ['/S', '_?=' + path.join(base, 'app')]]
-  assert.equal(spawnSync(...uninstall, { windowsVerbatimArguments: true }).status, 0)
+  const how = { windowsVerbatimArguments: true, env: own.env }
+  assert.equal(spawnSync(...uninstall, how).status, 0)
+  if (own.icon.exitCode === null) await once(own.icon, 'exit')
+  assert.equal(other.icon.exitCode, null, 'the icon of another copy stays')
+  other.icon.kill()
+  await once(other.icon, 'exit')
   assert.deepEqual(old(), [], 'the uninstaller leaves nothing behind')
   fs.writeFileSync(path.join(base, 'app/runtime/deep/two.exe.1.old'), 'old')
   assert.equal(spawnSync(path.join(base, 'setup.exe'), ['/S']).status, 0)

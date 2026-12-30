@@ -37,12 +37,22 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 ### Publishing a version
 
 1. Write what is new for users into `CHANGELOG.md`, under the number of the version. The app shows this text before people update.
-2. `npm run release:version 0.16.0` writes the number into every file that has it. Commit that to `main`.
-3. `git tag v0.16.0 && git push origin v0.16.0` starts `.github/workflows/release.yml`. It builds and signs on each system, and publishes when all of them are ready. Until then nobody sees anything.
+2. `npm run release:version 0.16.0` writes the number into every file that has it. Commit that to `main` and push it.
+3. `npm run release:publish` puts it online. It sets the tag `v0.16.0`, and that starts `.github/workflows/release.yml`. GitHub builds and signs on each system, and publishes when all of them are ready. Until then nobody sees anything.
+
+`release:publish` first looks whether something is missing, and then publishes nothing: no text in `CHANGELOG.md`, a number that is online already, a commit that is not on GitHub, or a check there that has failed or still runs. It needs the [GitHub CLI](https://cli.github.com).
+
+| Command | What it does |
+| --- | --- |
+| `npm run release:version 0.16.0` | Sets the number of the next version |
+| `npm run release:build` | Builds a signed installer for this computer into the folder `release`, to try it. Nothing goes online |
+| `npm run release:publish -- --look` | Only says whether the version can go out |
+| `npm run release:publish` | Publishes it for Windows, macOS and Linux, and waits until it is online |
+| `npm run release:status` | What is online, how often it was downloaded, and what GitHub is building |
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
 
-- **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub, and the owner of the project has a copy of it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
+- **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub. The owner of the project has a copy of it in `~/.tauri/fledgent-update.key`, where `release:build` finds it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
 - **The trial.** `.github/workflows/try-update.yml` installs one version and updates it to the next, on Windows, macOS and Linux, while sessions are running. It starts by itself when something about updates changes. `scripts/try-update.mjs` installs and removes the app, so it runs only on the machines of GitHub.
 - **Programs that keep running.** `fledgent-term`, `fledgent-wait` and `fledgent-tray` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
 

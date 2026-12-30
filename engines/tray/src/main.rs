@@ -5,7 +5,8 @@
 //! It sleeps until somebody clicks or a window says something. Only while there is no window and a
 //! session still runs, it asks `fledgent-app` now and then how that session is doing.
 //!
-//! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`.
+//! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`. With `--end` it asks
+//! the one that runs to go.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod desk;
 mod face;
@@ -39,6 +40,10 @@ pub enum Event {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--end") {
+        desk::end();
+        return;
+    }
     let mut line = String::new();
     let start = io::stdin().lock().read_line(&mut line).ok();
     let start = start.and_then(|_| serde_json::from_str::<Start>(&line).ok());

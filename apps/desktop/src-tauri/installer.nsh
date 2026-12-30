@@ -1,6 +1,7 @@
 ; The programs in `runtime` go on when the window is closed: terminals keep their sessions, others wait
-; for work, and one shows the icon beside the clock. Windows does not let anybody overwrite a program that is running, but it can
-; get another name. So the old one steps aside, like `scripts/place.mjs` does it for every build.
+; for work, and one shows the icon beside the clock. Windows does not let anybody overwrite a program
+; that is running, but it can get another name. So the old one steps aside, like `scripts/place.mjs`
+; does it for every build.
 ; Without this, a silent update says that all went well and leaves the old programs where they are.
 
 Var AsideTick
@@ -75,8 +76,8 @@ FunctionEnd
 
 !macro NSIS_HOOK_PREUNINSTALL
   ; The icon beside the clock is useless without the app, and a running program would stay.
-  nsis_tauri_utils::KillProcessCurrentUser "fledgent-tray.exe"
-  Pop $AsideTick
+  ExecWait '"$INSTDIR\runtime\fledgent-tray.exe" --end'
+  ClearErrors
   Sleep 300
   Push "$INSTDIR\runtime"
   Call un.SweepOld

@@ -44,6 +44,4 @@ edit('package-lock.json', (text) => {
   }
   return JSON.stringify(lock, null, 2) + '\n'
 })
-console.log(
-  `${last} → ${next} in ${count} files. Commit them, then: git tag v${next} && git push origin v${next}`,
-)
+console.log(`${last} → ${next} in ${count} files. Commit and push them, then: npm run release:publish`)

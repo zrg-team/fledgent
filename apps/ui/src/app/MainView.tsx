@@ -1,6 +1,5 @@
 import type { ReactNode, Ref } from 'react'
 import { DetailsFrame } from '../components/details/Beside'
-import { Costs } from '../features/costs/Costs'
 import { Projects } from '../features/projects/Projects'
 import { Terminals } from '../features/terminals/Terminals'
 import { part } from '../lib/part'
@@ -11,6 +10,7 @@ import { Welcome } from './Welcome'
 /** Its pictures alone are as large as all other pages. */
 const Apps = part(() => import('../features/apps/Apps').then((m) => m.Apps))
 const AppSettings = part(() => import('../features/settings/AppSettings').then((m) => m.AppSettings))
+const Costs = part(() => import('../features/costs/Costs').then((m) => m.Costs))
 const MachineMemory = part(() => import('../features/memory/MachineMemory').then((m) => m.MachineMemory))
 const Storage = part(() => import('../features/storage/Storage').then((m) => m.Storage))
 

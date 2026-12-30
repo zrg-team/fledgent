@@ -2,11 +2,11 @@
 //! whether it is still there. The place and the word for it are in a file that only the user can read.
 use crate::{shell::send, Event};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{
-    fs,
+    env, fs,
     io::{self, BufRead, BufReader, Read, Write},
-    net::{Ipv4Addr, TcpListener, TcpStream},
+    net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     thread,
     time::Duration,
@@ -89,6 +89,19 @@ pub fn open(file: &Path) -> io::Result<()> {
         }
     });
     Ok(())
+}
+/// Asks the icon of this user to go, and waits until it has. The uninstaller does this. It must not
+/// simply end every program with this name, because another copy of the app can have one too.
+pub fn end() -> Option<()> {
+    let moved = env::var_os("FLEDGENT_HOME").filter(|dir| !dir.is_empty()).map(PathBuf::from);
+    let dir = moved.or_else(|| Some(env::home_dir()?.join(".fledgent")))?;
+    let place: Value = serde_json::from_slice(&fs::read(dir.join("tray.json")).ok()?).ok()?;
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, u16::try_from(place["port"].as_u64()?).ok()?));
+    let mut icon = TcpStream::connect_timeout(&at, PATIENCE).ok()?;
+    icon.set_read_timeout(Some(PATIENCE)).ok()?;
+    writeln!(icon, "{}", json!({ "key": place["key"], "quit": true })).ok()?;
+    // The connection ends together with it.
+    io::copy(&mut icon, &mut io::sink()).ok().map(|_| ())
 }
 /// A thread that needs little memory.
 pub fn small(name: &str, work: impl FnOnce() + Send + 'static) {

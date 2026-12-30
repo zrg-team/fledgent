@@ -44,6 +44,9 @@
     "desktop:build": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build --config bundle.json",
     "desktop:release": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build --config bundle.json --config release.json",
     "release:version": "node scripts/version.mjs",
+    "release:build": "node scripts/publish.mjs build",
+    "release:publish": "node scripts/publish.mjs publish",
+    "release:status": "node scripts/publish.mjs status",
     "engine": "node scripts/engine.mjs"
   },
   "devDependencies": {
