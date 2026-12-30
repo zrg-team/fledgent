@@ -1,7 +1,6 @@
 import type { Translated } from '../../types'
 
 export const agents: Translated<'agents'> = {
-  intro: 'Chọn thư mục của dự án. Bạn có thể quét và duyệt trước khi ghi profile vào repo.',
   folder: 'Thư mục dự án',
   absolutePath: 'Đường dẫn tuyệt đối',
   enterManually: 'Hãy nhập đường dẫn thủ công.',
@@ -162,5 +161,4 @@ export const agents: Translated<'agents'> = {
   speed_normal: 'Bình thường',
   speed_fast: 'Nhanh',
   reduced: 'Thiết bị đang bật chế độ giảm chuyển động nên biểu tượng sẽ đứng yên.',
-  create: 'Thêm dự án',
 }

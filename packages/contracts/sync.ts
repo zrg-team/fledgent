@@ -7,6 +7,12 @@ const gap = z.string().regex(/^[0-9a-f]{16}$/)
 /** A hash, a folder of a skill, or the key of a server. */
 const side = z.string().min(1).max(4096)
 
+/** Which side counts where nothing shows the right one: one answer for all of them. */
+export const SyncRule = z.union([z.enum(['newer', 'most']), Client])
+export type SyncRule = z.infer<typeof SyncRule>
+/** Says which side counts. Without a side it is the one that is probably right. */
+export const SyncPick = z.object({ gap, side: side.optional() }).strict()
+
 /** What keeps the clients of a project alike. docs/plans/CLIENT-SYNC.md says how. */
 export const SyncState = z.object({
   /** All clients use one memory. Missing means that nobody has decided, so they do not. */
@@ -17,6 +23,8 @@ export const SyncState = z.object({
   left: z.array(gap).optional(),
   /** The clients that were on this computer when something was solved. */
   among: z.array(Client).optional(),
+  /** What differs later is settled by this rule when a session starts. Missing means that it waits. */
+  rule: SyncRule.optional(),
 })
 export type SyncState = z.infer<typeof SyncState>
 
@@ -26,14 +34,12 @@ export type SyncState = z.infer<typeof SyncState>
  * No file changes.
  */
 export const SyncSolve = {
-  picks: z
-    .array(z.object({ gap, side: side.optional() }).strict())
-    .min(1)
-    .max(500)
-    .optional(),
-  rest: z.union([z.enum(['newer', 'most']), Client]).optional(),
+  picks: z.array(SyncPick).min(1).max(500).optional(),
+  rest: SyncRule.optional(),
 }
 export const SyncUndo = { gaps: z.array(gap).min(1).max(500) }
+/** Whether the rule also settles what differs later. Without one it waits for the user. */
+export const SyncAuto = { rule: SyncRule.optional() }
 export const SyncLeave = { gap, back: z.boolean().optional() }
 
 /** One version of something, and who has it. */
@@ -84,13 +90,15 @@ export type Mismatch = {
   safe: boolean
   /** Nothing shows which side is right, and one rule for all of them may say it. */
   choice: boolean
+  /** The place of the side that each rule would take, when there is a `choice`. */
+  by?: Partial<Record<SyncRule, number>>
   status: 'open' | 'solved' | 'left'
 }
 export type SyncAsk = { op: 'syncLook'; id: string }
 export type SyncLook = {
   /** The clients on this computer. With only one of them there is nothing to compare. */
   clients: Client[]
-  /** How many instructions all of them know. */
+  /** How many instructions, skills and MCP servers all of them have. */
   same: number
   gaps: Mismatch[]
 }

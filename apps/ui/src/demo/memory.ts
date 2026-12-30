@@ -188,7 +188,21 @@ function waysTo(id: string): Record<Client, MemoryWay> {
   }
 }
 /** A project that was added has a place for memories, too. */
-export const addFolder = (id: string, name: string) => void folders.push({ id, name })
+export function addFolder(id: string, name: string, found: Memory[] = []) {
+  const old = folders.findIndex((f) => f.id === name)
+  if (old >= 0) {
+    folders.splice(old, 1)
+    notes = notes.map((n) => (n.place === name ? { ...n, place: id } : n))
+  } else
+    notes = [
+      ...notes,
+      ...found.map(({ id: own, kind, title, clients, at }): Note => {
+        return { id: own, name: own, place: id, kind, title, text: title, clients, at }
+      }),
+    ]
+  folders.push({ id, name })
+  rev++
+}
 const nameOf = (id: string) => folders.find((f) => f.id === id)?.name ?? ''
 const howOf = (n: Note, c: Client): MemoryHow => {
   if (n.own) return n.own

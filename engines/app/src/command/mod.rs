@@ -527,14 +527,14 @@ fn sleep(d: &Desk, o: &Options) -> Res<i32> {
 }
 /// Starts a client, or says how `fledgent-wait` has to do it.
 fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
-    let a = &d.a;
-    let client = o.client()?.unwrap_or(a.client);
+    let client = o.client()?.unwrap_or(d.a.client);
     let planned = world.var("FLEDGENT_PLAN").filter(|how| !how.is_empty());
     // Before the task is taken, because it can be read only once.
-    if planned.is_some() && needs_keys(world, a, o.is("optimize")) {
+    if planned.is_some() && needs_keys(world, &d.a, o.is("optimize")) {
         put("{}");
         return Ok(0);
     }
+    let a = &d.app.alike(&d.a);
     let given = |name: &str| o.text(name).map(str::to_owned);
     let going = Going {
         task: match o.some("task-id") {

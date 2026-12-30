@@ -7,10 +7,11 @@ use crate::{
     fault,
     fault::Res,
     service::sync::{Look, Mismatch},
+    types::Rule,
 };
 use serde_json::{json, Value};
 
-const USAGE: &str = "sync [show ID] | sync solve ID [--with NUMBER] | sync solve --all [--rest newer | most | CLIENT] | sync leave ID | sync undo ID | sync memory on | off";
+const USAGE: &str = "sync [show ID] | sync solve ID [--with NUMBER] | sync solve --all [--rest newer | most | CLIENT] | sync leave ID | sync undo ID | sync memory on | off | sync auto newer | most | CLIENT | off";
 
 fn of<'a>(look: &'a Look, id: &str) -> Res<&'a Mismatch> {
     look.gaps.iter().find(|g| g.id == id).ok_or_else(|| fault!("syncChanged"))
@@ -34,6 +35,14 @@ pub fn sync(d: &Desk, o: &Options) -> Res<Value> {
         ("memory", "on" | "off") => {
             d.ask("syncShare", json!({ "on": id == "on" }))?;
             Ok(json!({ "memory": id }))
+        }
+        ("auto", "off") => {
+            d.ask("syncAuto", json!({}))?;
+            Ok(json!({ "auto": "off" }))
+        }
+        ("auto", rule) if serde_json::from_value::<Rule>(json!(rule)).is_ok() => {
+            d.ask("syncAuto", json!({ "rule": rule }))?;
+            Ok(json!({ "auto": rule }))
         }
         ("solve", "") if o.is("all") => {
             let rest = o.some("rest").map(|rule| serde_json::from_value(json!(rule)));

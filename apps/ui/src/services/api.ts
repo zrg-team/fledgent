@@ -4,7 +4,9 @@ import type {
   AskReply,
   Evaluations,
   FindAsk,
+  FolderLook,
   FoundFiles,
+  FoundFolder,
   FoundLines,
   FoundName,
   Guides,
@@ -195,6 +197,13 @@ export const guides = async (id: string): Promise<Guides> =>
 /** What the clients on this computer do not have in common in a project. */
 export const syncLook = async (id: string): Promise<SyncLook> =>
   demo ? sample.sampleSync(id) : ask<SyncLook>({ op: 'syncLook', id })
+
+/** Folders in which clients have worked, and that are no project yet. */
+export const setupFound = async (): Promise<FoundFolder[]> =>
+  demo ? sample.sampleFound() : ask<FoundFolder[]>({ op: 'setupFound' })
+/** What the clients know about such a folder. Nothing of it is saved. */
+export const setupLook = async (root: string): Promise<FolderLook> =>
+  demo ? sample.sampleLook(root) : ask<FolderLook>({ op: 'setupLook', root })
 
 /** Documents of the project that it could learn from, and does not yet. */
 export const nearby = async (id: string): Promise<Nearby[]> =>

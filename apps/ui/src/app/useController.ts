@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { changes, lastChange } from '../features/grow/changes'
 import { setUpMessage } from '../features/apps/model'
 import { reread } from '../features/memory/store'
+import { setups } from '../features/setup/store'
 import { wantTidy } from '../features/memory/tidy/useTidy'
 import { doneText } from '../features/storage/model'
 import { pageOf, showsItself, titleOf, type Notice, type Started } from '../features/notices/model'
@@ -61,7 +62,11 @@ const repeatable: readonly Request['op'][] = [
   'syncSolve',
   'syncUndo',
   'syncLeave',
+  'syncAuto',
+  'setUp',
 ]
+/** While a project is added, its page shows by itself what these have done. */
+const settles: readonly Request['op'][] = ['setUp', 'syncSolve', 'syncUndo']
 async function ask(r: Request) {
   try {
     return await rpc(r)
@@ -105,7 +110,8 @@ export function useController() {
     [mapKey, resetMap] = useState(0),
     [focusSkill, setFocusSkill] = useState(''),
     [chosen, choose] = useState<Client>(),
-    [adding, setAdding] = useState(false),
+    /** A project is being added, or the setup of this one goes on. */
+    [adding, setAdding] = useState<{ id?: string }>(),
     [editingIcon, setEditingIcon] = useState<string>(),
     [searching, setSearching] = useState(false),
     [error, fail] = useState<Text>(''),
@@ -120,7 +126,7 @@ export function useController() {
   const lock = useRef(false),
     // One long request for each agent, and one for the whole computer.
     longLocks = useRef(new Set<string | undefined>()),
-    shown = useRef({ page, id }),
+    shown = useRef({ page, id, adding }),
     main = useRef<HTMLElement>(null)
   const notices = useNotices()
   const db = useMemo(() => (demo ? localizeSample(snapshot, t) : snapshot), [snapshot, t])
@@ -129,7 +135,7 @@ export function useController() {
       db.agents.findIndex((a) => a.id === id),
     ),
     a = db.agents[index]
-  shown.current = { page, id: a?.id ?? '' }
+  shown.current = { page, id: a?.id ?? '', adding }
   const own = isMain(page) ? undefined : started.find((s) => s.id === a?.id),
     doing = (own ?? started.find((s) => !s.id))?.op
   const { reading, readAgain } = useAutoScan({
@@ -185,6 +191,7 @@ export function useController() {
   }
 
   function go(p: Page, part = '') {
+    setAdding(undefined)
     setPage(p)
     setTab(part)
     setFocusSkill('')
@@ -276,7 +283,9 @@ export function useController() {
       began = Date.now()
     /** The user is on the page that shows how this work goes. */
     const watched = () =>
-      shown.current.id === from && showsItself(long ?? r.op, from, shown.current.page)
+      settles.includes(r.op) && shown.current.adding
+        ? true
+        : shown.current.id === from && showsItself(long ?? r.op, from, shown.current.page)
     if (long ? longLocks.current.has(about) : lock.current) {
       if (!quiet) notices.flash({ say: (t) => t('app.busy') })
       failed?.('')
@@ -297,10 +306,6 @@ export function useController() {
       const { storage: done, memory: _, ...data } = answer
       update(data)
       if (!quiet) {
-        if (r.op === 'create') {
-          setAdding(false)
-          switchTo(data.agents.find((x) => !db.agents.some((old) => old.id === x.id))!.id)
-        }
         // A long request can finish after the user has moved on. Leave that screen alone.
         const same = shown.current.page === page && shown.current.id === (a?.id ?? '')
         if (same && ['distill', 'resolve', 'drive', 'readDocuments'].includes(r.op))
@@ -419,7 +424,8 @@ export function useController() {
       }
       if (e.key !== 'Escape' || dialogOpen()) return
       // Beside a terminal, Escape is meant for the agent and must not leave the page.
-      const stays = isMain(shown.current.page) || shown.current.page === 'agentTerminals'
+      const { page, adding } = shown.current,
+        stays = isMain(page) || page === 'agentTerminals' || !!adding
       if (inField(e)) (e.target as HTMLElement).blur()
       else if (!stays) go('home')
     }
@@ -513,6 +519,7 @@ export function useController() {
     async removeProject({ id, version }) {
       if (!(await submit({ op: 'removeAgent', id, version }))) return false
       notices.forget(id)
+      setups.forget(id)
       await terminals.refresh()
       return true
     },
@@ -584,6 +591,10 @@ export function useController() {
       setEditingIcon(id)
     },
     openProject: (agent) => switchTo(agent),
+    finishSetup(id) {
+      fail('')
+      setAdding({ id })
+    },
     openResults(agent) {
       if (agent !== a?.id) switchTo(agent)
       go('results')
@@ -626,10 +637,10 @@ export function useController() {
     adding,
     startAdding() {
       fail('')
-      setAdding(true)
+      setAdding({})
     },
     stopAdding() {
-      setAdding(false)
+      setAdding(undefined)
       fail('')
     },
     searching,

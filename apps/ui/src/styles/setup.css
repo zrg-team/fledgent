@@ -1,0 +1,227 @@
+/* What the setup shows in the panel at the right, and the tour. The setup itself is in onboarding.css. */
+/* ---------- The panel ---------- */
+.detailsTitle > .lucide {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+.suReaders {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+.suReaders > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.suProof small {
+  display: block;
+  margin-top: 3px;
+}
+.suSides {
+  display: grid;
+  gap: 10px;
+}
+.suSides > section {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 13px 14px 14px;
+  border-radius: 12px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.suSides > [data-right] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent-edge);
+}
+/* Whoever does not have it. */
+.suSides > [data-none] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  background: none;
+  box-shadow: none;
+  border: 1px dashed var(--caution-edge);
+}
+.suSides > [data-none] > span,
+.suSides > [data-none] em {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 550;
+}
+.suSides > [data-none] em {
+  color: var(--caution);
+  font-weight: 450;
+}
+.suSides > [data-none] em svg {
+  width: 13px;
+  height: 13px;
+}
+.suSides header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.suSides header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.suSides p {
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.suSides small {
+  display: flex;
+  gap: 7px;
+  font-size: 12.5px;
+}
+.suSides small svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 3px;
+}
+.suSides .btn {
+  margin-top: 3px;
+}
+.suMore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:is(.suSides, .suMore) .btn[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+.suStays {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* ---------- The tour ---------- */
+.suRing {
+  position: fixed;
+  z-index: 88;
+  border-radius: 13px;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 7px color-mix(in oklab, var(--accent) 22%, transparent),
+    0 0 0 200vmax rgb(0 0 0 / calc(38% * max(var(--depth), 0.6)));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    left 0.45s var(--ease),
+    top 0.45s var(--ease),
+    width 0.45s var(--ease),
+    height 0.45s var(--ease),
+    opacity 0.3s;
+}
+.suTour {
+  position: fixed;
+  z-index: 89;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  width: min(380px, calc(100vw - 20px));
+  padding: 16px 16px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--float);
+  opacity: 0;
+  transition:
+    left 0.45s var(--ease),
+    top 0.45s var(--ease),
+    opacity 0.3s;
+}
+.suRing[data-on],
+.suTour[data-on] {
+  opacity: 1;
+}
+.suTour .bit {
+  width: 54px;
+  height: 54px;
+}
+.suTour p {
+  margin-top: 3px;
+  color: var(--body);
+}
+.suTour footer {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.suDots {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  padding-left: 4px;
+}
+.suDots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hair2);
+  transition:
+    width var(--calm) var(--ease),
+    background-color var(--calm);
+}
+.suDots i[data-on] {
+  width: 18px;
+  background: var(--accent);
+}
+
+/* Places that are still being looked for. */
+.obGhost {
+  border-radius: 11px;
+  background: var(--rest);
+  opacity: 0.6;
+}
+.ob > .notice {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  margin: 0 20px 8px;
+}
+.obPower:disabled {
+  cursor: default;
+}
+/* The project above its switches. A click changes its name, its icon and its first client. */
+.obWhat {
+  align-self: center;
+  gap: 9px;
+  max-width: min(100%, 420px);
+  height: 40px;
+  margin: 0 auto 6px;
+  padding: 0 13px 0 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--ink);
+  font-size: 14px;
+}
+.obWhat:hover {
+  background: var(--rest);
+}
+.obWhat :is(.avatar, .agentSprite) {
+  width: 26px;
+  height: 26px;
+}
+.obWhat > svg:last-child {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}

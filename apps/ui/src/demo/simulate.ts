@@ -28,14 +28,15 @@ import {
   opOf,
   stopTests,
 } from './evaluation'
+import { folderAt } from './folders'
 import { allowSample, growDocuments, growRules } from './grow'
 import { sampleKit, sampleLearned, simulateKit } from './kit'
 import { sampleLog } from './log'
 import { openRuns } from './runs'
-import { shareMemory } from './memory'
+import { addFolder, shareMemory } from './memory'
 import { changeMemory, isMemory, tidiesItself } from './tidy'
-import { addFolder } from './memory'
 import { activity, atlas, sampleTools } from './sample'
+import { foundIn, lookIn, setUpSample } from './setup'
 import { changeStorage } from './storage'
 import { alikeSample, settleSample } from './sync'
 import { dropSample } from './terminals'
@@ -282,7 +283,7 @@ export function simulate(r: Request) {
     for (const route of db.agents[0]?.freehand?.routes || [])
       if (route.localId) newItem.freehand?.routes?.push({ ...route, enabled: false })
     db.agents.push(newItem)
-    addFolder(newItem.id, newItem.name)
+    addFolder(newItem.id, newItem.name, folderAt(newItem.root)?.notes)
   }
   if (r.op === 'removeAgent') {
     db.agents = db.agents.filter((a) => a.id !== r.id)
@@ -365,8 +366,15 @@ export function simulate(r: Request) {
       a.version++
       return { ...structuredClone(db), memory: { id: null, token: null } }
     }
-    if (r.op === 'syncSolve' || r.op === 'syncUndo' || r.op === 'syncLeave') {
-      settleSample(a, r)
+    if (
+      r.op === 'syncSolve' ||
+      r.op === 'syncUndo' ||
+      r.op === 'syncLeave' ||
+      r.op === 'syncAuto' ||
+      r.op === 'setUp'
+    ) {
+      if (r.op === 'setUp') setUpSample(a, r)
+      else settleSample(a, r)
       a.version++
       return structuredClone(db)
     }
@@ -569,6 +577,8 @@ function catchUp(a: View) {
 export function sampleSync(id: string) {
   return alikeSample(structuredClone(db!.agents.find((a) => a.id === id)!))
 }
+export const sampleFound = async () => foundIn(simulate({ op: 'list' }).agents)
+export const sampleLook = (root: string) => lookIn(root, simulate({ op: 'list' }).agents)
 export function sampleEvaluation(id: string) {
   return simulate({ op: 'list' }).agents.find((a) => a.id === id)?.evaluation ?? {}
 }

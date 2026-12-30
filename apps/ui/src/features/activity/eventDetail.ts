@@ -41,9 +41,12 @@ export function eventDetail({ kind, detail }: Entry, t: Translator, fmt: Format,
       return t(detail === 'set' ? 'activity.instructionsSet' : 'activity.instructionsCleared')
     case 'sleepAuto':
     case 'syncShare':
+    case 'syncAuto':
       return t(detail === 'on' ? 'app.auto_on' : 'app.auto_off')
     case 'scan':
       return t('common.sessions', { count })
+    case 'setUp':
+    case 'syncKept':
     case 'syncSolve':
     case 'syncUndo':
       return t('activity.mismatches', { count })

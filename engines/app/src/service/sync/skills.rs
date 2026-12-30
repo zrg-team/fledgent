@@ -30,7 +30,13 @@ pub struct Gap {
     files: Vec<String>,
     problem: Option<String>,
 }
-pub fn look(world: &World, a: &Agent, clients: &[Client]) -> Res<Vec<Gap>> {
+#[derive(Deserialize, Default)]
+pub struct Compared {
+    /// How many skills all clients have in the same version.
+    pub same: usize,
+    pub gaps: Vec<Gap>,
+}
+pub fn look(world: &World, a: &Agent, clients: &[Client]) -> Res<Compared> {
     skills::compare(world, a, clients)
 }
 pub fn gaps(all: Vec<Gap>) -> Vec<Mismatch> {

@@ -15,6 +15,7 @@ mod requests;
 mod running;
 mod search;
 mod sessions;
+pub mod setup;
 mod storage;
 pub mod sync;
 #[cfg(test)]
@@ -479,7 +480,19 @@ impl Service {
                 return told(&apps::machine(&self.world, &self.pool.dir, &agents)?);
             }
             "guides" => return told(&guides(&self.world, &self.agent(&id)?.root)),
-            "syncLook" => return told(&self.sync_look(&self.agent(&id)?)?),
+            "syncLook" => {
+                let a = self.agent(&id)?;
+                // With a rule for them, what has come since is settled already when it is shown.
+                return match self.keep_alike(&a) {
+                    Ok(Some((_, look))) => told(&look),
+                    _ => told(&self.sync_look(&a)?),
+                };
+            }
+            "setupFound" => return told(&self.setup_found()?),
+            "setupLook" => {
+                let root = raw["root"].as_str().unwrap_or_default();
+                return told(&self.setup_look(root)?);
+            }
             "nearby" => return told(&nearby(&self.agent(&id)?)),
             "live" => {
                 let root = self.agent(&id)?.root;

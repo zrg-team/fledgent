@@ -77,6 +77,7 @@ const GROUPS: &[&[Line]] = &[
         ("sync solve --all [--rest newer|most|CLIENT]", "sync_all"),
         ("sync leave ID | sync undo ID", "sync_leave"),
         ("sync memory on|off", "sync_memory"),
+        ("sync auto newer|most|CLIENT|off", "sync_auto"),
     ],
     &[("costs [all]", "costs"), ("ui [--no-browser] [--demo]", "ui")],
 ];

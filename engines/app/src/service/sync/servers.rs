@@ -12,7 +12,8 @@ use fledgent_sync::{
     servers::{compare, Part, Server, What},
 };
 
-pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> Vec<Mismatch> {
+/// These, and how many servers all clients have or reach.
+pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> (Vec<Mismatch>, usize) {
     let free = a.uses_freehand();
     let routes = registry(world, a).routes;
     // Whatever Fledgent brings along or has saved is for all clients, so nobody can miss it.
@@ -82,5 +83,6 @@ pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> Vec<Mismatch> {
         out.choice = fine && out.state == State::Differs && !out.parts.iter().any(meant);
         out
     };
-    compare(&servers, clients).into_iter().map(gap).collect()
+    let found = compare(&servers, clients);
+    (found.gaps.into_iter().map(gap).collect(), found.same)
 }

@@ -70,6 +70,8 @@ export const command: Translated<'command'> = {
   help_sync_all: 'Giải quyết mọi chỗ an toàn. --rest quyết định cả những chỗ không rõ bên nào đúng',
   help_sync_leave: 'Để nguyên một chỗ lệch, hoặc mở lại nó',
   help_sync_memory: 'Để mọi client của dự án này dùng chung một bộ nhớ, hoặc mỗi client một bộ nhớ',
+  help_sync_auto:
+    'Tự giải quyết những điểm lệch mới theo một quy tắc khi phiên bắt đầu, hoặc để chờ bạn',
   help_costs: 'Báo cáo mức dùng của dự án này, hoặc của mọi dự án',
   help_ui: 'Mở Fledgent trong trình duyệt. --demo hiện dữ liệu mẫu',
   help_root: 'Dùng được với mọi lệnh: thư mục của dự án, nếu bạn không ở trong đó',

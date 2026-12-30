@@ -5,10 +5,18 @@ export { sampleFinder } from './find'
 export { sampleGuides } from './guides'
 export { sampleLive, sampleRunning } from './live'
 export { sampleDetail, sampleMarket, sampleNotes } from './market'
-export { sampleMemory } from './tidy'
+export { sampleMemory } from './setup'
 export { pickFiles, pickFolder } from './pick'
 export { samplePreview } from './preview'
 export { pretend, pretended } from './progress'
-export { sampleEvaluation, sampleSync, sampleTests, sampleUsage, simulate } from './simulate'
+export {
+  sampleEvaluation,
+  sampleFound,
+  sampleLook,
+  sampleSync,
+  sampleTests,
+  sampleUsage,
+  simulate,
+} from './simulate'
 export { sampleStorage } from './storage'
 export { sampleTerminals } from './terminals'

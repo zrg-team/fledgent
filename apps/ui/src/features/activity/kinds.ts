@@ -72,6 +72,9 @@ const kinds: Record<string, About> = {
   syncShare: memory,
   syncSolve: alike,
   syncUndo: alike,
+  syncAuto: alike,
+  syncKept: alike,
+  setUp: { icon: FolderPlus },
   syncLeave: alike,
   syncLook: alike,
 }

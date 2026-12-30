@@ -79,6 +79,8 @@ test('styles take their colors from the theme', () => {
   const pictures = ['covers.css', 'theme.css']
   const fixed = {
     'preview.css': ['#06080a', '#fff', '#ffffff17', '#0f1315d9'],
+    // The paper in a folder, the name on it, and a flowerpot.
+    'onboarding.css': ['#f4faf7', '#1b3a3322', '#0c2a23', '#b5794f'],
   }
   const found = fs
     .readdirSync(styles)

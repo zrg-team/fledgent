@@ -1,13 +1,12 @@
-import { Modal } from '../components/Modal'
 import { Tips } from '../components/Tips'
-import { AddAgent } from '../features/agents/AddAgent'
 import { IconDialog } from '../features/agents/IconDialog'
 import { LearnResult } from '../features/result/LearnResult'
 import { useOwnRuns } from '../features/running/ownRuns'
 import { Search } from '../features/search/Search'
+import { useSetups } from '../features/setup/store'
 import { ChooseAgent } from '../features/terminals/ChooseAgent'
 import { StartAgent } from '../features/terminals/StartAgent'
-import { useI18n } from '../i18n/I18nProvider'
+import { part } from '../lib/part'
 import { useLive } from '../lib/useLive'
 import { AgentView } from './AgentView'
 import { isMain } from './context'
@@ -17,24 +16,30 @@ import { AppIcons } from './AppIcons'
 import { useController } from './useController'
 import { WindowBar } from './WindowBar'
 
+/** Its pictures move, and most days nobody adds a project. */
+const Setup = part(() => import('../features/setup/Setup').then((m) => m.Setup))
+const Tour = part(() => import('../features/setup/Tour').then((m) => m.Tour))
+
 export function App() {
-  const { t } = useI18n()
   const app = useController()
   const { ctx, page, editingIcon } = app
   const { a, db, go } = ctx
   const learner = app.outcome && db.agents.find((x) => x.id === app.outcome!.id)
   const error = app.error && <ErrorNotice error={app.error} clear={app.clearError} />
   // An open dialog shows the problem itself.
-  const onPage = !app.adding && !app.starting && !editingIcon && error
+  const onPage = !app.starting && !editingIcon && error
   const inAgent = !isMain(page) && !!a
   const live = useOwnRuns(useLive(inAgent ? a.id : undefined, page === 'running'))
+  const touring = useSetups().touring()
   return (
     <div className={app.busy ? 'app busy' : 'app'}>
       <AppIcons app={app} live={live.problem ? undefined : live.live}>
         <div className="frame">
           <WindowBar />
           <div className="stage">
-            {isMain(page) || !a ? (
+            {app.adding ? (
+              <Setup ctx={ctx} back={app.adding.id} error={onPage} close={app.stopAdding} />
+            ) : isMain(page) || !a ? (
               <MainView
                 ref={app.main}
                 ctx={ctx}
@@ -73,12 +78,7 @@ export function App() {
             {error}
           </IconDialog>
         )}
-        {app.adding && (
-          <Modal title={t('app.addAgent')} close={app.stopAdding}>
-            {error}
-            <AddAgent submit={app.submit} index={db.agents.length} close={app.stopAdding} />
-          </Modal>
-        )}
+        {a && touring === a.id && !app.adding && <Tour ctx={ctx} page={page} />}
         {app.starting && a && (
           <StartAgent
             // On the first page the new session shows in the list there, and nobody is led away.

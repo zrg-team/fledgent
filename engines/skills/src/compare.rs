@@ -53,6 +53,13 @@ pub struct Gap {
     pub problem: Option<String>,
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Compared {
+    /// How many skills every client has in the same version.
+    pub same: usize,
+    pub gaps: Vec<Gap>,
+}
+
 fn changed(dir: &Path) -> i64 {
     let of = |file: folder::File| {
         folder::millis(fs::metadata(dir.join(file.path)).and_then(|m| m.modified()))
@@ -76,7 +83,7 @@ pub fn compare(
     homes: &Homes,
     store: &Store,
     clients: &[Client],
-) -> Result<Vec<Gap>> {
+) -> Result<Compared> {
     let known = Known(store.folders()?, Default::default());
     let groups = [
         (Scope::Repo, places::repo(Path::new(&agent.root)), &agent.own[..]),
@@ -94,7 +101,7 @@ pub fn compare(
     for ((_, name), found) in &all {
         has.extend(found.iter().flat_map(|f| &f.clients).map(|c| (name.clone(), *c)));
     }
-    let mut gaps = vec![];
+    let (mut same, mut gaps) = (0, vec![]);
     for ((scope, name), found) in all {
         let mut versions: BTreeMap<&str, Vec<&Found>> = BTreeMap::new();
         for f in &found {
@@ -119,7 +126,10 @@ pub fn compare(
         let state = match (sides.len(), problem) {
             (0, _) => continue,
             (1, Some(_)) => State::Unread,
-            (1, None) if without.is_empty() => continue,
+            (1, None) if without.is_empty() => {
+                same += 1;
+                continue;
+            }
             (1, None) => State::Missing,
             _ => State::Differs,
         };
@@ -144,7 +154,7 @@ pub fn compare(
         });
     }
     gaps.sort_by(|a, b| (a.state, &a.name).cmp(&(b.state, &b.name)));
-    Ok(gaps)
+    Ok(Compared { same, gaps })
 }
 
 #[cfg(test)]
@@ -178,7 +188,9 @@ mod tests {
         fs::write(two.join("other/more.txt"), "x").unwrap();
         write_skill(&one.join("alone"), "alone", "");
         write_skill(&two.join("ours"), "ours", "");
-        let gaps = compare(&agent(&repo, &["ours"]), &homes, &store, Client::ALL).unwrap();
+        let all = compare(&agent(&repo, &["ours"]), &homes, &store, Client::ALL).unwrap();
+        assert_eq!(all.same, 2);
+        let gaps = all.gaps;
         let rows: Vec<_> = gaps.iter().map(|g| (g.state, &*g.name, &*g.without)).collect();
         assert_eq!(rows, [(State::Differs, "other", &[][..]), (State::Missing, "alone", &[Codex])]);
         assert_eq!(gaps[0].files, ["SKILL.md", "more.txt"]);
@@ -186,14 +198,15 @@ mod tests {
         // Another client reads both of them.
         assert!(gaps[0].sides.iter().all(|s| s.clients.contains(&Opencode) && s.at > 0));
         // The same again gives the same answer, and a change another ID.
-        let again = compare(&agent(&repo, &["ours"]), &homes, &store, Client::ALL).unwrap();
+        let again = compare(&agent(&repo, &["ours"]), &homes, &store, Client::ALL).unwrap().gaps;
         assert_eq!(gaps, again);
         fs::write(two.join("other/more.txt"), "y").unwrap();
-        let later = compare(&agent(&repo, &["ours"]), &homes, &store, Client::ALL).unwrap();
+        let later = compare(&agent(&repo, &["ours"]), &homes, &store, Client::ALL).unwrap().gaps;
         assert_ne!(gaps[0].id, later[0].id);
         assert_eq!(gaps[1].id, later[1].id);
         // Without the client that misses it, there is nothing to say.
-        let few = compare(&agent(&repo, &["ours"]), &homes, &store, &[Claude, Opencode]).unwrap();
+        let few =
+            compare(&agent(&repo, &["ours"]), &homes, &store, &[Claude, Opencode]).unwrap().gaps;
         assert_eq!(few.iter().map(|g| &*g.name).collect::<Vec<_>>(), ["other"]);
     }
     #[test]
@@ -202,7 +215,7 @@ mod tests {
         write_skill(&repo.join(".claude/skills/both"), "both", "");
         write_skill(&homes.shared().join("both"), "both", "Another version.\n");
         write_skill(&homes.of(Claude).join("skills/mine"), "mine", "");
-        let gaps = compare(&agent(&repo, &[]), &homes, &store, Client::ALL).unwrap();
+        let gaps = compare(&agent(&repo, &[]), &homes, &store, Client::ALL).unwrap().gaps;
         let rows: Vec<_> = gaps.iter().map(|g| (g.scope, &*g.name, &*g.without)).collect();
         assert_eq!(rows, [("user", "mine", &[Codex][..])]);
     }
@@ -212,7 +225,7 @@ mod tests {
         let dir = repo.join(".claude/skills/bad");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("SKILL.md"), "# Only text").unwrap();
-        let gaps = compare(&agent(&repo, &[]), &homes, &store, Client::ALL).unwrap();
+        let gaps = compare(&agent(&repo, &[]), &homes, &store, Client::ALL).unwrap().gaps;
         assert_eq!((gaps.len(), gaps[0].state), (1, State::Unread));
         assert_eq!((gaps[0].problem.as_deref(), gaps[0].without.len()), (Some("---"), 0));
     }
@@ -222,7 +235,7 @@ mod tests {
         write_skill(&repo.join(".claude/skills/one"), "one", "");
         fs::create_dir_all(repo.join(".agents/skills")).unwrap();
         if link(&repo.join(".claude/skills/one"), &repo.join(".agents/skills/one")) {
-            assert_eq!(compare(&agent(&repo, &[]), &homes, &store, Client::ALL).unwrap(), []);
+            assert_eq!(compare(&agent(&repo, &[]), &homes, &store, Client::ALL).unwrap().gaps, []);
         }
     }
 }

@@ -162,3 +162,9 @@
 .autoChoice .link[data-asks] {
   color: var(--caution);
 }
+.autoChoice select {
+  width: auto;
+  max-width: 100%;
+  margin-top: 6px;
+  justify-self: start;
+}

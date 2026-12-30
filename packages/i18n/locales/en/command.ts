@@ -72,6 +72,7 @@ export const command = {
   help_sync_all: 'Solve everything that is safe. --rest also decides where nothing shows the right side',
   help_sync_leave: 'Leave a mismatch as it is, or open it again',
   help_sync_memory: 'Let all clients of this project use one memory, or each its own',
+  help_sync_auto: 'Settle what differs later by a rule when a session starts, or let it wait for you',
   help_costs: 'Report what this project has used, or all of them',
   help_ui: 'Open Fledgent in the browser. --demo shows sample data',
   help_root: 'Goes with every command: the folder of the project, if you are not in it',

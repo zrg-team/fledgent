@@ -33,6 +33,8 @@ export class Rows {
   whole = true
   /** What stays at the top of the box while the rows move covers so many pixels of them. */
   lid = 0
+  /** There are other lists in the same box. What grows above this one is only made up for in it. */
+  among = false
 
   private keys: readonly string[] = []
   private index = new Map<string, number>()
@@ -179,7 +181,8 @@ export class Rows {
     this.top = box.scrollTop
     const lead = inner.top - outer.top - box.clientTop + this.top
     // Something above the rows has come or gone.
-    const moved = this.placed ? lead - this.lead : 0
+    const inside = !this.among || this.lead < this.top
+    const moved = this.placed && inside ? lead - this.lead : 0
     this.lead = lead
     this.placed = true
     if (!this.follows) this.top += moved

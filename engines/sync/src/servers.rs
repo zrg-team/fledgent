@@ -63,6 +63,14 @@ pub struct Gap {
     pub parts: Vec<Part>,
 }
 
+/// What comes of a comparison.
+#[derive(Debug, Default, PartialEq)]
+pub struct Compared {
+    /// How many servers every client has, or reaches.
+    pub same: usize,
+    pub gaps: Vec<Gap>,
+}
+
 /// What starts a package, and the word behind it that is not the package yet.
 const RUNNERS: [(&str, &str); 7] = [
     ("npx", ""),
@@ -237,7 +245,7 @@ fn parts(a: (&Server, &Form), b: (&Server, &Form)) -> Vec<Part> {
     all
 }
 /// `clients` are those on this computer.
-pub fn compare(servers: &[Server], clients: &[Client]) -> Vec<Gap> {
+pub fn compare(servers: &[Server], clients: &[Client]) -> Compared {
     let forms: Vec<Form> = servers.iter().map(form).collect();
     let here = |c: Client| clients.contains(&c);
     let mut groups: Vec<Vec<usize>> = vec![];
@@ -278,11 +286,12 @@ pub fn compare(servers: &[Server], clients: &[Client]) -> Vec<Gap> {
             }
         }
     }
-    let mut gaps = vec![];
+    let (mut same, mut gaps) = (0, vec![]);
     for mut group in groups {
         group.sort_unstable();
         // Every client reaches a server that is shared, so nobody misses it.
         if group.iter().any(|i| servers[*i].shared) {
+            same += 1;
             continue;
         }
         // Whatever comes later in the settings of a client is what it uses.
@@ -323,7 +332,10 @@ pub fn compare(servers: &[Server], clients: &[Client]) -> Vec<Gap> {
         let without: Vec<Client> = clients.iter().copied().filter(|c| !has(c)).collect();
         let state = match sides.len() {
             0 => continue,
-            1 if without.is_empty() => continue,
+            1 if without.is_empty() => {
+                same += 1;
+                continue;
+            }
             // Nobody misses what its only client has turned off.
             1 if !servers[used[0]].on => continue,
             1 => State::Missing,
@@ -337,7 +349,7 @@ pub fn compare(servers: &[Server], clients: &[Client]) -> Vec<Gap> {
         gaps.push(Gap { id, state, name, sides, without, parts: found });
     }
     gaps.sort_by(|a, b| a.state.cmp(&b.state).then_with(|| a.name.cmp(&b.name)));
-    gaps
+    Compared { same, gaps }
 }
 
 #[cfg(test)]
@@ -362,7 +374,7 @@ mod tests {
                 spec: spec.as_object().unwrap(),
             })
             .collect();
-        compare(&servers, all)
+        compare(&servers, all).gaps
     }
     fn what(gaps: &[Gap]) -> Vec<What> {
         gaps.iter().flat_map(|g| g.parts.iter().map(|p| p.what)).collect()

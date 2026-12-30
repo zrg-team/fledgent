@@ -125,6 +125,9 @@ impl Service {
                 if let Request::SyncShare { on } = r {
                     return Ok(Some(Own::Memory(self.share_memory(&a, on)?)));
                 }
+                if let Request::SetUp(all) = r {
+                    return Ok(Some(Own::Sync(self.set_up(&a, all)?)));
+                }
                 if subject.op.starts_with("sync") {
                     return Ok(Some(Own::Sync(self.change_alike(&a, r)?)));
                 }

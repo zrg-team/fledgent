@@ -34,7 +34,7 @@ To look around with sample data only, run `npm run demo`.
 The main menu is on the left. The button beside the logo collapses it to its icons, and the round button on its edge brings it back. Ctrl+B does both. It collapses by itself when you open a project. On all pages of the main menu it stays as you left it.
 
 - **Search**, at the top, leads to anything in the app, wherever you are. Ctrl+K opens it too. See [Searching](#searching).
-- **Projects** lists your projects, each with its folder. Select one to open it, or **Add project** to choose another folder. The **…** menu of a card changes its icon or deletes the project. See [Deleting a project](#deleting-a-project).
+- **Projects** lists your projects, each with its folder. Select one to open it, or **Add project** to add another one. See [Adding a project](#adding-a-project). The **…** menu of a card changes its icon or deletes the project. See [Deleting a project](#deleting-a-project).
 - **Sessions** is where your agents work, as many at the same time as you like. A number shows how many run, and it turns orange when one needs you. See [Working with agents](#working-with-agents).
 - **Memory** shows what your clients remember, for all projects and for each of them. See [Memory](#memory).
 - **Apps** makes a project ready for one kind of work, such as short videos, slides or sprite stacks. See [Apps](#apps).
@@ -45,7 +45,7 @@ The main menu is on the left. The button beside the logo collapses it to its ico
 
 An open project has its own tabs: **Overview**, **Sessions**, **Running**, **Results**, **Memory**, **Grown**, **Freehand**, **Skills**, **MCP**, **Apps**, **Costs** and **Storage**. At the top right, the clock opens its **Activity** and the gear its **Settings**. **Auto learn** beside them has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and for Freehand. It says whether the project does any of this by itself. To switch to another project, select its name at the top. The tab that you are on stays open.
 
-To give a project another picture, choose **Customize icon** in the **…** menu of its card, or select the palette beside it in the switcher. The same editor is available when you add a project and in its **Settings**.
+To give a project another picture, choose **Customize icon** in the **…** menu of its card, or select the palette beside it in the switcher. The same editor is available in its **Settings**, and when you add a project under **Name, icon and client**.
 
 - **Character** lets you combine a character, expression and accessory. **Shuffle** tries a new combination.
 - **Draw** starts a 16 × 16 pixel drawing from a template or a blank grid. Drag to paint, or move with the arrow keys and press Space. You can mirror strokes, fill areas, erase and undo.
@@ -57,7 +57,7 @@ Select **Save** to keep your choices for this project. **Reset** followed by **S
 
 ## First steps
 
-1. Select **Choose project folder** and pick a repo. Fledgent suggests the client that most of your projects use, and you can take any other. When you open the project, Fledgent reads its past sessions by itself: how many there are, which check commands passed, and conventions you repeat. That is local and calls no model.
+1. Select **Choose project folder** and [add your project](#adding-a-project). When you open it, Fledgent reads its past sessions by itself: how many there are, which check commands passed, and conventions you repeat. That is local and calls no model.
 2. Let it learn from the context you have. The **Grown** card on the **Overview** lists every skill, with where it is from and how far it is:
    - **From sessions.** What comes back in your sessions becomes a skill: a rule that you repeat, the check commands that worked, or a short text on how a task is done. **Find skills** in the card reads the session history. A text needs three sessions that qualify. If there are too few, it tells you so.
    - **From documents.** Select **Add** in the **Documents** card and choose what was found in your project, or other files and folders. See [Learning from documents](#learning-from-documents).
@@ -68,6 +68,30 @@ Select **Save** to keep your choices for this project. **Reset** followed by **S
 To let all of this happen without asking, see [Learning automatically](#learning-automatically).
 
 The sessions are read when there is a reason to: each time you open the project or its **Running** tab, when a session there ends or stops, and before the project learns by itself. While nothing happens, they are read once an hour. **Rescan** reads them at once. To keep proposals up to date while the app is closed too, turn on **Read sessions in the background** in the project's **Settings**, where you also set how often it reads them at least. The default is once an hour. It is not an OS service, so you may need to restart it after a reboot.
+
+## Adding a project
+
+Each client knows something else about your project. So Fledgent compares them first, and gets all of them to the same state before you start. That takes a second or less, calls no model, and saves nothing until the last click.
+
+1. **Choose the folder.** Fledgent lists the folders in which your clients have worked. **Choose folder** opens the folder window of your system for any other one, and **Start a new one** makes a folder.
+2. **See what does not match.** You see who knows what, and how many instructions, skills and MCP servers are missing or different. **Fix all automatically** settles them with one click. Where nothing shows which version is right, one rule decides for all of them: the newer one, what most clients have, or what one client has. What nobody should decide for you stays as it is, such as a server that a file of the repo names.
+3. **Look into it, if you like.** The list has an answer for each entry already. Filter by kind or by problem, search, open one to compare both versions, and choose another one.
+4. **Say what you are building,** for a new project. Every session starts with it.
+5. **Choose what happens by itself.** Each card says what it costs from your plan:
+
+   | Card | What it does | At first |
+   | --- | --- | --- |
+   | **Stay in sync** | [One memory for all clients](#one-memory-for-all-clients). What differs later is settled by the same rule. The provider of each client gets the memories, too | On |
+   | **Tidy memories** | [Optimizes memories](#optimize-memories) automatically | On for a folder that is in use already |
+   | **Grow** | [Learns from your sessions](#learning-automatically) | Off |
+   | **Freehand** | One tool instead of many, and every client reaches every server | On |
+
+   **Name, icon and client** changes how the project looks and which client is suggested first.
+6. **Finish setup** saves all of it at once. None of your files changes. Fledgent adds one small file for each client to the folder, its [profile](#files-added-to-your-repo). The last page shows what each client is told, and **Show me around** leads through the project.
+
+**Finish later** saves only the project. A button on its **Overview** brings you back to where you were.
+
+Everything can be changed afterwards: the switches under **Auto learn**, and what was settled in **Your clients** on the [Overview](#overview).
 
 ## Overview
 
@@ -456,7 +480,7 @@ Fledgent never changes the `CLAUDE.md` or `AGENTS.md` of a repo for this.
 
 ### One memory for all clients
 
-At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, and under **Auto learn** at the top of it. It is off until you turn it on.
+At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, and under **Auto learn** at the top of it. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
 
 - **Which notes:** those that Claude Code keeps for this project. When it keeps none, because it is not installed or its memory is off, the project gets a folder in `~/.fledgent/memory/projects`.
 - **What a session gets:** a list of the most useful notes that its client does not know yet. It can read them, search in all of them, and write new ones. Each note says which client wrote it.
@@ -477,6 +501,7 @@ Fledgent finds these mismatches and solves them **without changing one of your f
 - **Select the line** for the list. Each entry says who misses something, or has all versions with their file. There you choose which version counts with **Use this**, or keep both with **Leave it**.
 - **One rule can decide the rest:** the version changed last, the one that most clients have, or the one of a client.
 - **Settled** at the end of the list has everything that you have solved or left. **Take back** opens it again.
+- **Settle what differs later** under **Auto learn** applies your rule to new mismatches as well, each time that a session starts or you open the project. A new MCP server always waits for you, and so does what you have taken back.
 
 The same works in a terminal:
 
@@ -484,6 +509,7 @@ The same works in a terminal:
 fledgent sync               # what does not match
 fledgent sync solve --all   # solve everything that is safe
 fledgent sync undo ID       # take one back
+fledgent sync auto newer    # settle what differs later by this rule, or `off`
 ```
 
 - **Instructions:** a session is told what the files of its client do not say, or say in an older form.
@@ -492,7 +518,7 @@ fledgent sync undo ID       # take one back
 
 **Safe** is only what nobody contradicts. When two files say something different, Fledgent decides alone only if just one of them has changed since both were the same, or if the project shows it: with a `pnpm-lock.yaml`, "use pnpm" is right. For all others one answer is enough: with `sync solve --all --rest newer` the side counts that was changed last, with `--rest most` the one that most clients have, and with `--rest claude` the one of this client. You can also choose for a single one with `sync solve ID --with NUMBER`, or leave it as it is with `sync leave ID`. A server that a file of the project names always waits for you, because it starts a program that somebody else may have chosen.
 
-A solution belongs to the texts that you have seen. When one of them changes later, the mismatch is open again. **Sessions that you start outside Fledgent** only read the files of their client, so they do not get any of this.
+A solution belongs to the texts that you have seen. When one of them changes later, the mismatch is open again, unless a rule settles it. **Sessions that you start outside Fledgent** only read the files of their client, so they do not get any of this.
 
 ### Optimize memories
 

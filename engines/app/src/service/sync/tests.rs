@@ -148,7 +148,7 @@ fn a_server_goes_to_everybody_through_freehand() {
     );
     let w = world(&desk, &[]);
     let look = |a: &Agent| servers::gaps(&w, a, &[Cc, Cx]);
-    let gaps = look(&a);
+    let (gaps, same) = look(&a);
     let rows: Vec<_> = gaps.iter().map(|g| (&*g.title, g.state, g.safe, g.scope)).collect();
     let wanted = [
         ("both", State::Differs, false, "user"),
@@ -162,9 +162,11 @@ fn a_server_goes_to_everybody_through_freehand() {
     assert!(gaps.iter().all(|g| g.area == Area::Servers && g.how == Some(How::Route)));
     // As soon as every client reaches it, nobody misses it.
     crate::clients::routes::switch(&w, &mut a, &gaps[1].sides[0].key, true).unwrap();
-    assert_eq!(look(&a).iter().map(|g| &*g.title).collect::<Vec<_>>(), ["both", "theirs"]);
+    let (gaps, more) = look(&a);
+    assert_eq!(gaps.iter().map(|g| &*g.title).collect::<Vec<_>>(), ["both", "theirs"]);
+    assert_eq!(more, same + 1);
     a.settings.freehand = Some(false);
-    let gaps = look(&a);
+    let (gaps, _) = look(&a);
     assert_eq!((gaps[1].how, gaps[1].safe), (None, false));
     assert_eq!(gaps[1].why.as_ref().unwrap().code(), Some("syncNeedsFreehand"));
 }
@@ -179,7 +181,7 @@ fn some_entries_are_only_about_one_client() {
 }
 #[test]
 fn one_rule_decides_what_nothing_shows() {
-    use super::{Rule, Side};
+    use super::{decide, Rule, Side};
     let side = |key: &str, clients: &[Client], at: Option<f64>, version: Option<&str>| Side {
         key: key.into(),
         clients: clients.to_vec(),
@@ -189,7 +191,7 @@ fn one_rule_decides_what_nothing_shows() {
         version: version.map(str::to_owned),
         at,
     };
-    let by = |rule: Rule, sides: &[Side]| rule.decide(sides).unwrap().key.clone();
+    let by = |rule: Rule, sides: &[Side]| sides[decide(rule, sides).unwrap()].key.clone();
     let sides = [side("a", &[Cc], Some(5.0), None), side("b", &[Cx, Oc], Some(3.0), None)];
     assert_eq!((by(Rule::Newer, &sides), by(Rule::Most, &sides)), ("a".into(), "b".into()));
     assert_eq!(by(Rule::One(Oc), &sides), "b");
@@ -198,9 +200,40 @@ fn one_rule_decides_what_nothing_shows() {
     assert_eq!((by(Rule::One(Oc), &sides), by(Rule::Most, &sides)), ("a".into(), "a".into()));
     let same = [side("a", &[Cc], None, None), side("b", &[Cx], None, None)];
     assert_eq!(by(Rule::Newer, &same), "a");
+    // Everybody else calls them as they are written in a request.
+    for rule in Rule::all() {
+        assert_eq!(serde_json::to_value(rule).unwrap(), rule.name());
+    }
     let read = |text: &str| serde_json::from_value::<Rule>(json!(text)).ok();
     assert_eq!(
         (read("most"), read("codex"), read("x")),
         (Some(Rule::Most), Some(Rule::One(Cx)), None)
     );
+}
+#[test]
+fn settling_again_keeps_and_takes_back_what_was_chosen() {
+    use super::{settle, Look};
+    let more = RULES.to_owned() + "- Prices are saved in cents\n- Use pnpm\n";
+    let files = [("work/shop/CLAUDE.md", RULES), ("work/shop/AGENTS.md", &*more)];
+    let (desk, root) = desk("sync-settle", &files);
+    let look = |r: Read| Look { clients: Client::ALL.to_vec(), same: 0, gaps: r.gaps(&root) };
+    let first = look(read(&desk, &root, &BTreeSet::new()));
+    let [cents, pnpm] = &first.gaps[..] else { panic!("{:?}", first.gaps) };
+    let (w, mut a) = (world(&desk, &[]), agent(&desk));
+    let ids = |a: &Agent| -> (Vec<String>, Vec<String>) {
+        let sync = a.sync.clone().unwrap_or_default();
+        let solved = sync.solved.unwrap_or_default().into_iter().map(|s| s.id).collect();
+        (solved, sync.left.unwrap_or_default())
+    };
+    let own = |g: &Mismatch| vec![g.id.clone()];
+    let rest = first.rest(None, |g| g.id != cents.id).unwrap();
+    settle(&w, &mut a, &first, &rest, &own(cents)).unwrap();
+    assert_eq!(ids(&a), (own(pnpm), own(cents)));
+    // The user has changed both answers.
+    settle(&w, &mut a, &first, &solve(&first.gaps[..1], 0), &own(pnpm)).unwrap();
+    assert_eq!(ids(&a), (own(cents), own(pnpm)));
+    // What is no longer in the files is forgotten.
+    desk.write("work/shop/AGENTS.md", RULES);
+    settle(&w, &mut a, &look(read(&desk, &root, &BTreeSet::new())), &[], &[]).unwrap();
+    assert_eq!(ids(&a), (vec![], vec![]));
 }

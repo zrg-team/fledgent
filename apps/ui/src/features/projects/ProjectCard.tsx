@@ -2,6 +2,7 @@ import type { View } from '@fledgent/contracts'
 import {
   Blocks,
   Ellipsis,
+  Flag,
   FolderOpen,
   Palette,
   Play,
@@ -23,6 +24,7 @@ import { preview } from '../../services/api'
 import { AgentAvatar, useAgentColor } from '../agents/AgentAvatars'
 import { appName } from '../apps/model'
 import { grownCount } from '../grown/growing'
+import { useSetups } from '../setup/store'
 import { isOver, seenIn, showSeen, type Seen } from '../terminals/seen'
 
 const learning = {
@@ -42,6 +44,7 @@ function shine(e: PointerEvent<HTMLElement>) {
 /** One agent at a glance: what it does right now, what it has learned and what waits for the user. */
 export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () => void }) {
   const { t, fmt } = useI18n()
+  const setups = useSetups()
   const waiting = a.pending.length,
     state = learnState(a),
     uses = a.policy.apps?.map((u) => appName(u.id, t)).join(', ')
@@ -77,6 +80,12 @@ export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () 
         </p>
       ) : now ? (
         <Now x={now} open={() => showSeen(ctx, now)} />
+      ) : setups.left(a.id) ? (
+        <button className="projectNow" data-s="waiting" onClick={() => ctx.finishSetup(a.id)}>
+          <Flag />
+          <b className="cut">{t('setup.unfinished')}</b>
+          <span>{t('setup.goOn')}</span>
+        </button>
       ) : (
         <button className="projectNow" data-s="none" onClick={() => ctx.run(a.id)}>
           <Plus />

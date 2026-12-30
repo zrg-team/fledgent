@@ -1,12 +1,22 @@
-import { clients, type Client, type Mismatch, type SyncLook } from '@fledgent/contracts'
+import { clients, type Client, type Mismatch, type SyncLook, type SyncRule } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
-import { Cable, Check, ChevronDown, Equal, EqualNot, GraduationCap, ScrollText, Undo2 } from 'lucide-react'
+import {
+  Cable,
+  Check,
+  ChevronDown,
+  Equal,
+  EqualNot,
+  GraduationCap,
+  ScrollText,
+  Undo2,
+} from 'lucide-react'
 import { useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { lacking, sumUp, type Settled, type Sum } from '../sync/model'
+import { RuleSelect } from '../sync/RuleSelect'
 import type { Shared } from './Board'
 import { connected } from './model'
 import { Item, Quick, Rest, Row, Scroll, someOf } from './parts'
@@ -65,7 +75,9 @@ export function Alike({ ctx, folds, look }: Props & { look?: SyncLook }) {
             tip={t('sync.solveAbout')}
             disabled={ctx.working}
             // Only what is in the list, and not what a client misses that nobody uses here.
-            act={() => ctx.send({ op: 'syncSolve', picks: safe.slice(0, atOnce).map((gap) => ({ gap })) })}
+            act={() =>
+              ctx.send({ op: 'syncSolve', picks: safe.slice(0, atOnce).map((gap) => ({ gap })) })
+            }
           />
         )}
       </Row>
@@ -114,24 +126,12 @@ function Differences({ ctx, folds, sum, own }: Props & { sum: Sum; own: Client[]
 /** One rule for everything where nothing shows the right side. Nobody decides a hundred one by one. */
 function OneRule({ ctx, sum: { safe, choice }, own }: { ctx: Ctx; sum: Sum; own: Client[] }) {
   const { t } = useI18n()
-  const [rule, choose] = useState<'newer' | 'most' | Client>('newer')
+  const [rule, choose] = useState<SyncRule>(ctx.a.sync?.rule ?? 'newer')
   return (
     <div className="whAdd whRule">
       <small>{t('sync.rest', { count: choice })}</small>
       <div className="whActs">
-        <select
-          aria-label={t('sync.restLabel')}
-          value={rule}
-          onChange={(e) => choose(e.target.value as typeof rule)}
-        >
-          <option value="newer">{t('sync.rest_newer')}</option>
-          {own.length > 2 && <option value="most">{t('sync.rest_most')}</option>}
-          {own.map((c) => (
-            <option key={c} value={c}>
-              {t('sync.rest_one', { client: names[c] })}
-            </option>
-          ))}
-        </select>
+        <RuleSelect rule={rule} own={own} choose={choose} />
         <Quick
           icon={Check}
           as="main"
@@ -194,7 +194,8 @@ function Back({ ctx, list }: { ctx: Ctx; list: Settled[] }) {
 function Difference({ ctx, folds, g, own }: Props & { g: Mismatch; own: Client[] }) {
   const { t, fmt } = useI18n()
   // Another client is only named when nobody else has it.
-  const known = (all: Client[]) => (all.some((c) => own.includes(c)) ? all.filter((c) => own.includes(c)) : all),
+  const known = (all: Client[]) =>
+      all.some((c) => own.includes(c)) ? all.filter((c) => own.includes(c)) : all,
     list = (all: Client[]) => fmt.list(known(all).map((c) => names[c]))
   const has = g.sides.flatMap((s) => s.clients),
     [only] = g.sides,
@@ -226,7 +227,9 @@ function Difference({ ctx, folds, g, own }: Props & { g: Mismatch; own: Client[]
       {!!g.files?.length && <p>{t('sync.files', { files: g.files.join(', ') })}</p>}
       {g.sides.map((s, i) => {
         const likely = g.likely?.side === i ? g.likely.why : undefined,
-          text = [s.above, (g.sides.length > 1 || s.text !== g.title) && s.text].filter(Boolean).join('\n')
+          text = [s.above, (g.sides.length > 1 || s.text !== g.title) && s.text]
+            .filter(Boolean)
+            .join('\n')
         return (
           <div key={s.key} className="whSide" data-likely={(likely && likely !== 'later') || undefined}>
             <div>

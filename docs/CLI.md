@@ -59,6 +59,7 @@ A command that finds that Fledgent has just saved something else reads the proje
 | `sync`, `sync show ID` | List what the instructions, skills and MCP servers of your clients do not have in common in this project, or show one of these mismatches |
 | `sync solve --all`, `sync solve ID [--with NUMBER]` | Solve everything that is safe, or one mismatch. `--with 2` says that the second side counts. No file changes |
 | `sync solve --all --rest newer\|most\|CLIENT` | Also decide where nothing shows the right side: the one that was changed last, the one that most clients have, or the one of a client |
+| `sync auto newer\|most\|CLIENT`, `sync auto off` | Settle what differs later by this rule when a session starts, or let it wait for you |
 | `sync leave ID`, `sync undo ID` | Leave a mismatch as it is, or open it again |
 | `sync memory on\|off` | Let all clients of this project use one memory, or each its own |
 | `memory [NAME]`, `memory find WORDS` | List the notes of this memory, read one, or search their texts |

@@ -46,6 +46,10 @@ export const sync: Translated<'sync'> = {
   rest_most: 'Bản mà nhiều client có nhất',
   rest_one: 'Bản của {client}',
 
+  auto: 'Tự giải quyết chỗ lệch sau này',
+  autoOn: 'Khi hướng dẫn hoặc skill khác nhau, phiên mới bắt đầu với bản này:',
+  autoOff: 'Chỗ lệch sẽ chờ bạn ở trang Tổng quan.',
+
   solved: 'Đã giải quyết',
   left: 'Giữ nguyên',
   back: 'Hoàn tác',

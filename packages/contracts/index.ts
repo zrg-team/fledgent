@@ -22,6 +22,7 @@ export * from './preview'
 export * from './find'
 export * from './review'
 export * from './sync'
+export * from './setup'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import type { RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
@@ -35,6 +36,7 @@ import {
   type MemoryReply,
 } from './memory'
 import {
+  SyncAuto,
   SyncLeave,
   SyncSolve,
   SyncState,
@@ -43,6 +45,7 @@ import {
   type SyncDone,
   type SyncLook,
 } from './sync'
+import { SetUp, type FolderLook, type FoundFolder, type SetupAsk } from './setup'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
@@ -591,6 +594,8 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('syncSolve'), ...ref, ...SyncSolve }).strict(),
   z.object({ op: z.literal('syncUndo'), ...ref, ...SyncUndo }).strict(),
   z.object({ op: z.literal('syncLeave'), ...ref, ...SyncLeave }).strict(),
+  z.object({ op: z.literal('syncAuto'), ...ref, ...SyncAuto }).strict(),
+  z.object({ op: z.literal('setUp'), ...ref, ...SetUp }).strict(),
   /** An empty text takes them away. */
   z.object({ op: z.literal('instructions'), ...ref, text: Instructions }).strict(),
   z.object({ op: z.literal('install'), ...ref, client: Client }).strict(),
@@ -648,6 +653,7 @@ export type Ask =
   | NearbyAsk
   | GuideAsk
   | SyncAsk
+  | SetupAsk
   | MarketAsk
   | TerminalAsk
   | StorageAsk
@@ -667,6 +673,8 @@ export type AskReply = {
     | Machine
     | Guides
     | SyncLook
+    | FoundFolder[]
+    | FolderLook
     | Nearby[]
     | Evaluations
     | Market

@@ -7,10 +7,11 @@ import {
   type SyncSide,
   type View,
 } from '@fledgent/contracts'
+import { folderAt } from './folders'
 import { sampleGuides } from './guides'
 
 type Gap = Omit<Mismatch, 'status'>
-type Settle = Extract<Request, { op: 'syncSolve' | 'syncUndo' | 'syncLeave' }>
+type Settle = Extract<Request, { op: 'syncSolve' | 'syncUndo' | 'syncLeave' | 'syncAuto' | 'setUp' }>
 
 const hour = 3600000
 const now = Date.now()
@@ -44,6 +45,7 @@ function skillGap(name: string, scope: Gap['scope'], files: string[], n: number)
     ...{ id: `b${n}`.padEnd(16, '0'), area: 'skills', scope, state: 'differs', title: name, files },
     sides: [side('.claude', ['claude', 'opencode'], 30), side('.agents', ['codex'], 300)],
     ...{ without: [], likely: { side: 0, why: 'later' }, how: 'tell', safe: false, choice: true },
+    by: { newer: 0, most: 0, claude: 0, opencode: 0, codex: 1 },
   }
 }
 /** Servers that a client has, and that are not turned on for all of them. */
@@ -57,7 +59,8 @@ const serverGaps = (a: View): Gap[] =>
       ...{ without: others(has), how: 'route' },
     }
   })
-const gapsOf = (a: View): Gap[] => [
+/** Some were folders that the setup has found, and those have differences of their own. */
+const gapsOf = (a: View): Gap[] => folderAt(a.root)?.gaps ?? [
   ...guideGaps(a.id),
   ...(a.kit?.skills.length
     ? [
@@ -75,7 +78,7 @@ export function alikeSample(a: View): SyncLook {
     const status = left.includes(g.id) ? 'left' : solved.some((s) => s.id === g.id) ? 'solved' : 'open'
     return { ...g, status }
   })
-  return { clients: [...clients], same: 2, gaps }
+  return { clients: [...clients], same: folderAt(a.root)?.same ?? 2, gaps }
 }
 
 /** Solves, takes back or leaves something in a sample project. */
@@ -86,10 +89,22 @@ export function settleSample(a: View, r: Settle) {
     if (route) route.enabled = enabled
   }
   let count = 1
-  if (r.op === 'syncSolve') {
+  if (r.op === 'syncAuto') sync.rule = r.rule
+  else if (r.op === 'syncSolve' || r.op === 'setUp') {
     const open = alikeSample(a).gaps.filter((g) => g.status === 'open')
-    const picks =
-      r.picks ?? open.filter((g) => g.safe || (r.rest && g.choice)).map((g) => ({ gap: g.id, side: '' }))
+    const chosen: { gap: string; side?: string }[] = r.picks ?? [],
+      kept = 'left' in r ? (r.left ?? []) : [],
+      free = open.filter((g) => ![...kept, ...chosen.map((p) => p.gap)].includes(g.id))
+    const all = r.op === 'setUp' ? !!r.rest : !r.picks,
+      ruled = (g: Gap) => (r.rest && g.choice ? g.by?.[r.rest] : undefined)
+    const picks = [
+      ...chosen,
+      ...(all ? free : []).flatMap((g) => {
+        const side = g.safe ? (g.likely?.side ?? 0) : ruled(g)
+        return side === undefined ? [] : [{ gap: g.id, side: g.sides[side]!.key }]
+      }),
+    ]
+    sync.left = [...(sync.left ?? []), ...kept]
     const news = picks.flatMap((p) => {
       const g = open.find((x) => x.id === p.gap)
       return g ? [{ id: g.id, area: g.area, side: p.side || g.sides[g.likely?.side ?? 0]!.key }] : []
@@ -106,7 +121,8 @@ export function settleSample(a: View, r: Settle) {
     sync.left = (sync.left ?? []).filter((id) => id !== r.gap)
     if (!r.back) sync.left.push(r.gap)
   }
-  const title = r.op === 'syncLeave' ? gapsOf(a).find((g) => g.id === r.gap)?.title : String(count)
+  const title = r.op === 'syncLeave' ? gapsOf(a).find((g) => g.id === r.gap)?.title : String(count),
+    rule = r.op === 'syncAuto' && (r.rule ? 'on' : 'off')
   const kind = r.op === 'syncLeave' && r.back ? 'syncLook' : r.op
-  a.events.unshift({ at: Date.now(), rev: a.rev, kind, detail: title ?? '' })
+  a.events.unshift({ at: Date.now(), rev: a.rev, kind, detail: rule || (title ?? '') })
 }

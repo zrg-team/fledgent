@@ -1,4 +1,4 @@
-import { ownDraftTests, ownTestLimit, usesFreehand } from '@fledgent/contracts'
+import { clients, ownDraftTests, ownTestLimit, usesFreehand } from '@fledgent/contracts'
 import { ChevronDown, Sprout } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Popover } from '../components/Popover'
@@ -9,6 +9,7 @@ import { TidyState } from '../features/memory/tidy/TidyState'
 import { useAutoTidy } from '../features/memory/tidy/useAutoTidy'
 import { wantTidy } from '../features/memory/tidy/useTidy'
 import { useSharing } from '../features/memory/useSharing'
+import { RuleSelect } from '../features/sync/RuleSelect'
 import { useI18n } from '../i18n/I18nProvider'
 import { learnState } from '../lib/agent'
 import type { Ctx } from './context'
@@ -24,7 +25,9 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
     documents = useGrow(ctx, 'documents'),
     memories = useAutoTidy(ctx),
     sharing = useSharing(ctx),
-    freehand = usesFreehand(a)
+    freehand = usesFreehand(a),
+    rule = a.sync?.rule,
+    own = clients.filter((c) => a.profiles[c].state !== 'absent')
   const starting = [sessions, documents].some((x) => x.on && x.busy),
     grow = { sessions: sessions.on, documents: documents.on }
   const learns = learnState({ grow, awake: a.awake || starting }),
@@ -113,6 +116,16 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
             flip={() => void sharing.set(!sharing.on)}
           >
             <small>{t(sharing.on ? 'memory.shareOn' : 'memory.shareOff')}</small>
+          </Choice>
+          <Choice
+            title={t('sync.auto')}
+            on={!!rule}
+            flip={() => void send({ op: 'syncAuto', rule: rule ? undefined : 'newer' })}
+          >
+            <small>{t(rule ? 'sync.autoOn' : 'sync.autoOff')}</small>
+            {rule && (
+              <RuleSelect rule={rule} own={own} choose={(rule) => void send({ op: 'syncAuto', rule })} />
+            )}
           </Choice>
         </Popover>
       )}

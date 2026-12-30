@@ -362,6 +362,33 @@ pub struct SyncState {
     pub left: Option<Vec<String>>,
     /// The clients that were on this computer when something was solved.
     pub among: Option<Vec<Client>>,
+    /// What differs later is settled by this rule when a session starts. Without one it waits.
+    pub rule: Option<Rule>,
+}
+/// Which side counts where nothing shows the right one. It is one answer for all of them, because
+/// nobody wants to decide a hundred of them one by one.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Rule {
+    /// The one that was changed last, or has the higher version.
+    Newer,
+    /// The one that most clients have.
+    Most,
+    /// The one of this client, as far as it has one.
+    #[serde(untagged)]
+    One(Client),
+}
+impl Rule {
+    pub fn all() -> impl Iterator<Item = Rule> {
+        [Rule::Newer, Rule::Most].into_iter().chain(Client::ALL.iter().map(|c| Rule::One(*c)))
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Rule::Newer => "newer",
+            Rule::Most => "most",
+            Rule::One(client) => client.name(),
+        }
+    }
 }
 /// A mismatch that is solved. Its ID changes with its texts, so nobody is told something that has
 /// changed since.

@@ -32,8 +32,11 @@ function doneKey(r: Request, sample: boolean): DoneKey {
       return r.on ? 'app.done_memoryAutoOn' : 'app.done_memoryAutoOff'
     case 'syncShare':
       return r.on ? 'app.done_syncShareOn' : 'app.done_syncShareOff'
+    case 'syncAuto':
+      return r.rule ? 'app.done_syncAutoOn' : 'app.done_syncAutoOff'
     case 'syncLeave':
       return r.back ? 'app.done_syncLeaveBack' : 'app.done_syncLeave'
+    case 'setUp':
     case 'syncSolve':
     case 'syncUndo':
     case 'memoryApply':
@@ -63,7 +66,6 @@ function doneKey(r: Request, sample: boolean): DoneKey {
     case 'dropApp':
     case 'rollback':
     case 'instructions':
-    case 'create':
     case 'setIcon':
     case 'removeAgent':
       return `app.done_${r.op}`

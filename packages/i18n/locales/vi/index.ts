@@ -25,6 +25,7 @@ import { map } from './map'
 import { overview } from './overview'
 import { guides } from './guides'
 import { sync } from './sync'
+import { setup } from './setup'
 import { optimize } from './optimize'
 import { documents } from './documents'
 import { grow } from './grow'
@@ -79,6 +80,7 @@ export const vi = {
     overview,
     guides,
     sync,
+    setup,
     optimize,
     documents,
     grow,

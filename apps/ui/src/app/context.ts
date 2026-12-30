@@ -138,6 +138,8 @@ export type AppCtx = {
   editIcon: (id: string) => void
   /** Shows the map of an agent. */
   openProject: (agent: string) => void
+  /** Goes on with the setup of a project that was left for later. */
+  finishSetup: (agent: string) => void
   /** Shows what an agent has made. */
   openResults: (agent: string) => void
   /** Shows what the agents remember about a project. */

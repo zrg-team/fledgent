@@ -5,13 +5,10 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { client, clients, drift, everything, key } from './drift.mjs'
 import { age, home } from './home.mjs'
 import { note } from './notes.mjs'
 import { program } from './program.mjs'
-
-const clients = ['claude', 'codex', 'opencode']
-/** It is never started. Only its version is asked for. */
-const client = `console.log(process.argv[2] === '--version' ? 'v2.6.7' : '')`
 
 /** A project in which Claude Code has noted two things. */
 async function shop(t) {
@@ -185,49 +182,6 @@ test('without the notes of a client there is a folder of its own', { timeout: 12
     assert.match(text, /- tests — with make/, client)
   }
 })
-
-const rules = `# Shop
-
-- Run the tests before every commit
-- Write short sentences in documents
-- Use npm
-
-## Release
-
-Before a release:
-
-- Ask the owner first
-`
-const skill = (name, text) => `---\nname: ${name}\ndescription: How to ${name}.\n---\n${text}\n`
-const key = 'sk-made-up-0123456789abcdef'
-/** One mismatch of each kind. */
-function drift(h) {
-  h.put('shop/pnpm-lock.yaml', '')
-  h.put('shop/CLAUDE.md', rules)
-  const other = rules.replace('Use npm', 'Use pnpm').replace('short sentences', 'short simple sentences')
-  h.put('shop/AGENTS.md', other + '- Tag the version\n')
-  h.put('shop/.claude/skills/deploy/SKILL.md', skill('deploy', 'Push, then wait.'))
-  h.put('shop/.agents/skills/deploy/SKILL.md', skill('deploy', 'Push.'))
-  h.put('shop/.claude/skills/invoice/SKILL.md', skill('invoice', 'Add the tax.'))
-  h.put('shop/.agents/skills/broken/SKILL.md', 'No head at all\n')
-  const args = ['-y', 'notes@1.0.0']
-  const servers = { notes: { command: 'npx', args, env: { NOTES_KEY: key } } }
-  h.put('claude/.claude.json', JSON.stringify({ mcpServers: servers }))
-  h.put(
-    'shop/.mcp.json',
-    JSON.stringify({ mcpServers: { theirs: { command: 'node', args: ['x.js'] } } }),
-  )
-}
-/** Every file below these folders, with its text. */
-const everything = (h, ...folders) =>
-  Object.fromEntries(
-    folders.flatMap((name) => {
-      const top = path.join(h.base, name)
-      const all = fs.readdirSync(top, { recursive: true, withFileTypes: true })
-      const files = all.filter((x) => x.isFile()).map((x) => path.join(x.parentPath, x.name))
-      return files.map((file) => [path.relative(h.base, file), fs.readFileSync(file, 'latin1')])
-    }),
-  )
 
 test(
   'mismatches are found, solved without changing a file, and come back',

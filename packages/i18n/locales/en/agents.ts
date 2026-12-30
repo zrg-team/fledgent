@@ -1,6 +1,4 @@
 export const agents = {
-  intro:
-    'Choose the folder of your project. You can scan and review before anything is written to the repo.',
   folder: 'Project folder',
   absolutePath: 'Absolute path',
   enterManually: 'Enter the path manually.',
@@ -160,5 +158,4 @@ export const agents = {
   speed_normal: 'Normal',
   speed_fast: 'Fast',
   reduced: 'Your device’s reduced motion setting pauses icon animations.',
-  create: 'Add project',
 } as const

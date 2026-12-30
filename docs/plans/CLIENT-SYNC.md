@@ -66,7 +66,8 @@ Each step can be used alone, and lands as soon as its tests pass.
 | **4** | **Solving in the files,** with preview and undo | `service/sync` | Open. Instructions wait for [decision 1](#3-decisions) |
 | **5** | **The page** | `apps/ui` | |
 | 5.1 | The line in **Your clients** on the **Overview**: solve, choose, leave and take back | `features/sync`, `features/overview/Alike.tsx` | Built. [What it leaves out](#the-page) |
-| 5.2 | The same while a project is added | `apps/ui` | Open. Waits for an agreed [mock](../ui-concepts/onboarding-ui-mock.html) |
+| 5.2 | The same while a project is added | `features/setup`, `service/setup.rs` | Built from the [mock](../ui-concepts/onboarding-ui-mock.html), as the user asked for on December 30, 2026. [What it does](#adding-a-project), and [what was never tried](#10-not-known-yet) |
+| 5.3 | What differs later is settled by the same rule | `service/sync`, `app/AutoMenu.tsx` | Built. Off until people turn it on, see [Later mismatches](#later-mismatches) |
 | **6** | **Contradictions between sentences that look nothing alike,** with a client | `service/sync` | Open |
 
 The documents change with each step: `GUIDE.md`, `ENGINES.md`, `PRIVACY.md`, `CLI.md`, CONTRIBUTING.md.
@@ -76,7 +77,7 @@ The documents change with each step: `GUIDE.md`, `ENGINES.md`, `PRIVACY.md`, `CL
 | | Question | Suggestion | Until it is answered |
 | --- | --- | --- | --- |
 | **1** | May Fledgent write the `CLAUDE.md` and `AGENTS.md` of a repo? | Yes, but only after people have seen the exact change and clicked | It is not built |
-| **2** | Is sharing memories on at first? | For a new project yes, as a switch that people see while they add it. For one that is there already, off. Notes of one client then also go to the provider of the next one | Off everywhere until the page for adding a project has the switch |
+| **2** | Is sharing memories on at first? | **Answered.** While a project is added it is on, as a switch that people see before anything is saved, with the line that the provider of each client gets the memories, too. The [mock](../ui-concepts/onboarding-ui-mock.html) had it so for new folders and for those that are in use | Projects from before, and those from `fledgent init`, keep it off |
 | **3** | Do memories for all projects leave the instruction files? | Yes. Sessions that are started outside Fledgent then no longer get them | Existing ones move only after a click |
 
 **Decision 1 changes a promise.** [The vision](../VISION.md) ("Fledgent leaves your files alone"), [the guide](../GUIDE.md) in two places, [ENGINES.md](../ENGINES.md) and CONTRIBUTING.md say today that Fledgent never changes these files. They change in the same step.
@@ -238,6 +239,7 @@ pub struct Mismatch {
     pub how: Option<How>,       // how it is solved without changing a file
     pub safe: bool,
     pub choice: bool,           // nothing shows the right side, and one rule may say it
+    pub by: BTreeMap<&str, usize>, // the side that each rule would take
     pub status: Status,         // open, solved or left
 }
 pub enum Proof { Changed, Project, Later }
@@ -255,6 +257,10 @@ impl Service {
     pub fn sync_solve(&self, a: &Agent, picks: Option<Vec<Pick>>, rule: Option<Rule>) -> Res<Done>;
     pub fn sync_undo(&self, a: &Agent, gaps: &[String]) -> Res<()>;
     pub fn sync_leave(&self, a: &Agent, gap: &str, back: bool) -> Res<()>;
+    /// The same look at a folder that is no project yet. Nothing is saved.
+    pub fn look_before(&self, a: &Agent) -> Res<Look>;
+    /// Settles what has come since by the saved rule, and looks. None without such a rule.
+    pub fn keep_alike(&self, a: &Agent) -> Res<Option<(Agent, Look)>>;
     /// What a session of this client is told, because its own files do not have it.
     pub fn told(&self, a: &Agent, client: Client) -> Told;
 }
@@ -288,6 +294,37 @@ Nobody wants to decide a hundred conflicts one by one. So where nothing shows th
 
 All of it can be taken back at once, and no file changes. **The rule never touches** what is there on purpose or may not be wanted: another key, a server that is turned off, two servers that only share their name, a server from a file of the project, something that somebody has taken out, and what is probably an old version. These stay as they are.
 
+`by` has the answer of each rule. So a page can show what another rule would do without asking again, and nobody else has to know the rules.
+
+### Later mismatches
+
+Without a saved rule, a new mismatch waits for people on the **Overview**. With one (`sync.rule`), Fledgent settles it in the same way as **Solve all** with this rule:
+
+- **When:** a session starts from Fledgent, or somebody opens the project. Nothing runs in the background for it.
+- **Never a server.** Turning one on starts a program for every client, so people do that.
+- **What people took back stays open for them.** Undo moves it to `left`, or the rule would settle it again at the next start.
+- A session starts whatever goes wrong here.
+- Each time is in **Activity** as `syncKept`, with its number.
+
+The switch is part of **Stay in sync** while a project is added, and is under **Auto learn** afterwards.
+
+### Adding a project
+
+A project that is added goes through `features/setup`: folder, comparison, idea, switches, ready. Two requests change something, and only the last click sends them.
+
+| Request | Purpose |
+| --- | --- |
+| `setupFound` | The folders in which clients have worked and that are no project yet, the last one first, at most 300 |
+| `setupLook` | What the clients know in one folder, and what they do not have in common there. Saves nothing |
+| `create`, then `setUp` | The project, and then everything that was chosen in one change, so there is never half of it |
+
+- **The page asks for nothing one by one.** It shows how many there are, and one click settles all of them by the rule `newer`. The list has the answer for each of them already. People can choose another rule or another side.
+- **What cannot be solved any more** is left out of `setUp`, and is open on the **Overview**: a file that has changed since the look, and a server when **Freehand** is off, because then no client would reach the one of another client.
+- **What is on at first,** each a switch with what it costs: **Stay in sync** and **Freehand** always, **Tidy memories** for a folder that is in use already, and **Grow** never.
+- **The clients that are chosen** get their profile, one small file each. The page says so above the last button.
+- **How long it takes,** on a computer with 15 such folders: 1.4 seconds until the first list, 15 ms for each later one, and 0.1 to 0.8 seconds to compare one folder with up to 302 memories.
+- **Finish later** saves only the project. What was chosen stays in the page (`localStorage`), and the project shows **Finish setup**.
+
 ### What is saved
 
 In the agent, as an optional field `sync` behind `memories`:
@@ -297,6 +334,7 @@ In the agent, as an optional field `sync` behind `memories`:
 | `share` | All clients use one memory. Missing means off |
 | `solved` | The ID of each mismatch that is solved, and which side counts. Never its text: a session gets that from the file |
 | `left` | The IDs of those that people leave as they are |
+| `rule` | Settles [later mismatches](#later-mismatches). Missing means that they wait |
 | `among` | The clients that were on this computer then, so that a session does not have to look for them |
 
 What all clients said once is in `~/.fledgent/sync/<id>.json`, as hashes only. The file goes when the project is taken out of Fledgent.
@@ -313,6 +351,7 @@ What all clients said once is in `~/.fledgent/sync/<id>.json`, as hashes only. T
 | `syncLeave` | `sync leave ID` | Leaves it as it is |
 | `syncUndo`, or `syncLeave` with `back` | `sync undo ID` | It is open again |
 | `syncShare` | `sync memory on` or `off` | One memory for all clients |
+| `syncAuto` | `sync auto newer`, `most`, a client or `off` | Whether a rule also settles [later mismatches](#later-mismatches) |
 
 A session may only look. Whatever changes something is refused there, because the user decides.
 
@@ -452,6 +491,7 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 - **It asks again** when the project or one of its files with instructions has changed, and when the window comes back after a minute or more. Skills and servers that change in the meantime show up then.
 - **What is settled stays in reach.** A server that every client reaches is no mismatch any more, so the page takes it from `solved`.
 - **Not built:** leaving many of them at once. What may be an old version, or was taken out by somebody, has to be decided one by one.
+- **While a project is added,** all of them count, because its clients are not chosen yet. The list there draws only the rows that are in sight. It was tried with 243 mismatches.
 
 ## 9. Tests
 
@@ -459,6 +499,8 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 - **`engines/memory`:** the base folder in each case, the order and room of `Known`, `by` in a note, sharing off, and two writers.
 - **`tests/sync.test.mjs`:** a made-up project with one mismatch of each kind and an empty home folder. It looks, solves all, looks again, takes everything back, and compares every byte.
 - **`tests/alike.test.mjs`:** which of them the page counts, what is settled, and the sample project.
+- **`tests/setup.test.mjs`:** the folders that are found, a look that saves nothing, everything that was chosen in one request, and what the next session of each client is told. `tests/drift.mjs` has the made-up project.
+- **`tests/adding.test.mjs`:** what the pages for adding a project count and send, and the sample folders.
 - **No false alarm:** equal files with other line endings, another order and a profile of Fledgent have no mismatch.
 - **No key gets out:** a made-up key in `env`, `headers`, `args` and the address of a server is in no answer, no fault and no saved file.
 - **The command line stays short enough:** a file with 400 rules, 6,000 characters of project instructions and a shared memory.
@@ -474,3 +516,4 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 | Which of two skills with the same name does OpenCode take? | The page says that it is not certain |
 | Do Codex and OpenCode follow what they are told in `[Shared instructions]`, where their own file says something else? | The page suggests **One file** first |
 | Does a skill that was written for one client work in another one? | The page says so before it is shared |
+| Does adding a project hold what it says with real clients? It was only tried with stand-ins, in a made-up home folder and in a browser | Change what **Ask all of them** on its last page promises |

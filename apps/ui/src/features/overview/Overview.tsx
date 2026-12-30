@@ -13,6 +13,7 @@ import { useTests } from '../grown/useTests'
 import { useGuides } from '../guides/useGuides'
 import { Dock } from '../map/Dock'
 import { useOptimize } from '../optimize/useOptimize'
+import { useSetups } from '../setup/store'
 import { TestSkills } from '../skills/TestSkills'
 import { useSync } from '../sync/useSync'
 import { Board } from './Board'
@@ -73,6 +74,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
     folds.setAll(next)
     board.home()
   }
+  const unfinished = useSetups().left(a.id)
   const { waiting } = whole,
     { nodes } = waiting,
     deciding = nodes.length > 0 && !folds.all && nodes.every(folds.isOpen)
@@ -106,6 +108,11 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
           </>
         }
       >
+        {unfinished && (
+          <button className="btn small whAsk" onClick={() => ctx.finishSetup(a.id)}>
+            {t('setup.goOn')}
+          </button>
+        )}
         {waiting.count > 0 && (
           <button
             className="btn small whAsk"
