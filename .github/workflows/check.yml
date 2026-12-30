@@ -14,6 +14,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # Without it a test that hangs would take six hours.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,7 +28,11 @@ jobs:
           path: engines/*/target/downloads
           key: parts-${{ runner.os }}-${{ hashFiles('engines/python/parts.json', 'engines/bash/parts.json') }}
       - run: npm ci
+      # On Windows the usual folder has a short name (RUNNER~1), which is not its real path.
       - run: npm run check
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       - run: cargo test --locked --manifest-path engines/js/Cargo.toml
       - run: cargo test --locked --manifest-path engines/clients/Cargo.toml
       - run: cargo test --locked --manifest-path engines/sync/Cargo.toml
