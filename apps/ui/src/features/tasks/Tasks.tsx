@@ -347,7 +347,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     const key = (e: KeyboardEvent) => {
       if (
         document.querySelector('dialog[open]') ||
-        (e.target as HTMLElement)?.closest?.('input,textarea,select,.tmMain')
+        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable],.tmMain')
       )
         return
       if (e.key === 'Escape') {
@@ -581,7 +581,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               </code>
               {feedback}
             </div>
-            <TextFields t={current} change={change} />
+            <TextFields w={w} t={current} change={change} pick={actions.pick} />
             <Properties t={current} change={change} />
             <Connections w={w} selected={r?.id} t={current} actions={actions} manage />
             <Checklist t={current} change={change} />
@@ -747,7 +747,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                       ← {tr('tasks.backToTask')} #{taskId(history.at(-1)!)}
                     </button>
                   )}
-                  <TextFields t={current} change={change} />
+                  <TextFields w={w} t={current} change={change} pick={actions.pick} />
                   <Properties t={current} change={change} />
                   <Connections w={w} t={current} actions={actions} />
                   <Checklist t={current} change={change} />
@@ -803,6 +803,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         ))}
       {newTask && (
         <NewTask
+          w={w}
           task={newTask}
           close={() => create(undefined)}
           save={(t) => {

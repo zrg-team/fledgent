@@ -123,6 +123,26 @@ function run(v: Run) {
     throw Error('Invalid run')
   return reference(v)
 }
+// Only a top-level checklist followed by steps starts the task's separate list.
+// A fenced example can contain the same Markdown.
+function checklistStart(lines: string[]) {
+  let fence = ''
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (fence) {
+      const close = /^ {0,3}(`+|~+)\s*$/.exec(line)
+      if (close?.[1].startsWith(fence)) fence = ''
+      continue
+    }
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    if (opening) fence = opening[1]
+    if (!/^## Checklist\s*$/.test(line)) continue
+    let next = i + 1
+    while (next < lines.length && !lines[next].trim()) next++
+    if (/^- \[[ xX]\] .+/.test(lines[next] ?? '')) return i
+  }
+  return -1
+}
 const prop = (key: string) => 'x-fledgent-' + key
 export function readTask({ name, text }: WorkFile): Task {
   const { meta, body } = parts(text)
@@ -132,7 +152,7 @@ export function readTask({ name, text }: WorkFile): Task {
     value = (k: string) => meta[prop(k)]
   const tag = strings(meta.tags)[0] ?? ''
   const lines = body.split('\n'),
-    start = lines.findIndex((line) => /^## Checklist\s*$/.test(line))
+    start = checklistStart(lines)
   let end = start + 1
   if (start >= 0) {
     for (; end < lines.length; end++) {

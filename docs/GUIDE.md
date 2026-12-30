@@ -381,6 +381,10 @@ Switching folders changes which files you see. It leaves the old files in place.
 
 Open a card on **Board** or **List** and type directly in the title, description, tag or checklist. Changes save automatically. **Escape** restores the field you are editing. **Markdown** shows the file. If another program changes it during an edit, copy your changes before reloading.
 
+Press **Enter** in the title to start the description. Use Markdown as you type, including `## ` for a heading, `- ` or `1. ` for lists, `> ` for a quote and backticks for code. Select text and use **Ctrl+B** for bold, **Ctrl+I** for italics, **Ctrl+E** for code, **Ctrl+Shift+S** for strikethrough or **Ctrl+K** for a link. On a Mac use **Command** in place of **Ctrl**.
+
+Type **@** in the description to find a project file, session, memory, task or skill. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
+
 Use **Link task** to set a prerequisite or a related task. **Map** shows what needs to happen first. Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
 
 [See the task board](assets/tasks-board.png) · [See two runs and their handoffs in Manage](assets/tasks-manage.png)

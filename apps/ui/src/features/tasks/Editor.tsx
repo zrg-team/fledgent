@@ -23,6 +23,8 @@ import { names } from '../../lib/clients'
 import { people, priorities, states, cycles, taskId, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
+import type { EditorView } from 'prosemirror-view'
+import { Description } from './Description'
 
 export type Change = (patch: Partial<Task>, group?: object) => void
 export const icons = [Circle, CircleDotDashed, CircleCheck]
@@ -49,7 +51,6 @@ export function Field({
   change,
   placeholder,
   label,
-  multi,
   next,
   focus,
   max,
@@ -58,7 +59,6 @@ export function Field({
   change: (text: string, group: object) => void
   label: string
   placeholder?: string
-  multi?: boolean
   next?: () => void
   focus?: boolean
   max?: number
@@ -78,7 +78,7 @@ export function Field({
     return () => window.removeEventListener('resize', fit)
   }, [draft, value])
   function apply(text: string) {
-    if (text.trim() || multi || !start.current.text) change(text.trim(), start.current)
+    if (text.trim() || !start.current.text) change(text.trim(), start.current)
   }
   return (
     <textarea
@@ -95,13 +95,13 @@ export function Field({
         set(value)
       }}
       onChange={(e) => {
-        const text = multi ? e.target.value : e.target.value.replace(/[\r\n]+/g, ' ')
+        const text = e.target.value.replace(/[\r\n]+/g, ' ')
         set(text)
         if (!(e.nativeEvent as InputEvent).isComposing) apply(text)
       }}
       onCompositionEnd={(e) => apply(e.currentTarget.value)}
       onBlur={(e) => {
-        if (!multi && !e.target.value.trim()) {
+        if (!e.target.value.trim()) {
           if (start.current.text) change(start.current.text, start.current)
         }
         set(undefined)
@@ -114,7 +114,7 @@ export function Field({
           change(start.current.text, start.current)
           e.currentTarget.blur()
         }
-        if (e.key === 'Enter' && (!multi || e.ctrlKey || e.metaKey)) {
+        if (e.key === 'Enter') {
           e.preventDefault()
           e.currentTarget.blur()
           if (e.currentTarget.value.trim() && !e.ctrlKey && !e.metaKey) next?.()
@@ -123,8 +123,19 @@ export function Field({
     />
   )
 }
-export function TextFields({ t, change, focus = false }: { t: Task; change: Change; focus?: boolean }) {
+export function TextFields({
+  w,
+  t,
+  change,
+  pick,
+}: {
+  w: Work
+  t: Task
+  change: Change
+  pick?: (name: string) => void
+}) {
   const { t: tr } = useI18n()
+  const editor = useRef<EditorView | null>(null)
   return (
     <div className="ftTextFields">
       <h1>
@@ -134,15 +145,17 @@ export function TextFields({ t, change, focus = false }: { t: Task; change: Chan
           label={tr('tasks.taskTitle')}
           max={150}
           placeholder={tr('tasks.whatNeedsToHappen')}
-          focus={focus}
+          focus={!pick}
+          next={() => editor.current?.focus()}
         />
       </h1>
-      <Field
-        multi
+      <Description
+        w={w}
+        name={t.name}
+        editor={editor}
         value={t.description}
+        pick={pick}
         change={(description, g) => change({ description }, g)}
-        label={tr('tasks.taskDescription')}
-        placeholder={tr('tasks.addADescription')}
       />
     </div>
   )
@@ -521,10 +534,12 @@ export function Connections({
   )
 }
 export function NewTask({
+  w,
   task,
   save,
   close,
 }: {
+  w: Work
   task: Task
   save: (t: Task) => void
   close: () => void
@@ -540,8 +555,8 @@ export function NewTask({
     return () => window.removeEventListener('keydown', key)
   }, [t, save])
   return (
-    <Modal title={tr('tasks.newTask')} name="ftModal" close={close}>
-      <TextFields t={t} change={change} focus />
+    <Modal title={tr('tasks.newTask')} name="ftModal ftCreate" close={close}>
+      <TextFields w={w} t={t} change={change} />
       <Properties t={t} change={change} />
       <Checklist t={t} change={change} />
       <div className="formEnd">

@@ -9,12 +9,9 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright')
-test(
-  'a task takes the latest session handoff into one terminal shared by Manage and Sessions',
-  { timeout: 55000 },
-  async (t) => {
-    const w = await home(t, {
-      codex: `
+async function project(t, rich = false) {
+  const w = await home(t, {
+    codex: `
 const fs=require('fs')
 if(process.argv.includes('mcp')){console.log('[]'); process.exit(0)}
 if(process.argv.includes('--version')){console.log('codex-cli 0.135.0'); process.exit(0)}
@@ -23,38 +20,64 @@ process.stdout.write('Codex fixture ready\\r\\n')
 process.stdin.on('data',chunk=>{fs.appendFileSync('test-input.log',chunk)})
 setInterval(()=>{},2000)
 `,
+  })
+  if (rich) {
+    w.put('atlas-demo/src/team.ts', 'export const team = []')
+    w.put(
+      'atlas-demo/.claude/skills/team-audit/SKILL.md',
+      '---\nname: team-audit\ndescription: Review team agents and project permissions.\n---\nCheck every team member and their assigned roles.\n',
+    )
+    w.put(
+      'atlas-demo/.tasks/t-044.md',
+      '---\ntype: task\ntitle: Design the team roster\n---\n\nTeam list\n',
+    )
+  }
+  const id = w.init('atlas-demo'),
+    key = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001'
+  const session = w.talk(key, w.dir('atlas-demo'), ['Review search results'])
+  w.start()
+  if (rich)
+    await w.ask({
+      op: 'memorySave',
+      place: id,
+      kind: 'feedback',
+      clients: ['codex'],
+      text: 'Remember team roles for this project.',
     })
-    const id = w.init('atlas-demo'),
-      key = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001'
-    const session = w.talk(key, w.dir('atlas-demo'), ['Review search results'])
-    w.start()
-    const browser = await chromium.launch({ headless: true })
-    t.after(() => browser.close())
-    const p = await browser.newPage({ viewport: { width: 1460, height: 932 } }),
-      l = (s) => p.locator(s),
-      b = (name, s = 'body') => l(s).getByRole('button', { name, exact: true }).first()
-    const errors = []
-    p.on('pageerror', (e) => {
-      console.error(e.message)
-      errors.push(e.message)
-    })
-    p.setDefaultTimeout(5200)
-    await p.route('**/*', async (route) => {
-      const req = route.request(),
-        url = new URL(req.url())
-      if (url.host !== 'localhost') return route.abort()
-      if (url.pathname === '/rpc') {
-        const msg = req.postDataJSON()
-        return route.fulfill({ json: await w.reply(msg) })
-      }
-      if (req.method() !== 'GET') return route.fulfill({ json: {} })
-      const name = url.pathname === '/' ? '/index.html' : url.pathname
-      if (!/^\/(parts\/)?[\w.-]+\.(js|css|html)$/.test(name)) return route.abort()
-      await route.fulfill({ path: 'dist/ui' + name })
-    })
-    await p.goto('http://localhost/')
-    await l('.projectOpen').first().click()
-    await l('.agentHead').waitFor()
+  const browser = await chromium.launch({ headless: true })
+  t.after(() => browser.close())
+  const p = await browser.newPage({ viewport: { width: 1460, height: 932 } }),
+    l = (s) => p.locator(s),
+    b = (name, s = 'body') => l(s).getByRole('button', { name, exact: true }).first()
+  const errors = []
+  p.on('pageerror', (e) => {
+    console.error(e.message)
+    errors.push(e.message)
+  })
+  p.setDefaultTimeout(5200)
+  await p.route('**/*', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url())
+    if (url.host !== 'localhost') return route.abort()
+    if (url.pathname === '/rpc') {
+      const msg = req.postDataJSON()
+      return route.fulfill({ json: await w.reply(msg) })
+    }
+    if (req.method() !== 'GET') return route.fulfill({ json: {} })
+    const name = url.pathname === '/' ? '/index.html' : url.pathname
+    if (!/^\/(parts\/)?[\w.-]+\.(js|css|html)$/.test(name)) return route.abort()
+    await route.fulfill({ path: 'dist/ui' + name })
+  })
+  await p.goto('http://localhost/')
+  await l('.projectOpen').first().click()
+  await l('.agentHead').waitFor()
+  return { w, id, session, key, p, l, b, errors }
+}
+test(
+  'a task takes the latest session handoff into one terminal shared by Manage and Sessions',
+  { timeout: 55000 },
+  async (t) => {
+    const { w, id, session, key, p, l, b, errors } = await project(t)
     assert.equal(await l('#agentTab-tasks').count(), 0)
     assert.equal(await l('.agentHead [aria-label="Handoffs"]').count(), 0)
     await l('#agentTab-agentTerminals').click()
@@ -191,6 +214,94 @@ setInterval(()=>{},2000)
     await l('.ftNote .ftName').click()
     await l('.tmPane').first().waitFor()
     await l('.tmPane').getByText('About Review search results', { exact: true }).first().waitFor()
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'inline formatting and five types of project mentions survive a reload',
+  { timeout: 45000 },
+  async (t) => {
+    const { w, p, l, b, errors } = await project(t, true)
+    const press = (key) => p.keyboard.press(key)
+    const type = (text) => p.keyboard.type(text)
+    const d = l('[aria-label="Task description"]')
+    await b('Project settings').click()
+    await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+    await l('#agentTab-tasks').click()
+    await b('New task').click()
+    const title = l('dialog [aria-label="Task title"]')
+    await title.fill('Implement team agents')
+    await title.press('Enter')
+    assert(await d.evaluate((el) => document.activeElement === el))
+    await type('## Plan')
+    await press('Enter')
+    await type('- Use ')
+    await press('Control+b')
+    await type('roles')
+    await press('Control+b')
+    await type(' with `agentId`')
+    await press('Enter')
+    await type('Check **access** for @')
+    await l('.ftSuggestions').waitFor()
+    await press('Escape')
+    await l('.ftSuggestions').waitFor({ state: 'detached' })
+    await type('team')
+    await l('[role=option]').filter({ hasText: 'src/team.ts' }).click()
+    await press('Enter')
+    await press('Enter')
+    const choices = [
+      ['session', 'Sessions'],
+      ['memory', 'Memory'],
+      ['skill', 'Skills'],
+      ['task', 'Tasks'],
+    ]
+    for (const [kind, label] of choices) {
+      await type('@')
+      await b(label, '.ftKinds').click()
+      await l('.ftSuggestions [role=option]').first().waitFor()
+      await press('Enter')
+      await l('dialog .ftMention[data-kind=' + kind + ']').waitFor()
+    }
+    await press('Enter')
+    await type('Project notes')
+    await press('Shift+Home')
+    await press('Control+k')
+    await l('.ftLinkEntry input').fill('https://example.org/team')
+    await press('Enter')
+    await l('.ftDescription a').waitFor()
+    await press('Control+Enter')
+    const file = path.join(w.base, 'atlas-demo', '.tasks', 't-045.md')
+    await until(() => fs.existsSync(file), 'rich task', 4000)
+    const md = fs.readFileSync(file, 'utf8')
+    assert(md.includes('## Plan'))
+    assert(md.includes('**roles** with `agentId`'))
+    assert(md.includes('**access** for [@team.ts](fledgent:file/src/team.ts)'))
+    assert(md.includes('[Project notes](https://example.org/team)'))
+    for (const [kind] of choices) assert(md.includes('](fledgent:' + kind + '/'))
+    await p.reload()
+    await l('.projectOpen').first().click()
+    await l('#agentTab-tasks').click()
+    await l('.ftCardBody').filter({ hasText: 'Implement team agents' }).click()
+    await d.waitFor()
+    assert.equal(await d.locator('h2').innerText(), 'Plan')
+    assert.equal(await d.locator('li').count(), 2)
+    assert.equal(await d.locator('strong').count(), 2)
+    assert.equal(await d.locator('.ftMention').count(), 5)
+    await d.click()
+    await press('Control+End')
+    await press('Enter')
+    await type('Temporary')
+    await press('Control+z')
+    assert(!(await d.innerText()).includes('Temporary'))
+    await press('Escape')
+    await d.locator('[data-kind=task]').click()
+    await until(
+      async () =>
+        (await l('.ftPanel [aria-label="Task title"]').inputValue()) === 'Design the team roster',
+      'open mentioned task',
+      3500,
+    )
     assert.deepEqual(errors, [])
   },
 )

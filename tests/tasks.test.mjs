@@ -62,6 +62,14 @@ test('tasks round-trip Markdown with distinct runs, unknown metadata and additio
   )
   assert.equal(model.cycles([{ ...task, needs: ['t-044.md'] }], 't-044.md', task.name), true)
 })
+
+test('headings and code samples stay in the description before the actual checklist', () => {
+  const description = '## Checklist\n\nExample\n\n```md\n## Checklist\n- [x] Code example\n```'
+  const parsed = model.readTask({ name: task.name, text: model.taskMarkdown({ ...task, description }) })
+  assert.equal(parsed.description, description)
+  assert.deepEqual(parsed.checks, task.checks)
+})
+
 test('one stable file per client session, readable compacts only, links survive refresh', () => {
   assert.equal(model.stable({ ...source, id: 'run-2' }), note.name)
   assert.notEqual(model.stable({ ...source, client: 'claude' }), note.name)

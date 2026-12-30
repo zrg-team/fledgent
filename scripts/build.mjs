@@ -37,10 +37,23 @@ const changed = engines
 if (changed.length) utimesSync(program('app'), new Date(), new Date())
 const modules = Object.keys(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages)
 const editor = modules
-  .filter((name) => /^node_modules\/@(codemirror|lezer|marijn|tanstack)\//.test(name))
+  .filter((name) => /^node_modules\/(@(codemirror|lezer|marijn|tanstack)\/|prosemirror-)/.test(name))
   .map((name) => name.slice('node_modules/'.length))
+const licenseNames = {
+  '@tauri-apps/api': 'LICENSE_MIT',
+  'punycode.js': 'LICENSE-MIT.txt',
+  'uc.micro': 'LICENSE.txt',
+}
 const notices = [
   ...editor,
+  'markdown-it',
+  'entities',
+  'linkify-it',
+  'mdurl',
+  'punycode.js',
+  'uc.micro',
+  'orderedmap',
+  'rope-sequence',
   'crelt',
   'style-mod',
   'w3c-keyname',
@@ -61,10 +74,7 @@ const notices = [
   (pkg) =>
     pkg +
     '\n' +
-    readFileSync(
-      'node_modules/' + pkg + '/' + (pkg === '@tauri-apps/api' ? 'LICENSE_MIT' : 'LICENSE'),
-      'utf8',
-    ),
+    readFileSync('node_modules/' + pkg + '/' + (licenseNames[pkg] || 'LICENSE'), 'utf8'),
 )
 const inter = readFileSync('apps/ui/src/styles/fonts.css', 'utf8').match(/\/\* Inter,[\s\S]*?\*\//)?.[0]
 const brought = ['python', ...(bash ? ['bash'] : [])].map((name) =>
