@@ -1,4 +1,4 @@
-name: Look at a notification on a Mac
+name: Look at a notification
 on: push
 permissions:
   contents: read
@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        os: [macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -17,7 +17,12 @@ jobs:
           path: target
           key: toast-${{ matrix.os }}-${{ github.sha }}
           restore-keys: toast-${{ matrix.os }}-
-      - run: bash toast.sh
+      - if: runner.os == 'macOS'
+        run: bash toast.sh
+      - if: runner.os == 'Windows'
+        run: |
+          cargo build --release --locked --manifest-path engines/tray/Cargo.toml --target-dir target
+          node toast-win.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:

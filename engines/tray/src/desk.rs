@@ -152,15 +152,17 @@ pub fn small(name: &str, work: impl FnOnce() + Send + 'static) {
 }
 
 fn hear(id: u64, window: TcpStream, key: &str) -> Option<()> {
-    window.set_read_timeout(Some(PATIENCE)).ok()?;
-    let mut lines = BufReader::with_capacity(1024, window.try_clone().ok()?);
+    let ear = window.try_clone().ok()?;
+    ear.set_read_timeout(Some(PATIENCE)).ok()?;
+    let mut lines = BufReader::with_capacity(1024, &ear);
     let mut next = || {
         let mut line = String::new();
         let count = lines.by_ref().take(LONGEST).read_line(&mut line).ok()?;
         serde_json::from_str::<Say>(&line).ok().filter(|_| count > 0)
     };
     let first = next().filter(|say| say.key == key)?;
-    window.set_read_timeout(None).ok()?;
+    // On Windows both handles of a connection have a limit of their own, and this is the one that reads.
+    ear.set_read_timeout(None).ok()?;
     send(Event::Joined(id, window, first));
     while let Some(say) = next() {
         send(Event::Said(say));

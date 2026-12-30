@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const run = (f, ...a) => { const x = spawnSync(f, a, { encoding: 'utf8', timeout: 20000 }); return (x.stdout + x.stderr).trim() }
 let n = 0, last
 const shot = (name) => { last = `seen/${++n}-${name}.png`; run('screencapture', '-x', last); console.log('shot', n, name) }
-const click = (...words) => console.log(run('work/click', last, ...words).split('\n').at(-1).slice(0, 600))
+const click = (...words) => console.log(run('work/click', last, ...words).split('\n').filter((x) => !x.startsWith('IOS')).join(' ').slice(0, 600))
 const file = path.resolve('work/tray.json')
 const tray = spawn('/Applications/Host.app/Contents/Resources/runtime/fledgent-tray', [], { stdio: ['pipe', 'pipe', 'inherit'] })
 tray.on('exit', (code, signal) => console.log('the icon ended', code, signal))
@@ -46,7 +46,7 @@ click('ntions'); await sleep(1500); shot('options')
 click('=Allow'); await sleep(2500); shot('allowed')
 say({ seen: false }); await sleep(300)
 say({ now: one('waiting') })
-await sleep(5000); shot('notification')
+await sleep(4000); shot('notification')
 click('Needs your answer'); await sleep(2500); shot('clicked')
 use()
 console.log(run('launchctl', 'print', `gui/${process.getuid()}`).split('\n').filter((x) => /fledgent/i.test(x)).join('\n'))

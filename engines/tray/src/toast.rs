@@ -83,8 +83,9 @@ mod system {
             let mask: Vec<u8> = points.chunks_exact(4).map(|p| u8::MAX - p[3]).collect();
             let face = CreateIcon(null_mut(), size as i32, size as i32, 1, 32, mask.as_ptr(), points.as_ptr());
             data.hBalloonIcon = face;
-            data.dwInfoFlags = NIIF_RESPECT_QUIET_TIME | if face.is_null() { NIIF_NONE } else { NIIF_USER | NIIF_LARGE_ICON };
-            Shell_NotifyIconW(NIM_MODIFY, &data);
+            data.dwInfoFlags = if face.is_null() { NIIF_NONE } else { NIIF_USER | NIIF_LARGE_ICON };
+            let did = Shell_NotifyIconW(NIM_MODIFY, &data);
+            eprintln!("SHOWN {did}");
             if !face.is_null() {
                 DestroyIcon(face);
             }
@@ -139,7 +140,7 @@ mod system {
     /// The system only listens to apps that it knows. It finds those in the folder with the applications
     /// by itself, but not one inside of another.
     fn introduce() {
-        eprintln!("REGISTERED {}", unsafe { LSRegisterURL(&*NSBundle::mainBundle().bundleURL(), 1) });
+        unsafe { LSRegisterURL(&*NSBundle::mainBundle().bundleURL(), 1) };
     }
 
     fn center() -> Option<Retained<UNUserNotificationCenter>> {
