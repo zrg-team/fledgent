@@ -25,32 +25,29 @@ for (const at of [3600, 1200, 1500]) { await sleep(at); shot('question') }
 use()
 /** What the notifications on the screen consist of, and a click on one of their parts. */
 const tree = () => console.log('PARTS', run('osascript', '-e', 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of windows').slice(0, 1500))
+/** Lists what each part can do, and does what fits. */
 const press = (what) => console.log('PRESS', what, run('osascript', '-e', `tell application "System Events" to tell process "NotificationCenter"
+  set said to ""
   repeat with x in (entire contents of window 1)
     try
-      if (class of x is button or class of x is group) then
-        repeat with a in actions of x
-          if description of a contains "${what}" then
-            perform a
-            return "did " & description of a
-          end if
-        end repeat
-        if name of x is "${what}" or description of x is "${what}" then
-          click x
-          return "clicked"
+      repeat with a in actions of x
+        set said to said & (role of x) & "|" & (name of a) & "|" & (description of a) & linefeed
+        if (description of a) is "${what}" or (name of a) contains "Name:${what}" or ("${what}" is "AXPress" and (subrole of x) contains "Notification" and (name of a) is "AXPress") then
+          perform a
+          return said & "DID " & (name of a)
         end if
-      end if
+      end repeat
     end try
   end repeat
-  return "no such part"
-end tell`).slice(0, 400))
+  return said & "nothing"
+end tell`).slice(0, 1500))
 tree()
 // The banner shows its buttons when the pointer is over it.
 press('Allow'); await sleep(2500); shot('allowed')
 say({ now: one('working') }); await sleep(500)
 say({ now: one('idle') })
 await sleep(5500); shot('notification')
-tree(); press('Press'); await sleep(2500); shot('clicked')
+tree(); press('AXPress'); await sleep(2500); shot('clicked')
 use()
 console.log(run('launchctl', 'print', `gui/${process.getuid()}`).split('\n').filter((x) => /fledgent/i.test(x)).join('\n'))
 say({ quit: true }); await sleep(1500)
