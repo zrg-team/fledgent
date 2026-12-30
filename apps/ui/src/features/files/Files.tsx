@@ -188,6 +188,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
         {...{ id, tree, hidden, path, edited, reveal }}
         recent={recent.get(id)}
         pick={actions.pick}
+        revealFolder={actions.reveal}
         refresh={actions.refresh}
         back={actions.back}
       />

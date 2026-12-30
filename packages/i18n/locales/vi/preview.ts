@@ -2,7 +2,8 @@ import type { Translated } from '../../types'
 
 export const preview: Translated<'preview'> = {
   selectFile: 'Chọn tệp để đọc',
-  findFile: 'Tìm tệp',
+  searchPaths: 'Tệp và thư mục',
+  findFile: 'Tìm tệp hoặc thư mục',
   noFiles: 'Thư mục này trống',
   noMatches: 'Không có tệp phù hợp',
   collapse: 'Thu gọn tất cả thư mục',

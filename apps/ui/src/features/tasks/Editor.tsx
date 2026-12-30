@@ -1,18 +1,13 @@
 import { useI18n } from '../../i18n/I18nProvider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  ChartNoAxesColumn,
   Check,
   ChevronRight,
-  Circle,
-  CircleCheck,
-  CircleDotDashed,
   FileText,
   Link2,
   Network,
   Plus,
   SquareTerminal,
-  Tag,
   UserRound,
   X,
 } from 'lucide-react'
@@ -20,14 +15,16 @@ import { clients } from '@fledgent/contracts'
 import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
 import { names } from '../../lib/clients'
-import { people, priorities, states, cycles, taskId, type Task, type Run } from './model'
+import { Popover } from '../../components/Popover'
+import { Tags, PriorityPicker } from './Labels'
+import { StatusPicker, statusIcon } from './Columns'
+import { columnOf, people, cycles, taskId, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
 import type { EditorView } from 'prosemirror-view'
 import { Description } from './Description'
 
 export type Change = (patch: Partial<Task>, group?: object) => void
-export const icons = [Circle, CircleDotDashed, CircleCheck]
 export const owner = (id: string, tr: import('@fledgent/i18n').Translator) =>
   id === 'You'
     ? tr('tasks.you')
@@ -160,81 +157,84 @@ export function TextFields({
     </div>
   )
 }
-export function Properties({ t, change }: { t: Task; change: Change }) {
+type PropertyProps = { w: Work; t: Task; change: Change }
+function Assignees({ w, t, change }: PropertyProps) {
   const { t: tr } = useI18n()
-  const Icon = icons[t.state],
-    stateNames = [tr('tasks.todo'), tr('tasks.progress'), tr('tasks.Done')]
-  const group = useRef({ tag: t.tag })
-  const levels = [tr('tasks.low'), tr('tasks.medium'), tr('tasks.high')]
+  const at = useRef<HTMLButtonElement>(null)
+  const [open, show] = useState(false)
+  const choices = open
+    ? [...new Set([...people, ...t.owners, ...w.tasks.items.flatMap((x) => x.owners)])]
+    : []
+  const label = t.owners.map((id) => owner(id, tr)).join(', ') || tr('tasks.unassigned')
+  return (
+    <>
+      <button
+        className="ftProperty"
+        type="button"
+        ref={at}
+        aria-expanded={open}
+        aria-label={tr('tasks.assignees')}
+        title={label}
+        onClick={() => show(!open)}
+      >
+        {t.owners.length ? (
+          t.owners.slice(0, 3).map((id) => <ClientIcon key={id} id={id} />)
+        ) : (
+          <UserRound />
+        )}
+        <span className="cut">
+          {t.owners.length > 2 ? tr('tasks.assignedCount', { count: t.owners.length }) : label}
+        </span>
+      </button>
+      {open && (
+        <Popover
+          at={at}
+          name="ftOptions"
+          label={tr('tasks.assignees')}
+          role="menu"
+          close={() => show(false)}
+        >
+          <button
+            role="menuitemcheckbox"
+            aria-checked={!t.owners.length}
+            onClick={() => change({ owners: [] })}
+          >
+            <UserRound />
+            <span>{tr('tasks.unassigned')}</span>
+            {!t.owners.length && <Check />}
+          </button>
+          {choices.map((id) => {
+            const checked = t.owners.includes(id)
+            return (
+              <button
+                key={id}
+                role="menuitemcheckbox"
+                aria-checked={checked}
+                onClick={() =>
+                  change({
+                    owners: checked ? t.owners.filter((x) => x !== id) : [...t.owners, id],
+                  })
+                }
+              >
+                <ClientIcon id={id} />
+                <span className="cut">{owner(id, tr)}</span>
+                {checked && <Check />}
+              </button>
+            )
+          })}
+        </Popover>
+      )}
+    </>
+  )
+}
+
+export function Properties({ w, t, change }: PropertyProps) {
   return (
     <div className="ftProps">
-      <label>
-        <Icon />
-        <span>{stateNames[t.state]}</span>
-        <select
-          aria-label={tr('tasks.status')}
-          value={t.state}
-          onChange={(e) => change({ state: +e.target.value })}
-        >
-          {states.map((x, i) => (
-            <option key={x} value={i}>
-              {stateNames[i]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <ChartNoAxesColumn />
-        <span>{levels[priorities.indexOf(t.priority)]}</span>
-        <select
-          aria-label={tr('tasks.priority')}
-          value={t.priority}
-          onChange={(e) => change({ priority: e.target.value })}
-        >
-          {priorities.map((p, i) => (
-            <option key={p} value={p}>
-              {levels[i]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <ClientIcon id={t.owner} />
-        <span>{owner(t.owner, tr)}</span>
-        <select
-          aria-label={tr('tasks.owner')}
-          value={t.owner}
-          onChange={(e) => change({ owner: e.target.value })}
-        >
-          {people.map((p) => (
-            <option value={p} key={p}>
-              {owner(p, tr)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <Tag />
-        <input
-          placeholder={tr('tasks.addTag')}
-          value={t.tag}
-          aria-label={tr('tasks.taskTag')}
-          maxLength={32}
-          onFocus={() => (group.current = { tag: t.tag })}
-          onChange={(e) => change({ tag: e.target.value }, group.current)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'Escape') {
-              e.stopPropagation()
-              change(group.current, group.current)
-            }
-            if (e.key === 'Escape' || e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            }
-          }}
-        />
-      </label>
+      <StatusPicker w={w} state={t.state} select={(state) => change({ state })} />
+      <PriorityPicker value={t.priority} onChange={(priority) => change({ priority })} />
+      <Assignees w={w} t={t} change={change} />
+      <Tags w={w} t={t} change={change} />
     </div>
   )
 }
@@ -472,7 +472,7 @@ export function Connections({
           </div>
         ))}
         {edges.map(({ x, label }) => {
-          const Icon = icons[x.state]
+          const Icon = statusIcon(columnOf(tasks.columns, x.state))
           return (
             <div className="ftEdge" key={x.name}>
               <button onClick={() => actions.pick(x.name)}>
@@ -557,7 +557,7 @@ export function NewTask({
   return (
     <Modal title={tr('tasks.newTask')} name="ftModal ftCreate" close={close}>
       <TextFields w={w} t={t} change={change} />
-      <Properties t={t} change={change} />
+      <Properties w={w} t={t} change={change} />
       <Checklist t={t} change={change} />
       <div className="formEnd">
         <small>

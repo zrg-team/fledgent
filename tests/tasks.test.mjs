@@ -23,10 +23,10 @@ const source = {
   at: 1,
 }
 const task = {
-  ...model.blank('t-043.md', 1),
+  ...model.blank('t-043.md', 'in-progress'),
   title: 'Save filters: "Search" #43',
   description: 'Preserve filters.\n\nKeep selection per project.',
-  tag: 'UI',
+  tags: ['UI'],
   checks: [{ ok: true, text: 'Verify the count' }],
   runs: [source, { ...source, id: 'run-2' }],
 }
@@ -184,4 +184,47 @@ test('the session viewer exposes a readable Claude summary without repeating it 
   const page = await w.ask({ op: 'terminalView', client: 'claude', key, from: 0 })
   assert.equal(model.summary(page.rows)?.body, content)
   assert(!page.rows.some((row) => row.kind === 'ask' && row.text === content))
+})
+
+test('custom columns preserve status IDs and completion semantics across Markdown edits', () => {
+  const cols = [
+    model.unplaced,
+    { id: 'review', title: 'QA', stage: 'in-progress' },
+    { id: 'shipped', title: 'Released', stage: 'done' },
+  ]
+  const config = model.boardMarkdown(cols)
+  assert.deepEqual(model.readBoard(config).columns, cols)
+  assert.deepEqual(
+    model.moveColumn(cols, 'shipped', 'review').map((x) => x.id),
+    ['none', 'shipped', 'review'],
+  )
+  assert.equal(model.moveColumn(cols, 'review', 'none'), cols)
+  const colors = new Map([
+    ['ui', 'red'],
+    ['planning', 'green'],
+  ])
+  assert.deepEqual(model.readBoard(model.boardMarkdown(cols, config, colors)).colors, colors)
+  for (const priority of model.priorities) {
+    const text = model.taskMarkdown({ ...task, priority })
+    assert.equal(model.readTask({ name: task.name, text }).priority, priority)
+  }
+  assert.throws(() => model.readBoard(config.replace('id: shipped', 'id: review')))
+  const parse = (t) => model.readTask({ name: t.name, text: model.taskMarkdown(t) })
+  const card = parse({
+    ...task,
+    state: 'shipped',
+    tags: ['UI', 'Design', 'design'],
+    owners: ['You', 'codex'],
+  })
+  assert.deepEqual(card.tags, ['UI', 'Design'])
+  assert.deepEqual(card.owners, ['You', 'codex'])
+  const next = { ...model.blank('t-099.md'), needs: [task.name] }
+  assert.deepEqual(model.blocked(next, [card], cols), [])
+  assert.deepEqual(model.blocked(next, [{ ...card, state: 'review' }], cols), [task.name])
+  const prior = parse({ ...card, owners: ['codex'], tags: ['Design'] })
+  assert.deepEqual(prior.owners, ['codex'])
+  assert.deepEqual(prior.tags, ['Design'])
+  assert.match(prior.raw, /x-fledgent-owner: codex/)
+  assert.deepEqual(parse({ ...prior, owners: [], tags: [] }).owners, [])
+  assert.deepEqual(parse({ ...prior, owners: [], tags: [] }).tags, [])
 })

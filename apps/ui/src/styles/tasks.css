@@ -130,12 +130,12 @@
     0 1px 3px rgb(0 0 0 / calc(20% * var(--depth)));
 }
 .ftTabs button[aria-pressed='true'] svg,
-.ftLane:nth-child(3) > header svg,
+.ftLane[data-stage='done'] > header > svg,
 .ftText,
 .ftFilter[data-on='true'] {
   color: var(--accent);
 }
-.ftLane:nth-child(2) > header > svg {
+.ftLane[data-stage='in-progress'] > header > svg {
   color: var(--term-blue, var(--accent));
 }
 .ftText {
@@ -229,13 +229,130 @@
   background-size: 22px 22px;
 }
 .ftBoard {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 15px;
   min-height: 100%;
 }
 .ftLane {
   min-width: 0;
+}
+.ftBoard .ftLane {
+  flex: 1 0 260px;
+}
+.ftLane {
+  position: relative;
+}
+.ftLane:not([data-column='none']) > header {
+  cursor: grab;
+  touch-action: none;
+}
+.ftLane > header button {
+  cursor: pointer;
+}
+.ftLane .ftCardBody {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.ftLane .ftCardBody:active,
+.ftBoard[data-dragging] *,
+.ftList[data-dragging] * {
+  cursor: grabbing;
+}
+.ftLane [data-dragging='true'] {
+  opacity: 0.42;
+}
+.ftLane[data-drop='task'] {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--soft) 78%, transparent);
+  outline: 1px dashed var(--accent);
+  outline-offset: 3px;
+}
+.ftLane:is([data-drop='before'], [data-drop='after'])::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.ftLane[data-drop='before']::before {
+  left: -7px;
+}
+.ftLane[data-drop='after']::before {
+  right: -7px;
+}
+.ftList .ftLane:is([data-drop='before'], [data-drop='after'])::before {
+  inset-inline: 0;
+  width: auto;
+  height: 3px;
+}
+.ftList .ftLane[data-drop='before']::before {
+  inset-block: -2px auto;
+}
+.ftList .ftLane[data-drop='after']::before {
+  inset-block: auto -2px;
+}
+.ftDragGhost {
+  position: fixed;
+  z-index: 110;
+  top: 0;
+  left: 0;
+  max-width: min(315px, 70vw);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 560;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--accent-edge);
+  border-radius: 9px;
+  box-shadow: var(--float);
+  pointer-events: none;
+}
+.ftLane > header > :is(svg, button, small) {
+  flex-shrink: 0;
+}
+.ftLane > header > .cut {
+  min-width: 0;
+}
+.ftAddColumn {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  border-radius: 7px;
+  color: var(--body);
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 520;
+}
+.ftAddColumn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ftTags {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.ftCardBody .ftTags {
+  max-width: 78%;
+}
+.ftEntry .ftTags {
+  max-width: 28%;
+  flex-wrap: nowrap;
+}
+.ftAssigned > .clientLogo,
+.ftAssigned > svg {
+  flex-shrink: 0;
+}
+.ftCardFoot .ftAssigned > .cut {
+  display: block;
+}
+.ftEntry .ftAssigned {
+  max-width: 145px;
 }
 .ftLane > header {
   font-size: 14px;
@@ -248,7 +365,10 @@
   background: var(--surface);
 }
 .ftLane > header button {
-  margin-left: auto;
+  color: var(--muted);
+}
+.ftLane > header button:hover {
+  color: var(--ink);
 }
 .ftCard,
 .ftEntry,
@@ -327,9 +447,25 @@
   align-items: flex-end;
   gap: 2px;
 }
+.ftPriority.menu button > .ftBars,
+.ftBars {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  justify-content: center;
+  color: var(--muted);
+}
+.ftBars[data-level='High'] {
+  color: var(--caution);
+}
+.ftBars[data-level='Urgent'],
+.ftBars[data-level='Urgent'] svg,
+.ftPriority.menu button .ftBars[data-level='Urgent'] svg {
+  color: var(--danger);
+}
 .ftBars i {
   width: 3px;
-  background: var(--muted);
+  background: currentColor;
   height: 5px;
   border-radius: 1px;
 }
@@ -343,13 +479,100 @@
 .ftBars[data-level='Medium'] i:last-child {
   opacity: 0.34;
 }
+[data-tint='blue'] {
+  --ftTint: var(--term-blue);
+}
+[data-tint='green'] {
+  --ftTint: var(--level-simple);
+}
+[data-tint='violet'] {
+  --ftTint: var(--term-violet);
+}
+[data-tint='amber'] {
+  --ftTint: var(--caution);
+}
+[data-tint='red'] {
+  --ftTint: var(--danger);
+}
+[data-tint='gray'] {
+  --ftTint: var(--muted);
+}
 .ftTag {
   border-radius: 6px;
   padding: 3px 7px;
-  color: var(--term-blue, var(--accent));
-  background: rgb(var(--veil) / 6%);
+  color: color-mix(in srgb, var(--ftTint) 88%, var(--ink));
+  background: color-mix(in srgb, var(--ftTint) 11%, var(--surface));
   font-size: 12px;
-  max-width: 70%;
+  max-width: 100%;
+}
+.ftEditTag {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 29px;
+  border: 1px solid color-mix(in srgb, var(--ftTint) 25%, transparent);
+}
+.ftEditTag button {
+  min-width: 0;
+  border-radius: 5px;
+  height: 27px;
+  padding: 0 5px 0 8px;
+  gap: 6px;
+  color: inherit;
+}
+.ftEditTag button:last-child {
+  padding: 0 6px 0 3px;
+  flex-shrink: 0;
+}
+.ftEditTag button:hover {
+  background: rgb(var(--veil) / 8%);
+}
+.ftColorDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ftTint);
+}
+.ftColorPicker.pop {
+  width: 254px;
+  padding: 13px;
+  font-size: 13px;
+}
+.ftColorPicker strong {
+  display: block;
+}
+.ftColorPicker > div {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.ftColorPicker button {
+  width: 32px;
+  height: 32px;
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.ftColorPicker .ftColorDot {
+  width: 22px;
+  height: 22px;
+}
+.ftColorPicker button:hover,
+.ftColorPicker button[aria-pressed='true'] {
+  border-color: var(--ftTint);
+}
+.ftColorPicker button svg {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  color: var(--bg);
+  stroke-width: 3px;
+}
+.ftColorPicker small {
+  color: var(--muted);
+  font-size: 12px;
 }
 .ftCardFoot {
   border-top: 1px solid var(--hair);
@@ -657,7 +880,7 @@ input.ftAdd:focus {
 .ftSuggestions {
   position: fixed;
   z-index: 105;
-  width: min(410px, calc(100vw - 16px));
+  width: min(468px, calc(100vw - 16px));
   background: var(--surface);
   border: 1px solid var(--control);
   box-shadow: var(--float);
@@ -686,6 +909,7 @@ input.ftAdd:focus {
   padding: 5px;
 }
 .ftKinds {
+  flex-wrap: wrap;
   gap: 2px;
   padding: 2px 1px 6px;
   overflow-x: auto;
@@ -735,7 +959,7 @@ input.ftAdd:focus {
   color: var(--accent);
 }
 .ftSuggestions small {
-  max-width: 40%;
+  max-width: 53%;
   margin-left: auto;
   font-size: 11.5px;
 }
@@ -749,7 +973,10 @@ input.ftAdd:focus {
   gap: 6px;
   margin-bottom: 16px;
 }
-.ftProps label {
+.ftProps label,
+.ftProps .ftProperty {
+  max-width: 100%;
+  color: var(--body);
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -762,12 +989,100 @@ input.ftAdd:focus {
   padding: 3px 7px;
   border-radius: 7px;
 }
-.ftProps input {
+.ftProps .ftProperty:hover,
+.ftProps .ftProperty[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ftProps .ftTag button svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.ftOptions.menu,
+.ftTagPop.pop {
+  width: min(248px, calc(100vw - 16px));
+  max-height: min(365px, 70vh);
+  overflow: auto;
+}
+.ftTagPop > button,
+.ftMove,
+.ftDanger,
+.ftColumnForm label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.ftTagPop.pop {
+  padding: 6px;
+}
+.ftTagPop > input {
+  width: 100%;
+  height: 34px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.ftTagPop > button {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+}
+.ftTagPop > button:hover {
+  background: var(--hover);
+}
+.ftTagPop > small {
+  display: block;
+  padding: 6px 8px;
   font-size: 12px;
-  max-width: 15ch;
-  min-width: 4ch;
+  color: var(--muted);
+}
+.ftOptions.menu button[aria-checked='true'] > svg:last-child,
+.ftOptions.menu .ftNewOption {
+  color: var(--accent);
+}
+.ftOptions .ftNewOption {
+  margin-top: 4px;
+  border-top: 1px solid var(--hair2);
+}
+.ftColumnPop.pop {
+  padding: 14px;
+  width: min(288px, calc(100vw - 16px));
+}
+.ftColumnForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+}
+.ftColumnForm label {
+  justify-content: space-between;
+  flex-direction: row;
+  color: var(--muted);
+}
+.ftColumnForm select,
+.ftColumnForm input {
+  font-size: 13px;
+  height: 34px;
+}
+.ftColumnForm select {
   width: auto;
-  field-sizing: content;
+}
+.ftColumnForm p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--body);
+  margin: 0;
+}
+.ftColumnForm .ftDanger {
+  color: var(--muted);
+}
+.ftColumnForm .ftDanger:hover,
+.ftColumnForm [role='alert'] {
+  color: var(--bad, var(--ink));
+}
+.ftMove {
+  gap: 1px;
 }
 .ftProps label:hover,
 .ftFilter:hover {
@@ -1077,7 +1392,21 @@ input.ftAdd:focus {
 }
 @container taskWork (max-width:640px) {
   .ftBoard {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+  .ftBoard .ftLane {
+    flex: none;
+  }
+  .ftBoard .ftLane:is([data-drop='before'], [data-drop='after'])::before {
+    inset-inline: 0;
+    width: auto;
+    height: 3px;
+  }
+  .ftBoard .ftLane[data-drop='before']::before {
+    inset-block: -5px auto;
+  }
+  .ftBoard .ftLane[data-drop='after']::before {
+    inset-block: auto -5px;
   }
   .ftToolbar .ftTabs {
     margin-right: auto;

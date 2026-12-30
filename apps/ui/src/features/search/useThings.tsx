@@ -3,10 +3,11 @@ import {
   wordsOf,
   type FoundFile,
   type FoundFiles,
+  type MatchedFolder,
   type FoundName,
   type Marks,
 } from '@fledgent/contracts'
-import { ChevronsUpDown, Globe, PencilLine } from 'lucide-react'
+import { ChevronsUpDown, Folder, Globe, PencilLine } from 'lucide-react'
 import { useMemo } from 'react'
 import { isMain } from '../../app/context'
 import type { useController } from '../../app/useController'
@@ -128,8 +129,11 @@ export function useThings(
   const placed = (place: string) => isEverywhere(place) || db.agents.some((a) => a.id === place),
     { value: home } = useHome(memories.some((m) => !placed(m.place)))
 
-  const fileRow = (x: FoundFile & { like?: number }, open = () => openFile(app, x)): Thing => {
-    const Icon = icons[x.kind],
+  const fileRow = (
+    x: (FoundFile | MatchedFolder) & { like?: number },
+    open = () => openFile(app, x),
+  ): Thing => {
+    const Icon = x.kind === 'folder' ? Folder : icons[x.kind],
       name = fileOf(x.path),
       folder = folderOf(x.path),
       from = x.path.length - name.length
@@ -247,10 +251,11 @@ export function useThings(
       const hit = byName.get(idOf(x))
       return hit ? [marked(x, hit)] : []
     })
-    const names = settle([...found, ...files.list.map((x) => fileRow(x))])
+    const matches = [...(files.folders?.list ?? []), ...files.list]
+    const names = settle([...found, ...matches.map((x) => fileRow(x))])
     const list = [...rank([...names, ...later()], words), ...last()]
     const total: Partial<Record<Group, number>> = {
-      files: files.total,
+      files: files.total + (files.folders?.total ?? 0),
       text: lines.value?.total,
     }
     parts = shorten(list, opened).map(({ group, rows, more }): Part => {

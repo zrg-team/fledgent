@@ -1,4 +1,4 @@
-//! The files of the projects, by their names. A list is made when somebody looks for something, and
+//! The files and folders of the projects, by their names. A list is made when somebody looks for something, and
 //! again in the background while they go on. Until the first one is there, the answer says so.
 use crate::fit::{best, settle, Fit, Query, Side};
 use fledgent_js::words::Marks;
@@ -40,6 +40,7 @@ pub struct Entry {
     pub path: Box<str>,
     /// Where its name starts.
     name: u32,
+    folder: bool,
     pub size: u64,
     /// When it was changed, in milliseconds.
     pub at: u64,
@@ -69,18 +70,25 @@ pub struct Shown {
 }
 impl Shown {
     pub fn new(root: &Root, x: &Entry, Fit { score, loose, .. }: Fit, marks: Marks) -> Self {
-        let kind = changed_kind(x.name()).unwrap_or("file");
+        let kind = if x.folder { "folder" } else { changed_kind(x.name()).unwrap_or("file") };
         let (project, path) = (root.id.clone(), x.path.to_string());
         Shown { project, path, kind, size: x.size, at: x.at, score, loose, marks }
     }
 }
 #[derive(Serialize)]
 pub struct Found {
+    #[serde(flatten)]
+    files: Matches,
+    // Give folders their own result budget, even when thousands of files match their parent.
+    folders: Matches,
+    /// Not every project has its list yet, so there can be more in a moment.
+    reading: bool,
+}
+#[derive(Serialize)]
+struct Matches {
     list: Vec<Item>,
     /// How many there are in all.
     total: usize,
-    /// Not every project has its list yet, so there can be more in a moment.
-    reading: bool,
 }
 #[derive(Serialize)]
 struct Item {
@@ -90,7 +98,11 @@ struct Item {
     like: usize,
 }
 
-type List = Arc<Vec<Entry>>;
+pub struct Index {
+    pub files: Vec<Entry>,
+    folders: Vec<Entry>,
+}
+type List = Arc<Index>;
 #[derive(Default)]
 struct Folder {
     list: Option<List>,
@@ -145,32 +157,45 @@ impl Files {
     }
     pub fn find(&self, q: &Ask) -> Found {
         let (lists, reading) = self.of(&q.roots);
-        let Some(query) = Query::new(&q.text) else { return newest(&lists, q.count, reading) };
-        let now = now();
-        // Where each hit is: its project, and its place in the list of that one.
-        let mut places: Vec<(usize, u32)> = vec![];
-        let mut all: Vec<Fit> = vec![];
-        for (n, (_, list)) in lists.iter().enumerate() {
-            for x in fits(&query, list, now) {
-                all.push(Fit { at: places.len() as u32, ..x });
-                places.push((n, x.at));
-            }
+        let files: Vec<_> =
+            lists.iter().map(|(root, index)| (root, index.files.as_slice())).collect();
+        let dirs: Vec<_> =
+            lists.iter().map(|(root, index)| (root, index.folders.as_slice())).collect();
+        let text = q.text.trim();
+        let text = text.strip_prefix("./").or_else(|| text.strip_prefix(".\\")).unwrap_or(text);
+        Found {
+            files: matching(&files, text, q.count),
+            folders: matching(&dirs, text.trim_end_matches(['/', '\\']), q.count),
+            reading,
         }
-        settle(&mut all);
-        let total = all.len();
-        let entry = |i: u32| &lists[places[i as usize].0].1[places[i as usize].1 as usize];
-        let near = |i: u32| (entry(i).path.len(), &entry(i).path);
-        // Some can take one place together, so more than needed are looked at.
-        let order = best(all, total.min(2000), near).into_iter();
-        let items = order.map(|x| (&lists[places[x.at as usize].0].0, entry(x.at), x));
-        let marks = |x: &Entry| query.marks(&x.path, true);
-        Found { list: together(items, q.count, marks), total, reading }
     }
 }
-/// Nobody has typed a word yet, so these are the files that were changed last.
-fn newest(lists: &[(Root, List)], count: usize, reading: bool) -> Found {
+fn matching(lists: &[(&Root, &[Entry])], text: &str, count: usize) -> Matches {
+    let Some(query) = Query::new(text) else { return newest(lists, count) };
+    let now = now();
+    // Where each hit is: its project, and its place in the list of that one.
+    let mut places: Vec<(usize, u32)> = vec![];
+    let mut all: Vec<Fit> = vec![];
+    for (n, (_, list)) in lists.iter().enumerate() {
+        for x in fits(&query, list, now) {
+            all.push(Fit { at: places.len() as u32, ..x });
+            places.push((n, x.at));
+        }
+    }
+    settle(&mut all);
+    let total = all.len();
+    let entry = |i: u32| &lists[places[i as usize].0].1[places[i as usize].1 as usize];
+    let near = |i: u32| (entry(i).path.len(), &entry(i).path);
+    // Some can take one place together, so more than needed are looked at.
+    let order = best(all, total.min(2000), near).into_iter();
+    let items = order.map(|x| (lists[places[x.at as usize].0].0, entry(x.at), x));
+    let marks = |x: &Entry| query.marks(&x.path, true);
+    Matches { list: together(items, count, marks), total }
+}
+/// Nobody has typed a word yet, so show the most recently changed entries.
+fn newest(lists: &[(&Root, &[Entry])], count: usize) -> Matches {
     let none = Fit { at: 0, score: 0.0, loose: false };
-    let every = lists.iter().flat_map(|(root, list)| list.iter().map(move |x| (root, x, none)));
+    let every = lists.iter().flat_map(|(root, list)| list.iter().map(move |x| (*root, x, none)));
     let mut all: Vec<(&Root, &Entry, Fit)> = every.collect();
     let (total, some) = (all.len(), count * 40);
     if count > 0 && total > some {
@@ -178,7 +203,7 @@ fn newest(lists: &[(Root, List)], count: usize, reading: bool) -> Found {
         all.truncate(some);
     }
     all.sort_by_key(|x| std::cmp::Reverse(x.1.at));
-    Found { list: together(all.into_iter(), count, |_| vec![]), total, reading }
+    Matches { list: together(all.into_iter(), count, |_| vec![]), total }
 }
 /// The first ones. Those that only differ by a number take one place.
 fn together<'a>(
@@ -188,6 +213,14 @@ fn together<'a>(
 ) -> Vec<Item> {
     let (mut names, mut list): (Vec<String>, Vec<Item>) = (vec![], vec![]);
     for (root, x, fit) in all {
+        // Numbered directories can be separate projects or versions. Keep each selectable.
+        if x.folder {
+            list.push(Item { file: Shown::new(root, x, fit, marks(x)), like: 0 });
+            if list.len() >= count {
+                break;
+            }
+            continue;
+        }
         let own = format!("{} {}", root.id, unnumbered(&x.path));
         if let Some(same) = names.iter().position(|n| *n == own) {
             list[same].like += 1;
@@ -233,6 +266,9 @@ fn fits(query: &Query, list: &[Entry], now: u64) -> Vec<Fit> {
     for Fit { at, score, .. } in &mut fits {
         let x = &list[*at as usize];
         *score += recent(x.at, now);
+        if x.folder {
+            continue;
+        }
         // Pictures and data come in hundreds. Whoever wants one says so.
         let many = matches!(changed_kind(x.name()), Some("picture" | "sound" | "model"));
         if (many || x.end() == "json") && !query.says(&x.end().to_lowercase()) {
@@ -244,7 +280,7 @@ fn fits(query: &Query, list: &[Entry], now: u64) -> Vec<Fit> {
 
 /// All files that belong to the project itself, in the order of their paths. What is hidden or named
 /// in `.gitignore` is left out.
-fn walk(root: &Path) -> Vec<Entry> {
+fn walk(root: &Path) -> Index {
     let cores = thread::available_parallelism().map_or(4, |n| n.get());
     let walk = WalkBuilder::new(root)
         // Also in a folder without Git.
@@ -269,27 +305,28 @@ fn walk(root: &Path) -> Vec<Entry> {
             let _ = self.send.send(std::mem::take(&mut self.list));
         }
     }
-    let count = std::sync::atomic::AtomicUsize::new(0);
+    let count = [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
     walk.run(|| {
         let mut own = Own { list: vec![], send: send.clone() };
         let count = &count;
         Box::new(move |e| {
             let Ok(e) = e else { return WalkState::Continue };
-            if !e.file_type().is_some_and(|t| t.is_file()) {
+            if e.depth() == 0 || !e.file_type().is_some_and(|t| t.is_file() || t.is_dir()) {
                 return WalkState::Continue;
             }
             let Some(x) = entry(root, &e) else { return WalkState::Continue };
-            own.list.push(x);
-            match count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < MOST {
-                true => WalkState::Continue,
-                false => WalkState::Quit,
+            if count[x.folder as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= MOST {
+                return if x.folder { WalkState::Continue } else { WalkState::Quit };
             }
+            own.list.push(x);
+            WalkState::Continue
         })
     });
     drop(send);
-    let mut all: Vec<Entry> = found.iter().flatten().collect();
-    all.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-    all
+    let (mut folders, mut files): (Vec<_>, Vec<_>) = found.iter().flatten().partition(|x| x.folder);
+    files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    folders.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    Index { files, folders }
 }
 fn entry(root: &Path, e: &ignore::DirEntry) -> Option<Entry> {
     let is = e.metadata().ok()?;
@@ -298,7 +335,8 @@ fn entry(root: &Path, e: &ignore::DirEntry) -> Option<Entry> {
     let since = |t: SystemTime| t.duration_since(UNIX_EPOCH).ok();
     let at = is.modified().ok().and_then(since).map_or(0, |d| d.as_millis() as u64);
     let name = path.rfind('/').map_or(0, |i| i + 1) as u32;
-    Some(Entry { path: path.into(), name, size: is.len(), at })
+    let folder = is.is_dir();
+    Some(Entry { path: path.into(), name, folder, size: if folder { 0 } else { is.len() }, at })
 }
 
 #[cfg(test)]
@@ -334,7 +372,7 @@ pub mod tests {
     fn paths(files: &Files, desk: &Desk, text: &str) -> Vec<String> {
         desk.ready(files);
         let found = files.find(&Ask { text: text.into(), roots: desk.roots(), count: 9 });
-        found.list.into_iter().map(|x| x.file.path).collect()
+        found.files.list.into_iter().map(|x| x.file.path).collect()
     }
     #[test]
     fn only_files_of_the_project_itself_are_found() {
@@ -387,14 +425,33 @@ pub mod tests {
         desk.ready(&files);
         let ask = |text: &str| Ask { text: text.into(), roots: desk.roots(), count: 9 };
         let found = files.find(&ask("walk"));
-        let of = |f: &Found| f.list.iter().map(|x| x.like).collect::<Vec<_>>();
+        let of = |f: &Found| f.files.list.iter().map(|x| x.like).collect::<Vec<_>>();
         assert_eq!(
-            (found.total, &*found.list[0].file.path, of(&found)),
+            (found.files.total, &*found.files.list[0].file.path, of(&found)),
             (31, "src/walk.ts", vec![0, 29])
         );
-        assert_eq!(files.find(&ask("walk png")).list[0].file.kind, "picture");
+        assert_eq!(files.find(&ask("walk png")).files.list[0].file.kind, "picture");
         let newest = files.find(&ask(" "));
-        assert_eq!((newest.total, newest.list.len()), (31, 2));
+        assert_eq!((newest.files.total, newest.files.list.len()), (31, 2));
+    }
+    #[test]
+    fn folders_include_empty_and_numbered_siblings_without_using_file_slots() {
+        let desk = Desk::new("folders", &[("src/team1/team.ts", ""), (".gitignore", "team3/\n")]);
+        for name in ["src/team2", "team3", "node_modules/team4", ".team5"] {
+            fs::create_dir_all(desk.0.join(name)).unwrap();
+        }
+        let files = Files::default();
+        desk.ready(&files);
+        let find =
+            |text: &str, count| files.find(&Ask { text: text.into(), roots: desk.roots(), count });
+        let all = find("team", 1);
+        assert_eq!(all.files.list[0].file.path, "src/team1/team.ts");
+        assert_eq!((all.folders.total, all.folders.list.len()), (2, 1));
+        assert_eq!(find("team", 9).folders.list.len(), 2);
+        let empty = find(r".\src\team2\", 1);
+        let row = &empty.folders.list[0].file;
+        assert_eq!((row.kind, &*row.path), ("folder", "src/team2"));
+        assert_eq!(find("", 9).folders.total, 3);
     }
     #[test]
     fn a_new_file_is_found_a_moment_later() {
@@ -408,6 +465,6 @@ pub mod tests {
         }
         let gone = [Root { id: "x".into(), path: desk.0.join("gone") }];
         while files.of(&gone).1 {}
-        assert!(files.of(&gone).0[0].1.is_empty(), "a folder that is gone has no files");
+        assert!(files.of(&gone).0[0].1.files.is_empty(), "a folder that is gone has no files");
     }
 }

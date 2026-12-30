@@ -244,7 +244,7 @@ Good to know:
 Open **Search** at the top of the main menu, or press Ctrl+K outside the file editor. Use the arrow keys to choose and Enter to open.
 
 - **Where it looks.** Inside a project, it looks only there at first. The switch at the right end of the field, or the Tab key, changes to everywhere and back. The last row, **Search everywhere for …**, does it once. On the pages of the main menu it always looks everywhere.
-- **What it finds.** Sessions, files by their name, skills, MCP servers, rules, commands and pages come first. A moment later come earlier sessions, memories, lines of your files and what was said in conversations. Everywhere, it also finds projects, the pages of the main menu, themes and languages. Before you type, an open project shows the files that changed last.
+- **What it finds.** Sessions, files and folders by name, skills, MCP servers, rules, commands and pages come first. A moment later come earlier sessions, memories, lines of your files and what was said in conversations. Everywhere, it also finds projects, the pages of the main menu, themes and languages. Before you type, an open project shows the files that changed last.
 - **How it compares.** All words have to fit, in any order. Capital letters and accents do not matter. A name can be shortened, so `sesslist` finds `SessionList.tsx`, and a small typo is forgiven. The best match is at the top: a name counts more than its folder, and a line that defines something more than one that uses it. Pages and actions are also found by other words for them, such as "usage" for **Cost**, and by the names that they had before, such as "terminals" for **Sessions**.
 - **What it opens.** A file opens on the **Files** tab, at the line that was found. A conversation opens at the place where the words were said.
 - **What it leaves out.** Hidden files, packages such as `node_modules`, and everything that the project names in `.gitignore`. Files over 1 MB are only found by their name.
@@ -253,7 +253,7 @@ If you type more than one word, it also offers to remember them.
 
 ## Files
 
-In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to choose a recent file or search by name. Use the arrow keys and Enter to open a match. Select a folder under the file name to reveal it in the tree. The tree includes ignored folders that the search skips. It leaves out links and names starting with a dot. Drag the divider to give either side more space.
+In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to choose a recent file or search files and folders by name or path. Use the arrow keys and Enter to open a match. Select a folder under the file name to reveal it in the tree. The tree includes ignored folders that the search skips. It leaves out links and names starting with a dot. Drag the divider to give either side more space.
 
 Select a file to read it. For files such as HTML, Markdown and SVG, switch between **Source** and **Preview**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
 
@@ -263,7 +263,7 @@ Type directly in the source editor. A dot next to the file name marks unsaved ch
 
 | In Files | Windows and Linux | Mac |
 | --- | --- | --- |
-| Find a file | Ctrl+P | ⌘P |
+| Find a file or folder | Ctrl+P | ⌘P |
 | Show or hide the folder tree | Ctrl+B | ⌘B |
 | Focus the tree or the editor | Ctrl+Shift+E or Ctrl+1 | ⇧⌘E or ⌘1 |
 | Save all files in this project | Ctrl+K, then S | ⌥⌘S |
@@ -379,11 +379,17 @@ Turn on **Tasks** when you create a project or open a folder. For an existing pr
 
 Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off hides the tab and keeps the files. Turning it back on restores the same folder.
 
-Open a card on **Board** or **List** and type directly in the title, description, tag or checklist. Changes save automatically. **Escape** restores the field you are editing. **Markdown** shows the file. If another program changes it during an edit, copy your changes before reloading.
+**No status** holds tasks without a status. Choose **Add column** on the board or in a task's status menu. Drag a task card to another column to change its status. Drag a column header to reorder it. **No status** stays first. Use the **…** menu on any other column to rename, move or remove it. Removing a column moves its tasks to **No status**. **Counts as** determines whether tasks are ready, in progress or done. Only completed tasks unblock dependent work. Fledgent saves the column layout in `fledgent-board.md` in the task folder after the first customization.
+
+Choose **Unassigned** or the current assignees to select multiple clients or yourself. The first assigned client is suggested for a new run. Choose **Add tag** to reuse a tag or type a new one. Press **Enter** or comma to add another. Click a tag name to set its color across this board. Use **×** to remove it from the current task.
+
+Choose **Lowest**, **Low**, **Medium**, **High** or **Urgent** for priority. The **High priority** filter includes urgent tasks.
+
+Open a card on **Board** or **List** and type directly in the title, description or checklist. Changes save automatically. **Escape** restores the field you are editing. **Markdown** shows the file. If another program changes it during an edit, copy your changes before reloading.
 
 Press **Enter** in the title to start the description. Use Markdown as you type, including `## ` for a heading, `- ` or `1. ` for lists, `> ` for a quote and backticks for code. Select text and use **Ctrl+B** for bold, **Ctrl+I** for italics, **Ctrl+E** for code, **Ctrl+Shift+S** for strikethrough or **Ctrl+K** for a link. On a Mac use **Command** in place of **Ctrl**.
 
-Type **@** in the description to find a project file, session, memory, task or skill. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
+Type **@** in the description to find a project file, folder, session, memory, task or skill. Type a folder name or a path such as `@src/pages/`. Selecting a saved folder mention expands it in **Files**. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
 
 Use **Link task** to set a prerequisite or a related task. **Map** shows what needs to happen first. Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
 
@@ -395,7 +401,8 @@ You can also edit a task in a text editor. Give each file a unique name such as 
 ---
 type: task
 title: Show which projects need a reply
-tags: [Sessions]
+tags: [Sessions, UI]
+x-fledgent-assignees: [You, codex]
 x-fledgent-status: in-progress
 x-fledgent-priority: high
 ---

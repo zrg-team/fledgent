@@ -46,6 +46,9 @@ fn custom(folder: &str) -> Res<PathBuf> {
 fn valid(area: &str, name: &str) -> bool {
     let Some(key) = name.strip_suffix(".md") else { return false };
     if area == "tasks" {
+        if key == "fledgent-board" {
+            return true;
+        }
         return key.strip_prefix("t-").is_some_and(|n| {
             !n.is_empty() && n.len() <= 12 && n.bytes().all(|b| b.is_ascii_digit())
         });

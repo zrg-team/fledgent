@@ -31,7 +31,8 @@ import {
   type Work,
 } from './work'
 import {
-  blocked,
+  completed,
+  columnOf,
   draft,
   taskMarkdown,
   noteMarkdown,
@@ -160,7 +161,11 @@ function NoteRow({
         <code>
           {h.run.client}-{h.run.key?.slice(0, 8)}….md
         </code>{' '}
-        · {new Date(h.saved).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        ·{' '}
+        {new Date(h.saved).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}
       </button>
       <button className="ftExcerpt" onClick={() => read()}>
         <span>{h.body}</span>
@@ -292,13 +297,13 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
   const choose = (r: Run) => dialog({ ...d, view: 'compose', run: reference(r), note: undefined })
   const path = t && taskPath(tasks, t)
   const linked = h && tasks.items.filter((x) => h.tasks.includes(taskPath(tasks, x)))
-  const eligible = linked?.filter((x) => x.state !== 2 && !blocked(x, tasks.items).length)
+  const eligible = linked?.filter((x) => !completed(x, tasks.columns) && !tasks.blocked(x).length)
   const selected = t ?? (eligible?.length === 1 ? eligible[0] : undefined)
   const project = ctx.db.agents.find((a) => a.id === id)
   const source = h && resolve(sources, h.run)
   if (view === 'launch' && project && (t || h) && ready) {
     const task = selected
-    const needed = task && blocked(task, tasks.items)[0]
+    const needed = task && tasks.blocked(task)[0]
     if (needed)
       return (
         <Modal title={tr('tasks.blockedBy') + taskId(needed)} close={close} name="ftModal">
@@ -340,7 +345,9 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
     ]
       .filter(Boolean)
       .join('\n\n')
-    const owner = clients.find((c) => c === task?.owner)
+    const owner = task?.owners.find((id): id is (typeof clients)[number] =>
+      clients.some((c) => c === id),
+    )
     return (
       <StartAgent
         ctx={{ ...ctx, a: project }}
@@ -367,7 +374,11 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
               tasks.put(
                 {
                   ...old,
-                  state: blocked(old, tasks.items).length ? old.state : 1,
+                  state:
+                    tasks.blocked(old).length ||
+                    columnOf(tasks.columns, old.state).stage === 'in-progress'
+                      ? old.state
+                      : (tasks.columns.find((c) => c.stage === 'in-progress')?.id ?? old.state),
                   runs: [r, ...old.runs],
                 },
                 true,

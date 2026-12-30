@@ -27,7 +27,7 @@ import { history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { EditorState, TextSelection, type Command } from 'prosemirror-state'
 
-export const kinds = ['file', 'session', 'memory', 'task', 'skill'] as const
+export const kinds = ['file', 'folder', 'session', 'memory', 'task', 'skill'] as const
 export type Kind = (typeof kinds)[number]
 export type Mention = { kind: Kind; id: string; label: string }
 export const web = (url: string) => /^https?:\/\/[^\s]+$/i.test(url)

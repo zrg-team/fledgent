@@ -24,13 +24,26 @@ import type { Ctx } from '../../app/context'
 import { Terminals } from '../terminals/Terminals'
 import { useOwn } from '../terminals/own'
 import { keyOf } from '../terminals/model'
-import { blank, blocked, filename, states, taskId, taskMarkdown, type Source, type Task } from './model'
+import { useBoardDrag } from './useBoardDrag'
+import { PriorityIcon, colorOf } from './Labels'
+import { ColumnButton, statusIcon, statusName } from './Columns'
+import {
+  blank,
+  moveColumn,
+  completed,
+  columnOf,
+  unplaced,
+  filename,
+  taskId,
+  taskMarkdown,
+  type Source,
+  type Task,
+} from './model'
 import { dialog, resolve, status, useWork, working, type Work } from './work'
 import {
   Checklist,
   ClientIcon,
   Connections,
-  icons,
   NewTask,
   owner,
   Properties,
@@ -91,8 +104,13 @@ function TaskCard({
   list?: boolean
 }) {
   const { t: tr } = useI18n()
-  const Icon = icons[t.state],
-    waiting = blocked(t, w.tasks.items),
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (selected) card.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [selected, t.state])
+  const Icon = statusIcon(columnOf(w.tasks.columns, t.state)),
+    finished = completed(t, w.tasks.columns),
+    waiting = w.tasks.blocked(t),
     active = working(w, t)
   const run = active.find((r) => status(resolve(w.sources, r)) === 'waiting') || active[0] || t.runs[0]
   const mood = run && status(resolve(w.sources, run))
@@ -102,7 +120,18 @@ function TaskCard({
       {t.name}
     </small>
   )
-  const tag = t.tag ? <span className="ftTag">{t.tag}</span> : <span />
+  const tag = (
+    <span className="ftTags" title={t.tags.join(', ')}>
+      {t.tags.slice(0, list ? 1 : 3).map((x) => (
+        <span key={x} className="ftTag" data-tint={colorOf(w, x)}>
+          {x}
+        </span>
+      ))}
+      {t.tags.length > (list ? 1 : 3) && <small>+{t.tags.length - (list ? 1 : 3)}</small>}
+    </span>
+  )
+  const assigned = t.owners.length ? t.owners : [run?.client ?? 'Unassigned']
+  const labels = assigned.map((id) => owner(id, tr)).join(', ')
   const meter = !!t.checks.length && (
     <small>
       <ListChecks />
@@ -117,16 +146,10 @@ function TaskCard({
         : tr('tasks.viewRun')
     : waiting.length
       ? tr('tasks.blockedBy') + taskId(waiting[0])
-      : t.state === 2
+      : finished
         ? tr('tasks.Done')
         : tr('tasks.run')
-  const priority = (
-    <span className="ftBars" data-level={t.priority} title={t.priority + ' · ' + tr('tasks.priority')}>
-      <i />
-      <i />
-      <i />
-    </span>
-  )
+  const priority = <PriorityIcon value={t.priority} />
   const choose = () =>
     run
       ? w.ctx.openTasks(w.id, 'manage/' + t.name + '/' + run.id)
@@ -137,10 +160,10 @@ function TaskCard({
         : dialog({ id: w.id, view: 'launch', task: t.name })
   return (
     <article
+      ref={card}
       className={list ? 'ftEntry' : 'ftCard'}
       data-selected={selected}
-      draggable
-      onDragStart={(e) => e.dataTransfer.setData('application/x-fledgent-task', t.name)}
+      data-card={t.name}
     >
       <button className="ftCardBody" onClick={pick} aria-pressed={selected}>
         {list ? (
@@ -167,16 +190,20 @@ function TaskCard({
         )}
       </button>
       <div className="ftCardFoot">
-        <span>
-          <ClientIcon id={run?.client || t.owner} />
-          {owner(run?.client || t.owner, tr)}
+        <span title={labels} className="ftAssigned">
+          {assigned.slice(0, 3).map((id) => (
+            <ClientIcon key={id} id={id} />
+          ))}
+          <span className="cut">
+            {assigned.length > 2 ? tr('tasks.assignedCount', { count: assigned.length }) : labels}
+          </span>
         </span>
-        <button disabled={!run && !waiting.length && t.state === 2} onClick={choose} data-mood={mood}>
+        <button disabled={!run && !waiting.length && finished} onClick={choose} data-mood={mood}>
           {run ? (
             <SquareTerminal />
           ) : waiting.length ? (
             <LockKeyhole />
-          ) : t.state === 2 ? (
+          ) : finished ? (
             <Check />
           ) : (
             <Play />
@@ -190,13 +217,13 @@ function TaskCard({
 function Graph({ t, w, pick }: { t: Task; w: Work; pick: (name: string) => void }) {
   const { t: tr } = useI18n()
   const rows = w.tasks.items
-  const stateNames = [tr('tasks.todo'), tr('tasks.progress'), tr('tasks.Done')]
   const node = (x: Task) => {
-    const Icon = icons[x.state]
+    const col = columnOf(w.tasks.columns, x.state),
+      Icon = statusIcon(col)
     return (
       <button className="ftNode" key={x.name} onClick={() => pick(x.name)}>
         <small>
-          <Icon />#{taskId(x.name)} · {stateNames[x.state]}
+          <Icon />#{taskId(x.name)} · {statusName(col, tr)}
         </small>
         <b>{x.title}</b>
       </button>
@@ -261,10 +288,16 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     [filter, filterBy] = useState<string>(filters[0]),
     [newTask, create] = useState<Task>(),
     [problem, alert] = useState(''),
-    [undo, remember] = useState<{ before: Task; after: Partial<Task>; group?: object }>()
+    [undo, remember] = useState<{
+      before: Task
+      after: Partial<Task>
+      group?: object
+    }>()
   const last = useRef('Board'),
     scroll = useRef<HTMLDivElement>(null)
-  const stateNames = [tr('tasks.todo'), tr('tasks.progress'), tr('tasks.Done')]
+  const cols = tasks.columns
+  const doneColumn = cols.find((c) => c.stage === 'done')
+  const reopenColumn = cols.find((c) => c.id !== unplaced.id && c.stage === 'todo') ?? unplaced
   const filterNames = [
     tr('tasks.allTasks'),
     tr('tasks.readyToRun'),
@@ -279,6 +312,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     map = view === 'Map'
   const current = tasks.get(selected) ?? (manage ? all[0] : undefined)
   const live = current && working(w, current)
+  const isDone = current && completed(current, cols)
+  const doneCount = all.filter((t) => completed(t, cols)).length
   const r =
     current?.runs.find((x) => x.id === run) ||
     live?.find((x) => status(resolve(w.sources, x)) === 'waiting') ||
@@ -362,9 +397,11 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     const before = tasks.get(t.name)
     if (!before) return
     if (patch.state !== undefined && patch.state !== before.state) {
-      const lock = blocked(before, all)[0]
-      if (patch.state && lock) return alert(tr('tasks.finish') + taskId(lock) + ' ' + tr('tasks.first'))
-      if (patch.state === 2 && working(w, before).length) return alert(tr('tasks.finishOrStopTheActive'))
+      const lock = tasks.blocked(before)[0]
+      const stage = columnOf(cols, patch.state).stage
+      if (stage !== 'todo' && lock)
+        return alert(tr('tasks.finish') + taskId(lock) + ' ' + tr('tasks.first'))
+      if (stage === 'done' && working(w, before).length) return alert(tr('tasks.finishOrStopTheActive'))
     }
     if (Object.entries(patch).every(([k, v]) => before[k as keyof Task] === v)) return
     alert('')
@@ -378,14 +415,23 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     })
     tasks.put({ ...before, ...patch })
   }
+  const drag = useBoardDrag((from, to, name) => {
+    if (name) {
+      const task = tasks.get(name)
+      if (task && task.state === from && cols.some((c) => c.id === to)) update(task, { state: to })
+    } else {
+      const next = moveColumn(cols, from, to)
+      if (next !== cols) tasks.setColumns(next)
+    }
+  })
   const change: Change = (patch, g) => {
     if (current) update(current, patch, g)
   }
   function nextName() {
     const names = [...tasks.versions.keys(), ...all.map((t) => t.name)]
-    return filename(names.reduce((max, x) => Math.max(max, taskId(x)), 0) + 1)
+    return filename(names.reduce((max, x) => Math.max(max, taskId(x) || 0), 0) + 1)
   }
-  function add(state = 0) {
+  function add(state = unplaced.id) {
     create(blank(nextName(), state))
   }
   const changed = (t: Task) => tasks.pending.has(t.name) || tasks.original.get(t.name) !== t.raw
@@ -396,8 +442,9 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         t.title,
         t.name,
         '#' + taskId(t.name),
-        t.tag,
-        t.owner,
+        ...t.tags,
+        ...t.owners.map((x) => owner(x, tr)),
+        statusName(columnOf(cols, t.state), tr),
         t.description,
         ...t.runs.map((r) => r.title),
         ...t.checks.map((c) => c.text),
@@ -409,15 +456,17 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
       return false
     switch (filter) {
       case 'ready':
-        return !t.state && !blocked(t, all).length && !working(w, t).length
+        return (
+          columnOf(cols, t.state).stage === 'todo' && !tasks.blocked(t).length && !working(w, t).length
+        )
       case 'blocked':
-        return !!blocked(t, all).length
+        return !!tasks.blocked(t).length
       case 'waiting':
         return working(w, t).some((r) => status(resolve(w.sources, r)) === 'waiting')
       case 'session':
         return !!t.runs.length
       case 'high':
-        return t.priority === 'High'
+        return t.priority === 'High' || t.priority === 'Urgent'
       case 'modified':
         return changed(t)
       default:
@@ -541,6 +590,18 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                   </label>
                 </>
               )}
+              {!map && tasks.loaded && (
+                <ColumnButton
+                  w={w}
+                  changed={() => {
+                    remember(undefined)
+                    if (!rows.length) {
+                      search('')
+                      filterBy(filters[0])
+                    }
+                  }}
+                />
+              )}
               <button className="btn primary" disabled={!tasks.loaded} onClick={() => add()}>
                 <Plus /> {tr('tasks.newTask')}
               </button>
@@ -555,7 +616,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         )}
         {!tasks.loaded ? (
           <Empty>{tr('tasks.readingTasks')}</Empty>
-        ) : !all.length ? (
+        ) : !all.length && view !== 'Board' ? (
           <Empty>
             <h2>{tr('tasks.createYourFirstTask')}</h2>
             <p>
@@ -577,16 +638,16 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
             </div>
             <div className="ftBetween">
               <code>
-                {current.name} · {stateNames[current.state]}
+                {current.name} · {statusName(columnOf(cols, current.state), tr)}
               </code>
               {feedback}
             </div>
             <TextFields w={w} t={current} change={change} pick={actions.pick} />
-            <Properties t={current} change={change} />
+            <Properties w={w} t={current} change={change} />
             <Connections w={w} selected={r?.id} t={current} actions={actions} manage />
             <Checklist t={current} change={change} />
           </div>
-        ) : !rows.length ? (
+        ) : !rows.length && all.length ? (
           <Empty>
             {tr('tasks.noMatchingTasks')}
             <button
@@ -607,32 +668,26 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                 <Graph w={w} t={current || rows[0]} pick={pick} />
               </>
             ) : (
-              <div className={view === 'List' ? 'ftList' : 'ftBoard'}>
-                {states.map((_, i) => {
+              <div className={view === 'List' ? 'ftList' : 'ftBoard'} onPointerDown={drag}>
+                {cols.map((col) => {
+                  const i = col.id,
+                    name = statusName(col, tr)
                   const group = rows.filter((t) => t.state === i),
-                    Icon = icons[i]
+                    Icon = statusIcon(col)
                   return (
-                    <section
-                      className="ftLane"
-                      key={i}
-                      onDragOver={(e) => {
-                        if (e.dataTransfer.types.includes('application/x-fledgent-task'))
-                          e.preventDefault()
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault()
-                        const t = tasks.get(e.dataTransfer.getData('application/x-fledgent-task'))
-                        if (t) update(t, { state: i })
-                      }}
-                    >
+                    <section className="ftLane" key={i} data-stage={col.stage} data-column={i}>
                       <header>
                         <Icon />
-                        {stateNames[i]}
+                        <span className="cut" title={name}>
+                          {name}
+                        </span>
                         <small>{group.length}</small>
+                        <span className="ftSpacer" />
+                        <ColumnButton w={w} column={col} changed={() => remember(undefined)} />
                         <button
                           className="iconBtn small"
-                          aria-label={tr('tasks.addTaskIn') + ' ' + stateNames[i]}
-                          data-tip={tr('tasks.addTaskIn') + ' ' + stateNames[i]}
+                          aria-label={tr('tasks.addTaskIn') + ' ' + name}
+                          data-tip={tr('tasks.addTaskIn') + ' ' + name}
                           onClick={() => add(i)}
                         >
                           <Plus />
@@ -648,7 +703,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                           pick={() => pick(t.name)}
                         />
                       ))}
-                      {view === 'Board' && i === 0 && (
+                      {view === 'Board' && !group.length && (
                         <button className="ftText ftHere" onClick={() => add(i)}>
                           <Plus />
                           {tr('tasks.addTask')}
@@ -663,8 +718,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         )}
         {!manage && (
           <div className="ftShelf">
-            <progress value={all.filter((t) => t.state === 2).length} max={all.length || 1} />
-            {all.filter((t) => t.state === 2).length} {tr('tasks.of')} {all.length} {tr('tasks.done')}
+            <progress value={doneCount} max={all.length || 1} />
+            {doneCount} {tr('tasks.of')} {all.length} {tr('tasks.done')}
             <div className="ftSpacer" />
             <button onClick={() => filterBy('modified')}>
               {all.filter(changed).length} {tr('tasks.changed')}
@@ -748,7 +803,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                     </button>
                   )}
                   <TextFields w={w} t={current} change={change} pick={actions.pick} />
-                  <Properties t={current} change={change} />
+                  <Properties w={w} t={current} change={change} />
                   <Connections w={w} t={current} actions={actions} />
                   <Checklist t={current} change={change} />
                   <TaskFile
@@ -779,14 +834,16 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               )}
             </div>
             <footer>
-              <button
-                className="btn"
-                disabled={!!live?.length || (!!blocked(current, all).length && current.state !== 2)}
-                onClick={() => change({ state: current.state === 2 ? 0 : 2 })}
-              >
-                <Check />
-                {current.state === 2 ? tr('tasks.reopen') : tr('tasks.markDone')}
-              </button>
+              {doneColumn && (
+                <button
+                  className="btn"
+                  disabled={!!live?.length || (!!tasks.blocked(current).length && !isDone)}
+                  onClick={() => change({ state: isDone ? reopenColumn.id : doneColumn.id })}
+                >
+                  <Check />
+                  {isDone ? tr('tasks.reopen') : tr('tasks.markDone')}
+                </button>
+              )}
               <button
                 className="btn primary"
                 onClick={() => (live?.length ? actions.manage(current, r) : launch())}

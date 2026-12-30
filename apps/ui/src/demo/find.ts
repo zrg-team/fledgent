@@ -5,6 +5,7 @@ import {
   type FindAsk,
   type FoundFile,
   type FoundFiles,
+  type MatchedFolder,
   type FoundLines,
   type Result,
 } from '@fledgent/contracts'
@@ -45,6 +46,34 @@ export const sampleFinder = {
       row = (x: (typeof files)[number], score = 0): FoundFile => ({
         ...{ ...x, score, marks: marksIn(x.path, wordsOf(q.text)) },
       })
+    const dirs = new Map<string, MatchedFolder>()
+    const text = q.text.replaceAll('\\', '/').replace(/\/+$/, '')
+    for (const x of all) {
+      for (let i = x.path.indexOf('/'); i !== -1; i = x.path.indexOf('/', i + 1)) {
+        const path = x.path.slice(0, i)
+        const key = x.project + '/' + path
+        if (!dirs.has(key))
+          dirs.set(key, {
+            ...x,
+            path,
+            size: 0,
+            kind: 'folder',
+            score: 0,
+            marks: marksIn(path, wordsOf(text)),
+          })
+      }
+    }
+    const folders = [...dirs.values()]
+    const matches = text
+      ? namesWith(
+          text,
+          folders.map((x) => ({
+            text: x.path.split('/').at(-1)!,
+            note: x.path,
+          })),
+          q.count,
+        ).map(({ at, score }) => ({ ...folders[at], score }))
+      : folders
     const names = all.map(({ path }) => {
       const name = path.split('/').at(-1)!
       return { text: name, note: path }
@@ -53,6 +82,7 @@ export const sampleFinder = {
       ? namesWith(q.text, names, q.count).map(({ at, score }) => row(all[at]!, score))
       : all.map((x) => row(x))
     return {
+      folders: { list: matches.slice(0, q.count), total: matches.length },
       list: list.slice(0, q.count).map((x) => ({ ...x, like: 0 })),
       ...{ total: list.length, reading: false },
     }

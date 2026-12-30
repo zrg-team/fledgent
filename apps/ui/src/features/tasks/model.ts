@@ -10,11 +10,45 @@ import {
 } from '@fledgent/contracts'
 export { runOf, previous, external } from './runs'
 
-export const states = ['To do', 'In progress', 'Done'] as const
-export const stateKeys = ['todo', 'in-progress', 'done']
-export const priorities = ['Low', 'Medium', 'High']
-export const people = ['Unassigned', 'You', ...clients]
-export type Run = { id: string; key?: string; client: Client; title: string; at: number }
+export const boardFile = 'fledgent-board.md'
+export const stages = ['todo', 'in-progress', 'done'] as const
+export type Stage = (typeof stages)[number]
+export type Column = { id: string; title?: string; stage: Stage }
+export const unplaced: Column = { id: 'none', stage: 'todo' }
+export const initialColumns: Column[] = [unplaced, ...stages.map((stage) => ({ id: stage, stage }))]
+export const columnOf = (columns: Column[], id: string) => columns.find((x) => x.id === id) ?? unplaced
+export const completed = (t: Task, columns: Column[]) => columnOf(columns, t.state).stage === 'done'
+export function columnId(title: string, columns: Column[]) {
+  const stem =
+    title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-|-$/g, '') || 'status'
+  let id = stem
+  for (let n = 2; columns.some((x) => x.id === id); n++) id = stem + '-' + n
+  return id
+}
+export const priorities = ['Lowest', 'Low', 'Medium', 'High', 'Urgent'] as const
+export type Priority = (typeof priorities)[number]
+export const tagColors = ['blue', 'green', 'violet', 'amber', 'red', 'gray'] as const
+export type TagColor = (typeof tagColors)[number]
+export function moveColumn(columns: Column[], from: string, to: string) {
+  const start = columns.findIndex((x) => x.id === from)
+  const end = columns.findIndex((x) => x.id === to)
+  if (start < 1 || end < 1 || start === end) return columns
+  const next = columns.slice()
+  next.splice(start, 1)
+  next.splice(end, 0, columns[start])
+  return next
+}
+export const people = ['You', ...clients]
+export type Run = {
+  id: string
+  key?: string
+  client: Client
+  title: string
+  at: number
+}
 export type Source = Run & {
   terminal?: AgentTerminal
   stored?: StoredSession
@@ -24,10 +58,10 @@ export type Task = {
   name: string
   title: string
   description: string
-  state: number
-  priority: string
-  owner: string
-  tag: string
+  state: string
+  priority: Priority
+  owners: string[]
+  tags: string[]
   checks: { text: string; ok: boolean }[]
   needs: string[]
   related: string[]
@@ -48,14 +82,14 @@ export type Handoff = {
 }
 export const taskId = (name: string) => Number(name.slice(2, -3))
 export const filename = (id: number) => 't-' + String(id).padStart(3, '0') + '.md'
-export const blank = (name: string, state = 0): Task => ({
+export const blank = (name: string, state = unplaced.id): Task => ({
   name,
   title: '',
   description: '',
   state,
   priority: 'Medium',
-  owner: 'Unassigned',
-  tag: '',
+  owners: [],
+  tags: [],
   checks: [],
   needs: [],
   related: [],
@@ -74,8 +108,11 @@ export const sameSession = (a: Run, b: Run) =>
   a.client === b.client && (a.id === b.id || (!!a.key && a.key === b.key))
 export const sameRun = (a: Run, b: Run) => a.client === b.client && a.id === b.id
 export const ref = (r: Run) => r.client + '/' + r.id
-export function blocked(t: Task, tasks: Task[]) {
-  return t.needs.filter((name) => tasks.find((x) => x.name === name)?.state !== 2)
+export function blocked(t: Task, tasks: Task[], columns = initialColumns) {
+  return t.needs.filter((name) => {
+    const other = tasks.find((x) => x.name === name)
+    return !other || !completed(other, columns)
+  })
 }
 export function cycles(tasks: Task[], from: string, to: string, seen = new Set<string>()): boolean {
   if (from === to) return true
@@ -110,6 +147,53 @@ function strings(value: unknown): string[] {
   if (value == null) return []
   if (!Array.isArray(value) || value.some((s) => typeof s !== 'string')) throw Error('Invalid list')
   return value
+}
+// Keep stable IDs in tasks. Renaming or reordering a column only edits the board file.
+export function readBoard(text: string) {
+  const { meta } = parts(text)
+  if (meta.type !== 'task-board' || !Array.isArray(meta.columns)) throw Error('Invalid board')
+  const known = new Set([unplaced.id])
+  for (const c of meta.columns) {
+    if (
+      !c ||
+      typeof c.id !== 'string' ||
+      !c.id.trim() ||
+      known.has(c.id) ||
+      !stages.includes(c.stage) ||
+      (c.title !== undefined && (typeof c.title !== 'string' || !c.title.trim()))
+    )
+      throw Error('Invalid column')
+    known.add(c.id)
+  }
+  const colors = new Map<string, TagColor>()
+  for (const [name, color] of Object.entries(meta['tag-colors'] ?? {})) {
+    const match = tagColors.find((c) => c === color)
+    if (!match) throw Error('Invalid board')
+    colors.set(name.toLowerCase(), match)
+  }
+  return { columns: [unplaced, ...meta.columns] as Column[], colors }
+}
+export function boardMarkdown(columns: Column[], raw?: string, colors = new Map<string, TagColor>()) {
+  return markdown(
+    raw,
+    {
+      type: 'task-board',
+      'tag-colors': colors.size ? Object.fromEntries(colors) : undefined,
+      columns: columns.filter((x) => x.id !== unplaced.id),
+    },
+    raw ? parts(raw).body : '',
+  )
+}
+export function uniqueLabels(values: string[]) {
+  const seen = new Set<string>()
+  return values
+    .map((x) => x.trim())
+    .filter((x) => {
+      const key = x.toLowerCase()
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 function run(v: Run) {
   if (
@@ -150,7 +234,7 @@ export function readTask({ name, text }: WorkFile): Task {
     throw Error('Invalid title')
   const t = blank(name),
     value = (k: string) => meta[prop(k)]
-  const tag = strings(meta.tags)[0] ?? ''
+  const tags = uniqueLabels(strings(meta.tags))
   const lines = body.split('\n'),
     start = checklistStart(lines)
   let end = start + 1
@@ -162,20 +246,23 @@ export function readTask({ name, text }: WorkFile): Task {
       t.checks.push({ text: match[2], ok: match[1] !== ' ' })
     }
   }
-  const state = stateKeys.indexOf(value('status') ?? 'todo')
+  const state = value('status') || unplaced.id
   const priority = priorities.find((p) => p.toLowerCase() === (value('priority') ?? 'medium'))
-  const owner = value('owner') ?? 'Unassigned'
+  const owner = value('assignees') ?? value('owner')
+  const owners = uniqueLabels(typeof owner === 'string' ? [owner] : strings(owner)).filter(
+    (x) => x !== 'Unassigned',
+  )
   const needs = strings(value('needs')),
     related = strings(value('related'))
   if ([...needs, ...related].some((s) => !/^t-\d{1,12}\.md$/.test(s))) throw Error('Invalid reference')
-  if (state < 0 || !priority || typeof owner !== 'string') throw Error('Invalid properties')
+  if (typeof state !== 'string' || !state.trim() || !priority) throw Error('Invalid properties')
   return {
     ...t,
     raw: text,
     state,
     priority,
-    owner,
-    tag,
+    owners,
+    tags,
     title: meta.title,
     description: start < 0 ? body : lines.slice(0, start).join('\n').trim(),
     suffix: start < 0 ? '' : lines.slice(end).join('\n').trim(),
@@ -186,16 +273,18 @@ export function readTask({ name, text }: WorkFile): Task {
 }
 export function taskMarkdown(t: Task) {
   const old = t.raw ? parts(t.raw).meta : {}
-  const tags = [t.tag, ...strings(old.tags).slice(1)].filter(Boolean)
+  const tags = uniqueLabels(t.tags),
+    owners = uniqueLabels(t.owners)
   const meta: Record<string, unknown> = {
     type: 'task',
     title: t.title,
     tags: tags.length ? tags : undefined,
   }
   const set = (k: string, v: unknown) => (meta[prop(k)] = v)
-  set('status', stateKeys[t.state])
+  set('status', t.state === unplaced.id ? undefined : t.state)
   set('priority', t.priority.toLowerCase())
-  set('owner', t.owner === 'Unassigned' ? undefined : t.owner)
+  set('owner', owners.length === 1 ? owners[0] : undefined)
+  set('assignees', owners.length > 1 ? owners : undefined)
   for (const k of ['needs', 'related'] as const) set(k, t[k].length ? t[k] : undefined)
   if (t.runs.length || old[prop('run-details')]) {
     set('sessions', [...new Set(t.runs.map((r) => r.client + ':' + (r.key || r.id)))])
@@ -203,7 +292,9 @@ export function taskMarkdown(t: Task) {
     set('run-details', t.runs.map(reference))
   }
   const list = t.checks.length
-    ? ['## Checklist', '', ...t.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text)].join('\n')
+    ? ['## Checklist', '', ...t.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text)].join(
+        '\n',
+      )
     : ''
   return markdown(t.raw, meta, [t.description, list, t.suffix].filter(Boolean).join('\n\n'))
 }

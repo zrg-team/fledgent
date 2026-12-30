@@ -48,9 +48,12 @@ export type FoundFile = Fit &
     /** In its path. */
     marks: Marks
   }
+export type MatchedFolder = Omit<FoundFile, 'kind'> & { kind: 'folder' }
 /** `like` counts others with the same name except for a number, such as the pictures of a film. */
 export type FoundFiles = {
   list: (FoundFile & { like: number })[]
+  /** Independently ranked, so a matching folder remains visible among its files. */
+  folders?: { list: MatchedFolder[]; total: number }
   total: number
   /** Some projects are read for the first time right now, so there can be more in a moment. */
   reading: boolean

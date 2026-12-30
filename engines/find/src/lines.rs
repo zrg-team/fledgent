@@ -248,13 +248,14 @@ pub fn find(files: &Files, q: &Ask, newer: &(dyn Fn() -> bool + Sync)) -> Found 
     let (lists, reading) = files.of(&q.roots);
     let none = |cut| Found { list: vec![], total: 0, cut, reading };
     let Some(words) = Words::new(&q.text) else { return none(false) };
-    let own = |(n, (_, list)): (usize, &(Root, _))| {
-        let list: &std::sync::Arc<Vec<Entry>> = list;
-        let some = list.iter().enumerate().filter(|(_, x)| readable(x));
-        some.map(|(i, _)| (n, i)).collect::<Vec<_>>()
-    };
-    let mut work: Vec<(usize, usize)> = lists.iter().enumerate().flat_map(own).collect();
-    let entry = |(n, i): (usize, usize)| &lists[n].1[i];
+    let mut work: Vec<(usize, usize)> = lists
+        .iter()
+        .enumerate()
+        .flat_map(|(n, (_, index))| {
+            index.files.iter().enumerate().filter(|(_, x)| readable(x)).map(move |(i, _)| (n, i))
+        })
+        .collect();
+    let entry = |(n, i): (usize, usize)| &lists[n].1.files[i];
     work.sort_by_key(|x| std::cmp::Reverse(entry(*x).at));
     let (start, cut, now) = (Instant::now(), AtomicBool::new(false), now());
     let run = |apart: bool| -> Vec<((usize, usize), Hit)> {

@@ -1,6 +1,7 @@
 export const preview = {
   selectFile: 'Select a file to read it',
-  findFile: 'Find a file',
+  searchPaths: 'Files & folders',
+  findFile: 'Find files or folders',
   noFiles: 'No files in this folder',
   noMatches: 'No matching files',
   collapse: 'Collapse all folders',

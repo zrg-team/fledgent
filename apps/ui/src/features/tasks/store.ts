@@ -2,7 +2,22 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { TaskLocation, WorkFile } from '@fledgent/contracts'
 import { demo, workFiles } from '../../services/api'
 import { locationOf, useTaskLocation } from './location'
-import { type Handoff, type Task, readNote, readTask, noteMarkdown, taskMarkdown } from './model'
+import {
+  blocked,
+  boardFile,
+  boardMarkdown,
+  initialColumns,
+  readBoard,
+  unplaced,
+  type Column,
+  type TagColor,
+  type Handoff,
+  type Task,
+  readNote,
+  readTask,
+  noteMarkdown,
+  taskMarkdown,
+} from './model'
 
 type Area = 'tasks' | 'handoffs'
 type RecordOf<A extends Area> = A extends 'tasks' ? Task : Handoff
@@ -12,6 +27,9 @@ const samples = new Map<string, Map<string, WorkFile>>()
 export class Folder<A extends Area> {
   path = ''
   items: RecordOf<A>[] = []
+  columns = initialColumns
+  colors = new Map<string, TagColor>()
+  private boardText?: string
   versions = new Map<string, string>()
   original = new Map<string, string>()
   pending = new Set<string>()
@@ -63,9 +81,23 @@ export class Folder<A extends Area> {
       // parsed Markdown for identical bytes. Explicit reload must discard drafts.
       const cached = new Map(this.items.map((item) => [item.name, item]))
       this.versions.clear()
+      this.columns = initialColumns
+      this.colors = new Map()
+      this.boardText = undefined
       this.items = result.files
         .flatMap((file) => {
           this.versions.set(file.name, file.revision)
+          if (this.area === 'tasks' && file.name === boardFile) {
+            try {
+              const board = readBoard(file.text)
+              this.columns = board.columns
+              this.colors = board.colors
+              this.boardText = file.text
+            } catch {
+              this.invalid.push(file.name)
+            }
+            return []
+          }
           const previous = cached.get(file.name)
           if (!force && previous?.raw === file.text) return [previous]
           if (!this.original.has(file.name)) this.original.set(file.name, file.text)
@@ -77,6 +109,13 @@ export class Folder<A extends Area> {
           }
         })
         .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }))
+      // Tasks copied from another board may have statuses we have never seen.
+      const known = new Set(this.columns.map((c) => c.id))
+      for (const task of this.items) {
+        if (!('state' in task) || known.has(task.state)) continue
+        this.columns = [...this.columns, { id: task.state, title: task.state, stage: 'todo' }]
+        known.add(task.state)
+      }
       this.error = ''
       this.loaded = true
       this.emit()
@@ -89,6 +128,32 @@ export class Folder<A extends Area> {
   }
   get = (name?: string) => this.items.find((x) => x.name === name)
   text = (item: RecordOf<A>) => ('body' in item ? noteMarkdown(item) : taskMarkdown(item))
+  blocked(this: Folder<'tasks'>, task: Task) {
+    return blocked(task, this.items, this.columns)
+  }
+  setColor = (tag: string, color: TagColor) => {
+    if (this.area !== 'tasks' || !this.loaded || this.invalid.includes(boardFile)) return
+    this.colors = new Map(this.colors).set(tag.toLowerCase(), color)
+    this.saveBoard()
+  }
+  setColumns = (columns: Column[]) => {
+    if (this.area !== 'tasks' || !this.loaded || this.invalid.includes(boardFile)) return
+    this.columns = columns
+    // Save displaced cards first. A failed write must never silently orphan a task.
+    const ids = new Set(columns.map((c) => c.id))
+    this.items = this.items.map((t) => {
+      if (!('state' in t) || ids.has(t.state)) return t
+      this.pending.add(t.name)
+      return { ...t, state: unplaced.id }
+    })
+    this.saveBoard()
+  }
+  private saveBoard() {
+    this.pending.delete(boardFile)
+    this.pending.add(boardFile)
+    this.emit()
+    void this.flush()
+  }
   put = (item: RecordOf<A>, immediate = false) => {
     if (!this.loaded || this.invalid.includes(item.name)) return
     this.items = this.get(item.name)
@@ -121,15 +186,20 @@ export class Folder<A extends Area> {
     try {
       while (this.pending.size) {
         const name = this.pending.values().next().value!
-        const item = this.get(name)!
-        const text = this.text(item)
+        const item = this.get(name)
+        const { columns, colors } = this
+        const isBoard = name === boardFile
+        const text = isBoard ? boardMarkdown(columns, this.boardText, colors) : this.text(item!)
         const file = { name, text, revision: this.versions.get(name) ?? '' }
         const revision = demo
           ? String(Date.now())
           : await workFiles.write(this.id, this.area, this.path, file)
         if (demo) this.sample().set(name, { name, text, revision })
         this.versions.set(name, revision)
-        if (this.get(name) === item) {
+        if (isBoard) {
+          this.boardText = text
+          if (this.columns === columns && this.colors === colors) this.pending.delete(name)
+        } else if (item && this.get(name) === item) {
           this.pending.delete(name)
           this.items = this.items.map((x) => (x === item ? { ...x, raw: text } : x))
         }

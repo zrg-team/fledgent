@@ -97,7 +97,9 @@ export class Tree {
         }
         dir.children = children
         dir.pages.clear()
-        dir.pending = new Set()
+        // On first open a root listing and a reveal can be in flight together.
+        // Only a change to an existing snapshot invalidates its outstanding reads.
+        if (dir.stamp !== undefined) dir.pending = new Set()
       }
       dir.stamp = result.stamp
       dir.problem = undefined

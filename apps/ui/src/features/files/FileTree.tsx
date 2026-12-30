@@ -43,6 +43,7 @@ type Props = {
   path?: string
   recent?: string[]
   reveal?: { folder: string }
+  revealFolder: (path: string) => void
   pick: (path: string) => void
   refresh: () => void
   back: () => void
@@ -56,6 +57,7 @@ export const FileTree = memo(function FileTree({
   path,
   recent,
   reveal,
+  revealFolder,
   pick,
   refresh,
   back,
@@ -74,7 +76,9 @@ export const FileTree = memo(function FileTree({
   )
   const visible = useSyncExternalStore(tree.subscribe, tree.snapshot)
   const history = quick && !query && recent?.length ? recent : undefined
-  const results = query ? (value?.list ?? []) : history?.map((path) => ({ path }))
+  const results: { path: string; kind?: string }[] | undefined = query
+    ? [...(value?.folders?.list ?? []), ...(value?.list ?? [])].sort((a, b) => b.score - a.score)
+    : history?.map((path) => ({ path }))
   const length = results ? results.length : visible.length
   const { ref, rows, pixels, scroll, onScroll } = useRows(length, 29)
   const current = Math.min(focus, length - 1)
@@ -82,7 +86,8 @@ export const FileTree = memo(function FileTree({
   const clicked = useRef<string | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (!path) {
+    const target = reveal?.folder ?? path
+    if (!target) {
       void tree.load(tree.root)
       return
     }
@@ -91,7 +96,7 @@ export const FileTree = memo(function FileTree({
       return
     }
     let left = false
-    void tree.reveal(reveal?.folder ?? path).then((index) => {
+    void tree.reveal(target).then((index) => {
       if (left || index === undefined) return
       const row = tree.visible.row(index)
       if (reveal && row.folder && !row.dir.children.has(row.index)) tree.toggle(row.dir, row.index)
@@ -122,7 +127,8 @@ export const FileTree = memo(function FileTree({
         showRecent(false)
         input.current?.blur()
         type('')
-        pick(hit.path)
+        if (hit.kind === 'folder') revealFolder(hit.path)
+        else pick(hit.path)
       }
       return
     }
@@ -184,7 +190,7 @@ export const FileTree = memo(function FileTree({
             maxLength={200}
             aria-label={t('preview.findFile')}
             aria-keyshortcuts="Control+P Meta+P"
-            placeholder={t('preview.findFile')}
+            placeholder={t('preview.searchPaths')}
             onFocus={() => {
               showRecent(true)
               move(!query && recent && recent.length > 1 ? 1 : 0)
@@ -255,7 +261,12 @@ export const FileTree = memo(function FileTree({
             const depth = row?.dir.depth ?? 1
             const expanded = row?.folder ? row.dir.children.has(row.index) : undefined
             const Arrow = expanded ? ChevronDown : ChevronRight
-            const Icon = row?.folder ? (expanded ? FolderOpen : Folder) : icon(name ?? '')
+            const Icon =
+              row?.folder || hit?.kind === 'folder'
+                ? expanded
+                  ? FolderOpen
+                  : Folder
+                : icon(name ?? '')
             const problem = row?.dir.problem
             const label =
               name ??
@@ -270,7 +281,7 @@ export const FileTree = memo(function FileTree({
                 id={'file-row-' + at}
                 key={at}
                 aria-level={depth}
-                aria-selected={!!full && path === full}
+                aria-selected={!!full && (reveal?.folder ?? path) === full}
                 aria-expanded={expanded}
                 aria-setsize={hit ? length : row?.dir.count || 1}
                 aria-posinset={(row?.index ?? at) + 1}
