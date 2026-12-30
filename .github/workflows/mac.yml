@@ -1,0 +1,26 @@
+name: Look at the terminal on macOS
+on: push
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: mkdir -p seen && node --test --test-reporter=spec tests/terminal.test.mjs 2>&1 | tee seen/terminal.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seen-${{ matrix.os }}
+          path: seen
