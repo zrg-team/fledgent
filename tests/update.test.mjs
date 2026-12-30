@@ -275,3 +275,22 @@ test('an update replaces programs that are running, and they go on', { skip: can
   assert.equal(spawnSync(path.join(base, 'setup.exe'), ['/S']).status, 0)
   assert.deepEqual(old(), [], 'the next update leaves nothing behind')
 })
+
+test('the window that opens from a .dmg shows the steps, and is as sharp as the screen', async () => {
+  const { layout, size } = await import('../scripts/mac-window.mjs')
+  const picture = fs.readFileSync('apps/desktop/mac/window.png')
+  const [width, height] = [16, 20].map((at) => picture.readUInt32BE(at))
+  assert.deepEqual([width, height], [size.width * 2, size.height * 2])
+  // Without it the Finder shows two points for one, and only a quarter of the picture.
+  const dense = picture.indexOf('pHYs')
+  assert.ok(dense > 0)
+  assert.equal(picture.readUInt32BE(dense + 4), 5669)
+  for (const name of ['Fledgent.app', 'Applications', 'Open Settings'])
+    assert.match(layout('Fledgent'), new RegExp(`set position of item "${name}" to`))
+  // The names of the buttons are those of the system, so the guide and the picture must agree.
+  const [drawn, guide] = ['apps/desktop/mac/window.html', 'docs/GUIDE.md'].map((x) =>
+    fs.readFileSync(x, 'utf8'),
+  )
+  for (const word of ['Done', 'Move to Trash', 'Open Anyway'])
+    assert.ok(drawn.includes(`>${word}<`) && guide.includes(`**${word}**`), word)
+})
