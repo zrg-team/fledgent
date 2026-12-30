@@ -25,10 +25,12 @@ import { Terminals } from '../terminals/Terminals'
 import { useOwn } from '../terminals/own'
 import { keyOf } from '../terminals/model'
 import { useBoardDrag } from './useBoardDrag'
-import { PriorityIcon, colorOf } from './Labels'
+import { PriorityIcon, tagTint } from './Labels'
 import { ColumnButton, statusIcon, statusName } from './Columns'
 import {
   blank,
+  boardFile,
+  cardOrder,
   moveColumn,
   completed,
   columnOf,
@@ -123,7 +125,7 @@ function TaskCard({
   const tag = (
     <span className="ftTags" title={t.tags.join(', ')}>
       {t.tags.slice(0, list ? 1 : 3).map((x) => (
-        <span key={x} className="ftTag" data-tint={colorOf(w, x)}>
+        <span key={x} className="ftTag" {...tagTint(w, x)}>
           {x}
         </span>
       ))}
@@ -291,6 +293,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     [undo, remember] = useState<{
       before: Task
       after: Partial<Task>
+      order?: string[]
       group?: object
     }>()
   const last = useRef('Board'),
@@ -393,7 +396,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [manage])
-  const update = (t: Task, patch: Partial<Task>, group?: object) => {
+  const update = (t: Task, patch: Partial<Task>, group?: object, order?: string[]) => {
     const before = tasks.get(t.name)
     if (!before) return
     if (patch.state !== undefined && patch.state !== before.state) {
@@ -403,22 +406,29 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         return alert(tr('tasks.finish') + taskId(lock) + ' ' + tr('tasks.first'))
       if (stage === 'done' && working(w, before).length) return alert(tr('tasks.finishOrStopTheActive'))
     }
-    if (Object.entries(patch).every(([k, v]) => before[k as keyof Task] === v)) return
+    const changedTask = Object.entries(patch).some(([k, v]) => before[k as keyof Task] !== v)
+    if (!changedTask && !order) return
+    const oldOrder = order && tasks.order
     alert('')
     remember((old) => {
       const original = group && old?.group === group ? old.before : before
-      return Object.entries(patch).every(
-        ([k, v]) => JSON.stringify(original[k as keyof Task]) === JSON.stringify(v),
-      )
+      return !order &&
+        Object.entries(patch).every(
+          ([k, v]) => JSON.stringify(original[k as keyof Task]) === JSON.stringify(v),
+        )
         ? undefined
-        : { before: original, after: patch, group }
+        : { before: original, after: patch, group, order: oldOrder }
     })
-    tasks.put({ ...before, ...patch })
+    if (changedTask) tasks.put({ ...before, ...patch })
+    if (order) tasks.setOrder(order)
   }
-  const drag = useBoardDrag((from, to, name) => {
+  const drag = useBoardDrag((from, to, name, before) => {
+    if (tasks.invalid.includes(boardFile)) return
     if (name) {
       const task = tasks.get(name)
-      if (task && task.state === from && cols.some((c) => c.id === to)) update(task, { state: to })
+      if (!task || task.state !== from || !cols.some((c) => c.id === to)) return
+      const order = cardOrder(all, name, to, before)
+      if (order) update(task, { state: to }, undefined, order)
     } else {
       const next = moveColumn(cols, from, to)
       if (next !== cols) tasks.setColumns(next)
@@ -499,7 +509,9 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               const restore = Object.fromEntries(
                 Object.keys(undo.after).map((k) => [k, undo.before[k as keyof Task]]),
               )
-              tasks.put({ ...latest, ...restore })
+              if (Object.keys(restore).some((k) => restore[k] !== latest[k as keyof Task]))
+                tasks.put({ ...latest, ...restore })
+              if (undo.order) tasks.setOrder(undo.order)
             }
             remember(undefined)
           }}
@@ -721,6 +733,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
             <progress value={doneCount} max={all.length || 1} />
             {doneCount} {tr('tasks.of')} {all.length} {tr('tasks.done')}
             <div className="ftSpacer" />
+            {!current && undo && feedback}
             <button onClick={() => filterBy('modified')}>
               {all.filter(changed).length} {tr('tasks.changed')}
             </button>

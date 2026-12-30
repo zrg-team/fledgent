@@ -7,6 +7,7 @@ import {
   boardFile,
   boardMarkdown,
   initialColumns,
+  orderedCards,
   readBoard,
   unplaced,
   type Column,
@@ -29,6 +30,7 @@ export class Folder<A extends Area> {
   items: RecordOf<A>[] = []
   columns = initialColumns
   colors = new Map<string, TagColor>()
+  order: string[] = []
   private boardText?: string
   versions = new Map<string, string>()
   original = new Map<string, string>()
@@ -83,32 +85,33 @@ export class Folder<A extends Area> {
       this.versions.clear()
       this.columns = initialColumns
       this.colors = new Map()
+      this.order = []
       this.boardText = undefined
-      this.items = result.files
-        .flatMap((file) => {
-          this.versions.set(file.name, file.revision)
-          if (this.area === 'tasks' && file.name === boardFile) {
-            try {
-              const board = readBoard(file.text)
-              this.columns = board.columns
-              this.colors = board.colors
-              this.boardText = file.text
-            } catch {
-              this.invalid.push(file.name)
-            }
-            return []
-          }
-          const previous = cached.get(file.name)
-          if (!force && previous?.raw === file.text) return [previous]
-          if (!this.original.has(file.name)) this.original.set(file.name, file.text)
+      this.items = result.files.flatMap((file) => {
+        this.versions.set(file.name, file.revision)
+        if (this.area === 'tasks' && file.name === boardFile) {
           try {
-            return [(this.area === 'tasks' ? readTask(file) : readNote(file)) as RecordOf<A>]
+            const board = readBoard(file.text)
+            this.columns = board.columns
+            this.colors = board.colors
+            this.order = board.order
+            this.boardText = file.text
           } catch {
             this.invalid.push(file.name)
-            return []
           }
-        })
-        .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }))
+          return []
+        }
+        const previous = cached.get(file.name)
+        if (!force && previous?.raw === file.text) return [previous]
+        if (!this.original.has(file.name)) this.original.set(file.name, file.text)
+        try {
+          return [(this.area === 'tasks' ? readTask(file) : readNote(file)) as RecordOf<A>]
+        } catch {
+          this.invalid.push(file.name)
+          return []
+        }
+      })
+      this.items = orderedCards(this.items, this.order)
       // Tasks copied from another board may have statuses we have never seen.
       const known = new Set(this.columns.map((c) => c.id))
       for (const task of this.items) {
@@ -130,6 +133,12 @@ export class Folder<A extends Area> {
   text = (item: RecordOf<A>) => ('body' in item ? noteMarkdown(item) : taskMarkdown(item))
   blocked(this: Folder<'tasks'>, task: Task) {
     return blocked(task, this.items, this.columns)
+  }
+  setOrder = (order: string[]) => {
+    if (this.area !== 'tasks' || !this.loaded || this.invalid.includes(boardFile)) return
+    this.order = order
+    this.items = orderedCards(this.items, order)
+    this.saveBoard()
   }
   setColor = (tag: string, color: TagColor) => {
     if (this.area !== 'tasks' || !this.loaded || this.invalid.includes(boardFile)) return
@@ -187,9 +196,9 @@ export class Folder<A extends Area> {
       while (this.pending.size) {
         const name = this.pending.values().next().value!
         const item = this.get(name)
-        const { columns, colors } = this
+        const { columns, colors, order } = this
         const isBoard = name === boardFile
-        const text = isBoard ? boardMarkdown(columns, this.boardText, colors) : this.text(item!)
+        const text = isBoard ? boardMarkdown(columns, this.boardText, colors, order) : this.text(item!)
         const file = { name, text, revision: this.versions.get(name) ?? '' }
         const revision = demo
           ? String(Date.now())
@@ -198,7 +207,8 @@ export class Folder<A extends Area> {
         this.versions.set(name, revision)
         if (isBoard) {
           this.boardText = text
-          if (this.columns === columns && this.colors === colors) this.pending.delete(name)
+          if (this.columns === columns && this.colors === colors && this.order === order)
+            this.pending.delete(name)
         } else if (item && this.get(name) === item) {
           this.pending.delete(name)
           this.items = this.items.map((x) => (x === item ? { ...x, raw: text } : x))

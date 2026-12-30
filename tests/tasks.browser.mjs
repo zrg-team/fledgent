@@ -381,6 +381,7 @@ test('board columns, assignees and tags persist in the task folder', { timeout: 
   await tag.press('Escape')
   assert.equal(await l('.ftProps .ftTag').count(), 2)
   await b('Tag color · planned').click()
+  assert.equal(await l('.ftSwatches button').count(), 18)
   await b('Violet', '.ftColorPicker').click()
   await b('Tag color · team').click()
   await b('Green', '.ftColorPicker').click()
@@ -422,6 +423,22 @@ test('board columns, assignees and tags persist in the task folder', { timeout: 
   await l('.ftColumnForm select').selectOption('done')
   await name.press('Enter')
   await b('Reopen', '.ftPanel').waitFor()
+  await b('Tag color · team').click()
+  await b('Teal', '.ftColorPicker').click()
+  assert.equal(await l('.ftEditTag').last().getAttribute('data-tint'), 'teal')
+  await b('Tag color · team').click()
+  assert.equal(
+    await l('.ftCustomTint [type=color]').inputValue(),
+    await l('.ftEditTag')
+      .last()
+      .evaluate((el) => getComputedStyle(el).getPropertyValue('--ftTint').trim().toLowerCase()),
+  )
+  const hex = p.getByRole('textbox', { name: 'Hex color' })
+  await hex.fill('not a color')
+  assert.ok(await b('Apply color').isDisabled())
+  await hex.fill('34a5b6')
+  await hex.press('Enter')
+  assert.equal(await l('.ftEditTag').last().getAttribute('data-tint'), '#34a5b6')
   await b('Remove · planned').click()
   await b('Assignees').click()
   await check('You').click()
@@ -446,7 +463,109 @@ test('board columns, assignees and tags persist in the task folder', { timeout: 
   )
   await reload()
   await first.locator('.ftCard').waitFor()
+  assert.equal(await first.locator('.ftTag').getAttribute('data-tint'), '#34a5b6')
   assert.equal(await lane('Shipped').count(), 0)
   assert.equal(await lane('Ready to ship').count(), 1)
+  assert.deepEqual(errors, [])
+})
+
+test('board drag follows the grab point and saves the previewed gap', { timeout: 45000 }, async (t) => {
+  const { w, p, l, b, errors } = await project(t)
+  const dir = 'atlas-demo/.tasks/'
+  for (const id of [1, 2, 3, 4]) {
+    const state = id === 4 ? 'todo' : 'in-progress'
+    w.put(
+      dir + `t-00${id}.md`,
+      `---\ntitle: Card ${id}\ntype: task\nx-fledgent-status: ${state}\n---\n`,
+    )
+  }
+  const board = path.join(w.base, dir, 'fledgent-board.md')
+  const file = path.join(w.base, dir, 't-001.md')
+  const original = fs.readFileSync(file, 'utf8')
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await l('#agentTab-tasks').click()
+  const lane = l('.ftLane[data-column="in-progress"]')
+  const card = (id) => l(`[data-card="t-00${id}.md"]`)
+  const check = async (ids) =>
+    assert.deepEqual(
+      await lane.locator('[data-card]').evaluateAll((nodes) => nodes.map((n) => n.dataset.card)),
+      ids.map((id) => `t-00${id}.md`),
+    )
+  const move = async (source, destination, yOffset) => {
+    const start = await source.boundingBox(),
+      end = await destination.boundingBox()
+    const x = end.x + 137,
+      y = end.y + yOffset
+    await p.mouse.move(start.x + 43, start.y + 21)
+    await p.mouse.down()
+    await p.mouse.move(x, y, { steps: 15 })
+    const ghost = await l('.ftDragGhost').boundingBox()
+    assert.ok(Math.abs(ghost.x + 43 - x) <= 1 && Math.abs(ghost.y + 21 - y) <= 1)
+    assert.equal(ghost.width, start.width)
+    assert.equal(ghost.height, start.height)
+  }
+  await card(4).waitFor()
+  await check([3, 2, 1])
+  await move(card(4), card(2), 7)
+  await lane.locator('.ftDropSlot + [data-card="t-002.md"]').waitFor()
+  await p.mouse.up()
+  await check([3, 4, 2, 1])
+  await until(
+    () => fs.existsSync(board) && fs.readFileSync(board, 'utf8').includes('card-order'),
+    'saved gap',
+    5000,
+  )
+  await p.reload()
+  await l('.projectOpen').first().click()
+  await l('#agentTab-tasks').click()
+  await card(4).waitFor()
+  await check([3, 4, 2, 1])
+  await move(card(1), card(3), 4)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  assert.equal(await l('.ftDropSlot, .ftDragGhost, [data-lifted]').count(), 0)
+  await check([3, 4, 2, 1])
+  await move(card(1), card(3), 4)
+  await p.mouse.up()
+  await check([1, 3, 4, 2])
+  await until(
+    () => {
+      const saved = fs.readFileSync(board, 'utf8')
+      return saved.indexOf('t-001.md') < saved.indexOf('t-003.md')
+    },
+    'reordered within column',
+    5000,
+  )
+  assert.equal(fs.readFileSync(file, 'utf8'), original)
+  await b('Undo last edit').click()
+  await check([3, 4, 2, 1])
+  const todo = l('.ftLane[data-column="todo"]')
+  await move(todo, lane.locator('header'), 14)
+  await p.mouse.up()
+  assert.deepEqual(
+    await l('.ftBoard .ftLane').evaluateAll((nodes) => nodes.map((n) => n.dataset.column)),
+    ['none', 'in-progress', 'todo', 'done'],
+  )
+  // A stationary pointer near the edge must keep the board moving underneath the card.
+  await p.setViewportSize({ width: 960, height: 850 })
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const canvas = l('.ftCanvas')
+  const edge = await canvas.boundingBox()
+  const start = await card(4).boundingBox()
+  await p.mouse.move(start.x + 28, start.y + 32)
+  await p.mouse.down()
+  await p.mouse.move(edge.x + edge.width - 7, edge.y + 112)
+  await until(() => canvas.evaluate((el) => el.scrollLeft > 70), 'edge scrolling', 3000)
+  const copy = await l('.ftDragGhost').boundingBox()
+  assert.ok(Math.abs(copy.x + 28 - (edge.x + edge.width - 7)) <= 1)
+  await p.mouse.move(edge.x + 100, edge.y - 10)
+  await p.mouse.up()
+  await check([3, 4, 2, 1])
+  await b('List', '.ftTabs').click()
+  await l('.ftList').waitFor()
+  await move(card(1), card(3), 6)
+  await p.mouse.up()
+  await check([1, 3, 4, 2])
   assert.deepEqual(errors, [])
 })

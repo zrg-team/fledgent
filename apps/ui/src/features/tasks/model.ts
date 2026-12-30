@@ -30,8 +30,33 @@ export function columnId(title: string, columns: Column[]) {
 }
 export const priorities = ['Lowest', 'Low', 'Medium', 'High', 'Urgent'] as const
 export type Priority = (typeof priorities)[number]
-export const tagColors = ['blue', 'green', 'violet', 'amber', 'red', 'gray'] as const
-export type TagColor = (typeof tagColors)[number]
+// Keep the original six automatic colors stable when the picker grows.
+export const automaticColors = ['blue', 'green', 'violet', 'amber', 'red', 'gray'] as const
+export const tagColors = [
+  'red',
+  'coral',
+  'orange',
+  'amber',
+  'yellow',
+  'lime',
+  'green',
+  'mint',
+  'teal',
+  'cyan',
+  'sky',
+  'blue',
+  'indigo',
+  'violet',
+  'purple',
+  'pink',
+  'rose',
+  'gray',
+] as const
+export type TagColor = (typeof tagColors)[number] | `#${string}`
+export function tagColor(input: unknown): TagColor | undefined {
+  if (typeof input === 'string' && /^#[a-f0-9]{6}$/i.test(input)) return input as TagColor
+  return tagColors.find((c) => c === input)
+}
 export function moveColumn(columns: Column[], from: string, to: string) {
   const start = columns.findIndex((x) => x.id === from)
   const end = columns.findIndex((x) => x.id === to)
@@ -167,22 +192,51 @@ export function readBoard(text: string) {
   }
   const colors = new Map<string, TagColor>()
   for (const [name, color] of Object.entries(meta['tag-colors'] ?? {})) {
-    const match = tagColors.find((c) => c === color)
+    const match = tagColor(color)
     if (!match) throw Error('Invalid board')
     colors.set(name.toLowerCase(), match)
   }
-  return { columns: [unplaced, ...meta.columns] as Column[], colors }
+  const order = strings(meta['card-order'])
+  return { columns: [unplaced, ...meta.columns] as Column[], colors, order }
 }
-export function boardMarkdown(columns: Column[], raw?: string, colors = new Map<string, TagColor>()) {
+export function boardMarkdown(
+  columns: Column[],
+  raw?: string,
+  colors = new Map<string, TagColor>(),
+  order: string[] = [],
+) {
   return markdown(
     raw,
     {
       type: 'task-board',
       'tag-colors': colors.size ? Object.fromEntries(colors) : undefined,
+      'card-order': order.length ? order : undefined,
       columns: columns.filter((x) => x.id !== unplaced.id),
     },
     raw ? parts(raw).body : '',
   )
+}
+// New files precede the saved order until the first time they are moved.
+// Keep the order in the board so rearranging cards never rewrites their neighbors.
+export function orderedCards<T extends { name: string }>(items: T[], order: string[]) {
+  const ranks = new Map(order.map((name, i) => [name, i]))
+  return items
+    .slice()
+    .sort(
+      (a, b) =>
+        (ranks.get(a.name) ?? -1) - (ranks.get(b.name) ?? -1) ||
+        b.name.localeCompare(a.name, undefined, { numeric: true }),
+    )
+}
+export function cardOrder(items: Task[], name: string, to: string, before?: string) {
+  const others = items.filter((t) => t.name !== name)
+  const i = before
+    ? others.findIndex((t) => t.name === before && t.state === to)
+    : others.findLastIndex((t) => t.state === to) + 1
+  if (i < 0) return
+  const order = others.map((t) => t.name)
+  order.splice(i, 0, name)
+  return order
 }
 export function uniqueLabels(values: string[]) {
   const seen = new Set<string>()

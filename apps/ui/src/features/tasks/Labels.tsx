@@ -1,8 +1,18 @@
-import { useRef, useState } from 'react'
-import { Check, ChevronsDown, CircleAlert, Plus, Tag, X } from 'lucide-react'
+import { useRef, useState, type CSSProperties } from 'react'
+import { Check, ChevronsDown, CircleAlert, Pipette, Plus, Tag, X } from 'lucide-react'
 import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
-import { boardFile, priorities, tagColors, uniqueLabels, type Priority, type Task } from './model'
+import {
+  automaticColors,
+  boardFile,
+  priorities,
+  tagColor,
+  tagColors,
+  uniqueLabels,
+  type TagColor,
+  type Priority,
+  type Task,
+} from './model'
 import type { Change } from './Editor'
 import type { Work } from './work'
 
@@ -89,30 +99,100 @@ export function PriorityPicker({
   )
 }
 
-export function colorOf(w: Work, label: string) {
+function colorOf(w: Work, label: string) {
   const key = label.toLowerCase()
   const chosen = w.tasks.colors.get(key)
   if (chosen) return chosen
   let hash = 0
   for (const c of key) hash = (hash * 31 + c.charCodeAt(0)) >>> 0
-  return tagColors[hash % tagColors.length]
+  return automaticColors[hash % automaticColors.length]
+}
+function tintProps(color: TagColor) {
+  return {
+    'data-tint': color,
+    style: color.startsWith('#') ? ({ '--ftTint': color } as CSSProperties) : undefined,
+  }
+}
+export function tagTint(w: Work, tag: string) {
+  return tintProps(colorOf(w, tag))
+}
+function CustomColor({
+  color,
+  seed,
+  apply,
+}: {
+  color: TagColor
+  seed: string
+  apply: (next: TagColor) => void
+}) {
+  const { t } = useI18n()
+  const [value, setValue] = useState(color.startsWith('#') ? color : '')
+  const hex = tagColor('#' + value.trim().replace(/^#/, ''))
+  return (
+    <div className="ftCustomTint">
+      <label title={t('tasks.customColor')}>
+        {hex ? <i className="ftColorDot" {...tintProps(hex)} /> : <Pipette />}
+        <input
+          type="color"
+          aria-label={t('tasks.customColor')}
+          value={hex ?? seed}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      <input
+        type="text"
+        spellCheck={false}
+        autoComplete="off"
+        aria-label={t('tasks.hexColor')}
+        placeholder={t('tasks.hexColor')}
+        value={value}
+        aria-invalid={!!value && !hex}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (hex) apply(hex)
+        }}
+      />
+      <button
+        type="button"
+        disabled={!hex}
+        aria-label={t('tasks.applyColor')}
+        title={t('tasks.applyColor')}
+        onClick={() => hex && apply(hex)}
+      >
+        <Check />
+      </button>
+    </div>
+  )
 }
 function EditableTag({ w, tag, remove }: { w: Work; tag: string; remove: () => void }) {
   const { t } = useI18n()
   const at = useRef<HTMLButtonElement>(null)
-  const [open, show] = useState(false)
+  const [picker, show] = useState<{ seed: string }>()
   const label = t('tasks.tagColor') + ' · ' + tag
   const color = colorOf(w, tag)
+  function apply(next: TagColor) {
+    w.tasks.setColor(tag, next)
+    show(undefined)
+  }
   return (
-    <span className="ftTag ftEditTag" data-tint={color}>
+    <span className="ftTag ftEditTag" {...tintProps(color)}>
       <button
         ref={at}
         type="button"
         title={label}
         aria-label={label}
-        aria-expanded={open}
+        aria-expanded={!!picker}
         disabled={w.tasks.invalid.includes(boardFile)}
-        onClick={() => show(!open)}
+        onClick={(e) =>
+          show(
+            picker
+              ? undefined
+              : { seed: getComputedStyle(e.currentTarget).getPropertyValue('--ftTint').trim() },
+          )
+        }
       >
         <i className="ftColorDot" />
         <span className="cut">{tag}</span>
@@ -125,10 +205,10 @@ function EditableTag({ w, tag, remove }: { w: Work; tag: string; remove: () => v
       >
         <X />
       </button>
-      {open && (
-        <Popover at={at} name="ftColorPicker" label={label} close={() => show(false)}>
+      {picker && (
+        <Popover at={at} name="ftColorPicker" label={label} close={() => show(undefined)}>
           <strong className="cut">{label}</strong>
-          <div>
+          <div className="ftSwatches">
             {tagColors.map((tint) => (
               <button
                 type="button"
@@ -137,16 +217,14 @@ function EditableTag({ w, tag, remove }: { w: Work; tag: string; remove: () => v
                 aria-label={t(`tasks.color_${tint}`)}
                 title={t(`tasks.color_${tint}`)}
                 aria-pressed={color === tint}
-                onClick={() => {
-                  w.tasks.setColor(tag, tint)
-                  show(false)
-                }}
+                onClick={() => apply(tint)}
               >
                 <i className="ftColorDot" />
                 {color === tint && <Check />}
               </button>
             ))}
           </div>
+          <CustomColor color={color} seed={picker.seed} apply={apply} />
           <small>{t('tasks.tagAcrossBoard')}</small>
         </Popover>
       )}
@@ -224,7 +302,7 @@ export function Tags({ w, t, change }: PropertyProps) {
           />
           {matches.map((x) => (
             <button key={x} type="button" onClick={() => add(x)}>
-              <i className="ftColorDot" data-tint={colorOf(w, x)} />
+              <i className="ftColorDot" {...tagTint(w, x)} />
               <span className="cut">{x}</span>
             </button>
           ))}

@@ -202,6 +202,8 @@ test('custom columns preserve status IDs and completion semantics across Markdow
   const colors = new Map([
     ['ui', 'red'],
     ['planning', 'green'],
+    ['infra', 'indigo'],
+    ['bugs', '#aa304F'],
   ])
   assert.deepEqual(model.readBoard(model.boardMarkdown(cols, config, colors)).colors, colors)
   for (const priority of model.priorities) {
@@ -227,4 +229,26 @@ test('custom columns preserve status IDs and completion semantics across Markdow
   assert.match(prior.raw, /x-fledgent-owner: codex/)
   assert.deepEqual(parse({ ...prior, owners: [], tags: [] }).owners, [])
   assert.deepEqual(parse({ ...prior, owners: [], tags: [] }).tags, [])
+})
+
+test('board keeps manual positions, new files and valid custom tag colors', () => {
+  const items = [10, 9, 8, 7].map((n) => ({ name: `t-${n}.md`, state: n === 10 ? 'todo' : 'review' }))
+  const order = model.cardOrder(items, 't-10.md', 'review', 't-8.md')
+  assert.deepEqual(order, ['t-9.md', 't-10.md', 't-8.md', 't-7.md'])
+  const config = model.boardMarkdown(model.initialColumns, undefined, new Map(), order)
+  const sorted = model.orderedCards([...items, { name: 't-11.md' }], model.readBoard(config).order)
+  assert.deepEqual(
+    sorted.map((x) => x.name),
+    ['t-11.md', ...order],
+  )
+  assert.deepEqual(model.cardOrder(items, 't-10.md', 'review'), [
+    't-9.md',
+    't-8.md',
+    't-7.md',
+    't-10.md',
+  ])
+  assert.equal(model.cardOrder(items, 't-10.md', 'review', 'missing'), undefined)
+  assert.equal(model.tagColor('#ff2277'), '#ff2277')
+  for (const invalid of ['#12', 'red;', 'url()', '#abcd1234', {}])
+    assert.equal(model.tagColor(invalid), undefined)
 })

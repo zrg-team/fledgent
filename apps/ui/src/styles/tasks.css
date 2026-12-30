@@ -47,6 +47,7 @@
   margin: 0;
 }
 .ftPage small,
+.ftDragGhost small,
 .ftModal small {
   font-size: 12px;
   color: var(--muted);
@@ -228,19 +229,27 @@
   background-image: radial-gradient(circle, var(--hair) 0.8px, transparent 1px);
   background-size: 22px 22px;
 }
+.ftList,
 .ftBoard {
+  position: relative;
   display: flex;
+}
+.ftList {
+  flex-direction: column;
+}
+.ftCanvas:has([data-dragging]) {
+  overflow-anchor: none;
+}
+.ftBoard {
   gap: 15px;
   min-height: 100%;
 }
 .ftLane {
   min-width: 0;
+  position: relative;
 }
 .ftBoard .ftLane {
   flex: 1 0 260px;
-}
-.ftLane {
-  position: relative;
 }
 .ftLane:not([data-column='none']) > header {
   cursor: grab;
@@ -254,60 +263,65 @@
   touch-action: pan-y;
 }
 .ftLane .ftCardBody:active,
+.ftCanvas:has([data-dragging]),
 .ftBoard[data-dragging] *,
 .ftList[data-dragging] * {
   cursor: grabbing;
 }
-.ftLane [data-dragging='true'] {
-  opacity: 0.42;
+.ftLane [data-lifted='card'],
+.ftLane:has(> .ftDropSlot) > .ftHere {
+  display: none;
 }
-.ftLane[data-drop='task'] {
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--soft) 78%, transparent);
-  outline: 1px dashed var(--accent);
-  outline-offset: 3px;
-}
-.ftLane:is([data-drop='before'], [data-drop='after'])::before {
-  content: '';
-  position: absolute;
-  inset-block: 6px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
+.ftDropSlot,
+.ftLane[data-lifted='column']::after {
+  border: 1px dashed var(--accent-edge);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  border-radius: 13px;
   pointer-events: none;
 }
-.ftLane[data-drop='before']::before {
-  left: -7px;
+.ftLane[data-lifted='column'] > * {
+  visibility: hidden;
 }
-.ftLane[data-drop='after']::before {
-  right: -7px;
+.ftLane[data-lifted='column']::after {
+  content: '';
+  position: absolute;
+  inset: 3px 0;
 }
-.ftList .ftLane:is([data-drop='before'], [data-drop='after'])::before {
-  inset-inline: 0;
-  width: auto;
-  height: 3px;
+.ftDropSlot {
+  margin-bottom: 10px;
+  border-color: var(--accent);
 }
-.ftList .ftLane[data-drop='before']::before {
-  inset-block: -2px auto;
-}
-.ftList .ftLane[data-drop='after']::before {
-  inset-block: auto -2px;
+.ftList .ftDropSlot {
+  margin-bottom: 4px;
+  border-radius: 9px;
 }
 .ftDragGhost {
   position: fixed;
-  z-index: 110;
   top: 0;
   left: 0;
-  max-width: min(315px, 70vw);
-  padding: 10px 14px;
-  font-size: 13px;
-  font-weight: 560;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--accent-edge);
-  border-radius: 9px;
-  box-shadow: var(--float);
+  z-index: 110;
   pointer-events: none;
+  will-change: transform;
+}
+.ftDragGhost[data-outside] {
+  opacity: 0.6;
+}
+[data-outside] .ftDropSlot,
+[data-outside] .ftLane[data-lifted='column']::after {
+  visibility: hidden;
+}
+.ftDragGhost > :is(.ftCard, .ftEntry, .ftLane) {
+  border-color: var(--accent-edge);
+  box-shadow: var(--float);
+  background: var(--surface);
+}
+.ftDragGhost > .ftLane {
+  border-radius: 12px;
+  background: var(--nav);
+  box-shadow:
+    0 0 0 5px var(--nav),
+    var(--float);
+  display: flow-root;
 }
 .ftLane > header > :is(svg, button, small) {
   flex-shrink: 0;
@@ -494,6 +508,42 @@
 [data-tint='red'] {
   --ftTint: var(--danger);
 }
+[data-tint='coral'] {
+  --ftTint: var(--if-dark, #ff896d) var(--if-light, #ad4229);
+}
+[data-tint='orange'] {
+  --ftTint: var(--if-dark, #ffa247) var(--if-light, #a54c00);
+}
+[data-tint='yellow'] {
+  --ftTint: var(--if-dark, #e8d754) var(--if-light, #796700);
+}
+[data-tint='lime'] {
+  --ftTint: var(--if-dark, #b0db58) var(--if-light, #527600);
+}
+[data-tint='mint'] {
+  --ftTint: var(--if-dark, #56e6b8) var(--if-light, #007957);
+}
+[data-tint='teal'] {
+  --ftTint: var(--if-dark, #40bcb4) var(--if-light, #00716b);
+}
+[data-tint='cyan'] {
+  --ftTint: var(--if-dark, #51dcef) var(--if-light, #007187);
+}
+[data-tint='sky'] {
+  --ftTint: var(--if-dark, #59bffe) var(--if-light, #006ba7);
+}
+[data-tint='indigo'] {
+  --ftTint: var(--if-dark, #8898ff) var(--if-light, #4450bf);
+}
+[data-tint='purple'] {
+  --ftTint: var(--if-dark, #d891ff) var(--if-light, #8a38af);
+}
+[data-tint='pink'] {
+  --ftTint: var(--if-dark, #fa9dd5) var(--if-light, #a52874);
+}
+[data-tint='rose'] {
+  --ftTint: var(--if-dark, #ff769b) var(--if-light, #b51e50);
+}
 [data-tint='gray'] {
   --ftTint: var(--muted);
 }
@@ -527,6 +577,22 @@
 .ftEditTag button:hover {
   background: rgb(var(--veil) / 8%);
 }
+.ftTag[data-tint^='#'] {
+  color: color-mix(in srgb, var(--ftTint) 24%, var(--ink));
+}
+.ftTags .ftTag[data-tint^='#']::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--ftTint);
+}
+.ftTags .ftTag[data-tint^='#']::before,
+.ftTag[data-tint^='#'] .ftColorDot {
+  box-shadow: 0 0 0 1px var(--hair);
+}
 .ftColorDot {
   display: inline-block;
   width: 8px;
@@ -543,12 +609,14 @@
 .ftColorPicker strong {
   display: block;
 }
-.ftColorPicker > div {
-  display: flex;
+.ftSwatches {
+  display: grid;
+  grid-template-columns: repeat(6, 32px);
+  row-gap: 4px;
   justify-content: space-between;
   margin: 10px 0;
 }
-.ftColorPicker button {
+.ftSwatches button {
   width: 32px;
   height: 32px;
   position: relative;
@@ -559,16 +627,72 @@
   width: 22px;
   height: 22px;
 }
-.ftColorPicker button:hover,
-.ftColorPicker button[aria-pressed='true'] {
+.ftSwatches button:hover,
+.ftSwatches button[aria-pressed='true'] {
   border-color: var(--ftTint);
 }
-.ftColorPicker button svg {
+.ftSwatches button svg {
   position: absolute;
   width: 14px;
   height: 14px;
   color: var(--bg);
   stroke-width: 3px;
+}
+.ftCustomTint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--hair);
+  padding-top: 10px;
+  margin-bottom: 10px;
+}
+.ftCustomTint label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--body);
+  border-radius: 7px;
+}
+.ftCustomTint label:is(:hover, :focus-within) {
+  color: var(--accent);
+  background: var(--selected);
+}
+.ftCustomTint input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ftCustomTint svg {
+  width: 16px;
+  height: 16px;
+}
+.ftCustomTint input[type='text'] {
+  min-width: 0;
+  flex: 1;
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  background: var(--inset);
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+}
+.ftCustomTint input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.ftCustomTint button {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: var(--selected);
+  color: var(--accent);
+}
+.ftCustomTint button:disabled {
+  opacity: 0.45;
 }
 .ftColorPicker small {
   color: var(--muted);
@@ -1396,17 +1520,6 @@ input.ftAdd:focus {
   }
   .ftBoard .ftLane {
     flex: none;
-  }
-  .ftBoard .ftLane:is([data-drop='before'], [data-drop='after'])::before {
-    inset-inline: 0;
-    width: auto;
-    height: 3px;
-  }
-  .ftBoard .ftLane[data-drop='before']::before {
-    inset-block: -5px auto;
-  }
-  .ftBoard .ftLane[data-drop='after']::before {
-    inset-block: auto -5px;
   }
   .ftToolbar .ftTabs {
     margin-right: auto;
