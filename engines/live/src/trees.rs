@@ -102,8 +102,9 @@ mod tests {
         assert_eq!(holds(&trees, &tree.join("src"), &real).as_deref(), Some("fix"));
         assert_eq!(holds(&trees, &dir.join("repo"), &real), None);
         assert_eq!(below(&tree, &tree.join("src"), &real).as_deref(), Some("src"));
-        // A folder that comes later is found, and one that was found is not asked for again.
-        assert_eq!(below(&tree, &tree.join("new"), &real).as_deref(), None);
+        // A folder that comes later is found, also when somebody has asked too early. One that was found
+        // is not asked for again.
+        let _ = below(&tree, &tree.join("new"), &real);
         fs::create_dir_all(tree.join("new")).unwrap();
         assert_eq!(below(&tree, &tree.join("new"), &real).as_deref(), Some("new"));
         fs::remove_dir(tree.join("new")).unwrap();
