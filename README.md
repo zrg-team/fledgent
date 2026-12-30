@@ -6,8 +6,8 @@
 
 ### Work on your project, not on your agents.
 
-You lead. Agents do the work. What they learn stays in your project.<br>
-It works with **Claude Code**, **Codex** and **OpenCode** today, and the list stays open.
+Run **Claude Code**, **Codex** and **OpenCode** side by side.<br>
+Share project instructions, skills and memory across sessions.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-7ce3c7)](LICENSE)
 ![Runs locally](https://img.shields.io/badge/runs-locally-7ce3c7)
@@ -16,75 +16,88 @@ It works with **Claude Code**, **Codex** and **OpenCode** today, and the list st
 ![Windows, macOS and Linux](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-369880)
 ![MCP](https://img.shields.io/badge/MCP-91%20servers%20included-369880)
 
-[**Quick start**](#quick-start) · [Know everything](#know-everything-about-it) · [Put agents to work](#put-agents-to-work) · [It gets better](#it-gets-better-with-the-work) · [FAQ](#faq) · [Guide](docs/GUIDE.md) · [Vision](docs/VISION.md)
+[**Quick start**](#quick-start) · [Overview](#your-project-at-a-glance) · [Apps](#start-with-an-app) · [Learning](#it-gets-better-with-the-work) · [FAQ](#faq) · [Guide](docs/GUIDE.md) · [Vision](docs/VISION.md)
 
 <img src="docs/assets/readme/hero.svg" width="100%" alt="Work on your project, not on your agents. A team of Bits in different colors works on one project, and a pointer with the name You leads it. The project has documents, rules, memories, skills, tools, sessions, results, apps, costs and storage. Below it are Claude Code, Codex, OpenCode and the next one.">
 
 </div>
 
-## Your time belongs to your project
+## Your project at a glance
 
-Agents are fast. But somebody has to explain the project to them, correct them, search their old chats and remember who is still working on what. That somebody is you.
+You’ve told Claude Code several times to run tests with `pnpm`. Tomorrow you open Codex in the same folder. How does it know?
 
-Fledgent takes this off you:
+Fledgent can turn that correction into a project rule. Publish it once and every session you start here gets it. Each **client** (also called a *harness*) keeps its own model, account, conversations and approval prompts.
 
-| What takes your time | With Fledgent |
-| --- | --- |
-| Explaining the project at the start of every session | Each session that you start here already has its rules, skills and tools |
-| Correcting the same mistake again | Fledgent finds what you keep correcting and suggests a rule. Approve it once, and it holds in every harness |
-| Searching old chats for a decision | One search goes through every conversation on your computer |
-| Looking for the window that waits for you | You see who works and who waits for you, for all your projects |
-| Setting up everything again in another harness | Rules, skills and tools are already there |
-| Describing what is wrong with a page | Click the place, and say what you want |
+The [Overview](docs/GUIDE.md#overview) shows where a rule came from, which clients get it and what they’re working on. In this sample project, six sessions led to the first draft in **Grown**.
 
-<p><img src="docs/assets/readme/whole.svg" width="100%" alt="On the left, the project is in pieces: Claude Code, Codex and OpenCode each hold a part of it, with files of their own. On the right it is whole, with its rules, memories, skills, tools, sessions and results, and you pick a harness for each session."></p>
+![Overview of atlas-demo linking sessions and documents to learned skills, project settings, clients, running sessions and results](docs/assets/overview.png)
 
-A **harness** is the program that an agent works in, such as Claude Code or Codex. Each one keeps its own memories, skills, tools and conversations, so your project is in pieces. Fledgent puts them together. **The project comes first, and a harness is a tool that you pick for a task.**
+*Screenshots and the demo use sample data from `main`. Your installed version may look different. See the [changelog](CHANGELOG.md) for changes by version.*
+
+**Your clients** shows differences in instructions, skills and MCP servers. Open a difference to compare versions. You can also [sync instructions and skills](docs/GUIDE.md#what-your-clients-do-not-have-in-common) using the newest version, the majority choice or a preferred client. Your original instruction files stay intact.
 
 ## Know everything about it
 
-A harness shows you a chat. Fledgent shows you your project.
+On **Projects**, each card shows the latest task and whether a session needs you. Open a project to see the details.
 
 <table>
-<tr><td width="82"><img src="docs/assets/bit/running.svg" width="56" alt=""></td><td><b>Who is working on it right now?</b><br>A live map shows every session in your project, with the sub-agents, workflows, background commands and MCP servers that belong to it. You see who works, who waits for you, and what was left running, and you can drag everything where you want it.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/searching.svg" width="56" alt=""></td><td><b>What was said and done?</b><br>Look for a word, and Fledgent searches every conversation on your computer, also those of months ago. It opens the one you want at the right place.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/memory.svg" width="56" alt=""></td><td><b>What is known about it?</b><br>The memories of every harness are on one page, for all projects and for each of them. Add something new in one line, correct what is wrong, and choose who should know it. Your harness finds what is said twice or no longer true, and you decide what changes.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/results.svg" width="56" alt=""></td><td><b>What came out of it?</b><br>Pages, pictures, videos, 3D models and documents are there as soon as they exist. On a page or a 3D model, click the place that you do not like and say what you want. Whoever works on it gets both.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/costs.svg" width="56" alt=""></td><td><b>What does it cost?</b><br>Tokens and estimated API prices, by model, folder, harness and what they were used for. If your harness has a plan, you also see how much of it is left, when it resets, and whether it will run out early at your current pace.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/running.svg" width="56" alt=""></td><td><b>Who is working on it?</b><br>The <a href="docs/assets/running.png">Running map</a> connects sessions to their folders, worktrees, sub-agents, commands and changed files. See CPU and memory use, spot two sessions editing the same file or open the one waiting for an answer.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/searching.svg" width="56" alt=""></td><td><b>Where was that decided?</b><br>Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on Mac) to <a href="docs/assets/search.png">search files, conversations and memories</a>. Use <kbd>Tab</kbd> to switch between this project and all projects. Groups rank by their best match, and the row you chose stays selected as results arrive.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/memory.svg" width="56" alt=""></td><td><b>What do the clients remember?</b><br>The <a href="docs/assets/memory.png">Memory graph</a> connects related notes. See which clients know each one, share a memory across the project or review conflicting notes.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/results.svg" width="56" alt=""></td><td><b>What did a session make?</b><br>Browse the project’s <a href="docs/assets/results.png">Results</a> or open them beside a session to see just its files. On a page or 3D model, select <b>Point</b>, click the spot and tell the agent what to change.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/costs.svg" width="56" alt=""></td><td><b>What does it cost?</b><br>Check <a href="docs/assets/costs.png">usage and costs</a> by model, folder or client. For supported plans, see what’s left, when the limits reset and whether you’re likely to run out early.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/storage.svg" width="56" alt=""></td><td><b>What takes so much room?</b><br>Old sessions, program versions and caches add up. See what is large, compress old sessions where the harness allows it, and clean up what nobody needs any more.</td></tr>
 </table>
 
+## Start with an app
+
+Choose from [34 apps](docs/GUIDE.md#apps) for games, video, 3D, design, sound, documents and software. Each shows its instructions, skills, tools and required programs before you add it to a new or existing project. The animated previews respect your system’s reduced motion setting.
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/games.png">
+  <img src="docs/assets/apps.png" width="100%" alt="Apps gallery with Sprite stacks, Browser games, 3D games and Pixel art">
+</picture>
+
+Try **Apps → Games → Browser games**. Play the preview, choose a client, then select **Create project**. You can start with one of the suggested requests or write your own.
+
+> Make a small platform game with a double jump and three short levels.
+
+<details>
+<summary><b>Watch the 15-second setup demo</b> with sample data</summary>
+
+![Choosing Browser games, playing the fox platformer preview and preparing the first request in a new project](docs/assets/demo.gif)
+
+</details>
+
 ## Put agents to work
 
-Pick anybody for a task, and somebody else for the next one. Your project stays the same.
-
 <table>
-<tr><td width="82"><img src="docs/assets/bit/launch.svg" width="56" alt=""></td><td><b>Nobody starts from zero</b><br>Every session that you start from Fledgent begins with the same rules, skills, check commands and tools, whichever harness it runs in. Each harness keeps its own model, account, conversations and approval prompts.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/team.svg" width="56" alt=""></td><td><b>A whole team at once</b><br>The real programs run inside the app, for all your projects. Type in one, or watch all of them side by side. They go on when you close the app, and sessions from other windows move here with one click.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/tools.svg" width="56" alt=""></td><td><b>Tools for everybody</b><br>91 MCP servers are included: search code, read Word and Excel files, inspect databases, look up API descriptions and more. Turn a server on once per project, and every harness can call it. The built-in ones only read, and start only when they are used. Your own servers work too, with optional encrypted storage for their keys.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/apps.svg" width="56" alt=""></td><td><b>Specialists for the job</b><br>34 apps prepare an agent for one kind of work, from short videos, 3D objects and music to slides, spreadsheets and website checks. Each one brings instructions, tested skills and the right tools, and you can read and change all of it.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/terminal.svg" width="56" alt=""></td><td><b>One tool instead of many</b><br>Fledgent can replace the separate tools for files, search and commands with one Bash tool that also reaches your MCP servers. A map shows what moves, what stays, and why.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/launch.svg" width="56" alt=""></td><td><b>Start a session</b><br>Pick <b>Run agent</b>, choose a client and describe the task. Attach screenshots or files, or continue a previous conversation. The session starts with the project’s rules, skills, check commands and tools.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/team.svg" width="56" alt=""></td><td><b>Run sessions side by side</b><br>Watch several terminals at once across projects. They keep running when you close the window. You can also <a href="docs/GUIDE.md#bring-in-sessions-from-other-places">bring in a session</a> from another window.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/apps.svg" width="56" alt=""></td><td><b>Improve the project setup</b><br>Choose <a href="docs/GUIDE.md#optimize-project">Optimize project</a> on the Overview. Ask a client to review instructions, suggest skills or find MCP servers. It proposes changes for you to review.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/tools.svg" width="56" alt=""></td><td><b>Share tools</b><br>Open <a href="docs/assets/mcp-market.png">MCP → Discover</a> to browse 91 built-in servers for searching code, reading documents, inspecting databases and more. They’re read-only and start on demand. You can also add your own servers and store their keys in the encrypted vault.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/terminal.svg" width="56" alt=""></td><td><b>Use Freehand</b><br>One Bash tool can handle files, search, commands and calls to your project’s MCP servers. The <a href="docs/assets/tools.png">Freehand map</a> shows which tools it replaces and which the client keeps.</td></tr>
 </table>
 
 ## It gets better with the work
 
 <p><img src="docs/assets/vision/grow.svg" width="100%" alt="Five steps, and somebody works on each of them. Your project takes in what is already there, drafts short rules and skills, tests them, keeps what helps, and works in every harness. On the last step, Bit has wings made of sessions, skills, documents, tools and rules."></p>
 
-To *fledge* means to grow the feathers you need to fly. Everything you work with can become a feather of your project.
+Open [Grown](docs/assets/grown.png) to follow a skill from its source to the project. Each row shows whether it’s a draft, in testing, published or left out. Open the row to see the evidence and test results.
 
 <table>
 <tr><td width="82"><img src="docs/assets/bit/working.svg" width="56" alt=""></td><td><b>From the work that was done</b><br>Fledgent finds the corrections that you keep giving, such as "always use pnpm here", and the test, lint and build commands that really passed.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/learning.svg" width="56" alt=""></td><td><b>From what you wrote</b><br>Add a README, a style guide or a whole folder. Fledgent drafts short skills from it on your computer and points to the exact lines.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/market.svg" width="56" alt=""></td><td><b>From what others know</b><br>Browse the most installed and fastest growing skills from <a href="https://skills.sh">skills.sh</a> and <a href="https://skillmd.com">SkillMD</a>, or those that fit your project. Each one is checked and graded on your computer before you install it with one click.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/testing.svg" width="56" alt=""></td><td><b>Only what helps stays</b><br>Your harness solves short tasks without and with each new skill, and only a skill that helps is added. Skills that nobody uses are suggested for removal, and you can bring them back.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/done.svg" width="56" alt=""></td><td><b>You decide</b><br>You approve the rules, everything shows where it came from, and you can take back up to ten steps. Or turn on automatic learning, and your project does all of it by itself.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/testing.svg" width="56" alt=""></td><td><b>Test a skill</b><br>Select <b>Test</b> to have your client try short tasks with and without the skill. Compare the scores before and after. For a one-sentence rule, use <b>Publish</b> directly.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/done.svg" width="56" alt=""></td><td><b>Choose what happens automatically</b><br>Under <b>Auto learn</b>, turn on learning from sessions or documents independently. Fledgent can then update, publish and remove what it learns. Tests use your client’s plan. You can undo up to ten changes.</td></tr>
 </table>
 
 ## Quick start
 
-**[Download Fledgent](https://github.com/zrg-team/fledgent/releases/latest)** for Windows, macOS or Linux, and open it. All you need is one harness that you are signed in to: no Python, no Node.js and no Git Bash. New versions come with one click. Windows and macOS ask once whether you trust the app. [What to select there](docs/GUIDE.md#install)
+**[Download Fledgent](https://github.com/zrg-team/fledgent/releases/latest)** for Windows, macOS or Linux. Sign in to at least one supported client to run agents. The installer includes the runtime, so you can skip installing Python, Node.js and Git Bash. See the [installation guide](docs/GUIDE.md#install) for the right file for your system.
 
-**Or build it yourself with three commands.** You need [Node.js](https://nodejs.org) 22.23.1+ or 24 and [Rust](https://rustup.rs). Clone this repository, open a terminal in its folder, and run:
+**To build from source**, install [Node.js](https://nodejs.org) (22.23.1 or later in the 22.x line, or 24.x) and [Rust](https://rustup.rs). Run these commands in the cloned repository to open Fledgent in your browser.
 
 ```sh
 npm ci
@@ -92,34 +105,44 @@ npm run setup
 npm start
 ```
 
-This one opens in your browser. Either way, after four steps somebody is at work:
+**Just looking?** After `npm run setup`, run `npm run demo` to explore the sample projects shown here without touching your own.
+
+### Open your first project
 
 <table>
-<tr><td width="82"><img src="docs/assets/bit/home.svg" width="56" alt=""></td><td><b>1. Open your project</b><br>Select <b>Choose project folder</b> and pick one of your projects. Fledgent reads what is already there, and changes none of your files.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/learning.svg" width="56" alt=""></td><td><b>2. Let it learn</b><br>The <b>Overview</b> shows what your sessions already taught it. Add your documents there, and they become skills too.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/testing.svg" width="56" alt=""></td><td><b>3. Keep what helps</b><br>Your harness tests each new skill, and only the ones that help are published. Or turn on <b>Learn from sessions</b> and <b>Learn from documents</b>, and steps 2 and 3 happen by themselves.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/launch.svg" width="56" alt=""></td><td><b>4. Put somebody to work</b><br><b>Run agent</b> starts the harness of your choice with everything your project has learned, right inside the app.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/home.svg" width="56" alt=""></td><td><b>1. Pick a folder</b><br>Select <b>Choose project folder</b> on the welcome screen or <b>Add project</b> on the Projects page.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/team.svg" width="56" alt=""></td><td><b>2. Compare clients</b><br>For an existing project, <a href="docs/assets/setup.png">compare what each client knows</a>. Apply the suggested fixes together or select <b>See them all</b> to review individual differences.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/testing.svg" width="56" alt=""></td><td><b>3. Review the defaults</b><br><b>Stay in sync</b> and <b>Freehand</b> are on by default. This shares memory, instructions and skills across clients. <b>Tidy memories</b> is on for folders already in use. <b>Grow</b> is off. Change any of these before <b>Finish setup</b>, which adds a <a href="docs/GUIDE.md#files-added-to-your-repo">profile for each client</a>.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/launch.svg" width="56" alt=""></td><td><b>4. Start working</b><br>On the <b>Overview</b>, select <b>Run agent</b>, choose your client and select <b>Start session</b>. The terminal opens in <b>Sessions</b>.</td></tr>
 </table>
 
-**Just looking?** After setup, `npm run demo` opens the app with sample data and doesn't touch your projects.
+### Desktop app
 
-**Your own desktop app?** `npm run desktop:build` makes an installer for your system. It needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). An app that you build does not update itself.
+- In [0.16.0](CHANGELOG.md), the [icon beside the clock](docs/GUIDE.md#the-icon-beside-the-clock) stays when you close the window. Green means a session is working. Orange means one needs you. Select the session in the menu to return to it.
+- The installed app checks for [new versions](docs/GUIDE.md#new-versions) when it opens. In **Notifications**, choose **Update**, then **Reload**. Terminal sessions keep running. **Settings → Update automatically** downloads updates in advance and still waits for you to reload.
+
+To build your own installer, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and run `npm run desktop:build`. Self-built copies don’t update automatically.
+
+### Command line
 
 <details>
-<summary><b>Prefer the terminal?</b> The same things work without the app.</summary>
+<summary><b>Show CLI examples</b></summary>
 <br>
 
-Run `npm link` once in the Fledgent folder, then use `fledgent` in any project:
+After building from source, run `npm link` once in the Fledgent folder. You can then use `fledgent` in any project.
 
 ```sh
 cd my-project
-fledgent init                  # register this project
-fledgent learn                 # learn from its sessions
-fledgent docs add docs         # learn from a folder of documents
-fledgent docs test             # test its new skills and add the ones that help
-fledgent pending               # see the proposed rules
-fledgent adopt ID              # approve a rule
-fledgent run --client claude   # start a harness with all of it
+fledgent init                   # register this project
+fledgent sync                   # compare client instructions, skills and MCP servers
+fledgent apps show browser-game # inspect the Browser games app
+fledgent learn                  # learn from project sessions
+fledgent docs add docs          # register a folder of documents
+fledgent docs read              # draft skills from changed documents
+fledgent docs test              # test drafts using the client plan
+fledgent pending                # list proposed rules
+fledgent adopt ID               # approve a rule by its ID
+fledgent run --client claude    # start Claude Code with the project profile
 ```
 
 [See all commands.](docs/CLI.md) The app and the messages of the commands are in English and Vietnamese.
@@ -128,7 +151,8 @@ fledgent run --client claude   # start a harness with all of it
 ## Your project stays yours
 
 <table>
-<tr><td width="82"><img src="docs/assets/bit/lock.svg" width="56" alt=""></td><td><b>It stays on your computer</b><br>Fledgent uploads neither your code nor your conversations. It reads them where they are, and keeps what it needs in <code>~/.fledgent</code>. There is no cloud service and no telemetry.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/lock.svg" width="56" alt=""></td><td><b>Local search and storage</b><br>Fledgent searches files and conversations on your computer and keeps its data in <code>~/.fledgent</code>. There is no telemetry.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/memory.svg" width="56" alt=""></td><td><b>Shared memory</b><br><b>Stay in sync</b> gives the project’s clients a shared memory. Shared notes can reach each client’s provider. Automatic cleanup also sends notes to a client for comparison and uses its plan. Review these choices during <a href="docs/GUIDE.md#adding-a-project">setup</a> or change them later under <b>Auto learn</b>.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/rules.svg" width="56" alt=""></td><td><b>It keeps only what helps</b><br>Short rules and skills, command names, document paths and usage counts. A whole conversation is kept only when you compress it.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/key.svg" width="56" alt=""></td><td><b>No API key</b><br>Fledgent uses the subscription that you already have, through the harness on your computer. What it asks there itself, such as the test of a skill, is on your screen with every answer, and you can stop it. That harness still sends your prompts to its own provider, as it always does.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/back.svg" width="56" alt=""></td><td><b>You can always leave</b><br>Your files, your harnesses and your conversations stay where they are. Fledgent never changes your <code>CLAUDE.md</code> or <code>AGENTS.md</code>. It only adds a profile of its own and the skills that you install, and never commits for you.</td></tr>
@@ -148,7 +172,7 @@ The team answers:
 <tr><td width="82"><img src="docs/assets/bit/weekend-orange.svg" width="56" alt=""></td><td><b>Do I have to change the way I work?</b><br>No. Go on in your terminal or editor as before. Fledgent finds the sessions that you have there and can learn from them. Start the next one from Fledgent, and it begins with everything that your project has learned.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/plug-white.svg" width="56" alt=""></td><td><b>Which harnesses does it work with?</b><br>Claude Code, Codex and OpenCode today. One of them is enough, and the list stays open for more. In the app, a harness is called a client.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/launch-mint.svg" width="56" alt=""></td><td><b>Will it make me faster?</b><br>That is what it is built for: less explaining, less repeating, less searching. We have not measured yet how much time, tokens or quality it brings, so we promise no number.</td></tr>
-<tr><td width="82"><img src="docs/assets/bit/rules-violet.svg" width="56" alt=""></td><td><b>Does it change anything without asking me?</b><br>Not unless you turn on <b>Learn automatically</b>, or <b>Optimize automatically</b> for memories. Rules wait for your approval, a skill is added only after you start its test, and a memory is changed only when you say so. With automatic on, you can restore every old version for 30 days, and you are still asked when two memories contradict each other. The one exception is check commands such as <code>pnpm test</code>: up to three, each after at least two successful sessions and no recorded failure.</td></tr>
+<tr><td width="82"><img src="docs/assets/bit/rules-violet.svg" width="56" alt=""></td><td><b>What can change automatically?</b><br>Review your project’s switches under <b>Auto learn</b>. With <a href="docs/GUIDE.md#optimize-memories">automatic memory cleanup</a> on, only unresolved contradictions ask for a decision. Edits that risk losing information are skipped. You can restore earlier versions for 30 days. Even with learning off, Fledgent can add up to three check commands, each after two or more successful sessions and no recorded failure.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/memory-orange.svg" width="56" alt=""></td><td><b>How do I give Claude Code memory between sessions?</b><br>Write rules in <code>CLAUDE.md</code> yourself, or let Fledgent find them. It reads what your project already has, proposes rules and skills, and gives the ones that you approve to every session that it starts. Any other harness gets the same.</td></tr>
 <tr><td width="82"><img src="docs/assets/bit/costs-lime.svg" width="56" alt=""></td><td><b>What does it cost?</b><br>Nothing. Fledgent is open source under the MIT license. What your harness uses is billed by its provider as usual.</td></tr>
 </table>
