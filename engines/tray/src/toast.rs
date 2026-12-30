@@ -12,6 +12,12 @@ fn clicked(choice: String) {
 pub fn show(icon: &TrayIcon, note: &Note) {
     system::show(icon, note);
 }
+/// A Mac wants to know from the user whether this program may show any. The first one would wait for the
+/// answer, so the question comes while the user looks at the window.
+pub fn ask() {
+    #[cfg(target_os = "macos")]
+    system::ask();
+}
 
 /// The icon has a place for a message, and Windows makes a notification of it. So nothing more has to be
 /// loaded, and it also works for a copy that was never installed.
@@ -136,10 +142,9 @@ mod system {
         eprintln!("REGISTERED {}", unsafe { LSRegisterURL(&*NSBundle::mainBundle().bundleURL(), 1) });
     }
 
-    pub fn show(_: &TrayIcon, note: &Note) {
-        if NSBundle::mainBundle().bundleIdentifier().is_none() {
-            return;
-        }
+    fn center() -> Option<Retained<UNUserNotificationCenter>> {
+        // Without a bundle the next line would end this program.
+        NSBundle::mainBundle().bundleIdentifier()?;
         let center = UNUserNotificationCenter::currentNotificationCenter();
         EAR.with_borrow_mut(|ear| {
             if ear.is_none() {
@@ -150,6 +155,26 @@ mod system {
                 *ear = Some(new);
             }
         });
+        Some(center)
+    }
+    /// The system asks the user only the first time.
+    fn may(center: &UNUserNotificationCenter, then: impl Fn() + 'static) {
+        let how = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
+        let then = RcBlock::new(move |may: Bool, why: *mut NSError| {
+            eprintln!("ANSWER {} {:?}", may.as_bool(), unsafe { why.as_ref() }.map(|e| e.to_string()));
+            if may.as_bool() {
+                then();
+            }
+        });
+        center.requestAuthorizationWithOptions_completionHandler(how, &then);
+    }
+    pub fn ask() {
+        if let Some(center) = center() {
+            may(&center, || ());
+        }
+    }
+    pub fn show(_: &TrayIcon, note: &Note) {
+        let Some(center) = center() else { return };
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&note.title));
         content.setBody(&NSString::from_str(&note.body));
@@ -157,16 +182,10 @@ mod system {
         // A newer one about the same session takes the place of the older one.
         let name = NSString::from_str(&choice(note.show.as_deref()));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&name, &content, None);
-        // The system asks the user only the first time.
-        let then = RcBlock::new(move |may: Bool, why: *mut NSError| {
-            eprintln!("ANSWER {} {:?}", may.as_bool(), unsafe { why.as_ref() }.map(|e| e.to_string()));
-            if may.as_bool() {
-                UNUserNotificationCenter::currentNotificationCenter()
-                    .addNotificationRequest_withCompletionHandler(&request, None);
-            }
+        may(&center, move || {
+            UNUserNotificationCenter::currentNotificationCenter()
+                .addNotificationRequest_withCompletionHandler(&request, None);
         });
-        let how = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
-        center.requestAuthorizationWithOptions_completionHandler(how, &then);
     }
 }
 

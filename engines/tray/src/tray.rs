@@ -37,6 +37,8 @@ pub struct Tray {
     /// Whether the user looks at the window, and whether they want to hear something when not.
     seen: bool,
     notify: bool,
+    /// Whether the system knows already that there will be notifications.
+    asked: bool,
     news: News,
     /// The last one that came is in front.
     windows: Vec<(u64, TcpStream)>,
@@ -137,6 +139,7 @@ impl Tray {
             update: None,
             seen: false,
             notify: true,
+            asked: false,
             news: News::default(),
             windows: vec![],
             opening: None,
@@ -231,6 +234,10 @@ impl Tray {
         }
         self.seen = say.seen.unwrap_or(self.seen);
         self.notify = say.notify.unwrap_or(self.notify);
+        if self.notify && self.seen && !self.asked {
+            self.asked = true;
+            toast::ask();
+        }
         if let Some(words) = say.words {
             // Together with the texts comes everything that they are about.
             self.words = Some(words);
