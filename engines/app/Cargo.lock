@@ -306,7 +306,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fledgent-app"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "aes-gcm",
  "chrono",
@@ -336,14 +336,14 @@ dependencies = [
 
 [[package]]
 name = "fledgent-clients"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "fledgent-js"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "regex",
  "ryu-js",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-sync"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "fledgent-clients",
  "serde",

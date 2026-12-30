@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-js"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "regex",
  "ryu-js",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-tools"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "fledgent-js",
  "html5ever",

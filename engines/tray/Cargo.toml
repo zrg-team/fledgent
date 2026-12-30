@@ -1,6 +1,6 @@
 [package]
 name = "fledgent-tray"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2021"
 license = "MIT"
 description = "The icon beside the clock: says how things stand and brings the window back"

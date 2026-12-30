@@ -1,10 +1,10 @@
 {
   "name": "@fledgent/contracts",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@fledgent/i18n": "0.15.0",
+    "@fledgent/i18n": "0.16.0",
     "zod": "3.25.76"
   },
   "exports": "./index.ts"

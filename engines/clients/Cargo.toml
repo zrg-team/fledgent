@@ -1,6 +1,6 @@
 [package]
 name = "fledgent-clients"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2021"
 license = "MIT"
 description = "The one list of clients that all programs of Fledgent share"
