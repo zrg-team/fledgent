@@ -12,6 +12,12 @@ fn clicked(choice: String) {
 pub fn show(icon: &TrayIcon, note: &Note) {
     system::show(icon, note);
 }
+/// A Mac wants to know from the user whether this program may show any. The first one would wait for the
+/// answer, so the question comes while the user looks at the window.
+pub fn ask() {
+    #[cfg(target_os = "macos")]
+    system::ask();
+}
 
 /// The icon has a place for a message, and Windows makes a notification of it. So nothing more has to be
 /// loaded, and it also works for a copy that was never installed.
@@ -97,7 +103,7 @@ mod system {
         runtime::{Bool, ProtocolObject},
         AnyThread,
     };
-    use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
+    use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString, NSURL};
     use objc2_user_notifications::*;
     use std::cell::RefCell;
 
@@ -126,19 +132,48 @@ mod system {
     }
     thread_local!(static EAR: RefCell<Option<Retained<Ear>>> = const { RefCell::new(None) });
 
-    pub fn show(_: &TrayIcon, note: &Note) {
-        if NSBundle::mainBundle().bundleIdentifier().is_none() {
-            return;
-        }
+    #[link(name = "CoreServices", kind = "framework")]
+    extern "C" {
+        fn LSRegisterURL(place: *const NSURL, again: u8) -> i32;
+    }
+    /// The system only listens to apps that it knows. It finds those in the folder with the applications
+    /// by itself, but not one inside of another.
+    fn introduce() {
+        unsafe { LSRegisterURL(&*NSBundle::mainBundle().bundleURL(), 1) };
+    }
+
+    fn center() -> Option<Retained<UNUserNotificationCenter>> {
+        // Without a bundle the next line would end this program.
+        NSBundle::mainBundle().bundleIdentifier()?;
         let center = UNUserNotificationCenter::currentNotificationCenter();
         EAR.with_borrow_mut(|ear| {
             if ear.is_none() {
+                introduce();
                 let new = Ear::new();
                 center.setDelegate(Some(ProtocolObject::from_ref(&*new)));
                 // The center does not hold it.
                 *ear = Some(new);
             }
         });
+        Some(center)
+    }
+    /// The system asks the user only the first time.
+    fn may(center: &UNUserNotificationCenter, then: impl Fn() + 'static) {
+        let how = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
+        let then = RcBlock::new(move |may: Bool, _: *mut NSError| {
+            if may.as_bool() {
+                then();
+            }
+        });
+        center.requestAuthorizationWithOptions_completionHandler(how, &then);
+    }
+    pub fn ask() {
+        if let Some(center) = center() {
+            may(&center, || ());
+        }
+    }
+    pub fn show(_: &TrayIcon, note: &Note) {
+        let Some(center) = center() else { return };
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&note.title));
         content.setBody(&NSString::from_str(&note.body));
@@ -146,15 +181,10 @@ mod system {
         // A newer one about the same session takes the place of the older one.
         let name = NSString::from_str(&choice(note.show.as_deref()));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&name, &content, None);
-        // The system asks the user only the first time.
-        let then = RcBlock::new(move |may: Bool, _: *mut NSError| {
-            if may.as_bool() {
-                UNUserNotificationCenter::currentNotificationCenter()
-                    .addNotificationRequest_withCompletionHandler(&request, None);
-            }
+        may(&center, move || {
+            UNUserNotificationCenter::currentNotificationCenter()
+                .addNotificationRequest_withCompletionHandler(&request, None);
         });
-        let how = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
-        center.requestAuthorizationWithOptions_completionHandler(how, &then);
     }
 }
 
