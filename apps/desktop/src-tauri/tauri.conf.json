@@ -8,6 +8,9 @@
     "security":{"csp":"default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost; frame-src http://127.0.0.1:*"}
   },
   "bundle":{"active":true,"resources":["runtime/*"],"targets":["nsis","app","dmg","deb"],"icon":["icons/icon.png","icons/icon.ico","icons/icon.icns"],
+    "category":"DeveloperTool","license":"MIT","homepage":"https://github.com/zrg-team/fledgent",
+    "shortDescription":"Work on your project, not on your agents",
+    "longDescription":"Fledgent keeps everything about your project in one place, lets it learn from the work, and works with the coding agents that you already have. No API key.",
     "windows":{"nsis":{"installerHooks":"installer.nsh"}},
     "macOS":{"signingIdentity":"-"}
   },
