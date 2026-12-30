@@ -1,4 +1,4 @@
-# Installs the app like a person does. Only for a throw-away Mac.
+# Which kind of link opens the settings, and what comes after it. Only for a throw-away Mac.
 mkdir -p seen work
 exec > >(tee seen/log.txt) 2>&1
 n=0; shot() { n=$((n+1)); last="seen/$n-$1.png"; screencapture -x "$last"; echo "shot $n $1"; }
@@ -22,19 +22,37 @@ S
 swiftc -O -o work/click work/click.swift & 
 curl -sSL -o work/F.dmg https://github.com/zrg-team/fledgent/releases/download/v0.15.0/Fledgent_0.15.0_aarch64.dmg &
 wait
-ls -l work/F.dmg; time node scripts/mac-window.mjs work/F.dmg; ls -l work/F.dmg
-xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" work/F.dmg
-open work/F.dmg; sleep 7; shot window
-ls -laO@ /Volumes/Fledgent
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 4; shot window-dark
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'; sleep 3
+mkdir work/d; S='x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'
+link() { printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>URL</key><string>%s</string></dict></plist>\n' "$S" > "work/d/$1"; }
+icon() { osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSWorkspace.sharedWorkspace.setIconForFileOptions(\$.NSImage.alloc.initWithContentsOfFile('$PWD/apps/desktop/mac/settings.png'), '$PWD/work/d/$1', 0)"; }
+hex() { printf '%s' "$1" | xxd -p | tr -d '\n'; }
+link a.webloc
+link b.webloc; icon b.webloc
+printf "data 'url ' (256) { \$\"%s\" };\n" "$(hex "$S")" > work/url.r
+printf "data 'TEXT' (256) { \$\"%s\" };\n" "$(hex "$S")" > work/text.r
+cat > work/drag.r <<'R'
+data 'drag' (128) { $"0000 0001 0000 0000 0000 0000 0000 0002 5445 5854 0000 0100 0000 0000 0000 0000 7572 6C20 0000 0100 0000 0000 0000 0000" };
+R
+xcrun -f Rez
+link c.webloc; icon c.webloc; xcrun Rez -append work/url.r work/text.r work/drag.r -o work/d/c.webloc; echo "Rez $?"
+link f.webloc; icon f.webloc; xcrun Rez -append work/url.r -o work/d/f.webloc; echo "Rez $?"
+link d.inetloc; link e.inetloc; icon e.inetloc
+link h.webloc; plutil -convert binary1 work/d/h.webloc; icon h.webloc
+ln -s /System/Library/PreferencePanes/Security.prefPane "work/d/g"
+ls -la@ work/d
+hdiutil create -quiet -srcfolder work/d -volname Links work/L.dmg
+for f in F L; do xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" work/$f.dmg; open work/$f.dmg; done; sleep 6; shot links
 ditto /Volumes/Fledgent/Fledgent.app /Applications/Fledgent.app
 xattr -w com.apple.quarantine "0181;$(printf %x $(date +%s));Safari;$(uuidgen)" /Applications/Fledgent.app
-open /Applications/Fledgent.app & sleep 7; shot warning; work/click "$last" Done; sleep 3; shot after-done
-ls -d /Applications/Fledgent.app
-osascript -e 'tell application "Finder" to activate'; sleep 1; shot again
-work/click "$last" "Open Settings" 2; sleep 7; shot settings
-work/click "$last" "Open Anyway"; sleep 5; shot confirm
-work/click "$last" "Open Anyway" 1 last; sleep 6; shot password
-pgrep -lx fledgent; sleep 6; shot end
+open /Applications/Fledgent.app & sleep 6; shot warning; work/click "$last" Done; sleep 2
+for x in b.webloc c.webloc f.webloc d.inetloc e.inetloc h.webloc g a.webloc; do
+  osascript -e "tell application \"Finder\" to open item \"$x\" of disk \"Links\""; sleep 4
+  echo "== $x: $(pgrep -x 'System Settings' >/dev/null && echo opens || echo NOTHING)"; shot "link-$x"
+  [ $x = a.webloc ] && break
+  killall "System Settings" 2>/dev/null; osascript -e 'tell application "System Events" to key code 36' 2>/dev/null; work/click "$last" OK 2>/dev/null; sleep 1
+done
+sleep 2; shot settings
+work/click "$last" "Open Anyway"; sleep 4; shot confirm
+work/click "$last" "Open Anyway" 1 last; sleep 5; shot after-confirm
+pgrep -lx fledgent; sleep 5; shot end
 exit 0
