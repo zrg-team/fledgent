@@ -353,9 +353,12 @@ test('agents go on while the app is closed', { timeout: 60000 }, async (t) => {
   assert.ok(alive(pid), 'closing the app leaves an agent running')
   // The icon beside the clock looks after them now, and must understand what the app answers.
   const icon = path.join(path.dirname(program), 'fledgent-tray' + path.extname(program))
-  const { stdout } = spawnSync(icon, ['--now'], { env: w.env, encoding: 'utf8' })
+  const now = () => JSON.parse(spawnSync(icon, ['--now'], { env: w.env, encoding: 'utf8' }).stdout)
+  // An answer does not wait for a slow first look, and then says "open". The icon asks again, too.
+  let shown = now()
+  for (let i = 0; i < 10 && shown.some((x) => x.mood === 'open'); i++) shown = now()
   assert.deepEqual(
-    JSON.parse(stdout).map((x) => [x.id, x.name, x.mood]),
+    shown.map((x) => [x.id, x.name, x.mood]),
     [
       [one, 'A title', 'waiting'],
       [two, 'claude', 'idle'],

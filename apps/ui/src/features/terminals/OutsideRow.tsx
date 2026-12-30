@@ -1,4 +1,4 @@
-import type { ElsewhereSession } from '@fledgent/contracts'
+import type { AgentIcon, ElsewhereSession } from '@fledgent/contracts'
 import { translateText, type Text } from '@fledgent/i18n'
 import { LoaderCircle, LogIn, SquareTerminal, X } from 'lucide-react'
 import { memo, useMemo } from 'react'
@@ -26,6 +26,7 @@ export const OutsideRow = memo(function OutsideRow({
   busy,
   problem,
   project,
+  icon,
   open,
   toggle,
   acts,
@@ -39,6 +40,7 @@ export const OutsideRow = memo(function OutsideRow({
   problem?: Text
   /** Named only where the list has several projects. */
   project?: string
+  icon?: AgentIcon
   open: boolean
   toggle: (name: string) => void
   acts: Acts
@@ -61,14 +63,14 @@ export const OutsideRow = memo(function OutsideRow({
           aria-current={(on && !task) || undefined}
           onClick={() => acts.look({ kind: 'outside', name })}
         >
-          <Who client={x.client} mood={mood} agent={project ? x.agent : undefined} />
+          <Who client={x.client} mood={mood} icon={icon} />
           <span>
             <span className="slTop">
               <b title={title}>{title}</b>
               <Ago since={x.since} />
             </span>
             <span className="slBelow">
-              {project && <Project client={x.client} name={project} />}
+              {project && <Project client={x.client} name={project} color={icon?.color} />}
               {!special && (
                 <span className="slPlace" data-mood={mood}>
                   {programOf(x.app) ?? t('terminals.anotherWindow')}

@@ -1,25 +1,27 @@
 import type { Hit, SearchedSession, StoredSession } from '@fledgent/contracts'
 import { memo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
-import { StoredMark } from './Mark'
+import { ProjectName } from './Facts'
 import { Snippet } from './Snippet'
 
 /** A session of an earlier day. */
 export const StoredRow = memo(function StoredRow({
   s,
   project,
+  color,
   current,
   open,
 }: {
   s: StoredSession
   /** Named only where the list has several projects. */
   project?: string
+  color?: string
   current: boolean
   open: (s: StoredSession) => void
 }) {
   const { t, fmt } = useI18n()
   const title = s.title ?? s.prompt ?? t('running.untitled')
-  const about = [project, s.runs ? t('terminals.mood_open') : fmt.moment(s.used), s.branch]
+  const about = [s.runs ? t('terminals.mood_open') : fmt.moment(s.used), s.branch]
   return (
     <button
       className="tmRow"
@@ -27,12 +29,12 @@ export const StoredRow = memo(function StoredRow({
       aria-current={current || undefined}
       onClick={() => open(s)}
     >
-      <StoredMark client={s.client} runs={!!s.runs} />
       <span>
         <b className="cut" title={title}>
           {title}
         </b>
         <span className="tmDoing">
+          {project && <ProjectName name={project} color={color} />}
           <span className="cut">{about.filter(Boolean).join(' · ')}</span>
         </span>
       </span>
@@ -44,12 +46,14 @@ export const StoredRow = memo(function StoredRow({
 export const SaidRow = memo(function SaidRow({
   s,
   project,
+  color,
   current,
   hit,
   open,
 }: {
   s: SearchedSession
   project?: string
+  color?: string
   current: boolean
   /** The place that is on the page. */
   hit?: string
@@ -59,7 +63,7 @@ export const SaidRow = memo(function SaidRow({
   const rest = s.count - s.hits.length
   return (
     <div className="tmSaid" data-on={current}>
-      <StoredRow s={s} project={project} current={current && !hit} open={() => open(s, s.hits[0])} />
+      <StoredRow {...{ s, project, color }} current={current && !hit} open={() => open(s, s.hits[0])} />
       {s.hits.map((h) => (
         <button
           className="tmPlace"

@@ -1,4 +1,4 @@
-import type { AgentTerminal } from '@fledgent/contracts'
+import type { AgentIcon, AgentTerminal } from '@fledgent/contracts'
 import { Check, Power } from 'lucide-react'
 import { memo, useMemo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -79,6 +79,7 @@ export const SessionRow = memo(function SessionRow({
   task,
   fresh,
   project,
+  icon,
   open,
   toggle,
   acts,
@@ -92,6 +93,7 @@ export const SessionRow = memo(function SessionRow({
   fresh: boolean
   /** Named only where the list has several projects. */
   project?: string
+  icon?: AgentIcon
   open: boolean
   toggle: (name: string) => void
   acts: Acts
@@ -105,14 +107,14 @@ export const SessionRow = memo(function SessionRow({
     <div className="slEntry" data-on={on} data-mood={mood}>
       <div className="slLine" {...comes}>
         <button className="slRow" aria-current={current || undefined} onClick={() => acts.choose(x.id)}>
-          <Who client={x.client} mood={mood} fresh={fresh} agent={project ? x.agent : undefined} />
+          <Who client={x.client} mood={mood} fresh={fresh} icon={icon} />
           <span>
             <span className="slTop">
               <b title={title}>{title}</b>
               <Ago since={x.look?.since || x.since} />
             </span>
             <span className="slBelow">
-              {project && <Project client={x.client} name={project} />}
+              {project && <Project client={x.client} name={project} color={icon?.color} />}
               <Says
                 {...{ mood, title, fresh }}
                 step={x.look?.doing}

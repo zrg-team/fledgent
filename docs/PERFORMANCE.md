@@ -381,6 +381,9 @@ The list has to be as quick with thousands of sessions as with ten. Measured on 
 - **Buttons are made when the pointer or the keyboard is at a row** (`useNear`). Before, they were half of all elements in the list, and nobody saw them.
 - **Titles of finished sessions have one line.** Cutting a text after two lines was the most expensive part of a row.
 - **Who is at the top stays at the top.** A session that needs the user comes in above all others, and would be hidden if the list kept its place there.
+- **Nothing in the list moves.** A finished session has no icon at all, only its time and the name of its project in the color of that project, which costs nothing. One in progress has the figure of its project (`StillBot`), which stands still. Moving figures were lovely with three sessions, but with 29 at work they were 189 animations, and the page and the graphics needed more than half of a processor core for them.
+- **In the main menu only the figure under the pointer moves.** A figure costs about 15 ms/s, however small it is, and the menu is on every page. What a project does is still seen by what its figure holds. Both together brought the resting page from about 640 to 120 ms/s, with 53 open sessions, 29 at work and 12 projects.
+- **The very first scroll can have one late picture,** of 75 to 117 ms, while the graphics card prepares what it needs. A second one means that something else is wrong: with moving figures there were more, up to 100 ms, each time.
 - **A script that asks on every picture changes what it measures.** Waiting for the terminal like that added a step of 100 ms that is not there without it.
 
 ### Chats
@@ -395,12 +398,13 @@ The list has to be as quick with thousands of sessions as with ten. Measured on 
 | Case | Size | Must stay true |
 | --- | --- | --- |
 | Many sessions | 330 in the list, 1,500 old ones | Page work at rest about 10 ms/s, was over 400 |
+| Many sessions at work | 53 open, 29 at work, 12 projects | No animation in the list, page and graphics about 120 ms/s together |
 | Scrolling many sessions | 43 open, 3,555 finished | No picture later than 17 ms |
 | One very long chat | 300 MB | No frame above 50 ms while scrolling, was up to 110 |
 | Flood of output | 100,000 lines while the page is open | Typing stays immediate |
 | Ten full-screen clients | 1.3 MB of output each | 0 ms/s while nobody looks, was 27 |
 
-All five run with made-up sessions and a stand-in for the client, so they never use a paid plan.
+All six run with made-up sessions and a stand-in for the client, so they never use a paid plan.
 
 ## Databases and files on disk
 

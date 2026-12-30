@@ -1,19 +1,21 @@
-import { clients } from '@fledgent/contracts'
 import { ChevronRight, RotateCw, X } from 'lucide-react'
 import { memo } from 'react'
-import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
+import { names } from '../../lib/clients'
 import { dateText } from '../../lib/dateText'
-import { AgentAvatar } from '../agents/AgentAvatars'
-import { Project } from './Facts'
+import { ProjectName } from './Facts'
 import type { Done } from './list'
 import type { Acts } from './useActs'
 import { useNear } from './useNear'
 
-/** A session that is over. It is lower than one that goes on, and has no light. */
+/**
+ * A session that is over: its title, when that was, and the project where the list has several. There are
+ * thousands of them, so it is only text.
+ */
 export const OverRow = memo(function OverRow({
   d,
   project,
+  color,
   current,
   same,
   open,
@@ -26,6 +28,8 @@ export const OverRow = memo(function OverRow({
   d: Done
   /** Named only where the list has several projects. */
   project?: string
+  /** The color of its project. */
+  color?: string
   current: boolean
   /** So many more of this day have the same title. */
   same: number
@@ -56,22 +60,13 @@ export const OverRow = memo(function OverRow({
           aria-current={current || undefined}
           onClick={() => show(d)}
         >
-          {project ? (
-            <span className="slWho" data-small aria-hidden="true">
-              <AgentAvatar id={d.agent ?? ''} />
-            </span>
-          ) : (
-            <span className="slWho" data-small aria-hidden="true">
-              <Logo index={clients.indexOf(d.client)} />
-            </span>
-          )}
           <span>
             <span className="slTop" data-same={same > 0}>
-              <b title={title}>{main}</b>
+              <b title={title + ' · ' + names[d.client]}>{main}</b>
             </span>
             <span className="slBelow">
               <time>{time}</time>
-              {project && <Project client={d.client} name={project} />}
+              {project && <ProjectName name={project} color={color} />}
               {below && (
                 <span className="slSaid" data-mood={d.mood}>
                   {below}

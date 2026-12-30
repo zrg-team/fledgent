@@ -1,5 +1,5 @@
 import type { AgentIcon } from '@fledgent/contracts'
-import type { CSSProperties } from 'react'
+import { type CSSProperties, memo } from 'react'
 import type { BitScene } from '../app/bitScene'
 import { contrast } from '../theme/color'
 import { AgentSprite } from './AgentSprite'
@@ -24,7 +24,22 @@ function animation(motion: AgentIcon['motion']) {
   return motion === 'none' || motion === 'blink' ? 'none' : 'agent-' + motion
 }
 
-export function Bot({
+// A subtle outline on similar backgrounds preserves the exact chosen color.
+const toneOf = (color: string) => (contrast(color, '#000000') < 4.5 ? 'dark' : 'light')
+
+/**
+ * The same figure without any movement, effect or pose, for a list with many of them. It is drawn once,
+ * and what its project does never draws it again.
+ */
+export const StillBot = memo(function StillBot({ icon }: { icon: AgentIcon }) {
+  return (
+    <span className="avatar" data-tone={toneOf(icon.color)} data-still aria-hidden="true">
+      {icon.pixels ? <PixelSprite icon={icon} /> : <AgentSprite {...icon} />}
+    </span>
+  )
+})
+
+export const Bot = memo(function Bot({
   n,
   icon = defaultIcon(n),
   scene,
@@ -39,8 +54,6 @@ export function Bot({
   const eyes = (m: AgentIcon['motion']) =>
     m === 'blink' || (icon.blink && m !== 'none') ? 'agentBlink' : 'none'
   const look = scene === 'learning' ? 'projectRead' : eyes(motion)
-  // A subtle outline on similar backgrounds preserves the exact chosen color.
-  const tone = contrast(color, '#000000') < 4.5 ? 'dark' : 'light'
   return (
     <span
       className="avatar"
@@ -48,7 +61,7 @@ export function Bot({
       data-scene={scene}
       data-speed={speed}
       data-effect={effect}
-      data-tone={tone}
+      data-tone={toneOf(color)}
       style={
         {
           '--icon-delay': -(n % 11) * 0.53 + 's',
@@ -70,4 +83,4 @@ export function Bot({
       )}
     </span>
   )
-}
+})

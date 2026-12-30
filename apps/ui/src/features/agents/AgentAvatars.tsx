@@ -1,7 +1,8 @@
 import type { AgentIcon, AgentTerminal, View } from '@fledgent/contracts'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { bitScene, idleScene, type BitActivity, type BitScene } from '../../app/bitScene'
 import { Bot, defaultIcon } from '../../components/Brand'
+import { share } from '../../lib/share'
 import { projectPose } from './projectPose'
 
 type Picture = { n: number; icon: AgentIcon; scene?: BitScene }
@@ -54,7 +55,13 @@ export function AgentAvatars({
   pictures: ReadonlyMap<string, Picture>
   children: ReactNode
 }) {
-  return <Pictures value={pictures}>{children}</Pictures>
+  // They are worked out again with every answer. Only a figure that looks different is drawn again.
+  const last = useRef(pictures),
+    old = last.current,
+    next = new Map([...pictures].map(([id, picture]) => [id, share(old.get(id), picture)]))
+  if (next.size !== old.size || [...next].some(([id, picture]) => old.get(id) !== picture))
+    last.current = next
+  return <Pictures value={last.current}>{children}</Pictures>
 }
 
 /** The main color of its figure, for what belongs to the agent. */

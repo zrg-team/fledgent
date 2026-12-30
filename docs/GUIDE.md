@@ -107,7 +107,7 @@ To give a project another picture, choose **Customize icon** in the **…** menu
 - **Animation** sets the usual motion, speed, intensity and effect. By default, each icon reacts to its own project. A project can be testing while another sleeps. A request for your input takes priority over other work in that project.
 - **Preview** lets you try all 20 scenes. Idle icons follow local time, weekends and special dates. Between 10 p.m. and 6 a.m. they sleep until work starts. Choose a specific animation for working or waiting to override that reaction, or turn off **React to project activity, time and date** to keep your usual motion.
 
-Select **Save** to keep your choices for this project. **Reset** followed by **Save** restores its original icon. To stop all movement, choose **Still**, keep the same animation for all states and set the effect to **None**. The device’s reduced motion setting pauses the animation of all icons.
+Select **Save** to keep your choices for this project. **Reset** followed by **Save** restores its original icon. In the main menu an icon moves only while the pointer is over it, and in the list of sessions it stands still, so that many projects and sessions stay light. To stop all movement, choose **Still**, keep the same animation for all states and set the effect to **None**. The device’s reduced motion setting pauses the animation of all icons.
 
 ## First steps
 

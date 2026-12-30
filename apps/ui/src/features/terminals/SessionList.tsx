@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react'
 import type { Ctx } from '../../app/context'
+import { defaultIcon } from '../../components/Brand'
 import { Choices } from '../../components/Choices'
 import { Notice } from '../../components/Notice'
 import { SearchBox } from '../../components/shelf/SearchBox'
@@ -99,6 +100,13 @@ export function SessionList({
   const tab = outside.list.length ? picked : 'here'
   const words = useMemo(() => wordsOf(text), [text])
   const names = useMemo(() => new Map(ctx.db.agents.map((a) => [a.id, a])), [ctx.db.agents])
+
+  const icons = useShared(
+    useMemo(
+      () => Object.fromEntries(ctx.db.agents.map((a, n) => [a.id, a.icon ?? defaultIcon(n)])),
+      [ctx.db.agents],
+    ),
+  )
 
   // Those above are in their own part of the list. One that ends or moves changes this part.
   const taken = useSame(
@@ -292,6 +300,7 @@ export function SessionList({
           // The questions of a run have no rows of their own here.
           current={on && (!spot || !!x.run)}
           project={projectOf(x.agent)}
+          icon={only ? undefined : icons[x.agent]}
           task={spot?.kind === 'task' && spot.terminal === x.id ? spot.id : undefined}
           fresh={fresh.has(x.id)}
           open={opened.has(x.id)}
@@ -308,6 +317,7 @@ export function SessionList({
           busy={outside.moving.has(key)}
           problem={outside.problems.get(key)}
           project={projectOf(x.agent ?? '')}
+          icon={only ? undefined : icons[x.agent ?? '']}
           open={opened.has(key)}
         />
       )
@@ -318,6 +328,7 @@ export function SessionList({
         <OverRow
           {...{ ...r, toggle, acts }}
           project={projectOf(r.d.agent)}
+          color={only ? undefined : icons[r.d.agent ?? '']?.color}
           current={r.d.key === current}
           far={Date.now() - r.d.at > 31 * 86400000}
           show={showDone}
@@ -349,6 +360,7 @@ export function SessionList({
     return (
       <SaidRow
         {...{ s: r.s, project }}
+        color={only ? undefined : icons[r.s.agent ?? '']?.color}
         current={shown}
         hit={shown ? find.hit?.id : undefined}
         open={openSaid}
