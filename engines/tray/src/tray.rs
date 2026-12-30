@@ -196,10 +196,17 @@ impl Tray {
                     if !now.runs() {
                         self.watch = None;
                     }
-                    // Only the page knows what the projects are called.
+                    // Only the page knows what the projects and the clients are called.
                     for x in &mut now.sessions {
-                        let known = self.now.sessions.iter().find(|old| old.id == x.id);
-                        x.project = known.and_then(|old| old.project.clone());
+                        let Some(old) = self.now.sessions.iter().find(|old| old.id == x.id) else { continue };
+                        x.project.clone_from(&old.project);
+                        // A new look at a long log can miss where its turn began. Its end is never missed.
+                        if x.mood == State::Open && old.mood == State::Working {
+                            x.mood = old.mood;
+                        }
+                        if x.bare {
+                            x.name.clone_from(&old.name);
+                        }
                     }
                     self.now = now;
                     self.look();
@@ -350,7 +357,7 @@ pub mod tests {
         }
     }
     fn session(name: &str, mood: State) -> Session {
-        Session { id: "7".into(), name: name.into(), project: None, mood }
+        Session { id: "7".into(), name: name.into(), project: None, mood, bare: false }
     }
 
     #[test]
@@ -382,6 +389,44 @@ pub mod tests {
         assert_eq!(mood(&Now::default()), Mood::Quiet);
         let one = Now { sessions: vec![session("A", State::Working)] };
         assert_eq!(super::rows(&words(), &one, None)[0], Row::Say("1 session is working".into()));
+    }
+    #[test]
+    fn keeps_the_names_that_the_page_has_given() {
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: "nothing".into() });
+        let named = Session { project: Some("shop".into()), ..session("Claude Code", State::Working) };
+        tray.now = Now { sessions: vec![named] };
+        let seen = |name, bare| Now { sessions: vec![Session { bare, ..session(name, State::Working) }] };
+        tray.take(Event::Seen(Some(seen("claude", true))));
+        let known = |tray: &Tray| (tray.now.sessions[0].name.clone(), tray.now.sessions[0].project.clone());
+        assert_eq!(known(&tray), ("Claude Code".into(), Some("shop".into())));
+        tray.take(Event::Seen(Some(seen("Add a column", false))));
+        assert_eq!(known(&tray), ("Add a column".into(), Some("shop".into())));
+    }
+    #[test]
+    fn knows_the_end_of_work_whose_begin_was_not_seen() {
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: "nothing".into() });
+        tray.now = Now { sessions: vec![session("Add a column", State::Working)] };
+        tray.look();
+        let mut seen = |mood| {
+            tray.take(Event::Seen(Some(Now { sessions: vec![session("Add a column", mood)] })));
+            tray.now.sessions[0].mood
+        };
+        assert_eq!(seen(State::Open), State::Working);
+        assert_eq!(seen(State::Idle), State::Idle);
+        let texts = words().news;
+        assert_eq!(tray.news.take(&tray.now, &texts).unwrap().body, texts.done);
+    }
+    #[test]
+    fn a_window_that_opens_for_a_session_hears_which() {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let window = std::net::TcpStream::connect(door.local_addr().unwrap()).unwrap();
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: "nothing".into() });
+        tray.opening = Some((Instant::now(), Some("7".into())));
+        assert!(tray.take(Event::Joined(1, door.accept().unwrap().0, Say::default())));
+        let mut heard = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(window), &mut heard).unwrap();
+        assert_eq!(heard, "{\"show\":\"7\"}\n");
+        assert!(tray.opening.is_none());
     }
     #[test]
     fn a_newer_window_only_hears_the_end() {

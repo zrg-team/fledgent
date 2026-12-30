@@ -108,6 +108,7 @@ mod tests {
             name: format!("Session {id}"),
             project: (*id == "a").then(|| "shop".into()),
             mood: *mood,
+            bare: false,
         };
         Now { sessions: all.iter().map(one).collect() }
     }

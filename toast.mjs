@@ -42,7 +42,7 @@ const press = (what) => console.log('PRESS', what, run('osascript', '-e', `tell 
 end tell`).slice(0, 1500))
 // The banner shows its buttons when the pointer is over it.
 click('may include', '0'); await sleep(1200); shot('pointer')
-click('ntions'); await sleep(1500); shot('options')
+click('ntions'); click('Options'); await sleep(1500); shot('options')
 click('=Allow'); await sleep(2500); shot('allowed')
 say({ seen: false }); await sleep(300)
 say({ now: one('waiting') })

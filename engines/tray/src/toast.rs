@@ -86,7 +86,7 @@ mod system {
             data.dwInfoFlags = if face.is_null() { NIIF_NONE } else { NIIF_USER | NIIF_LARGE_ICON };
             NUMBERS.into_iter().any(|number| {
                 data.uID = number;
-                { let did = Shell_NotifyIconW(NIM_MODIFY, &data) != 0; eprintln!("SHOWN {number} {did}"); did }
+                Shell_NotifyIconW(NIM_MODIFY, &data) != 0
             });
             if !face.is_null() {
                 DestroyIcon(face);
@@ -163,8 +163,7 @@ mod system {
     /// The system asks the user only the first time.
     fn may(center: &UNUserNotificationCenter, then: impl Fn() + 'static) {
         let how = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
-        let then = RcBlock::new(move |may: Bool, why: *mut NSError| {
-            eprintln!("ANSWER {} {:?}", may.as_bool(), unsafe { why.as_ref() }.map(|e| e.to_string()));
+        let then = RcBlock::new(move |may: Bool, _: *mut NSError| {
             if may.as_bool() {
                 then();
             }

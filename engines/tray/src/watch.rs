@@ -8,8 +8,8 @@ use crate::{
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    io::{BufRead, BufReader, Lines, Write},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     sync::mpsc::{channel, RecvTimeoutError, Sender},
     time::Duration,
 };
@@ -18,6 +18,8 @@ use std::{
 const PAUSE: Duration = Duration::from_secs(5);
 /// While none of them works, hardly anything can change.
 const REST: Duration = Duration::from_secs(60);
+/// A single answer can fail while the files of the sessions change.
+const TRIES: usize = 3;
 
 #[derive(Deserialize)]
 struct Answer {
@@ -25,11 +27,7 @@ struct Answer {
 }
 #[derive(Deserialize)]
 struct Reply {
-    data: Option<Data>,
-}
-#[derive(Deserialize)]
-struct Data {
-    list: Vec<Terminal>,
+    data: Option<Vec<serde_json::Value>>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -59,7 +57,7 @@ struct Terminal {
 
 /// The same as on the page, see `moodOf` and `nameOf` in `apps/ui/src/features/terminals/model.ts`.
 fn now(line: &str) -> Option<Now> {
-    let list = serde_json::from_str::<Answer>(line).ok()?.reply.data?.list;
+    let list = serde_json::from_str::<Answer>(line).ok()?.reply.data?;
     let one = |x: Terminal| {
         let look = x.look.unwrap_or_default();
         let mood = match x.ended {
@@ -67,14 +65,48 @@ fn now(line: &str) -> Option<Now> {
             Some(_) => Mood::Failed,
             None => serde_json::from_value(look.state.into()).unwrap_or(Mood::Open),
         };
-        let name = look.title.or(x.title).or(look.prompt).or(x.task).unwrap_or(x.client);
-        Some(Session { id: x.id, name, project: None, mood })
+        let name = look.title.or(x.title).or(look.prompt).or(x.task);
+        let bare = name.is_none();
+        Some(Session { id: x.id, name: name.unwrap_or(x.client), project: None, mood, bare })
     };
-    Some(Now { sessions: list.into_iter().filter(|x| x.run.is_none()).filter_map(one).collect() })
+    // One that this program does not understand must not hide the others.
+    let known = list.into_iter().filter_map(|x| serde_json::from_value::<Terminal>(x).ok());
+    Some(Now { sessions: known.filter(|x| x.run.is_none()).filter_map(one).collect() })
 }
 
 /// Ends the watch when it is dropped.
 pub struct Watch(#[allow(dead_code)] Sender<()>);
+
+/// The program that knows how the sessions are doing. It ends when nobody can ask it any more.
+struct App {
+    program: Child,
+    input: Option<ChildStdin>,
+    lines: Lines<BufReader<ChildStdout>>,
+}
+impl App {
+    fn open() -> Option<Self> {
+        let mut program = start()?;
+        let (input, output) = (program.stdin.take(), program.stdout.take()?);
+        Some(Self { program, input, lines: BufReader::new(output).lines() })
+    }
+    /// Without an answer there is nothing to show, and the next window finds out why.
+    fn ask(&mut self) -> Option<Now> {
+        // Nothing else is asked, so every answer can have the same number.
+        let ask = json!({ "call": 1, "message": { "op": "terminalList" } });
+        writeln!(self.input.as_mut()?, "{ask}").ok()?;
+        now(&self.lines.next()?.ok()?)
+    }
+}
+impl Drop for App {
+    fn drop(&mut self) {
+        self.input = None;
+        let _ = self.program.wait();
+    }
+}
+/// How they are doing right now.
+pub fn once() -> Option<Now> {
+    App::open()?.ask()
+}
 
 fn start() -> Option<Child> {
     let dir = crate::own_dir()?;
@@ -94,18 +126,17 @@ impl Watch {
     pub fn new() -> Self {
         let (hold, over) = channel::<()>();
         small("watch", move || {
-            let Some(mut app) = start() else { return send(Event::Seen(None)) };
-            let (input, output) = (app.stdin.take(), app.stdout.take());
-            let (Some(mut input), Some(output)) = (input, output) else { return };
-            let mut lines = BufReader::new(output).lines();
-            for call in 1u64.. {
-                let ask = json!({ "call": call, "message": { "op": "terminalList" } });
-                let said = writeln!(input, "{ask}").ok().and_then(|()| lines.next()?.ok());
-                // Without an answer there is nothing to show, and the next window finds out why.
-                let seen = said.and_then(|line| now(&line));
+            let Some(mut app) = App::open() else { return send(Event::Seen(None)) };
+            loop {
+                let mut seen = app.ask();
+                for _ in 1..TRIES {
+                    if seen.is_some() || over.recv_timeout(PAUSE) != Err(RecvTimeoutError::Timeout) {
+                        break;
+                    }
+                    seen = app.ask();
+                }
                 let last = !seen.as_ref().is_some_and(Now::runs);
-                let works = seen.as_ref().is_some_and(|now| now.all(Mood::Working).next().is_some());
-                let pause = if works { PAUSE } else { REST };
+                let pause = if seen.as_ref().is_some_and(Now::busy) { PAUSE } else { REST };
                 // A window came while it was asking, and that one knows more.
                 if over.recv_timeout(Duration::ZERO) != Err(RecvTimeoutError::Timeout) {
                     break;
@@ -115,9 +146,6 @@ impl Watch {
                     break;
                 }
             }
-            // It ends when nobody can ask it any more.
-            drop(input);
-            let _ = app.wait();
         });
         Self(hold)
     }
@@ -138,10 +166,11 @@ mod tests {
             { "id": "e", "client": "codex", "since": 1, "ended": { "at": 2, "code": 0 } },
             { "id": "g", "client": "codex", "since": 1, "ended": { "at": 2, "code": 1 } },
             { "id": "h", "client": "codex", "since": 1, "ended": { "at": 2, "code": 1, "stopped": true } },
+            { "id": 9, "what": "is this" },
             { "id": "f", "client": "codex", "since": 1, "run": { "op": "drive" },
               "look": { "state": "working" } }
         ]);
-        let line = json!({ "call": 1, "reply": { "ok": true, "data": { "at": 5, "ids": [], "list": list } } });
+        let line = json!({ "call": 1, "reply": { "ok": true, "data": list } });
         let seen = now(&line.to_string()).unwrap();
         let all: Vec<_> = seen.sessions.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.mood)).collect();
         assert_eq!(
