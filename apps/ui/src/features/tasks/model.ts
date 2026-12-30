@@ -133,6 +133,61 @@ export const sameSession = (a: Run, b: Run) =>
   a.client === b.client && (a.id === b.id || (!!a.key && a.key === b.key))
 export const sameRun = (a: Run, b: Run) => a.client === b.client && a.id === b.id
 export const ref = (r: Run) => r.client + '/' + r.id
+// One immutable snapshot serves the map, task details and handoffs. A specific run
+// takes precedence over a session match, even when an older source appears first.
+const sourceIndexes = new WeakMap<
+  readonly Source[],
+  { runs: Map<string, Source>; sessions: Map<string, Source> }
+>()
+export function resolve(sources: readonly Source[], run: Run) {
+  let index = sourceIndexes.get(sources)
+  if (!index) {
+    const runs = new Map<string, Source>(),
+      sessions = new Map<string, Source>()
+    for (const source of sources) {
+      const id = ref(source)
+      if (!runs.has(id)) runs.set(id, source)
+      if (!source.key) continue
+      const key = source.client + '/' + source.key
+      if (!sessions.has(key)) sessions.set(key, source)
+    }
+    index = { runs, sessions }
+    sourceIndexes.set(sources, index)
+  }
+  return (
+    index.runs.get(ref(run)) ?? (run.key ? index.sessions.get(run.client + '/' + run.key) : undefined)
+  )
+}
+// The map, details and link picker must agree on incoming as well as outgoing links.
+export type Relation = 'needs' | 'blocks' | 'related'
+export function taskLinks(task: Task, items: Task[]) {
+  const needs = new Set(task.needs)
+  const related = new Set(task.related)
+  const missing = new Set([...needs, ...related])
+  const edges: { x: Task; kind: Relation }[] = []
+  for (const x of items) {
+    missing.delete(x.name)
+    if (x.name === task.name) continue
+    if (needs.has(x.name)) edges.push({ x, kind: 'needs' })
+    else if (x.needs.includes(task.name)) edges.push({ x, kind: 'blocks' })
+    else if (related.has(x.name) || x.related.includes(task.name)) edges.push({ x, kind: 'related' })
+  }
+  return { edges, missing: [...missing] }
+}
+// Runs are newest first. Number them once, from oldest to newest within each session.
+export function numberedRuns(runs: Run[]) {
+  const counts = new Map<string, number>()
+  return runs
+    .slice()
+    .reverse()
+    .map((r) => {
+      const key = r.client + '/' + r.key
+      const number = r.key ? (counts.get(key) ?? 0) + 1 : 1
+      if (r.key) counts.set(key, number)
+      return { r, number }
+    })
+    .reverse()
+}
 export function blocked(t: Task, tasks: Task[], columns = initialColumns) {
   return t.needs.filter((name) => {
     const other = tasks.find((x) => x.name === name)

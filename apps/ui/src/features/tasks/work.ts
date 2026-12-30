@@ -9,8 +9,7 @@ import {
   previous,
   runOf,
   reference,
-  sameRun,
-  sameSession,
+  resolve,
   stable,
   replaceSummary,
   summary,
@@ -29,9 +28,7 @@ export function status(s?: Source) {
 }
 export const active = (s?: Source) =>
   !!s && !!(s.terminal ? !s.terminal.ended : s.outside || s.stored?.runs)
-export function resolve(sources: Source[], run: Run) {
-  return sources.find((x) => sameRun(x, run)) ?? sources.find((x) => sameSession(x, run))
-}
+export { resolve }
 export function openSource(ctx: Ctx, s?: Source) {
   if (!s) return
   close()
@@ -110,7 +107,7 @@ export function useWork(ctx: Ctx, id: string) {
     for (const task of tasks.items) {
       let changed = false
       const runs = task.runs.map((r) => {
-        const live = !r.key && sources.find((s) => sameRun(r, s))
+        const live = !r.key && resolve(sources, r)
         if (!live || !live.key) return r
         changed = true
         return reference(live)

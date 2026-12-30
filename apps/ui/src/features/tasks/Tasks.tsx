@@ -50,11 +50,13 @@ import {
   owner,
   Properties,
   TaskFile,
+  TaskPath,
   TextFields,
   type Actions,
   type Change,
 } from './Editor'
 import { FileProblem } from './Handoffs'
+import { TaskMap } from './TaskMap'
 
 const views = [
   ['Board', Columns3],
@@ -216,58 +218,6 @@ function TaskCard({
     </article>
   )
 }
-function Graph({ t, w, pick }: { t: Task; w: Work; pick: (name: string) => void }) {
-  const { t: tr } = useI18n()
-  const rows = w.tasks.items
-  const node = (x: Task) => {
-    const col = columnOf(w.tasks.columns, x.state),
-      Icon = statusIcon(col)
-    return (
-      <button className="ftNode" key={x.name} onClick={() => pick(x.name)}>
-        <small>
-          <Icon />#{taskId(x.name)} · {statusName(col, tr)}
-        </small>
-        <b>{x.title}</b>
-      </button>
-    )
-  }
-  const left = rows.filter((x) => t.needs.includes(x.name)),
-    right = rows.filter((x) => x.needs.includes(t.name)),
-    related = rows.filter((x) => x.related.includes(t.name) || t.related.includes(x.name))
-  return (
-    <div className="ftGraph">
-      <div>
-        <h3>{tr('tasks.prerequisites')}</h3>
-        {left.map(node)}
-        {!left.length && <small>{tr('tasks.none')}</small>}
-      </div>
-      <div className="ftCenter">{node(t)}</div>
-      <div>
-        <h3>{tr('tasks.upNext')}</h3>
-        {right.map(node)}
-        {!right.length && <small>{tr('tasks.none')}</small>}
-      </div>
-      <section>
-        <h3>{tr('tasks.relatedTasksAndRuns')}</h3>
-        {related.map(node)}
-        {t.runs.map((r) => (
-          <button
-            className="ftNode"
-            key={r.id}
-            onClick={() => w.ctx.openTasks(w.id, 'manage/' + t.name + '/' + r.id)}
-          >
-            <small>
-              <SquareTerminal />
-              {owner(r.client, tr)}
-            </small>
-            {r.title}
-          </button>
-        ))}
-        {!t.runs.length && !related.length && <small>{tr('tasks.openThisTaskToLink')}</small>}
-      </section>
-    </div>
-  )
-}
 function Empty({ children }: { children: ReactNode }) {
   return (
     <div className="ftEmpty">
@@ -284,6 +234,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
   const [mobileRun, mobile] = useState(false)
   const [view, mode] = useState('Board'),
     [selected, select] = useState(''),
+    [focus, focusOn] = useState(''),
     [run, showRun] = useState(''),
     [pane, tab] = useState('Details'),
     [q, search] = useState(''),
@@ -314,6 +265,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     manage = view === 'Manage',
     map = view === 'Map'
   const current = tasks.get(selected) ?? (manage ? all[0] : undefined)
+  const focused = current ?? (map ? tasks.get(focus) : undefined) ?? all[0]
+  const page = useRef<HTMLDivElement>(null)
   const live = current && working(w, current)
   const isDone = current && completed(current, cols)
   const doneCount = all.filter((t) => completed(t, cols)).length
@@ -326,6 +279,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
   const pick = (name: string) => {
     trail([])
     select(name)
+    if (name) focusOn(name)
     tab('Details')
     alert('')
     remember(undefined)
@@ -336,7 +290,12 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     if (next !== 'Manage') last.current = next
     mode(next)
     if (next === 'Manage' || next === 'Map') {
-      select(current?.name || all[0]?.name || '')
+      if (next === 'Manage') select(focused?.name || '')
+      else {
+        focusOn(current?.name ?? tasks.get(focus)?.name ?? all[0]?.name ?? '')
+        // Keep the canvas accessible when Details would cover it.
+        if (page.current && page.current.clientWidth <= 890) pick('')
+      }
       search('')
       filterBy(filters[0])
     }
@@ -345,7 +304,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     pick(name) {
       if (manage) mode(last.current)
       pick(name)
-      if (current && current.name !== name) trail([...history, current.name])
+      if (name && current && current.name !== name) trail([...history, current.name])
     },
     manage(t, r) {
       changeView('Manage')
@@ -356,7 +315,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     },
     map(t) {
       changeView('Map')
-      pick(t.name)
+      focusOn(t.name)
     },
   }
   useEffect(() => {
@@ -525,8 +484,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     <select
       className="ftSelect"
       aria-label={tr('tasks.chooseTask')}
-      value={current?.name || all[0]?.name}
-      onChange={(e) => pick(e.target.value)}
+      value={focused?.name}
+      onChange={(e) => (map && !current ? focusOn(e.target.value) : pick(e.target.value))}
     >
       {all.map((t) => (
         <option key={t.name} value={t.name}>
@@ -546,7 +505,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     )
   const launch = () => current && dialog({ id, view: 'launch', task: current.name })
   return (
-    <div className="ftPage" data-manage={manage} data-panel={!!current}>
+    <div ref={page} className="ftPage" data-manage={manage} data-panel={!!current}>
       <div className="ftWork">
         <div className="ftToolbar">
           <div className="ftTabs">
@@ -570,6 +529,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           {!manage && (
             <>
               <div className="ftSpacer" />
+              {map && focused && chooseTask}
               {!map && (
                 <>
                   <label className="ftSearch">
@@ -659,6 +619,15 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
             <Connections w={w} selected={r?.id} t={current} actions={actions} manage />
             <Checklist t={current} change={change} />
           </div>
+        ) : map && focused ? (
+          <TaskMap
+            key={focused.name}
+            w={w}
+            task={focused}
+            actions={actions}
+            details={!!current}
+            focus={current ? actions.pick : focusOn}
+          />
         ) : !rows.length && all.length ? (
           <Empty>
             {tr('tasks.noMatchingTasks')}
@@ -674,58 +643,51 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           </Empty>
         ) : (
           <div className="ftCanvas">
-            {map ? (
-              <>
-                {chooseTask}
-                <Graph w={w} t={current || rows[0]} pick={pick} />
-              </>
-            ) : (
-              <div className={view === 'List' ? 'ftList' : 'ftBoard'} onPointerDown={drag}>
-                {cols.map((col) => {
-                  const i = col.id,
-                    name = statusName(col, tr)
-                  const group = rows.filter((t) => t.state === i),
-                    Icon = statusIcon(col)
-                  return (
-                    <section className="ftLane" key={i} data-stage={col.stage} data-column={i}>
-                      <header>
-                        <Icon />
-                        <span className="cut" title={name}>
-                          {name}
-                        </span>
-                        <small>{group.length}</small>
-                        <span className="ftSpacer" />
-                        <ColumnButton w={w} column={col} changed={() => remember(undefined)} />
-                        <button
-                          className="iconBtn small"
-                          aria-label={tr('tasks.addTaskIn') + ' ' + name}
-                          data-tip={tr('tasks.addTaskIn') + ' ' + name}
-                          onClick={() => add(i)}
-                        >
-                          <Plus />
-                        </button>
-                      </header>
-                      {group.map((t) => (
-                        <TaskCard
-                          key={t.name}
-                          w={w}
-                          t={t}
-                          selected={t === current}
-                          list={view === 'List'}
-                          pick={() => pick(t.name)}
-                        />
-                      ))}
-                      {view === 'Board' && !group.length && (
-                        <button className="ftText ftHere" onClick={() => add(i)}>
-                          <Plus />
-                          {tr('tasks.addTask')}
-                        </button>
-                      )}
-                    </section>
-                  )
-                })}
-              </div>
-            )}
+            <div className={view === 'List' ? 'ftList' : 'ftBoard'} onPointerDown={drag}>
+              {cols.map((col) => {
+                const i = col.id,
+                  name = statusName(col, tr)
+                const group = rows.filter((t) => t.state === i),
+                  Icon = statusIcon(col)
+                return (
+                  <section className="ftLane" key={i} data-stage={col.stage} data-column={i}>
+                    <header>
+                      <Icon />
+                      <span className="cut" title={name}>
+                        {name}
+                      </span>
+                      <small>{group.length}</small>
+                      <span className="ftSpacer" />
+                      <ColumnButton w={w} column={col} changed={() => remember(undefined)} />
+                      <button
+                        className="iconBtn small"
+                        aria-label={tr('tasks.addTaskIn') + ' ' + name}
+                        data-tip={tr('tasks.addTaskIn') + ' ' + name}
+                        onClick={() => add(i)}
+                      >
+                        <Plus />
+                      </button>
+                    </header>
+                    {group.map((t) => (
+                      <TaskCard
+                        key={t.name}
+                        w={w}
+                        t={t}
+                        selected={t === current}
+                        list={view === 'List'}
+                        pick={() => pick(t.name)}
+                      />
+                    ))}
+                    {view === 'Board' && !group.length && (
+                      <button className="ftText ftHere" onClick={() => add(i)}>
+                        <Plus />
+                        {tr('tasks.addTask')}
+                      </button>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
           </div>
         )}
         {!manage && (
@@ -817,7 +779,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                   )}
                   <TextFields w={w} t={current} change={change} pick={actions.pick} />
                   <Properties w={w} t={current} change={change} />
-                  <Connections w={w} t={current} actions={actions} />
+                  <Connections w={w} t={current} actions={actions} onMap={map} />
                   <Checklist t={current} change={change} />
                   <TaskFile
                     path={location?.mode === 'project' ? '.tasks' : tasks.path}
@@ -827,9 +789,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                 </>
               ) : (
                 <>
-                  <code>
-                    {tasks.path}/{current.name}
-                  </code>
+                  <TaskPath folder={tasks.path} name={current.name} />
                   <pre className="ftRaw">
                     {tasks.pending.has(current.name)
                       ? taskMarkdown(current)

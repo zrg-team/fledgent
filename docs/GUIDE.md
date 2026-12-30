@@ -391,7 +391,9 @@ Press **Enter** in the title to start the description. Use Markdown as you type,
 
 Type **@** in the description to find a project file, folder, session, memory, task or skill. Type a folder name or a path such as `@src/pages/`. Selecting a saved folder mention expands it in **Files**. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
 
-Use **Link task** to set a prerequisite or a related task. **Map** shows what needs to happen first. Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
+Use **Link task** to set a prerequisite or a related task. **Map** connects the selected task to its prerequisites, dependent tasks, related tasks and runs. Select a linked task to bring it into focus or a run to open it in **Manage**. Closing **Details** keeps the same task on the map. Drag a card to rearrange the map or use **Show all** to fit it in the window. Select **Task file** in **Details** to see the Markdown.
+
+Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
 
 [See the task board](assets/tasks-board.png) · [See two runs and their handoffs in Manage](assets/tasks-manage.png)
 

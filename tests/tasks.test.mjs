@@ -252,3 +252,52 @@ test('board keeps manual positions, new files and valid custom tag colors', () =
   for (const invalid of ['#12', 'red;', 'url()', '#abcd1234', {}])
     assert.equal(model.tagColor(invalid), undefined)
 })
+
+test('task links distinguish a dependency from a reverse or missing link', () => {
+  const root = {
+    ...task,
+    name: 't-001.md',
+    needs: ['t-002.md', 't-006.md'],
+    related: ['t-003.md', 't-006.md'],
+  }
+  const tasks = [
+    root,
+    ...[2, 3, 4, 5].map((n) => ({
+      ...task,
+      name: `t-00${n}.md`,
+      needs: n === 4 ? [root.name] : [],
+      related: n === 5 ? [root.name] : [],
+    })),
+  ]
+  const { edges, missing } = model.taskLinks(root, tasks)
+  assert.deepEqual(
+    edges.map((e) => e.kind),
+    ['needs', 'related', 'blocks', 'related'],
+  )
+  assert.deepEqual(missing, ['t-006.md'])
+  const runs = ['codex', 'claude', 'codex', 'codex'].map((client, i) => ({
+    client,
+    id: String(i),
+    key: i === 2 ? undefined : 'same',
+  }))
+  assert.deepEqual(
+    model.numberedRuns(runs).map(({ r, number }) => [r.id, number]),
+    [
+      ['0', 2],
+      ['1', 1],
+      ['2', 1],
+      ['3', 1],
+    ],
+  )
+})
+
+test('run lookup prefers an exact run and retains the first session source per client', () => {
+  const exact = { ...source, id: 'later' }
+  const other = { ...source, client: 'claude' }
+  const sources = [source, exact, other]
+  assert.equal(model.resolve(sources, exact), exact)
+  assert.equal(model.resolve(sources, { ...source, id: 'old' }), source)
+  assert.equal(model.resolve(sources, { ...other, id: 'old' }), other)
+  assert.equal(model.resolve(sources, { ...source, id: 'old', key: undefined }), undefined)
+  assert.equal(model.resolve([exact], source), exact)
+})

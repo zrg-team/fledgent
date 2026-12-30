@@ -153,19 +153,7 @@
   color: var(--accent-hi);
   text-decoration: underline;
 }
-:is(
-    .ftText,
-    .ftTabs,
-    .ftFilter,
-    .ftProps,
-    .ftCard,
-    .ftEntry,
-    .ftSection,
-    .ftNote,
-    .ftPick,
-    .ftGraph,
-    .ftFeedback
-  )
+:is(.ftText, .ftTabs, .ftFilter, .ftProps, .ftCard, .ftEntry, .ftSection, .ftNote, .ftPick, .ftFeedback)
   svg {
   width: 15px;
   height: 15px;
@@ -385,8 +373,7 @@
   color: var(--ink);
 }
 .ftCard,
-.ftEntry,
-.ftNode {
+.ftEntry {
   background: var(--surface);
   border: 1px solid var(--hair2);
   border-radius: 13px;
@@ -398,7 +385,6 @@
 }
 .ftCard:hover,
 .ftEntry:hover,
-.ftNode:hover,
 .ftPick:hover,
 .ftRun:hover,
 .ftNote:hover {
@@ -406,13 +392,11 @@
 }
 .ftCard[data-selected='true'],
 .ftEntry[data-selected='true'],
-.ftCenter .ftNode,
 .ftRun[aria-pressed='true'] {
   background: var(--soft);
   border-color: var(--accent-edge);
 }
-.ftCardBody,
-.ftNode {
+.ftCardBody {
   display: flex;
   flex-direction: column;
   text-align: left;
@@ -424,7 +408,6 @@
   min-width: 0;
 }
 .ftCardBody strong,
-.ftNode b,
 .ftRun b,
 .ftPick b {
   font-weight: 580;
@@ -434,7 +417,6 @@
   overflow-wrap: anywhere;
 }
 .ftCardBody small,
-.ftNode small,
 .ftCardFoot span,
 .ftSection h3,
 .ftRun,
@@ -1219,8 +1201,7 @@ input.ftAdd:focus {
   padding: 15px 0;
   border-top: 1px solid var(--hair2);
 }
-.ftSection h3,
-.ftGraph h3 {
+.ftSection h3 {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -1306,6 +1287,24 @@ input.ftAdd:focus {
   flex: 1;
   overflow-wrap: anywhere;
 }
+.ftTaskPath {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  letter-spacing: 0;
+}
+.ftTaskPath .cut,
+.ftTaskFile > svg {
+  color: var(--muted);
+}
+.ftTaskPath > :last-child {
+  flex: none;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.ftTaskFile:hover > svg {
+  color: var(--accent);
+}
 .ftRun small,
 .ftPick small {
   display: block;
@@ -1372,45 +1371,218 @@ input.ftAdd:focus {
   width: 100%;
   max-width: 560px;
 }
+.ftToolbar .ftSelect {
+  width: clamp(180px, 29cqw, 390px);
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.ftWork > .mapRoom {
+  container: taskRoom / size;
+}
 .ftGraph {
-  min-width: 550px;
-  min-height: 90%;
+  --taskWidth: 348px;
+  --branchWidth: 265px;
+  --wireGap: 64px;
   display: grid;
-  grid-template-columns: 1fr 1.15fr 1fr;
-  align-items: center;
-  gap: 25px 35px;
-  padding: 24px;
+  grid-template-columns: auto var(--taskWidth) auto;
+  grid-template-rows: auto auto auto;
+  place-items: center;
+  place-content: center;
+  min-height: var(--fold);
 }
-.ftGraph h3,
-.ftGraph > div > small {
-  grid-column: 1/-1;
-  text-align: center;
+.ftGraph[data-narrow] {
+  --taskWidth: 310px;
+  --branchWidth: 230px;
+  --wireGap: 42px;
 }
-.ftGraph > div {
-  position: relative;
-  display: grid;
+.ftGraph > .node {
+  width: var(--taskWidth);
+}
+.ftGraph > [data-move='task'] {
+  grid-area: 2 / 2;
+}
+.ftGraph > [data-move='needs'] {
+  grid-area: 2 / 1;
+  width: var(--branchWidth);
+  margin-right: var(--wireGap);
+}
+.ftGraph > [data-move='blocks'] {
+  grid-area: 2 / 3;
+  width: var(--branchWidth);
+  margin-left: var(--wireGap);
+}
+.ftGraph > [data-move='related'] {
+  grid-area: 1 / 2;
+  margin-bottom: 46px;
+}
+.ftGraph > [data-move='runs'] {
+  grid-area: 3 / 2;
+  margin-top: 46px;
+}
+/* On short canvases, keep the runs and related work beside the focus rather than below the fold. */
+@container taskRoom (max-height: 705px) {
+  .ftDenseMap {
+    grid-template-rows: auto auto;
+    row-gap: 16px;
+  }
+  .ftDenseMap > [data-move='task'] {
+    grid-area: 1 / 2 / 3;
+  }
+  .ftDenseMap > [data-move='needs'] {
+    grid-area: 1 / 1;
+  }
+  .ftDenseMap > [data-move='blocks'] {
+    grid-area: 1 / 3;
+  }
+  .ftDenseMap > [data-move='related'] {
+    grid-area: 2 / 1;
+    width: var(--branchWidth);
+    margin: 0 var(--wireGap) 0 0;
+  }
+  .ftDenseMap > [data-move='runs'] {
+    grid-area: 2 / 3;
+    width: var(--branchWidth);
+    margin: 0 0 0 var(--wireGap);
+  }
+  .ftDenseMap:not(:has([data-move='needs'])) > [data-move='related'],
+  .ftDenseMap:not(:has([data-move='related'])) > [data-move='needs'],
+  .ftDenseMap:not(:has([data-move='blocks'])) > [data-move='runs'] {
+    grid-row: 1 / 3;
+  }
+  .ftDenseMap .nodeHead {
+    min-height: 36px;
+    padding-block: 6px;
+  }
+  .ftDenseMap[data-narrow] {
+    --taskWidth: 280px;
+    --branchWidth: 245px;
+  }
+  .ftDenseMap .node .nodeRow {
+    padding: 6px 10px;
+    gap: 7px;
+  }
+  .ftDenseMap .ftMapRun {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .ftDenseMap .ftMapRun > span:not(.clientLogo) {
+    display: contents;
+  }
+  .ftDenseMap .ftMapRun .clientLogo {
+    grid-row: 1 / 3;
+  }
+  .ftDenseMap .ftMapRun b {
+    grid-column: 2 / 4;
+  }
+  .ftDenseMap .ftSessionId {
+    display: none;
+  }
+}
+.ftMapTitle {
+  width: 100%;
+  padding: 16px 17px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
   gap: 12px;
 }
-.ftCenter::before,
-.ftCenter::after {
-  content: '→';
-  font-size: 24px;
-  position: absolute;
-  top: 45%;
+.ftMapTitle:hover {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.ftMapTitle:focus-visible {
+  outline-offset: -3px;
+}
+.ftMapTitle > b {
+  font-size: 18px;
+  line-height: 1.32;
+  font-weight: 625;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.ftGraph .nodeRow b,
+.ftMapTitle > b {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ftMapTitle small,
+.ftMapStatus,
+.ftMapMeta > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ftMapTitle small {
+  flex: none;
+  gap: 12px;
+}
+.ftMapTitle svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.ftMapStatus {
+  font-size: 13px;
+  color: var(--body);
+  font-weight: 550;
+}
+.ftMapStatus[data-stage='done'],
+.ftMapTask[data-stage='done'] > svg:first-child {
+  color: var(--level-simple);
+}
+.ftMapStatus[data-stage='in-progress'],
+.ftMapTask[data-stage='in-progress'] > svg:first-child {
+  color: var(--term-blue);
+}
+.ftMapMeta,
+.ftMapActions {
+  border-top: 1px solid var(--hair2);
+  color: var(--body);
+  font-size: 12px;
+  padding-top: 12px;
+}
+.ftMapMeta > span:not(.ftAssigned) {
+  flex: none;
+}
+.ftMapMeta progress {
+  width: 58px;
+}
+.ftMapActions {
+  padding: 11px 17px;
+  flex-wrap: wrap;
+}
+.ftGraph .nodeHead + .nodeRow {
+  border-top: 1px solid var(--hair);
+}
+.ftGraph .nodeRow {
+  gap: 10px;
+  padding-block: 11px;
+}
+.ftGraph .nodeRow > span:not(.clientLogo) {
+  gap: 2px;
+}
+.ftGraph .nodeRow > svg:last-child {
+  width: 13px;
+  height: 13px;
+}
+.ftGraph .ftMapMore {
+  font-size: 12px;
+  color: var(--accent);
+  min-height: 34px;
+  justify-content: center;
+}
+.ftGraph .ftMapRun[data-mood='waiting'] em {
+  color: var(--caution);
+}
+.ftGraph .ftMapRun[data-mood='working'] em {
   color: var(--accent);
 }
-.ftCenter::before {
-  right: calc(100% + 6px);
-}
-.ftCenter::after {
-  left: calc(100% + 6px);
-}
-.ftGraph > section {
-  grid-column: 1/-1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-  text-align: center;
+.ftGraph .ftMissing svg {
+  color: var(--caution);
 }
 .ftProblem {
   background: var(--caution-soft);
@@ -1529,9 +1701,6 @@ input.ftAdd:focus {
   }
   .ftToolbar .ftLocation {
     max-width: 130px;
-  }
-  .ftGraph {
-    padding: 10px;
   }
   .ftTabs button {
     font-size: 12px;

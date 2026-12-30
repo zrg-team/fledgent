@@ -18,7 +18,7 @@ import { names } from '../../lib/clients'
 import { Popover } from '../../components/Popover'
 import { Tags, PriorityPicker } from './Labels'
 import { StatusPicker, statusIcon } from './Columns'
-import { columnOf, people, cycles, taskId, type Task, type Run } from './model'
+import { columnOf, people, cycles, taskId, taskLinks, numberedRuns, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
 import type { EditorView } from 'prosemirror-view'
@@ -334,7 +334,9 @@ export function Connections({
   actions,
   selected,
   manage = false,
+  onMap = false,
 }: {
+  onMap?: boolean
   selected?: string
   w: Work
   t: Task
@@ -343,33 +345,7 @@ export function Connections({
 }) {
   const { t: tr } = useI18n()
   const { tasks, id, sources } = w
-  const [link, set] = useState(false),
-    [type, choose] = useState('needs'),
-    [q, search] = useState('')
-  const missing = [...new Set([...t.needs, ...t.related])].filter((name) => !tasks.get(name))
-  const edges = tasks.items.flatMap((x) =>
-    x === t
-      ? []
-      : t.needs.includes(x.name)
-        ? [{ x, label: tr('tasks.needs') }]
-        : x.needs.includes(t.name)
-          ? [{ x, label: tr('tasks.blocks') }]
-          : t.related.includes(x.name) || x.related.includes(t.name)
-            ? [{ x, label: tr('tasks.related') }]
-            : [],
-  )
-  const all = tasks.items.filter(
-    (x) =>
-      x !== t &&
-      !edges.some((e) => e.x === x) &&
-      ('#' + taskId(x.name) + ' ' + x.title).toLowerCase().includes(q.toLowerCase()),
-  )
-  function connect(x: Task) {
-    if (type === 'blocks') tasks.put({ ...x, needs: [...x.needs, t.name] })
-    else if (type === 'needs') tasks.put({ ...t, needs: [...t.needs, x.name] })
-    else tasks.put({ ...t, related: [...t.related, x.name] })
-    set(false)
-  }
+  const { missing, edges } = taskLinks(t, tasks.items)
   function unlink(x: Task) {
     const a = t.needs.includes(x.name) || t.related.includes(x.name) ? t : x
     const remove = (name: string) => name !== (a === t ? x : t).name
@@ -395,37 +371,17 @@ export function Connections({
             {t.runs.filter((r) => active(resolve(sources, r))).length} {tr('tasks.active')}
           </small>
         )}
-        {t.runs.map((r, i) => {
-          const s = resolve(sources, r),
-            mood = status(s)
-          const number =
-            t.runs.slice(i).filter((x) => x.key && x.key === r.key && x.client === r.client).length || 1
-          return (
-            <button
-              key={r.id}
-              data-mood={mood}
-              className="ftRun"
-              aria-pressed={manage && selected === r.id}
-              onClick={() => actions.manage(t, r)}
-            >
-              <ClientIcon id={r.client} />
-              <span>
-                <b>{s?.title || r.title}</b>
-                <small>
-                  {names[r.client]} · {r.key?.slice(0, 10) || r.id.slice(0, 10)} · {tr('tasks.run')}{' '}
-                  {number}
-                </small>
-              </span>
-              <em>
-                {mood === 'waiting'
-                  ? tr('tasks.needsYou')
-                  : mood === 'ended'
-                    ? tr('tasks.finished')
-                    : tr(`terminals.mood_${mood === 'unknown' ? 'open' : mood}`)}
-              </em>
-            </button>
-          )
-        })}
+        {numberedRuns(t.runs).map(({ r, number }) => (
+          <TaskRunRow
+            key={r.id}
+            w={w}
+            t={t}
+            r={r}
+            number={number}
+            actions={actions}
+            selected={manage && selected === r.id}
+          />
+        ))}
         <div className="ftBetween">
           {!manage && t.runs.length > 0 ? (
             <button className="ftText" onClick={() => actions.manage(t)}>
@@ -445,9 +401,7 @@ export function Connections({
           <h3>
             <Link2 /> {tr('tasks.linkedTasks')} <small>{edges.length + missing.length}</small>
           </h3>
-          <button className="ftText" onClick={() => set(true)}>
-            <Plus /> {tr('tasks.linkTask')}
-          </button>
+          <LinkTaskButton w={w} t={t} edges={edges} />
         </div>
         {missing.map((name) => (
           <div className="ftEdge" key={name}>
@@ -471,12 +425,12 @@ export function Connections({
             </button>
           </div>
         ))}
-        {edges.map(({ x, label }) => {
+        {edges.map(({ x, kind }) => {
           const Icon = statusIcon(columnOf(tasks.columns, x.state))
           return (
             <div className="ftEdge" key={x.name}>
               <button onClick={() => actions.pick(x.name)}>
-                <small>{label}</small>
+                <small>{tr(`tasks.${kind}`)}</small>
                 <Icon />#{taskId(x.name)} <span className="cut">{x.title}</span>
               </button>
               <button
@@ -490,11 +444,96 @@ export function Connections({
             </div>
           )
         })}
-        <button className="ftText" onClick={() => actions.map(t)}>
-          <Network />
-          {tr('tasks.showOnMap')}
-        </button>
+        {!onMap && (
+          <button className="ftText" onClick={() => actions.map(t)}>
+            <Network />
+            {tr('tasks.showOnMap')}
+          </button>
+        )}
       </section>
+    </>
+  )
+}
+export function TaskRunRow({
+  w,
+  t,
+  r,
+  number,
+  actions,
+  selected = false,
+  map = false,
+}: {
+  w: Work
+  t: Task
+  r: Run
+  number: number
+  actions: Actions
+  selected?: boolean
+  map?: boolean
+}) {
+  const { t: tr } = useI18n()
+  const s = resolve(w.sources, r),
+    mood = status(s)
+  return (
+    <button
+      data-mood={mood}
+      className={map ? 'nodeRow ftMapRun' : 'ftRun'}
+      aria-pressed={selected || undefined}
+      onClick={() => actions.manage(t, r)}
+    >
+      <ClientIcon id={r.client} />
+      <span>
+        <b>{s?.title || r.title}</b>
+        <small title={r.key || r.id}>
+          {names[r.client]} ·{' '}
+          <span className="ftSessionId">{r.key?.slice(0, 10) || r.id.slice(0, 10)} · </span>
+          {tr('tasks.run')} {number}
+        </small>
+      </span>
+      <em>
+        {mood === 'waiting'
+          ? tr('tasks.needsYou')
+          : mood === 'ended'
+            ? tr('tasks.finished')
+            : tr(`terminals.mood_${mood === 'unknown' ? 'open' : mood}`)}
+      </em>
+    </button>
+  )
+}
+export function LinkTaskButton({
+  w,
+  t,
+  edges,
+}: {
+  w: Work
+  t: Task
+  edges: ReturnType<typeof taskLinks>['edges']
+}) {
+  const { t: tr } = useI18n()
+  const { tasks } = w
+  const [link, set] = useState(false),
+    [type, choose] = useState('needs'),
+    [q, search] = useState('')
+  const linked = link ? new Set(edges.map((e) => e.x.name)) : undefined
+  const all = linked
+    ? tasks.items.filter(
+        (x) =>
+          x.name !== t.name &&
+          !linked.has(x.name) &&
+          ('#' + taskId(x.name) + ' ' + x.title).toLowerCase().includes(q.toLowerCase()),
+      )
+    : []
+  function connect(x: Task) {
+    if (type === 'blocks') tasks.put({ ...x, needs: [...x.needs, t.name] })
+    else if (type === 'needs') tasks.put({ ...t, needs: [...t.needs, x.name] })
+    else tasks.put({ ...t, related: [...t.related, x.name] })
+    set(false)
+  }
+  return (
+    <>
+      <button className="ftText" onClick={() => set(true)}>
+        <Plus /> {tr('tasks.linkTask')}
+      </button>
       {link && (
         <Modal title={tr('tasks.linkTask')} close={() => set(false)} name="ftModal">
           <div className="ftActions">
@@ -574,16 +613,27 @@ export function NewTask({
     </Modal>
   )
 }
+export function TaskPath({ folder, name }: { folder: string; name: string }) {
+  const separator = folder.includes('\\') ? '\\' : '/'
+  const dir = folder.replace(/[\\/]+$/, '')
+  return (
+    <code className="plainCode ftTaskPath" title={dir + separator + name}>
+      <span className="cut">{dir}</span>
+      <span>
+        {separator}
+        {name}
+      </span>
+    </code>
+  )
+}
 export function TaskFile({ t, open, path }: { path: string; t: Task; open: () => void }) {
   const { t: tr } = useI18n()
   return (
     <section className="ftSection">
       <h3>{tr('tasks.taskFile')}</h3>
-      <button className="ftPick" onClick={open}>
+      <button className="ftPick ftTaskFile" onClick={open}>
         <FileText />
-        <code>
-          {path}/{t.name}
-        </code>
+        <TaskPath folder={path} name={t.name} />
         <ChevronRight />
       </button>
     </section>

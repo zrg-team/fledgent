@@ -10,6 +10,9 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright')
 async function project(t, rich = false) {
+  // After hooks run in registration order. Stop browser polling before home closes the RPC pipe.
+  const browser = await chromium.launch({ headless: true })
+  t.after(() => browser.close())
   const w = await home(t, {
     codex: `
 const fs=require('fs')
@@ -46,8 +49,6 @@ setInterval(()=>{},2000)
       clients: ['codex'],
       text: 'Remember team roles for this project.',
     })
-  const browser = await chromium.launch({ headless: true })
-  t.after(() => browser.close())
   const p = await browser.newPage({ viewport: { width: 1460, height: 932 } }),
     l = (s) => p.locator(s),
     b = (name, s = 'body') => l(s).getByRole('button', { name, exact: true }).first()
@@ -569,3 +570,135 @@ test('board drag follows the grab point and saves the previewed gap', { timeout:
   await check([1, 3, 4, 2])
   assert.deepEqual(errors, [])
 })
+
+test(
+  'task map fits actual connections and preserves focus across panels and runs',
+  { timeout: 45000 },
+  async (t) => {
+    const { p, l, b, errors, w, key } = await project(t)
+    const dir = 'atlas-demo/.tasks/'
+    function task(id, title, stage, extras = '', steps = '') {
+      w.put(
+        dir + 't-' + String(id).padStart(3, '0') + '.md',
+        `---\ntype: task\ntitle: ${title}\nx-fledgent-status: ${stage}\n${extras}\n---\n\n${steps}`,
+      )
+    }
+    const run = (id, client, title, key) => ({ id, client, title, key, at: 30000 })
+    const runs = [run('session1', 'claude', 'Project setup', 'session1')]
+    task(
+      1,
+      'Team feature',
+      'in-progress',
+      'tags: [planned]\nx-fledgent-owner: claude\nx-fledgent-run-details: ' + JSON.stringify(runs),
+      'Plan the team feature.\n\n## Checklist\n- [x] Build the team UI mockup\n- [x] Check project performance\n- [ ] Research storage for team memory',
+    )
+    runs.push(
+      run('job2', 'codex', 'Review the project picker', key),
+      run('job1', 'codex', 'Check the migration', key),
+    )
+    task(
+      2,
+      'Keep search filters between pages',
+      'in-progress',
+      'tags: [search, ui]\nx-fledgent-priority: high\nx-fledgent-owner: codex\nx-fledgent-needs: [t-003.md, t-004.md]\nx-fledgent-related: [t-007.md]\nx-fledgent-run-details: ' +
+        JSON.stringify(runs),
+      '## Checklist\n- [x] Save filters\n- [ ] Restore saved filters',
+    )
+    task(3, 'Add shortcuts to the command menu', 'done')
+    task(4, 'Test empty search results', 'done')
+    task(5, 'Test filters on mobile', 'todo', 'x-fledgent-needs: [t-002.md]')
+    task(6, 'Preview matches in the file tree', 'todo', 'x-fledgent-needs: [t-002.md]')
+    task(7, 'Find repeated searches', 'todo')
+    task(8, 'Write a migration guide', 'todo')
+    task(
+      9,
+      'Compare runs',
+      'todo',
+      'x-fledgent-needs: [t-099.md]\nx-fledgent-run-details: ' +
+        JSON.stringify([...runs, run('job3', 'codex', 'Third attempt', 'other')]),
+    )
+    await b('Project settings').click()
+    await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+    await l('#agentTab-tasks').click()
+    await l('[data-card="t-001.md"] .ftCardBody').click()
+    const pathRow = l('.ftTaskFile')
+    assert.equal(await pathRow.textContent(), '.tasks/t-001.md')
+    assert.equal(
+      await pathRow.locator('code').evaluate((e) => getComputedStyle(e).backgroundColor),
+      'rgba(0, 0, 0, 0)',
+    )
+    await pathRow.click()
+    await l('.ftRaw').waitFor()
+    assert.match(await l('.ftBody .ftTaskPath').getAttribute('title'), /[\\/]t-001\.md$/)
+    await b('Details', '.ftPanel').click()
+    await b('Show on map').click()
+    const chooser = p.getByRole('combobox', { name: 'Choose task' })
+    const choose = (id) => chooser.selectOption(`t-00${id}.md`)
+    const node = (name) => l(`.ftGraph [data-move="${name}"]`)
+    const wires = l('.ftGraph .wires:first-child path[data-wire]')
+    await node('runs').waitFor()
+    assert.equal(await wires.count(), 1)
+    assert.equal(await l('.ftGraph [data-move]').count(), 2)
+    const focus = await node('task').boundingBox()
+    const runsBox = await node('runs').boundingBox()
+    assert.ok(Math.abs(focus.x + focus.width / 2 - runsBox.x - runsBox.width / 2) < 1)
+    const gap = runsBox.y - focus.y - focus.height
+    assert.ok(gap > 0 && gap < 80)
+    assert.match(await node('task').innerText(), /2\/3/)
+    await choose(2)
+    await node('blocks').waitFor()
+    assert.equal(await wires.count(), 4)
+    assert.equal(await node('needs').locator('.ftMapTask').count(), 2)
+    assert.match(await node('related').innerText(), /Find repeated searches/)
+    await b('Close details').click()
+    assert.equal(await chooser.inputValue(), 't-002.md')
+    await p.setViewportSize({ width: 840, height: 680 })
+    await until(
+      () =>
+        l('.mapRoom').evaluate((room) => {
+          const surface = room.getBoundingClientRect()
+          const controls = room.querySelector('.mapTools').getBoundingClientRect()
+          const boxes = Array.from(room.querySelectorAll('.ftGraph [data-move]'), (n) =>
+            n.getBoundingClientRect(),
+          )
+          const separate = (a, b) =>
+            a.bottom <= b.top || a.top >= b.bottom || a.left >= b.right || a.right <= b.left
+          return (
+            boxes.length === 5 &&
+            boxes.every(
+              (a, i) =>
+                a.top >= surface.top &&
+                a.bottom <= surface.bottom &&
+                a.left >= surface.left &&
+                a.right <= surface.right &&
+                separate(a, controls) &&
+                boxes.slice(i + 1).every((b) => separate(a, b)),
+            )
+          )
+        }),
+      'all branches fit beside the task and clear the controls',
+      5000,
+    )
+    await node('related').locator('.ftMapTask').click()
+    assert.equal(await chooser.inputValue(), 't-007.md')
+    assert.match(await node('related').innerText(), /Keep search filters/)
+    await choose(8)
+    assert.equal(await wires.count(), 0)
+    await b('Link task', '.ftMapActions').click()
+    await l('.ftPick').filter({ hasText: 'Test empty search results' }).click()
+    await node('needs').waitFor()
+    assert.equal(await wires.count(), 1)
+    await choose(9)
+    assert.match(await node('needs').innerText(), /t-099.md/)
+    assert.equal(await l('.ftMapRun').count(), 3)
+    await b('Show more', '.ftGraph').click()
+    assert.equal(await l('.ftMapRun').count(), 4)
+    await p.setViewportSize({ width: 1460, height: 932 })
+    await choose(2)
+    const second = l('.ftMapRun').filter({ hasText: 'Run 2' })
+    await second.click()
+    await l('.ftManager').waitFor()
+    assert.match(await l('.ftManager .ftRun[aria-pressed="true"]').innerText(), /Run 2/)
+    assert.deepEqual(errors, [])
+  },
+)
