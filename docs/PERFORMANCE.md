@@ -231,7 +231,7 @@ Work that reads many files, compares, counts or waits belongs in a program under
 | `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines |
 | `fledgent-term` | Holds the terminals | 0 ms/s for ten sessions while nobody looks, was 27 |
 | `fledgent-wait` | Waits in place of the larger program | 0.6 MB each. Looks at the documents every 15 s, was 3 s |
-| `fledgent-tray` | The icon beside the clock, also without a window | 1.8 MB of its own, and no processor time in 20 s while nothing runs |
+| `fledgent-tray` | The icon beside the clock, also without a window | 1.9 MB of its own on Windows, 5 MB on Linux, 20 to 43 MB on a Mac, and no processor time in 20 s while nothing runs |
 | `fledgent-disk` | Storage totals | 7–24 ms after the first count |
 | `fledgent-meter` | Costs | 290–376 ms every time, should be close to 0 |
 | `fledgent-memory` | Memory page | 12 ms per look when nothing has changed, was 105. Ends 30 s after the page is left |

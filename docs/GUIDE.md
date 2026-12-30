@@ -62,7 +62,7 @@ The installed app has an icon in the taskbar on Windows, in the menu bar on a Ma
 - **A click on the icon** opens the window. On a Mac and on Linux it can open the menu first, with **Open Fledgent** in it.
 - **Quit** closes the window and takes the icon away. Sessions and learning in the background go on, and the icon comes back the next time you open Fledgent.
 
-While the window is closed, the icon needs about 2 MB of memory on Windows and Linux, and about 40 MB on a Mac. It looks at the sessions every 5 seconds while one is working, once a minute while one is only open, and not at all when none is running. To have no icon, turn off **Icon beside the clock** in the settings.
+While the window is closed, the icon needs about 2 MB of memory on Windows, 5 MB on Linux and 40 MB on a Mac. It looks at the sessions every 5 seconds while one is working, once a minute while one is only open, and not at all when none is running. To have no icon, turn off **Icon beside the clock** in the settings.
 
 **Desktop notifications** tell you when a session needs your answer, has finished or closed with an error, and when other work in Fledgent is done. They only come while you look at something else, also when the window is closed. A click opens the session. Several at once become one. A Mac asks you the first time whether Fledgent may show them.
 
