@@ -1,7 +1,6 @@
 /*
  * The window: the side panel and the window bar lie on the frame, and the open page is a sheet with
- * round corners on it. In an agent the sheet starts with three rows of a fixed height: its head, its tabs,
- * and what the open page has to say and to offer.
+ * round corners on it. The project header can put its tabs on a second line when space is tight.
  */
 .app {
   display: flex;
@@ -411,161 +410,6 @@ main {
   }
 }
 
-/* ---------- One agent: its name and its controls, and below them its tabs ---------- */
-.agentHead {
-  position: relative;
-  z-index: 12;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 54px;
-  padding: 0 20px;
-}
-.agentHead > i {
-  color: var(--line);
-  font-size: 16px;
-  font-style: normal;
-}
-.crumb {
-  padding: 5px 4px;
-  border-radius: 6px;
-  color: var(--muted);
-  font-weight: 500;
-}
-.crumb:hover {
-  color: var(--ink);
-}
-/* It reads as a part of the path. Only the arrows say that there is more to choose. */
-.agentPick {
-  flex: 0 1 auto;
-  gap: 9px;
-  min-width: 60px;
-  height: 36px;
-  padding: 0 3px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.012em;
-}
-.agentPick .avatar {
-  flex: none;
-  width: 22px;
-  height: 22px;
-}
-.agentPick > svg {
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-}
-.agentPick:is(:hover, [aria-expanded='true']) > svg {
-  color: var(--ink);
-}
-.agentPath {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: 6px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.agentTabs {
-  position: relative;
-  z-index: 11;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 1px;
-  height: 42px;
-  padding: 0 9px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--hair);
-  scrollbar-width: none;
-  anchor-scope: --tab;
-}
-.resourceTabs {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 1px;
-  margin: 0 4px;
-  padding: 0 4px;
-  border-inline: 1px solid var(--hair2);
-}
-.resourceTabs > span {
-  padding: 0 5px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 550;
-}
-@container stage (max-width: 1180px) {
-  .resourceTabs > span {
-    display: none;
-  }
-}
-.agentTabs button {
-  position: relative;
-  flex: none;
-  gap: 7px;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 520;
-  letter-spacing: -0.006em;
-  white-space: nowrap;
-}
-.agentTabs button > svg {
-  width: 15px;
-  height: 15px;
-}
-.agentTabs button:hover {
-  background: var(--rest);
-  color: var(--ink);
-}
-.agentTabs button[aria-selected='true'] {
-  color: var(--ink);
-  font-weight: 580;
-  anchor-name: --tab;
-}
-.agentTabs button[aria-selected='true'] > svg {
-  color: var(--accent);
-}
-/* The line below the open tab. It glides to the next one. */
-.agentTabs:has([aria-selected='true'])::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  position-anchor: --tab;
-  left: calc(anchor(left) + 11px);
-  width: calc(anchor-size(width) - 22px);
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--accent);
-  transition:
-    left var(--calm) var(--ease),
-    width var(--calm) var(--ease);
-}
-@supports not (anchor-name: --tab) {
-  .agentTabs:has([aria-selected='true'])::after {
-    display: none;
-  }
-  .agentTabs button[aria-selected='true'] {
-    background: var(--sel);
-  }
-}
-.agentTabs .count {
-  height: 18px;
-  line-height: 18px;
-}
-.agentTools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-
 /* The facts and tools of the open page. Everywhere the same place and height, so that nothing moves on a
    change. A page that has nothing to put there does not get an empty row. */
 .viewBar {
@@ -773,34 +617,7 @@ main {
   font-weight: 550;
 }
 
-/* From wide to narrow: first the icons of the tabs, then the path, and at last the way back and the words
-   of the two buttons. */
-@container stage (max-width: 1140px) {
-  .agentTabs button > svg {
-    display: none;
-  }
-}
-@container stage (max-width: 900px) {
-  .agentPath {
-    display: none;
-  }
-  .agentTabs button {
-    padding-inline: 9px;
-  }
-  .agentTabs:has([aria-selected='true'])::after {
-    left: calc(anchor(left) + 9px);
-    width: calc(anchor-size(width) - 18px);
-  }
-}
 @container stage (max-width: 640px) {
-  .agentHead > :is(.crumb, i),
-  .autoButton > :is(span, em),
-  .runButton span {
-    display: none;
-  }
-  .runButton {
-    padding: 0 11px;
-  }
   .viewBar {
     flex-wrap: wrap;
     gap: 8px;

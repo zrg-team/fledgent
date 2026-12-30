@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Play } from 'lucide-react'
+import { ChevronDown, Play } from 'lucide-react'
 import { memo, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
 import { AgentAvatar } from '../features/agents/AgentAvatars'
@@ -10,15 +10,13 @@ import { AutoMenu } from './AutoMenu'
 import type { AgentPage, Ctx } from './context'
 import { agentTools } from './tabs'
 
-/** Which agent this is, and what can be done with it from every tab. */
-export const AgentHeader = memo(function AgentHeader({
+/** Live tab counts can change without rendering the switcher or the controls again. */
+export const ProjectPicker = memo(function ProjectPicker({
   ctx,
-  page,
   swapTo,
   add,
 }: {
   ctx: Ctx
-  page: AgentPage
   /** Shows the same page of another agent. */
   swapTo: (id: string) => void
   add: () => void
@@ -28,28 +26,29 @@ export const AgentHeader = memo(function AgentHeader({
   const name = useRef<HTMLButtonElement>(null)
   const [choosing, choose] = useState(false)
   const close = () => choose(false)
+  const label = a.name + ' · ' + t('app.switchAgent')
   return (
-    <header className="agentHead">
-      <button className="crumb" onClick={() => go('projects')}>
-        {t('app.page_projects')}
-      </button>
-      <i aria-hidden="true">/</i>
+    <>
       <button
         ref={name}
         className="agentPick"
         aria-haspopup="dialog"
         aria-expanded={choosing}
-        aria-label={a.name + ' · ' + t('app.switchAgent')}
-        title={t('app.switchAgent')}
+        aria-label={label}
+        data-tip={label}
         onClick={() => choose(!choosing)}
       >
         <AgentAvatar id={a.id} />
         <b className="cut">{a.name}</b>
-        <ChevronsUpDown />
+        <ChevronDown />
       </button>
       {choosing && (
         <Popover at={name} close={close} label={t('app.switchAgent')} name="switcher">
           <AgentSwitcher
+            allProjects={() => {
+              close()
+              go('projects')
+            }}
             agents={db.agents}
             current={a.id}
             choose={(id) => {
@@ -67,11 +66,15 @@ export const AgentHeader = memo(function AgentHeader({
           />
         </Popover>
       )}
-      {/* The end of a path says more than its start. */}
-      <span className="agentPath cut" title={a.root}>
-        {a.root.length > 52 ? '…' + a.root.slice(-51) : a.root}
-      </span>
-      {/* From quiet to important: the pages, the option, the main action. */}
+    </>
+  )
+})
+
+export const AgentActions = memo(function AgentActions({ ctx, page }: { ctx: Ctx; page: AgentPage }) {
+  const { t } = useI18n()
+  const { a, db, go } = ctx
+  return (
+    <>
       <div className="agentTools">
         {needsVault(db, a) && page !== 'mcp' && <VaultButton ctx={ctx} compact />}
         {agentTools.map(([id, Icon]) => {
@@ -101,6 +104,6 @@ export const AgentHeader = memo(function AgentHeader({
         <Play />
         <span>{t('common.runAgent')}</span>
       </button>
-    </header>
+    </>
   )
 })

@@ -21,9 +21,8 @@ export function roomFor(): TerminalSize | undefined {
   const stage = document.querySelector<HTMLElement>('.stage')
   if (!stage) return
   const beside = stage.clientWidth > wide ? list : 0,
-    // The name and the tabs of a project stay above its sessions.
-    rows = [...stage.querySelectorAll<HTMLElement>('.agentHead, .agentTabs')],
-    above = rows.reduce((sum, row) => sum + row.offsetHeight, 0) || head
+    // The header includes the tabs even when they wrap onto another line.
+    above = stage.querySelector<HTMLElement>('.agentHead')?.offsetHeight ?? head
   return gridFor(stage, stage.clientWidth - beside - edge, stage.clientHeight - above - header - edge)
 }
 

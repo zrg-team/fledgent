@@ -9,7 +9,7 @@ const row = 260
  * The names of all buttons that show only an icon: `data-tip`. One element shows them, always inside
  * the window and above everything. With `data-side="right"` it stands beside the button, with
  * `data-side="top"` above it, and with `data-when="icon"` it only shows while the button has no
- * room for its name.
+ * room for its name. Optional data-tip-group and data-tip-detail give an icon more context.
  */
 export function Tips() {
   const box = useRef<HTMLDivElement>(null)
@@ -30,6 +30,10 @@ export function Tips() {
       if (!of?.isConnected || !text || of.getAttribute('aria-expanded') === 'true') return hide()
       if (of.dataset.when === 'icon' && of.innerText.trim()) return hide()
       el.textContent = text
+      if (of.dataset.tipGroup) el.dataset.group = of.dataset.tipGroup
+      else delete el.dataset.group
+      if (of.dataset.tipDetail) el.dataset.detail = of.dataset.tipDetail
+      else delete el.dataset.detail
       const at = of.getBoundingClientRect(),
         w = el.offsetWidth,
         h = el.offsetHeight
@@ -45,7 +49,7 @@ export function Tips() {
     function soon(next: HTMLElement) {
       hide()
       of = next
-      const late = next.dataset.side === 'right' ? 100 : wait
+      const late = next.dataset.side === 'right' ? 100 : next.dataset.tipDetail ? 180 : wait
       timer = window.setTimeout(show, performance.now() - seen < row ? 0 : late)
     }
     const over = (e: PointerEvent) => {

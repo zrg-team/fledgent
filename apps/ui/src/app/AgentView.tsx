@@ -9,7 +9,7 @@ import { AgentTerminals } from '../features/terminals/AgentTerminals'
 import { runningIn } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import type { LiveState } from '../lib/useLive'
-import { AgentHeader } from './AgentHeader'
+import { AgentActions, ProjectPicker } from './AgentHeader'
 import { AgentTabs } from './AgentTabs'
 import { part } from '../lib/part'
 import { panelId, tabId, tabOf } from './tabs'
@@ -71,14 +71,19 @@ export function AgentView({ live, ctx, page, aim, mapKey, showMap, swapTo, add, 
   const tab = tabOf(page)
   return (
     <BarPlace value={place}>
-      <AgentHeader ctx={ctx} page={aim} swapTo={swapTo} add={add} />
-      <AgentTabs
-        a={a}
-        live={live.live}
-        sessions={runningIn(ctx, page === 'agentTerminals', live.live)}
-        chosen={tabOf(aim)}
-        choose={(next) => (next === 'home' ? showMap() : go(next))}
-      />
+      <header className="agentHead">
+        <ProjectPicker ctx={ctx} swapTo={swapTo} add={add} />
+        <div className="tabSpace">
+          <AgentTabs
+            a={a}
+            live={live.live}
+            sessions={runningIn(ctx, page === 'agentTerminals', live.live)}
+            chosen={tabOf(aim)}
+            choose={(next) => (next === 'home' ? showMap() : go(next))}
+          />
+        </div>
+        <AgentActions ctx={ctx} page={aim} />
+      </header>
       <DetailsFrame>
         <ViewBar page={page} back={showMap} place={setPlace} />
         {a.folderGone && <FolderGone ctx={ctx} />}

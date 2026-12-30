@@ -4,7 +4,7 @@ import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import { warm } from '../lib/part'
-import { agentTabs, panelId, resources, tabId, type AgentTab } from './tabs'
+import { agentTabs, panelId, tabGroups, tabId, type AgentTab } from './tabs'
 
 /** A number next to the name of a tab. `ask` and `live` are about this moment. */
 type Count = { count: number; tone?: 'live' | 'ask'; says?: string }
@@ -51,12 +51,8 @@ export function AgentTabs({
     running: { count: waiting || working, tone: waiting ? 'ask' : 'live' },
     grown: { count: grownCount(a, t) },
   }
-  // An agent without an app has nothing to show there. The main menu has the apps to choose from.
-  const shown = agentTabs.filter(
-    ([id]) => id !== 'agentApps' || id === chosen || !!a.policy.apps?.length,
-  )
-  // A page that opens from the header has no tab here, and the Tab key still has to get in.
-  const entry = chosen ?? shown[0][0]
+  const hasApps = chosen === 'agentApps' || !!a.policy.apps?.length
+  const entry = chosen ?? agentTabs[0][0]
   /** Arrow keys move between the tabs. Enter opens one, because a page can take a moment. */
   function move(e: KeyboardEvent<HTMLDivElement>) {
     const tabs = [...e.currentTarget.querySelectorAll('button')]
@@ -66,13 +62,21 @@ export function AgentTabs({
     e.preventDefault()
     tabs[(to + tabs.length) % tabs.length].focus()
   }
-  const tab = ([id, Icon]: (typeof agentTabs)[number]) => {
+  function tab([id, Icon]: (typeof agentTabs)[number], group: string) {
+    if (id === 'agentApps' && !hasApps) return null
+    const name = t(`app.page_${id}`)
+    const detail = t(`app.tab_${id}`)
     const { count, tone, says } = counts[id] ?? {}
     return (
       <button
         key={id}
         id={tabId(id)}
         role="tab"
+        data-tip={name}
+        data-tip-group={group === name ? undefined : group}
+        data-tip-detail={says || detail}
+        aria-label={count ? name + ' · ' + (says || count) : name}
+        aria-description={group === name ? detail : group + ' · ' + detail}
         aria-selected={id === chosen}
         aria-controls={panelId}
         tabIndex={id === entry ? 0 : -1}
@@ -80,9 +84,9 @@ export function AgentTabs({
         onClick={() => choose(id)}
       >
         <Icon />
-        {t(`app.page_${id}`)}
+        <span className="tabWord">{name}</span>
         {!!count && (
-          <span className="count" data-tone={tone} title={says} aria-label={says}>
+          <span className="count" data-tone={tone} aria-hidden="true">
             {count}
           </span>
         )}
@@ -97,16 +101,14 @@ export function AgentTabs({
       aria-label={t('app.toolsOf', { name: a.name })}
       onKeyDown={move}
     >
-      {shown.map((item) =>
-        item[0] === 'results' ? (
-          <div key="resources" className="resourceTabs" role="group" aria-label={t('app.resources')}>
-            <span>{t('app.resources')}</span>
-            {shown.filter(([id]) => id in resources).map(tab)}
+      {tabGroups.map(({ name, tabs }) => {
+        const label = t(`app.${name}`)
+        return (
+          <div key={name} className="tabGroup" role="presentation" data-section={name}>
+            {tabs.map((item) => tab(item, label))}
           </div>
-        ) : item[0] in resources ? null : (
-          tab(item)
-        ),
-      )}
+        )
+      })}
     </div>
   )
 }

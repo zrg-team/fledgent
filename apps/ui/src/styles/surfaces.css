@@ -595,6 +595,32 @@ button.card:hover:not(:disabled) {
     opacity 0.12s,
     translate 0.16s var(--ease);
 }
+.tip[data-detail] {
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 615;
+  border-radius: 9px;
+}
+.tip[data-group]::before {
+  content: attr(data-group);
+  float: right;
+  margin: 1px 0 0 22px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 590;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.tip[data-detail]::after {
+  clear: both;
+  content: attr(data-detail);
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 435;
+  color: var(--body);
+}
 .tip[data-from='left'] {
   translate: -4px 0;
 }

@@ -1,6 +1,7 @@
 /* What opens from the head of an agent: the list of all agents, and what it does by itself. */
 .switcher {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: min(340px, calc(100vw - 16px));
 }
 .popSearch {
@@ -56,7 +57,7 @@
   justify-content: flex-start;
   gap: 12px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 9px;
   text-align: left;
 }
@@ -67,6 +68,8 @@
 }
 .switchAgent > span:not(.avatar) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
@@ -85,12 +88,15 @@
 .switchAdd {
   justify-content: flex-start;
   gap: 17px;
-  height: 46px;
+  height: 42px;
   padding: 0 19px;
   border-top: 1px solid var(--hair);
   color: var(--body);
   font-size: 13.5px;
   font-weight: 550;
+}
+.switchAdd + .switchAdd {
+  border-top: 0;
 }
 .switchAdd:is(:hover, :focus-visible) {
   outline: 0;
@@ -105,8 +111,9 @@
 
 /* The button says the name of the option, its state, and that there is more. */
 .autoButton {
-  gap: 8px;
-  margin-left: 4px;
+  gap: 7px;
+  margin-left: 1px;
+  padding: 0 11px;
 }
 .autoButton em {
   color: var(--muted);

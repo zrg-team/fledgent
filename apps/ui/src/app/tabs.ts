@@ -18,34 +18,57 @@ import {
 } from 'lucide-react'
 import type { AgentPage } from './context'
 
-export const resources = { results: FileCheck, files: FolderTree }
-/** The tabs below the name of the agent. Every page is one click away. */
-const strip = {
-  home: LayoutDashboard,
-  agentTerminals: SquareTerminal,
-  running: Activity,
-  ...resources,
-  memory: Brain,
-  grown: Sprout,
-  free: Hand,
-  skills: GraduationCap,
-  mcp: Cable,
-  agentApps: Blocks,
-  costs: ChartNoAxesColumn,
-  storage: HardDrive,
-} satisfies Partial<Record<AgentPage, LucideIcon>>
+/** One keyboard sequence, divided visually into related pages. Search uses the same order. */
+export const tabGroups = [
+  { name: 'page_home', tabs: [['home', LayoutDashboard]] },
+  {
+    name: 'page_running',
+    tabs: [
+      ['agentTerminals', SquareTerminal],
+      ['running', Activity],
+    ],
+  },
+  {
+    name: 'enhance',
+    tabs: [
+      ['memory', Brain],
+      ['grown', Sprout],
+      ['free', Hand],
+    ],
+  },
+  {
+    name: 'resources',
+    tabs: [
+      ['results', FileCheck],
+      ['files', FolderTree],
+      ['skills', GraduationCap],
+      ['mcp', Cable],
+      ['agentApps', Blocks],
+    ],
+  },
+  {
+    name: 'tracking',
+    tabs: [
+      ['costs', ChartNoAxesColumn],
+      ['storage', HardDrive],
+    ],
+  },
+] as const satisfies readonly { name: string; tabs: readonly (readonly [AgentPage, LucideIcon])[] }[]
+
 /** Pages about the agent itself. They open from icons at the top right. */
 const tools = {
   log: History,
   settings: Settings,
 } satisfies Partial<Record<AgentPage, LucideIcon>>
 
-export type AgentTab = keyof typeof strip
+type Tab = (typeof tabGroups)[number]['tabs'][number]
+export type AgentTab = Tab[0]
 type AgentTool = keyof typeof tools
-export const agentTabs = Object.entries(strip) as [AgentTab, LucideIcon][]
+export const agentTabs = tabGroups.flatMap<Tab>((group) => group.tabs)
 export const agentTools = Object.entries(tools) as [AgentTool, LucideIcon][]
 
-const isTab = (page: AgentPage): page is AgentTab => page in strip
+const tabPages = new Set<AgentPage>(agentTabs.map(([id]) => id))
+const isTab = (page: AgentPage): page is AgentTab => tabPages.has(page)
 /** Some pages only open from the map. They have no tab of their own, and a way back to it. */
 export const isInner = (page: AgentPage) => !isTab(page) && !(page in tools)
 /** The tab that a page belongs to. The pages about the agent itself have none. */

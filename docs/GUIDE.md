@@ -86,7 +86,16 @@ The main menu is on the left. The button beside the logo collapses it to its ico
 - **Notifications**, at the bottom, shows what is running in every project, also what a project learns by itself in the background. The ring around the bell and the number show how far it is. Select it for the list, and a task for its details: which step it is at, what it has found and how long it has been running. When a client is asked for it, **Questions and answers** shows [what is asked and answered](#what-fledgent-itself-asks). Finished and failed work stays in the list until you clear it or close the app. Different projects can work at the same time.
 - **Settings**, at the bottom, has the language, the MCP key vault, [new versions](#new-versions) and the theme. Choose one of the dark or light themes, let it follow your system, or make your own from a background and an accent color. On a light theme you can keep the terminals dark.
 
-An open project has its own tabs. **Overview**, **Sessions** and **Running** come first. **Resources** groups **Results** and **Files**, followed by **Memory**, **Grown**, **Freehand**, **Skills**, **MCP**, **Apps**, **Costs** and **Storage**. At the top right, the clock opens its **Activity** and the gear its **Settings**. **Auto learn** beside them has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and for Freehand. It says whether the project does any of this by itself. To switch to another project, select its name at the top. The tab that you are on stays open.
+Select the project name to search by name or folder, switch projects without leaving the current tab, or return to **All projects**. The header shows the project name and keeps folder paths in the switcher.
+
+**Overview** stands on its own. The other tabs are grouped by what you want to do. Hover over an icon or focus it with the arrow keys to see its name and group. Press Enter to open it.
+
+- **Running** includes **Sessions** and **Running**.
+- **Enhance** includes **Memory**, **Grown** and **Freehand**.
+- **Resources** includes **Results**, **Files**, **Skills**, **MCP** and **Apps** when the project has apps.
+- **Tracking** includes **Costs** and **Storage**.
+
+At the top right, the clock opens **Activity** and the gear opens project **Settings**. **Auto learn** has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and for Freehand. It says whether the project does any of this by itself.
 
 To give a project another picture, choose **Customize icon** in the **…** menu of its card, or select the palette beside it in the switcher. The same editor is available in its **Settings**, and when you add a project under **Name, icon and client**.
 

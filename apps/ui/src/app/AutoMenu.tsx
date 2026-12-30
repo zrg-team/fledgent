@@ -33,6 +33,7 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
   const learns = learnState({ grow, awake: a.awake || starting }),
     // The memories need no background process, so nothing waits for one.
     state = learns === 'off' && memories.on ? 'on' : learns
+  const label = t('app.autoLearn') + ' · ' + t(`app.auto_${state}`)
   function showTidy() {
     show(false)
     go('memory')
@@ -46,8 +47,8 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
         data-state={state}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={t('app.autoLearn') + ' · ' + t(`app.auto_${state}`)}
-        data-tip={t('app.autoTitle')}
+        aria-label={label}
+        data-tip={label}
         onClick={() => show(!open)}
       >
         <Sprout />

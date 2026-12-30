@@ -23,6 +23,19 @@ const page = fs.readFileSync('dist/ui/index.html', 'utf8')
 const read = (name) => fs.readFileSync(path.join('dist/ui', name), 'utf8')
 const parts = fs.readdirSync('dist/ui/parts')
 
+test('the project groups keep one searchable tab for each page', async () => {
+  const { agentTabs, tabGroups, tabOf } = await load('apps/ui/src/app/tabs.ts')
+  const ids = (tabs) => tabs.map(([id]) => id)
+  const groups = Object.fromEntries(tabGroups.map(({ name, tabs }) => [name, ids(tabs)]))
+  assert.deepEqual(groups.enhance, ['memory', 'grown', 'free'])
+  assert.deepEqual(groups.resources.slice(0, 2), ['results', 'files'])
+  const order = Object.values(groups).flat()
+  assert.equal(new Set(order).size, order.length)
+  assert.deepEqual(ids(agentTabs), order)
+  for (const id of order) assert.equal(tabOf(id), id)
+  for (const id of ['settings', 'log']) assert.equal(tabOf(id), undefined)
+})
+
 test('the page starts without the parts that are not needed yet', () => {
   const first = [...page.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => m[1])
   assert.ok(first.includes('app.js') && first.length > 1)

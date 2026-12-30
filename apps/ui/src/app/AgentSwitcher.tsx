@@ -1,4 +1,4 @@
-import { Check, Palette, Plus, Search } from 'lucide-react'
+import { Check, Palette, PanelsTopLeft, Plus, Search } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { View } from '@fledgent/contracts'
 import { AgentAvatar } from '../features/agents/AgentAvatars'
@@ -6,12 +6,14 @@ import { useI18n } from '../i18n/I18nProvider'
 
 /** A list of all agents below the name of the open one. Typing narrows it down. */
 export function AgentSwitcher({
+  allProjects,
   agents,
   current,
   choose,
   editIcon,
   add,
 }: {
+  allProjects: () => void
   agents: View[]
   current: string
   choose: (id: string) => void
@@ -99,6 +101,10 @@ export function AgentSwitcher({
         ))}
       </ul>
       {!found.length && <p>{t('app.noAgent')}</p>}
+      <button className="switchAdd" onClick={allProjects}>
+        <PanelsTopLeft />
+        {t('app.allProjects')}
+      </button>
       <button className="switchAdd" onClick={add}>
         <Plus />
         {t('app.addAgent')}

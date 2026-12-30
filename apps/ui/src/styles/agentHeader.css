@@ -1,0 +1,292 @@
+/* The picker, one tablist and the project actions share the available width. */
+.agentHead {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 8px 19px;
+  border-bottom: 1px solid var(--hair2);
+}
+.agentPick {
+  flex: none;
+  gap: 9px;
+  max-width: clamp(160px, 14cqw, 220px);
+  min-width: 0;
+  height: 36px;
+  border-radius: 8px;
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+.agentPick b {
+  font-weight: 665;
+}
+.agentPick .avatar,
+.agentPick .avatar .agentSprite {
+  flex: none;
+  width: 27px;
+  height: 27px;
+}
+.agentPick > svg {
+  width: 15px;
+  height: 15px;
+  margin-left: -3px;
+  color: var(--muted);
+  transition: transform var(--fast) var(--ease);
+}
+.agentPick[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+.agentPick:is(:hover, [aria-expanded='true']) b {
+  color: var(--accent);
+}
+.agentTools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+}
+.runButton svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.1;
+}
+
+/* The space left after the name, vault and actions determines which labels fit. */
+.tabSpace {
+  container: tabs / inline-size;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-inline: 12px 5px;
+  padding-left: 17px;
+}
+.tabSpace::before,
+.tabGroup + .tabGroup::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  background: var(--hair2);
+  pointer-events: none;
+}
+.tabSpace::before {
+  left: 0;
+  height: 24px;
+}
+.agentTabs {
+  --between: 24px;
+  --gap: 4px;
+  --inset: 11px;
+  --size: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px var(--between);
+  padding: 5px 4px;
+  margin: 0 -4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+.tabGroup {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--gap);
+}
+.tabGroup + .tabGroup::before {
+  left: calc(var(--between) / -2);
+  height: 18px;
+}
+.agentTabs button {
+  flex: none;
+  position: relative;
+  min-width: var(--size);
+  height: 36px;
+  gap: 7px;
+  padding-inline: var(--inset);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 520;
+  line-height: 1;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+.agentTabs button > svg {
+  width: 17px;
+  height: 17px;
+}
+.agentTabs button:is(:hover, :focus-visible) {
+  background: var(--hov);
+  color: var(--ink);
+}
+.agentTabs button[aria-selected='true'] {
+  color: var(--accent);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 21%, transparent);
+  font-weight: 620;
+}
+.agentTabs button[aria-selected='true'] > svg {
+  stroke-width: 2.1;
+}
+.agentTabs .count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  line-height: 18px;
+  font-size: 11px;
+  font-weight: 620;
+}
+.agentTabs [aria-selected='true'] .count:not([data-tone='ask']) {
+  color: var(--accent);
+  background: var(--selected);
+}
+.agentTabs .tabWord {
+  display: none;
+}
+.agentTabs [aria-selected='true'] .tabWord {
+  display: inline;
+}
+@container tabs (min-width: 775px) {
+  .tabGroup[data-section='page_running'] .tabWord {
+    display: inline;
+  }
+}
+@container tabs (min-width: 835px) {
+  .tabGroup[data-section='page_home'] .tabWord {
+    display: inline;
+  }
+}
+@container tabs (max-width: 1020px) {
+  .agentTabs {
+    --between: 16px;
+    --gap: 2px;
+    --inset: 8px;
+    --size: 35px;
+  }
+}
+@container tabs (max-width: 900px) {
+  .agentTabs {
+    --between: 13px;
+    --gap: 2px;
+    --inset: 6px;
+    --size: 33px;
+  }
+  .agentTabs button {
+    gap: 5px;
+  }
+}
+@container tabs (max-width: 675px) {
+  .agentTabs {
+    --between: 12px;
+    --gap: 1px;
+    --size: 32px;
+    padding-block: 8px;
+  }
+  .agentTabs .count {
+    position: absolute;
+    right: -2px;
+    top: -4px;
+    height: 15px;
+    min-width: 15px;
+    padding: 0 3px;
+    line-height: 15px;
+    font-size: 10px;
+    box-shadow: 0 0 0 1.5px var(--bg);
+  }
+  .agentTabs [aria-selected='true'] {
+    padding-inline: 10px;
+  }
+}
+@container tabs (max-width: 565px) {
+  .agentTabs {
+    flex-wrap: wrap;
+  }
+}
+
+/* When the tabs need a full line, the name and actions can use the first one. */
+@container stage (max-width: 1280px) {
+  .agentHead {
+    gap: 6px;
+    padding-inline: 14px;
+  }
+  .tabSpace {
+    margin-inline: 9px 5px;
+    padding-left: 12px;
+  }
+}
+@container stage (min-width: 1081px) and (max-width: 1190px) {
+  .agentHead .autoButton > :is(span, em) {
+    display: none;
+  }
+  .agentHead .autoButton {
+    padding-inline: 9px;
+    gap: 4px;
+  }
+}
+@container stage (max-width: 1080px) {
+  .agentHead {
+    flex-wrap: wrap;
+    padding-block: 10px 5px;
+    row-gap: 4px;
+  }
+  .agentPick {
+    flex: 0 1 auto;
+    max-width: 32cqw;
+  }
+  .tabSpace {
+    order: 1;
+    flex: 0 0 100%;
+    padding: 0;
+    margin: 0;
+  }
+  .tabSpace::before {
+    display: none;
+  }
+}
+@container stage (max-width: 700px) {
+  .agentPick {
+    flex: 1 1 70px;
+    justify-content: flex-start;
+    gap: 6px;
+    max-width: 47cqw;
+  }
+  .agentHead .autoButton,
+  .agentHead .runButton {
+    padding-inline: 10px;
+  }
+  .agentHead .autoButton > :is(span, em),
+  .agentHead .runButton > span {
+    display: none;
+  }
+  .agentHead .autoButton {
+    gap: 4px;
+  }
+}
+@container stage (max-width: 420px) {
+  .agentHead {
+    padding-inline: 10px;
+    column-gap: 4px;
+  }
+  .agentHead .autoButton > svg:last-child {
+    display: none;
+  }
+  .agentTools .iconBtn {
+    width: 31px;
+  }
+  .agentPick .avatar,
+  .agentPick .avatar .agentSprite {
+    width: 22px;
+    height: 22px;
+  }
+  .agentPick {
+    font-size: 14px;
+  }
+}
