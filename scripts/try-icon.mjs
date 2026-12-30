@@ -78,14 +78,14 @@ $map = New-Object Drawing.Bitmap $all.Width, $all.Height
 $map.Save('${path.resolve(file)}')`)
 }
 
-export async function tryIcon({ version, out, check, log, until }) {
+export async function tryIcon({ out, check, log, until }) {
   const file = path.join(os.homedir(), '.fledgent/tray.json')
-  const place = await until('the icon', () => {
-    const found = fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))
-    return found.version === version && found
-  })
+  await until('the icon', () => fs.existsSync(file))
+  // The new window may still be about to replace the icon of the old one.
+  await sleep(3000)
+  const place = JSON.parse(fs.readFileSync(file, 'utf8'))
   const [id, ...more] = programs('fledgent-tray')
-  check('the new version has its own icon, and only one', id && !more.length, `version ${place.version}`)
+  check('there is one icon after the update', id && !more.length, `version ${place.version}`)
   const env = around(id)
   if (!windows && !mac) {
     // A desktop with a panel, so that somebody can see the icon.

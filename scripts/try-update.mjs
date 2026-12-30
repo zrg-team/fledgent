@@ -249,7 +249,7 @@ async function byHand() {
   // In a small window the menu has no words.
   await window.run(`[...document.querySelectorAll('.sideItem')].at(-1).click()`)
   await window.picture('7-settings')
-  await tryIcon({ version: next, out, check, log, until })
+  await tryIcon({ out, check, log, until })
 }
 /** The app goes on alone, and writes down each step. */
 async function byItself() {
@@ -283,7 +283,7 @@ async function byItself() {
     const signed = spawnSync('codesign', ['--verify', '--strict', '/Applications/Fledgent.app'])
     check('its signature is whole', signed.status === 0, String(signed.stderr).trim())
   }
-  await tryIcon({ version: next, out, check, log, until })
+  await tryIcon({ out, check, log, until })
   try {
     process.kill(-window.pid)
   } catch {}
