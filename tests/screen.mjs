@@ -39,10 +39,16 @@ export function show(t, part) {
   if (typeof part === 'string') t._core.writeSync(part)
   else t.resize(...part)
 }
-/** Shows what a page got from the app. A zero stands for a new size there. */
+/**
+ * Shows what a page got from the app. A zero stands for a new size there. What does not follow the part
+ * before it is a new picture, for a page that was too slow, and the page starts anew like the real one.
+ */
 export function draw(parts) {
   const t = terminal(parts[0].size.cols, parts[0].size.rows, process.platform === 'win32')
-  for (const { text, size } of parts) {
+  let last = parts[0].from
+  for (const { text, size, from, to } of parts) {
+    if (from > last) t.reset()
+    last = to
     if (size.cols !== t.cols || size.rows !== t.rows) t.resize(size.cols, size.rows)
     show(t, text)
   }

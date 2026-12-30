@@ -33,6 +33,15 @@ impl Children {
 }
 
 #[cfg(unix)]
+use std::{
+    thread::sleep,
+    time::{Duration, Instant},
+};
+/// How long a program may take to put its things in order.
+#[cfg(unix)]
+const PATIENCE: Duration = Duration::from_millis(300);
+
+#[cfg(unix)]
 pub struct Children {
     group: Option<i32>,
 }
@@ -46,10 +55,15 @@ impl Children {
     pub fn lead(&mut self, id: Option<u32>) {
         self.group = id.and_then(|id| i32::try_from(id).ok()).filter(|id| *id > 1);
     }
+    /// Most programs leave nothing behind, and then this takes no time.
     pub fn end(&self) {
         let Some(group) = self.group else { return };
-        unsafe { libc::killpg(group, libc::SIGHUP) };
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        let (start, mut signal) = (Instant::now(), libc::SIGHUP);
+        // The answer says whether anybody is left. Zero only asks.
+        while unsafe { libc::killpg(group, signal) } == 0 && start.elapsed() < PATIENCE {
+            signal = 0;
+            sleep(Duration::from_millis(10));
+        }
         unsafe { libc::killpg(group, libc::SIGKILL) };
     }
 }

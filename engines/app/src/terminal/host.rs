@@ -103,6 +103,11 @@ pub struct Line {
     pub rows: Option<f64>,
     pub exit: Option<f64>,
 }
+/// macOS refuses to close both directions when the other side has closed its own already, and then it
+/// closes neither. The terminal would wait for this one until its patience ends.
+fn shut(socket: &TcpStream, how: Shutdown) -> std::io::Result<()> {
+    socket.shutdown(how).or_else(|_| socket.shutdown(Shutdown::Write))
+}
 #[derive(Default)]
 struct Ends {
     socket: Option<TcpStream>,
@@ -150,7 +155,7 @@ impl Wire {
         let mut ends = self.ends.lock();
         (ends.over, ends.held) = (Some(how), false);
         if let Some(socket) = &ends.socket {
-            let _ = socket.shutdown(how);
+            let _ = shut(socket, how);
         }
         self.freed.notify_all();
     }
@@ -163,7 +168,7 @@ impl Wire {
         socket.write_all(format!("{}{v}\n", at.key).as_bytes())?;
         socket.write_all(&std::mem::take(&mut ends.early))?;
         if let Some(how) = ends.over {
-            socket.shutdown(how)?;
+            shut(&socket, how)?;
         }
         ends.socket = Some(socket.try_clone()?);
         Ok(socket)

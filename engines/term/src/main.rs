@@ -200,8 +200,9 @@ fn run() -> Result<(), String> {
         *desk = None;
     }
     let _ = end.recv_timeout(Duration::from_secs(2));
-    hub.end(code);
+    // Whoever hears of the end can count on it.
     children.end();
+    hub.end(code);
     Ok(())
 }
 
