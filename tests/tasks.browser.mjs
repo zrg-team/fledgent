@@ -772,3 +772,72 @@ test(
     assert.deepEqual(errors, [])
   },
 )
+
+test('step sessions link many checklist items without changing completion', { timeout: 45000 }, async (t) => {
+  const { p, l, b, errors, w } = await project(t)
+  const runs = [
+    { id: 'job2', client: 'codex', title: 'Research team memory', key: 'shared', at: 3 },
+    { id: 'job1', client: 'codex', title: 'Review memory usage', key: 'shared', at: 2 },
+    { id: 'job3', client: 'claude', title: 'Team UI', key: 'design', at: 1 },
+  ]
+  const file = w.put(
+    'atlas-demo/.tasks/t-001.md',
+    '---\ntype: task\ntitle: Team feature\nx-fledgent-status: in-progress\nx-fledgent-run-details: ' +
+      JSON.stringify(runs) +
+      '\n---\n\n## Checklist\n- [x] Build the team UI mockup\n- [ ] Research memory storage\n- [ ] Handle evaluation\n',
+  )
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await l('#agentTab-tasks').click()
+  const card = l('[data-card="t-001.md"] .ftCardBody')
+  await card.click()
+  const rows = l('.ftStep')
+  const picker = l('.ftStepPicker')
+  const changeSession = (i) => rows.nth(i).locator('[aria-haspopup="dialog"]').click()
+  await changeSession(0)
+  assert.equal(await picker.getByRole('button', { name: /Codex/ }).count(), 1)
+  await picker.getByRole('button', { name: /Team UI/ }).click()
+  await b('Manage runs').click()
+  const manager = l('.ftManager')
+  await manager.locator('.ftRun').first().click()
+  await b('Link steps', '.ftManager').click()
+  const choices = picker.getByRole('checkbox')
+  await choices.nth(1).click()
+  await choices.nth(2).click()
+  assert.equal(await picker.locator('[aria-checked="true"]').count(), 2)
+  await p.keyboard.press('Escape')
+  await picker.waitFor({ state: 'hidden' })
+  assert.equal(await manager.locator('.ftStep input:checked').count(), 1)
+  assert.deepEqual((await manager.locator('.ftLinkedSteps').allTextContents()).map(Number), [2, 2, 1])
+  assert.equal(await manager.locator('.ftStepLink[data-current="true"]').count(), 2)
+  await manager.locator('.ftRun').last().click()
+  assert.equal(await manager.locator('.ftStepLink[data-current="true"]').count(), 1)
+  await rows.nth(0).locator('textarea').fill('Finish the team mockup')
+  await until(
+    () => {
+      const saved = fs.readFileSync(file, 'utf8')
+      return (
+        saved.includes('[x] Finish the team mockup <!-- fledgent:session claude:design -->') &&
+        (saved.match(/fledgent:session codex:shared/g) || []).length === 2
+      )
+    },
+    'two steps saved for one session',
+    5000,
+  )
+  await p.reload()
+  await l('.projectOpen').first().click()
+  await l('#agentTab-tasks').click()
+  await card.click()
+  await rows.nth(2).locator('.ftStepTarget').click()
+  assert.match(await manager.locator('.ftRun[aria-pressed="true"]').innerText(), /Research team memory/)
+  await changeSession(1)
+  await b('Unlink session').click()
+  assert.equal(await manager.locator('.ftStepTarget').count(), 2)
+  await changeSession(1)
+  await picker.getByRole('searchbox').fill('Review search')
+  await picker.getByRole('button', { name: /Review search/ }).click()
+  assert.equal(await manager.locator('.ftRun').count(), 4)
+  assert.match(await rows.nth(1).innerText(), /Review search/)
+  assert.match(await rows.nth(2).innerText(), /Research team memory/)
+  assert.deepEqual(errors, [])
+})

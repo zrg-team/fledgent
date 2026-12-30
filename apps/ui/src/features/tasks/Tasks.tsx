@@ -617,7 +617,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
             <TextFields w={w} t={current} change={change} pick={actions.pick} />
             <Properties w={w} t={current} change={change} />
             <Connections w={w} selected={r?.id} t={current} actions={actions} manage />
-            <Checklist t={current} change={change} />
+            <Checklist w={w} t={current} change={change} actions={actions} selected={r} />
           </div>
         ) : map && focused ? (
           <TaskMap
@@ -780,7 +780,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                   <TextFields w={w} t={current} change={change} pick={actions.pick} />
                   <Properties w={w} t={current} change={change} />
                   <Connections w={w} t={current} actions={actions} onMap={map} />
-                  <Checklist t={current} change={change} />
+                  <Checklist w={w} t={current} change={change} actions={actions} />
                   <TaskFile
                     path={location?.mode === 'project' ? '.tasks' : tasks.path}
                     t={current}

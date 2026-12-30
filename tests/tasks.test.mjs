@@ -423,3 +423,37 @@ test('run lookup prefers an exact run and retains the first session source per c
   assert.equal(model.resolve(sources, { ...source, id: 'old', key: undefined }), undefined)
   assert.equal(model.resolve([exact], source), exact)
 })
+
+test('checklist session links follow each line and survive resumed runs', () => {
+  const second = { ...source, id: 'run-2' }
+  const other = { ...source, client: 'claude' }
+  let t = { ...task, checks: [...task.checks, { ok: false, text: task.checks[0].text }] }
+  t = { ...t, ...model.linkStep(t, 0, source) }
+  t = { ...t, ...model.linkStep(t, 1, second) }
+  assert.equal(t.runs.length, 2)
+  assert.deepEqual(t.checks.map((x) => x.session), ['codex:demo-1', 'codex:demo-1'])
+  t = { ...t, ...model.linkStep(t, 1, other) }
+  assert.equal(t.runs.length, 3)
+  const text = model.taskMarkdown(t)
+  assert.match(text, /- \[x\] Verify the count <!-- fledgent:session codex:demo-1 -->/)
+  const swapped = text.replace(/(- \[x\] .+)\n(- \[ \] .+)/, '$2\n$1')
+  const parsed = model.readTask({ name: t.name, text: swapped })
+  assert.deepEqual(parsed.checks, [...t.checks].reverse())
+  const unlinked = { ...parsed, ...model.linkStep(parsed, 0) }
+  assert.deepEqual(unlinked.checks[0], { text: t.checks[1].text, ok: false })
+  assert.equal(unlinked.checks[1].session, 'codex:demo-1')
+  assert.equal(unlinked.runs.length, 3)
+  assert.doesNotMatch(model.taskMarkdown(unlinked), /fledgent:session claude/)
+})
+
+test('a client publishing its session key upgrades every link to its pending terminal', () => {
+  const pending = { ...source, key: undefined, id: 'terminal 1' }
+  let t = { ...task, runs: [pending], checks: [...task.checks, { ok: false, text: 'Check again' }] }
+  t = { ...t, ...model.linkStep(t, 0, pending) }
+  t = { ...t, ...model.linkStep(t, 1, pending) }
+  const parsed = model.readTask({ name: t.name, text: model.taskMarkdown(t) })
+  assert.deepEqual(parsed.checks, t.checks)
+  const ready = model.withSessionKeys(parsed, [{ ...pending, key: 'demo-1' }])
+  assert.ok(ready.checks.every((c) => c.session === model.stepSession(source)))
+  assert.doesNotMatch(model.taskMarkdown(ready), /fledgent:session codex:run:/)
+})

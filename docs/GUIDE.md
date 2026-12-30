@@ -395,6 +395,8 @@ Use **Link task** to set a prerequisite or a related task. **Map** connects the 
 
 Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
 
+Use the link icon beside a checklist step to choose a session. Choosing another project session also links its run to the task. In **Manage**, select a run and choose **Link steps** to assign several steps to its session. Each step can point to one session. Click its name to open it or use the arrow to change or remove the link. Checking off a step keeps the link.
+
 [See the task board](assets/tasks-board.png) · [See two runs and their handoffs in Manage](assets/tasks-manage.png)
 
 You can also edit a task in a text editor. Give each file a unique name such as `t-007.md`. Keep that filename when renaming the task so its links still work. The YAML header identifies a task and the Markdown body holds the description and checklist.

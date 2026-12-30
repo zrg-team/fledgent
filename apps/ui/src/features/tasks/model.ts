@@ -87,7 +87,7 @@ export type Task = {
   priority: Priority
   owners: string[]
   tags: string[]
-  checks: { text: string; ok: boolean }[]
+  checks: { text: string; ok: boolean; session?: string }[]
   needs: string[]
   related: string[]
   runs: Run[]
@@ -135,6 +135,29 @@ export const sameSession = (a: Run, b: Run) =>
   a.client === b.client && (a.id === b.id || (!!a.key && a.key === b.key))
 export const sameRun = (a: Run, b: Run) => a.client === b.client && a.id === b.id
 export const ref = (r: Run) => r.client + '/' + r.id
+// A step follows its session across resumes. Before a client publishes its
+// session key, keep the terminal identity in a separate namespace.
+const pendingSession = (r: Run) => r.client + ':run:' + encodeURIComponent(r.id)
+export const stepSession = (r: Run) => (r.key ? r.client + ':' + r.key : pendingSession(r))
+export function withSessionKeys(task: Task, runs: Run[]) {
+  const updated = new Map<string, string>()
+  for (const r of runs) {
+    if (r.key) updated.set(pendingSession(r), stepSession(r))
+  }
+  const checks = task.checks.map((c) => {
+    const session = c.session && updated.get(c.session)
+    return session ? { ...c, session } : c
+  })
+  return { ...task, runs, checks }
+}
+
+export function linkStep(t: Task, index: number, run?: Run): Partial<Task> {
+  const checks = t.checks.map((c, i) =>
+    i !== index ? c : run ? { ...c, session: stepSession(run) } : { text: c.text, ok: c.ok },
+  )
+  if (!run || t.runs.some((r) => sameSession(r, run))) return { checks }
+  return { checks, runs: [reference(run), ...t.runs] }
+}
 // One immutable snapshot serves the map, task details and handoffs. A specific run
 // takes precedence over a session match, even when an older source appears first.
 const sourceIndexes = new WeakMap<
@@ -354,7 +377,10 @@ export function readTask({ name, text }: WorkFile): Task {
       if (!lines[end].trim()) continue
       const match = /^- \[([ xX])\] (.+)$/.exec(lines[end])
       if (!match) break
-      t.checks.push({ text: match[2], ok: match[1] !== ' ' })
+      // Keep the link on the line so it survives reordering and duplicate labels.
+      const link = /^(.*) <!-- fledgent:session ([\w-]+:(?:run:)?[\w.%~!*'()-]+) -->\s*$/.exec(match[2])
+      const ok = match[1] !== ' '
+      t.checks.push(link ? { text: link[1], ok, session: link[2] } : { text: match[2], ok })
     }
   }
   const state = value('status') || unplaced.id
@@ -403,9 +429,14 @@ export function taskMarkdown(t: Task) {
     set('run-details', t.runs.map(reference))
   }
   const list = t.checks.length
-    ? ['## Checklist', '', ...t.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text)].join(
-        '\n',
-      )
+    ? [
+        '## Checklist',
+        '',
+        ...t.checks.map((c) => {
+          const link = c.session ? ' <!-- fledgent:session ' + c.session + ' -->' : ''
+          return '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text + link
+        }),
+      ].join('\n')
     : ''
   return markdown(t.raw, meta, [t.description, list, t.suffix].filter(Boolean).join('\n\n'))
 }

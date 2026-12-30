@@ -1347,8 +1347,114 @@ input.ftAdd:focus {
   color: var(--muted);
   text-decoration: line-through;
 }
-.ftStep:not(:hover, :focus-within) button {
+.ftStep:not(:hover, :focus-within) > .iconBtn {
   opacity: 0;
+}
+.ftChecklist {
+  container-type: inline-size;
+}
+.ftStepLink,
+.ftStepLink button,
+.ftLinkedSteps,
+.ftStepHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.ftStepLink {
+  flex: none;
+  max-width: min(36%, 205px);
+  gap: 0;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.ftStepLink:has(.ftStepTarget) {
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--body);
+}
+.ftStepLink[data-current='true'] {
+  color: var(--accent);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.ftStepLink button {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: inherit;
+  color: inherit;
+}
+.ftStepLink .ftStepTarget {
+  min-width: 0;
+  padding-right: 2px;
+}
+.ftStepLink button:hover,
+.ftStepLink button[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.ftLinkedSteps {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ftStepPicker.pop {
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(410px, 72vh);
+}
+.ftSessionName {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ftSessionName b,
+.ftSessionName small {
+  display: block;
+}
+.ftSessionName b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.ftSessionName small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.ftStepHeading {
+  display: flex;
+  padding: 6px 8px 10px;
+  gap: 8px;
+  border-bottom: 1px solid var(--hair2);
+}
+.ftStepTick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+.ftStepPicker [aria-checked='true'] .ftStepTick {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+@container (width < 385px) {
+  .ftChecklist .ftActions progress {
+    display: none;
+  }
+  .ftStep:has(.ftStepTarget) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .ftStep:has(.ftStepTarget) .ftStepLink {
+    grid-area: 2 / 2;
+    max-width: 100%;
+    justify-self: start;
+  }
 }
 .ftPanel > footer {
   padding: 13px 20px;

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FileText,
   Link2,
+  ListChecks,
   Network,
   Plus,
   SquareTerminal,
@@ -18,11 +19,12 @@ import { names } from '../../lib/clients'
 import { Popover } from '../../components/Popover'
 import { Tags, PriorityPicker } from './Labels'
 import { StatusPicker, statusIcon } from './Columns'
-import { columnOf, people, cycles, taskId, taskLinks, numberedRuns, type Task, type Run } from './model'
+import { columnOf, people, cycles, taskId, taskLinks, numberedRuns, stepSession, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
 import type { EditorView } from 'prosemirror-view'
 import { Description } from './Description'
+import { LinkSteps, sessionRuns, StepSession } from './StepSessions'
 
 export type Change = (patch: Partial<Task>, group?: object) => void
 export const owner = (id: string, tr: import('@fledgent/i18n').Translator) =>
@@ -238,11 +240,24 @@ export function Properties({ w, t, change }: PropertyProps) {
     </div>
   )
 }
-export function Checklist({ t, change }: { t: Task; change: Change }) {
+export function Checklist({
+  w,
+  t,
+  change,
+  actions,
+  selected,
+}: {
+  w: Work
+  t: Task
+  change: Change
+  actions?: Actions
+  selected?: Run
+}) {
   const { t: tr } = useI18n()
   const [adding, set] = useState(false)
   const [text, write] = useState('')
   const entry = useRef<HTMLInputElement>(null)
+  const runs = sessionRuns(t, selected)
   const list = t.checks
   const done = list.filter((x) => x.ok).length
   const add = () => {
@@ -255,7 +270,7 @@ export function Checklist({ t, change }: { t: Task; change: Change }) {
     set(more)
   }
   return (
-    <section className="ftSection">
+    <section className="ftSection ftChecklist">
       <div className="ftBetween">
         <h3>
           {tr('tasks.checklist')}{' '}
@@ -263,7 +278,12 @@ export function Checklist({ t, change }: { t: Task; change: Change }) {
             {done} / {list.length}
           </small>
         </h3>
-        <progress max={list.length || 1} value={done} />
+        <div className="ftActions">
+          <progress max={list.length || 1} value={done} />
+          {selected && list.length > 0 && (
+            <LinkSteps key={selected.id} w={w} runs={runs} t={t} change={change} selected={selected} />
+          )}
+        </div>
       </div>
       {list.map((c, i) => (
         <div key={i} className="ftStep">
@@ -281,6 +301,15 @@ export function Checklist({ t, change }: { t: Task; change: Change }) {
               change({ checks: list.map((x, j) => (j === i ? { ...x, text } : x)) }, g)
             }
             next={add}
+          />
+          <StepSession
+            w={w}
+            t={t}
+            change={change}
+            actions={actions}
+            index={i}
+            runs={runs}
+            selected={selected}
           />
           <button
             className="iconBtn small"
@@ -351,7 +380,11 @@ export function Connections({
     const remove = (name: string) => name !== (a === t ? x : t).name
     tasks.put({ ...a, related: a.related.filter(remove), needs: a.needs.filter(remove) })
   }
-  const sessions = new Set(t.runs.map((r) => r.client + ':' + (r.key || r.id)))
+  const sessions = sessionRuns(t)
+  const linked = new Map<string, number>()
+  for (const { session } of t.checks) {
+    if (session) linked.set(session, (linked.get(session) || 0) + 1)
+  }
   return (
     <>
       <TaskNotes w={w} task={t} />
@@ -379,6 +412,7 @@ export function Connections({
             r={r}
             number={number}
             actions={actions}
+            steps={linked.get(stepSession(r))}
             selected={manage && selected === r.id}
           />
         ))}
@@ -461,6 +495,7 @@ export function TaskRunRow({
   number,
   actions,
   selected = false,
+  steps = 0,
   map = false,
 }: {
   w: Work
@@ -469,6 +504,7 @@ export function TaskRunRow({
   number: number
   actions: Actions
   selected?: boolean
+  steps?: number
   map?: boolean
 }) {
   const { t: tr } = useI18n()
@@ -490,6 +526,11 @@ export function TaskRunRow({
           {tr('tasks.run')} {number}
         </small>
       </span>
+      {steps > 0 && (
+        <span className="ftLinkedSteps" data-tip={tr('tasks.linkedSteps')}>
+          <ListChecks aria-label={tr('tasks.linkedSteps')} /> {steps}
+        </span>
+      )}
       <em>
         {mood === 'waiting'
           ? tr('tasks.needsYou')
@@ -597,7 +638,7 @@ export function NewTask({
     <Modal title={tr('tasks.newTask')} name="ftModal ftCreate" close={close}>
       <TextFields w={w} t={t} change={change} />
       <Properties w={w} t={t} change={change} />
-      <Checklist t={t} change={change} />
+      <Checklist w={w} t={t} change={change} />
       <div className="formEnd">
         <small>
           <FileText /> {task.name}

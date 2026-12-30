@@ -11,6 +11,7 @@ import {
   resolve,
   stable,
   summary,
+  withSessionKeys,
   type Run,
   type Source,
   type Task,
@@ -90,7 +91,7 @@ export function useWork(ctx: Ctx, id: string) {
         changed = true
         return reference(live)
       })
-      if (changed) tasks.put({ ...task, runs })
+      if (changed) tasks.put(withSessionKeys(task, runs))
     }
   }, [sources, tasks, tasks.items])
   return { ctx, id, tasks, notes, location, sources, historyError }
