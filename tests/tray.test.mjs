@@ -35,7 +35,8 @@ async function load(contents) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 }
 async function until(look, what) {
-  for (let i = 0; i < 100; i++) {
+  // A busy computer can take seconds for a click.
+  for (let i = 0; i < 300; i++) {
     const found = await look()
     if (found) return found
     await sleep(50)
