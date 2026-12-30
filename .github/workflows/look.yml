@@ -1,4 +1,4 @@
-name: Look at the Mac window
+name: Look at a notification on a Mac
 on: push
 permissions:
   contents: read
@@ -9,10 +9,10 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 9
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: bash look.sh
+      - run: bash toast.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with:

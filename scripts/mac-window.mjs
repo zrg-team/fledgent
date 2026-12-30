@@ -3,7 +3,15 @@
 //   node scripts/mac-window.mjs            after a build, and only on a Mac
 //   node scripts/mac-window.mjs draw       makes the picture, on a computer with Chrome
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,7 +19,7 @@ import { pathToFileURL } from 'node:url'
 const from = path.resolve('apps/desktop/mac'),
   built = 'apps/desktop/src-tauri/target/release/bundle/dmg'
 /** As large as `window.html`, and the title of the window comes on top. */
-const size = { width: 720, height: 568, title: 32 }
+export const size = { width: 720, height: 568, title: 32 }
 /** Where the middle of each icon is, see `window.html`. */
 const places = {
   'Fledgent.app': [200, 158],
