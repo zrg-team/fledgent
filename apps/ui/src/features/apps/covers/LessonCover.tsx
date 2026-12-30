@@ -1,4 +1,4 @@
-import { box, digits, dot, line, mix, part, shadow, words } from './draw'
+import { box, digits, dot, line, mix, part, shadow, shape, words } from './draw'
 import { painted } from './painted'
 
 /** A lesson: the Moon pulls the sea while it goes round, then a question is answered. */
@@ -21,8 +21,73 @@ export const LessonCover = painted((c, t) => {
   c.ellipse(0, 0, 34, 25, 0, 0, Math.PI * 2)
   c.fill()
   c.restore()
-  dot(c, 97, 90, 21, '#7cbf6b')
-  dot(c, 91, 84, 8, '#a5d68c')
+  dot(c, 97, 90, 22, '#3f80ce')
+  c.save()
+  c.beginPath()
+  c.arc(97, 90, 22, 0, Math.PI * 2)
+  c.clip()
+  shape(
+    c,
+    [
+      [71, 84],
+      [83, 70],
+      [96, 68],
+      [101, 74],
+      [95, 78],
+      [98, 82],
+      [88, 84],
+      [85, 91],
+      [79, 90],
+    ],
+    '#9cdd88',
+  )
+  shape(
+    c,
+    [
+      [84, 90],
+      [94, 92],
+      [98, 98],
+      [88, 110],
+      [87, 101],
+      [83, 97],
+    ],
+    '#8cd285',
+  )
+  shape(
+    c,
+    [
+      [104, 72],
+      [119, 81],
+      [120, 95],
+      [115, 90],
+      [109, 104],
+      [103, 96],
+      [101, 89],
+      [106, 85],
+      [111, 85],
+      [104, 80],
+    ],
+    '#8adb8e',
+  )
+  line(
+    c,
+    [
+      [77, 86],
+      [91, 86],
+    ],
+    1.3,
+    '#ffffffb0',
+  )
+  line(
+    c,
+    [
+      [96, 93],
+      [106, 93],
+    ],
+    1.6,
+    '#ffffffb0',
+  )
+  c.restore()
   c.strokeStyle = '#ffffff30'
   c.lineWidth = 0.8
   c.setLineDash([2, 3])
@@ -30,12 +95,16 @@ export const LessonCover = painted((c, t) => {
   c.arc(97, 90, 52, 0, Math.PI * 2)
   c.stroke()
   c.setLineDash([])
-  dot(c, 97 + Math.cos(turn) * 52, 90 + Math.sin(turn) * 52, 6.5, '#f5ecd0')
+  const mx = 97 + Math.cos(turn) * 52,
+    my = 90 + Math.sin(turn) * 52
+  dot(c, mx, my, 8, '#fff4d0')
+  dot(c, mx - 2, my - 2, 2.3, '#dacba6')
+  dot(c, mx + 3, my + 2, 1.4, '#dacba6')
   c.restore()
   // The lessons that are done
   for (let i = 0; i < 5; i++)
     box(c, 174 + i * 20, 25, 16, 4, 2, i < 2 || (i === 2 && s > 5) ? '#e8883a' : '#e6dfcf')
-  words(c, 174, 40, [92, 70], '#27343c', 10, 6)
+  words(c, 174, 40, [74, 62], '#27343c', 10, 6)
   const chosen = part(s, 2.6, 2.9),
     right = part(s, 4.2, 4.5)
   for (let i = 0; i < 3; i++) {

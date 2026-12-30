@@ -49,6 +49,10 @@ export function AppPage({
             <ArrowLeft />
             {t('apps.back')}
           </button>
+          <button onClick={() => play(!playing)}>
+            {playing ? <Pause /> : <Play />}
+            {t(playing ? 'apps.pause' : 'apps.play')}
+          </button>
         </nav>
         <div className="appHero">
           <i className="cover heroGlow" data-scene={app.id} aria-hidden="true" />
@@ -59,14 +63,6 @@ export function AppPage({
               {t('apps.turnHint')}
             </small>
           )}
-          <button
-            className="heroPlay"
-            aria-label={t(playing ? 'apps.pause' : 'apps.play')}
-            data-tip={t(playing ? 'apps.pause' : 'apps.play')}
-            onClick={() => play(!playing)}
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
         </div>
         <header className="appTitle">
           <h1 ref={title} tabIndex={-1}>

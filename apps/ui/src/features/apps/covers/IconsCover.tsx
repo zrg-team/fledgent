@@ -1,28 +1,64 @@
-const icons = [
-  'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
-  'M12 20S4 15 4 9.5A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 2C20 15 12 20 12 20z',
-  'M4 7h16v11H4zM4 8l8 6 8-6',
-  'M12 4a5 5 0 0 1 5 5v4l2 3H5l2-3V9a5 5 0 0 1 5-5zM10 19h4',
-  'M13 3L5 14h6l-1 7 9-12h-7z',
-  'M7 17a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.5-1 4.5 4.5 0 0 1 .5 9z',
-  'M12 4l2.4 5 5.6.7-4 3.9 1 5.4-5-2.7-5 2.7 1-5.4-4-3.9 5.6-.7z',
-  'M5 5h14v14H5zM5 15l4-4 4 4 3-3 3 3',
+/** A folded bird on its construction grid and the same mark in three app tiles. */
+const folds = [
+  'M-54-34L-6-19 10 18Z',
+  'M-54-34L-7 26 10 18Z',
+  'M-7 26L-30 50 10 32 10 18Z',
+  'M-6-19L10-27 10 18Z',
+  'M10 32L10-27 38-38Z',
+  'M38-38 56-17 24-17Z',
 ]
+const paper = ['#fff2ca', '#ffb84a', '#fa7356', '#b99dfa', '#5be0be', '#c3fbe9']
 
-/** A set of icons in one style. Each one is drawn with a single line. */
+function Bird({ ink }: { ink?: string }) {
+  return folds.map((d, i) => <path key={d} d={d} fill={ink ?? paper[i]} />)
+}
+
 export function IconsCover() {
   return (
     <svg viewBox="0 0 320 180" className="scene iconScene">
-      {icons.map((d, i) => (
-        <g key={d} transform={`translate(${28 + (i % 4) * 68} ${22 + Math.floor(i / 4) * 72})`}>
-          <rect width="60" height="64" rx="13" className="iconTile" />
+      <g transform="translate(110 87) scale(1.22)">
+        <g stroke="#dbd6ff29" strokeWidth=".75" fill="none">
+          {[-48, -24, 0, 24, 48].map((x) => (
+            <path key={x} d={`M${x} -58v116M-66 ${x}h132`} />
+          ))}
+          <circle r="48" />
+          <path d="M-60-39L50 51M-48 62L55-56M10-56v112" />
+        </g>
+        <Bird />
+        {folds.map((d, i) => (
           <path
+            key={d}
             d={d}
-            transform="translate(9 11) scale(1.75)"
             pathLength="1"
             className="iconLine"
-            style={{ animationDelay: i * 0.22 + 's' }}
+            style={{ animationDelay: i * 0.28 - 1.4 + 's' }}
           />
+        ))}
+        {[
+          [-54, -34],
+          [-30, 50],
+          [38, -38],
+          [56, -17],
+          [10, 18],
+        ].map(([x, y]) => (
+          <rect
+            key={x}
+            x={x! - 2}
+            y={y! - 2}
+            width="4"
+            height="4"
+            fill="#fff"
+            stroke="#8468ed"
+            strokeWidth=".8"
+          />
+        ))}
+      </g>
+      {['#171333', '#fff4db', '#7758d5'].map((color, i) => (
+        <g key={color} transform={`translate(249 ${39 + 51 * i})`}>
+          <rect x="-22" y="-22" width="44" height="44" rx="11" fill={color} stroke="#ffffff42" />
+          <g transform="scale(.3)">
+            <Bird ink={[undefined, '#241d4a', '#fff'][i]} />
+          </g>
         </g>
       ))}
     </svg>

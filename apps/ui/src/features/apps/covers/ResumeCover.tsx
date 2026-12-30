@@ -24,6 +24,26 @@ export const ResumeCover = painted((c, t) => {
     words(c, 39, from[1] + 10, [64, 50], '#b6bfc8', 6.4, 2.8)
   }
   c.restore()
+  // Matching highlights stay connected once the line has landed.
+  for (const [i, item] of asked.entries()) {
+    const done = part(s, 3.15 + i * 0.55, 3.4 + i * 0.55) * off
+    if (!done) continue
+    c.globalAlpha = done
+    const y = item.from[1] - 1
+    line(
+      c,
+      [
+        [103, y],
+        [125, y],
+        [143, item.y],
+        [165, item.y],
+      ],
+      1.8,
+      item.color,
+    )
+    dot(c, 103, y, 3.6, item.color)
+    c.globalAlpha = 1
+  }
   // The CV
   shadow(c, () => box(c, 162, 10, 114, 160, 3, '#fffdf8'), 18, 8, '#00000066')
   box(c, 162, 10, 5, 160, 0, '#22384a')
@@ -52,8 +72,9 @@ export const ResumeCover = painted((c, t) => {
     box(c, x, py, w + 26, 8, 3, color + (go < 1 ? 'ff' : '55'))
     box(c, x + 4, py + 2.5, w + 14, 3, 1.5, go < 1 ? '#ffffff' : '#22384a')
   }
-  c.globalAlpha = part(s, 4.6, 5) * off
-  dot(c, 276, 160, 11, '#2f9e6b')
+  const stamp = part(s, 4.5, 5)
+  c.globalAlpha = stamp * off
+  dot(c, 276, 160, 11 + Math.sin(stamp * Math.PI) * 2, '#2f9e6b')
   line(c, [[271, 160.4], [274.6, 164], [281, 156.6]], 2.4, '#fff') // prettier-ignore
   c.globalAlpha = 1
-}, 3.1)
+}, 4.8)

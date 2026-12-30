@@ -22,9 +22,32 @@ export const CutCover = painted((c, t) => {
   c.clip()
   box(c, 82, 12, 156, 88, 0, '#e9b98a')
   box(c, 98, 24, 30, 40, 3, '#f6dcb8')
+  dot(c, 114, 36, 7, '#f79158')
+  shape(
+    c,
+    [
+      [100, 60],
+      [100, 53],
+      [109, 42],
+      [116, 52],
+      [121, 47],
+      [126, 51],
+      [126, 60],
+    ],
+    '#458982',
+  )
   box(c, 196, 34, 28, 5, 1, '#a9744a')
   box(c, 201, 22, 5, 12, 1, '#c8553d')
   box(c, 207, 25, 4, 9, 1, '#3f7f86')
+  box(c, 216, 27, 6, 7, 2, '#f0ddc1')
+  for (const side of [-1, 1]) {
+    const x = 219 + side * 3
+    c.fillStyle = '#387968'
+    c.beginPath()
+    c.ellipse(x, 23, 2.4, 6, side * 0.65, 0, Math.PI * 2)
+    c.fill()
+  }
+  dot(c, 94, 23, 3.2, '#f45537')
   // Somebody who talks into a microphone
   const talk = Math.abs(Math.sin(t * 7)) * (Math.sin(t * 1.7) > -0.5 ? 1 : 0.1)
   shape(c, [[122, 100], [128, 80], [146, 73], [174, 73], [192, 80], [198, 100]], '#2f6d78') // prettier-ignore
@@ -35,6 +58,30 @@ export const CutCover = painted((c, t) => {
   c.arc(160, 48, 18, Math.PI, 0)
   c.bezierCurveTo(172, 40, 150, 46, 142, 50)
   c.fill()
+  c.lineWidth = 2.7
+  c.strokeStyle = '#203049'
+  c.beginPath()
+  c.arc(160, 49, 20, Math.PI, Math.PI * 2)
+  c.stroke()
+  for (const x of [140, 180]) {
+    box(c, x - 3.5, 45, 7, 14, 3, '#273247')
+    box(c, x - 1.6, 47, 3.2, 10, 1.6, '#536278')
+  }
+  c.lineWidth = 1.2
+  for (const x of [154, 167]) {
+    c.beginPath()
+    c.arc(x, 53, 5.3, 0, Math.PI * 2)
+    c.stroke()
+  }
+  line(
+    c,
+    [
+      [159, 53],
+      [162, 53],
+    ],
+    1.4,
+    '#273247',
+  )
   dot(c, 154, 53, 1.5, '#3b2a26')
   dot(c, 167, 53, 1.5, '#3b2a26')
   c.fillStyle = '#8c3f35'
@@ -43,6 +90,7 @@ export const CutCover = painted((c, t) => {
   c.fill()
   line(c, [[206, 100], [184, 80]], 2.4, '#20242c') // prettier-ignore
   box(c, 176, 69, 10, 15, 5, '#20242c')
+  for (let i = 0; i < 3; i++) box(c, 178, 72 + i * 2, 6, 0.9, 0.4, '#9db2c0')
   if (cut > 0.9) {
     box(c, 114, 84, 92, 11, 5.5, '#10151ccc')
     const at = Math.floor(t * 3) % 4
@@ -82,8 +130,8 @@ export const CutCover = painted((c, t) => {
   digits(
     c,
     `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`,
-    306,
-    167,
+    304,
+    165,
     10,
     cut > 0.5 ? '#7fe0b0' : '#d4dbe4',
     'right',

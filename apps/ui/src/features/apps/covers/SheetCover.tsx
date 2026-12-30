@@ -41,6 +41,10 @@ export const SheetCover = painted((c, t) => {
   box(c, 26, 143.5, 118, 23, 0, '#e3f3e9')
   box(c, 34, 153, 30, 4.5, 2, '#1f7a4d')
   digits(c, sum.toLocaleString('en'), 138, 155.5, 10.5, '#14603a', 'right')
+  // Formula bar and chart
+  box(c, 154, 36, 130, 15, 4, '#e7ede8')
+  digits(c, '= Σ', 162, 43.5, 10, '#27734c', 'left')
+  digits(c, sum.toLocaleString('en'), 276, 43.5, 10, '#27734c', 'right')
   // The chart
   for (const i of months) {
     const h = clamp(value(i) / 2250) * 92
@@ -49,6 +53,6 @@ export const SheetCover = painted((c, t) => {
   line(c, [[158, 150], [284, 150]], 1, '#9aa69e') // prettier-ignore
   c.restore()
   const go = part(s, 0.2, 0.9) - part(s, 3.4, 4.4) * 0.9
-  pointer(c, 214 - go * 86, 118 - go * 78, part(s, 0.9, 1) - part(s, 1.05, 1.2))
+  pointer(c, 196 - go * 95, 104 - go * 62, part(s, 0.9, 1) - part(s, 1.05, 1.2))
   if (back) box(c, 26, 14, 268, 152, 8, `rgba(251,252,250,${back * 0.5})`)
-}, 3)
+}, 3.32)

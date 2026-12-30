@@ -2,7 +2,7 @@ import { chance, line, mix, part, type Point } from './draw'
 import { painted } from './painted'
 
 const inks = ['#f6d186', '#ef8354', '#5fb3b3', '#e8e2d0', '#c8553d']
-const threads = 190,
+const threads = 250,
   steps = 34
 /** A picture that a rule draws: every line follows the same invisible wind, and none is like another. */
 const pictures = new Map<number, Point[][]>()
@@ -27,17 +27,26 @@ function picture(seed: number) {
   return all
 }
 export const FieldCover = painted((c, t) => {
-  const s = t % 9
-  c.globalAlpha = 1 - part(s, 8.2, 9)
-  picture(Math.floor(t / 9) % 5).forEach((points, i) => {
-    const wait = chance(i + 31) * 2.6,
-      far = part(s, wait, wait + 4) * steps
-    if (far < 2) return
-    const shown = points.slice(0, Math.ceil(far)),
-      last = points[Math.min(steps - 1, Math.ceil(far))]!,
-      end = shown.at(-1)!,
-      rest = far % 1
-    line(c, [...shown, [mix(end[0], last[0], rest), mix(end[1], last[1], rest)]], 0.7 + chance(i + 77) ** 3 * 4.6, inks[Math.floor(chance(i + 12) * inks.length)]! + 'e0') // prettier-ignore
-  })
+  // Start the next drawing before the last one fades away.
+  const duration = 6.6,
+    s = t % duration,
+    index = Math.floor(t / duration)
+  if (s < 4.5) {
+    c.globalAlpha = 1 - part(s, 0, 4.5)
+    draw(index + 4, duration)
+  }
   c.globalAlpha = 1
-}, 6.4)
+  draw(index, s)
+  function draw(seed: number, time: number) {
+    picture(seed % 5).forEach((points, i) => {
+      const wait = chance(i + 31) * 2.6,
+        far = part(time, wait, wait + 4) * steps
+      if (far < 2) return
+      const shown = points.slice(0, Math.ceil(far)),
+        last = points[Math.min(steps - 1, Math.ceil(far))]!,
+        end = shown.at(-1)!,
+        rest = far % 1
+      line(c, [...shown, [mix(end[0], last[0], rest), mix(end[1], last[1], rest)]], 0.7 + chance(i + 77) ** 3 * 4.6, inks[Math.floor(chance(i + 12) * inks.length)]! + 'e0') // prettier-ignore
+    })
+  }
+}, 5.3)

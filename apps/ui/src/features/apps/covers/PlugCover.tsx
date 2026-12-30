@@ -60,11 +60,12 @@ export const PlugCover = painted((c, t) => {
   box(c, 143, 97, 9, 4, 2, '#8693ac')
   dot(c, 166, 90, 5, on > 0.5 ? '#35c28b' : '#c2cbdb')
   if (on > 0.5) dot(c, 166, 90, 8 + Math.sin(t * 5) * 1.2, '#35c28b33')
-  const x = mix(-16, 0, near)
+  const x = mix(-16, 9, near)
   line(c, [[60, 90], [96 + x, 90]], 5, '#8aa0ff') // prettier-ignore
   shadow(c, () => box(c, 98 + x, 72, 28, 36, 8, '#5b74f5'), 8, 3)
-  box(c, 124 + x, 79, 18, 4, 1.5, '#cfd8ff')
-  box(c, 124 + x, 97, 18, 4, 1.5, '#cfd8ff')
+  box(c, 124 + x, 79, 18 - 10 * near, 4, 1.5, '#cfd8ff')
+  box(c, 124 + x, 97, 18 - 10 * near, 4, 1.5, '#cfd8ff')
+  for (let i = 0; i < 3; i++) box(c, 104 + x + i * 6, 81, 2, 18, 1, '#9cafff')
   shadow(c, () => box(c, 22, 60, 50, 60, 11, '#f4f6fd'), 10, 4)
   box(c, 32, 71, 30, 18, 6, '#26324a')
   const blink = Math.sin(t * 2.1) > 0.97 ? 0.3 : 1

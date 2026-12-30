@@ -22,6 +22,26 @@ export const PadsCover = painted((c, t) => {
     live = order[now % order.length]!
   shadow(c, () => box(c, 28, 12, 264, 156, 13, '#262b38'), 18, 9, '#00000077')
   box(c, 38, 22, 244, 46, 7, '#11151d')
+  for (let i = 0; i < 11; i++)
+    line(
+      c,
+      [
+        [60 + i * 20, 22],
+        [60 + i * 20, 68],
+      ],
+      0.6,
+      '#ffffff14',
+    )
+  for (const y of [33, 57])
+    line(
+      c,
+      [
+        [38, y],
+        [282, y],
+      ],
+      0.6,
+      '#ffffff14',
+    )
   const wave = sounds[live]!,
     shown = clamp(since * 2.2)
   const points: Point[] = Array.from({ length: Math.max(2, Math.round(shown * 170)) }, (_, i) => [46 + (i / 170) * 228, 45 - wave(i / 170) * 17]) // prettier-ignore
@@ -48,4 +68,4 @@ export const PadsCover = painted((c, t) => {
     ])
     line(c, sign, 1.6, light > 0.5 ? '#1a1f2a' : colors[i]!)
   }
-}, 2.62)
+}, 4.21)

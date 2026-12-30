@@ -86,18 +86,19 @@ export const KnotCover = painted((c, t) => {
     c.fillStyle = c.strokeStyle = tone
     c.beginPath()
     for (const p of f.at) {
-      const near = 45 / (1 - p[2] * 0.13)
-      c.lineTo(160 + p[0] * near, 82 - p[1] * near)
+      const near = 43 / (1 - p[2] * 0.13)
+      c.lineTo(160 + p[0] * near, 79 - p[1] * near)
     }
     c.closePath()
     c.fill()
     c.stroke()
   }
-  box(c, 122, 158, 76, 16, 8, '#ffffff1f')
+  box(c, 122, 153, 76, 16, 8, '#ffffff1f')
   colors.forEach(([h, sat], i) => {
-    if (i === pick) dot(c, 138 + i * 22, 166, 6.2, '#ffffff')
-    dot(c, 138 + i * 22, 166, 4.6, `hsl(${h} ${sat}% 56%)`)
+    if (i === pick) dot(c, 138 + i * 22, 161, 6.2, '#ffffff')
+    dot(c, 138 + i * 22, 161, 4.6, `hsl(${h} ${sat}% 56%)`)
   })
-  const next = (pick + part(s % 3, 1.9, 2.7)) % 3
-  pointer(c, 140 + (pick === 2 ? (2 - part(s % 3, 1.9, 2.7) * 2) : next) * 22, 168, part(s % 3, 2.8, 2.9) - part(s % 3, 2.92, 3)) // prettier-ignore
-}, 4.2)
+  const moveToNext = part(s % 3, 1.9, 2.7)
+  const next = pick === 2 ? 2 - moveToNext * 2 : pick + moveToNext
+  pointer(c, 140 + next * 22, 161, part(s % 3, 2.8, 2.9) - part(s % 3, 2.92, 3))
+}, 5.35)

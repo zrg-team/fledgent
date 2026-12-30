@@ -1,3 +1,11 @@
+import { useId } from 'react'
+
+const symbols = [
+  'M0 1h18v13H0z M0 5h18M6 18h6m-3-4v4',
+  'M0 1h18v6H0zM0 11h18v6H0zM4 4h1m-1 10h1',
+  'M1 4a8 3 0 1 0 16 0 8 3 0 1 0-16 0v10a8 3 0 0 0 16 0V4M1 9a8 3 0 0 0 16 0',
+  'M4 15a4 4 0 0 1-1-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8z',
+]
 const boxes = [
   [28, 74, 62, 32, 'start'],
   [128, 26, 66, 32, ''],
@@ -13,23 +21,39 @@ const wires = [
 
 /** A diagram draws itself, and then something runs along its lines. */
 export function FlowCover() {
+  const grid = useId()
   return (
     <svg viewBox="0 0 320 180" className="scene flowScene">
-      <pattern id="flowDots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <pattern id={grid} width="16" height="16" patternUnits="userSpaceOnUse">
         <circle cx="2" cy="2" r="1" />
       </pattern>
-      <rect width="320" height="180" fill="url(#flowDots)" className="dots" />
+      <rect width="320" height="180" fill={`url(#${grid})`} className="dots" />
       {wires.map((d) => (
         <g key={d}>
           <path d={d} pathLength="1" className="wire" />
           <path d={d} pathLength="1" className="run" />
         </g>
       ))}
+      <path
+        d="M120 38l6 4-6 4M120 134l6 4-6 4M222 86l6 4-6 4"
+        stroke="#a8cbff"
+        fill="none"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
       {boxes.map(([x, y, w, h, kind], i) => (
         <g key={i} className={'box ' + kind}>
           <rect x={x} y={y} width={w} height={h} rx={kind ? 16 : 7} />
-          <rect x={x + 14} y={y + 10} width={w - 28} height="4.5" rx="2.2" className="ink" />
-          <rect x={x + 20} y={y + 18} width={w - 40} height="4" rx="2" className="ink soft" />
+          <path
+            d={symbols[i]}
+            transform={`translate(${x + 10} ${y + 7})`}
+            fill="none"
+            stroke={kind ? '#1d2740' : '#a8cbff'}
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+          <rect x={x + 34} y={y + 11} width="20" height="4" rx="2" className="ink" />
+          <rect x={x + 34} y={y + 18} width="14" height="3" rx="1.5" className="ink soft" />
         </g>
       ))}
     </svg>
