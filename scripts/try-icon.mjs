@@ -6,6 +6,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { startSession } from './try-session.mjs'
 
 const windows = process.platform === 'win32',
   mac = process.platform === 'darwin'
@@ -102,12 +103,57 @@ async function tryNotification({ out, check, log, until }, place, id, env) {
   picture(`${out}/icon-3-notification.png`, env)
   // A Mac first asks the user whether it may show any, and only the picture tells.
   if (!mac) {
-    const said = windows ? shell(press(id, '0x405')) : run('dunstctl', ['action'], env)
+    const said = clickNote(id, env)
     await until('the click', () => window.heard.length, 10).catch(() => log('No click came.', said))
     check('a click on the notification leads to the session', window.heard[0] === '{"show":"trial"}')
   }
   log('With a notification:', use(id))
+  return window
+}
+const clickNote = (id, env) => (windows ? shell(press(id, '0x405')) : run('dunstctl', ['action'], env))
+/** The texts of the last notification, where the system tells them. */
+const lastNote = (env) => {
+  const all = JSON.parse(run('dunstctl', ['history'], env)).data[0]
+  return all[0] && `${all[0].summary.data}: ${all[0].body.data}`
+}
+/** A real session asks something after the last window has closed, so only the icon can notice it. */
+async function trySession({ out, check, log }, session, window, id, env) {
   window.close()
+  // Its first look sees that the session works.
+  await sleep(8000)
+  session.be('waiting')
+  // It looks every five seconds, and then waits a moment.
+  await sleep(12_000)
+  picture(`${out}/icon-4-session.png`, env)
+  if (!windows && !mac) {
+    run('dunstctl', ['close-all'], env)
+    const said = lastNote(env)
+    check('without a window it says what a session needs', /^Add a column: .*answer/.test(said), said)
+  }
+  log('While a session runs:', use(id))
+}
+/** The same session finishes after the icon has started with the computer. The click opens the window.
+ * That one is newer than the icon here and brings its own, so its picture does not show the session. */
+async function tryFinished({ out, check, log, until }, session, id, env) {
+  // Its first look has to see that the session works.
+  await sleep(6000)
+  session.be('idle')
+  await sleep(12_000)
+  picture(`${out}/icon-6-finished.png`, env)
+  if (mac) return
+  const said = clickNote(id, env)
+  const window = await until('the window', () => programs('fledgent').length, 20).catch(() => 0)
+  check('a click on what has finished opens the window', window === 1, said)
+  await sleep(10_000)
+  picture(`${out}/icon-7-its-session.png`, env)
+  if (!windows) log('Its text:', lastNote(env))
+  await closeWindow(until)
+}
+/** The way that a person closes it, where the system has one. */
+async function closeWindow(until) {
+  if (windows) run('taskkill', ['/IM', 'fledgent.exe'])
+  else run('pkill', ['-TERM', '-x', 'fledgent'])
+  await until('the end of the window', () => !programs('fledgent').length)
 }
 
 const list = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
@@ -136,11 +182,12 @@ async function tryLogin({ out, check, until }, file, env) {
   const [id, ...more] = programs('fledgent-tray')
   check('it starts together with the computer', id && !more.length, what.split('\n')[0])
   check('and only the icon, without a window', !programs('fledgent').length, use(id))
-  picture(`${out}/icon-4-login.png`, env)
+  picture(`${out}/icon-5-login.png`, env)
   return id
 }
 
-export async function tryIcon({ out, check, log, until }) {
+/** `dir` has the programs of the app. */
+export async function tryIcon({ out, check, log, until }, dir) {
   const file = path.join(os.homedir(), '.fledgent/tray.json')
   await until('the icon', () => fs.existsSync(file))
   // The new window may still be about to replace the icon of the old one.
@@ -157,10 +204,7 @@ export async function tryIcon({ out, check, log, until }) {
   }
   picture(`${out}/icon-1-window.png`, env)
 
-  // The way that a person closes it, where the system has one.
-  if (windows) run('taskkill', ['/IM', 'fledgent.exe'])
-  else run('pkill', ['-TERM', '-x', 'fledgent'])
-  await until('the end of the window', () => !programs('fledgent').length)
+  await closeWindow(until)
   await sleep(windows ? 3000 : 1000)
   check('the icon stays without the window', programs('fledgent-tray')[0] === id, use(id))
   const browsers = windows ? programs('msedgewebview2') : programs('WebKitWebProces')
@@ -171,8 +215,14 @@ export async function tryIcon({ out, check, log, until }) {
   log('15 seconds later:', use(id))
   picture(`${out}/icon-2-alone.png`, env)
 
-  await tryNotification({ out, check, log, until }, place, id, env)
+  const window = await tryNotification({ out, check, log, until }, place, id, env)
+  const session = await startSession(dir)
+  await trySession({ out, check, log }, session, window, id, env)
+  session.be('busy')
   id = await tryLogin({ out, check, until }, file, env)
+  await tryFinished({ out, check, log, until }, session, id, env)
+  await session.close()
+  ;[id] = programs('fledgent-tray')
 
   let said
   if (windows) said = shell(press(id))
@@ -185,7 +235,7 @@ export async function tryIcon({ out, check, log, until }) {
     const back = await until('the window', () => programs('fledgent').length).catch(() => 0)
     check('a click opens one window', back === 1, said.replace(/\s+/g, ' '))
     await sleep(8000)
-    picture(`${out}/icon-5-again.png`, env)
+    picture(`${out}/icon-8-again.png`, env)
     // The windows of this trial have a higher number than the icon, so each of them brings a new one.
     ;[id, ...more] = programs('fledgent-tray')
     check('there is still one icon', id && !more.length)

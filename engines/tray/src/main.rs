@@ -7,7 +7,7 @@
 //!
 //! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`. With `--start` it
 //! begins together with the computer and knows the rest itself. With `--end`, which the uninstaller
-//! uses, it asks the one that runs to go.
+//! uses, it asks the one that runs to go. With `--now` it only says what it sees without a window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod desk;
 mod face;
@@ -86,6 +86,11 @@ fn alone() -> Option<tray::Tray> {
 
 fn main() {
     let how = std::env::args().nth(1);
+    if how.as_deref() == Some("--now") {
+        let sessions = watch::once().map(|now| now.sessions);
+        println!("{}", serde_json::to_string(&sessions).unwrap_or_default());
+        return;
+    }
     if how.as_deref() == Some("--end") {
         desk::end();
         login::leave();

@@ -19,7 +19,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const LONGEST: u64 = 1 << 20;
 
 /// How a session is doing.
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mood {
     Waiting,
@@ -32,7 +32,7 @@ pub enum Mood {
     #[serde(other)]
     Open,
 }
-#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Session {
     pub id: String,
     pub name: String,
@@ -40,6 +40,9 @@ pub struct Session {
     #[serde(default)]
     pub project: Option<String>,
     pub mood: Mood,
+    /// The name is only that of its client. The page has a nicer one.
+    #[serde(skip)]
+    pub bare: bool,
 }
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Now {
@@ -48,6 +51,10 @@ pub struct Now {
 impl Now {
     pub fn all(&self, mood: Mood) -> impl Iterator<Item = &Session> {
         self.sessions.iter().filter(move |x| x.mood == mood)
+    }
+    /// Whether one can finish soon. That is also so for one about which nobody knows more.
+    pub fn busy(&self) -> bool {
+        self.sessions.iter().any(|x| matches!(x.mood, Mood::Working | Mood::Open))
     }
     pub fn runs(&self) -> bool {
         self.sessions.iter().any(|x| x.mood != Mood::Failed)
