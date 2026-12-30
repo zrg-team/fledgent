@@ -43,6 +43,7 @@
 @import '@xterm/xterm/css/xterm.css';
 @import './terminal.css';
 @import './terminals.css';
+@import './sessionList.css';
 @import './runs.css';
 @import './optimize.css';
 @import './talk.css';

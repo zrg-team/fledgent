@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import type { Ctx } from '../../app/context'
+import { terminal } from '../../services/api'
 
 /**
  * What the rows of the list can do. These functions stay the same as long as the page is open, so
@@ -27,6 +28,8 @@ export function useActs(ctx: Ctx, done?: () => void) {
       bringAll: ((all) => on().outside.bringAll(all)) as (...x: Parameters<O['bringAll']>) => void,
       stay: ((client, key) => on().outside.stay(client, key)) as (...x: Parameters<O['stay']>) => void,
       run: last((agent: string) => on().run(agent)),
+      end: (id: string) => void terminal.stop(id).then(() => on().terminals.refresh()),
+      forget: (id: string) => void terminal.close(id).then(() => on().terminals.refresh()),
       openProject: (agent: string) => on().openProject(agent),
       openTerminal: last((id: string) => on().openTerminal(id)),
     }

@@ -12,7 +12,7 @@ import { useWanted } from '../../lib/wanted'
 import { BringIn } from './BringIn'
 import { type Find, FindContext } from './find'
 import { focusTerminal } from './focus'
-import { countsOf, outsideMood } from './list'
+import { countsOf, inOrder, outsideMood } from './list'
 import { NoSession } from './NoSession'
 import { beside, findWork, keyOf, moodOf, sortOf, sorts, worksOf, type Sort, type Spot } from './model'
 import { OutsidePane } from './OutsidePane'
@@ -107,7 +107,7 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
         if (!typing) return focusTerminal()
         return narrow && !all ? pick(true) : rows.current?.focus()
       }
-      const next = beside(seen, active, e.key === 'ArrowDown' ? 1 : -1)
+      const next = beside(all ? seen : inOrder(seen), active, e.key === 'ArrowDown' ? 1 : -1)
       if (next) choose(next)
     }
     window.addEventListener('keydown', key, true)

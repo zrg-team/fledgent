@@ -1,0 +1,520 @@
+/*
+ * The list of sessions: first what needs the user, then what goes on, then what is over, day by day.
+ * What goes on is large and has a light. What is over is small and quiet, but easy to read.
+ */
+.slHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 10px 6px;
+}
+.slHead > .shelfSearch {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.slHead > .iconBtn {
+  width: 34px;
+  height: 34px;
+}
+.slHead > .slNew {
+  background: var(--soft);
+  color: var(--accent);
+}
+.slHead > .slNew:hover {
+  background: var(--selected);
+}
+/* Where the sessions run. Only there when some run in other windows. */
+.slTabs {
+  flex: none;
+  padding: 0 10px 8px;
+}
+.slScroll {
+  padding: 0 8px 18px;
+}
+.slScroll .tmLine[data-kind='group'] {
+  padding-top: 0;
+}
+
+/* ---------- The head of a part ---------- */
+.slGroup {
+  position: relative;
+  display: block;
+  min-height: 0;
+  padding: 16px 0 3px;
+}
+.slGroup[data-first='true'] {
+  padding-top: 4px;
+}
+.slFold {
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+.slFold > .slSign {
+  width: 13px;
+  height: 13px;
+  margin-right: -1px;
+  opacity: 1;
+}
+.slFold b {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 620;
+  letter-spacing: -0.008em;
+}
+.slFold :is(em, time) {
+  font-size: 11.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.slFold time {
+  margin-left: auto;
+}
+.slFold > svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  transition:
+    rotate 0.2s var(--ease),
+    opacity var(--fast);
+}
+.slFold > svg.turning {
+  opacity: 1;
+}
+.slFold:is(:hover, :focus-visible, [aria-expanded='false']) > svg {
+  opacity: 0.8;
+}
+.slFold[aria-expanded='false'] > svg {
+  rotate: -90deg;
+}
+.slFold:hover {
+  background: var(--hov);
+}
+.slFold[data-holds='true'] {
+  background: var(--sel);
+}
+.slGroup[data-group='waiting'] :is(b, em) {
+  color: var(--caution);
+}
+.slGroup[data-over='true'] {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+}
+.slGroup[data-over='true'][data-floats='true'] {
+  border-top: 0;
+}
+/* The part that is being read keeps its name in sight. */
+.slTopmost {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  flex: none;
+  height: 0;
+}
+.slGroup[data-floats='true'] {
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--hair);
+  background: var(--under, var(--bg));
+}
+
+/* ---------- One session ---------- */
+.slEntry {
+  --wire-tone: var(--line);
+}
+.slLine {
+  position: relative;
+}
+.slRow {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 10px 9px;
+  border-radius: 11px;
+  text-align: left;
+}
+.slRow > span:last-child {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.slRow:hover {
+  --under: color-mix(in srgb, rgb(var(--veil)) 6%, var(--bg));
+  background: var(--hov);
+}
+.slRow[aria-current] {
+  --under: color-mix(in srgb, rgb(var(--veil)) 9%, var(--bg));
+  background: var(--sel);
+  box-shadow: inset 0 1px 0 var(--glint);
+}
+:is(.slRow, .slFold, .slMore, .slSame):focus-visible {
+  outline-offset: -2px;
+}
+.slTop {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.slTop > b {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.slTop > time {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+/* One line below the title, whatever there is to say. What is said gives way first. */
+.slBelow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.slBelow > .slSays,
+.slBelow > .tmDoing {
+  flex: 1 1 60px;
+}
+.slProject {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 55%;
+  color: var(--body);
+  font-size: 12px;
+}
+.slProject svg {
+  width: 12px;
+  height: 12px;
+}
+.slSays,
+.slFacts,
+.slFact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.slSays svg {
+  width: 12px;
+  height: 12px;
+}
+.slSays[data-mood='working'] svg {
+  color: var(--accent);
+}
+.slSays[data-mood='waiting'],
+.slSays:is([data-mood='failed']) {
+  color: var(--light);
+}
+.slSays[data-mood='waiting'] {
+  font-weight: 560;
+}
+.slSays[data-fresh='true'],
+.slSays[data-fresh='true'] svg {
+  color: var(--accent);
+}
+.slFacts {
+  flex: 0 1 auto;
+  gap: 9px;
+  max-width: 50%;
+}
+.slFact {
+  flex: 0 1 auto;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.slFact[data-fixed] {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.slFact svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Its client or its project, with a small light that shows how it is doing. */
+.slWho {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: 1px;
+  border-radius: 9px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+}
+.slWho > .avatar {
+  width: 24px;
+  height: 24px;
+}
+.slWho > .slLight {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  box-sizing: content-box;
+  width: 8px;
+  height: 8px;
+  border: 2.5px solid var(--under, var(--bg));
+  border-radius: 50%;
+  background: var(--light);
+  background-clip: padding-box;
+}
+.slWho[data-mood='working'] > .slLight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--under, var(--bg));
+  animation: tmPulse 1.6s ease-in-out infinite;
+}
+.slWho[data-fresh='true'] > .slLight {
+  background: var(--accent);
+  background-clip: padding-box;
+}
+.slWho[data-small] {
+  height: 18px;
+  margin-top: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.slWho[data-small] > .avatar {
+  width: 20px;
+  height: 20px;
+}
+.slWho[data-small] svg:not(.avatar svg) {
+  width: 14px;
+  height: 14px;
+}
+
+/* What needs the user stands out from everything else. */
+.slEntry[data-mood='waiting'] .slRow {
+  --under: var(--caution-soft);
+  background: var(--caution-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--caution) 34%, transparent);
+}
+.slEntry[data-mood='waiting'] .slRow:is(:hover, [aria-current]) {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--caution) 70%, transparent);
+}
+.tmLine[data-kind='here'] + .tmLine > .slEntry[data-mood='waiting'] {
+  margin-top: 4px;
+}
+.slLine[data-copied='true'] > .slRow > * {
+  opacity: 0.62;
+}
+
+/* One in another window: where it runs, and the way into the app. */
+.slPlace {
+  flex: none;
+  color: var(--body);
+  font-size: 12px;
+}
+.slPlace + .slSays:not([data-mood='waiting'])::before {
+  content: '·';
+}
+.slBring {
+  color: var(--accent);
+}
+/* Its button is always there, on the line below the title. */
+[data-outside] .slBelow {
+  padding-right: 30px;
+}
+[data-outside] .slLine > .slActs,
+[data-outside] .slLine:is(:hover, :focus-within) > .slActs {
+  top: auto;
+  right: 7px;
+  bottom: 5px;
+  background: none;
+  opacity: 1;
+}
+[data-outside] .slLine:is(:hover, :focus-within) > .slRow .slTop > time {
+  visibility: visible;
+}
+
+/* One that is over. */
+.slOver {
+  padding: 6px 10px 7px;
+}
+.slOver > span:last-child {
+  gap: 1px;
+}
+/* One line without the way that breaks a title into two. Thousands of rows are laid out like this. */
+.slOver .slTop > b {
+  display: block;
+  color: var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.slOver :is(.slSaid, .slProject, time) {
+  font-size: 11.5px;
+}
+.slSaid {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slSaid[data-mood='failed'] {
+  color: var(--light);
+}
+.slOver .slBelow > time {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.slOver .slProject {
+  color: var(--muted);
+}
+.slOver:is(:hover, [aria-current]) b {
+  color: var(--ink);
+}
+
+/* The buttons of a row take the place of its time. */
+.slActs {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: flex;
+  gap: 1px;
+  border-radius: 8px;
+  opacity: 0;
+}
+.slOver + .slActs {
+  top: 2px;
+}
+.slLine:is(:hover, :focus-within) > .slActs {
+  background: color-mix(in srgb, rgb(var(--veil)) 6%, var(--bg));
+  opacity: 1;
+}
+.slLine:has(> .slRow[aria-current]):is(:hover, :focus-within) > .slActs {
+  background: color-mix(in srgb, rgb(var(--veil)) 9%, var(--bg));
+}
+.slEntry[data-mood='waiting'] .slLine:is(:hover, :focus-within) > .slActs {
+  background: var(--caution-soft);
+}
+.slLine:is(:hover, :focus-within) > .slRow .slTop > time {
+  visibility: hidden;
+}
+
+/* More with the same title. A line leads from the first one to the others. */
+.slSame,
+.slMore {
+  justify-content: flex-start;
+  gap: 6px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: left;
+}
+.slSame {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  gap: 1px;
+  height: 20px;
+  padding: 0 3px 0 7px;
+  background: var(--rest);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--body);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+.slTop[data-same='true'] {
+  padding-right: 38px;
+}
+.slLine:has(> .slSame) > .slActs {
+  top: auto;
+  bottom: 2px;
+}
+:is(.slSame, .slMore) > svg {
+  width: 12px;
+  height: 12px;
+  transition: rotate 0.2s var(--ease);
+}
+:is(.slSame, .slMore)[aria-expanded='true'] > svg {
+  rotate: 90deg;
+}
+:is(.slSame, .slMore):hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.slEntry[data-inner='true'] {
+  margin-left: 24px;
+  border-left: 1px solid var(--hair2);
+}
+.slEntry[data-inner='true'] .slWho {
+  display: none;
+}
+.slEntry[data-inner='true'] .slRow {
+  padding-left: 26px;
+}
+.slMore {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 19px;
+  font-size: 12px;
+}
+.slMore > svg {
+  margin-right: 14px;
+}
+/* Always in sight below the list, however much goes on. */
+.slFinished {
+  flex: none;
+  padding: 5px 8px;
+  border-top: 1px solid var(--hair);
+}
+.slAll,
+.slAll:hover {
+  color: var(--accent);
+}
+.slFinished > .slMore {
+  height: 36px;
+  color: var(--body);
+  font-weight: 550;
+}
+.slNone {
+  padding: 22px 14px 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.slEntry > .tmWorks {
+  padding-left: 24px;
+}
+/* In the narrow window the list lies over the page. */
+.tmPickList {
+  --bg: var(--surface);
+}

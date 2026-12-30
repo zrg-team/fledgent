@@ -2,6 +2,7 @@
 // the app had shown all of the output itself.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { newest } from '../apps/ui/src/lib/picture.ts'
 import { noise } from './noise.mjs'
 import { hides, rows, show, sketches, state, terminal } from './screen.mjs'
 
@@ -60,6 +61,31 @@ test('what a client has switched on is still on after a long time', async (t) =>
   assert.ok(screen.length < 2000, String(screen.length))
   assert.equal(drawn.modes.bracketedPasteMode, true)
   assert.equal(drawn.modes.mouseTrackingMode, 'drag')
+})
+
+test('the end of a long picture has the same screen and the same rows above it', async (t) => {
+  const sketch = sketches(t)
+  const line = (_, n) =>
+    n % 9
+      ? `\x1b[3${n % 8}mline ${n}\x1b[m \x1b[48;5;${n % 200}mof what was said\x1b[K\x1b[m ✓\r\n`
+      : `\x1b]8;;file:///${n}.ts\x07${'long '.repeat(30)}\x1b]8;;\x07\r\n`
+  const said = Array.from({ length: 4000 }, line).join('')
+  const foot = '\x1b[?2004h\x1b[?1004h> \x1b[7m \x1b[m\r\n\x1b[2mhint\x1b[m\x1b[1A\r\x1b[2C'
+  const page = '\x1b[?1049h\x1b[H\x1b[Jsecond page\r\n\x1b[4;1Hand its end'
+  for (const windows of [false, true])
+    for (const shown of [said + foot, '\x1b]4;1;#ff0000\x07' + said + foot, said + foot + page]) {
+      const { screen } = await sketch(80, 24, windows, [shown])
+      const [all, end] = [screen, newest(screen, 24)].map((picture) => {
+        const drawn = terminal(80, 24, windows)
+        show(drawn, picture)
+        return { ...state(drawn), rows: rows(drawn) }
+      })
+      assert.ok(newest(screen, 24).length < screen.length / 20)
+      assert.ok(end.rows.length > 48 || shown.endsWith(page))
+      assert.deepEqual(end.rows, all.rows.slice(-end.rows.length))
+      assert.equal(newest(screen, 24).includes('\x1b]4;1;'), shown.startsWith('\x1b]4'))
+    }
+  assert.equal(newest('short\r\n', 24), 'short\r\n')
 })
 
 test('the rows above the screen are kept, the oldest ones go', async (t) => {

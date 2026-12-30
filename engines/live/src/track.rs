@@ -51,6 +51,10 @@ impl Tail {
         let at = size.saturating_sub(most);
         Tail { at, carry: vec![], torn: at > 0 }
     }
+    /// Whether a log of this size has nothing new.
+    pub fn is_at(&self, size: u64) -> bool {
+        self.at == size
+    }
     /// False when the log was replaced by a shorter one, so everything known about it is wrong.
     pub fn read(&mut self, path: &Path, line: impl FnMut(&[u8])) -> io::Result<bool> {
         Ok(self.read_until(path, None, line)? != Read::Replaced)

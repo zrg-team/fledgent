@@ -100,6 +100,9 @@ fn main() {
                 Question::Work(q) => serde_json::to_value(works.tell(&q, now)).map_err(json),
                 Question::Made(q) => serde_json::to_value(makers.made(&q)?).map_err(json),
                 Question::Runs(q) => serde_json::to_value(watches.runs(&q, now)).map_err(json),
+                Question::Look(q) if !q.roots.is_empty() => {
+                    serde_json::to_value(watches.looks(&q, now)).map_err(json)
+                }
                 Question::Look(q) => {
                     let live = watches.look(&q, now).map_err(|e| e.kind().to_string())?;
                     serde_json::to_value(live).map_err(json)

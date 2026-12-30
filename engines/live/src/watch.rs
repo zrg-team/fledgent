@@ -42,6 +42,9 @@ pub struct Ask {
     /// Absent for the sessions in all folders.
     #[serde(default)]
     pub root: PathBuf,
+    /// Several folders at once. The answer has one look for each, in this order.
+    #[serde(default)]
+    pub roots: Vec<PathBuf>,
     pub home: String,
     pub neutral: Vec<String>,
     /// Where Fledgent writes down what it asks a client itself.
@@ -96,6 +99,8 @@ pub struct Watch {
     pub kept: Kept,
     /// The same for all folders, such as what a client writes down for all of them in one place.
     pub shared: Kept,
+    /// The question that is answered now. What is true for all folders is read once for each.
+    pub round: u64,
     held: HashMap<PathBuf, Held>,
 }
 /// Several folders are watched in turn when agents of several projects run. Each keeps its place
@@ -108,16 +113,27 @@ pub struct Watches {
     dirs: Dirs,
     runs: Runs,
     shared: Kept,
+    round: u64,
 }
 impl Watches {
     pub fn look(&mut self, q: &Ask, now: i64) -> std::io::Result<Live> {
+        self.round += 1;
+        self.look_at(q, &q.root, now)
+    }
+    /// Nothing stands for a folder that cannot be read. The others have an answer all the same.
+    pub fn looks(&mut self, q: &Ask, now: i64) -> Vec<Option<Live>> {
+        self.round += 1;
+        q.roots.iter().map(|root| self.look_at(q, root, now).ok()).collect()
+    }
+    fn look_at(&mut self, q: &Ask, root: &Path, now: i64) -> std::io::Result<Live> {
         self.folders.retain(|_, (at, _)| at.elapsed() < FORGET);
-        let known = self.folders.remove(&q.root);
+        let known = self.folders.remove(root);
         let mut watch = known.map_or_else(Watch::default, |(_, watch)| watch);
+        watch.round = self.round;
         self.lend(&mut watch);
-        let live = watch.look(q, now);
+        let live = watch.look(q, root, now);
         self.lend(&mut watch);
-        self.folders.insert(q.root.clone(), (Instant::now(), watch));
+        self.folders.insert(root.to_owned(), (Instant::now(), watch));
         live
     }
     /// Gives a folder what all of them share, and takes it back.
@@ -139,15 +155,32 @@ impl Watches {
 /// The folder that each session works in now. The end of its log says it, so the logs of other
 /// projects do not have to be read.
 #[derive(Default)]
-pub struct Dirs(HashMap<PathBuf, (Instant, Tail, Option<PathBuf>)>);
+pub struct Dirs(HashMap<PathBuf, At>);
+/// When and in which round it was read, how far, and the folder.
+type At = (Instant, u64, Tail, Option<PathBuf>);
 impl Dirs {
-    pub fn of(&mut self, log: &Path, find: fn(&[u8]) -> Option<PathBuf>) -> Option<PathBuf> {
+    pub fn of(
+        &mut self,
+        log: &Path,
+        round: u64,
+        find: fn(&[u8]) -> Option<PathBuf>,
+    ) -> Option<PathBuf> {
+        if let Some((_, _, _, dir)) = self.0.get(log).filter(|(_, at, ..)| *at == round) {
+            return dir.clone();
+        }
         self.0.retain(|_, (at, ..)| at.elapsed() < FORGET);
         let size = fs::metadata(log).ok()?.len();
+        // Nobody has written to it.
+        if let Some((at, last, _, dir)) =
+            self.0.get_mut(log).filter(|(.., tail, _)| tail.is_at(size))
+        {
+            (*at, *last) = (Instant::now(), round);
+            return dir.clone();
+        }
         let known = self.0.remove(log);
         let mut fresh = known.is_none();
         let start = || (Tail::near_end(size, END), None);
-        let (mut tail, mut dir) = known.map_or_else(start, |(_, tail, dir)| (tail, dir));
+        let (mut tail, mut dir) = known.map_or_else(start, |(_, _, tail, dir)| (tail, dir));
         for _ in 0..3 {
             let same = tail.read(log, |line| dir = find(line).or(dir.take())).ok()?;
             if !same {
@@ -162,7 +195,7 @@ impl Dirs {
                 break;
             }
         }
-        self.0.insert(log.to_owned(), (Instant::now(), tail, dir.clone()));
+        self.0.insert(log.to_owned(), (Instant::now(), round, tail, dir.clone()));
         dir
     }
 }
@@ -336,13 +369,13 @@ impl Watch {
         self.tracks.retain(|path, _| used.contains(path));
         out
     }
-    fn look(&mut self, q: &Ask, now: i64) -> std::io::Result<Live> {
-        if q.root.as_os_str().is_empty() {
+    fn look(&mut self, q: &Ask, root: &Path, now: i64) -> std::io::Result<Live> {
+        if root.as_os_str().is_empty() {
             return Ok(self.look_everywhere(q, now));
         }
-        if self.root != q.root {
-            self.root = q.root.clone();
-            self.root_text = q.root.to_string_lossy().into_owned();
+        if self.root != root {
+            self.root = root.to_owned();
+            self.root_text = root.to_string_lossy().into_owned();
         }
         if self.scope.as_ref().is_none_or(|(at, _)| at.elapsed() > TRUST) {
             let scope = Scope::new(&self.root_text, &q.neutral, &q.home)?;
@@ -703,6 +736,7 @@ mod tests {
         }
         let path = std::env::temp_dir().join(format!("fl-dirs-{}", std::process::id()));
         let mut dirs = Dirs::default();
+        let mut round = 0;
         let mut of = |text: &str, new: bool| {
             let mut file =
                 fs::OpenOptions::new().create(true).append(!new).write(true).open(&path).unwrap();
@@ -710,7 +744,8 @@ mod tests {
                 file.set_len(0).unwrap();
             }
             file.write_all(text.as_bytes()).unwrap();
-            dirs.of(&path, find).map(|d| d.to_string_lossy().into_owned())
+            round += 1;
+            dirs.of(&path, round, find).map(|d| d.to_string_lossy().into_owned())
         };
         let long = "nothing\n".repeat(60_000);
         assert_eq!(of("in one\n", true), Some("one".into()));
@@ -722,10 +757,12 @@ mod tests {
         assert_eq!(of("in 4\n", false), Some("4".into()));
         let mut dirs = Dirs::default();
         fs::write(&path, format!("in far\n{long}")).unwrap();
-        assert_eq!(dirs.of(&path, find), Some("far".into()));
+        assert_eq!(dirs.of(&path, 1, find), Some("far".into()));
         fs::write(&path, &long).unwrap();
-        assert_eq!(Dirs::default().of(&path, find), None);
+        assert_eq!(Dirs::default().of(&path, 1, find), None);
         fs::remove_file(&path).unwrap();
-        assert_eq!(dirs.of(&path, find), None);
+        // For all folders of one question it is read once.
+        assert_eq!(dirs.of(&path, 1, find), Some("far".into()));
+        assert_eq!(dirs.of(&path, 2, find), None);
     }
 }

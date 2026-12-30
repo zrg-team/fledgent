@@ -271,7 +271,7 @@ Work that reads many files, compares, counts or waits belongs in a program under
 | --- | --- | --- |
 | `fledgent-app` | Answers the window, the browser and the command line, and learns in the background | 8.7 MB after 180 questions, short commands after 19 ms |
 | `fledgent-scan` | Finds projects, tools and clients | 80 ms for a machine check, was 425 ms |
-| `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines |
+| `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines, and [answers for all folders at once](#one-question-for-all-folders) |
 | `fledgent-term` | Holds the terminals | 0 ms/s for ten sessions while nobody looks, was 27 |
 | `fledgent-wait` | Waits in place of the larger program | 0.6 MB each. Looks at the documents every 15 s, was 3 s |
 | `fledgent-tray` | The icon beside the clock, also without a window | 1.9 MB of its own on Windows, 5 MB on Linux, 20 to 43 MB on a Mac, and no processor time in 20 s while nothing runs |
@@ -294,6 +294,13 @@ The usual way to keep an app beside the clock is to hide its window. The browser
 
 - **`fledgent-meter`** knows from its database which logs are unchanged, and still adds up everything and returns the whole list. It should keep the finished sums and send only what differs.
 - **`fledgent-wait`** writes a sign of life every 3 seconds. Each of these writes looks like a change to all other waiting programs, so they read and check their project again. Two cost little and twenty would not. The sign of life belongs in a file or database of its own.
+
+### One question for all folders
+
+With sessions in several projects, `fledgent-app` asked `fledgent-live` once for each folder, and each question looked at the same programs, session records and logs again. Now one question names all folders, and what several of them need is read once. Twelve folders on a made-up computer went from 89 to about 17 ms per look (December 30, 2026).
+
+- **A record is read again only when its time or size has changed.** The list of all sessions of Claude Code is kept between two looks.
+- **A log with the same size has nothing new,** so it is not even opened.
 
 ### Three searches that found nothing new
 
@@ -326,6 +333,56 @@ The cost of a session must depend on what is visible, never on how long the sess
 
 One agent on the Sessions page went from about 300 to about 65 ms/s, four agents from 473 to 192.
 
+### Changing between sessions
+
+A click on another session has to feel like a tab, however long the session is. These figures are the middle of three rounds on December 30, 2026, with a made-up computer and both versions measured in turns.
+
+| After a click, in ms | Next picture | The terminal is there |
+| --- | --- | --- |
+| Short session | 40, was 72 | 39, was 89 |
+| Session that works | 40, was 88 | 49, was 121 |
+| Session with 9,500 lines | 40, was 88 | 55, was 227 |
+| Back from the long one | 40, was 72 | 54, was 129 |
+
+The longest step without a picture went from 123 to 20 ms. The first picture of the page took 24 ms before and after.
+
+At rest, with something that works:
+
+| In ms/s | Page | Graphics | `fledgent-live` |
+| --- | --- | --- | --- |
+| One session on the page | 132, was 188 | 73, was 107 | 27, was 90 |
+| Four side by side | 261, was 333 | 103, was 192 | 28, was 97 |
+
+- **Use the terminal again.** Making one costs a new graphics context, new fonts and new programs for the graphics card. `openScreen` in `lib/xterm.ts` keeps one spare for 60 seconds. It is thrown away when the theme or a client has changed its colors.
+- **Make the first one before the click.** When the pointer reaches the tab, `prepareScreen` makes the terminal, gives it the size of the last one, and draws its letters out of sight. The page then has its terminal about 190 instead of 290 ms after the click. The size matters most: a new size right after the click waited up to 119 ms for the graphics card, which was busy with the new page.
+- **Send the end first.** Of a long picture, `newest()` in `lib/picture.ts` takes the last lines, five times as many as fit. The rest follows after half a second, or at once when somebody turns the wheel. Both have the same screen, and a test compares them.
+- **Write long text in pieces of 32 KB,** so that a click in between is answered.
+- **Keep the old picture for up to 80 ms** until the new one is there. An empty box in between looks slower than it is.
+- **One beat for everything that moves.** All paces in `lib/calm.ts` are multiples of 40 ms and start together, and new output of a terminal waits for the same beat while nobody types. Several things that change then need one picture instead of several, which is most of what the graphics save at rest.
+- **The list has `contain: strict`,** so scrolling it does not lay out the rest of the page. One pass through the list takes 74 instead of 172 ms of layout. The pictures did not come more evenly than before, so the time for painting the rows is what is left there.
+- **Check that both versions show the same before you compare them.** The first figures of this change were too good. A mistake had taken the state of every session away, so nothing in the list moved any more. The tests found it, not the measurement.
+
+### The list of sessions
+
+The list has to be as quick with thousands of sessions as with ten. Measured on December 30, 2026 with 43 open and 3,555 finished sessions and one conversation of 151 MB:
+
+| Case | Result |
+| --- | --- |
+| Click on a session, a tab or the head of a day | 16 to 24 ms |
+| Scroll through 3,000 sessions, and back at full speed | No picture later than 17 ms |
+| Drag the scroll bar through all of them | No picture later than 9 ms |
+| Open the conversation of 151 MB | Text after about 62 ms, up to 220 the first time |
+| Scroll in that conversation | No picture later than 17 ms |
+| Memory of the page | 16 to 28 MB |
+
+- **What goes on and what is over are apart.** A working session changes every second, and thousands of finished ones do not. `liveRows` in `list.ts` is worked out again with every change, `dayRows` in `days.ts` only when something ends or is read.
+- **A finished session stays the same object** (`doneOf`), so `memo` leaves its row alone when others come.
+- **After a jump, draw what can be seen first.** `lib/rows.ts` draws only 120 pixels around it, and the rest 50 ms later. At full speed the time for one picture went from 58 to 9 ms.
+- **Buttons are made when the pointer or the keyboard is at a row** (`useNear`). Before, they were half of all elements in the list, and nobody saw them.
+- **Titles of finished sessions have one line.** Cutting a text after two lines was the most expensive part of a row.
+- **Who is at the top stays at the top.** A session that needs the user comes in above all others, and would be hidden if the list kept its place there.
+- **A script that asks on every picture changes what it measures.** Waiting for the terminal like that added a step of 100 ms that is not there without it.
+
 ### Chats
 
 - **Read by position.** A chat is read in parts by its place in the log. The page gets the end first, and other parts when the user scrolls there.
@@ -338,11 +395,12 @@ One agent on the Sessions page went from about 300 to about 65 ms/s, four agents
 | Case | Size | Must stay true |
 | --- | --- | --- |
 | Many sessions | 330 in the list, 1,500 old ones | Page work at rest about 10 ms/s, was over 400 |
+| Scrolling many sessions | 43 open, 3,555 finished | No picture later than 17 ms |
 | One very long chat | 300 MB | No frame above 50 ms while scrolling, was up to 110 |
 | Flood of output | 100,000 lines while the page is open | Typing stays immediate |
 | Ten full-screen clients | 1.3 MB of output each | 0 ms/s while nobody looks, was 27 |
 
-All four run with made-up sessions and a stand-in for the client, so they never use a paid plan.
+All five run with made-up sessions and a stand-in for the client, so they never use a paid plan.
 
 ## Databases and files on disk
 
@@ -498,7 +556,7 @@ These ideas sound right and did not pay off here. Try them again only when somet
 | `--optimize-for-size` for Node | A quarter less memory in the middle of the work, 1.5 MB less at the end, 2.4 times the processor time per list | The list no longer creates large answers |
 | Heap limit `--max-old-space-size=48` | No useful gain, and the program can crash with large data | Never |
 | Pages of a project loaded while the start page rests | 672 instead of 1,109 KB at the start, but the first picture after 172 to 176 instead of 170 ms. A project opens in 45 to 66 instead of 42 ms the first time | The page comes over a network |
-| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile. The sheet of a [map](#maps) is another case |
+| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile. The sheet of a [map](#maps) and the scrolling [list of sessions](#changing-between-sessions) are other cases |
 | Graphics settings of WebView2 | No measurable difference | A new major version of WebView2 |
 | Fewer graphics layers | No measurable difference | Never without a profile |
 | `memo` and `useMemo` in React | Too small to measure on most pages | A profile shows long React tasks. On Running it did, and `memo` together with [`share()`](#answers-that-say-nothing-new) helped |

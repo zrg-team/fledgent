@@ -249,7 +249,7 @@ impl Sessions {
         let mut found = self.task(q.client, &q.key, task);
         if let (None, Some(agent)) = (&found, &q.agent) {
             let root = app.pool.get()?.get(agent)?.root;
-            self.look(app, &root);
+            self.look(app, &[root]);
             found = self.task(q.client, &q.key, task);
         }
         let found = found.filter(reads).ok_or_else(|| fault!("viewGone"))?;
@@ -317,32 +317,39 @@ impl Sessions {
     }
     /// Looks at folders, and forgets those without a session.
     fn look_at(&self, app: &Arc<Service>, whose: Whose, roots: HashSet<String>) {
-        let wanted: Vec<String> = roots.iter().cloned().collect();
-        {
+        let (known, new): (Vec<String>, Vec<String>) = {
             let mut state = self.0.lock();
+            let wanted = roots.iter().cloned().collect::<Vec<_>>();
             state.roots[whose as usize] = roots;
             let State { seen, roots, .. } = &mut *state;
             seen.retain(|root, _| roots.iter().any(|all| all.contains(root)));
-        }
-        if wanted.is_empty() {
+            wanted.into_iter().partition(|root| seen.contains_key(root))
+        };
+        if known.is_empty() && new.is_empty() {
             return;
         }
         let own = app.clone();
+        // One question for all, because every folder needs the same records of the clients. The first
+        // look at a folder can read long logs, so the others do not wait for it.
         let looked = aside(move || {
-            for root in wanted {
-                own.sessions.look(&own, &root);
+            if !known.is_empty() {
+                own.sessions.look(&own, &known);
+            }
+            for root in new {
+                own.sessions.look(&own, &[root]);
             }
         });
         let _ = looked.recv_timeout(PATIENCE);
     }
-    fn look(&self, app: &Service, root: &str) {
-        let live = app.watcher.look(Some(root));
-        let live = live.and_then(|live| Ok(serde_json::from_str::<Live>(live.get())?));
+    fn look(&self, app: &Service, roots: &[String]) {
+        let mut found = app.watcher.looks(roots).unwrap_or_default().into_iter();
         let mut state = self.0.lock();
-        // Without it the terminal still works. Only its state is not known.
-        match live {
-            Ok(live) => _ = state.seen.insert(root.to_owned(), Arc::new(live)),
-            Err(_) => _ = state.seen.remove(root),
+        for root in roots {
+            // Without it the terminal still works. Only its state is not known.
+            match found.next().flatten() {
+                Some(live) => _ = state.seen.insert(root.clone(), Arc::new(live)),
+                None => _ = state.seen.remove(root),
+            }
         }
     }
 }

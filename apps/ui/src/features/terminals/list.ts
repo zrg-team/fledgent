@@ -1,51 +1,78 @@
 import {
   hasWords,
   type AgentTerminal,
+  type Client,
   type ElsewhereSession,
   type SearchedSession,
   type StoredSession,
 } from '@fledgent/contracts'
-import { groups, keyOf, moodOf, nameOf, titleOf, worksOf, type Mood, type Spot } from './model'
+import { keyOf, moodOf, nameOf, titleOf, type Mood } from './model'
 
 /** How the sessions of a part of the list are doing. */
 export type Counts = { all: number; waiting: number; working: number }
-/** The parts of the list that are not a project. */
-export type PartKind = 'project' | 'here' | 'outside' | 'earlier' | 'said'
+/** What needs the user comes first, then what goes on, and then what is over, day by day. */
+export type GroupKind = 'waiting' | 'working' | 'ready' | 'outside' | 'day' | 'month' | 'said'
 
-/** One line of the list, or a session with everything that it runs. */
+/** A session that is over, whether its terminal is still there or only its conversation. */
+export type Done = {
+  key: string
+  client: Client
+  title: string | null
+  /** The last thing the user asked for. It tells sessions with the same title apart. */
+  prompt: string | null
+  agent: string | null
+  branch: string | null
+  at: number
+  mood: 'ended' | 'stopped' | 'failed'
+  x?: AgentTerminal
+  s?: StoredSession
+}
+
 export type ListRow = { key: string } & (
   | {
-      kind: 'part'
+      kind: 'group'
+      group: GroupKind
       /** What stays closed until the next start, see Fold.tsx. */
       id: string
-      part: PartKind
-      agent?: string
+      at?: number
       open: boolean
-      counts: Counts
+      /** Unknown while more of it has to be read. */
+      count?: number
       /** The session on the page is in this part, and cannot be seen. */
       holds: boolean
-      /** The part before is closed, too, so both are lines of one list. */
-      close: boolean
+      first: boolean
+      /** The first day comes after everything that goes on. */
+      over?: boolean
     }
   | { kind: 'here'; x: AgentTerminal }
   | { kind: 'outside'; x: ElsewhereSession }
-  | { kind: 'earlier'; s: StoredSession }
+  | { kind: 'over'; d: Done; same: number; open: boolean; inner: boolean }
+  /** The sessions that have been quiet for the longest time are behind one line. */
+  | { kind: 'rest'; count: number; open: boolean; more: boolean }
+  /** Brings all of the other windows into the app. */
+  | { kind: 'bring' }
+  | { kind: 'none' }
   | { kind: 'said'; s: SearchedSession }
 )
 
+export type ListTab = 'here' | 'outside'
 type About = {
   list: AgentTerminal[]
   outside: ElsewhereSession[]
-  /** Sessions of earlier days. Absent on the page of all projects. */
-  earlier?: StoredSession[]
-  /** What a search has found in conversations. Absent without one. */
-  said?: SearchedSession[]
   /** The names of the projects. */
   names: Map<string, { name: string }>
   closed: ReadonlySet<string>
+  /** Sessions with an answer that nobody has looked at yet. */
+  fresh: ReadonlySet<string>
+  /** Lines that show more than usual. */
+  opened: ReadonlySet<string>
   words: string[]
-  chosen?: string
-  spot?: Spot
+  /**
+   * The small tab: what goes on in the app, or in other windows. What is over is below both, because
+   * it does not run anywhere any more. A search looks in both.
+   */
+  tab: ListTab
+  current?: string
   /** The page of one project. */
   only?: string
 }
@@ -56,68 +83,124 @@ export const countsOf = (moods: Mood[]): Counts => ({
   working: moods.filter((m) => m === 'working').length,
 })
 export const outsideMood = (x: ElsewhereSession): Mood => (x.state === 'unknown' ? 'open' : x.state)
+/** A line of its own opens the finished sessions of all projects, and stays like this. */
+export const finishedId = 'all:finished'
 
-/** Everything in the list, one after the other. A search opens all parts that have something. */
-export function listRows(q: About) {
-  const { words, only, spot } = q
+/** So many quiet sessions are always there on the page of a project. */
+const few = 5
+const groupOf = (mood: Mood) =>
+  mood === 'waiting' ? 'waiting' : mood === 'working' || mood === 'starting' ? 'working' : 'ready'
+const places = { waiting: 0, working: 1, ready: 2 }
+
+type Timed = { mood: Mood; since: number; started: number }
+const timesOf = (x: AgentTerminal): Timed => ({
+  mood: moodOf(x),
+  since: x.look?.since || x.since,
+  started: x.since,
+})
+/** Whoever has waited longest comes first. Those that work keep their places, so nothing jumps. */
+function compare(a: Timed, b: Timed) {
+  const place = groupOf(a.mood)
+  if (place !== groupOf(b.mood)) return places[place] - places[groupOf(b.mood)]
+  if (place === 'waiting') return a.since - b.since
+  return place === 'working' ? a.started - b.started : b.since - a.since
+}
+/** The sessions in the app in the order of the list, for the keys that go from one to the next. */
+export const inOrder = (list: AgentTerminal[]) => [
+  ...list
+    .filter((x) => !x.ended)
+    .map((x) => ({ x, ...timesOf(x) }))
+    .sort(compare)
+    .map(({ x }) => x),
+  ...list.filter((x) => x.ended).sort((a, b) => b.ended!.at - a.ended!.at),
+]
+
+/**
+ * What goes on: first what needs the user. What is over comes after it, see days.ts. The two are apart
+ * because one of them changes all the time, and the other one can be very long.
+ */
+export function liveRows(q: About) {
+  const { words, only, opened } = q
+  const away = q.tab === 'outside' && !words.length
   const rows: ListRow[] = []
   const searched = words.length > 0
+  const rests = opened.has('rest')
   const has = (...texts: (string | null | undefined)[]) => !searched || hasWords(texts.join(' '), words)
-  function part(id: string, part: PartKind, counts: Counts, holds: boolean, agent?: string) {
-    const open = searched || !q.closed.has(id),
-      last = rows.at(-1)
-    const close = !open && last?.kind === 'part' && !last.open
-    rows.push({
-      ...{ key: 'part:' + id, kind: 'part', id, part, agent, open, counts, close },
-      holds: !open && holds,
-    })
+  const nameOfAgent = (id?: string | null) => q.names.get(id ?? '')?.name
+  function group(about: { group: GroupKind; id: string; count?: number }, holds: boolean) {
+    const open = searched || !q.closed.has(about.id)
+    const first = !rows.length
+    rows.push({ key: 'group:' + about.id, kind: 'group', ...about, open, holds: !open && holds, first })
     return open
   }
 
-  const inApp = !spot || spot.kind === 'task'
-  for (const { agent, sessions } of groups(q.list)) {
-    const name = q.names.get(agent)?.name
-    const mine = sessions.filter((x) =>
-      has(nameOf(x), x.look?.prompt, x.look?.name, x.task, x.look?.tree, name),
-    )
-    if (!mine.length) continue
-    const holds = inApp && mine.some((x) => x.id === q.chosen)
+  type Live = Timed & { row: ListRow; outside?: true }
+  const live: Live[] = []
+  for (const x of q.list)
     if (
-      part(
-        only ? 'own:here' : agent,
-        only ? 'here' : 'project',
-        countsOf(mine.map(moodOf)),
-        holds,
-        agent,
-      )
+      !x.ended &&
+      has(nameOf(x), x.look?.prompt, x.look?.name, x.task, x.look?.tree, nameOfAgent(x.agent))
     )
-      for (const x of mine) rows.push({ key: x.id, kind: 'here', x })
+      live.push({ row: { key: x.id, kind: 'here', x }, ...timesOf(x) })
+  for (const x of q.outside)
+    if (has(titleOf(x), x.name, x.prompt, x.dir, nameOfAgent(x.agent)))
+      live.push({
+        row: { key: keyOf(x), kind: 'outside', x },
+        mood: outsideMood(x),
+        since: x.since,
+        started: x.started,
+        outside: true,
+      })
+  for (const name of ['waiting', 'working', 'ready'] as const) {
+    const mine = live.filter((x) => !!x.outside === away && groupOf(x.mood) === name)
+    if (!mine.length) continue
+    mine.sort(compare)
+    const holds = mine.some((x) => x.row.key === q.current)
+    if (!group({ group: name, id: 'now:' + name, count: mine.length }, holds)) continue
+    // Among all projects, a session that only stays open is there when it has something new.
+    const news = ({ row }: Live, i: number) =>
+      row.key === q.current || (only ? i < few || mine.length === few + 1 : q.fresh.has(row.key))
+    const cut = name === 'ready' && !searched && !away ? mine.filter(news) : mine
+    const all = cut.length === mine.length || rests
+    rows.push(...(all ? mine : cut).map((x) => x.row))
+    if (cut.length < mine.length)
+      rows.push({
+        key: 'rest',
+        kind: 'rest',
+        count: mine.length - cut.length,
+        open: all,
+        more: cut.length > 0,
+      })
   }
-  const others = q.outside.filter((x) => has(titleOf(x), x.name, x.prompt, x.dir))
-  if (
-    others.length &&
-    part(
-      ...([only ? 'own:outside' : 'outside', 'outside'] as const),
-      ...([countsOf(others.map(outsideMood)), spot?.kind === 'outside'] as const),
-    )
-  )
-    for (const x of others) rows.push({ key: keyOf(x), kind: 'outside', x })
-  const none = countsOf([])
-  if (q.earlier && part('own:earlier', 'earlier', none, spot?.kind === 'stored'))
-    for (const s of q.earlier) rows.push({ key: 'earlier:' + s.id, kind: 'earlier', s })
-  if (q.said) {
-    part('said', 'said', none, false)
-    for (const s of q.said) rows.push({ key: 'said:' + s.id, kind: 'said', s })
+  // Those that come already, or wait for something there, cannot be brought.
+  if (away && q.outside.filter((x) => !x.copy && !x.waits).length > 1)
+    rows.push({ key: 'bring', kind: 'bring' })
+  // What a search finds in other windows has a place of its own. Those that wait come first.
+  const others = searched ? live.filter((x) => x.outside) : []
+  if (others.length) {
+    others.sort(compare)
+    const holds = others.some((x) => x.row.key === q.current)
+    if (group({ group: 'outside', id: 'now:outside', count: others.length }, holds))
+      rows.push(...others.map((x) => x.row))
   }
+  if (!live.some((x) => !!x.outside === away) && !searched && !only)
+    rows.push({ key: 'none', kind: 'none' })
+
   return rows
 }
 
+/** What a search has found in conversations. */
+export const saidRows = (list: SearchedSession[], first: boolean): ListRow[] => [
+  { key: 'group:said', kind: 'group', group: 'said', id: 'said', open: true, holds: false, first },
+  ...list.map((s) => ({ key: 'said:' + s.id, kind: 'said' as const, s })),
+]
+
 /** How high a row will be, before it is drawn, see lib/rows.ts. */
 export function guessRow(r: ListRow) {
-  if (r.kind === 'part') return 44
-  if (r.kind === 'earlier') return 52
+  if (r.kind === 'group') return 40
+  if (r.kind === 'over') return 49
   if (r.kind === 'said') return 54 + 44 * r.s.hits.length
-  const works = worksOf(r.x).length,
-    more = works > 6 || !!r.x.look?.past.length
-  return 52 + 39 * Math.min(6, works) + (more ? 27 : 0)
+  if (r.kind === 'rest' || r.kind === 'bring') return 40
+  if (r.kind === 'none') return 90
+  return 70
 }

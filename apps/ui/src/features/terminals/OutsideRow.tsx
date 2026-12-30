@@ -4,7 +4,8 @@ import { LoaderCircle, LogIn, SquareTerminal, X } from 'lucide-react'
 import { memo, useMemo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { outsideMood } from './list'
-import { OutsideMark } from './Mark'
+import { Project, Who } from './Facts'
+import { Ago, Says } from './SessionRow'
 import { keyOf, programOf, titleOf } from './model'
 import { ownerOutside } from './owner'
 import type { Acts } from './useActs'
@@ -24,6 +25,7 @@ export const OutsideRow = memo(function OutsideRow({
   task,
   busy,
   problem,
+  project,
   open,
   toggle,
   acts,
@@ -35,6 +37,8 @@ export const OutsideRow = memo(function OutsideRow({
   /** It is on its way. */
   busy: boolean
   problem?: Text
+  /** Named only where the list has several projects. */
+  project?: string
   open: boolean
   toggle: (name: string) => void
   acts: Acts
@@ -46,45 +50,64 @@ export const OutsideRow = memo(function OutsideRow({
   const label = t(
     x.copy ? 'terminals.open' : x.host === 'app' ? 'terminals.goOnHere' : 'terminals.moveHere',
   )
+  const mood = outsideMood(x),
+    // Something happens with it, so that is what there is to say.
+    special = busy || problem || x.problem || x.waits || x.copy
   return (
-    <div className="tmEntry" data-on={on}>
-      <div className="tmOut" data-copied={!!x.copy}>
+    <div className="slEntry" data-on={on} data-mood={mood} data-outside>
+      <div className="slLine" data-copied={!!x.copy}>
         <button
-          className="tmRow"
-          data-mood={outsideMood(x)}
+          className="slRow"
           aria-current={(on && !task) || undefined}
           onClick={() => acts.look({ kind: 'outside', name })}
         >
-          <OutsideMark x={x} />
+          <Who client={x.client} mood={mood} agent={project ? x.agent : undefined} />
           <span>
-            <b className="cut" title={title}>
-              {title}
-            </b>
-            <OutsideState x={x} busy={busy} problem={problem} />
+            <span className="slTop">
+              <b title={title}>{title}</b>
+              <Ago since={x.since} />
+            </span>
+            <span className="slBelow">
+              {project && <Project client={x.client} name={project} />}
+              {!special && (
+                <span className="slPlace" data-mood={mood}>
+                  {programOf(x.app) ?? t('terminals.anotherWindow')}
+                </span>
+              )}
+              {special ? (
+                <OutsideState x={x} busy={busy} problem={problem} />
+              ) : (
+                (!project || mood === 'waiting') && (
+                  <Says {...{ mood, title }} step={x.look?.doing} prompt={x.prompt} />
+                )
+              )}
+            </span>
           </span>
         </button>
-        {x.waits ? (
-          <button
-            className="iconBtn"
-            data-tip={t('terminals.stay')}
-            aria-label={t('terminals.stay')}
-            onClick={() => acts.stay(x.client, x.key)}
-          >
-            <X />
-          </button>
-        ) : (
-          <button
-            className="iconBtn"
-            data-tip={label}
-            aria-label={label + ': ' + title}
-            disabled={busy}
-            onClick={() => acts.bring(wanted(x))}
-          >
-            {busy ? <LoaderCircle className="turning" /> : x.copy ? <SquareTerminal /> : <LogIn />}
-          </button>
-        )}
+        <span className="slActs">
+          {x.waits ? (
+            <button
+              className="iconBtn small"
+              data-tip={t('terminals.stay')}
+              aria-label={t('terminals.stay')}
+              onClick={() => acts.stay(x.client, x.key)}
+            >
+              <X />
+            </button>
+          ) : (
+            <button
+              className="iconBtn small slBring"
+              data-tip={x.copy ? label : t('terminals.bringHere')}
+              aria-label={label + ': ' + title}
+              disabled={busy}
+              onClick={() => acts.bring(wanted(x))}
+            >
+              {busy ? <LoaderCircle className="turning" /> : x.copy ? <SquareTerminal /> : <LogIn />}
+            </button>
+          )}
+        </span>
       </div>
-      <Works owner={owner} at={task} open={open} toggle={() => toggle(name)} />
+      {on && <Works owner={owner} at={task} open={open} toggle={() => toggle(name)} />}
     </div>
   )
 })

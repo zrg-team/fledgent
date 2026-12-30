@@ -6,6 +6,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { onTheme } from '../theme/store'
 import { namesIn } from './names'
+import { save, saved } from './saved'
 import { between, looks, scrollBar, windows } from './screen'
 
 /**
@@ -53,16 +54,103 @@ function visit(address: string) {
   link.click()
 }
 
-/** Puts an empty terminal into `place`. */
+/** A terminal without a place is kept this long for the next session. */
+const kept = 60_000
+type Made = ReturnType<typeof make>
+let spare: { made: Made; timer: number } | undefined
+
+function drop() {
+  if (!spare) return
+  clearTimeout(spare.timer)
+  spare.made.screen.dispose()
+  spare = undefined
+}
+
+/**
+ * Puts a terminal into `place`. Making one takes longer than everything else that a click on a session
+ * does, so the last one goes from session to session. It still shows the session before, and a full
+ * reset (ESC c) has to come first. `close` gives it back. By then nothing may listen to it any more.
+ */
 export function openScreen(place: HTMLElement, look: keyof typeof looks) {
+  const old = look === 'client' ? spare?.made : undefined
+  if (old) {
+    clearTimeout(spare!.timer)
+    spare = undefined
+    old.move(place)
+  }
+  const made = old ?? make(place, look)
+  return {
+    ...made,
+    used: !!old,
+    close() {
+      if (look !== 'client' || spare || made.isTinted()) return made.screen.dispose()
+      made.screen.element?.remove()
+      // Another session often takes it at once. Else its rows can go.
+      const timer = window.setTimeout(() => {
+        made.screen.reset()
+        if (spare) spare.timer = window.setTimeout(drop, kept)
+      })
+      spare = { made, timer }
+    },
+  }
+}
+
+/** The size of the last one that somebody worked in. The next one most likely gets the same. */
+const sizeKey = 'fledgent-terminal-size'
+function lastSize(): TerminalSize {
+  const [cols, rows] = (saved(sizeKey) ?? '').split('x').map(Number)
+  return { cols: between(20, cols || 120, 500), rows: between(4, rows || 40, 200) }
+}
+
+/** What most clients draw with: plain, bold and faint letters, and their lines and marks. */
+const letters = () => {
+  const plain = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).join('')
+  return (
+    [0, 1, 2].map((style) => `\x1b[0;${style}m${plain}\r\n`).join('') +
+    '\x1b[0m─│╭╮╰╯┌┐└┘├┤━█▌▐▀▄•·●○⏺⎿✻✓✗❯›…'
+  )
+}
+/**
+ * Makes the terminal that the next session takes, with its size and its first letters: together they
+ * take longer than the rest of the page. `look` is the class of the places it goes to.
+ */
+export function prepareScreen(look: string) {
+  if (spare) return
+  const place = document.createElement('div'),
+    inner = document.createElement('div')
+  // It draws only on the page. Nobody sees it there.
+  place.className = look
+  Object.assign(place.style, {
+    position: 'fixed',
+    inset: '0 auto auto 0',
+    width: '900px',
+    height: '300px',
+    visibility: 'hidden',
+  })
+  place.dataset.client = 'any'
+  place.inert = true
+  place.append(inner)
+  document.body.append(place)
+  const made = make(inner, 'client')
+  const { cols, rows } = lastSize()
+  made.screen.resize(cols, rows)
+  made.screen.write(letters())
+  spare = { made, timer: window.setTimeout(drop, kept) }
+  // A session that opens before this takes it from there.
+  window.setTimeout(() => place.remove(), 500)
+}
+
+function make(first: HTMLElement, look: keyof typeof looks) {
+  let place = first,
+    tinted = false
   const screen = new Terminal({
     ...looks[look],
     ...colors(place),
     fontFamily: getComputedStyle(place).fontFamily,
     fontWeightBold: '600',
     scrollback: look === 'client' ? 10000 : 5000,
-    // The width of the scroll bar.
-    overviewRuler: { width: scrollBar },
+    overviewRuler: {},
+    fastScrollSensitivity: 6,
     // The text for screen readers takes the place of input from emoji lists and dictation.
     screenReaderMode: look === 'log',
     allowProposedApi: true,
@@ -76,11 +164,22 @@ export function openScreen(place: HTMLElement, look: keyof typeof looks) {
   screen.unicode.activeVersion = '11'
   screen.loadAddon(new WebLinksAddon((_, address) => visit(address)))
   screen.open(place)
-  // It ends together with the terminal.
+  // The width of the scroll bar. Known from the start, there would also be a ruler for marks, which is
+  // drawn again in a picture of its own after all output. Any other option makes it take effect.
+  screen.options.overviewRuler!.width = scrollBar
+  screen.options.fastScrollSensitivity = 5
+  // It ends together with the terminal. Without a place there are no colors to be read.
   screen.loadAddon({
     activate() {},
-    dispose: onTheme(() => Object.assign(screen.options, colors(place))),
+    dispose: onTheme(() => (place.isConnected ? Object.assign(screen.options, colors(place)) : drop())),
   })
+  if (look === 'client') screen.onResize(({ cols, rows }) => save(sizeKey, cols + 'x' + rows))
+  // A reset does not take back the colors that a program has set.
+  for (const code of [4, 10, 11, 12])
+    screen.parser.registerOscHandler(code, (text) => {
+      tinted ||= !text.endsWith('?')
+      return false
+    })
   // Without a graphics card, or with very many terminals, the browser draws the text itself.
   try {
     const card = new WebglAddon()
@@ -89,6 +188,15 @@ export function openScreen(place: HTMLElement, look: keyof typeof looks) {
   } catch {}
   return {
     screen,
+    /** Whether a program has changed what the colors stand for. */
+    isTinted: () => tinted,
+    move(to: HTMLElement) {
+      place = to
+      place.append(screen.element!)
+      screen.options.disableStdin = false
+      // Its picture is lost on the way.
+      screen.refresh(0, screen.rows - 1)
+    },
     /** The size that fills the place, if it is visible. */
     room(): TerminalSize | undefined {
       const size = fit.proposeDimensions()

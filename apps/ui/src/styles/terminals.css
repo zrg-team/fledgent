@@ -30,7 +30,7 @@
 .tmSplit {
   display: grid;
   flex: 1;
-  grid-template-columns: 296px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   min-height: 0;
 }
 .tmList {
@@ -54,6 +54,10 @@
   overflow-y: auto;
   overflow-anchor: none;
 }
+/* Its size never depends on its lines. So the page around it stays as it is when they change. */
+.tmSplit > .tmList > .tmScroll {
+  contain: strict;
+}
 /* Only the lines that can be seen are here, between two empty elements, see lib/rows.ts. */
 .tmRows {
   flex: none;
@@ -61,73 +65,6 @@
 .tmLine {
   display: flow-root;
   padding-bottom: 1px;
-}
-.tmLine[data-kind='part']:not([data-close]) {
-  padding-top: 12px;
-}
-/* The name of a project, or of another part. A click closes it. */
-.tmList header {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  min-height: 30px;
-  padding: 0;
-}
-.tmList h2 {
-  flex: 1;
-  min-width: 0;
-}
-.tmList header .avatar {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-.tmFold {
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  height: 28px;
-  padding: 0 6px 0 5px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 520;
-  letter-spacing: -0.006em;
-  text-align: left;
-}
-.tmFold:hover {
-  color: var(--ink);
-}
-.tmFold > svg {
-  width: 13px;
-  height: 13px;
-  margin-right: -2px;
-  opacity: 0.75;
-  transition: rotate 0.2s var(--ease);
-}
-.tmFold[aria-expanded='false'] > svg {
-  rotate: -90deg;
-}
-.tmFold > .count {
-  margin-left: auto;
-}
-.tmFold[data-holds='true'] {
-  background: var(--sel);
-  color: var(--ink);
-}
-.tmFold:disabled {
-  color: var(--muted);
-  opacity: 1;
-}
-.tmFold:disabled > svg {
-  display: none;
-}
-.tmList header .link {
-  padding: 2px 6px;
-}
-.tmList header > .turning {
-  margin: 0 7px;
-  color: var(--muted);
 }
 /* One session. What it does stands below its name. */
 .tmRow {
@@ -162,33 +99,25 @@
 .tmRow:is([data-mood='ended'], [data-mood='stopped']):not([aria-current]) :is(b, .tmMark) {
   opacity: 0.68;
 }
-:is(.tmRow, .tmWork, .tmMore, .tmPlace, .tmFold):focus-visible {
+:is(.tmRow, .tmWork, .tmMore, .tmPlace):focus-visible {
   outline-offset: -2px;
 }
-/* What the keys do, while there is room for it. */
-.tmList footer {
+/* What the keys do, beside the list while no session is open. */
+.tmHints {
   display: grid;
-  gap: 10px;
-  margin-top: auto;
-  padding: 28px 8px 0;
+  gap: 8px;
+  width: min(280px, 100%);
+  margin: 22px 0 0;
   color: var(--muted);
   font-size: 12px;
 }
-.tmList footer p {
-  font-size: inherit;
-}
-.tmList dl {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-.tmList dl div {
+.tmHints div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.tmList dd {
+.tmHints dd {
   display: flex;
   gap: 4px;
   margin: 0;
@@ -198,12 +127,6 @@
  * What a session runs beside itself: its sub-agents, commands, timers and servers. A line goes
  * from the mark of the session to each of them, and from a sub-agent to what it has started.
  */
-.tmEntry {
-  --wire-tone: var(--hair2);
-}
-.tmEntry[data-on='true'] {
-  --wire-tone: var(--line);
-}
 :is(.tmWorks, .tmWorks ul) {
   display: grid;
   gap: 1px;
@@ -309,29 +232,6 @@
 }
 .tmMore:hover {
   color: var(--ink);
-}
-
-/* Sessions in other windows. The button at the end of a row brings one over. */
-.tmOut {
-  position: relative;
-}
-.tmOut > .tmRow {
-  padding-right: 46px;
-}
-.tmOut > .iconBtn {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  width: 32px;
-  height: 32px;
-  margin-top: -16px;
-}
-.tmOut > .iconBtn:not(:disabled, :hover) {
-  color: var(--accent);
-}
-/* A copy of it goes on in the app. */
-.tmOut[data-copied='true'] > .tmRow > * {
-  opacity: 0.62;
 }
 
 /* ---------- The mark of a client with its light ---------- */

@@ -20,11 +20,16 @@ export const warm = (page: string) =>
 /**
  * A large part of the page with a file of its own, which is read when it is needed for the first
  * time. From then on it is there at once, like every other part. One that is a page has its name.
+ * `near` is what else can be done when somebody points at what opens it.
  */
-export function part<C extends (props: never) => ReactNode>(load: () => Promise<C>, page?: string): C {
+export function part<C extends (props: never) => ReactNode>(
+  load: () => Promise<C>,
+  page: string | string[] = [],
+  near?: () => unknown,
+): C {
   let ready: FunctionComponent<object> | undefined
   const read = () => load().then((loaded) => (ready = loaded as unknown as FunctionComponent<object>))
-  if (page) files.set(page, read)
+  for (const name of [page].flat()) files.set(name, () => read().then(near))
   function Part(props: object) {
     const [, show] = useState(!!ready)
     useEffect(() => {

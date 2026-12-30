@@ -26,6 +26,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::LazyLock,
     thread,
     time::{Duration, Instant, SystemTime},
@@ -103,11 +104,43 @@ impl Own for Claude {
 /// What is remembered from one look to the next.
 #[derive(Default)]
 struct Known {
-    logs: HashMap<String, (Instant, PathBuf)>,
     metas: HashMap<PathBuf, (SystemTime, Meta)>,
     flows: HashMap<PathBuf, Flow>,
 }
-impl Known {
+/// What is the same for all folders: the logs, and the sessions as they were in this round.
+#[derive(Default)]
+struct Common {
+    logs: HashMap<String, (Instant, PathBuf)>,
+    round: u64,
+    entries: Rc<Vec<Rc<Entry>>>,
+    /// What each file said when it was read, and its time and size then.
+    said: HashMap<PathBuf, ((SystemTime, u64), Rc<Entry>)>,
+}
+impl Common {
+    /// Windows tells time and size of all files together with their names, so only those are opened
+    /// that somebody has written to.
+    fn entries(&mut self, home: &Path, round: u64) -> Rc<Vec<Rc<Entry>>> {
+        if self.round == round {
+            return self.entries.clone();
+        }
+        let mut before = std::mem::take(&mut self.said);
+        let files = fs::read_dir(home.join("sessions")).into_iter().flatten().flatten();
+        let list = files.filter_map(|file| {
+            let path = file.path();
+            path.extension().filter(|e| *e == "json")?;
+            let about = file.metadata().ok()?;
+            let stamp = (about.modified().ok()?, about.len());
+            // Some disks count in steps, and another state can have as many letters.
+            let settled = stamp.0.elapsed().is_ok_and(|age| age > Duration::from_secs(1));
+            let old = before.remove(&path).filter(|(old, _)| settled && *old == stamp);
+            let entry = old.map(|(_, entry)| entry).or_else(|| entry(&path).map(Rc::new))?;
+            self.said.insert(path, (stamp, entry.clone()));
+            Some(entry)
+        });
+        self.entries = Rc::new(list.collect());
+        self.round = round;
+        self.entries.clone()
+    }
     /// The log of a session. Its folder is named after the place where it was started.
     fn log(&mut self, projects: &Path, session: &str) -> Option<PathBuf> {
         // The ID becomes a file name, so it must not lead anywhere else.
@@ -126,6 +159,8 @@ impl Known {
         self.logs.insert(session.to_owned(), (Instant::now(), path.clone()));
         Some(path)
     }
+}
+impl Known {
     fn meta(&mut self, log: &Path) -> Option<Meta> {
         let about = fs::metadata(log.with_extension("meta.json")).ok()?;
         self.meta_of(log, about.modified().ok()?)
@@ -509,9 +544,9 @@ fn dir(line: &[u8]) -> Option<PathBuf> {
 }
 fn sessions(w: &mut Watch, home: &Path, now: i64) -> Vec<Found> {
     let mut list = Vec::new();
-    let files = fs::read_dir(home.join("sessions")).into_iter().flatten().flatten();
-    for file in files.map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json")) {
-        let Some(entry) = entry(&file) else { continue };
+    let round = w.round;
+    let entries = w.shared.of::<Common>().entries(home, round);
+    for entry in entries.iter() {
         // The file of a program that crashed stays behind, and its number can be used again.
         let started = |p: &Proc| p.start <= entry.started_at + 5000;
         let Some(start) = w.procs.all.get(&entry.pid).filter(|p| started(p)).map(|p| p.start)
@@ -520,10 +555,10 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Vec<Found> {
         };
         let log = match w.everywhere {
             true => None,
-            false => known(w).log(&home.join("projects"), &entry.session_id),
+            false => w.shared.of::<Common>().log(&home.join("projects"), &entry.session_id),
         };
         // A session can move to a worktree after it started.
-        let dirs = [log.as_ref().and_then(|p| w.dirs.of(p, dir)), Some(entry.cwd.clone())];
+        let dirs = [log.as_ref().and_then(|p| w.dirs.of(p, round, dir)), Some(entry.cwd.clone())];
         let Some(dir) = dirs.into_iter().flatten().find(|d| w.inside(d)) else {
             // Its programs are not strays of this folder.
             w.clients.insert(entry.pid);
@@ -537,8 +572,8 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Vec<Found> {
         let track = log.as_ref().and_then(|p| w.follow(p, None, fold));
         out.push(session(w, now, entry.pid, start, &dir, log, track, |s| {
             s.id = format!("claude-{}", entry.pid);
-            s.key = Some(entry.session_id);
-            s.name = entry.name;
+            s.key = Some(entry.session_id.clone());
+            s.name = entry.name.clone();
             s.started = if entry.started_at > 0 { entry.started_at } else { start };
             s.state = match entry.status.as_deref() {
                 Some("busy" | "running") => State::Working,

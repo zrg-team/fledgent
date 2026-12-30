@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from 'react'
 import { clientCell, gridFor } from '../../lib/screen'
 
 /** What is around the text when only one session is shown, see terminals.css. */
-const list = 296
+const list = 320
 const header = 54
 const edge = 18
 /** The head of the page that has all sessions, see shell.css. */

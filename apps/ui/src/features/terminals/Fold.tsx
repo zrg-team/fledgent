@@ -1,9 +1,8 @@
-import { ChevronDown } from 'lucide-react'
-import { type ReactNode, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { Counts } from './list'
 
-/** The parts of the list that the user has closed: a project, or a part of the page of one. */
+/** The parts of the list that the user has closed, like a day. */
 const place = 'fledgent.closedSessions'
 let closed: ReadonlySet<string> = new Set(read())
 const listeners = new Set<() => void>()
@@ -35,44 +34,6 @@ function follow(tell: () => void) {
   return () => void listeners.delete(tell)
 }
 export const useClosed = () => useSyncExternalStore(follow, () => closed)
-
-/** The name of a part of the list. A click closes it, and then it says how its sessions are doing. */
-export function FoldTitle({
-  id,
-  open,
-  holds,
-  fixed,
-  counts,
-  children,
-}: {
-  id: string
-  open: boolean
-  /** The session on the page is in this part, and cannot be seen. */
-  holds: boolean
-  /** It stays open, whatever the user has closed. */
-  fixed: boolean
-  /** How its sessions are doing. */
-  counts: Counts
-  children: ReactNode
-}) {
-  const { t } = useI18n()
-  return (
-    <h2>
-      <button
-        className="tmFold"
-        aria-expanded={open}
-        data-holds={holds}
-        disabled={fixed}
-        title={fixed ? undefined : t(open ? 'terminals.fold' : 'terminals.unfold')}
-        onClick={() => fold(id, !open)}
-      >
-        <ChevronDown />
-        {children}
-        {!open && <CountBadge counts={counts} />}
-      </button>
-    </h2>
-  )
-}
 
 /** How many sessions there are. Its color says whether one of them needs the user, or works. */
 export function CountBadge({ counts: { all, waiting, working } }: { counts: Counts }) {

@@ -10,11 +10,21 @@ type Held = { from: number; base: number; pace: number; last: number }
  * Fading looks smooth with few pictures, and a movement needs those of a film. Twelve a second are
  * enough for a map with many small things that move. Figures made of pixels have as many as a drawn
  * film. They are on every page and move all day, and each picture costs the same as for a large thing.
+ *
+ * All of these are multiples of one step, and everything moves on it. Two things that move at different
+ * times would need twice as many pictures.
  */
-const fading = 100,
-  moving = 40,
-  many = 80,
-  figure = 125
+const step = 40
+const fading = 3 * step,
+  moving = step,
+  many = 2 * step,
+  figure = 3 * step
+/** How many times something with this pace has moved since the page was opened. */
+const count = (at: number, pace: number) => Math.floor((at + 1) / pace)
+/** A timer leaves out the part after the point, and then it would be too early. */
+const untilNext = (pace: number) => Math.ceil(pace - (performance.now() % pace))
+/** Waits for the next move of the others, for something that changes the page by itself all the time. */
+export const onBeat = () => new Promise<void>((done) => setTimeout(done, untilNext(many)))
 /** Most things that turn are gone before this, so they turn as smoothly as the screen can. */
 const patience = 3000
 /** Figures rest when somebody has worked in another window for this long. */
@@ -46,7 +56,7 @@ function tick() {
   // All are asked before the first one is moved, or the browser would work out the styles for each.
   for (const run of [...held.keys()]) if (run.playState !== 'paused') held.delete(run)
   for (const [run, at] of awake())
-    if (now - at.last >= at.pace - 8) {
+    if (count(now, at.pace) !== count(at.last, at.pace)) {
       at.last = now
       if (!isAway(run)) run.currentTime = at.base + now - at.from
     }
@@ -57,7 +67,7 @@ function plan() {
   clearTimeout(timer)
   timer = 0
   const all = unseen() ? [] : awake()
-  if (all.length) timer = window.setTimeout(tick, Math.min(...all.map(([, at]) => at.pace)))
+  if (all.length) timer = window.setTimeout(tick, untilNext(Math.min(...all.map(([, at]) => at.pace))))
 }
 function hold(run: Animation, pace: number) {
   if (held.has(run) || run.playState !== 'running') return

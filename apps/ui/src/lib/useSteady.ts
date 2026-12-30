@@ -7,6 +7,15 @@ export function useShared<T>(next: T): T {
   return (last.current = share(last.current, next))
 }
 
+/** The same for a long list whose entries are only compared, not looked into. */
+export function useSame<T>(next: readonly T[]): readonly T[] {
+  const last = useRef(next),
+    old = last.current
+  if (old !== next && (old.length !== next.length || next.some((x, i) => x !== old[i])))
+    last.current = next
+  return last.current
+}
+
 type Call = (...args: unknown[]) => unknown
 
 /**

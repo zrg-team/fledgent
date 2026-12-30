@@ -109,6 +109,12 @@ impl Watcher {
         }
         self.program.raw(&question)
     }
+    /// What runs in each of these folders, in their order. None for one that cannot be looked at.
+    pub fn looks(&self, roots: &[String]) -> Res<Vec<Option<Live>>> {
+        let mut question = place(&self.world);
+        question.insert("roots".into(), json!(roots));
+        self.program.ask(&question)
+    }
     /// The runs of Fledgent itself. `kept` is the folder with their files.
     pub fn runs(&self, kept: &str) -> Res<Vec<Ran>> {
         let all: Vec<Box<RawValue>> = self.program.ask(&json!({ "kept": kept }))?;

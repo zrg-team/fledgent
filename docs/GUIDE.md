@@ -342,11 +342,11 @@ The background process runs while the computer is on, and starts again when you 
 
 **Sessions** in the main menu has the sessions of all your projects. Each one is the real client in a terminal, so everything works as you know it: typing, menus, approval prompts, pasting text and pictures. Shift+Enter starts a new line.
 
-- **Start one** with **New session**, with the plus beside a project, or with **Run agent** in a project. You can type the first task right there, or continue the last conversation in that project. Paste screenshots and other files into the dialog, or add them with **Attach files**: up to 10, with 20 MB in total. The agent gets copies in the temporary folder of your computer, which Fledgent deletes after 30 days.
-- **See who needs you.** The list shows what each agent does now: its current step, that it waits for your answer, or that it has finished. On other pages you get a notification, and a click opens the right terminal. OpenCode and Codex tell less about themselves than Claude Code, so some of their sessions only say that they run.
-- **Go to the project** with the folder icon above the terminal, or the one beside its name in the list.
+- **Start one** with **New session**, with the plus beside the search field of a project, or with **Run agent**. You can type the first task right there, or continue the last conversation in that project. Paste screenshots and other files into the dialog, or add them with **Attach files**: up to 10, with 20 MB in total. The agent gets copies in the temporary folder of your computer, which Fledgent deletes after 30 days.
+- **See who needs you.** The list has those that need you at the top, then those that work, then those that are ready. It shows what each agent does now: its current step, that it waits for your answer, or that it has finished. On other pages you get a notification, and a click opens the right terminal. OpenCode and Codex tell less about themselves than Claude Code, so some of their sessions only say that they run.
+- **Go to the project** with the folder icon above the terminal.
 - **See what a session has made.** The **Results** icon above it, a page with a check mark, shows how many files that is, and opens them on its right: pages, pictures, videos, sounds, texts and code. Select one to see it there. Drag the left edge of the panel to make it wider. File names in the text can be clicked, too, and `app.ts:42` opens at line 42. See [What one session has made](#what-one-session-has-made).
-- **Collapse a project** by selecting its name in the list. It then shows how many of its sessions run, in orange when one needs you. Fledgent remembers what you collapsed.
+- **Look back.** The page of all projects shows only what goes on. **Show finished sessions** at the end of the list opens the rest, day by day. Select the name of a part or a day to collapse it, and Fledgent remembers that.
 - **Find a session or a chat** with the search field above the list. It shows the sessions whose name, request, branch or project fits, and below them the conversations in which it was said, also those that ended long ago. All words have to be there, in any order, and accents do not matter: `dang nhap` also finds `Đăng nhập`. Select a line that was found to open the conversation at that place. Nothing leaves your computer for this.
 - **Find something in a conversation** with the magnifying glass above it or with Ctrl+Shift+F. The places stand beside the conversation, newest first. Enter goes to the next one and Shift+Enter back. The wrench also searches what tools were given and gave back. In a running session you then see its saved conversation, and **Back to the terminal** leads back.
 - **Work with one or with all.** **One** shows a session beside the list. **Side by side** shows all running sessions at once, and you type in the one you select.
@@ -361,9 +361,9 @@ To use your own terminal, open **Other ways to start** in the same dialog.
 
 The **Sessions** tab of a project works the same way, with only the sessions of that project, and all of them:
 
-- **In Fledgent** has those that you started here, and [what Fledgent itself asks](#what-fledgent-itself-asks) for this project.
-- **In other windows** has those that run in your own terminal, in an editor or in another app. See [Bring in sessions from other places](#bring-in-sessions-from-other-places).
-- **Earlier** has those that have ended, newest first, also the ones you never ran in Fledgent. Select one to read it, or **Continue session** to go on with it. More of them come as you scroll down.
+- **What goes on is at the top:** first **Needs you**, then **Working**, then **Ready**. Of many quiet sessions you see the newest, and a line below them opens the rest. [What Fledgent itself asks](#what-fledgent-itself-asks) for this project is there, too.
+- **Other windows** is a tab above the list. It is there while sessions of this project run in your own terminal, in an editor or in another app. See [Bring in sessions from other places](#bring-in-sessions-from-other-places).
+- **What is over comes below, day by day,** and after a month by month. It is the same in both tabs, and also has the sessions you never ran in Fledgent. The same request, sent several times on one day, is one line with a number that opens. Select a session to read it, or **Continue session** to go on with it. More of them come as you scroll down.
 
 The number on the tab counts the sessions that run, in Fledgent and in other windows. It turns orange when one needs you. Select the name of a part to collapse it. The search field looks only through the sessions of this project.
 
@@ -379,7 +379,7 @@ You cannot type into such a run. Each question goes to the client by itself, in 
 
 ### Bring in sessions from other places
 
-Sessions that you started elsewhere, such as in your own terminal or in VS Code, are listed under **In other windows** while they run. Select one to read along. It looks like a session in Fledgent and follows the original while that goes on, but its message field is locked until you bring the session in. Fledgent draws this view from the saved conversation, so menus and approval prompts of the other window are not in it. What such a session started hangs on a line below it as well, and you can read it the same way.
+Sessions that you started elsewhere, such as in your own terminal or in VS Code, are listed in the tab **Other windows** while they run. Select one to read along. It looks like a session in Fledgent and follows the original while that goes on, but its message field is locked until you bring the session in. Fledgent draws this view from the saved conversation, so menus and approval prompts of the other window are not in it. What such a session started hangs on a line below it as well, and you can read it the same way.
 
 - **Move one** with **Move here**, or all of them with **Bring all here**. Fledgent closes the session in the other window and goes on with the same conversation here. A session that is still working comes over when it is done, unless you choose **Stop it and move now**. Commands that it still runs in the background end when it moves.
 - **When an app keeps the session open,** as an editor does, Fledgent goes on with a copy, and the original stays as it is. While the copy runs, the original is marked **Goes on here** and opens the same copy, so there is never a second one.

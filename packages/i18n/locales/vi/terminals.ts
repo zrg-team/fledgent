@@ -1,11 +1,26 @@
 import type { Translated } from '../../types'
 
 export const terminals: Translated<'terminals'> = {
+  // Một danh sách, trước theo việc đang diễn ra rồi theo ngày
+  dayToday: 'Hôm nay',
+  dayBefore: 'Hôm qua',
+  waitsForYou: 'Đang chờ bạn trả lời',
+  helpers: '{count} agent phụ đang giúp',
+  commandsRun: '{count} lệnh chạy nền',
+  same: '{count} phiên khác cùng tên',
+  sameLess: 'Chỉ hiện phiên mới nhất',
+  moreReady: '{count} phiên sẵn sàng khác',
+  otherWindows: 'Cửa sổ khác',
+  bringHere: 'Đưa vào đây',
+  showReady: 'Hiện {count} phiên sẵn sàng',
+  showFinished: 'Hiện các phiên đã kết thúc',
+  hideFinished: 'Ẩn các phiên đã kết thúc',
+  nothingRuns:
+    'Không có phiên nào đang diễn ra. Bắt đầu một phiên, hoặc mở phiên đã kết thúc để làm tiếp.',
   sessions: 'Các phiên',
   chooseOne: 'Chọn một phiên',
   otherProject: 'Dự án đã xóa',
   newSession: 'Phiên mới',
-  startIn: 'Phiên mới trong {name}',
   view: 'Cách xem',
   viewOne: 'Từng phiên',
   viewAll: 'Cạnh nhau',
@@ -22,6 +37,7 @@ export const terminals: Translated<'terminals'> = {
   mood_stopped: 'Đã dừng',
   mood_failed: 'Bị lỗi',
   done: 'Đã xong',
+  answered: 'Có câu trả lời mới',
   count_waiting: '{count} cần bạn trả lời',
   count_working: '{count} đang làm việc',
   count_idle: '{count} sẵn sàng',
@@ -168,7 +184,6 @@ export const terminals: Translated<'terminals'> = {
   inApp: 'Trong Fledgent',
   fold: 'Thu gọn',
   unfold: 'Mở rộng',
-  earlier: 'Trước đây',
   noneOpen: 'Chưa mở phiên nào ở đây',
   noneOpenBody:
     'Bắt đầu một phiên mới, hoặc chọn một phiên trước đây trong danh sách để đọc và làm tiếp. Các phiên của dự án này chạy ở cửa sổ khác cũng có trong danh sách.',

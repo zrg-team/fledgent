@@ -1,5 +1,9 @@
 /** So many pixels before and after the visible part are drawn, too, and a third of it at least. */
 const ahead = 900
+/** After a jump only so many are drawn at first, because the picture waits for them. */
+const bare = 120
+/** The others follow when nothing has moved for this many milliseconds. */
+const fill = 50
 /** Turning the wheel is over after this many milliseconds. */
 const rest = 140
 /** This close to the end counts as the end. */
@@ -53,6 +57,8 @@ export class Rows {
   private next?: Range
   private wanted?: { key: string; where: Where }
   private timer = 0
+  /** Waits to draw the rows around those of a jump. */
+  private filling = 0
   /** The rows on the page, as they were drawn last. */
   private there: readonly string[] = []
   private readonly watched = new Set<Element>()
@@ -94,7 +100,9 @@ export class Rows {
       same = this.index.get(old[i]!) ?? -1
       if (same < 0) moved += this.sizes.get(old[i]!) ?? 0
     }
-    if (same < 0) this.drift = 0
+    // Whoever is at the very top stays there, and sees what comes first now.
+    const atTop = !this.atEnd && !this.among && this.top <= 1
+    if (same < 0 || atTop) this.drift = 0
     else this.drift = at + moved - this.starts[same]!
     if (this.follows || !this.room) {
       const size = Math.max(10, this.to - this.from)
@@ -135,6 +143,7 @@ export class Rows {
     return () => {
       box.removeEventListener('scroll', scrolled)
       clearTimeout(this.timer)
+      clearTimeout(this.filling)
       this.watcher?.disconnect()
       this.watched.clear()
     }
@@ -149,10 +158,26 @@ export class Rows {
     this.top = top
     clearTimeout(this.timer)
     this.timer = window.setTimeout(() => this.settle(), rest)
+    clearTimeout(this.filling)
+    this.filling = 0
     if (!this.cover()) return
     // After a jump with the scroll bar nothing of the new place is there yet.
-    const first = this.first()
-    this.draw(first < this.from || first >= this.to)
+    const first = this.first(),
+      jump = first < this.from || first >= this.to
+    if (jump) {
+      this.next = this.range(bare)
+      this.filling = window.setTimeout(() => this.fill(), fill)
+    }
+    this.draw(jump)
+  }
+  private fill() {
+    this.filling = 0
+    if (this.box?.isConnected && this.cover()) this.draw(false)
+  }
+  /** What can be seen is there, and the rest is on its way. */
+  private waits() {
+    const [from, to] = this.range(0)
+    return !!this.filling && this.from <= from && this.to >= to
   }
 
   /** After every change of the page: measures, puts everything into its place, and draws the rest. */
@@ -199,6 +224,7 @@ export class Rows {
       else this.space()
       if (Math.abs(moved) > 0.5) this.go(this.top)
     }
+    if (this.waits()) return
     if (this.cover()) this.draw(false)
     else this.wanted = undefined
   }
@@ -278,7 +304,8 @@ export class Rows {
     }
     return Math.max(0, low)
   }
-  private first() {
+  /** The first row that can be seen. */
+  first() {
     return this.rowAt(this.top - this.lead - this.drift)
   }
   /** Chooses other rows to draw when those on the page are not enough. */
@@ -300,7 +327,7 @@ export class Rows {
     else if (this.follows) y = (this.starts.at(-1) ?? 0) - this.room
     let from = this.rowAt(y - more),
       to = Math.min(this.keys.length, this.rowAt(y + this.room + more) + 1)
-    if (more === ahead)
+    if (more === ahead || more === bare)
       for (const [i, most] of this.held()) {
         if (i < from && from - i < most) from = i
         if (i >= to && i - to < most) to = i + 1

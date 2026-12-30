@@ -2,6 +2,14 @@
 
 The part of a version is shown in the app before people update to it, so it is a short list for users.
 
+## 0.17.0
+
+- **A new list of sessions.** What needs you comes first, then what works, then what is ready. Below that is what is over, day by day, and the same request sent several times is one line.
+- **Sessions in other windows have a tab of their own,** right above the list, so you find them at once.
+- **All projects at a glance.** The page of all sessions shows only what goes on. One line at the end opens the finished ones.
+- **Changing between sessions is more than twice as fast,** also with very long ones. A list of thousands of sessions stays just as smooth.
+- **Working sessions need less of your computer,** alone and side by side.
+
 ## 0.16.0
 
 - **Fledgent stays beside the clock.** Close the window, and a small icon shows when a session needs you. A click opens it. It needs almost no memory, and you can turn it off in the settings.
