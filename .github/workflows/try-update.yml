@@ -26,7 +26,8 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: programs
         with:
           path: |
             engines/*/target/downloads
@@ -34,8 +35,16 @@ jobs:
           key: try-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engines/**/*.rs', 'engines/**/Cargo.lock', 'engines/*/parts.json') }}
       - run: npm ci
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb dbus-x11
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb dbus-x11 imagemagick
       - run: npm run desktop:prepare
+      # Also when the trial fails, so that the next one does not compile everything again.
+      - if: steps.programs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            engines/*/target/downloads
+            engines/scan/target/release
+          key: ${{ steps.programs.outputs.cache-primary-key }}
       - run: node scripts/try-update.mjs
       - if: always()
         uses: actions/upload-artifact@v4

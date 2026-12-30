@@ -245,16 +245,17 @@ async function byHand() {
   check('the new version opens by itself', now.current === next, `${took} s after the click`)
   await until('its own look', async () => (await window.news()).stage === 'idle')
   await window.picture('6-new-version')
-  await window.run(
-    `[...document.querySelectorAll('.sideItem')].find((x) => x.innerText.includes('Settings')).click()`,
-  )
+  // In a small window the menu has no words.
+  await window.run(`[...document.querySelectorAll('.sideItem')].at(-1).click()`)
   await window.picture('7-settings')
 }
 /** The app goes on alone, and writes down each step. */
 async function byItself() {
   const diary = `${out}/steps.txt`
   const env = { ...process.env, FLEDGENT_TRIAL: diary }
-  const [file, ...args] = mac ? [app] : ['xvfb-run', '-a', 'dbus-run-session', app]
+  // The screen would end with the first window, before the new one opens.
+  const stay = ['sh', '-c', '"$0"; sleep 600', app]
+  const [file, ...args] = mac ? [app] : ['xvfb-run', '-a', 'dbus-run-session', ...stay]
   const window = spawn(file, args, { env, detached: true, stdio: 'inherit' })
   const steps = () => (fs.existsSync(diary) ? fs.readFileSync(diary, 'utf8').trim().split('\n') : [])
   const clock = Date.now()
@@ -262,7 +263,19 @@ async function byItself() {
     log(e.message),
   )
   log(steps().join(' → '))
+  log(
+    String(spawnSync('ps', ['-eo', 'pid,ppid,etime,args']).stdout)
+      .match(/.*[Ff]ledgent.*/g)
+      ?.join('\n'),
+  )
   check('the new version opens by itself', steps().includes(`idle ${next}`), `${Date.now() - clock} ms`)
+  // The page needs a moment on these machines, and a white window would be a mistake.
+  await sleep(10_000)
+  if (!mac) {
+    const auth = String(spawnSync('ps', ['-eo', 'args']).stdout).match(/-auth (\S+)/)?.[1]
+    const screen = { ...process.env, DISPLAY: ':99', XAUTHORITY: auth }
+    spawnSync('import', ['-window', 'root', `${out}/new-version.png`], { env: screen, stdio: 'inherit' })
+  }
   if (mac) {
     spawnSync('screencapture', ['-x', `${out}/new-version.png`])
     const signed = spawnSync('codesign', ['--verify', '--strict', '/Applications/Fledgent.app'])
