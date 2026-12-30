@@ -245,9 +245,8 @@ async function byHand() {
   check('the new version opens by itself', now.current === next, `${took} s after the click`)
   await until('its own look', async () => (await window.news()).stage === 'idle')
   await window.picture('6-new-version')
-  await window.run(
-    `[...document.querySelectorAll('.sideItem')].find((x) => x.innerText.includes('Settings')).click()`,
-  )
+  // In a small window the menu has no words.
+  await window.run(`[...document.querySelectorAll('.sideItem')].at(-1).click()`)
   await window.picture('7-settings')
 }
 /** The app goes on alone, and writes down each step. */
@@ -270,6 +269,13 @@ async function byItself() {
       ?.join('\n'),
   )
   check('the new version opens by itself', steps().includes(`idle ${next}`), `${Date.now() - clock} ms`)
+  // The page needs a moment on these machines, and a white window would be a mistake.
+  await sleep(10_000)
+  if (!mac) {
+    const auth = String(spawnSync('ps', ['-eo', 'args']).stdout).match(/-auth (\S+)/)?.[1]
+    const screen = { ...process.env, DISPLAY: ':99', XAUTHORITY: auth }
+    spawnSync('import', ['-window', 'root', `${out}/new-version.png`], { env: screen, stdio: 'inherit' })
+  }
   if (mac) {
     spawnSync('screencapture', ['-x', `${out}/new-version.png`])
     const signed = spawnSync('codesign', ['--verify', '--strict', '/Applications/Fledgent.app'])
