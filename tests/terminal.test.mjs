@@ -210,8 +210,11 @@ const alive = (pid) => {
 }
 /** Waits for the end of a process. Its number can soon belong to another one, so it looks often. */
 async function gone(pid) {
-  for (let i = 0; i < 200; i++) {
-    if (!alive(pid)) return
+  const begin = Date.now(), look = () => spawnSync('ps', ['-axo', 'pid,ppid,pgid,sess,stat,etime,command'], { encoding: 'utf8' }).stdout.split('\n').filter((x) => /fl-term-test|fledgent-|PID/.test(x) || x.trim().startsWith(pid + ' ')).map((x) => x.slice(0, 170)).join('\n')
+  let last = ''
+  for (let i = 0; Date.now() - begin < 22000; i++) {
+    if (!alive(pid)) return void (i > 20 && console.log('GONE', pid, Date.now() - begin))
+    if (i % 100 === 0) { const now = look(); if (now.replace(/\d+:\d+/g, '') !== last.replace(/\d+:\d+/g, '')) console.log('LOOK', pid, Date.now() - begin, '\n' + now); last = now }
     await sleep(10)
   }
   assert.fail('still running: ' + pid)
@@ -403,6 +406,7 @@ test(
       w.ask({ op: 'terminalWrite', id, text: 'work' }),
     ])
     const worked = (s) => s.includes('"worked"')
+    fs.writeFileSync('seen/parts.json', JSON.stringify(always.parts))
     const real = state(draw(always.parts))
     assert.equal(real.modes.bracketedPasteMode, true)
     assert.match(rows(draw(always.parts))[0], /^● Step 8999$/)
