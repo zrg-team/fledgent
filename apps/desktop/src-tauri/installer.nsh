@@ -46,3 +46,34 @@ FunctionEnd
   Push "$INSTDIR\runtime"
   Call StepAside
 !macroend
+
+; The uninstaller of Tauri knows the names of this version only, so what stepped aside would stay.
+Function un.SweepOld
+  Exch $R0
+  Push $R1
+  Push $R2
+  Delete "$R0\*.old"
+  FindFirst $R1 $R2 "$R0\*.*"
+  sweep_next:
+    StrCmp $R2 "" sweep_done
+    StrCmp $R2 "." sweep_skip
+    StrCmp $R2 ".." sweep_skip
+    IfFileExists "$R0\$R2\*.*" 0 sweep_skip
+      Push "$R0\$R2"
+      Call un.SweepOld
+    sweep_skip:
+    ClearErrors
+    FindNext $R1 $R2
+    IfErrors sweep_done sweep_next
+  sweep_done:
+  FindClose $R1
+  ClearErrors
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
+
+!macro NSIS_HOOK_PREUNINSTALL
+  Push "$INSTDIR\runtime"
+  Call un.SweepOld
+!macroend

@@ -30,9 +30,23 @@ npm run desktop:build
 
 A Rust program is compiled only when the content of its sources changed, or that of a program it uses. If one ever seems out of date, delete `engines/scan/target/release/built.json`, and Cargo checks all of them itself.
 
-Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, no Python and no Git Bash. Builds are unsigned by default. Before you distribute one, sign it and include the license notices of the dependencies.
+Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, no Python and no Git Bash. Builds have no certificate of Microsoft or Apple. On a Mac they get a signature without a name (`signingIdentity` in `tauri.conf.json`), because without one a Mac with an Apple chip calls the app broken. Before you distribute a build, include the license notices of the dependencies.
 
-On a Mac, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Tauri signs the window with it, but not the programs that lie beside it as resources, so `scripts/stage.mjs` signs those first. Without the variable nothing is signed.
+With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Tauri signs the window with it, but not the programs that lie beside it as resources, so `scripts/stage.mjs` signs those first. Without the variable nothing is signed.
+
+### Publishing a version
+
+1. Write what is new for users into `CHANGELOG.md`, under the number of the version. The app shows this text before people update.
+2. `npm run release:version 0.16.0` writes the number into every file that has it. Commit that to `main`.
+3. `git tag v0.16.0 && git push origin v0.16.0` starts `.github/workflows/release.yml`. It builds and signs on each system, and publishes when all of them are ready. Until then nobody sees anything.
+
+Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
+
+- **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub, and the owner of the project has a copy of it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
+- **The trial.** `.github/workflows/try-update.yml` installs one version and updates it to the next, on Windows, macOS and Linux, while sessions are running. It starts by itself when something about updates changes. `scripts/try-update.mjs` installs and removes the app, so it runs only on the machines of GitHub.
+- **Programs that keep running.** `fledgent-term` and `fledgent-wait` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
+
+How it works and why is in [APP-UPDATE.md](docs/plans/APP-UPDATE.md).
 
 ### Python and Bash
 

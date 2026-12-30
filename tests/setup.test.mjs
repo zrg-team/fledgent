@@ -69,12 +69,14 @@ test('a look at a folder saves nothing', { timeout: 120000 }, async (t) => {
   const h = await desk(t)
   drift(h)
   const before = everything(h, 'shop', 'claude', 'codex'),
-    // The app keeps what it has read of the skills. Its own database has more than one file.
-    saved = () => fs.readdirSync(path.join(h.base, 'state')).filter((x) => !/^(skills|agents)\.db/.test(x)),
-    known = saved()
+    // The app keeps what it has read of the skills, and outside Windows the PATH of the shell. Its own
+    // database has more than one file.
+    known = /^((skills|agents)\.db|path\.txt$)/,
+    saved = () => fs.readdirSync(path.join(h.base, 'state')).filter((x) => !known.test(x)),
+    kept = saved()
   const look = await h.ask({ op: 'setupLook', root: h.root })
   assert.deepEqual(everything(h, 'shop', 'claude', 'codex'), before)
-  assert.deepEqual(saved(), known)
+  assert.deepEqual(saved(), kept)
   assert.deepEqual([look.name, look.root, look.agent], ['shop', h.root, undefined])
   assert.deepEqual([look.found.sessions, look.memories], [2, { claude: 1 }])
   assert.deepEqual(

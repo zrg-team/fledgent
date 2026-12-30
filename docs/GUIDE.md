@@ -19,6 +19,19 @@ You do not need Python or Git Bash either. The app brings its own Python, which 
 
 ## Install
 
+Download the app from [the newest release](https://github.com/zrg-team/fledgent/releases/latest). It needs nothing else.
+
+| System | File | The first start |
+| --- | --- | --- |
+| Windows | `…-setup.exe` | Installs for you alone, without an administrator. If Windows says that it protected your PC, select **More info** and **Run anyway** |
+| macOS, Apple chip | `…_aarch64.dmg` | Drag Fledgent into **Applications** and open it. macOS stops it once: open **System Settings → Privacy & Security** and select **Open Anyway** |
+| macOS, Intel | `…_x64.dmg` | The same |
+| Debian and Ubuntu | `…_amd64.deb` | `sudo apt install ./Fledgent_…_amd64.deb` |
+
+Both ask because the app has no paid certificate of Microsoft or Apple. Later versions come [with one click](#new-versions).
+
+### From the source code
+
 ```sh
 npm ci
 npm run setup
@@ -28,6 +41,17 @@ npm start
 `npm run setup` builds the app. The first time it also downloads what the app brings, about 25 MB, and 65 MB more on Windows. `npm start` opens the interface in your browser. Keep the terminal open while you use it, and press Ctrl+C to stop. You can also start it with `Start-Fledgent.cmd` on Windows or `sh Start-Fledgent.command` on macOS and Linux.
 
 To look around with sample data only, run `npm run demo`.
+
+### New versions
+
+The installed app looks for a new version each time you open it. When there is one, **Notifications** has it at the top, with **What is new**:
+
+1. Select **Update**. It downloads while you go on working.
+2. Select **Reload**. The window closes for a moment and opens again with the new version. Sessions in the terminals go on. If Fledgent is doing something that would stop, such as testing a skill, the line says so.
+
+**Settings** shows which version you have. **Check now** looks again. With **Update automatically** the download starts by itself, and only **Reload** is left. It is off at first.
+
+If something goes wrong, the line says what, and you keep the version that you have. On Linux, your system asks for your password at each update. A version that you built from the source code does not update itself.
 
 ## Finding your way
 
@@ -41,7 +65,7 @@ The main menu is on the left. The button beside the logo collapses it to its ico
 - **Cost** shows the subscriptions on this machine and what every folder on it used. See [Usage and costs](#usage-and-costs).
 - **Storage** shows how much room the sessions and programs of your clients take on this computer. See [Storage](#storage).
 - **Notifications**, at the bottom, shows what is running in every project, also what a project learns by itself in the background. The ring around the bell and the number show how far it is. Select it for the list, and a task for its details: which step it is at, what it has found and how long it has been running. When a client is asked for it, **Questions and answers** shows [what is asked and answered](#what-fledgent-itself-asks). Finished and failed work stays in the list until you clear it or close the app. Different projects can work at the same time.
-- **Settings**, at the bottom, has the language, the MCP key vault and the theme. Choose one of the dark or light themes, let it follow your system, or make your own from a background and an accent color. On a light theme you can keep the terminals dark.
+- **Settings**, at the bottom, has the language, the MCP key vault, [new versions](#new-versions) and the theme. Choose one of the dark or light themes, let it follow your system, or make your own from a background and an accent color. On a light theme you can keep the terminals dark.
 
 An open project has its own tabs: **Overview**, **Sessions**, **Running**, **Results**, **Memory**, **Grown**, **Freehand**, **Skills**, **MCP**, **Apps**, **Costs** and **Storage**. At the top right, the clock opens its **Activity** and the gear its **Settings**. **Auto learn** beside them has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and for Freehand. It says whether the project does any of this by itself. To switch to another project, select its name at the top. The tab that you are on stays open.
 

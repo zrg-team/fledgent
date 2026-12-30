@@ -289,5 +289,15 @@ try {
 } finally {
   running.forEach(({ child }) => child.kill())
 }
+if (windows) {
+  const home = path.dirname(app)
+  await sleep(1000)
+  // It starts a copy of itself and comes back at once.
+  spawnSync(path.join(home, 'uninstall.exe'), ['/S'])
+  await until('the end of the uninstaller', () => !fs.existsSync(app)).catch((e) => log(e.message))
+  await sleep(3000)
+  const left = fs.existsSync(home) ? fs.readdirSync(home, { recursive: true }) : []
+  check('the uninstaller leaves no old programs', !left.some((x) => x.endsWith('.old')), left.join(', '))
+}
 log(failed ? `${failed} checks failed` : 'The update works.')
 process.exit(failed ? 1 : 0)

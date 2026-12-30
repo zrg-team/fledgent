@@ -190,6 +190,10 @@ test('an update replaces programs that are running, and they go on', { skip: can
       ...files
         .map((f) => f.replaceAll('/', '\\'))
         .map((f) => `File /a "/oname=${f}" "${base}\\new\\${f}"`),
+      'WriteUninstaller "$INSTDIR\\uninstall.exe"',
+      'SectionEnd',
+      'Section Uninstall',
+      '!insertmacro NSIS_HOOK_PREUNINSTALL',
       'SectionEnd',
     ].join('\r\n'),
   )
@@ -221,11 +225,17 @@ test('an update replaces programs that are running, and they go on', { skip: can
   }
   running.forEach((x) => x.kill())
   await Promise.all(running.map((x) => once(x, 'exit')))
+  const old = () =>
+    fs
+      .readdirSync(path.join(base, 'app/runtime'), { recursive: true })
+      .filter((name) => name.endsWith('.old'))
+  assert.equal(old().length, 2)
+  // The uninstaller removes them, and so does the next update. The last words keep it from starting a
+  // copy of itself, so that it is done when it comes back.
+  const uninstall = [path.join(base, 'app/uninstall.exe'), ['/S', '_?=' + path.join(base, 'app')]]
+  assert.equal(spawnSync(...uninstall, { windowsVerbatimArguments: true }).status, 0)
+  assert.deepEqual(old(), [], 'the uninstaller leaves nothing behind')
+  fs.writeFileSync(path.join(base, 'app/runtime/deep/two.exe.1.old'), 'old')
   assert.equal(spawnSync(path.join(base, 'setup.exe'), ['/S']).status, 0)
-  const names = fs.readdirSync(path.join(base, 'app/runtime'), { recursive: true })
-  assert.deepEqual(
-    names.filter((name) => name.endsWith('.old')),
-    [],
-    'nothing is left behind',
-  )
+  assert.deepEqual(old(), [], 'the next update leaves nothing behind')
 })

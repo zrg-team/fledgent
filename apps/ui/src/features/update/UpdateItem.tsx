@@ -1,4 +1,4 @@
-import { Download, LoaderCircle, RefreshCw } from 'lucide-react'
+import { ChevronDown, Download, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { goesOn, problemOf, share, titleOf, type AppNews } from './model'
 import { UpdateButton } from './UpdateButton'
@@ -8,6 +8,7 @@ export function UpdateItem({ news, busy }: { news: AppNews; busy: number }) {
   const { t, fmt } = useI18n()
   const { stage, notes, done, total, failed } = news
   const part = share(news),
+    broken = failed?.at === 'looking' ? undefined : failed,
     title = titleOf(news, t)
   const Icon = goesOn(news) ? LoaderCircle : stage === 'ready' ? RefreshCw : Download
   return (
@@ -16,13 +17,15 @@ export function UpdateItem({ news, busy }: { news: AppNews; busy: number }) {
         <Icon className={goesOn(news) ? 'turning' : undefined} />
         <span>
           <b>{title}</b>
-          <small>
-            {stage === 'loading'
-              ? total
-                ? t('update.size', { done: fmt.bytes(done), total: fmt.bytes(total) })
-                : fmt.bytes(done)
-              : t(stage === 'found' ? 'update.foundHint' : 'update.readyHint')}
-          </small>
+          {!broken && (
+            <small>
+              {stage === 'loading'
+                ? total
+                  ? t('update.size', { done: fmt.bytes(done), total: fmt.bytes(total) })
+                  : fmt.bytes(done)
+                : t(stage === 'found' ? 'update.foundHint' : 'update.readyHint')}
+            </small>
+          )}
         </span>
         <UpdateButton news={news} />
       </div>
@@ -41,15 +44,18 @@ export function UpdateItem({ news, busy }: { news: AppNews; busy: number }) {
       {stage === 'ready' && busy > 0 && (
         <p className="updateCuts">{t('update.cuts', { count: busy })}</p>
       )}
-      {failed && failed.at !== 'looking' && (
+      {broken && (
         <p className="updateFailed">
           {problemOf(news, t)}
-          <small>{failed.why}</small>
+          <small>{broken.why}</small>
         </p>
       )}
       {notes && stage !== 'placing' && (
         <details>
-          <summary>{t('update.notes')}</summary>
+          <summary>
+            {t('update.notes')}
+            <ChevronDown size={14} />
+          </summary>
           <Notes text={notes} />
         </details>
       )}

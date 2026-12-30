@@ -7,7 +7,7 @@ export const update: Translated<'update'> = {
   size: '{done} trên {total}',
   ready: 'Fledgent {version} đã sẵn sàng',
   readyHint: 'Cửa sổ đóng trong giây lát rồi tự mở lại. Các phiên của bạn vẫn chạy tiếp.',
-  cuts: 'Fledgent đang chạy {count} tác vụ. Tải lại sẽ dừng chúng.',
+  cuts: 'Fledgent đang chạy {count} tác vụ. Nếu tải lại, việc đang chạy sẽ dừng.',
   placing: 'Đang cài Fledgent {version}',
   get: 'Cập nhật',
   reload: 'Tải lại',
