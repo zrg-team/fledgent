@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const windows = process.platform === 'win32',
   mac = process.platform === 'darwin'
 const run = (file, args, env = process.env) => {
-  const { stdout, stderr } = spawnSync(file, args, { encoding: 'utf8', env })
+  const { stdout, stderr } = spawnSync(file, args, { encoding: 'utf8', env, timeout: 60_000 })
   return (stdout + stderr).trim()
 }
 const shell = (text) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', text])
@@ -129,7 +129,8 @@ async function tryLogin({ out, check, until }, file, env) {
   await until('the end of the icon', () => !programs('fledgent-tray').length)
   if (windows) spawn(what, { shell: true, detached: true, stdio: 'ignore' }).unref()
   else if (mac) run('launchctl', ['bootstrap', `gui/${os.userInfo().uid}`, agent])
-  else run('gio', ['launch', entry], env)
+  // The icon keeps what it gets from here, so nobody can wait for the end of its output.
+  else spawn('gio', ['launch', entry], { env, detached: true, stdio: 'ignore' }).unref()
   await until('the icon', () => fs.existsSync(file) && programs('fledgent-tray').length)
   await sleep(4000)
   const [id, ...more] = programs('fledgent-tray')
