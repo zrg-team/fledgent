@@ -2,16 +2,25 @@ import { Setting } from '../../components/Setting'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { trays } from '../../services/api'
-import { setTray, useTrayOn } from './store'
+import { choose, useTrayChoices } from './store'
 
-/** Whether an icon stays when the window is closed. The browser has none. */
+const texts = {
+  tray: ['tray.title', 'tray.hint'],
+  notify: ['tray.notify', 'tray.notifyHint'],
+  login: ['tray.login', 'tray.loginHint'],
+} as const
+
+/** What stays when the window is closed. The browser has no icon, and without one there is no more. */
 export function TraySetting() {
   const { t } = useI18n()
-  const on = useTrayOn()
+  const now = useTrayChoices()
   if (!trays.able) return null
-  return (
-    <Setting title={t('tray.title')} body={t('tray.hint')}>
-      <Toggle on={on} label={t('tray.title')} flip={() => setTray(!on)} />
-    </Setting>
-  )
+  return (now.tray ? (['tray', 'notify', 'login'] as const) : (['tray'] as const)).map((what) => {
+    const [title, hint] = texts[what]
+    return (
+      <Setting key={what} title={t(title)} body={t(hint)}>
+        <Toggle on={now[what]} label={t(title)} flip={() => choose(what, !now[what])} />
+      </Setting>
+    )
+  })
 }

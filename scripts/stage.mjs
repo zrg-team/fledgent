@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, rmSync, utimesSync } from 'node:fs'
+import { dress } from './dress.mjs'
 import { placeAll } from './parts.mjs'
 import { place } from './place.mjs'
 import { sign } from './sign.mjs'
@@ -35,6 +36,9 @@ if (!dev)
 if (!dev)
   for (const file of ['builtin.mjs', 'cli.mjs', 'sidecar.mjs', 'node' + exe])
     rmSync(dir + file, { force: true })
-if (!dev) sign(dir)
+if (!dev) {
+  dress(dir)
+  sign(dir)
+}
 // A copy can keep an old date, but Tauri only builds again for a newer one.
 if (changed) utimesSync(dir, new Date(), new Date())

@@ -7,6 +7,10 @@ const PICTURE: (&[u8], usize) = (include_bytes!("../pictures/32.rgba"), 32);
 #[cfg(not(windows))]
 const PICTURE: (&[u8], usize) = (include_bytes!("../pictures/64.rgba"), 64);
 
+/// For a notification.
+#[cfg(windows)]
+pub const LARGE: (&[u8], usize) = (include_bytes!("../pictures/64.rgba"), 64);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mood {
     Quiet,

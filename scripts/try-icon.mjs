@@ -47,8 +47,8 @@ function panel(env, id, place, method, ...args) {
   // Without the two dashes it takes -1 for an option.
   return run('gdbus', [...to, '--object-path', place, '--method', method, '--', ...args], env)
 }
-/** What a click does on Windows: a message to the hidden window of the icon. */
-const press = (id) => `
+/** What a click does on Windows: a message to the hidden window of the icon. The other one is its notification. */
+const press = (id, on = '0x202') => `
 Add-Type -Namespace W -Name U -MemberDefinition '
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string n);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
@@ -56,13 +56,13 @@ Add-Type -Namespace W -Name U -MemberDefinition '
 $at = [IntPtr]::Zero
 while (($at = [W.U]::FindWindowExW([IntPtr]::Zero, $at, "tray_icon_app", $null)) -ne [IntPtr]::Zero) {
   $own = 0; [void][W.U]::GetWindowThreadProcessId($at, [ref]$own)
-  if ($own -eq ${id}) { [W.U]::PostMessageW($at, 6002, [IntPtr]::Zero, [IntPtr]0x202) }
+  if ($own -eq ${id}) { [W.U]::PostMessageW($at, 6002, [IntPtr]::Zero, [IntPtr]${on}) }
 }`
 /** Opens the menu on a Mac, and selects a line of it. */
-const choose = (line) =>
+const choose = (id, line) =>
   run('osascript', [
     '-e',
-    `tell application "System Events" to tell process "fledgent-tray"
+    `tell application "System Events" to tell (first process whose unix id is ${id})
       click menu bar item 1 of menu bar 1
       delay 1
       click menu item "${line}" of menu 1 of menu bar item 1 of menu bar 1
@@ -77,6 +77,66 @@ $all = [Windows.Forms.SystemInformation]::VirtualScreen
 $map = New-Object Drawing.Bitmap $all.Width, $all.Height
 [Drawing.Graphics]::FromImage($map).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
 $map.Save('${path.resolve(file)}')`)
+}
+
+/** Tells the icon how the sessions are doing, like a window does, and hears what it wants. */
+function pretend({ port, key }) {
+  const heard = [],
+    socket = net.connect(port, '127.0.0.1')
+  socket.on('error', () => {}).on('data', (text) => heard.push(String(text).trim()))
+  const say = (what) => socket.write(JSON.stringify(what) + '\n')
+  say({ key, seen: false, notify: true })
+  return { heard, say, close: () => socket.end() }
+}
+async function tryNotification({ out, check, log, until }, place, id, env) {
+  const window = pretend(place)
+  const one = (mood) => ({ sessions: [{ id: 'trial', name: 'Add a column', project: 'shop', mood }] })
+  if (!windows && !mac) {
+    spawn('dunst', [], { env, detached: true, stdio: 'ignore' }).unref()
+    await sleep(1000)
+  }
+  window.say({ now: one('working') })
+  await sleep(500)
+  window.say({ now: one('idle') })
+  await sleep(6000)
+  picture(`${out}/icon-3-notification.png`, env)
+  // A Mac first asks the user whether it may show any, and only the picture tells.
+  if (!mac) {
+    const said = windows ? shell(press(id, '0x405')) : run('dunstctl', ['action'], env)
+    await until('the click', () => window.heard.length, 10).catch(() => log('No click came.', said))
+    check('a click on the notification leads to the session', window.heard[0] === '{"show":"trial"}')
+  }
+  log('With a notification:', use(id))
+  window.close()
+}
+
+const list = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+const agent = path.join(os.homedir(), 'Library/LaunchAgents/app.fledgent.desktop.tray.plist')
+const entry = path.join(os.homedir(), '.config/autostart/fledgent.desktop')
+/** What the system starts together with the computer. */
+export const atLogin = () => {
+  if (windows) return shell(`(Get-ItemProperty '${list}').Fledgent`)
+  const file = mac ? agent : entry
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+}
+/** Turns it on, ends the icon and starts it like the system does. Returns the number of the new one. */
+async function tryLogin({ out, check, until }, file, env) {
+  const window = pretend(JSON.parse(fs.readFileSync(file, 'utf8')))
+  check('nothing starts with the computer by itself', !atLogin())
+  window.say({ login: true })
+  const what = await until('the entry of the system', atLogin, 15)
+  window.say({ quit: true })
+  await until('the end of the icon', () => !programs('fledgent-tray').length)
+  if (windows) spawn(what, { shell: true, detached: true, stdio: 'ignore' }).unref()
+  else if (mac) run('launchctl', ['bootstrap', `gui/${os.userInfo().uid}`, agent])
+  else run('gio', ['launch', entry], env)
+  await until('the icon', () => fs.existsSync(file) && programs('fledgent-tray').length)
+  await sleep(4000)
+  const [id, ...more] = programs('fledgent-tray')
+  check('it starts together with the computer', id && !more.length, what.split('\n')[0])
+  check('and only the icon, without a window', !programs('fledgent').length, use(id))
+  picture(`${out}/icon-4-login.png`, env)
+  return id
 }
 
 export async function tryIcon({ out, check, log, until }) {
@@ -110,9 +170,12 @@ export async function tryIcon({ out, check, log, until }) {
   log('15 seconds later:', use(id))
   picture(`${out}/icon-2-alone.png`, env)
 
+  await tryNotification({ out, check, log, until }, place, id, env)
+  id = await tryLogin({ out, check, until }, file, env)
+
   let said
   if (windows) said = shell(press(id))
-  else if (mac) said = choose('Open Fledgent')
+  else if (mac) said = choose(id, 'Open Fledgent')
   else said = panel(env, id, '/StatusNotifierItem', 'org.kde.StatusNotifierItem.Activate', '0', '0')
   // Some Macs do not let a script click. Then the picture has to be enough.
   const barred = mac && /assistive|not allowed|-25211|-1719/i.test(said)
@@ -121,10 +184,11 @@ export async function tryIcon({ out, check, log, until }) {
     const back = await until('the window', () => programs('fledgent').length).catch(() => 0)
     check('a click opens one window', back === 1, said.replace(/\s+/g, ' '))
     await sleep(8000)
-    picture(`${out}/icon-3-again.png`, env)
+    picture(`${out}/icon-5-again.png`, env)
     // The windows of this trial have a higher number than the icon, so each of them brings a new one.
     ;[id, ...more] = programs('fledgent-tray')
     check('there is still one icon', id && !more.length)
+    check('it still starts with the computer', !!atLogin())
     place = JSON.parse(fs.readFileSync(file, 'utf8'))
   }
 

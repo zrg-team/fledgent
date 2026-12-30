@@ -4,7 +4,10 @@ The part of a version is shown in the app before people update to it, so it is a
 
 ## 0.16.0
 
-- **Fledgent stays beside the clock.** Close the window, and a small icon shows when a session needs you. A click opens it. It needs about 2 MB, and you can turn it off in the settings.
+- **Fledgent stays beside the clock.** Close the window, and a small icon shows when a session needs you. A click opens it. It needs almost no memory, and you can turn it off in the settings.
+- **Notifications** tell you when a session needs your answer or has finished while you look at something else. A click opens it.
+- **Start with the computer,** if you like. Turn it on in the settings, and only the icon starts.
+- **Installing on a Mac is easier.** The window shows every step, and a button in it opens the right page of the settings.
 - **Stop works at once on a Mac.** A client could go on for up to 15 seconds.
 
 ## 0.15.0

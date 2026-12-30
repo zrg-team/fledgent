@@ -8,9 +8,13 @@ import { lookOf } from '../running/ownRuns'
 import { trayOn } from '../tray/store'
 import { type Mood, moodOf, type Spot } from './model'
 
-/** How often the sessions are asked for: on their page, while some run, and else. */
+/**
+ * How often the sessions are asked for: on their page, while some run, and else. While nobody sees the
+ * page, one that works can still have news for the user.
+ */
 const near = 1200
 const far = 4000
+const away = 5000
 const rare = 15000
 
 export type View = 'one' | 'all'
@@ -131,17 +135,18 @@ export function useTerminals(
     return asking.current
   }, [])
 
-  const running = list.some((x) => !x.ended)
+  const running = list.some((x) => !x.ended),
+    works = list.some((x) => !x.run && moodOf(x) === 'working')
   useEffect(() => {
     let timer = 0,
       stopped = false
     async function next() {
       clearTimeout(timer)
       // The icon beside the clock shows how they are doing also while nobody sees the page.
-      const away = unseen()
-      if (!away || trayOn()) await refresh()
-      if (!stopped)
-        timer = window.setTimeout(next, away ? rare : open || watched ? near : running ? far : rare)
+      const dark = unseen()
+      if (!dark || trayOn()) await refresh()
+      const pause = dark ? (works ? away : rare) : open || watched ? near : running ? far : rare
+      if (!stopped) timer = window.setTimeout(next, pause)
     }
     const seen = () => {
       if (!unseen()) void next()
@@ -153,7 +158,7 @@ export function useTerminals(
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', seen)
     }
-  }, [open, watched, running, refresh])
+  }, [open, watched, running, works, refresh])
   useEffect(() => {
     if (!open || !ready) return
     // The page stays with this one, whatever the others do.

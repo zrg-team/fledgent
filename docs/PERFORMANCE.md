@@ -243,7 +243,7 @@ Work that reads many files, compares, counts or waits belongs in a program under
 The usual way to keep an app beside the clock is to hide its window. The browser inside stays loaded then, for hours in which nobody looks. Fledgent ends the window and leaves `fledgent-tray`, which has no browser and no page.
 
 - **It is told, it does not ask.** An open window sends a line when something has changed. Nothing is repeated.
-- **Without a window it looks only while a session runs.** Then `fledgent-app` stays with it and answers every 15 seconds. After the last session both rest.
+- **Without a window it looks only while a session runs.** Then `fledgent-app` stays with it and answers every 5 seconds while a session works, and once a minute while none does. One answer takes about a millisecond. After the last session both rest.
 
 ### Two programs that still repeat work
 
