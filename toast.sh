@@ -12,7 +12,7 @@ let picture = NSImage(contentsOfFile: a[1])!.cgImage(forProposedRect: nil, conte
 let look = VNRecognizeTextRequest(); look.recognitionLevel = .accurate
 try VNImageRequestHandler(cgImage: picture).perform([look])
 let screen = CGDisplayBounds(CGMainDisplayID())
-let found = (look.results ?? []).filter { $0.topCandidates(1)[0].string.contains(a[2]) }
+let found = (look.results ?? []).filter { let s = $0.topCandidates(1)[0].string; return a[2].hasPrefix("=") ? s == String(a[2].dropFirst()) : s.contains(a[2]) }
 guard let x = a.count > 4 ? found.max(by: { $0.boundingBox.midY < $1.boundingBox.midY }) : found.first else { print("not found:", a[2]); print((look.results ?? []).map { $0.topCandidates(1)[0].string }); exit(1) }
 let b = x.boundingBox, p = CGPoint(x: b.midX * screen.width, y: (1 - b.midY) * screen.height)
 func send(_ t: CGEventType, _ n: Int64) { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.setIntegerValueField(.mouseEventClickState, value: n); e?.post(tap: .cghidEventTap); usleep(60000) }
