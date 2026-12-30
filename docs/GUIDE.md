@@ -66,6 +66,8 @@ While the window is closed, the icon needs about 2 MB of memory on Windows, 5 MB
 
 **Desktop notifications** tell you when a session needs your answer, has finished or closed with an error, and when other work in Fledgent is done. They only come while you look at something else, also when the window is closed. A click opens the session. Several at once become one. A Mac asks you the first time whether Fledgent may show them.
 
+**Start as an icon** is off at first. When you turn it on, opening Fledgent shows only the icon. Click on it to see the window, or open Fledgent once more. That also helps when your system has no room for the icon.
+
 **Start with the computer** is off at first. When you turn it on, only the icon starts, and the window opens when you click on it. If you remove Fledgent from a Mac or from Linux, turn this off first. The uninstaller on Windows does it for you.
 
 Windows puts a new icon behind the small arrow beside the clock at first. Drag it out from there to see it all the time.

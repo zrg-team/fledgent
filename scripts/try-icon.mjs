@@ -319,6 +319,44 @@ export async function tryIcon({ out, check, log, until }, dir) {
   )
   check('Quit ends the icon', !programs('fledgent-tray').length && !fs.existsSync(file))
   if (mac) await tryClick({ out, check, until }, file)
+  await tryMini({ out, check, until }, file, dir, env)
+}
+/** With `Start as an icon`, the app shows only the icon. Whoever opens it again wants the window. */
+async function tryMini({ out, check, until }, file, dir, env) {
+  const kept = path.join(path.dirname(file), 'tray-start.json')
+  const app = mac ? 'open' : windows ? path.join(dir, '../fledgent.exe') : '/usr/bin/fledgent'
+  const start = () =>
+    spawn(app, mac ? ['/Applications/Fledgent.app'] : [], {
+      ...{ env, detached: true, stdio: 'ignore' },
+    }).unref()
+  const tell = (what) => pretend(JSON.parse(fs.readFileSync(file, 'utf8'))).say(what)
+  if (programs('fledgent').length) await closeWindow(until)
+  start()
+  await until('the window', () => fs.existsSync(file) && programs('fledgent').length)
+  await sleep(6000)
+  tell({ mini: true })
+  await until('the choice', () => fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept)).mini)
+  await closeWindow(until)
+  tell({ quit: true })
+  await until('the end of the icon', () => !programs('fledgent-tray').length)
+
+  start()
+  await until('the icon', () => fs.existsSync(file) && programs('fledgent-tray').length)
+  await sleep(5000)
+  picture(`${out}/icon-10-mini.png`, env)
+  check(
+    'the app opens as an icon',
+    !programs('fledgent').length && programs('fledgent-tray').length === 1,
+  )
+  if (mac) check('which is to be seen', seenIn(`${out}/icon-10-mini.png`))
+  start()
+  await sleep(6000)
+  picture(`${out}/icon-11-mini-again.png`, env)
+  check('and the second time with its window', programs('fledgent').length === 1)
+  tell({ mini: false, login: false })
+  tell({ quit: true })
+  await closeWindow(until)
+  await until('the end of the icon', () => !programs('fledgent-tray').length, 10)
 }
 /** A Mac treats an app that somebody opens with a click in another way than one that a script starts. */
 async function tryClick({ out, check, until }, file) {

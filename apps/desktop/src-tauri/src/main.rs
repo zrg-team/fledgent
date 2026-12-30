@@ -70,10 +70,14 @@ fn closed<E>(_: E) -> String {
 }
 
 fn runtime(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    runtime_of(app.package_info(), &app.env())
+}
+/// The same before there is an app.
+fn runtime_of(about: &tauri::PackageInfo, env: &tauri::Env) -> Result<PathBuf, String> {
     let dir = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     } else {
-        app.path().resource_dir().map_err(|e| e.to_string())?
+        tauri::utils::platform::resource_dir(about, env).map_err(|e| e.to_string())?
     };
     Ok(plain(dir.join("runtime")))
 }
@@ -240,6 +244,11 @@ fn rest(window: &tauri::Window, resting: &AtomicBool) {
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    // The end of a development window would also end `tauri dev`.
+    if !cfg!(debug_assertions) && tray::instead(context.package_info()) {
+        return;
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Updates::default())
@@ -279,7 +288,7 @@ fn main() {
             update::update_load,
             update::update_place
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Fledgent desktop");
     // The first answer is there before the page asks for it. When it fails, the first request tries
     // again and tells the page why.

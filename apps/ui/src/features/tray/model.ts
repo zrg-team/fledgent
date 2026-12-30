@@ -19,6 +19,7 @@ export type TrayNews = {
   seen: boolean
   notify: boolean
   login?: boolean
+  mini?: boolean
   /** Something else that has finished. */
   told?: { title: string; body: string }
 }

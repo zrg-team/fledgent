@@ -252,9 +252,10 @@ impl Tray {
             self.update = say.update;
         }
         // When this fails, the user starts the app as before.
-        let _ = match (say.login, &self.words) {
-            (Some(true), Some(words)) => login::keep(&self.start, words, self.notify),
-            (Some(false), _) => login::forget(&self.start.file),
+        let _ = match (&self.words, say.login, say.mini) {
+            (_, None, None) => Ok(()),
+            (Some(words), login, mini) => login::keep(&self.start, words, self.notify, login, mini),
+            (None, Some(false), _) => login::forget(&self.start.file),
             _ => Ok(()),
         };
         if let Some(now) = say.now {

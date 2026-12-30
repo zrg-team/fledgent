@@ -1,5 +1,5 @@
-//! Starts this program together with the computer, when the user wants that. Only the icon starts then,
-//! and the window with its browser waits for a click.
+//! Starts this program together with the computer, or in place of the window when somebody opens the app,
+//! when the user wants that. The window with its browser waits for a click then.
 use crate::{desk::Words, own_dir, own_program, Start};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,6 +13,15 @@ pub struct Kept {
     pub app: PathBuf,
     pub words: Words,
     pub notify: bool,
+    /// What the user has chosen. The first version of this file was only there for the start with the
+    /// computer. The window reads `mini` before it opens, see `apps/desktop/src-tauri/src/tray.rs`.
+    #[serde(default = "yes")]
+    pub login: bool,
+    #[serde(default)]
+    pub mini: bool,
+}
+fn yes() -> bool {
+    true
 }
 fn kept(place: &Path) -> PathBuf {
     place.with_file_name("tray-start.json")
@@ -32,24 +41,33 @@ pub fn leave() -> Option<()> {
     own_dir()?.starts_with(app.parent()?).then(|| forget(&place).ok())?
 }
 pub fn forget(place: &Path) -> io::Result<()> {
-    if guest() {
-        return Ok(());
-    }
     let _ = fs::remove_file(kept(place));
-    system::forget()
+    if guest() { Ok(()) } else { system::forget() }
 }
-/// Does what the user has chosen, and changes only what is different.
-pub fn keep(start: &Start, words: &Words, notify: bool) -> io::Result<()> {
-    if guest() {
-        return Ok(());
+/// Does what the user has chosen, and changes only what is different. A choice that this window does not
+/// know stays as it is, because another one can have it.
+pub fn keep(start: &Start, words: &Words, notify: bool, login: Option<bool>, mini: Option<bool>) -> io::Result<()> {
+    let (file, old) = (kept(&start.file), read(&start.file));
+    let kept = Kept {
+        app: start.app.clone(),
+        words: words.clone(),
+        notify,
+        login: login.unwrap_or(old.as_ref().is_some_and(|old| old.login)),
+        mini: mini.unwrap_or(old.is_some_and(|old| old.mini)),
+    };
+    if kept.login || kept.mini {
+        let text = serde_json::to_string(&kept)?;
+        if fs::read_to_string(&file).ok().as_deref() != Some(&text) {
+            fs::write(&file, text)?;
+        }
+    } else {
+        let _ = fs::remove_file(&file);
     }
-    let file = kept(&start.file);
-    let kept = Kept { app: start.app.clone(), words: words.clone(), notify };
-    let text = serde_json::to_string(&kept)?;
-    if fs::read_to_string(&file).ok().as_deref() != Some(&text) {
-        fs::write(&file, text)?;
+    match login {
+        Some(on) if !guest() && on => system::keep(&own_program().ok_or(io::ErrorKind::NotFound)?),
+        Some(false) if !guest() => system::forget(),
+        _ => Ok(()),
     }
-    system::keep(&own_program().ok_or(io::ErrorKind::NotFound)?)
 }
 
 #[cfg(windows)]
@@ -179,9 +197,22 @@ mod tests {
         let place = dir.join("tray.json");
         assert!(read(&place).is_none());
         let words = crate::tray::tests::words();
-        let start = Kept { app: "app".into(), words: words.clone(), notify: true };
-        fs::write(kept(&place), serde_json::to_string(&start).unwrap()).unwrap();
+        let start = Start { app: "app".into(), file: place.clone() };
+        // Nothing here chooses the start with the computer, so the system of whoever tests this stays as it is.
+        let now = |login, mini| {
+            keep(&start, &words, true, login, mini).unwrap();
+            read(&place).map(|kept| (kept.login, kept.mini))
+        };
+        assert_eq!(now(None, Some(false)), None);
+        assert_eq!(now(None, Some(true)), Some((false, true)));
         assert_eq!(read(&place).unwrap().words, words);
+        assert_eq!(now(None, None), Some((false, true)), "another window does not know the choice");
+        assert_eq!(now(None, Some(false)), None);
+        // From the version that only knew the start with the computer.
+        let old = serde_json::json!({ "app": "app", "words": words, "notify": true });
+        fs::write(kept(&place), old.to_string()).unwrap();
+        assert_eq!(now(None, None), Some((true, false)));
+        assert_eq!(now(None, Some(true)), Some((true, true)));
         fs::remove_dir_all(dir).unwrap();
     }
 }

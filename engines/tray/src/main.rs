@@ -6,7 +6,7 @@
 //! session still runs, it asks `fledgent-app` now and then how that session is doing.
 //!
 //! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`. With `--start` it
-//! begins together with the computer and knows the rest itself. With `--end`, which the uninstaller
+//! begins together with the computer, or in place of the window, and knows the rest itself. With `--end`, which the uninstaller
 //! uses, it asks the one that runs to go. With `--now` it only says what it sees without a window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod desk;

@@ -94,6 +94,8 @@ pub struct Say {
     pub notify: Option<bool>,
     /// Whether this program starts together with the computer.
     pub login: Option<bool>,
+    /// Whether opening the app shows only this program at first.
+    pub mini: Option<bool>,
     pub told: Option<Told>,
     /// The user does not want the icon, or a newer version of this program takes over.
     pub quit: bool,

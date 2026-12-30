@@ -6,7 +6,7 @@ import type { Notice } from '../notices/model'
 import { titleOf, waits } from '../update/model'
 import { useUpdate } from '../update/store'
 import { newsOf, type TrayNews } from './model'
-import { loginChoice, useTrayChoices } from './store'
+import { startChoices, useTrayChoices } from './store'
 
 /** How often to look whether a page inside of this one still has the keyboard. */
 const inside = 2000
@@ -32,7 +32,7 @@ export function useTray(
     if (!on || !ready) return
     const next: TrayNews = {
       ...newsOf(list, agents, t),
-      ...{ update, notify: choices.notify, login: loginChoice() },
+      ...{ update, notify: choices.notify, ...startChoices() },
       seen: document.hasFocus(),
     }
     // Only what is different is worth a word. Most looks at the sessions find nothing new.

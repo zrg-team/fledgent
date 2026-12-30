@@ -1,14 +1,14 @@
 //! Speaks with `fledgent-tray`, the icon beside the clock. That program stays when this window ends, so
 //! the browser in here does not have to. It is started by the first window and found again by the next
 //! one. See `engines/tray`.
-use crate::{program, runtime};
+use crate::{program, runtime, runtime_of};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpStream},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
     time::Duration,
@@ -78,13 +78,16 @@ fn found(file: &PathBuf, app: &AppHandle) -> Option<(TcpStream, Place)> {
     let _ = (&window).read(&mut [0; 64]);
     None
 }
-fn start(app: &AppHandle, own: &PathBuf, file: &PathBuf) -> io::Result<(TcpStream, Place)> {
-    let dir = runtime(app).map_err(io::Error::other)?;
+/// `first` is what it hears from the window. Without one it takes what the last window has left.
+fn start(dir: &Path, file: &Path, first: Option<Value>) -> io::Result<Place> {
     // A Mac only shows notifications of a program in a bundle, see `BUNDLE` in `engines/tray/src/main.rs`.
     let dressed = dir.join("Fledgent.app/Contents/MacOS/fledgent-tray");
     let there = cfg!(target_os = "macos") && dressed.is_file();
-    let mut tray = Command::new(if there { dressed } else { program(&dir, "tray") });
-    tray.current_dir(file.parent().unwrap_or(&dir));
+    let mut tray = Command::new(if there { dressed } else { program(dir, "tray") });
+    if first.is_none() {
+        tray.arg("--start");
+    }
+    tray.current_dir(file.parent().unwrap_or(dir));
     tray.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -97,14 +100,36 @@ fn start(app: &AppHandle, own: &PathBuf, file: &PathBuf) -> io::Result<(TcpStrea
     let mut tray = tray.spawn()?;
     let (input, output) = (tray.stdin.take(), tray.stdout.take());
     let (mut input, output) = input.zip(output).ok_or(io::ErrorKind::BrokenPipe)?;
-    input.write_all(format!("{}\n", json!({ "app": own, "file": file })).as_bytes())?;
+    if let Some(first) = first {
+        input.write_all(format!("{first}\n").as_bytes())?;
+    }
     let mut line = String::new();
     BufReader::new(output).read_line(&mut line)?;
     // Somebody has to take note of its end, or a dead process stays on the list of the system.
     #[cfg(unix)]
     std::thread::spawn(move || tray.wait());
-    let place: Place = serde_json::from_str(&line)?;
-    Ok((join(&place)?, place))
+    Ok(serde_json::from_str(&line)?)
+}
+/// Starts only the icon when the user has chosen that, and says whether it is there. When it runs already,
+/// whoever opens the app wants the window: a click on the icon does the same, and a system can hide it.
+pub fn instead(about: &tauri::PackageInfo) -> bool {
+    let start = || -> Option<Place> {
+        let (file, env) = (file()?, tauri::Env::default());
+        let kept = file.with_file_name("tray-start.json");
+        let mut choice: Value = serde_json::from_slice(&fs::read(&kept).ok()?).ok()?;
+        let running = || join(&serde_json::from_slice(&fs::read(&file).ok()?).ok()?).ok();
+        if choice["mini"] != true || running().is_some() {
+            return None;
+        }
+        // The app can have moved since its last window.
+        let own = json!(tauri::process::current_binary(&env).ok()?);
+        if choice["app"] != own {
+            choice["app"] = own;
+            fs::write(&kept, choice.to_string()).ok()?;
+        }
+        start(&runtime_of(about, &env).ok()?, &file, None).ok()
+    };
+    start().is_some()
 }
 
 fn listen(app: AppHandle, window: TcpStream) {
@@ -142,7 +167,11 @@ pub async fn tray_tell(app: AppHandle, news: Value) -> Result<(), String> {
         let own = tauri::process::current_binary(&app.env())?;
         let (window, place) = match found(&file, &app) {
             Some(known) => known,
-            None => start(&app, &own, &file)?,
+            None => {
+                let dir = runtime(&app).map_err(io::Error::other)?;
+                let place = start(&dir, &file, Some(json!({ "app": own, "file": file })))?;
+                (join(&place)?, place)
+            }
         };
         let mut first = news;
         first["key"] = place.key.into();
