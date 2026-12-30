@@ -26,6 +26,10 @@ cp target/release/fledgent-tray runtime/
 wait
 node --input-type=module -e "import { dress } from './scripts/dress.mjs'; dress('runtime/')"
 codesign -dvv runtime/Fledgent.app 2>&1 | head -5
+P=/System/Library/LaunchAgents/com.apple.notificationcenterui.plist
+ls $P; launchctl print-disabled gui/$(id -u) | grep -i notif
+launchctl enable gui/$(id -u)/com.apple.notificationcenterui.agent
+launchctl bootstrap gui/$(id -u) $P; launchctl load -w $P; sleep 3; pgrep -lf -i notificationcenter
 mkdir -p "/Applications/Host.app/Contents/Resources/runtime"
 cp -R runtime/ /Applications/Host.app/Contents/Resources/runtime/
 t 110 node toast.mjs
