@@ -55,6 +55,23 @@ fn memories(q: &Value) -> Value {
     };
     json!({ "data": data })
 }
+/// The number of the program that does the work.
+#[cfg(unix)]
+static WORKER: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Starts the program that does the work and waits for it. The scripts of npm tell it when they have
+/// to end, and so does this.
+fn pass_work(own: &std::path::Path, file: &str) -> io::Result<std::process::ExitStatus> {
+    let mut child = std::process::Command::new(own).args(["works", file]).spawn()?;
+    #[cfg(unix)]
+    {
+        extern "C" fn tell(signal: i32) {
+            unsafe { libc::kill(WORKER.load(std::sync::atomic::Ordering::Relaxed), signal) };
+        }
+        WORKER.store(child.id() as i32, std::sync::atomic::Ordering::Relaxed);
+        unsafe { libc::signal(libc::SIGTERM, tell as extern "C" fn(i32) as libc::sighandler_t) };
+    }
+    child.wait()
+}
 /// `fledgent-term` with a program that says again what it hears. "many" makes it say very much, and
 /// "ends" ends it with the code 3.
 fn terminal() -> io::Result<()> {
@@ -186,7 +203,7 @@ fn main() -> io::Result<()> {
                 }
                 // Another program does the work, as with a client that came with npm.
                 Some(("work", file)) => {
-                    let done = std::process::Command::new(&own).args(["works", file]).status()?;
+                    let done = pass_work(&own, file)?;
                     says(&done.to_string())
                 }
                 _ => says(&std::env::current_dir()?.to_string_lossy()),

@@ -1,21 +1,32 @@
 import { build } from 'esbuild'
-import { execFileSync } from 'node:child_process'
+import './engine.mjs'
 import { copyFileSync, mkdirSync, writeFileSync, readFileSync, utimesSync } from 'node:fs'
+import { buildBash } from './bash.mjs'
 import { writeContracts } from './contracts.mjs'
 import { notices as rustNotices } from './notices.mjs'
+import { placeAll } from './parts.mjs'
 import { place } from './place.mjs'
 import { buildRust } from './rust.mjs'
 import { writeTools } from './tools.mjs'
 import { buildUi } from './ui.mjs'
-execFileSync(
-  process.env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
-  ['scripts/engine.py'],
-  { stdio: 'inherit' },
-)
 mkdirSync('dist/ui', { recursive: true })
+const bash = await buildBash()
+if (bash) placeAll(bash, 'dist/bash')
 await writeTools()
 await writeContracts()
-const engines = ['app', 'scan', 'meter', 'skills', 'live', 'term', 'wait', 'disk', 'memory', 'tools', 'find']
+const engines = [
+  'app',
+  'scan',
+  'meter',
+  'skills',
+  'live',
+  'term',
+  'wait',
+  'disk',
+  'memory',
+  'tools',
+  'find',
+]
 const program = (name) => 'dist/fledgent-' + name + (process.platform === 'win32' ? '.exe' : '')
 // An open window starts its programs again when the app has a new date, and it needs all of them from
 // the same build. So everything is built first, and that date is set when the last one is in place.
@@ -46,7 +57,10 @@ const notices = [
     ),
 )
 const inter = readFileSync('apps/ui/src/styles/fonts.css', 'utf8').match(/\/\* Inter,[\s\S]*?\*\//)?.[0]
-writeFileSync('dist/NOTICES.txt', [...notices, inter, ...rustNotices(engines)].join('\n\n'))
+const brought = ['python', ...(bash ? ['bash'] : [])].map((name) =>
+  readFileSync(`engines/${name}/NOTICE.md`, 'utf8').trim(),
+)
+writeFileSync('dist/NOTICES.txt', [...notices, inter, ...rustNotices(engines), ...brought].join('\n\n'))
 // npm wants a script for the command `fledgent`. It only starts the program beside it.
 copyFileSync('scripts/cli.mjs', 'dist/cli.mjs')
 await buildUi()

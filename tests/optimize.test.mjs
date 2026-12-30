@@ -7,8 +7,8 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { home, until } from './home.mjs'
 import { clients, program } from './program.mjs'
+import { python } from './python.mjs'
 
-const python = process.env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
 /** Says how it was started, and stays open. */
 const claude = `console.log('ARGS' + Buffer.from(JSON.stringify(process.argv.slice(2))).toString('base64') + 'END')
 setInterval(() => {}, 1000)`

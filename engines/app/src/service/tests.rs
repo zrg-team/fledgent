@@ -583,6 +583,17 @@ fn a_process_with_nothing_to_do_gives_its_task_back() {
     h.watch(0.0).join().unwrap().unwrap();
     assert_eq!(h.generation().unwrap(), "");
 }
+/// Windows does not let anybody delete a file that is in use.
+#[cfg(unix)]
+#[test]
+fn a_process_ends_when_its_data_is_gone() {
+    let h = home("gone");
+    h.change(|x| x.settings.enabled = true);
+    h.lease(GENERATION);
+    let watching = h.watch(0.0);
+    fs::remove_file(join(&[&h.app.pool.dir, "agents.db"])).unwrap();
+    watching.join().unwrap().unwrap();
+}
 #[test]
 fn documents_are_read_when_their_time_has_come() {
     let h = home("documents");

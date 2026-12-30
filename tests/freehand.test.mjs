@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { python } from './python.mjs'
 
 // The app says what the tool is called for a client. A session from before an update does not say it.
 for (const [client, name, ...said] of [
@@ -21,7 +22,7 @@ for (const [client, name, ...said] of [
       const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'repo project ')))
       const id = 'ra-123456781234567812345678'
       const p = spawn(
-        process.env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+        python,
         ['-ISB', '-X', 'utf8', path.resolve('dist/freehand.pyz'), root, client, id, 'app', ...said],
         { stdio: ['pipe', 'pipe', 'inherit'] },
       )

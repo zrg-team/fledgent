@@ -82,7 +82,7 @@ To *fledge* means to grow the feathers you need to fly. Everything you work with
 
 ## Quick start
 
-**Three commands, and your project has a home.** You need [Node.js](https://nodejs.org) 22.23.1+ or 24, [Rust](https://rustup.rs), Python 3.10+, and at least one harness that you are signed in to. Download or clone this repository, open a terminal in its folder, and run:
+**Three commands, and your project has a home.** You need [Node.js](https://nodejs.org) 22.23.1+ or 24, [Rust](https://rustup.rs), and at least one harness that you are signed in to. Download or clone this repository, open a terminal in its folder, and run:
 
 ```sh
 npm ci
@@ -101,7 +101,7 @@ Fledgent opens in your browser. Four steps, and somebody is at work:
 
 **Just looking?** After setup, `npm run demo` opens the app with sample data and doesn't touch your projects.
 
-**Prefer a desktop app?** Run `npm run desktop:build` to make an installer for your system. It needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+**Prefer a desktop app?** Run `npm run desktop:build` to make an installer for your system. It needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Who gets that installer needs nothing else: no Python, no Node.js and no Git Bash.
 
 <details>
 <summary><b>Prefer the terminal?</b> The same things work without the app.</summary>

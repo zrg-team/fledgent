@@ -1,7 +1,25 @@
 """Pass one authorized discovery or tool call to the upstream Freehand MCP client."""
 import json
+import os
 import sys
 from freehand import mcp
+
+# Every Linux keeps the certificates of the system somewhere else, and this Python comes from none of them.
+CERTIFICATES = (
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    "/etc/ssl/ca-bundle.pem",
+)
+
+
+def trust_the_system():
+    if sys.platform != "linux" or os.path.exists("/etc/ssl/cert.pem"):
+        return
+    if not {"SSL_CERT_FILE", "SSL_CERT_DIR"} & set(os.environ):
+        file = next((f for f in CERTIFICATES if os.path.exists(f)), None)
+        if file:
+            os.environ["SSL_CERT_FILE"] = file
 
 
 def outline(tool):
@@ -21,6 +39,7 @@ def outline(tool):
 
 
 def serve():
+    trust_the_system()
     request = json.load(sys.stdin)
     allow, deny = request.get("allow"), request.get("deny", [])
     name = request.get("tool")

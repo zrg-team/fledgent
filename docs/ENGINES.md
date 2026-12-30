@@ -2,7 +2,7 @@
 
 A project that is open in Fledgent is called an *agent* in the code and in the data, for example in agent ID. This page says project, except where it means the name in the code or somebody who works on the project.
 
-The interface and the orchestration are written in TypeScript. Three components from Microsoft are bundled locally as Python code. Only this flow needs Python to be installed. A release comes with the source files it uses, their MIT licenses and `dist/engine.pyz`. On each call, the engine reads JSON from stdin and returns the result on stdout. The Python file is not a virtual machine or a sandbox at the level of the operating system.
+The interface and the orchestration are written in TypeScript. Three components from Microsoft are bundled locally as Python code. The app brings its own Python for them, so nobody has to install one. A release comes with the source files it uses, their MIT licenses and `dist/engine.pyz`. On each call, the engine reads JSON from stdin and returns the result on stdout. The Python file is not a virtual machine or a sandbox at the level of the operating system.
 
 ## Sources and results
 
@@ -22,14 +22,15 @@ The SQLite table `skill_usage` has a counter and the latest time for each projec
 
 ## Setup
 
-You need Node 22.23.1 or Node 24, Python 3.10 or later, and Pydantic 2. If your Python already has Pydantic 2 in an environment that `python -I` can read, you can skip the installation. If you got the source code from Git, run `npm ci` and `npm run build` first. If Pydantic is missing, run this in the project folder.
+You need Node 22.23.1 or Node 24, and Rust. Python with Pydantic is part of the build.
 
 ```sh
-node scripts/setup-engine.mjs
+npm ci
+npm run build
 node dist/cli.mjs ui
 ```
 
-The first command creates a local Python environment in `~/.fledgent/python` and downloads Pydantic with pip. If the machine already has a compatible venv, you can set `FLEDGENT_PYTHON` to the absolute path of its Python. The setup needs no API key. To run tasks, the client has to be on the PATH.
+The app looks for Python in this order: the path in `FLEDGENT_PYTHON`, then `python` beside `fledgent-app`, then the PATH. A Python inside the project is never used. The setup needs no API key. To run tasks, the client has to be on the PATH. An app that was started from the desktop of macOS or Linux asks your shell for the PATH, because the system gives it only a short one.
 
 ## Try it with documents
 
@@ -107,11 +108,15 @@ Only the built-in tools whose work a Bash command does just as well are removed.
 | Claude Code | Removes the built-in tools for files, search, commands, web pages, skills and worktrees with `--disallowedTools`. Web search, other agents, questions, the plan mode and schedules stay. Uses `--strict-mcp-config`, and passes the MCP configuration together with the agent's instructions. |
 | Codex | Checks the MCP list. For this run, turns off the other servers in it, the built-in shell, unified exec and plugins. Web search, other agents, reading images, `apply_patch` and the internal functions of Codex stay. Marks the Freehand server as required and asks for approval. |
 | OpenCode 1.x | Uses `OPENCODE_CONFIG_CONTENT` for the child process. Turns off the other MCP servers it has found in the configuration of the session. Denies the built-in tools for files, search, commands, web pages and skills, for the session's agent and for the agents that it starts, and asks before it uses `fledgent_bash`. Web search, other agents and questions stay. |
-| OpenCode 2.x | Like 1.x, but runs with `--standalone`, because the shared server does not take the configuration of a session. Chooses the agent with `default_agent` and turns off all other MCP servers with `policies`. When a window opens with a request, the `build` agent gets Fledgent's instructions as well, because OpenCode sends that request before it reads `default_agent`. Needs version 2.2.3 or later. To test skills, Fledgent calls `opencode run --standalone` directly with an agent that has no tools, MCP, skills or plugins, so Python is not needed. |
+| OpenCode 2.x | Like 1.x, but runs with `--standalone`, because the shared server does not take the configuration of a session. Chooses the agent with `default_agent` and turns off all other MCP servers with `policies`. When a window opens with a request, the `build` agent gets Fledgent's instructions as well, because OpenCode sends that request before it reads `default_agent`. Needs version 2.2.3 or later. To test skills, Fledgent calls `opencode run --standalone` directly with an agent that has no tools, MCP, skills or plugins, so Python is not used. |
 
-All of them use the same root folder. The user configuration on disk is left as it is. The tool runs with your own operating system permissions, outside the client's default sandbox. Read each command carefully before you accept it. Do not use it with repos or instructions that you do not trust. The default time limit is 120 seconds, and it can be set from 1 to 3600 seconds. The temporary folder with the output is cleaned up after a normal end. If needed, set `FLEDGENT_PYTHON` to an absolute path outside the repo. On Windows you can point `FREEHAND_BASH` to Git Bash.
+All of them use the same root folder. The user configuration on disk is left as it is. The tool runs with your own operating system permissions, outside the client's default sandbox. Read each command carefully before you accept it. Do not use it with repos or instructions that you do not trust. The default time limit is 120 seconds, and it can be set from 1 to 3600 seconds. The temporary folder with the output is cleaned up after a normal end. If needed, set `FLEDGENT_PYTHON` to an absolute path outside the repo.
 
-When Freehand is turned off for a project (`settings.freehand` is `false`), new sessions do not get the Freehand server or the options in the table. The client keeps its own tools, MCP servers and skills, and still gets the project's conventions, skills and app instructions. Python is not needed then.
+On Windows the commands run in the Bash of Git for Windows. When there is none, they run in the small one that the app brings (`bash` beside `fledgent-app`). To use another one, point `FREEHAND_BASH` to its `bash.exe`.
+
+Freehand starts a login shell for every command. The profile of Git Bash alone takes some 150 ms for that, and nvm or conda in your own profile as much on every system. So `engines/freehand/login.py` asks one login shell at the start of a session what it has become, and the commands after that get the same variables, functions, aliases and options. They are only in memory, because a profile can hold keys. The result is the same, except that `shopt -q login_shell` says no. A command still gets a login shell of its own until that answer is there, right after a file of your profile has changed, every ten minutes, and always when the profile changes the folder, sets a trap or starts another shell.
+
+When Freehand is turned off for a project (`settings.freehand` is `false`), new sessions do not get the Freehand server or the options in the table. The client keeps its own tools, MCP servers and skills, and still gets the project's conventions, skills and app instructions. Python is not used then.
 
 `run --client freehand` has been removed. Choose `claude`, `codex` or `opencode`. The old flag `--bash-only` is compatible with the default behavior. Only sessions opened through Fledgent get this configuration. The replay of SkillOpt-Sleep turns all tools off, because it only compares text.
 
@@ -169,7 +174,7 @@ On Linux, Claude Code 2.1.358, Codex 0.172.0-alpha.2 and OpenCode 1.19.6 have ea
 - [Microsoft Freehand](https://github.com/microsoft/FreeHand) provides `runtime.agent.Agent.tool_bash`, `mcp.Client`, the schema, process handling, timeouts and the shortening of output. See [UPSTREAM.md](../engines/freehand/UPSTREAM.md) for the version, the license and the hash.
 - [agentdream](https://github.com/mvplab-ai/agentdream/tree/358d380f71e6449c2d02309e1e3ee449f96d1bc0) by mvplab-ai is not included. **Optimize** on the Memory page asks in the way that it does, and knows the forms of keys from it. The code is our own, in Rust. See [NOTICE.md](../engines/memory/NOTICE.md) for the version, the license and the hash.
 
-The original source code is in `engines/learning` and `engines/freehand`, each with its license. After you change Python code, run `python scripts/engine.py` to package it again, and then `npm run check`. The tests run through the real engine with test history and test answers. There are no paid inference calls and no benchmarks with personal accounts.
+The original source code is in `engines/learning` and `engines/freehand`, each with its license. After you change Python code, run `npm run engine` to package it again, and then `npm run check`. The tests run through the real engine with test history and test answers. There are no paid inference calls and no benchmarks with personal accounts.
 
 ## Local MCP key vault
 

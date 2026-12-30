@@ -6,11 +6,10 @@ import fs from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { stripVTControlCharacters } from 'node:util'
 import { draw, rows, state } from './screen.mjs'
-import { program, remove } from './program.mjs'
+import { eachLine, program, remove } from './program.mjs'
 
 const clientFile = /^(?:claude|codex|opencode)(?:\.exe|\.cmd)?$/i
 /** The real clients must never answer a test. */
@@ -136,7 +135,10 @@ console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:9,cached_i
     ]
     fs.writeFileSync(path.join(dir('claude', 'projects', 'x'), name + '.jsonl'), rows.join('\n'))
   }
-  for (const args of [['init', '--client', 'claude'], ['sleep', 'start']]) {
+  for (const args of [
+    ['init', '--client', 'claude'],
+    ['sleep', 'start'],
+  ]) {
     const r = spawnSync(program, args, { cwd: root, env, encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
   }
@@ -148,7 +150,7 @@ console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:9,cached_i
       cwd: base,
       env,
     })
-    createInterface({ input: child.stdout }).on('line', (line) => {
+    eachLine(child.stdout, (line) => {
       const { call, reply } = JSON.parse(line)
       open.get(call)(reply)
     })
@@ -432,7 +434,7 @@ test('a terminal from before an update goes on', { timeout: 60000 }, async (t) =
   const server = createServer((socket) => {
     const tell = (what) => socket.write(JSON.stringify(what) + '\n')
     socket.on('error', () => {})
-    createInterface({ input: socket }).on('line', (line) => {
+    eachLine(socket, (line) => {
       said.push(line)
       if (said.length > 1) return tell({ data: 'heard it\r\n' })
       tell({ proof: 'p'.repeat(64) })

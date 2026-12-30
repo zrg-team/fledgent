@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {python} from './python.mjs'
 function seed(f){
  const examples={
   '.git/HEAD':'ref: refs/heads/main\n','.git/refs/heads/main':'a'.repeat(40)+'\n',
@@ -46,7 +47,7 @@ function seed(f){
  }
  const db=new DatabaseSync(path.join(f.root,'app.db'))
  db.exec('CREATE TABLE users (id INTEGER)');db.close()
- const zip=spawnSync(f.env.FLEDGENT_PYTHON||(process.platform==='win32'?'python':'python3'),['-ISB','-c',`
+ const zip=spawnSync(f.env.FLEDGENT_PYTHON||python,['-ISB','-c',`
 import zipfile
 for name,docs in {
 'data.zip':{'hello.txt':'Hello'},

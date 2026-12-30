@@ -97,6 +97,9 @@ impl World {
     pub fn var(&self, name: &str) -> Option<&str> {
         self.vars.get(&plain(name)).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty())
     }
+    pub fn set(&mut self, name: &str, value: String) {
+        self.vars.insert(plain(name), (name.to_owned(), value));
+    }
     /// The same surroundings without one variable.
     pub fn without(mut self, name: &str) -> Self {
         self.vars.remove(&plain(name));
@@ -135,14 +138,10 @@ impl World {
         let end = if WINDOWS { ".exe" } else { "" };
         join(&[&dirname(&self.app), &format!("fledgent-{name}{end}")])
     }
-    /// The private Python of `scripts/setup-engine.mjs`. That of the earlier folder still works.
-    pub fn private_python(&self) -> Option<String> {
-        let file = if WINDOWS { "python/Scripts/python.exe" } else { "python/bin/python" };
-        let mut dirs = vec![self.data.clone()];
-        if self.var("FLEDGENT_HOME").is_none() {
-            dirs.push(self.earlier());
-        }
-        dirs.iter().map(|dir| join(&[dir, file])).find(|file| there(file))
+    /// The Python of `scripts/python.mjs`, which comes with this app.
+    pub fn python(&self) -> String {
+        let file = if WINDOWS { "python/python.exe" } else { "python/bin/python3" };
+        join(&[&dirname(&self.app), file])
     }
 }
 pub fn random_bytes<const N: usize>() -> [u8; N] {

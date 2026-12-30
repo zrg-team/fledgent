@@ -11,7 +11,6 @@ import shlex
 import sys
 import tempfile
 import threading
-from freehand.runtime import agent, imagefiles, osutil
 
 if sys.argv[1:] == ["--mcp-client"]:
     from router import serve
@@ -20,6 +19,10 @@ if sys.argv[1:] == ["--mcp-client"]:
     except Exception:
         # Never include MCP argv, headers or server stderr in a transport failure.
         raise SystemExit(1)
+
+# The rest of Freehand takes four times as long to load, so it waits until it is needed.
+from freehand import __version__
+from freehand.runtime import osutil
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 ROOT = Path(sys.argv[1])
@@ -55,16 +58,27 @@ os.environ["PATH"] = os.pathsep.join(
     for d in os.get_exec_path()
     if os.path.isabs(d) and not of_project(d)
 )
+
+
+def usable(bash):
+    return bash and not of_project(bash) and Path(bash).name.lower() in ("bash", "bash.exe")
+
+
 bash = osutil.find_bash()
-if (
-    not bash
-    or of_project(bash)
-    or Path(bash).name.lower() not in ("bash", "bash.exe")
-):
-    raise SystemExit("Bash unavailable. On Windows install Git Bash.")
+if not usable(bash) and os.name == "nt":
+    # A computer without Git for Windows. The app brings a small Bash for it.
+    bash = str(Path(sys.argv[0]).resolve().with_name("bash") / "usr" / "bin" / "bash.exe")
+    os.environ[osutil.BASH_ENV] = bash
+    if not osutil.find_bash():
+        raise SystemExit("Bash unavailable.")
+elif not usable(bash):
+    raise SystemExit("Bash unavailable.")
 if "--check" in FLAGS:
-    print(agent.VERSION)
+    print(__version__)
     raise SystemExit(0)
+
+from freehand.runtime import agent, imagefiles, shellenv
+from login import Login
 
 schema = agent.tool_specs("the local user", interactive=False)[0]["parameters"]
 schema["properties"]["timeout_s"].update(minimum=1, maximum=3600)
@@ -216,7 +230,7 @@ def main(runtime, asked):
                     dict(
                         protocolVersion=v if v in PROTOCOLS else PROTOCOLS[0],
                         capabilities={"tools": {}},
-                        serverInfo=dict(name="freehand", version=agent.VERSION),
+                        serverInfo=dict(name="freehand", version=__version__),
                     ),
                 )
                 ready = True
@@ -267,7 +281,8 @@ def main(runtime, asked):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    with tempfile.TemporaryDirectory(prefix="fledgent-freehand-") as folder:
+    # On Windows a program that a command has left behind can still have a file open.
+    with tempfile.TemporaryDirectory(prefix="fledgent-freehand-", ignore_cleanup_errors=True) as folder:
         runtime = agent.Agent(Path(folder))
         runtime.cfg["workdir"] = str(WORK)
         asked = Path(folder) / "look"
@@ -292,5 +307,12 @@ if __name__ == "__main__":
             + "; fi; }\n",
             encoding="utf-8",
         )
-        runtime.cfg["shell_environment_policy"] = {"set": {"BASH_ENV": helper.as_posix()}}
-        main(runtime, asked)
+        policy = {"set": {"BASH_ENV": helper.as_posix(), "FREEHAND_SESSION": str(runtime.h)}}
+        runtime.cfg["shell_environment_policy"] = policy
+        login = Login(osutil, folder, WORK, lambda: shellenv.filter_env(dict(os.environ), policy))
+        osutil.bash_argv = login.argv
+        login.begin(bash)
+        try:
+            main(runtime, asked)
+        finally:
+            login.close()

@@ -31,7 +31,7 @@
     "packages/*"
   ],
   "scripts": {
-    "setup": "npm run build && node scripts/setup-engine.mjs",
+    "setup": "npm run build",
     "start": "node dist/cli.mjs ui",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -41,8 +41,8 @@
     "demo": "node dist/cli.mjs ui --demo",
     "desktop:prepare": "npm run build && node scripts/stage.mjs",
     "desktop:dev": "npm run build && node scripts/stage.mjs --dev && npm run tauri -w @fledgent/desktop -- dev",
-    "desktop:build": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build",
-    "engine": "python scripts/engine.py"
+    "desktop:build": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build --config bundle.json",
+    "engine": "node scripts/engine.mjs"
   },
   "devDependencies": {
     "@types/node": "22.19.19",

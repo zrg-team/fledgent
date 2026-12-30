@@ -10,12 +10,12 @@ In this guide, *your project* is a folder that you opened in Fledgent, with ever
 | --- | --- |
 | Building, and the command `fledgent` | Node.js 22.23.1 or later in the 22.x line, or 24.x |
 | Building | Rust stable (`cargo`) |
-| Building, creating skills, running clients | Python 3.10 or later |
-| Creating skills, running the tests | Pydantic 2 (installed by `npm run setup`) |
-| Running clients through Fledgent | Bash (Git Bash on Windows), and at least one client installed and signed in: Claude Code, Codex or OpenCode |
+| Running clients through Fledgent | At least one client installed and signed in: Claude Code, Codex or OpenCode |
 | Building the desktop app | The [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS |
 
 You do not need an API key. Fledgent uses the clients that you are signed in to.
+
+You do not need Python or Git Bash either. The app brings its own Python, which other programs do not notice, and on Windows a small Bash for computers without Git for Windows. If you have Git for Windows, sessions use its Bash, with everything that you have set up there. Git itself is not included.
 
 ## Install
 
@@ -25,7 +25,7 @@ npm run setup
 npm start
 ```
 
-`npm run setup` builds the app and creates a private Python environment in `~/.fledgent/python` with Pydantic. `npm start` opens the interface in your browser. Keep the terminal open while you use it, and press Ctrl+C to stop. You can also start it with `Start-Fledgent.cmd` on Windows or `sh Start-Fledgent.command` on macOS and Linux.
+`npm run setup` builds the app. The first time it also downloads what the app brings, about 25 MB, and 65 MB more on Windows. `npm start` opens the interface in your browser. Keep the terminal open while you use it, and press Ctrl+C to stop. You can also start it with `Start-Fledgent.cmd` on Windows or `sh Start-Fledgent.command` on macOS and Linux.
 
 To look around with sample data only, run `npm run demo`.
 

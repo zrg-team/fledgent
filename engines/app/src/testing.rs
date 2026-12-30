@@ -74,9 +74,16 @@ pub fn link(to: &str, at: &str) {
 /// Puts `examples/stand-in.rs` in the place of another program.
 pub fn stand_in(at: &str) {
     let own = std::env::current_exe().unwrap();
-    let built = own.parent().unwrap().with_file_name("examples").join("stand-in");
+    let name = format!("examples/stand-in{}", std::env::consts::EXE_SUFFIX);
+    // How far up it is depends on the version of Cargo.
+    let built = own.ancestors().map(|dir| dir.join(&name)).find(|file| file.is_file()).unwrap();
     fs::create_dir_all(paths::dirname(at)).unwrap();
-    fs::copy(built.with_extension(std::env::consts::EXE_EXTENSION), at).unwrap();
+    #[cfg(windows)]
+    fs::copy(built, at).unwrap();
+    // A test beside this one can start a program right now. That one would hold the new file open for
+    // a moment, and Linux starts no program that somebody may still write.
+    #[cfg(unix)]
+    assert!(std::process::Command::new("cp").arg(built).arg(at).status().unwrap().success());
 }
 /// Answers the questions of a skill test. A skill about hot water helps, and no other does.
 pub fn answers(prompt: &str) -> Res<String> {

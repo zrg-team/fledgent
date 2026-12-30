@@ -9,16 +9,16 @@ npm ci
 npm run check
 ```
 
-`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find`, `engines/sync` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search, the comparison of clients and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account is needed. The tests need a Python that has Pydantic 2. To use the one created by the setup script, set `FLEDGENT_PYTHON`. On Node 22, also set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
+`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find`, `engines/sync` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search, the comparison of clients and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account and no Python is needed: the build brings its own, see [Python and Bash](#python-and-bash). On Node 22, set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
 
 ```sh
 # macOS and Linux
-export FLEDGENT_PYTHON="$HOME/.fledgent/python/bin/python" NODE_NO_WARNINGS=1
+export NODE_NO_WARNINGS=1
 ```
 
 ```powershell
 # Windows PowerShell
-$env:FLEDGENT_PYTHON = "$HOME\.fledgent\python\Scripts\python.exe"; $env:NODE_NO_WARNINGS = "1"
+$env:NODE_NO_WARNINGS = "1"
 ```
 
 ### Desktop app
@@ -30,7 +30,22 @@ npm run desktop:build
 
 A Rust program is compiled only when the content of its sources changed, or that of a program it uses. If one ever seems out of date, delete `engines/scan/target/release/built.json`, and Cargo checks all of them itself.
 
-Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, but Python for skills and client sessions. Builds are unsigned by default. Before you distribute one, sign it and include the license notices of the dependencies.
+Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, no Python and no Git Bash. Builds are unsigned by default. Before you distribute one, sign it and include the license notices of the dependencies.
+
+On a Mac, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Tauri signs the window with it, but not the programs that lie beside it as resources, so `scripts/stage.mjs` signs those first. Without the variable nothing is signed.
+
+### Python and Bash
+
+Two parts of the app are written in Python, and a session works in Bash. The app brings both, so nobody has to install them.
+
+| Folder | What the build makes of it |
+| --- | --- |
+| `engines/python` | `dist/python`: CPython with Pydantic for this system and CPU, without the parts that nothing uses. About 40 MB |
+| `engines/bash` | `dist/bash`, only on Windows: Bash and the usual tools, a small part of Git for Windows. About 24 MB. A session uses it only on a computer without Git for Windows |
+
+`parts.json` in each folder has the address and the checksum of every file. The build downloads a file once into `engines/*/target` and refuses it when the checksum is different. For a new version, change the address and the checksums there, and the versions in `NOTICE.md`.
+
+To try another Python, set `FLEDGENT_PYTHON` to its path. It needs Python 3.10 or later with Pydantic 2.
 
 ### Project layout
 

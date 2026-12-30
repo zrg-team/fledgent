@@ -11,6 +11,9 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { zstdCompressSync } from 'node:zlib'
 import { clients, program, remove } from './program.mjs'
+
+/** What a terminal starts on Linux and macOS, before the arguments for the app. */
+const kept = [path.resolve('dist/fledgent-wait'), 'run', '--', program]
 /** No sessions of any client. */
 const none = Object.fromEntries(clients.map((c) => [c, 0]))
 const temp = (t) => {
@@ -859,7 +862,7 @@ test(
     for (let i = 0; i < 20 && !fs.existsSync(log); i++) await sleep(80)
     assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), [
       '-e',
-      program,
+      ...kept,
       'run',
       '--root',
       root,
@@ -1099,7 +1102,7 @@ test(
     for (let i = 0; i < 30 && !fs.existsSync(log); i++) await sleep(60)
     assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), [
       '-e',
-      program,
+      ...kept,
       'run',
       '--root',
       f.root,

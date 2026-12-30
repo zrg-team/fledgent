@@ -48,8 +48,11 @@ use std::{
 pub fn main(line: Vec<String>) -> i32 {
     let world = World::now();
     let own = world.as_ref().ok().cloned();
-    let done = world.and_then(|world| match line.first().map(String::as_str) {
-        Some("--session") => session::talk(world),
+    let done = world.and_then(|mut world| match line.first().map(String::as_str) {
+        Some("--session") => {
+            crate::desktop::complete(&mut world);
+            session::talk(world)
+        }
         Some("_ask") => session::once(world),
         _ => command(world, line),
     });

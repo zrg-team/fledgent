@@ -147,6 +147,7 @@ impl Service {
         let ok = told.is_some() && heard.recv_timeout(Duration::from_secs(5)) == Ok(true);
         if !ok {
             let _ = child.kill();
+            let _ = child.wait();
         }
         ok
     }
@@ -211,7 +212,12 @@ impl Service {
         let (mut look, mut seen) = (0.0, String::new());
         let (mut texts, mut state) = (String::new(), String::new());
         let open = Mutex::new(Unproven::new());
+        let data = join(&[&self.pool.dir, "agents.db"]);
         while self.pool.get()?.beat(id, generation)? {
+            // Linux and macOS let it go on with a file that somebody has deleted.
+            if !there(&data) {
+                return Ok(());
+            }
             let (a, digest) = self.pool.get()?.look(id)?;
             if digest != state {
                 clock.active = now();

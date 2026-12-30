@@ -9,6 +9,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { checkCatalog } from './market.mjs'
 import { program, remove } from './program.mjs'
+import { python } from './python.mjs'
 
 function fixture(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'route tests ')))
@@ -64,7 +65,7 @@ function fixture(t) {
   fs.writeFileSync(config, toml)
   async function launch(client) {
     const child = spawn(
-      env.FLEDGENT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+      env.FLEDGENT_PYTHON || python,
       ['-ISB', '-X', 'utf8', path.resolve('dist/freehand.pyz'), root, client, id, program],
       { cwd: root, env, stdio: ['pipe', 'pipe', 'inherit'] },
     )

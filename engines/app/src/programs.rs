@@ -133,6 +133,8 @@ pub struct Job<'a> {
     pub wait: Duration,
     /// The most bytes that are taken from its output.
     pub most: usize,
+    /// Without the terminal of this program, which some programs take for themselves.
+    pub alone: bool,
     /// Each of these ends it early.
     pub stops: &'a [&'a Stop],
     /// Gets the number of the program as soon as it runs.
@@ -150,6 +152,7 @@ impl<'a> Job<'a> {
             input: b"",
             wait,
             most: 8 << 20,
+            alone: false,
             stops: &[],
             started: None,
             heard: None,
@@ -253,6 +256,18 @@ fn keep_output() {
         }
     });
 }
+/// Takes a program out of the terminal of this one.
+fn without_terminal(c: &mut Command) {
+    #[cfg(unix)]
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(c, || {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    #[cfg(not(unix))]
+    let _ = c;
+}
 /// A program that goes on when this one ends, without a terminal and in nobody's way.
 pub fn detached(file: &str) -> Command {
     #[cfg(windows)]
@@ -264,13 +279,7 @@ pub fn detached(file: &str) -> Command {
         // DETACHED_PROCESS and CREATE_NEW_PROCESS_GROUP
         std::os::windows::process::CommandExt::creation_flags(&mut c, 0x208);
     }
-    #[cfg(unix)]
-    unsafe {
-        std::os::unix::process::CommandExt::pre_exec(&mut c, || {
-            libc::setsid();
-            Ok(())
-        });
-    }
+    without_terminal(&mut c);
     c
 }
 /// Hands an address or a file to the computer, which opens it in the usual program.
@@ -307,6 +316,9 @@ enum Part {
 pub fn run(job: Job) -> io::Result<Said> {
     let mut c = hidden(job.file);
     c.args(job.args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if job.alone {
+        without_terminal(&mut c);
+    }
     if let Some(dir) = job.dir {
         c.current_dir(dir);
     }
@@ -423,6 +435,19 @@ mod tests {
     fn shell(script: &str) -> (String, Vec<String>) {
         let (file, option) = if WINDOWS { ("cmd", "/c") } else { ("sh", "-c") };
         (file.to_owned(), vec![option.to_owned(), script.to_owned()])
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_program_can_run_without_the_terminal() {
+        let (file, args) = shell("sleep 0.2");
+        for alone in [true, false] {
+            let its_own =
+                |pid: u32| assert_eq!(unsafe { libc::getsid(pid as i32) } == pid as i32, alone);
+            let mut job = Job::new(&file, &args, Duration::from_secs(5));
+            job.alone = alone;
+            job.started = Some(&its_own);
+            assert!(run(job).unwrap().ok());
+        }
     }
     #[test]
     fn a_program_is_found_as_in_a_terminal() {

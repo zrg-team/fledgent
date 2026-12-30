@@ -27,7 +27,7 @@ export const errors: Translated<'errors'> = {
   serverChanged: 'Máy chủ vừa thay đổi. Hãy tải lại.',
   nameTaken: 'Đã có máy chủ MCP dùng tên này.',
   keyMissing: 'Khóa không còn được lưu.',
-  pythonMissing: 'Cần Python 3.10+ ngoài repo. Xem README.',
+  pythonMissing: 'Thiếu Python đi kèm Fledgent. Hãy cài lại Fledgent.',
   rootChanged: 'Thư mục gốc đã thay đổi.',
   projectFolderGone: 'Không tìm thấy thư mục của dự án này: {path}',
   pathUnsafe: 'Đường dẫn không an toàn.',
@@ -36,10 +36,10 @@ export const errors: Translated<'errors'> = {
   clientNotFound: 'Không thấy {client} trong PATH ngoài dự án.',
   noClient:
     'Không tìm thấy client nào trên máy này nên chưa chọn client nào. Hãy cài một client hoặc nêu rõ client cần dùng.',
-  freehandFileMissing: 'Thiếu dist/freehand.pyz. Chạy python scripts/engine.py.',
+  freehandFileMissing: 'Thiếu tệp freehand.pyz của Fledgent. Hãy cài lại Fledgent.',
   agentFolderChanged: 'Thư mục dự án đã thay đổi.',
   freehandRequirements:
-    'Freehand cần Python 3.10+ và Bash (Git Bash trên Windows). Kiểm tra lại bản cài.',
+    'Không khởi động được Freehand trong dự án này. Fledgent đã kèm mọi thứ cần thiết, hãy cài lại Fledgent. Trên Linux và macOS, bash phải có trong PATH.',
   codexMcpUnchecked:
     'Không kiểm tra được MCP của Codex. Kiểm tra codex mcp list --json và tên dành riêng fledgent.',
   taskInvalid: 'Nhiệm vụ không hợp lệ.',
@@ -98,7 +98,7 @@ export const errors: Translated<'errors'> = {
   learningRequired: 'Bật tự học trước.',
   resourceInvalid: 'Chọn tệp .md hoặc .txt dưới 1 MiB trong repo.',
   legacyMissing: 'Không có dữ liệu v0.4 cho thư mục này.',
-  engineFailed: 'Engine không chạy được. Kiểm tra Python 3.10+, Pydantic 2 và dist/engine.pyz. {detail}',
+  engineFailed: 'Engine viết skill không chạy được. {detail}',
   testClientMissing: 'Chưa cài client nào để kiểm tra skill.',
   testFailed: 'Chưa kiểm tra xong skill. Ngày mai sẽ tự thử lại. {detail}',
   testAtLimit: 'Lượt tiếp theo sẽ vượt giới hạn {limit} lượt gọi.',
@@ -142,7 +142,7 @@ export const errors: Translated<'errors'> = {
   engineNeedsSessions:
     'Cần ít nhất 3 yêu cầu khác nhau có lệnh kiểm tra chạy thành công, trong 3 phiên của repo.',
   engineAnswersInvalid: 'Thiếu phản hồi hợp lệ hoặc dữ liệu kiểm tra bị trùng. Không cập nhật.',
-  engineModuleMissing: 'Thiếu thư viện Python cho SkillLens. Xem README · {detail}',
+  engineModuleMissing: 'Thiếu một phần của engine viết skill. Hãy cài lại Fledgent · {detail}',
   clientNoReply: '{client} không trả lời. Kiểm tra đăng nhập và phiên bản CLI. Chưa có gì thay đổi.',
   clientReplyInvalid: 'Câu trả lời của {client} không dùng được.',
   runStopped: 'Bạn đã dừng lượt chạy này.',

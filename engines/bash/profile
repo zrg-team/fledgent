@@ -1,0 +1,10 @@
+# What every login shell of this Bash reads first. It starts no other program: each of them takes
+# some 25 ms on Windows. After it, Bash reads ~/.bash_profile, ~/.bash_login or ~/.profile by itself.
+# MSYSTEM is that of Git for Windows, so that `uname` says the same and scripts know where they are.
+export MSYSTEM=UCRT64 SHELL=/usr/bin/bash
+export PATH="/usr/local/bin:/usr/bin:/bin${PATH:+:$PATH}"
+export LANG="${LANG:-C.UTF-8}"
+# Programs of Windows get these too, and most of them take such a path.
+[ -z "$TMP" ] || export TMP="${TMP//\\//}"
+[ -z "$TEMP" ] || export TEMP="${TEMP//\\//}"
+[ -d "$TMPDIR" ] || [ ! -d "$TMP" ] || export TMPDIR="$TMP"

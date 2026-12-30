@@ -10,13 +10,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { eachLine } from './program.mjs'
 import { rows, show, terminal } from './screen.mjs'
 
 const program = path.resolve('dist/fledgent-term' + (process.platform === 'win32' ? '.exe' : ''))
 /** Says what it hears. `fill` writes a lot, and then a file that says so. */
 const client = String.raw`
 process.stdin.setRawMode(true)
-process.stdout.write('\x1b[?2004hready\r\n')
+process.stdout.write('\x1b[?2004hready\r\n', () => require('fs').writeFileSync('ready', ''))
 process.stdin.on('data', (d) => {
   const [what, n] = d.toString().split(' ')
   if (what === 'bye') process.exit(5)
@@ -36,6 +37,8 @@ async function world(t) {
   child.stdin.end(JSON.stringify({ run, cwd, cols: 80, rows: 24, ...words, bound: true }) + '\n')
   const [line] = await once(createInterface({ input: child.stdout }), 'line')
   const { port, v } = JSON.parse(line)
+  // Before that the terminal itself would show what is typed.
+  while (!fs.existsSync(path.join(cwd, 'ready'))) await sleep(20)
   const open = []
   t.after(async () => {
     open.forEach((socket) => socket.destroy())
@@ -57,7 +60,7 @@ async function world(t) {
       let bytes = 0
       socket.on('error', () => {})
       socket.on('data', (part) => (bytes += part.length))
-      createInterface({ input: socket }).on('line', (line) => heard.push(JSON.parse(line)))
+      eachLine(socket, (line) => heard.push(JSON.parse(line)))
       socket.write(greeting + '\n')
       return {
         socket,

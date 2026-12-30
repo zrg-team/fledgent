@@ -15,11 +15,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/setup-python@v5
+      # The app brings its own Python and Bash. These files only change with their versions.
+      - uses: actions/cache@v4
         with:
-          python-version: "3.12"
-      - run: python -m pip install "pydantic>=2.7,<3"
-      - run: python scripts/engine.py
+          path: engines/*/target/downloads
+          key: parts-${{ runner.os }}-${{ hashFiles('engines/python/parts.json', 'engines/bash/parts.json') }}
       - run: npm ci
       - run: npm run check
       - run: cargo test --locked --manifest-path engines/js/Cargo.toml

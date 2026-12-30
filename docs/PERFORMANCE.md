@@ -68,7 +68,8 @@ A change that breaks one of these limits needs a reason or a fix. "ms/s" is proc
 | Background program in use | 40 MB | 36 MB |
 | Rust program that stays open | 15 MB, under 5 ms/s | Memory program 13.6 MB, but 20 ms/s |
 | Program that only waits | 1 MB, 1 ms/s | 0.7 MB, 5 ms/s when it also watches documents |
-| Freehand, start of each client session | 200 ms | 329 ms |
+| Freehand, start of each client session | 200 ms | 126 to 147 ms (December 30) |
+| Freehand, one short command in Bash | 50 ms | 40 to 44 ms on Windows (December 30) |
 
 The limits are proposals based on what was reached or tried, not on user studies.
 
@@ -328,12 +329,21 @@ Every Claude Code, Codex or OpenCode session starts Fledgent's own programs with
 
 ### Freehand
 
-Freehand's first answer takes 329 ms at every session start. An empty Python needs 34 ms, so most of the rest is Python translating its own source files again, because the archive holds only `.py` files.
+Freehand's first answer took 329 ms at every session start. An empty Python needs 34 ms, so most of the rest was Python translating its own source files again, because the archive held only `.py` files. With translated `.pyc` files next to them it took 196 ms. The files are built as "unchecked", because times inside an archive are not reliable, and the Python version has to match.
 
-With translated `.pyc` files next to them in the archive, the first answer came after 196 ms. This was tried in a copy. Two things matter when it is built:
+Since December 30, 2026 the app brings its own Python, so the version always matches, and its library has only `.pyc` files. The adapter also loads Pydantic and the tools only when it serves a session. Each command ran in a login shell, which reads the profile of the user every time. With Git Bash that alone costs 150 to 200 ms. Now the profile is read once per session, in `engines/freehand/login.py`. Median of 7 rounds, two runs, on Windows with Git Bash:
 
-- **The Python version has to match.** Another version ignores the `.pyc` files and reads the `.py` files, so both stay in the archive.
-- **The files must not check the source time.** They are built as "unchecked", because times inside an archive are not reliable.
+| | Before | Now |
+| --- | --- | --- |
+| Session knows its tools | 175 to 177 ms | 126 to 147 ms |
+| A short command | 189 to 217 ms | 40 to 44 ms |
+| A command in the first half second | 212 to 225 ms | 254 to 263 ms |
+| A call of an MCP server | 249 to 294 ms | 203 to 226 ms |
+| Asking for the version | 190 to 200 ms | 88 to 107 ms |
+
+A command in the first half second is slower, because the profile is being read beside it. A model hardly ever asks that early.
+
+Tried and not better: the library in one zip file, and one program made with PyInstaller. Both started slower than a plain folder.
 
 Imports that only one tool needs belong inside that tool. The answer to "which tools do you have" should need nothing but the list of tools.
 

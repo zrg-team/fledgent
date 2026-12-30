@@ -9,6 +9,19 @@ export const clients = Object.keys(
 )
 
 /**
+ * Calls `say` with each line of a stream. `readline` of Node 24 also ends a line at U+2028, which JSON
+ * may hold as it is.
+ */
+export function eachLine(stream, say) {
+  let rest = ''
+  stream.setEncoding('utf8').on('data', (data) => {
+    const lines = (rest + data).split('\n')
+    rest = lines.pop()
+    lines.forEach(say)
+  })
+}
+
+/**
  * Deletes the folder of a test. A program that has just ended can hold it for a moment on Windows,
  * and `maxRetries` does not wait when it is the folder itself. One that goes on makes the test fail.
  */

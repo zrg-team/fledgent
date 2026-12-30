@@ -261,7 +261,7 @@ test('the terminal can do everything that the page does', async (t) => {
   assert.ok(list.length > 10 && list.every((x) => x.name && x.about && !x.projects.length))
   const { data: shown } = await cli('apps', 'show', 'logo')
   assert.deepEqual([shown.skills, shown.requests.length], [['fledgent/logo-kit'], 3])
-  const made = (await cli('apps', 'new', 'logo', 'brand', '--no-git')).data
+  const made = (await cli('apps', 'new', 'logo', 'brand', '--no-git', '--client', 'claude')).data
   assert.deepEqual([made.app, made.skills, made.missed], ['logo', ['logo-kit'], []])
   assert.equal(fs.existsSync(at('brand/.git')), false)
   assert.deepEqual((await cli('apps')).data.find((x) => x.id === 'logo').projects, [made.project])

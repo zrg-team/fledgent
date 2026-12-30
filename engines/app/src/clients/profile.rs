@@ -19,10 +19,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs;
 
-/// Only an interpreter of the system or one that the user chose outside of the project.
+/// The interpreter that comes with this app, or the one that the user has chosen. Without both it is
+/// that of the system. The project can not bring one: only this app may lie in the project itself.
 pub fn python(world: &World, root: &str) -> Res<String> {
-    let chosen = world.var("FLEDGENT_PYTHON").map(str::to_owned);
-    let files = match chosen.or_else(|| world.private_python()) {
+    let (chosen, own) = (world.var("FLEDGENT_PYTHON").map(str::to_owned), world.python());
+    if chosen.is_none() && can_run(&own) {
+        return Ok(own);
+    }
+    let files = match chosen {
         Some(file) => vec![file],
         None if cfg!(windows) => on_path(world, &["python.exe", "python3.exe"]),
         None => on_path(world, &["python3", "python"]),
@@ -382,6 +386,30 @@ mod tests {
         let w = World::new(desk.0.clone(), []).unwrap();
         let a = create(&desk.at("project"), "demo", Client::Claude).unwrap();
         (desk, w, a)
+    }
+    #[test]
+    fn the_python_of_the_app_comes_first() {
+        let (desk, w, a) = setup("python");
+        let end = if cfg!(windows) { ".exe" } else { "" };
+        let other = desk.at(&format!("other/python{end}"));
+        let brought = desk.at(&format!("project/python{end}"));
+        for file in [&w.python(), &other, &brought] {
+            crate::testing::stand_in(file);
+        }
+        let with = |name: &str, value: &str| {
+            let mut w = w.clone();
+            w.set(name, value.into());
+            w
+        };
+        assert_eq!(python(&w, &a.root).unwrap(), w.python());
+        assert_eq!(python(&with("PATH", &desk.at("other")), &a.root).unwrap(), w.python());
+        assert_eq!(python(&with("FLEDGENT_PYTHON", &other), &a.root).unwrap(), other);
+        assert!(python(&with("FLEDGENT_PYTHON", &brought), &a.root).is_err());
+        // Someone works on this app itself, so its folder is the project.
+        assert_eq!(python(&w, &desk.0).unwrap(), w.python());
+        fs::remove_file(w.python()).unwrap();
+        assert_eq!(python(&with("PATH", &desk.at("other")), &a.root).unwrap(), other);
+        assert!(python(&w, &a.root).unwrap_err().is("pythonMissing"));
     }
     #[test]
     fn a_profile_is_written_updated_and_taken_back() {

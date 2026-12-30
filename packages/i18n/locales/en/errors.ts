@@ -25,7 +25,7 @@ export const errors = {
   serverChanged: 'The server just changed. Reload and try again.',
   nameTaken: 'An MCP server with that name already exists.',
   keyMissing: 'The key is no longer saved.',
-  pythonMissing: 'Python 3.10 or later is needed outside the repo. See the README.',
+  pythonMissing: 'The Python of Fledgent is missing. Install Fledgent again.',
   rootChanged: 'The root folder has changed.',
   projectFolderGone: 'The folder of this project is missing: {path}',
   pathUnsafe: 'The path is not safe.',
@@ -34,10 +34,10 @@ export const errors = {
   clientNotFound: '{client} was not found in PATH outside the project.',
   noClient:
     'No client was found on this computer, so none was chosen. Install one, or name the one to use.',
-  freehandFileMissing: 'dist/freehand.pyz is missing. Run python scripts/engine.py.',
+  freehandFileMissing: 'The file freehand.pyz of Fledgent is missing. Install Fledgent again.',
   agentFolderChanged: 'The project folder has changed.',
   freehandRequirements:
-    'Freehand needs Python 3.10 or later and Bash (Git Bash on Windows). Check your installation.',
+    'Freehand could not start in this project. Fledgent brings everything that it needs, so install Fledgent again. On Linux and macOS, bash has to be in PATH.',
   codexMcpUnchecked:
     'Could not check the Codex MCP list. Check codex mcp list --json and the reserved name fledgent.',
   taskInvalid: 'The task is not valid.',
@@ -98,8 +98,7 @@ export const errors = {
   learningRequired: 'Turn on learning first.',
   resourceInvalid: 'Choose a .md or .txt file under 1 MiB in the repo.',
   legacyMissing: 'There is no v0.4 data for this folder.',
-  engineFailed:
-    'The engine could not run. Check Python 3.10 or later, Pydantic 2 and dist/engine.pyz. {detail}',
+  engineFailed: 'The engine that writes skills could not run. {detail}',
   testClientMissing: 'No client is installed that could test the skill.',
   testFailed: 'The skill test did not finish. It is tried again tomorrow. {detail}',
   testAtLimit: 'The next round would go over the limit of {limit} calls.',
@@ -144,7 +143,8 @@ export const errors = {
     'At least 3 different requests with a successful check command are needed, from 3 sessions of this repo.',
   engineAnswersInvalid:
     'Valid answers are missing or the check data is duplicated. Nothing was updated.',
-  engineModuleMissing: 'A Python library for SkillLens is missing. See the README · {detail}',
+  engineModuleMissing:
+    'A part of the engine that writes skills is missing. Install Fledgent again · {detail}',
   clientNoReply:
     '{client} did not answer. Check that you are signed in and that the CLI is up to date. Nothing was changed.',
   clientReplyInvalid: '{client} gave an answer that can not be used.',

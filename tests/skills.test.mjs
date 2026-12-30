@@ -144,6 +144,8 @@ test('installed skills are graded, and history shows which ones are used', async
 test('a skill that grew from a document can be tested, and the result stays with it', async (t) => {
   const { root, write, send, agent, kit } = await setup(t)
   standIn(path.join(path.dirname(root), 'bin'))
+  // What is in a folder of PATH is remembered for 300 ms.
+  await new Promise((resolve) => setTimeout(resolve, 400))
   write(
     'repo/GUIDE.md',
     '# Testing\n- Run the unit tests before you merge.\n- Always update the snapshots.\n',

@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
+import { eachLine } from './program.mjs'
 
 const need = createRequire(path.resolve('apps/ui/package.json'))
 const { Terminal } = need('@xterm/xterm'),
@@ -186,7 +186,7 @@ export function hides(t) {
 export function sketches(t) {
   const child = spawn(program, [], { stdio: ['pipe', 'pipe', 'inherit'] })
   const open = []
-  createInterface({ input: child.stdout }).on('line', (line) => open.shift()(JSON.parse(line)))
+  eachLine(child.stdout, (line) => open.shift()(JSON.parse(line)))
   child.on('exit', (code) => open.splice(0).forEach((done) => done({ error: 'ended with ' + code })))
   t.after(() => child.kill())
   return (cols, rows, windows, shown) =>

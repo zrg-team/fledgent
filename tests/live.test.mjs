@@ -12,6 +12,16 @@ import { program, remove } from './program.mjs'
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 // Programs belong to a session by this id, so two runs on one computer need two of them.
 const session = randomUUID()
+const windows = process.platform === 'win32'
+/** Ends a program with all that it has started. Elsewhere than on Windows it has a group of its own. */
+function endAll(child) {
+  if (windows) return spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    // They have all ended already.
+  }
+}
 /** A folder with a repo, a worktree, a home and programs that stand for the clients. */
 function world(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'fl-live-test-')))
@@ -146,8 +156,12 @@ test('A Claude Code session with everything it runs, in the folder and in a work
      process.on('message', () => kids[1].kill())
      setInterval(() => {}, 1000)`,
   )
-  const claude = w.run([client], { cwd: root, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
-  t.after(() => spawnSync('taskkill', ['/PID', String(claude.pid), '/T', '/F'], { stdio: 'ignore' }))
+  const claude = w.run([client], {
+    cwd: root,
+    detached: !windows,
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  })
+  t.after(() => endAll(claude))
   w.run([alone], { cwd: root })
 
   const home = `claude/projects/repo/`
@@ -314,8 +328,8 @@ test('The work in a session, what it has changed, and how the user ends somethin
      spawn(process.execPath, [${JSON.stringify(site)}], { env, stdio: ['ignore', out, 'ignore'] })
      setInterval(() => {}, 1000)`,
   )
-  const claude = w.run([client], { cwd: root })
-  t.after(() => spawnSync('taskkill', ['/PID', String(claude.pid), '/T', '/F'], { stdio: 'ignore' }))
+  const claude = w.run([client], { cwd: root, detached: !windows })
+  t.after(() => endAll(claude))
   const other = w.run([alone], { cwd: root })
   const edit = { file_path: file, old_string: 'const size = 20', new_string: 'const size = 50' }
   w.put(

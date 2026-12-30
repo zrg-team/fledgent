@@ -1,0 +1,27 @@
+{
+  "from": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/PortableGit-2.56.1.2-{cpu}.7z.exe",
+  "sha256": {
+    "x86_64-pc-windows-msvc": "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391",
+    "aarch64-pc-windows-msvc": "6f417e0941afd7fb2db81ffea2984bb77b8df23e595cb183bc38fb3b6d43e30e"
+  },
+  "cpu": { "x86_64-pc-windows-msvc": "64-bit", "aarch64-pc-windows-msvc": "arm64" },
+  "programs": [
+    "[ arch awk b2sum base32 base64 basename basenc bash bunzip2 bzip2 cat chmod chown cksum cmp column",
+    "comm cp csplit cut cygpath date dd df diff diff3 dircolors dirname du echo egrep env expand expr",
+    "factor false fgrep find fmt fold gawk getconf getopt grep groups gunzip gzip head hostname iconv id",
+    "install join kill less link ln locale logname ls md5sum mkdir mkfifo mktemp mount mv nice nl nohup",
+    "nproc numfmt od paste patch pathchk pr printenv printf ps pwd readlink realpath rm rmdir sed seq sh",
+    "sha1sum sha224sum sha256sum sha384sum sha512sum shuf sleep sort split stat stty sum sync tac",
+    "tail tar tee test timeout touch tr true truncate tsort tty umount uname unexpand uniq unlink wc",
+    "which whoami xargs yes zcat zgrep"
+  ],
+  "settings": ["etc/fstab", "etc/nsswitch.conf", "etc/package-versions.txt"],
+  "licenses": {
+    "GPL-2.0.txt": "LICENSE.txt",
+    "GPL-3.0.txt": "usr/share/licenses/gcc-libs/COPYING3",
+    "LGPL-2.1.txt": "usr/share/licenses/gcc-libs/COPYING.LIB",
+    "GCC-exception.txt": "usr/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION",
+    "ncurses.txt": "usr/share/licenses/ncurses/LICENSE",
+    "zlib.txt": "usr/share/licenses/zlib/LICENSE"
+  }
+}
