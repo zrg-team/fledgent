@@ -8,6 +8,9 @@ import { useUpdate } from '../update/store'
 import { newsOf, type TrayNews } from './model'
 import { loginChoice, useTrayChoices } from './store'
 
+/** How often to look whether a page inside of this one still has the keyboard. */
+const inside = 2000
+
 type Agents = { id: string; name: string }[]
 /** Tells the icon beside the clock how things stand, and opens the session that somebody selects there. */
 export function useTray(
@@ -41,8 +44,6 @@ export function useTray(
   }
   const now = useRef({ send, open })
   now.current = { send, open }
-  // The list is a new one after every look, so this also notices when a page inside of this one loses
-  // the keyboard, which has no event here.
   useEffect(() => send(), [ready, list, agents, update, choices, t])
 
   // The sessions tell about themselves, see `news.rs`.
@@ -55,15 +56,25 @@ export function useTray(
 
   useEffect(() => {
     if (!on) return
-    const look = () => now.current.send(),
+    let timer = 0
+    const look = () => {
+        now.current.send()
+        clearTimeout(timer)
+        // A page inside of this one can have the keyboard. Nobody tells when that goes to another window.
+        if (document.hasFocus() && document.activeElement instanceof HTMLIFrameElement)
+          timer = window.setTimeout(look, inside)
+      },
+      // The keyboard only arrives inside after this event.
+      left = () => (timer = window.setTimeout(look)),
       chosen = (event: Event) => now.current.open((event as CustomEvent<string>).detail)
     const all = [
       ['focus', look],
-      ['blur', look],
+      ['blur', left],
       ['tray', chosen],
     ] as const
     for (const [name, hear] of all) addEventListener(name, hear)
     return () => {
+      clearTimeout(timer)
       for (const [name, hear] of all) removeEventListener(name, hear)
     }
   }, [on])

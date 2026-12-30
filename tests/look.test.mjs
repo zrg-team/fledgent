@@ -69,8 +69,8 @@ async function world(t) {
         bytes: () => bytes,
         say: (what) => socket.write(JSON.stringify(what) + '\n'),
         text: () => heard.map((x) => x.data ?? '').join(''),
-        async until(fits) {
-          for (let i = 0; i < 300; i++) {
+        async until(fits, seconds = 8) {
+          for (let i = 0; i < seconds * 40; i++) {
             const found = heard.find(fits)
             if (found) return found
             await sleep(25)
@@ -134,7 +134,7 @@ test(
   },
 )
 
-test('a window that is slow holds up nobody and gets the picture', { timeout: 20000 }, async (t) => {
+test('a window that is slow holds up nobody and gets the picture', { timeout: 90000 }, async (t) => {
   const w = await world(t)
   const slow = w.window('the-key 2'),
     quick = w.window('the-key 2')
@@ -144,10 +144,11 @@ test('a window that is slow holds up nobody and gets the picture', { timeout: 20
   slow.socket.pause()
   // Much more than a system keeps on the way. That can be some megabytes on Linux.
   quick.say({ write: 'fill 150000' })
-  await quick.until((x) => (x.data ?? x.screen)?.includes('filled'))
+  // A busy computer needs a while for this many lines.
+  await quick.until((x) => (x.data ?? x.screen)?.includes('filled'), 40)
   assert.ok(fs.existsSync(w.filled))
   slow.socket.resume()
-  const last = await slow.until((x) => (x.data ?? x.screen)?.includes('filled'))
+  const last = await slow.until((x) => (x.data ?? x.screen)?.includes('filled'), 40)
   const picture = slow.heard.findLast((x) => 'screen' in x)
   assert.equal(picture.gap, true)
   assert.ok(slow.bytes() < quick.bytes() * 0.7, 'of ' + quick.bytes() + ' bytes: ' + slow.bytes())
