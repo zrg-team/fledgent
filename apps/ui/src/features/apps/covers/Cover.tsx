@@ -1,5 +1,5 @@
 import type { AppId } from '@fledgent/contracts'
-import type { ComponentType } from 'react'
+import { memo, type ComponentType } from 'react'
 import { AuditCover } from './AuditCover'
 import { ChartCover } from './ChartCover'
 import { CityCover } from './CityCover'
@@ -36,8 +36,23 @@ import { ToolCover } from './ToolCover'
 import type { CoverProps } from './types'
 import { VideoCover } from './VideoCover'
 
+import { playCovers } from './PlayCovers'
+import { videoCovers } from './VideoCovers'
+import { modelCovers } from './ModelCovers'
+import { designCovers } from './DesignCovers'
+import { audioCovers } from './AudioCovers'
+import { paperCovers } from './PaperCovers'
+import { softwareCovers } from './SoftwareCovers'
+
 /** The scene of each app. Its background is in covers.css under the id of the app. */
-const scenes: Record<AppId, ComponentType<CoverProps>> = {
+const single = {
+  ...playCovers,
+  ...videoCovers,
+  ...modelCovers,
+  ...designCovers,
+  ...audioCovers,
+  ...paperCovers,
+  ...softwareCovers,
   'sprite-stack': StackCover,
   'browser-game': GameCover,
   'game-3d': DriveCover,
@@ -74,13 +89,45 @@ const scenes: Record<AppId, ComponentType<CoverProps>> = {
   'mcp-server': PlugCover,
 }
 
-export function Cover({ id, playing = false, large }: { id: AppId } & Partial<CoverProps>) {
+// A setup previews the work that goes into it. Only the front card plays.
+function bundle(left: keyof typeof single, right: keyof typeof single, front: keyof typeof single) {
+  return function SetupCover({ playing }: CoverProps) {
+    return (
+      <span className="setupCover">
+        <Cover id={left} />
+        <Cover id={right} />
+        <Cover id={front} playing={playing} />
+      </span>
+    )
+  }
+}
+
+const scenes: Record<AppId, ComponentType<CoverProps>> = {
+  ...single,
+  'animated-series': bundle('short-video', 'music', 'story-film'),
+  'game-demo': bundle('pixel-art', 'sound-effects', 'browser-game'),
+  'steam-page': bundle('landing-page', 'poster', 'launch-film'),
+  'dual-lesson': bundle('research', 'course', 'audiobook'),
+  'meeting-followup': bundle('edit-recording', 'knowledge-base', 'spreadsheet'),
+  'monthly-review': bundle('spreadsheet', 'slides', 'data-report'),
+  'product-launch': bundle('launch-film', 'landing-page', 'scene-3d'),
+  'social-cut': bundle('edit-recording', 'carousel', 'short-video'),
+  'classroom-model': bundle('poster', 'print-3d', 'city-3d'),
+  'job-portfolio': bundle('resume', 'website-audit', 'landing-page'),
+  'team-onboarding': bundle('diagram', 'knowledge-base', 'course'),
+  'shop-launch': bundle('landing-page', 'poster', 'logo'),
+}
+
+export const Cover = memo(function Cover({
+  id,
+  playing = false,
+  large,
+  mounted = true,
+}: { id: AppId; mounted?: boolean } & Partial<CoverProps>) {
   const Scene = scenes[id]
-  // A card that stops goes back to its best moment. The large one stays where it was paused.
-  const moment = large || playing ? 'moving' : 'still'
   return (
     <span className="cover" data-scene={id} data-playing={playing} aria-hidden={!large || undefined}>
-      <Scene key={moment} playing={playing} large={large} />
+      {mounted && <Scene playing={playing} large={large} />}
     </span>
   )
-}
+})

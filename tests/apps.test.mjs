@@ -123,6 +123,30 @@ test('a new project gets its folder, a Git repository and everything the app bri
   assert.ok(a.events.some((e) => e.kind === 'useApp' && e.detail === 'sprite-stack'))
 })
 
+test('a project can add a game translation checker and remove it without touching a setup', async (t) => {
+  const { create, send, at, read } = await setup(t)
+  await create('studio', { make: { git: false } })
+  const client = 'claude'
+  const a = await send('useApp', { app: 'game-localization', client })
+  const [check] = a.policy.apps
+  assert.deepEqual(check.missed, [])
+  assert.deepEqual(names(check.skills), ['game-localization'])
+  const checker = at('studio', '.claude/skills/game-localization/scripts/check.py')
+  assert.ok(fs.existsSync(checker))
+  const b = await send('useApp', { app: 'animated-series', client })
+  const [series] = b.policy.apps
+  assert.deepEqual(series.missed, [])
+  assert.equal(b.policy.apps.length, 2)
+  assert.deepEqual(names(series.skills), ['short-video', 'sound-kit'])
+  assert.equal(names(series.tools).filter((tool) => tool === 'repo-color').length, 1)
+  assert.match(read('studio', profile + 'studio.md'), /\[App: animated-series\]/)
+  const left = await send('dropApp', { app: 'game-localization', skills: true, tools: true })
+  assert.deepEqual(left.policy.apps.map((app) => app.id), ['animated-series'])
+  assert.equal(fs.existsSync(checker), false)
+  assert.ok(on(left).includes('repo-images'))
+  assert.ok(fs.existsSync(at('studio', '.claude/skills/short-video/SKILL.md')))
+})
+
 test('a folder that holds something is refused, and a failed start leaves nothing behind', async (t) => {
   const { create, dir, at, rpc } = await setup(t)
   fs.writeFileSync(path.join(dir('full'), 'notes.txt'), 'mine')

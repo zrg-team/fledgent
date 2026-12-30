@@ -26,15 +26,6 @@
   min-width: 0;
   overflow: hidden;
 }
-.appCard:hover {
-  translate: 0 -3px;
-}
-.appCard .cover > * {
-  transition: scale 0.5s var(--ease);
-}
-.appCard:is(:hover, :focus-visible) .cover > * {
-  scale: 1.025;
-}
 .appText {
   display: flex;
   flex: 1;
@@ -90,7 +81,7 @@
 .appGrid[data-part='mine'] .appCard {
   flex-direction: row;
 }
-.appGrid[data-part='mine'] .cover {
+.appGrid[data-part='mine'] .appCard > .cover {
   align-self: center;
   flex: none;
   width: 236px;
@@ -605,7 +596,7 @@ summary.partHead:focus-visible {
   .appGrid[data-part='mine'] .appCard {
     flex-direction: column;
   }
-  .appGrid[data-part='mine'] .cover {
+  .appGrid[data-part='mine'] .appCard > .cover {
     width: 100%;
   }
   .appGrid[data-part='mine'] .appText {

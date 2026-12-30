@@ -5,7 +5,22 @@ import type { Client } from './clients'
  * whole computer, so the user does that with the shown command.
  */
 export type Platform = 'windows' | 'mac' | 'linux'
-export const programIds = ['node', 'python', 'uv', 'git', 'browser', 'ffmpeg', 'blender'] as const
+export const programIds = [
+  'node',
+  'python',
+  'uv',
+  'git',
+  'browser',
+  'ffmpeg',
+  'blender',
+  'godot',
+  'meshroom',
+  'tesseract',
+  'pandoc',
+  'inkscape',
+  'cargo',
+  'ollama',
+] as const
 export type ProgramId = (typeof programIds)[number]
 export type Program = {
   title: string
@@ -20,9 +35,79 @@ export type Program = {
    */
   places?: string[]
   /** The command that installs it. */
-  get: Record<Platform, string>
+  get: Partial<Record<Platform, string>>
 }
 export const programs: Record<ProgramId, Program> = {
+  // Some tools are distributed as archives. Link to the vendor when no package command is known.
+  godot: {
+    title: 'Godot 4',
+    site: 'godotengine.org/download',
+    names: ['godot4', 'godot'],
+    args: ['--version'],
+    places: [
+      '{local}/Microsoft/WinGet/Packages/GodotEngine.Godot_*/Godot_v4*_win64.exe',
+      '/Applications/Godot.app/Contents/MacOS/Godot',
+    ],
+    get: { windows: 'winget install --id GodotEngine.Godot -e', mac: 'brew install --cask godot' },
+  },
+  meshroom: {
+    title: 'Meshroom',
+    site: 'alicevision.org',
+    names: ['meshroom_batch', 'Meshroom'],
+    args: [],
+    get: {},
+  },
+  tesseract: {
+    title: 'Tesseract OCR',
+    site: 'tesseract-ocr.github.io',
+    names: ['tesseract'],
+    args: ['--version'],
+    places: ['{programs}/Tesseract-OCR/tesseract.exe'],
+    get: { mac: 'brew install tesseract', linux: 'sudo apt install tesseract-ocr' },
+  },
+  pandoc: {
+    title: 'Pandoc',
+    site: 'pandoc.org/installing.html',
+    names: ['pandoc'],
+    args: ['--version'],
+    places: ['{local}/Pandoc/pandoc.exe', '{programs}/Pandoc/pandoc.exe'],
+    get: {
+      windows: 'winget install --id JohnMacFarlane.Pandoc -e',
+      mac: 'brew install pandoc',
+      linux: 'sudo apt install pandoc',
+    },
+  },
+  inkscape: {
+    title: 'Inkscape',
+    site: 'inkscape.org',
+    names: ['inkscape'],
+    args: ['--version'],
+    places: [
+      '{programs}/Inkscape/bin/inkscape.exe',
+      '/Applications/Inkscape.app/Contents/MacOS/inkscape',
+    ],
+    get: {
+      windows: 'winget install --id Inkscape.Inkscape -e',
+      mac: 'brew install --cask inkscape',
+      linux: 'sudo apt install inkscape',
+    },
+  },
+  cargo: {
+    title: 'Rust / Cargo',
+    site: 'rustup.rs',
+    names: ['cargo'],
+    args: ['--version'],
+    places: ['{home}/.cargo/bin/cargo.exe', '{home}/.cargo/bin/cargo'],
+    get: { windows: 'winget install --id Rustlang.Rustup -e' },
+  },
+  ollama: {
+    title: 'Ollama',
+    site: 'ollama.com/download',
+    names: ['ollama'],
+    args: ['--version'],
+    places: ['{local}/Programs/Ollama/ollama.exe'],
+    get: { windows: 'winget install --id Ollama.Ollama -e', mac: 'brew install ollama' },
+  },
   node: {
     title: 'Node.js',
     site: 'nodejs.org',

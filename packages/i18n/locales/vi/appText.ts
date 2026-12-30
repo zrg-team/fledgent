@@ -1,6 +1,8 @@
+import { workflows } from './workflows'
 import type { Translated } from '../../types'
 
 export const appText: Translated<'appText'> = {
+  ...workflows,
   'sprite-stack_name': 'Sprite stack',
   'sprite-stack_line': 'Biến một đồ vật thành mô hình pixel xoay được trong game 2D.',
   'sprite-stack_about':
@@ -350,13 +352,14 @@ export const appText: Translated<'appText'> = {
   'game-3d_find': 'trò chơi 3D, đua xe, lái máy bay, Three.js, WebGL, low-poly, viên bi',
   'pixel-art_find': 'sprite, nhân vật, tileset, hoạt ảnh, 8-bit, 16-bit, cổ điển, RPG, tài nguyên game',
   'short-video_find':
-    'TikTok, Reels, YouTube Shorts, clip, quảng cáo, phụ đề, giọng đọc, video dọc, viral',
+    'TikTok, Reels, YouTube Shorts, clip, quảng cáo, phụ đề, giọng đọc, video dọc, viral, ảnh bìa, thumbnail, thử tiêu đề',
   'launch-film_find':
     'quảng cáo, giới thiệu sản phẩm, trailer, teaser, promo, video demo, motion design',
-  'story-film_find': 'hoạt hình, cổ tích, kể chuyện, trẻ em, phim hoạt hình, nhân vật, trước giờ ngủ',
+  'story-film_find':
+    'hoạt hình, cổ tích, kể chuyện, trẻ em, phim hoạt hình, nhân vật, trước giờ ngủ, tính nhất quán, loạt phim',
   'explainer-video_find': 'toán, Manim, vật lý, thuật toán, bài giảng, giải thích, 3Blue1Brown',
   'edit-recording_find':
-    'cắt video, chỉnh sửa video, phụ đề, podcast, khoảng lặng, quay màn hình, ghi âm, webinar',
+    'cắt video, chỉnh sửa video, phụ đề, podcast, khoảng lặng, quay màn hình, ghi âm, webinar, chia chương podcast, đoạn phỏng vấn, cắt clip, dịch phụ đề, SRT',
   'scene-3d_find': 'Three.js, WebGL, xem sản phẩm 360, xoay, chọn màu, tách rời, GLB, AR',
   'model-3d_find': 'Blender, mô hình, lưới, render, GLB, FBX, OBJ, tài nguyên game',
   'house-3d_find': 'mặt bằng, căn hộ, nội thất, đồ đạc, kiến trúc, bố trí phòng, xây nhà, bất động sản',
@@ -372,17 +375,19 @@ export const appText: Translated<'appText'> = {
   audiobook_find: 'podcast, sách nói, chuyển văn bản thành giọng nói, TTS, giọng đọc, nghe, thuyết minh',
   slides_find: 'PowerPoint, PPTX, thuyết trình, pitch deck, trình chiếu, Google Slides',
   'data-report_find': 'biểu đồ, CSV, thống kê, dashboard, phân tích, Excel, số liệu',
-  research_find: 'so sánh, nguồn, thị trường, tài liệu, sự thật, nên mua cái nào, tìm hiểu',
+  research_find:
+    'so sánh, nguồn, thị trường, tài liệu, sự thật, nên mua cái nào, tìm hiểu, đối chiếu nguồn, tóm tắt nghiên cứu',
   diagram_find: 'sơ đồ, lưu đồ, kiến trúc, UML, quy trình, sơ đồ tư duy, tổ chức',
   spreadsheet_find:
-    'Excel, XLSX, ngân sách, công thức, bảng, chi tiêu, hóa đơn, kế hoạch, Google Sheets',
-  course_find: 'bài học, học, câu hỏi, dạy, trường, hướng dẫn, thẻ ghi nhớ, đào tạo, thi',
+    'Excel, XLSX, ngân sách, công thức, bảng, chi tiêu, hóa đơn, kế hoạch, Google Sheets, bảng hóa đơn, trích xuất biên lai, đối chiếu, so sánh hai bảng, CSV',
+  course_find:
+    'bài học, học, câu hỏi, dạy, trường, hướng dẫn, thẻ ghi nhớ, đào tạo, thi, Anki, ôn tập, flashcard',
   resume_find: 'CV, xin việc, thư xin việc, phỏng vấn, nghề nghiệp, hồ sơ, sơ yếu lý lịch, LinkedIn',
   'knowledge-base_find': 'wiki, ghi chú, Obsidian, Notion, tài liệu, sổ tay, kiến thức',
   'small-tool_find':
     'ứng dụng, web app, máy tính, hẹn giờ, theo dõi, chuyển đổi, tiện ích, PWA, điện thoại',
   'chrome-extension_find': 'tiện ích mở rộng, trình duyệt, Edge, plugin, Web Store, popup, dấu trang',
   'website-audit_find':
-    'SEO, Lighthouse, tốc độ, khả năng tiếp cận, WCAG, kiểm thử, link hỏng, Core Web Vitals',
+    'SEO, Lighthouse, tốc độ, khả năng tiếp cận, WCAG, kiểm thử, link hỏng, Core Web Vitals, kiểm tra website, kiểm tra bàn phím, kiểm thử hồi quy',
   'mcp-server_find': 'công cụ cho agent, tích hợp, kết nối, API, {clients}, Model Context Protocol',
 }

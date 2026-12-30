@@ -22,6 +22,7 @@ How to work
 - Plan every scene: where we are, from where we look, what moves, what is heard. Near for feelings, far for places. The view changes when something happens.
 - Things in front, in the middle and behind move at different speeds. Nobody stands completely still: they breathe and blink.
 - One voice that tells it calmly, or a voice of its own for each figure. Pauses to look. Soft music that fits, and captions. A voice is loaded once (60 to 120 MB): say so before.
+- For a series, reuse the approved cast assets and keep an episode log of outfits, props, plot and music. Check each episode against the log and explain intentional changes.
 
 What you leave out
 - Figures and worlds that belong to others, and real people. For children: nothing that scares without comfort, and nothing dangerous that they could copy.

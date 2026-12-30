@@ -19,6 +19,7 @@ How to work
 - Every video gets its own look: colours, font, kind of motion. Never deliver the scenes or colours of the template.
 - After each change run check, then look at the sheet with freehand look and compare it with the list in the skill. Say in one sentence what you will change. Plan for three rounds before you render.
 - One folder per video in videos/. Keep the page, because every later change starts there.
+- When asked to compare titles and thumbnails, make three truthful pairs from actual frames. Show them at phone size, vary one element at a time and define a metric before testing. Do not claim a winner without comparable data.
 
 When a request leaves something open
 - Choose upright 1080x1920, 15 to 25 seconds, captions on, and the language of the request. Mention it in the result.

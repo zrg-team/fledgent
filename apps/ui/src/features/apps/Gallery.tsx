@@ -1,6 +1,6 @@
 import { appGroups, apps, type App, type AppGroup, type View } from '@fledgent/contracts'
 import { Pause, Play, SearchX } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Heading } from '../../components/Heading'
 import { Filters } from '../../components/shelf/Filters'
 import { SearchBox } from '../../components/shelf/SearchBox'
@@ -10,7 +10,7 @@ import { useMachine } from '../../lib/useMachine'
 import { AppCard } from './AppCard'
 import { findApps } from './find'
 import { ownFirst, usersOf } from './model'
-import { useMotion } from './usePreview'
+import { createPreviews, useMotion } from './usePreview'
 
 export type Search = { query: string; group: AppGroup | 'all' }
 
@@ -32,6 +32,7 @@ export function Gallery({
   const { t } = useI18n()
   const { machine } = useMachine(),
     motion = useMotion()
+  const [previews] = useState(createPreviews)
   const grid = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (last) grid.current?.querySelector<HTMLElement>(`[data-app="${last}"]`)?.focus()
@@ -92,15 +93,14 @@ export function Gallery({
                 </h2>
               )}
               <div className="appGrid" data-part={part.id}>
-                {part.apps.map((app, i) => (
+                {part.apps.map((app) => (
                   <AppCard
                     key={app.id}
                     app={app}
                     agents={agents}
                     machine={machine}
                     motion={motion.on}
-                    place={i}
-                    greets={!last}
+                    previews={previews}
                     open={() => open(app.id)}
                   />
                 ))}

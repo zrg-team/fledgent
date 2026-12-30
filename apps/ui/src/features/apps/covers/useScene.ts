@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 export type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number, time: number) => void
 
@@ -28,53 +28,38 @@ export function useScene(draw: Draw, playing: boolean, start = 0) {
     time = useRef(start),
     latest = useRef(draw)
   latest.current = draw
+  // Only mounted covers need a canvas. ResizeObserver gives us the layout size
+  // without forcing a layout read on each animation frame.
+  const size = useRef({ width: 0, height: 0 })
   function show() {
-    const el = canvas.current,
-      ctx = el?.getContext('2d')
-    if (!el || !ctx) return
-    const w = Math.round(el.clientWidth * devicePixelRatio),
-      h = Math.round(el.clientHeight * devicePixelRatio)
-    if (!w || !h) return
+    const el = canvas.current
+    const { width, height } = size.current
+    if (!el || !width || !height) return
+    const w = Math.round(width * devicePixelRatio),
+      h = Math.round(height * devicePixelRatio)
     if (el.width !== w || el.height !== h) Object.assign(el, { width: w, height: h })
+    const ctx = el.getContext('2d')
+    if (!ctx) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, w, h)
     latest.current(ctx, w, h, time.current)
   }
-  useEffect(() => {
-    const el = canvas.current!
-    let near = false,
-      stale = true
-    const draw = () => {
-      if (near && stale) paintSoon(ready)
-    }
-    const ready = () => {
-      stale = false
-      show()
-    }
-    const size = new ResizeObserver(() => {
-      stale = true
-      draw()
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      size.current = entry.contentRect
+      paintSoon(show)
     })
-    // A row that nobody has scrolled to yet is drawn shortly before it is seen. An older browser
-    // does not know this margin and draws it when it is seen.
-    const early: IntersectionObserverInit & { scrollMargin: string } = { scrollMargin: '300px' }
-    const place = new IntersectionObserver(([entry]) => {
-      near = entry.isIntersecting
-      draw()
-    }, early)
-    size.observe(el)
-    place.observe(el)
+    observer.observe(canvas.current!)
     return () => {
-      size.disconnect()
-      place.disconnect()
-      waiting.delete(ready)
+      observer.disconnect()
+      waiting.delete(show)
     }
   }, [])
   useEffect(() => {
     if (!playing) return
     let last = performance.now(),
       frame = requestAnimationFrame(function step(now) {
-        time.current += Math.min(50, now - last)
+        time.current += Math.max(0, Math.min(50, now - last))
         last = now
         show()
         frame = requestAnimationFrame(step)

@@ -21,6 +21,7 @@ How to work
 - Take out in this order: silence, false starts, repeats, then side roads. Leave a breath of 0.3 seconds. An "um" that is missing in the text stays in the film: tell the user.
 - Never cut so that a sentence means something else, and never join two answers into one. A cut inside an answer can be seen.
 - For a phone: 9:16 with the face in the upper half, captions of two to five words that light up with the voice, and the strongest sentence first.
+- For translated subtitles, reuse the original cue IDs and times. Keep a glossary, flag reading speed and overlaps, compare cue counts, then deliver separate UTF-8 files for the source and translation.
 
 Privacy
 - Recordings show people. Do not name or describe anybody that the user has not named, and do not search for them. Mention it when somebody can be seen who may not know about it.

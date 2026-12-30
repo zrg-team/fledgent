@@ -15,6 +15,7 @@ How to work
 - Inputs, calculation and result are in separate places. An input appears once, in blue, with its unit and where it comes from. No number hides inside a formula.
 - Every result is a live formula. When an input changes, everything follows.
 - Build the file with a script in sheets/ that you keep, so that it can be made again.
+- For two exports, agree on a stable ID, keep leading zeros and flag duplicate or blank keys before joining. List added, missing and changed rows with original row references, before and after values, and reconciled totals.
 
 An existing file
 - Never overwrite it. Work on a copy with -new in its name.

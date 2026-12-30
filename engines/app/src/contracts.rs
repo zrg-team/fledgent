@@ -185,7 +185,7 @@ mod tests {
     }
     #[test]
     fn everything_the_interface_knows_is_here() {
-        assert_eq!((ALL.apps.len(), ALL.builtins.len(), ALL.programs.len()), (34, 91, 7));
+        assert_eq!((ALL.apps.len(), ALL.builtins.len(), ALL.programs.len()), (88, 91, 14));
         assert!(app_of("logo").is_some_and(|a| !a.brief.is_empty()) && app_of("x").is_none());
     }
     #[test]

@@ -113,14 +113,6 @@
 .cover[data-scene='resume'] {
   --sky: linear-gradient(150deg, #6f9bb0, #3f6379);
 }
-.appCard .cover[data-playing='false'] > * {
-  animation: coverSettle 0.3s ease-out;
-}
-@keyframes coverSettle {
-  from {
-    opacity: 0.4;
-  }
-}
 /* The large picture of an app, with its colors shining on the page around it. */
 .appHero {
   position: relative;
@@ -671,4 +663,31 @@
   to {
     transform: translateX(-112px);
   }
+}
+
+/* The three previews in a project setup share the same playback control. */
+.setupCover {
+  position: relative;
+  background: radial-gradient(ellipse at 50% 90%, #58728a, #202c46 78%);
+}
+.setupCover > .cover {
+  position: absolute;
+  width: 50%;
+  top: 14%;
+  left: 6%;
+  border: 2px solid #f8fbff73;
+  border-radius: 6%;
+  box-shadow: 0 5px 12px #06081a55;
+  transform: rotate(-9deg);
+}
+.setupCover > .cover:nth-child(2) {
+  left: 44%;
+  transform: rotate(9deg);
+}
+.setupCover > .cover:last-child {
+  left: 22%;
+  width: 56%;
+  top: 35%;
+  border-color: #f8fbffcb;
+  transform: none;
 }

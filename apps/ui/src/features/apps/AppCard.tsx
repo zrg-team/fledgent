@@ -3,7 +3,7 @@ import { Check, GraduationCap, MonitorCog, TriangleAlert, Wrench } from 'lucide-
 import { useI18n } from '../../i18n/I18nProvider'
 import { Cover } from './covers/Cover'
 import { lacking, usersOf } from './model'
-import { usePreview } from './usePreview'
+import { type createPreviews, usePreview } from './usePreview'
 
 /** One app in the gallery: what it makes, what is in it and whether it works here. */
 export function AppCard({
@@ -11,22 +11,18 @@ export function AppCard({
   agents,
   machine,
   motion,
-  place,
-  greets,
+  previews,
   open,
 }: {
   app: App
   agents: View[]
   machine?: Machine
   motion: boolean
-  /** Where it is in the grid. The pictures start one after the other. */
-  place: number
-  /** Moves for a moment when it comes into view for the first time. */
-  greets: boolean
+  previews: ReturnType<typeof createPreviews>
   open: () => void
 }) {
   const { t } = useI18n()
-  const { playing, bind } = usePreview(motion, greets, (place % 6) * 260)
+  const { mounted, playing, bind } = usePreview(previews, motion)
   const projects = usersOf(agents, app.id).length,
     [missing] = lacking(app, machine)
   const contents = [
@@ -36,7 +32,7 @@ export function AppCard({
   ] as const
   return (
     <button className="card appCard" data-app={app.id} onClick={open} {...bind}>
-      <Cover id={app.id} playing={playing} />
+      <Cover id={app.id} playing={playing} mounted={mounted} />
       <span className="appText">
         <b>{t(`appText.${app.id}_name`)}</b>
         <span>{t(`appText.${app.id}_line`)}</span>

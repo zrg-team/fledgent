@@ -13,6 +13,7 @@ export const appGroups = [
   'sound',
   'documents',
   'software',
+  'setups',
 ] as const
 export type AppGroup = (typeof appGroups)[number]
 

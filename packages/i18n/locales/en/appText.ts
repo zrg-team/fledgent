@@ -1,5 +1,7 @@
+import { workflows } from './workflows'
 /** The apps of packages/contracts/apps. The three `try` texts are requests, at most 128 characters. */
 export const appText = {
+  ...workflows,
   'sprite-stack_name': 'Sprite stacks',
   'sprite-stack_line': 'Turns an object into a pixel model that rotates in 2D games.',
   'sprite-stack_about':
@@ -350,13 +352,14 @@ export const appText = {
   'game-3d_find': 'Three.js game, racing, flying, runner, low-poly, WebGL, marble',
   'pixel-art_find': 'sprite, character, tileset, animation, 8-bit, 16-bit, retro, RPG, game asset',
   'short-video_find':
-    'TikTok, Reels, YouTube Shorts, clip, ad, captions, voice-over, viral, upright video',
+    'TikTok, Reels, YouTube Shorts, clip, ad, captions, voice-over, viral, upright video, thumbnail, title test',
   'launch-film_find':
     'promo, trailer, teaser, demo video, advert, product video, Product Hunt, motion design',
-  'story-film_find': 'cartoon, animation, fairy tale, bedtime story, children, animated film, character',
+  'story-film_find':
+    'cartoon, animation, fairy tale, bedtime story, children, animated film, character, episode continuity, series',
   'explainer-video_find': 'maths, Manim, physics, algorithm, lecture, teaching, 3Blue1Brown, animation',
   'edit-recording_find':
-    'cut video, subtitles, captions, podcast clip, silence, screen recording, transcript, webinar',
+    'cut video, subtitles, captions, podcast clip, silence, screen recording, transcript, webinar, podcast chapters, interview highlights, SRT, subtitle translation',
   'scene-3d_find': 'Three.js, WebGL, product viewer, configurator, exploded view, GLB, turntable, AR',
   'model-3d_find': 'Blender, mesh, render, GLB, FBX, OBJ, game asset, sculpt',
   'house-3d_find':
@@ -374,16 +377,19 @@ export const appText = {
   audiobook_find: 'podcast, text to speech, TTS, narration, read aloud, voice, audio guide, listen',
   slides_find: 'PowerPoint, PPTX, presentation, pitch deck, talk, Keynote, Google Slides',
   'data-report_find': 'chart, graph, CSV, statistics, dashboard, analysis, Excel, numbers',
-  research_find: 'compare, sources, market, study, literature, facts, which one should I buy',
+  research_find:
+    'compare, sources, market, study, literature, facts, which one should I buy, compare sources, research brief',
   diagram_find: 'flowchart, architecture, UML, process, mind map, sequence, org chart',
-  spreadsheet_find: 'Excel, XLSX, budget, formulas, table, calculator, invoice, plan, Google Sheets',
-  course_find: 'lesson, learn, quiz, teaching, school, tutorial, flashcards, training, exam',
+  spreadsheet_find:
+    'Excel, XLSX, budget, formulas, table, calculator, invoice, plan, Google Sheets, invoice table, receipt extraction, reconcile, compare exports, CSV',
+  course_find:
+    'lesson, learn, quiz, teaching, school, tutorial, flashcards, training, exam, Anki, spaced repetition, study cards',
   resume_find: 'CV, cover letter, job, application, interview, career, LinkedIn',
   'knowledge-base_find':
     'wiki, notes, Obsidian, Notion, second brain, documentation, handbook, Zettelkasten',
   'small-tool_find': 'app, web app, calculator, timer, tracker, converter, utility, PWA, phone',
   'chrome-extension_find': 'browser, Edge, plug-in, add-on, Web Store, popup, bookmark',
   'website-audit_find':
-    'SEO, Lighthouse, speed, accessibility, WCAG, test, broken links, Core Web Vitals',
+    'SEO, Lighthouse, speed, accessibility, WCAG, test, broken links, Core Web Vitals, keyboard audit, regression testing',
   'mcp-server_find': 'tool for agents, integration, connector, API, {clients}, Model Context Protocol',
 } as const
