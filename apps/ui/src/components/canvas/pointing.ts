@@ -39,6 +39,10 @@ export class Pointing {
   private timer = 0
   private next?: string
   private paused = false
+  /** Where the pointer was when it moved for the last time. */
+  private at?: { x: number; y: number }
+  /** The node that has come to it since then. */
+  private below?: string
   private listeners = new Set<() => void>()
 
   /** The node that stands out. One without wires can name several others that do so for it. */
@@ -57,7 +61,8 @@ export class Pointing {
       const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-port]') : null
       return el ? (el.dataset.stands ?? el.dataset.port!) : ''
     }
-    room.addEventListener('pointerover', (e) => this.point(by(e)), { signal })
+    room.addEventListener('pointerover', (e) => this.enter(by(e), e), { signal })
+    room.addEventListener('pointermove', this.move, { signal, passive: true })
     room.addEventListener('pointerleave', () => this.point(''), { signal })
     room.addEventListener('focusin', (e) => this.focus(by(e)), { signal })
     room.addEventListener('focusout', () => this.focus(''), { signal })
@@ -67,21 +72,47 @@ export class Pointing {
     this.room = undefined
     this.named = []
     this.over = this.focused = ''
-    this.next = undefined
+    this.next = this.below = this.at = undefined
     this.active = ''
     this.lit = nothing
   }
 
-  /** While the map moves, the nodes go past below the pointer. Nobody points at them. */
+  /**
+   * While the map moves, the nodes go past below the pointer. Nobody points at them, and nothing steps
+   * back: each node that does is a picture of its own, and all of them would have to be moved.
+   */
   pause(on: boolean) {
     if (on === this.paused) return
     this.paused = on
-    if (!on && this.next !== undefined) this.point(this.next)
+    if (!on) return
+    clearTimeout(this.timer)
+    this.below = this.next ?? this.over
+    this.next = undefined
+    if (!this.over) return
+    this.over = ''
+    this.show()
+  }
+  /** A node that has come to the pointer, and not the other way around, waits until that moves. */
+  private enter(id: string, { clientX: x, clientY: y }: PointerEvent) {
+    const { at } = this
+    if (this.paused || (at && at.x === x && at.y === y)) this.below = id
+    else {
+      this.below = undefined
+      this.point(id)
+    }
+  }
+  private move = ({ clientX: x, clientY: y }: PointerEvent) => {
+    const { at, below, paused } = this
+    if (at && at.x === x && at.y === y) return
+    this.at = { x, y }
+    if (paused || below === undefined) return
+    this.below = undefined
+    this.point(below)
   }
   private point(id: string) {
     clearTimeout(this.timer)
     this.next = id === this.over ? undefined : id
-    if (this.next === undefined || this.paused) return
+    if (this.next === undefined) return
     this.timer = window.setTimeout(
       () => {
         this.over = id

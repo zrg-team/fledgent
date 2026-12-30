@@ -60,7 +60,8 @@ function Light({ board, name, why, way }: { board: CanvasBoard; name: string; wh
         link = board.links.get(name)
       if (!link) return
       const { stops, long } = courseOf(link, way === 'back')
-      const frames = stops.map(({ x, y, turn }, i) => ({
+      const frames = stops.map(({ x, y, turn, offset }, i) => ({
+        offset,
         transform: `translate(${x}px, ${y}px) rotate(${turn}rad)`,
         opacity: i === 0 || i === stops.length - 1 ? 0 : 1,
       }))
@@ -77,7 +78,8 @@ function Light({ board, name, why, way }: { board: CanvasBoard; name: string; wh
       run.startTime = started ??= document.timeline.currentTime
       calm(run, why === 'works' ? 'crowd' : undefined)
     }
-    function look() {
+    function look(changed?: ReadonlySet<string>) {
+      if (changed && !changed.has(name)) return
       const link = board.links.get(name),
         now = link && board.inView(link) ? link.d : ''
       if (now === d) return

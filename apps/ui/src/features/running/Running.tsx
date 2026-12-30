@@ -1,5 +1,5 @@
 import { translateText } from '@fledgent/i18n'
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { useBoard } from '../../components/canvas/useBoard'
 import { Notice } from '../../components/Notice'
@@ -26,6 +26,7 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
     usual = useUsual(ctx.a.id)
   const acts = useMakeActs(ctx)
   const board = useBoard(ctx.a.id + '/sessions', undefined, true)
+  const news = useMemo(() => live && sessions && { live, sessions }, [live, sessions])
   const [sel, open] = useState<Selection>()
   const close = useCallback(() => open(undefined), [])
 
@@ -49,12 +50,11 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
         </Notice>
       )}
       {live && sessions && !sessions.length && <Empty ctx={ctx} />}
-      {live && sessions && (sessions.length > 0 || live.programs.length > 0) && (
+      {news && (news.sessions.length > 0 || news.live.programs.length > 0) && (
         <Board
           agent={ctx.a.id}
           root={ctx.a.root}
-          live={live}
-          sessions={sessions}
+          news={news}
           usual={usual}
           board={board}
           sel={sel}

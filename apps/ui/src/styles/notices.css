@@ -31,7 +31,6 @@
   stroke: var(--accent);
   transform: rotate(-90deg);
   transform-origin: center;
-  transition: stroke-dasharray 0.25s linear;
 }
 .noticeIcon[data-ring] > svg:first-child {
   width: 13px;

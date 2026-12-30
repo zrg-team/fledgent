@@ -59,6 +59,7 @@
 }
 .canvasDots {
   inset: -64px;
+  transform-origin: 0 0;
   background-image: radial-gradient(circle at center, rgb(var(--veil) / 13%) 1px, transparent 1.4px);
 }
 .canvas::after {
@@ -92,8 +93,12 @@
 .canvas[data-dragging] * {
   cursor: grabbing !important;
 }
-/* For as long as somebody moves it. A picture that is kept needs memory, and is not sharp in each size. */
+/*
+ * For as long as somebody moves it. A picture that is kept needs memory, and is not sharp in each size.
+ * The dots go along: if only one thing moves that is not a picture, the browser sorts all layers anew.
+ */
 .canvasSheet[data-moving],
+.canvasDots[data-moving],
 .canvas[data-dragging='node'] :is(.wires, [data-held]) {
   will-change: transform;
 }
@@ -146,6 +151,7 @@
 /* Light on a wire: a bright head and the glow it leaves behind. When it runs is in Lights.tsx. */
 .wireLights {
   position: absolute;
+  z-index: 98;
   inset: 0;
   contain: size layout style;
   pointer-events: none;
@@ -175,6 +181,14 @@
   background: var(--spark);
   box-shadow: 0 0 9px 2px var(--accent);
   clip-path: none;
+}
+
+/* A sign that is out of view, see lib/sign.ts. */
+[data-still]::before,
+[data-still]::after,
+[data-still] > *,
+[data-still] > *::before {
+  animation: none !important;
 }
 
 /* What has just come shines for a moment, and its wire draws itself. */

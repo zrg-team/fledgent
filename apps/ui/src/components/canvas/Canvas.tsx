@@ -47,9 +47,10 @@ export function Canvas({
         <i className="canvasDots" aria-hidden="true" ref={dots} />
         <div className={'canvasSheet ' + name} ref={sheet} {...board.first}>
           <Wires board={board} />
-          <Lights board={board} flow={flow} />
           <div className="canvasGhosts" aria-hidden="true" ref={ghosts} />
           {children}
+          {/* After the nodes. What comes behind something that moves is a layer of its own. */}
+          <Lights board={board} flow={flow} />
         </div>
       </div>
       <div className="mapFoot">

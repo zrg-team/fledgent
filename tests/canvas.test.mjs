@@ -16,6 +16,8 @@ const camera = await load('camera'),
   { route, pathOf, pointsOf, courseOf } = await load('route'),
   { readOrder, readPlaces, saveOrder, savePlaces } = await load('places'),
   { dodge } = await load('dodge'),
+  { Pointing } = await load('pointing'),
+  { Away } = await load('away'),
   { inOrder, turnFor, turnOf } = await load('order')
 
 const room = { width: 1000, height: 600 }
@@ -112,6 +114,122 @@ test('the wires of a row never leave through the rows above and below it', () =>
       assert.match(sides(row, other, true, false), /^(left|right) /)
       assert.match(sides(other, row, false, true), / (left|right)$/)
     }
+})
+
+test('steep wires of one node share a line, and those of the next one have their own', () => {
+  const folder = box(0, 0, 170, 200),
+    session = (n) => box(230, n * 200, 500, 180)
+  const wires = Array.from({ length: 12 }, (_, n) => route(folder, session(n), false, false))
+  // The first ones are short enough for a curve.
+  assert.equal(wires[0].trunk, undefined)
+  const steep = wires.filter((w) => w.trunk)
+  assert.ok(steep.length > 8)
+  assert.equal(new Set(steep.map((w) => w.trunk.x)).size, 1)
+  const { x } = steep[0].trunk
+  assert.ok(x > folder.right && x < session(0).left)
+  // The line is straight, and it leaves for its session only at the end.
+  for (const wire of steep) {
+    const points = pointsOf(wire)
+    assert.deepEqual([points[0].x, points[0].y], [wire.from.x, wire.from.y])
+    assert.deepEqual([points.at(-1).x, points.at(-1).y], [wire.to.x, wire.to.y])
+    assert.ok(points.every((p) => p.x >= wire.from.x && p.x <= wire.to.x))
+    assert.match(pathOf(wire), /^M[\d. ]+ C[\d. ]+ L[\d. ]+ C[\d. ]+$/)
+    const { stops, long } = courseOf(wire)
+    assert.ok(long > wire.to.y - wire.from.y)
+    assert.deepEqual([stops[0].offset, stops.at(-1).offset], [0, 1])
+    // It is as fast on the line as on the bends.
+    for (const [i, stop] of stops.entries()) {
+      const before = stops[i - 1]
+      if (!i) continue
+      const step = Math.hypot(stop.x - before.x, stop.y - before.y)
+      assert.ok(Math.abs((stop.offset - before.offset) * long - step) < 0.01)
+    }
+  }
+  const lines = Array.from(
+    { length: 9 },
+    (_, nth) => route(folder, session(9), false, false, nth).trunk.x,
+  )
+  assert.ok(new Set(lines).size > 3)
+  assert.ok(lines.every((at) => at > folder.right + 6 && at < session(0).left - 6))
+  // One that goes far to the side has room for a curve.
+  assert.equal(route(folder, box(900, 900, 500, 180), false, false).trunk, undefined)
+})
+
+test('only somebody who moves the pointer points at a node', async () => {
+  /** An element as far as this needs one. */
+  class Element extends EventTarget {
+    marks = new Set()
+    parentElement = { closest: () => null }
+    constructor(port) {
+      super()
+      this.dataset = { port }
+    }
+    closest() {
+      return this.dataset.port ? this : null
+    }
+    hasAttribute(name) {
+      return this.marks.has(name)
+    }
+    toggleAttribute(name, on) {
+      this.marks[on ? 'add' : 'delete'](name)
+    }
+  }
+  const before = { Element: globalThis.Element, window: globalThis.window }
+  Object.assign(globalThis, { Element, window: globalThis })
+  try {
+    const pointing = new Pointing(),
+      map = new Element(),
+      [a, b] = [new Element('a'), new Element('b')]
+    pointing.attach(map, new AbortController().signal)
+    pointing.update([a, b], [], '')
+    const tell = (type, target, clientX, clientY = 0) => {
+      const event = Object.assign(new Event(type), { clientX, clientY })
+      Object.defineProperty(event, 'target', { value: target })
+      map.dispatchEvent(event)
+    }
+    const go = (target, x) => (tell('pointerover', target, x), tell('pointermove', target, x))
+    const wait = () => new Promise((done) => setTimeout(done, 110))
+    const dim = () => [a, b].map((el) => el.marks.has('data-dim'))
+    go(a, 10)
+    await wait()
+    assert.deepEqual([pointing.active, dim()], ['a', [false, true]])
+    // The map moves, and another node comes to the pointer.
+    pointing.pause(true)
+    assert.deepEqual([pointing.active, dim()], ['', [false, false]])
+    tell('pointerover', b, 10)
+    pointing.pause(false)
+    await wait()
+    assert.equal(pointing.active, '')
+    // A node can also come to it by itself.
+    tell('pointerover', a, 10)
+    tell('pointerover', b, 10)
+    await wait()
+    assert.equal(pointing.active, '')
+    tell('pointermove', b, 11)
+    await wait()
+    assert.deepEqual([pointing.active, dim()], ['b', [true, false]])
+  } finally {
+    Object.assign(globalThis, before)
+  }
+})
+
+test('nodes far away are shown a whole room ahead, and only when one of them comes near', () => {
+  const away = new Away(),
+    el = (n) => ({ dataset: { port: String(n) } })
+  const nodes = Array.from({ length: 30 }, (_, n) => el(n))
+  away.measure(
+    new Map(nodes.map((x, n) => [x, { el: x, at: { x: 0, y: n * 200 }, width: 500, height: 180 }])),
+  )
+  const hidden = () => nodes.filter((x) => away.has(x)).length
+  assert.equal(away.hide(at(0, 0), room), true)
+  const first = hidden()
+  assert.ok(first > 20 && first < 30, String(first))
+  assert.equal(away.show(at(0, 0), at(0, -10), room), false)
+  assert.equal(hidden(), first)
+  // Not one by one: each time the browser sorts everything on the map again.
+  assert.equal(away.show(at(0, 0), at(0, -200), room), true)
+  assert.ok(hidden() <= first - 4, String(hidden()))
+  assert.equal(away.show(at(0, -200), at(0, -600), room), false)
 })
 
 test('light runs along the wire as it is drawn', () => {

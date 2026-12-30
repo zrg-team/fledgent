@@ -17,7 +17,7 @@ In this order, for every change that is meant to make something faster.
 **Why:** A slow click costs once. What runs while nobody looks costs all day.
 
 - Something is read again when there is a reason: somebody opens the project, a session ends, a document is saved. The clock is only the fallback.
-- A minimized window asks for nothing and draws nothing. Animations without an end share one slow clock.
+- A minimized window asks for nothing and draws nothing. Animations without an end share one slow clock. Where many things move at once, the graphics card moves them while somebody is there.
 - Waiting is the work of a program of less than 1 MB, never of a large one. A program that answers questions ends by itself when nobody asks any more.
 
 ## Only what is visible costs something

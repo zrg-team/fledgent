@@ -108,7 +108,7 @@ test('what moves without an end is moved by one slow clock', async () => {
   }
   const options = { entryPoints: ['apps/ui/src/lib/calm.ts'], bundle: true, write: false }
   const { outputFiles } = await build({ ...options, format: 'iife', globalName: 'made' })
-  const { calm, rest } = vm.runInNewContext(outputFiles[0].text + ';made', page)
+  const { calm, rest, watch, hush, whenCalm } = vm.runInNewContext(outputFiles[0].text + ';made', page)
   function pass(ms) {
     const end = now + ms
     for (;;) {
@@ -127,6 +127,9 @@ test('what moves without an end is moved by one slow clock', async () => {
     time: 500,
     pause() {
       this.playState = 'paused'
+    },
+    play() {
+      this.playState = 'running'
     },
     get currentTime() {
       return this.time
@@ -155,16 +158,32 @@ test('what moves without an end is moved by one slow clock', async () => {
   assert.equal(fades.moved, moved)
   assert.equal(timers.size, 0)
 
-  // Where a lot moves, and for the figures on every page, it does not wait until it is calm.
+  // Where a lot moves, the browser moves it while somebody is here. The figures on every page never wait
+  // until it is calm.
   const light = start({ transform: 'none' }),
     figure = start({ transform: 'none' })
   calm(light, 'crowd')
   calm(figure, 'figures')
-  assert.deepEqual([light.playState, figure.playState], ['paused', 'paused'])
+  pass(1000)
+  assert.deepEqual([light.playState, light.moved, figure.playState], ['running', 0, 'paused'])
+  // While somebody moves a map, nothing on it does, and what can wait is done when it stands still.
+  const at = figure.moved
+  let told = 0
+  hush(true)
+  whenCalm(() => told++)
+  pass(1000)
+  assert.deepEqual([light.playState, light.moved, figure.moved, told], ['paused', 0, at, 0])
+  hush(false)
+  assert.deepEqual([light.playState, told], ['running', 1])
+  // Nobody has touched the page for a while.
+  watch(false)
+  assert.equal(light.playState, 'paused')
+  light.moved = figure.moved = 0
+  const from = figure.time
   pass(4000)
   assert.ok(light.moved > 45 && light.moved < 52, String(light.moved))
-  assert.ok(figure.moved > 20 && figure.moved < 34, String(figure.moved))
-  assert.ok(Math.abs(figure.time - 4500) < 170, String(figure.time))
+  assert.ok(figure.moved > 20 && figure.moved < 36, String(figure.moved))
+  assert.ok(Math.abs(figure.time - from - 4000) < 170, String(figure.time - from))
   // The figures rest while somebody works elsewhere, and then go on from where they stopped.
   rest(true)
   const [lit, still, stopped] = [light.moved, figure.moved, figure.time]

@@ -373,7 +373,7 @@ export function MemoryPage({
       </MemoryStage>
       {(asList || opened) && (
         <Beside
-          name="memSide"
+          name={width ? 'memSide' : 'memSide asGiven'}
           label={t('memory.whole')}
           style={width ? ({ '--side': width + 'px' } as CSSProperties) : undefined}
         >

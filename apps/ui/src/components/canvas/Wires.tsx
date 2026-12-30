@@ -18,22 +18,37 @@ export function Wires({ board }: { board: CanvasBoard }) {
     lit = useSyncExternalStore(pointing.follow, () => pointing.lit)
   const all = useRef<SVGSVGElement>(null),
     above = useRef<SVGSVGElement>(null)
-  const place = useCallback(() => {
-    for (const svg of [all.current, above.current])
-      for (const line of svg?.querySelectorAll('[data-wire]') ?? []) {
-        const link = board.links.get(line.getAttribute('data-wire')!)
+  /** The pieces of each wire. To look for them again would be slow while nodes move. */
+  const lines = useRef(new Map<string, Element[]>())
+  const place = useCallback(
+    (changed?: ReadonlySet<string>) => {
+      for (const name of changed ?? lines.current.keys()) {
+        const link = board.links.get(name)
         if (!link) continue
-        const end = line.getAttribute('data-end')
-        if (!end) set(line, 'd', link.d)
-        else {
-          const { x, y } = end === 'from' ? link.from : link.to
-          set(line, 'cx', '' + x)
-          set(line, 'cy', '' + y)
+        for (const line of lines.current.get(name) ?? []) {
+          const end = line.getAttribute('data-end')
+          if (!end) set(line, 'd', link.d)
+          else {
+            const { x, y } = end === 'from' ? link.from : link.to
+            set(line, 'cx', '' + x)
+            set(line, 'cy', '' + y)
+          }
         }
       }
-  }, [board])
+    },
+    [board],
+  )
   useLayoutEffect(() => board.trail(place), [board, place])
-  useLayoutEffect(place, [place, links, lit])
+  useLayoutEffect(() => {
+    const found = new Map<string, Element[]>()
+    for (const svg of [all.current, above.current])
+      for (const line of svg?.querySelectorAll('[data-wire]') ?? []) {
+        const name = line.getAttribute('data-wire')!
+        found.set(name, [...(found.get(name) ?? []), line])
+      }
+    lines.current = found
+    place()
+  }, [place, links, lit])
 
   const shown = links.filter((l) => lit.has(l.source) && lit.has(l.target))
   return (

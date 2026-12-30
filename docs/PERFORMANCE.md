@@ -41,7 +41,7 @@ Measure the old and the new build in turns, on the same made-up home, and compar
 | Where does the time go? | Times of the parts of the slow step | `Instant` around each part and `eprintln!`, removed again afterwards, or a trace of the page |
 | Does the start feel fast? | Time until the projects are visible | Cold page and cold program, at least five times |
 
-Seven mistakes that gave wrong results before:
+Nine mistakes that gave wrong results before:
 
 - **Measuring one easy request.** `--optimize-for-size` looked like half the memory with the project list alone. With mixed work it saved a quarter, and each list then cost more than twice the processor time.
 - **Always the same order.** The first program of a pair pays for the cold disk and the virus scanner. Swap the order in each round.
@@ -49,6 +49,8 @@ Seven mistakes that gave wrong results before:
 - **Waiting in the measuring script.** `spawnSync` blocks the script itself and shows up as a delay of the app.
 - **One build after the other.** Other agents build on the same computer, so the second one can look twice as slow. Open both at once and let them take turns, step by step.
 - **Too few rounds.** After two rounds, the Running page seemed to cost half as much again as before its new look. After four it was the same, 113 instead of 112 ms/s.
+- **A sample that is too quiet.** Six sessions with one clock for all of them ran without a late picture, while the real page stuttered. Use thirty and sixty, and give each its own clock.
+- **Times on a busy computer.** The same drag took 6 and 17 ms, depending on what else ran. Count the pictures that sort layers or paint. That number stays the same.
 - **Reading reserved memory.** Bun showed 220 MB reserved but used 36 MB. Report the used memory, and mention the reserved one only when it is large.
 
 Use a made-up home with many sessions (12 projects, 720 sessions, a few long ones). Never measure with paid client calls: `FLEDGENT_PLAN` and a stand-in client replace them.
@@ -62,7 +64,7 @@ A change that breaks one of these limits needs a reason or a fix. "ms/s" is proc
 | Open window at rest, page and graphics together | 60 ms/s | 63 ms/s in the open app |
 | Sessions page with one working agent | 80 ms/s | 56 to 70 ms/s |
 | Next picture after a click or a key | 50 ms | 8 to 50 ms, was up to 168. **Details** on the Overview and a skill on Grown take 60 to 80 (December 30, a very full project) |
-| Pictures while a map is moved | 95 of 100 within 8.5 ms at 120 Hz | Reached on Overview and Running (December 30) |
+| Pictures while a map is moved | 95 of 100 within 8.5 ms at 120 Hz | Reached on Overview, and on Running with up to 30 busy sessions for all but zooming and scrolling (94), see [Maps](#maps) (December 30) |
 | Window that is minimised or hidden | 0 requests, 0 pictures | 0.0 ms/s and 107 MB over 20 s |
 | Window with others over all of it | 0 pictures, one look at the sessions per minute | 0.0 ms/s for the page and graphics, was 165 (December 30, start page) |
 | Cold page until the projects are visible | 500 ms | 637 ms with 12 projects and 720 sessions |
@@ -95,8 +97,10 @@ The number of pictures per second decides the cost, and the kind of element deci
 - **Endless CSS animations** go to the slow clock in `lib/calm.ts` by themselves. Pass endless ones made in code to `calm()`.
 - **Count pictures, not layouts.** On the Overview the figures took about 40 ms/s, and the layouts were 1 ms/s of it. So half the pictures save half, and another kind of element saves almost nothing.
 - **Figures that are always visible** belong in `figures` in `main.tsx` (`.avatar, .bit, .beat, .dot`), so they get 8 pictures a second. Under the pointer they move smoothly.
-- **Where many things move at once,** name the place in `crowd` in `main.tsx`, or pass `'crowd'` to `calm()`. They get 12 pictures a second from their first moment on. The light on a line of a diagram is one of them: alone on the Overview it took 100 ms/s with 25 pictures, and half of that with 12.
-- **What starts again and again never gets calm.** The slow clock lets a movement run freely for its first 3 seconds. The lights on the Running page began anew with each step of an agent, so they always had 118 pictures a second. As a crowd, the page takes 210 instead of 600 ms/s (sample data with several busy agents, December 30, 2026).
+- **Where many things move at once,** name the place in `crowd` in `main.tsx`, or pass `'crowd'` to `calm()`. While somebody uses the page, the graphics card moves them, with each picture of the screen and beside the work of the page. With 12 pictures a second a light jumps along its line, and all of them stand still whenever React draws. After 5 minutes without a touch, or one minute in another window, they go to the slow clock and get those 12.
+- **A crowd must be cheap to move freely.** Only `transform` and `opacity`, one moving part for each sign, and `overflow: clip` around it, or the browser makes a layer of all that comes behind it. The ring of a session had ten moving parts and has one.
+- **What moves out of view is left to the page.** One such sign makes it draw a hundred pictures a second. Give the element around it `ref={sign}` from `lib/sign.ts`, and it rests until it is in view.
+- **What it costs:** with 30 busy sessions, page and graphics together take 904 instead of 1,073 ms/s. With 4 it is the same as before (615 and 588, within what two runs differ). Both on December 30, 2026, sample data.
 - **New figures** can be HTML layers or one small strip of pictures with `steps()`. They need no script.
 - **Animate only `transform` and `opacity`.** `width` is still animated in `shell.css`, `storage.css`, `running.css` and `notices.css`. That is fine for one short movement and wrong for anything that repeats.
 - **`backdrop-filter`, `drop-shadow` and large blurred shadows** are drawn again whenever something behind or below them moves. No style uses `backdrop-filter` any more, and only `agentIcons.css` and `covers.css` use `drop-shadow`. Keep them off moving things.
@@ -140,7 +144,24 @@ A map is one large sheet. What moves it, what is outside of the view and what li
 - **Put away what cannot be seen.** The browser draws about 4,000 pixels around a lifted sheet, and each small thing that moves out there is a layer of its own. That made a step of Running five to nine times dearer. `away.ts` gives those nodes `opacity: 0`, so the browser skips them. The Tab key still reaches them.
 - **Point without React.** `pointing.ts` waits 45 ms before a node counts as pointed at, and then sets `data-lit` and `data-dim` on the elements. Cards that are only crossed on the way to another one do not light up.
 - **Few pieces per drawing.** `opacity` on a line of an SVG, `transform` on many small bars and `translate: 0px 0px` each make a group of its own. Use `stroke-opacity`, one path for all bars, and no `translate` at all for a node that is in its place.
-- **Move only the wires of the node in hand.** Its way is known, so nothing has to be measured until it is dropped.
+- **Move only the wires of the node in hand.** Its way is known, so nothing has to be measured until it is dropped. The same goes for nodes that glide: `getComputedTiming().progress` tells how far they are. Measuring all ends for each picture asked for 24,000 places in five seconds.
+- **Loosen what moves.** Chrome sorts all layers of the page again for each step of something that a script moves, because it could be above or below something else now. With 30 sessions that took 4.3 of the 8.3 ms there are. It leaves that out for what has an animation of its place. So `loosen()` in `motion.ts` gives the map, its dots and a card in the hand an animation that rests and adds nothing. Sorting then takes 0.0 ms.
+- **Change nothing else while the map moves.** The map is one picture, and each new word on it is laid out and painted between two steps. News waits in `useStill`, clocks in `lib/useSecond.ts`, and signs in `whenCalm`, for two seconds at most. `hush()` stops what moves freely. The number of the zoom follows eight times a second, and the dots are drawn larger and not painted again.
+- **Only somebody who moves the pointer points.** Each node that steps back is a picture of its own. While somebody scrolled, another node came to the pointer again and again, and the whole map went dark and bright. `pointing.ts` now waits until the pointer itself moves.
+- **Draw only the rows in view.** `useAwake` leaves the others as they were. One that comes into view is there at once, and gets its news when the map stands still.
+- **Steep wires share a line.** Thirty curves from one node lay so close together that they became one thick beam. `route.ts` gives each node one straight line, and each wire leaves it where its session is.
+
+Running with many busy sessions, share of pictures that came late (more than 12.5 ms at 120 Hz), before and after these rules, on December 30, 2026:
+
+| Step | 30 sessions | 60 sessions |
+| --- | --- | --- |
+| At rest | 5.1 → 2.0 % | 15.9 → 1.1 % |
+| Zoom | 11.9 → 6.5 % | 32.8 → 5.9 % |
+| Scroll | 14.8 → 5.6 % | 44.7 → 3.9 % |
+| Drag the map | 8.3 → 3.4 % | 16.5 → 16.7 %, and 3.8 % when nothing was scrolled right before |
+| Drag a card | 8.3 → 1.9 % | 14.7 → 16.0 % |
+
+What is left with 60 sessions is a drag that begins while rows still glide to their places.
 
 ### Style rules
 
@@ -575,7 +596,7 @@ A change is finished when the app costs no more at rest than before. Go through 
 
 **Page**
 
-- [ ] Nothing moves forever, except through the slow clock or `steps()`.
+- [ ] Nothing moves forever, except through the slow clock, in a `crowd` with `sign`, or with `steps()`.
 - [ ] Repeated questions use `useEvery`, `useLive` or `unseen()` and stop while nobody sees the page.
 - [ ] What starts anew all the time is in `crowd` or `figures`.
 - [ ] A list that can have more than 100 rows uses `useRows`.

@@ -1,6 +1,7 @@
 import type { LiveStep } from '@fledgent/contracts'
 import { useI18n } from '../../i18n/I18nProvider'
 import { elapsed } from '../../lib/elapsed'
+import { sign } from '../../lib/sign'
 import { Elapsed } from './Elapsed'
 import { acts, thinking } from './icons'
 
@@ -32,9 +33,7 @@ export function NowLine({ doing, steps }: { doing: LiveStep | null; steps: LiveS
         <span className="rnStep isThinking">
           <Think />
           <span>{t('running.thinking')}</span>
-          <span className="rnDots">
-            <i />
-            <i />
+          <span className="rnDots" ref={sign}>
             <i />
           </span>
           {last && <Elapsed since={last.at + (last.took ?? 0)} />}

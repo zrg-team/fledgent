@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from 'react'
+import { isHushed } from './calm'
 
 const heard = new Set<() => void>()
 let timer = 0
+/** Nobody reads a clock on a map that moves, and each new number would paint all of the map again. */
+const tick = () => isHushed() || heard.forEach((f) => f())
 function listen(change: () => void) {
   heard.add(change)
-  if (heard.size === 1) timer = window.setInterval(() => heard.forEach((f) => f()), 1000)
+  if (heard.size === 1) timer = window.setInterval(tick, 1000)
   return () => {
     heard.delete(change)
     if (!heard.size) clearInterval(timer)

@@ -1,9 +1,9 @@
 import type { Live } from '@fledgent/contracts'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
 import { Canvas } from '../../components/canvas/Canvas'
 import type { Flow } from '../../components/canvas/Lights'
-import { usePorts } from '../../components/canvas/useBoard'
+import { useAwake, usePorts, useStill } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useShared } from '../../lib/useSteady'
 import type { Usual } from './effort'
@@ -18,8 +18,8 @@ import { TaskNode } from './TaskNode'
 type Props = {
   agent: string
   root: string
-  live: Live
-  sessions: Session[]
+  /** What runs now. The map shows it as soon as it stands still. */
+  news: { live: Live; sessions: Session[] }
   usual?: Usual
   board: CanvasBoard
   /** The node whose details are open. */
@@ -27,6 +27,8 @@ type Props = {
   open: Open
 }
 
+/** One that ends leaves soon, also when nobody can see it. */
+const hasEnded = (s: Session) => !!s.ended
 /** They were asked for something, so light runs to them. */
 const asks: Task['kind'][] = ['agent', 'question', 'workflow']
 
@@ -44,8 +46,10 @@ function chosenPort(sel: Selection | undefined, where: Place[]) {
  * Folder and worktrees, the sessions in them, and what each session runs. A session that is dragged
  * takes along what it runs, and so does a sub-agent or a workflow.
  */
-export function Board({ agent, root, live, sessions, usual, board, sel, open }: Props) {
+export const Board = memo(function Board({ agent, root, news, usual, board, sel, open }: Props) {
   const { t } = useI18n()
+  const { live, sessions: all } = useStill(board, news)
+  const sessions = useAwake(board, all, hasEnded)
   const where = useShared(useMemo(() => places(sessions, live.trees), [sessions, live.trees]))
   const rows = useMemo(() => sessions.map((s) => ({ s, own: branches(s) })), [sessions])
   // The map is measured again only when something on it comes, goes or changes its place.
@@ -88,7 +92,7 @@ export function Board({ agent, root, live, sessions, usual, board, sel, open }: 
         agent={agent}
         root={root}
         live={live}
-        sessions={sessions}
+        sessions={all}
         places={where}
         port={port}
         open={open}
@@ -140,4 +144,4 @@ export function Board({ agent, root, live, sessions, usual, board, sel, open }: 
       </div>
     </Canvas>
   )
-}
+})

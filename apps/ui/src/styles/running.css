@@ -20,6 +20,13 @@
 .rnRows {
   gap: 12px;
 }
+/* In the middle of the first screen, also when the sessions need many of them. */
+.rnPlaces {
+  --fold: inherit;
+  align-self: start;
+  align-content: center;
+  min-height: min(100%, var(--fold, 100%));
+}
 .rnBranches,
 .rnKids {
   gap: 8px;
@@ -217,9 +224,14 @@
   height: 13px;
 }
 
-/* The client inside its ring */
+/*
+ * The client inside its ring. The browser does not know how far something goes that moves, and puts all
+ * that is drawn after it on a layer of its own. The edge around each sign tells it.
+ */
 .rnOrb {
   position: relative;
+  overflow: clip;
+  overflow-clip-margin: 13px;
   display: grid;
   flex: none;
   place-items: center;
@@ -231,34 +243,40 @@
   inset: 0;
   border-radius: 50%;
 }
-.rnOrb > i:first-child {
+.rnOrb > i {
   box-shadow: inset 0 0 0 1.5px var(--hair2);
 }
 .rnOrb svg {
   width: 17px;
   height: 17px;
 }
-.rnOrb[data-state='working'] > i:first-child {
+.rnOrb[data-state='working'] {
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--accent-edge) 62%, transparent),
+    transparent
+  );
+}
+.rnOrb[data-state='working'] > i {
   background: conic-gradient(from 90deg, transparent 12%, var(--accent-edge) 50%, var(--accent-hi));
   box-shadow: none;
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   animation: rnSpin 2.4s linear infinite;
 }
-.rnOrb[data-state='working'] > i:last-of-type {
-  background: radial-gradient(closest-side, var(--accent-edge), transparent);
-  animation: rnBreathe 2.6s ease-in-out infinite;
+.rnOrb[data-state='waiting'] {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--caution);
 }
 .rnOrb[data-state='waiting'] > i {
   box-shadow: inset 0 0 0 1.5px var(--caution);
-}
-.rnOrb[data-state='waiting'] > i:last-of-type {
   animation: rnPing 1.8s ease-out infinite;
 }
 .rnOrb:is([data-state='idle'], [data-state='unknown']) .clientLogo {
   opacity: 0.7;
 }
-.rnOrb[data-state='unknown'] > i:first-child {
+.rnOrb[data-state='unknown'] > i {
   border: 1.5px dashed var(--hair2);
   box-shadow: none;
 }
@@ -317,23 +335,31 @@
 [data-state='waiting'] .rnNow :is(svg, .rnStep) {
   color: var(--caution);
 }
-/* Three dots that take turns */
+/* Three dots, and a bright one that visits them in turn */
 .rnDots {
-  display: inline-flex;
-  gap: 4px;
-}
-.rnDots i {
-  width: 4px;
+  position: relative;
+  flex: none;
+  width: 20px;
   height: 4px;
+  overflow: clip;
+}
+.rnDots::before,
+.rnDots i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
   border-radius: 50%;
   background: var(--accent);
-  animation: rnDot 1.2s ease-in-out infinite;
 }
-.rnDots i:nth-child(2) {
-  animation-delay: 0.16s;
+.rnDots::before {
+  content: '';
+  box-shadow:
+    8px 0 var(--accent),
+    16px 0 var(--accent);
+  opacity: 0.28;
 }
-.rnDots i:nth-child(3) {
-  animation-delay: 0.32s;
+.rnDots i {
+  animation: rnDot 1.2s linear infinite;
 }
 
 /* Activity. The newest bar is alive. */
@@ -343,6 +369,7 @@
   align-items: flex-end;
   gap: 2px;
   height: 14px;
+  overflow: clip;
 }
 .rnBeat path {
   fill: var(--hair2);
@@ -447,6 +474,7 @@
   background: none;
   color: var(--muted);
   font: 11.5px/1.6 var(--mono);
+  overflow: clip;
 }
 .rnTty > span {
   animation: rnStep 0.3s ease;
@@ -591,17 +619,6 @@
     transform: rotate(1turn);
   }
 }
-@keyframes rnBreathe {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: scale(0.85);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(1.12);
-  }
-}
 @keyframes rnPing {
   from {
     opacity: 0.75;
@@ -624,16 +641,38 @@
     transform: translateY(9px);
   }
 }
+/* It fades out at one dot before it comes up at the next. */
 @keyframes rnDot {
   0%,
-  70%,
-  100% {
-    opacity: 0.25;
+  32% {
+    opacity: 0;
     transform: none;
   }
-  30% {
+  16% {
     opacity: 1;
-    transform: translateY(-2px);
+    transform: none;
+  }
+  33%,
+  65% {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  49% {
+    opacity: 1;
+    transform: translateX(8px);
+  }
+  66%,
+  98% {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  82% {
+    opacity: 1;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(16px);
   }
 }
 @keyframes rnGlow {

@@ -29,9 +29,19 @@ export const onBeat = () => new Promise<void>((done) => setTimeout(done, untilNe
 const patience = 3000
 /** Figures rest when somebody has worked in another window for this long. */
 const alone = 60_000
+/** Nobody has touched the page for this long, so they are probably not here. */
+const left = 5 * 60_000
 const held = new Map<Animation, Held>()
+/**
+ * What moves in a crowd. While somebody uses the page the browser moves it by itself, with each picture
+ * of the screen and beside the work of the page: with twelve pictures a second a light on a line jumps,
+ * and on the slow clock all of them stand still whenever React draws.
+ */
+const crowd = new Set<Animation>()
 let timer = 0,
-  resting = false
+  resting = false,
+  watched = true,
+  hushed = false
 
 const moves = ['transform', 'translate', 'rotate', 'left', 'right', 'width', 'strokeDashoffset']
 const paceOf = (effect: KeyframeEffect) =>
@@ -66,7 +76,7 @@ function tick() {
 function plan() {
   clearTimeout(timer)
   timer = 0
-  const all = unseen() ? [] : awake()
+  const all = unseen() || hushed ? [] : awake()
   if (all.length) timer = window.setTimeout(tick, untilNext(Math.min(...all.map(([, at]) => at.pace))))
 }
 function hold(run: Animation, pace: number) {
@@ -77,26 +87,81 @@ function hold(run: Animation, pace: number) {
   held.set(run, { base, from: now, last: now, pace })
   plan()
 }
-/** Lets the figures rest, or go on from where they stopped. */
+/** What has stood still goes on from there. It must not jump to where it would be by now. */
+function goOn(is: (pace: number) => boolean = () => true) {
+  const now = performance.now()
+  for (const [run, at] of held)
+    if (is(at.pace) && run.playState === 'paused')
+      Object.assign(at, { base: Number(run.currentTime ?? 0), from: now })
+}
+/** Lets the figures rest, or go on. */
 export function rest(on: boolean) {
   if (on === resting) return
   resting = on
-  const now = performance.now()
-  for (const [run, at] of held)
-    if (!on && at.pace === figure && run.playState === 'paused')
-      Object.assign(at, { base: Number(run.currentTime ?? 0), from: now })
+  if (!on) goOn((pace) => pace === figure)
   plan()
 }
+
+/** Lets the crowd move freely, or puts it on the slow clock. */
+export function watch(on: boolean) {
+  watched = on
+  settle()
+}
+/**
+ * While somebody moves a map nobody looks at what is small on it. The page draws each picture then, and
+ * would work out the styles of everything that moves freely as well. So all of it stands still.
+ */
+export function hush(on: boolean) {
+  if (on === hushed) return
+  hushed = on
+  if (!on) goOn()
+  settle()
+  plan()
+  if (on) return
+  for (const tell of later) tell()
+  later.clear()
+}
+const later = new Set<() => void>()
+/** For what has to wait until no map moves. */
+export function whenCalm(tell: () => void) {
+  if (hushed) later.add(tell)
+  else tell()
+}
+/** Whether somebody moves a map at this moment. */
+export const isHushed = () => hushed
+let free = true
+function settle() {
+  const on = watched && !hushed
+  if (on === free) return
+  free = on
+  // All are asked first, or the browser would work out the styles for each.
+  for (const run of [...crowd]) if (!['running', 'paused'].includes(run.playState)) crowd.delete(run)
+  for (const run of crowd)
+    if (!on) hold(run, many)
+    else if (held.delete(run)) run.play()
+  plan()
+}
+/** What has left the page does not have to be known any more. */
+function join(run: Animation) {
+  if (crowd.size >= full) {
+    for (const one of [...crowd]) if (one.playState === 'idle') crowd.delete(one)
+    full = Math.max(200, 2 * crowd.size)
+  }
+  crowd.add(run)
+  if (!free) hold(run, many)
+}
+let full = 200
 
 const isEndless = (run: Animation) => run.effect?.getTiming().iterations === Infinity
 
 /**
  * Puts an endless animation on the slow clock. One with an end is left as it is. What is `among` others
- * like it gets few pictures from the start. It often starts anew, so it would never be calm otherwise.
+ * like it is a `crowd` that moves freely as long as somebody is here, or `figures` that never do.
  */
 export function calm(run: Animation, among?: 'crowd' | 'figures') {
   if (!(run.effect instanceof KeyframeEffect) || !isEndless(run)) return
-  if (among) return hold(run, among === 'crowd' ? many : figure)
+  if (among === 'crowd') return join(run)
+  if (among) return hold(run, figure)
   const pace = paceNamed(run)
   if (pace === fading) hold(run, pace)
   else window.setTimeout(() => hold(run, pace), patience)
@@ -106,8 +171,8 @@ export function calm(run: Animation, among?: 'crowd' | 'figures') {
 const isLookedAt = (el: Element) => !!el.closest('button, label, .avatar, .bit')?.matches(':hover')
 
 /**
- * Watches for endless animations of the style sheets. Those in `free` may move as they like. Those in
- * `figures` and in a `crowd` get fewer pictures from the start.
+ * Watches for endless animations of the style sheets. Those in `free` may move as they like, those in a
+ * `crowd` as long as somebody is here. Those in `figures` get fewer pictures from the start.
  */
 export function calmDown({ free, figures, crowd }: Record<'free' | 'figures' | 'crowd', string>) {
   const kindOf = (target: Element) =>
@@ -147,15 +212,33 @@ export function calmDown({ free, figures, crowd }: Record<'free' | 'figures' | '
     started.set(target, names.add(event.animationName))
   })
   document.addEventListener('visibilitychange', plan)
-  let later = 0
+  let later = 0,
+    idle = 0,
+    touched = 0
   const wake = () => {
     clearTimeout(later)
     rest(false)
+    touch()
   }
   const leave = () => {
     clearTimeout(later)
-    if (!document.hasFocus()) later = window.setTimeout(() => rest(true), alone)
+    if (!document.hasFocus())
+      later = window.setTimeout(() => {
+        rest(true)
+        watch(false)
+      }, alone)
   }
+  /** Somebody is here. The pointer tells it a hundred times a second, which is far too often. */
+  function touch() {
+    const now = performance.now()
+    if (watched && now - touched < 1000) return
+    touched = now
+    watch(true)
+    clearTimeout(idle)
+    idle = window.setTimeout(() => watch(false), left)
+  }
+  for (const what of ['pointermove', 'pointerdown', 'keydown', 'wheel'])
+    addEventListener(what, touch, { passive: true, capture: true })
   addEventListener('focus', wake)
   addEventListener('blur', leave)
   // Whoever has the pointer over the window looks at it, also while another one has the keyboard.

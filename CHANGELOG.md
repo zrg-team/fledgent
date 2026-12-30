@@ -8,6 +8,7 @@ The part of a version is shown in the app before people update to it, so it is a
 - **Sessions in other windows have a tab of their own,** right above the list, so you find them at once.
 - **All projects at a glance.** The page of all sessions shows only what goes on. One line at the end opens the finished ones.
 - **Changing between sessions is more than twice as fast,** also with very long ones. A list of thousands of sessions stays just as smooth.
+- **Running stays smooth with many sessions.** Lights, rings and cursors move evenly, also while agents work, and the map follows your hand when you drag, scroll or zoom. Many lines to one place are now one clear line, and nothing is dimmed any more only because the map moved below the pointer.
 - **Working sessions need less of your computer,** alone, side by side and in large numbers. The list stands still, and finished sessions show the name of their project in its color instead of an icon.
 
 ## 0.16.0

@@ -1,3 +1,4 @@
+import { hush } from '../../lib/calm'
 import { Away } from './away'
 import {
   between,
@@ -16,7 +17,7 @@ import {
 } from './camera'
 import { Coast } from './coast'
 import { dodge } from './dodge'
-import { Motion, moving, shoot, type Shots } from './motion'
+import { loosen, Motion, moving, offOf, shoot, type Shots } from './motion'
 import { inOrder, turnFor, turnOf } from './order'
 import { readOrder, readPlaces, saveOrder, savePlaces, type Places } from './places'
 import { Pointing } from './pointing'
@@ -33,9 +34,29 @@ export type Link = Curve & {
 }
 export const keyOf = ({ source, target }: Pick<Link, 'source' | 'target'>) => source + '-' + target
 /** A node with a name, and what its wires end at. */
-type Port = { id: string; el: HTMLElement; anchor: Element; card: HTMLElement | null; out: string[] }
-/** Where the wires of a node end. `row` is one of several in a card. */
-type End = { el: HTMLElement; box: Box; row: boolean; out: string[] }
+type Port = {
+  id: string
+  el: HTMLElement
+  anchor: Element
+  card: HTMLElement | null
+  /** The outermost node it is in. */
+  row: string
+  out: string[]
+}
+/**
+ * Where the wires of a node end: `box` at this moment, and `rest` when it has arrived. `ways` are the
+ * movements that take it there. `row` is one of several in a card.
+ */
+type End = {
+  el: HTMLElement
+  box: Box
+  rest: Box
+  ways: ReturnType<Motion['ways']>
+  row: boolean
+  out: string[]
+  /** Its place among the nodes above and below it that have several wires. */
+  nth: number
+}
 /** The parts of a map in the page. */
 type Parts = { room: HTMLElement; dots: HTMLElement; sheet: HTMLElement; ghosts: HTMLElement }
 /** What the buttons of a map show. */
@@ -77,10 +98,27 @@ const settling = 500
 const fading = 240
 /** So long after its last movement the map stands still. */
 const resting = 140
+/** What nobody sees is left out only after this. Somebody who scrolls often goes on, or back. */
+const lingering = 1000
+/** So often a number follows a map that moves. It is painted together with all that is around it. */
+const counting = 120
+/** Somebody who moves a map for longer than this gets its news in between. */
+const patience = 2000
 /** A wheel that turns by so much at once is one of a mouse. A touchpad sends many small steps. */
 const notch = 40
 /** The dots of the background go on this far outside of the room, so that they can move with the map. */
 const skirt = 64
+
+const shifted = ({ left, top, right, bottom }: Box, { x, y }: Point): Box => ({
+  ...{ left: left + x, top: top + y, right: right + x, bottom: bottom + y },
+})
+
+function outermost(el: HTMLElement) {
+  let id = ''
+  for (let at = el.closest<HTMLElement>('[data-move]'); at; )
+    [id, at] = [at.dataset.move!, at.parentElement!.closest<HTMLElement>('[data-move]')]
+  return id
+}
 
 /** A node that can be moved. Those inside another one move along with it. */
 type Piece = {
@@ -93,6 +131,8 @@ type Piece = {
   /** How far it is from there. */
   off: Point
 }
+/** Draws along the wires. It gets those that have changed, or nothing when all may have. */
+type Draw = (changed?: ReadonlySet<string>) => void
 /** What somebody has made of a map: free nodes, and on a live one also the turns in the columns. */
 type Layout = { places: Places; order: readonly string[] }
 type Held =
@@ -140,6 +180,8 @@ export class CanvasBoard {
   private places: Places
   private order: readonly string[]
   private history: Layout[] = []
+  /** Where the columns are. Nobody has to measure them again before the nodes change. */
+  private columns = new Map<Element, { start: Point; height: number }>()
   /** What was dropped stays on top until it has arrived. */
   private landing?: HTMLElement
   private watched = new Set<Element>()
@@ -154,6 +196,17 @@ export class CanvasBoard {
   private arrival = 0
   /** Nodes are on their way, and not only the map. */
   private traced = false
+  /** Ends what makes the map, and a node that is dragged, cheap to move. */
+  private loose: (() => void)[] = []
+  private loosened?: () => void
+  /** Where the room is in the window, while the map moves. To ask with each step would lay out the page. */
+  private corner?: Point
+  /** The distance between two dots in the picture of the background. */
+  private tile = 0
+  /** When the percentage has changed for the last time. */
+  private counted = 0
+  /** The timer that leaves out what nobody sees. */
+  private tidying = 0
   /** The timer that ends a movement of the map, or 0 while it stands still. */
   private moves = 0
   private coast = new Coast(({ x, y, zoom }, at) => {
@@ -173,8 +226,11 @@ export class CanvasBoard {
   private away = new Away()
   /** For each wire whether it is a new one. */
   private wired = new Map<string, boolean>()
-  private trails = new Set<() => void>()
+  private trails = new Set<Draw>()
   private early = new Set<() => void>()
+  /** What waits until the map stands still, and the timer that ends the waiting. */
+  private news = new Set<() => void>()
+  private late = 0
 
   /** Who stands out because somebody points at it. */
   readonly pointing = new Pointing()
@@ -187,6 +243,8 @@ export class CanvasBoard {
   /** Those that have just gone, while they fade. */
   gone: Link[] = []
   state: State = { percent: 100, moved: false }
+  /** The outermost nodes with nothing in view, also not in what they hold. */
+  asleep: ReadonlySet<string> = new Set()
 
   /**
    * `name` is where the arrangement is kept. A map with a `fixed` size has its nodes at set points,
@@ -216,9 +274,26 @@ export class CanvasBoard {
     for (const tell of this.listeners) tell()
   }
   /** For what is drawn along the wires. It is told about each new course, also while nodes move. */
-  trail = (draw: () => void) => {
+  trail = (draw: Draw) => {
     this.trails.add(draw)
     return () => void this.trails.delete(draw)
+  }
+  /**
+   * For news. It is told at once, or as soon as nothing moves any more. The map is one large picture, and
+   * each new word on it would have to be laid out and painted between two steps of a movement.
+   */
+  whenStill = (tell: () => void) => {
+    if (!this.moves && !this.arrival) return void tell()
+    this.news.add(tell)
+    this.late ||= window.setTimeout(this.catchUp, patience)
+    return () => void this.news.delete(tell)
+  }
+  private catchUp = () => {
+    clearTimeout(this.late)
+    this.late = 0
+    const all = [...this.news]
+    this.news.clear()
+    for (const tell of all) tell()
   }
   /** For what has to be measured before the nodes get their places. */
   before = (measure: () => void) => {
@@ -259,6 +334,7 @@ export class CanvasBoard {
       this.coast.stop()
       this.land()
       this.pointing.detach()
+      this.catchUp()
       ghosts.replaceChildren()
       this.shots.clear()
       this.away.clear()
@@ -348,7 +424,7 @@ export class CanvasBoard {
     const old = this.view,
       same = view.x === old.x && view.y === old.y && view.zoom === old.zoom
     this.view = view
-    this.away.show(Number.isFinite(old.x) ? old : view, view, this.size)
+    if (this.away.show(Number.isFinite(old.x) ? old : view, view, this.size)) this.doze()
     if (!dots || !sheet) return
     if (goes) this.lift()
     if (glide && !same) {
@@ -360,11 +436,17 @@ export class CanvasBoard {
     let dot = 24 * zoom
     while (dot < 16) dot *= 2
     const to = (n: number) => (((n + skirt) % dot) + dot) % dot
-    // The dots are one picture that is moved, up to where the next dot has the same place.
-    dots.style.transform = `translate(${to(x) - dot}px, ${to(y) - dot}px)`
-    dots.style.backgroundSize = `${dot}px ${dot}px`
+    // The dots are one picture that is moved, up to where the next dot has the same place. During a zoom
+    // it is also drawn larger than it is. To paint it for each step would sort all layers of the page.
+    const large = dot / this.tile
+    if (!goes || !(large >= 1 && large <= 1.5)) {
+      this.tile = goes ? dot / 1.2 : dot
+      dots.style.backgroundSize = `${this.tile}px ${this.tile}px`
+    }
+    dots.style.transform = `translate(${to(x) - dot}px, ${to(y) - dot}px) scale(${dot / this.tile})`
     const percent = Math.round(zoom * 100)
-    if (percent !== this.state.percent) {
+    if (percent !== this.state.percent && (!goes || performance.now() - this.counted > counting)) {
+      this.counted = performance.now()
       this.state = { ...this.state, percent }
       this.tell()
     }
@@ -374,13 +456,19 @@ export class CanvasBoard {
    * drawn anew when it stands still, because in another size that picture is not sharp.
    */
   private lift() {
-    const { sheet, moves } = this
-    if (!sheet) return
+    const { sheet, dots, room, moves } = this
+    if (!sheet || !dots || !room) return
     if (!moves) {
-      sheet.dataset.moving = ''
+      sheet.dataset.moving = dots.dataset.moving = ''
+      this.loose = [loosen(sheet), loosen(dots)]
       this.pointing.pause(true)
+      hush(true)
+      const { left, top } = room.getBoundingClientRect()
+      this.corner = { x: left, y: top }
     }
     clearTimeout(moves)
+    clearTimeout(this.tidying)
+    this.tidying = 0
     this.moves = window.setTimeout(() => {
       // Somebody holds it, and can go on at any time.
       if (this.held) return this.lift()
@@ -388,18 +476,37 @@ export class CanvasBoard {
       if (!this.room) return
       this.look(this.view)
       this.rest()
+      if (!this.arrival) this.catchUp()
     }, resting)
   }
   /** Nothing moves any more. What can not be seen now does not have to be drawn. */
   private rest() {
-    if (this.arrival || this.moves || this.held || this.fixed) return
-    this.away.hide(this.view, this.size)
+    if (!this.fixed) this.tidying ||= window.setTimeout(this.leaveOut, lingering)
+  }
+  private leaveOut = () => {
+    this.tidying = 0
+    if (!this.room || this.arrival || this.moves || this.held) return
+    if (!this.away.hide(this.view, this.size)) return
+    this.doze()
+    // Light on a wire that nobody sees rests.
     for (const draw of this.trails) draw()
+  }
+  /** Finds out what nobody can see, so that the page does not have to keep it up to date. */
+  private doze() {
+    const up = new Set(this.ports.filter((p) => !this.away.has(p.el)).map((p) => p.row))
+    const next = new Set(this.ports.map((p) => p.row).filter((id) => !up.has(id)))
+    if (next.size === this.asleep.size && [...next].every((id) => this.asleep.has(id))) return
+    this.asleep = next
+    this.tell()
   }
   private land() {
     clearTimeout(this.moves)
+    if (this.moves) hush(false)
     this.moves = 0
+    this.corner = undefined
+    for (const end of this.loose.splice(0)) end()
     delete this.sheet?.dataset.moving
+    delete this.dots?.dataset.moving
     this.pointing.pause(false)
   }
   /**
@@ -415,7 +522,7 @@ export class CanvasBoard {
     if (running) return
     const step = () => {
       const here = this.sheet === sheet
-      if (here && this.traced) this.draw()
+      if (here && this.traced) this.ride()
       const late = performance.now() - this.arrival
       if (here && (late < 0 || (late < 500 && this.motion.busy))) requestAnimationFrame(step)
       else {
@@ -425,8 +532,10 @@ export class CanvasBoard {
         if (this.landing && !this.places.has(this.landing.dataset.move!)) this.landing.style.zIndex = ''
         this.landing = undefined
         if (!here) return
-        this.draw()
+        this.ride()
+        this.join()
         this.rest()
+        if (!this.moves) this.catchUp()
       }
     }
     requestAnimationFrame(step)
@@ -475,13 +584,13 @@ export class CanvasBoard {
     }
     return (this.whole = all.left < all.right ? all : { left: 0, top: 0, right: 1, bottom: 1 })
   }
-  /** Whether some of a wire can be seen. */
+  /** Whether all of a wire can be seen. Light on the others would mostly run where nobody looks. */
   inView({ from, to }: Link) {
     const { x, y, zoom } = this.view,
       { width, height } = this.size
     const seen = (at: number, zero: number, room: number) =>
       zero + at * zoom > 0 && zero + at * zoom < room
-    return [from, to].some((p) => seen(p.x, x, width) && seen(p.y, y, height))
+    return [from, to].every((p) => seen(p.x, x, width) && seen(p.y, y, height))
   }
 
   /* Where the nodes are */
@@ -514,7 +623,7 @@ export class CanvasBoard {
     this.outer = outer
     for (const measure of this.early) measure()
     this.ports = this.named(sheet)
-    const moves = this.settle(calm)
+    const moves = this.settle(calm, this.live)
     if (this.atHome)
       this.look(this.homeView(calm), (moves || (resized && calm && this.watching())) && 'slow')
     else if (resized) {
@@ -533,6 +642,7 @@ export class CanvasBoard {
     this.draw()
     if (resized && this.chosen) this.show(this.chosen)
     this.away.show(this.view, this.view, this.size)
+    this.doze()
     this.rest()
   }
   /** The map goes on below what floats at the lower edge, but its nodes end above it. */
@@ -553,14 +663,16 @@ export class CanvasBoard {
         ...{ id: el.dataset.port!, el, anchor: el.querySelector('[data-anchor]') ?? el },
         // Alone, or one of several in a card. Then its wires end at the edge of the card.
         card: card && card !== el && !('loose' in card.dataset) ? card : null,
+        row: outermost(el),
         out: (el.dataset.out ?? '').split(' ').filter(Boolean),
       }
     })
   }
   /**
-   * Puts every node in its place, and lets those that change it glide there. Tells whether any do.
+   * Puts every node in its place, and lets those that change it glide there. Tells whether any do. With
+   * `stays` nobody has asked for the change, so what is in view does not go away.
    */
-  private settle(glide: boolean): boolean {
+  private settle(glide: boolean, stays = false): boolean {
     const { sheet, ghosts } = this
     if (!sheet || !ghosts) return false
     this.arrange()
@@ -577,9 +689,33 @@ export class CanvasBoard {
       return false
     }
     const held = this.held?.what === 'node' ? this.held.piece.el : undefined
-    const time = this.motion.play(old, this.shots, ghosts, held)
+    const by = held || !stays ? 0 : this.anchor(old)
+    const time = this.motion.play(old, this.shots, ghosts, held, by)
     if (time) this.trace(time)
     return time > 0
+  }
+  /**
+   * A live map changes all the time, also above of what somebody looks at. The rows in view stay where
+   * they are then, and the map moves instead. Tells by how much. Where the map begins, something new
+   * has to come into view, and not above it.
+   */
+  private anchor(old: Shots): number {
+    const { view, size, sheet } = this
+    if (view.y > 0) return 0
+    let by = Infinity
+    for (const [key, shot] of this.shots) {
+      const was = old.get(key)
+      if (!was || shot.parent !== undefined || !('loose' in shot.el.dataset)) continue
+      const top = view.y + was.at.y * view.zoom
+      if (top > size.height || top + was.height * view.zoom < 0) continue
+      // When something in view has changed, the rows above it have not moved at all.
+      const way = shot.at.y - was.at.y
+      if (Math.abs(way) < Math.abs(by)) by = way
+    }
+    if (!sheet || !Number.isFinite(by) || Math.abs(by) < 0.5) return 0
+    delete sheet.dataset.gliding
+    this.look({ ...view, y: view.y - by * view.zoom })
+    return by
   }
   /** Somebody has seen the map as it was. */
   private watching() {
@@ -587,6 +723,7 @@ export class CanvasBoard {
   }
   private arrange() {
     this.whole = undefined
+    this.columns.clear()
     const byElement = new Map<Element, Piece>(),
       all = Array.from(this.sheet!.querySelectorAll<HTMLElement>('[data-move]'))
     const turned = this.live && this.line(all)
@@ -760,26 +897,33 @@ export class CanvasBoard {
     }
     this.places = places
   }
+  private highOf({ el, id }: Piece) {
+    return this.shots.get('move ' + id)?.height ?? el.offsetHeight
+  }
+  private columnOf({ el, frame }: Piece) {
+    const column = el.parentElement!,
+      known = this.columns.get(column)
+    if (known) return known
+    const now = { start: this.slotOf(column, frame), height: column.offsetHeight }
+    this.columns.set(column, now)
+    return now
+  }
   /** Gives a node of a live map its turn in the column, or returns false when it is away from it. */
   private turn(piece: Piece, at: Point): boolean {
-    const { el, id, frame } = piece,
+    const { el, id } = piece,
       column = el.parentElement!,
-      start = this.slotOf(column, frame),
-      height = el.offsetHeight,
+      { start, height: long } = this.columnOf(piece),
+      height = this.highOf(piece),
       free = this.places.has(id)
     const others = this.pieces.filter((p) => p.el.parentElement === column && !this.places.has(p.id)),
       alone = others.every((p) => p === piece)
     const side = free ? beside.in : beside.out,
       end = free ? beyond.in : beyond.out
-    if (
-      alone &&
-      Math.hypot(at.x - start.x, at.y + height / 2 - start.y - column.offsetHeight / 2) > side
-    )
-      return false
+    if (alone && Math.hypot(at.x - start.x, at.y + height / 2 - start.y - long / 2) > side) return false
     if (Math.abs(at.x - start.x) > side) return false
-    if (at.y + height < start.y - end || at.y > start.y + column.offsetHeight + end) return false
+    if (at.y + height < start.y - end || at.y > start.y + long + end) return false
     const items = others
-      .map((p) => ({ p, top: p.slot.y, height: p.el.offsetHeight }))
+      .map((p) => ({ p, top: p.slot.y, height: this.highOf(p) }))
       .sort((a, b) => a.top - b.top)
     const from = items.findIndex((i) => i.p === piece),
       to = from < 0 ? turnFor(items, { top: at.y, height }) : turnOf(items, from, at.y)
@@ -852,7 +996,9 @@ export class CanvasBoard {
     if (!sheet || !this.size.width) return
     const whole = sheet.getBoundingClientRect(),
       by = this.wide() / whole.width,
-      cards = new Map<Element, Box>()
+      cards = new Map<Element, Box>(),
+      /** How many nodes with several wires each column has so far. */
+      columns = new Map<number, number>()
     const edges = (card: HTMLElement) => {
       const box = cards.get(card) ?? this.boxOf(card, whole, by)
       cards.set(card, box)
@@ -860,31 +1006,82 @@ export class CanvasBoard {
     }
     this.ends = new Map(
       this.ports.map(({ id, el, anchor, card, out }) => {
-        const box = this.boxOf(anchor, whole, by)
-        return [id, { el, box: card ? { ...box, ...edges(card) } : box, row: !!card, out }]
+        const own = this.boxOf(anchor, whole, by),
+          box = card ? { ...own, ...edges(card) } : own,
+          ways = this.motion.ways(anchor, sheet),
+          { x, y } = offOf(ways),
+          rest = shifted(box, { x: -x, y: -y }),
+          column = Math.round(rest.right),
+          // Those with one wire lead to the same node, so they share its line.
+          many = out.length > 1,
+          nth = many ? (columns.get(column) ?? 0) : 0
+        if (many) columns.set(column, nth + 1)
+        return [id, { el, box, rest, ways, row: !!card, out, nth }]
       }),
     )
     this.join()
   }
+  /** The wires go along with the nodes that are on their way. */
+  private ride() {
+    const ids = new Set<string>()
+    for (const [id, end] of this.ends) {
+      if (!end.ways.length) continue
+      const box = shifted(end.rest, offOf(end.ways))
+      if (box.left === end.box.left && box.top === end.box.top) continue
+      end.box = box
+      ids.add(id)
+    }
+    if (ids.size) this.rejoin(ids)
+  }
   /** The wires of a node that was moved. To measure all others again would be slow in a drag. */
   private shift({ el }: Piece, { x, y }: Point) {
-    for (const end of this.ends.values()) {
+    const ids = new Set<string>()
+    for (const [id, end] of this.ends) {
       if (!el.contains(end.el)) continue
-      const { left, top, right, bottom } = end.box
-      end.box = { left: left + x, top: top + y, right: right + x, bottom: bottom + y }
+      end.box = shifted(end.box, { x, y })
+      end.rest = shifted(end.rest, { x, y })
+      ids.add(id)
     }
-    this.join()
+    this.rejoin(ids)
+  }
+  /** Only the wires of these nodes have another course, and only those that can be seen are drawn. */
+  private rejoin(ids: ReadonlySet<string>) {
+    const { ends, links } = this,
+      changed = new Set<string>()
+    for (const [key, link] of links) {
+      if (!ids.has(link.source) && !ids.has(link.target)) continue
+      const a = ends.get(link.source),
+        b = ends.get(link.target)
+      if (!a || !b || !this.crosses(a.box, b.box)) continue
+      const curve = route(a.box, b.box, a.row, b.row, a.nth),
+        d = pathOf(curve)
+      if (d === link.d) continue
+      links.set(key, { ...link, ...curve, d })
+      changed.add(key)
+    }
+    if (changed.size) for (const draw of this.trails) draw(changed)
+  }
+  /** Whether a wire between the two can be seen. In the middle of a long one neither of them is. */
+  private crosses(a: Box, b: Box) {
+    const { x, y, zoom } = this.view,
+      { width, height } = this.size
+    const over = (from: number, to: number, zero: number, room: number) =>
+      zero + to * zoom > 0 && zero + from * zoom < room
+    return (
+      over(Math.min(a.left, b.left), Math.max(a.right, b.right), x, width) &&
+      over(Math.min(a.top, b.top), Math.max(a.bottom, b.bottom), y, height)
+    )
   }
   private join() {
     const { ends, wired } = this
     const links: Link[] = []
-    for (const [source, { box, row, out }] of ends)
+    for (const [source, { box, row, out, nth }] of ends)
       for (const name of out) {
         const planned = name.endsWith('~'),
           target = planned ? name.slice(0, -1) : name,
           to = ends.get(target)
         if (!to) continue
-        const curve = route(box, to.box, row, to.row),
+        const curve = route(box, to.box, row, to.row, nth),
           key = keyOf({ source, target })
         if (!wired.has(key)) wired.set(key, this.watching())
         links.push({ ...curve, source, target, planned, fresh: wired.get(key)!, d: pathOf(curve) })
@@ -920,8 +1117,12 @@ export class CanvasBoard {
   /* The mouse, a finger or a pen */
 
   private inRoom({ clientX, clientY }: { clientX: number; clientY: number }): Point {
-    const { left, top } = this.room!.getBoundingClientRect()
-    return { x: clientX - left, y: clientY - top }
+    let { corner } = this
+    if (!corner) {
+      const { left, top } = this.room!.getBoundingClientRect()
+      corner = { x: left, y: top }
+    }
+    return { x: clientX - corner.x, y: clientY - corner.y }
   }
   private onMap({ x, y }: Point): Point {
     return { x: (x - this.view.x) / this.view.zoom, y: (y - this.view.y) / this.view.zoom }
@@ -985,6 +1186,7 @@ export class CanvasBoard {
       piece.el.dataset.held = 'true'
       this.away.free(piece.el)
       this.motion.stop(piece.el)
+      this.loosened = loosen(piece.el, 'translate')
       // The map stays where it is from now on, also when a node gets larger.
       this.atHome = false
       requestAnimationFrame(this.pull)
@@ -1009,7 +1211,7 @@ export class CanvasBoard {
     const others =
       this.live && (places.has(piece.id) !== this.places.has(piece.id) || order !== this.order)
     if (others) this.settle(true)
-    if (others || this.traced) this.draw()
+    if (others) this.draw()
     else this.shift(piece, { x: piece.off.x - old.x, y: piece.off.y - old.y })
   }
   /** Where the node that is dragged has to be now. */
@@ -1050,6 +1252,8 @@ export class CanvasBoard {
     const { held, room } = this
     if (!held) return
     this.held = undefined
+    this.loosened?.()
+    this.loosened = undefined
     delete room!.dataset.dragging
     if (held.what === 'map') return
     delete held.piece.el.dataset.held

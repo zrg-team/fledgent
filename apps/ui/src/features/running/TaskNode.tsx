@@ -4,6 +4,7 @@ import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { elapsed } from '../../lib/elapsed'
+import { sign } from '../../lib/sign'
 import { Elapsed } from './Elapsed'
 import { iconOf } from './icons'
 import type { Task } from './model'
@@ -101,7 +102,7 @@ function Line({ task }: { task: Task }) {
   // The newest line of output, the way a terminal shows it.
   const text = task.line ?? task.detail
   return text ? (
-    <code className="rnTty" data-live={!!task.line}>
+    <code className="rnTty" data-live={!!task.line} ref={sign}>
       <span className="cut" key={text}>
         {text}
       </span>

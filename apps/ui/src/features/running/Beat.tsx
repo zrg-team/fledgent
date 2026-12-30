@@ -1,4 +1,5 @@
 import { useI18n } from '../../i18n/I18nProvider'
+import { sign } from '../../lib/sign'
 
 const high = 14,
   wide = 3,
@@ -27,7 +28,7 @@ export function Beat({ beat, live, bars = 30 }: { beat: number[]; live: boolean;
       .map((n, i) => (n > 0 === busy ? bar(i, n ? 0.2 + (0.8 * Math.log(1 + n)) / top : 0.08) : ''))
       .join('')
   return (
-    <span className="rnBeat" role="img" aria-label={t('running.beat')}>
+    <span className="rnBeat" role="img" aria-label={t('running.beat')} ref={sign}>
       {still.length > 0 && (
         <svg width={still.length * step - (step - wide)} height={high}>
           <path d={shape(false)} />
