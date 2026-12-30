@@ -1,7 +1,8 @@
 // Everything around a new version, see "Publishing a version" in CONTRIBUTING.md:
-//   npm run release:build     a signed installer for this computer, in the folder `release`
-//   npm run release:publish   puts the version online for Windows, macOS and Linux
-//   npm run release:status    what is online, and what is being built
+//   npm run release:publish 0.16.0  version, commit, push, wait for checks and publish
+//   npm run release:build           a signed installer for this computer, in the folder `release`
+//   npm run release:publish         publish a version already prepared by hand
+//   npm run release:status          what is online, and what is being built
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -11,7 +12,11 @@ import { notesOf } from './release.mjs'
 
 const repo = 'zrg-team/fledgent'
 const [what, ...options] = process.argv.slice(2)
-const { version } = JSON.parse(readFileSync('package.json', 'utf8')),
+const versions = options.filter((arg) => !arg.startsWith('-'))
+const requested = what === 'publish' ? versions[0] : undefined
+const look = options.includes('--look') || process.env.npm_config_look === 'true'
+const current = () => JSON.parse(readFileSync('package.json', 'utf8')).version
+const version = requested || current(),
   tag = `v${version}`
 
 function ask(program, args) {
@@ -66,14 +71,19 @@ function build() {
   console.log(`\nVersion ${version} for this computer is in the folder release. Nothing is online yet.`)
 }
 
-/** Everything that would make a version one that has to be repaired with the next one. */
-function problems(commit) {
+/** Reject a duplicate or older version before writing any files. */
+function problems() {
   const found = []
   if (!notesOf(version)) found.push(`CHANGELOG.md has no part "## ${version}".`)
   if (git('tag', '--list', tag) || git('ls-remote', '--tags', 'origin', tag))
-    found.push(`${tag} exists already. For the next one: npm run release:version <number>`)
+    found.push(`${tag} exists already. Choose a new version.`)
   const last = newest()
   if (last && !isNewer(version, last.tagName)) found.push(`${last.tagName} is online and not older.`)
+  return found
+}
+
+function checked(commit) {
+  const found = []
   if (!git('branch', '--remotes', '--contains', commit))
     found.push('This commit is not on GitHub yet. Run: git push')
   const checks = runs(['--commit', commit]).filter((x) => x.workflowName !== 'Release')
@@ -84,16 +94,141 @@ function problems(commit) {
       found.push(`"${x.workflowName}" ended with ${x.conclusion}: ${x.url}`)
   return found
 }
+
+function watch(run) {
+  console.log(run.url)
+  if (run.status !== 'completed')
+    show('gh', [
+      'run',
+      'watch',
+      String(run.databaseId),
+      '--repo',
+      repo,
+      '--exit-status',
+      '--interval',
+      '30',
+    ])
+  else if (run.conclusion !== 'success')
+    throw Error(`"${run.workflowName}" ended with ${run.conclusion}: ${run.url}`)
+}
+
+// Changing apps/desktop triggers both workflows. GitHub may list one before the other.
+async function waitForChecks(commit) {
+  const missing = new Set(['Check Fledgent', 'Try an update'])
+  console.log(`Waiting for GitHub to check ${commit}.`)
+  for (let i = 0; i < 40; i++) {
+    const checks = runs(['--commit', commit, '--branch', 'main', '--event', 'push'])
+    for (const run of checks) {
+      if (missing.delete(run.workflowName)) watch(run)
+    }
+    if (!missing.size) return
+    await sleep(3000)
+  }
+  throw Error(
+    `Waiting for ${[...missing].join(' and ')}. Run npm run release:publish ${version} again later.`,
+  )
+}
+
+const remoteMain = () => git('ls-remote', 'origin', 'refs/heads/main').split('\t')[0]
+
+function prepare() {
+  if (git('branch', '--show-current') !== 'main') throw Error('Run this from main.')
+  const remote = git('remote', 'get-url', '--push', 'origin')
+  if (
+    !/^(https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])zrg-team\/fledgent(?:\.git)?$/i.test(
+      remote,
+    )
+  )
+    throw Error(`origin must push to ${repo}.`)
+  if (look) {
+    if (
+      git('rev-parse', 'origin/main') !== remoteMain() ||
+      git('rev-list', '--count', 'HEAD..origin/main') !== '0'
+    )
+      throw Error('Update main with git pull --ff-only before previewing the release.')
+  } else {
+    git('fetch', '--quiet', 'origin')
+    git('merge', '--ff-only', '--no-autostash', 'origin/main')
+  }
+
+  const found = problems()
+  if (found.length) throw Error(found.join('\n'))
+  // Only the files touched by version.mjs and the release notes can enter the commit.
+  const files = [
+    'package.json',
+    'package-lock.json',
+    '*/package.json',
+    '*tauri.conf.json',
+    '*Cargo.toml',
+    '*Cargo.lock',
+  ]
+  const dirty = git('status', '--short', '--untracked-files=no', '--', ...files)
+  if (dirty) throw Error(`Commit your changes to version files first:\n${dirty}`)
+  const last = current()
+  if (version !== last && !isNewer(version, last)) throw Error(`This checkout is already at ${last}.`)
+  const notes = git('status', '--porcelain', '--', 'CHANGELOG.md')
+  if (notes && (version === last || notes.startsWith('MM')))
+    throw Error('Commit the changes to CHANGELOG.md first.')
+  console.log(`Release ${tag} from main:\n${notesOf(version)}\n`)
+  const ahead = git('log', '--oneline', 'origin/main..HEAD')
+  if (ahead) console.log(`Local commits that will be pushed:\n${ahead}`)
+  const excluded = git('status', '--short', '--', '.', ':(exclude)CHANGELOG.md')
+  if (excluded) {
+    const count = excluded.split('\n').length
+    console.log(
+      `Leaving ${count} uncommitted paths out of this release. Check the release notes against committed changes.`,
+    )
+    if (look) console.log(excluded)
+  }
+  if (look) {
+    console.log(
+      version === last
+        ? 'Resume the existing version.'
+        : `Update ${last} to ${version} and commit the version files${notes ? ' and CHANGELOG.md' : ''}.`,
+    )
+    console.log('Push main, wait for both GitHub checks, then publish. Nothing was changed or pushed.')
+    return
+  }
+  if (version !== last) {
+    must(process.execPath, ['scripts/version.mjs', version])
+    const changed = git('diff', '--name-only', '-z', '--', ...files)
+      .split('\0')
+      .filter(Boolean)
+    if (!changed.includes('package.json')) throw Error('The version did not change.')
+    if (notes) changed.push('CHANGELOG.md')
+    git('commit', '--only', '-m', `Release Fledgent ${version}`, '--', ...changed)
+  }
+  const commit = git('rev-parse', 'HEAD')
+  console.log(`Pushing ${commit} to main.`)
+  git('push', 'origin', `${commit}:refs/heads/main`)
+  return commit
+}
+
 async function publish() {
-  git('fetch', '--quiet', 'origin')
-  const commit = git('rev-parse', 'HEAD'),
-    found = problems(commit)
-  const open = git('status', '--short', '--untracked-files=no')
-  if (open) console.log(`These changes are not committed, so they will not be in it:\n${open}\n`)
-  for (const text of found) console.log('- ' + text)
-  if (found.length && !options.includes('--anyway'))
-    throw Error('Nothing was published. To do it in spite of this: npm run release:publish -- --anyway')
-  if (options.includes('--look')) return console.log(`${tag} can go out. Nothing was published.`)
+  if (requested !== undefined && !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(requested))
+    throw Error('Give the new version, such as 0.16.0.')
+  const allowed = requested ? [requested, '--look'] : ['--look', '--anyway']
+  if (versions.length > 1 || options.some((arg) => !allowed.includes(arg)))
+    throw Error('Usage: npm run release:publish -- [version] [--look]')
+  if (!requested) git('fetch', '--quiet', 'origin')
+  const commit = requested ? prepare() : git('rev-parse', 'HEAD')
+  if (!commit) return // preview
+  if (requested) await waitForChecks(commit)
+  const found = [...problems(), ...checked(commit)]
+  if (requested) {
+    if (git('rev-parse', 'refs/heads/main') !== commit || remoteMain() !== commit)
+      throw Error('main changed while GitHub was checking it. Nothing was tagged.')
+    if (found.length) throw Error(found.join('\n'))
+  } else {
+    const open = git('status', '--short', '--untracked-files=no')
+    if (open) console.log(`These changes are not committed, so they will not be in it:\n${open}\n`)
+    for (const text of found) console.log('- ' + text)
+    if (found.length && !options.includes('--anyway'))
+      throw Error(
+        'Nothing was published. To do it in spite of this: npm run release:publish -- --anyway',
+      )
+  }
+  if (look) return console.log(`${tag} can go out. Nothing was published.`)
 
   git('tag', tag, commit)
   git('push', 'origin', `refs/tags/${tag}`)
@@ -104,18 +239,8 @@ async function publish() {
     run = runs(['--workflow', 'release.yml', '--branch', tag])[0]
   }
   if (!run) throw Error(`GitHub has not started yet. Look at https://github.com/${repo}/actions`)
-  console.log(run.url)
   // It goes on at GitHub, also when somebody stops waiting here.
-  show('gh', [
-    'run',
-    'watch',
-    String(run.databaseId),
-    '--repo',
-    repo,
-    '--exit-status',
-    '--interval',
-    '30',
-  ])
+  watch(run)
   status()
 }
 function status() {

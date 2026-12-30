@@ -36,18 +36,23 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 
 ### Publishing a version
 
-1. Write what is new for users into `CHANGELOG.md`, under the number of the version. The app shows this text before people update.
-2. `npm run release:version 0.16.0` writes the number into every file that has it. Commit that to `main` and push it.
-3. `npm run release:publish` puts it online. It sets the tag `v0.16.0`, and that starts `.github/workflows/release.yml`. GitHub builds and signs on each system, and publishes when all of them are ready. Until then nobody sees anything.
+Commit the app changes on `main` and write the release notes under a heading such as `## 0.16.0` in `CHANGELOG.md`. The installed app shows the notes before people update. Sign in with the [GitHub CLI](https://cli.github.com) using `gh auth login`. Run this once to release that version publicly.
 
-`release:publish` first looks whether something is missing, and then publishes nothing: no text in `CHANGELOG.md`, a number that is online already, a commit that is not on GitHub, or a check there that has failed or still runs. It needs the [GitHub CLI](https://cli.github.com).
+```sh
+npm run release:publish 0.16.0
+```
+
+This fast-forwards `main` when needed, sets the version, commits the version files and `CHANGELOG.md`, and pushes `main` including any local commits. Other uncommitted files stay local, even if staged. The command waits for **Check Fledgent** and **Try an update** on that commit. When both pass, it pushes `v0.16.0` and watches GitHub build, sign and publish the installers and `latest.json`.
+
+If you stop waiting before the tag goes out, run the same command again to resume. If a check failed, resolve it on GitHub first. After the tag goes out, GitHub continues on its own. Use `npm run release:status` to follow it.
 
 | Command | What it does |
 | --- | --- |
+| `npm run release:publish -- 0.16.0 --look` | Previews the release notes, local commits and files to be left out without committing or pushing |
 | `npm run release:version 0.16.0` | Sets the number of the next version |
 | `npm run release:build` | Builds a signed installer for this computer into the folder `release`, to try it. Nothing goes online |
 | `npm run release:publish -- --look` | Only says whether the version can go out |
-| `npm run release:publish` | Publishes it for Windows, macOS and Linux, and waits until it is online |
+| `npm run release:publish` | Publishes a version already committed, pushed and checked by hand |
 | `npm run release:status` | What is online, how often it was downloaded, and what GitHub is building |
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
