@@ -4,13 +4,17 @@ permissions:
   contents: read
 jobs:
   look:
-    runs-on: macos-latest
-    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - run: bash look.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: seen
+          name: seen-${{ matrix.os }}
           path: seen

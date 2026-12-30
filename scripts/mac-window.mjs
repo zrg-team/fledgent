@@ -1,9 +1,9 @@
 // The window that opens from the .dmg on a Mac. Tauri only puts the app into it, so this adds the
 // picture that says what to do, and a button that opens the right page of the settings.
 //   node scripts/mac-window.mjs            after a build, and only on a Mac
-//   node scripts/mac-window.mjs draw       makes the pictures, on a computer with Chrome
+//   node scripts/mac-window.mjs draw       makes the picture, on a computer with Chrome
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -16,15 +16,13 @@ const size = { width: 720, height: 568, title: 32 }
 const places = {
   'Fledgent.app': [200, 158],
   Applications: [520, 158],
-  'Open Settings.webloc': [361, 378],
+  'Open Settings': [361, 374],
 }
-/** Security, where macOS shows Open Anyway. The link also works in a file that was just downloaded. */
-const settings = 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'
-
-const link = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>URL</key><string>${settings}</string></dict></plist>
-`
+/**
+ * The page of the settings where macOS shows Open Anyway. A shortcut to it opens with a double-click, like
+ * the one to Applications. A file with a link does not: macOS only lets such a file open web pages.
+ */
+const settings = '/System/Library/PreferencePanes/Security.prefPane'
 /** The Finder keeps this in the .DS_Store of the volume. */
 export const layout = (disk, at = [200, 90]) => `tell application "Finder"
   tell disk "${disk}"
@@ -44,7 +42,6 @@ ${Object.entries(places)
   .map(([name, at]) => `    set position of item "${name}" to {${at.join(', ')}}`)
   .join('\n')}
     set extension hidden of item "Fledgent.app" to true
-    set extension hidden of item "Open Settings.webloc" to true
     close
     open
     delay 2
@@ -76,14 +73,9 @@ export function dress(file) {
     const told = run('hdiutil', 'attach', open, '-readwrite', '-noverify', '-noautoopen')
     const volume = told.match(/\/Volumes\/.*$/m)[0].trim()
     try {
-      const button = path.join(volume, 'Open Settings.webloc')
       run('mkdir', '-p', path.join(volume, '.background'))
       run('cp', path.join(from, 'window.png'), path.join(volume, '.background/window.png'))
-      writeFileSync(button, link)
-      const icon = `ObjC.import('AppKit')
-        $.NSWorkspace.sharedWorkspace.setIconForFileOptions($.NSImage.alloc.initWithContentsOfFile(${JSON.stringify(path.join(from, 'settings.png'))}), ${JSON.stringify(button)}, 0)`
-      if (run('osascript', '-l', 'JavaScript', '-e', icon).trim() !== 'true')
-        throw Error('no icon for the button')
+      symlinkSync(settings, path.join(volume, 'Open Settings'))
       run('osascript', '-e', layout(path.basename(volume)))
       run('sync')
       if (!existsSync(path.join(volume, '.DS_Store'))) throw Error('the Finder has not kept the window')
@@ -150,7 +142,6 @@ function draw() {
       path.join(from, 'window.png'),
       dense(shoot('window.html', 'window.png', size.width, size.height, 2)),
     )
-    writeFileSync(path.join(from, 'settings.png'), shoot('settings.svg', 'settings.png', 512, 512, 1))
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
