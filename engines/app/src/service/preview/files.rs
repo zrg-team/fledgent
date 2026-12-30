@@ -84,7 +84,7 @@ pub fn kind_of(file: &str) -> Option<Kind> {
         _ if shown.starts_with("image/") => Kind::Picture,
         _ if shown.starts_with("video/") => Kind::Video,
         _ if shown.starts_with("audio/") => Kind::Sound,
-        "md" | "csv" | "srt" | "vtt" | "txt" | "log" => Kind::Text,
+        "md" | "markdown" | "csv" | "srt" | "vtt" | "txt" | "log" => Kind::Text,
         _ => return None,
     })
 }

@@ -144,10 +144,10 @@ test('results are listed by age, and a page is shown with its files', async (t) 
 
   // Other kinds have a page of Fledgent around them.
   const plan = await load(await open('notes/plan.md'))
-  assert.match(plan.text, /<h1>Plan<\/h1>/)
-  assert.match(plan.text, /<b>bread<\/b>/)
+  assert.match(plan.text, /<h1 id="plan">Plan<\/h1>/)
+  assert.match(plan.text, /<strong>bread<\/strong>/)
   put('notes/bad.md', '# <img src=x onerror=alert(1)>')
-  assert.doesNotMatch((await load(await open('notes/bad.md'))).text, /<img src=x/)
+  assert.doesNotMatch((await load(await open('notes/bad.md'))).text, /onerror|alert\(1\)/)
 
   // A 3D file is drawn by a script that no other page loads. For some formats there is no view.
   put('models/cup.stl', 'solid cup\nendsolid cup')
@@ -164,6 +164,41 @@ test('results are listed by age, and a page is shown with its files', async (t) 
   assert.ok(script.body.length > 1e5)
   assert.equal((await load(origin + '/models/cup.stl')).code, 200)
   assert.deepEqual(await open('models/cup.step'), { failed: 'resultGone' })
+})
+
+test('Markdown links and images start at the document folder in both preview routes', async (t) => {
+  const { ask, open } = await setup(t, {
+    'docs/start/readme.md': [
+      '<div align="center">',
+      '',
+      '<img src="../logo.png" width="88">',
+      '',
+      '[**Guide**](../User%20Guide.md#quick-start) · [Code](../../src/code.ts)',
+      '',
+      '</div>',
+    ].join('\n'),
+    'docs/User Guide.md': '## Quick start\n\n![Logo](./logo.png)\n\n[Home](/index.html)',
+    'docs/logo.png': png,
+    'src/code.ts': 'private',
+    'index.html': page('Home'),
+  })
+  const url = await open('docs/start/readme.md')
+  const still = await ask('previewStill', { path: 'docs/start/readme.md' })
+  for (const address of [url, still]) {
+    const { text } = await load(address)
+    assert.match(text, /<div align="center">/)
+    assert.match(text, /src="\/docs\/logo.png"/)
+    assert.match(text, /<strong>Guide<\/strong><\/a>/)
+    const guide = new URL(text.match(/href="([^"]+\.md#quick-start)"/)[1], address)
+    const next = await load(guide)
+    assert.match(next.text, /<h2 id="quick-start">Quick start<\/h2>/)
+    assert.match(next.text, /href="\/index.html"/)
+    const logo = new URL(next.text.match(/<img src="([^"]+)"/)[1], guide)
+    assert.deepEqual((await load(logo)).body, png)
+    // Only Files can read the source of the project.
+    const code = new URL(text.match(/href="([^"]+code\.ts)"/)[1], address)
+    assert.equal((await load(code)).code, 404)
+  }
 })
 
 test('a project folder that is gone is not opened', async (t) => {

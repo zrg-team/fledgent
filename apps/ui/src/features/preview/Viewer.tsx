@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
+import { want } from '../../lib/wanted'
 import { preview } from '../../services/api'
+import { projectLink } from '../files/link'
 import { CodeView } from './CodeView'
 import { Composer } from './Composer'
 import { canShow, icons, nameOf, type Device } from './model'
@@ -38,10 +40,12 @@ export function Viewer({
   beside,
   x,
   line,
+  previewHash,
 }: Look & {
   x: Result
   /** The line of a code file to start with. */
   line?: number
+  previewHash?: string
 }) {
   const { t, fmt, locale } = useI18n()
   const { a, fail } = ctx
@@ -68,6 +72,20 @@ export function Viewer({
       left = true
     }
   }, [a.id, x.path, round, visible, locale])
+  useEffect(() => {
+    const markdown = x.kind === 'text' && /\.(md|markdown)$/i.test(x.path)
+    if (!markdown || !shown?.url || shown.page !== undefined) return
+    const origin = new URL(shown.url).origin
+    function follow(event: MessageEvent) {
+      if (event.source !== frame.current?.contentWindow || event.origin !== origin) return
+      const file = projectLink(origin, event.data?.fledgent?.file)
+      if (!file) return
+      ctx.go('files')
+      want('file', { project: a.id, ...file })
+    }
+    window.addEventListener('message', follow)
+    return () => window.removeEventListener('message', follow)
+  }, [shown, x.kind, x.path, a.id, ctx.go])
   const act = (where: 'browser' | 'folder' | 'program') =>
     void preview.show(a.id, x.path, where, locale).catch(fail)
   const Icon = icons[x.kind],
@@ -98,7 +116,7 @@ export function Viewer({
         <Stage
           key={round}
           ref={frame}
-          shown={shown}
+          shown={shown && previewHash ? { ...shown, url: shown.url + previewHash } : shown}
           title={name}
           device={page ? device : undefined}
           // The PDF page of a browser does not work inside a sandbox.

@@ -16,6 +16,29 @@ async function load(name) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 }
 
+test('Markdown navigation keeps the heading and opens only a file in this project', async () => {
+  const { projectLink } = await load('link')
+  const origin = 'http://127.0.0.1:1234'
+  const follow = (path) => projectLink(origin, origin + path)
+  assert.deepEqual(follow('/__fledgent/view/docs/Guide%20A.md#overview'), {
+    path: 'docs/Guide A.md',
+    previewHash: '#overview',
+  })
+  assert.deepEqual(follow('/__fledgent/view/LICENSE'), { path: 'LICENSE', previewHash: '' })
+  assert.deepEqual(follow('/docs/page.html#top'), { path: 'docs/page.html', previewHash: '#top' })
+  for (const invalid of [
+    'https://example.org/file.md',
+    origin + '5/file.md',
+    origin + '/__fledgent/review.js',
+    origin + '/__fledgent/view/.env',
+    origin + '/__fledgent/view/a%2f..%2fprivate',
+    origin + '/a%5cb',
+    origin + '/%zz',
+    1,
+  ])
+    assert.equal(projectLink(origin, invalid), undefined)
+})
+
 test('undo clears the modified mark and a save only writes the requested snapshot', async () => {
   const { editsFor, hasEdits } = await load('edits')
   const file = { path: 'a.ts', source: { text: 'one', revision: '0' } }

@@ -101,7 +101,7 @@ fn kind(name: &str) -> Option<&'static str> {
         "mp3" | "wav" | "m4a" | "ogg" | "opus" | "flac" => "sound",
         "pdf" => "pdf",
         "glb" | "gltf" | "stl" | "3mf" | "step" | "stp" | "usdz" | "vox" | "obj" => "model",
-        "md" | "csv" | "srt" | "vtt" => "text",
+        "md" | "markdown" | "csv" | "srt" | "vtt" => "text",
         "docx" | "pptx" | "xlsx" | "epub" | "apkg" | "mid" | "zip" | "ics" => "file",
         _ => return None,
     })
@@ -339,7 +339,7 @@ fn titled(root: &Path, item: &mut Item) -> bool {
     if item.kind == "page" {
         let Some(title) = page(&head(&path)) else { return false };
         item.title = title;
-    } else if item.path.ends_with(".md") {
+    } else if item.path.ends_with(".md") || item.path.ends_with(".markdown") {
         let text = head(&path);
         item.title = text.lines().find_map(|l| l.strip_prefix("# ")).and_then(plain);
     }
@@ -373,6 +373,7 @@ mod tests {
                     "<!doctype html><script type=module src=\"/src/main.tsx\"></script>",
                 ),
                 ("notes/report.md", "intro\n# The answer\n"),
+                ("notes/guide.markdown", "# First steps\n"),
                 ("src/main.rs", "fn main() {}"),
                 (".env", "KEY=1"),
                 (".git/x.html", "<html>"),
@@ -388,6 +389,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                ("notes/guide.markdown", "text", Some("First steps")),
                 ("notes/report.md", "text", Some("The answer")),
                 ("site/index.html", "page", Some("Bread & more")),
                 ("videos/a/a.mp4", "video", None),

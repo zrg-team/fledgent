@@ -44,6 +44,14 @@ const COMMON: [(&str, &str); 4] = [
     ("Content-Security-Policy", FRAMES),
 ];
 
+/// A project link in a document opens the same viewer as a file picked in the app.
+pub(super) fn view_path(name: &str, kind: Option<Kind>) -> String {
+    match kind {
+        Some(Kind::Page | Kind::Pdf) => format!("/{}", link(name)),
+        _ => format!("{OWN}view/{}", link(name)),
+    }
+}
+
 /// Puts the script as far to the front as possible, so that it hears of every problem.
 pub fn reviewed(html: &str) -> String {
     let head = js::pattern!(r"(?i)<head(?:\s[^>]*)?>").find(html);
@@ -169,14 +177,12 @@ impl PreviewServer {
             let home = name.rsplit_once('/').map_or("", |(home, _)| home);
             self.shop.state.lock().home = home.to_owned();
         }
-        let plain = matches!(kind, Some(Kind::Page | Kind::Pdf));
-        let way = if plain { "/".to_owned() } else { format!("{OWN}view/") };
         // Only the page of a 3D file has something to say itself.
         let own = match kind {
             Some(Kind::Model) => format!("{IN}{}", say.language()),
             _ => String::new(),
         };
-        format!("{}{way}{}{own}", self.url(), link(name))
+        format!("{}{}{own}", self.url(), view_path(name, kind))
     }
     /// The address of a small picture of a file.
     pub fn still(&self, name: &str) -> String {
@@ -597,7 +603,7 @@ mod tests {
         desk.write("p/icons/a.png", "x");
         assert!(head.contains("media-src 'self'"));
         assert!(get(&s.still("film.mp4"), "").1.contains("<video src=\"/film.mp4#t="));
-        assert!(get(&s.still("plan.md"), "").1.contains("<h1>Plan</h1>"));
+        assert!(get(&s.still("plan.md"), "").1.contains("<h1 id=\"plan\">Plan</h1>"));
         assert!(get(&s.still("icons"), "")
             .1
             .contains("<img loading=\"lazy\" src=\"/icons/a.png\""));

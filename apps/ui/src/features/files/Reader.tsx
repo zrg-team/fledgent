@@ -22,6 +22,7 @@ type Props = {
   ctx: Ctx
   file: ProjectFile
   line?: number
+  previewHash?: string
   others: Others
   edits: Edits
   save: (all?: boolean) => void
@@ -29,7 +30,7 @@ type Props = {
   reload: () => void
 }
 
-export function Reader({ ctx, file, line, others, edits, save, reveal, reload }: Props) {
+export function Reader({ ctx, file, line, previewHash, others, edits, save, reveal, reload }: Props) {
   const { t, fmt, locale } = useI18n()
   const id = ctx.a.id
   const { path, source } = file
@@ -45,7 +46,7 @@ export function Reader({ ctx, file, line, others, edits, save, reveal, reload }:
     !!draft ||
       !!line ||
       file.kind === 'code' ||
-      file.kind === 'text' ||
+      (file.kind === 'text' && previewHash === undefined) ||
       file.kind === 'page' ||
       (!!source && 'paged' in source),
   )
@@ -84,6 +85,7 @@ export function Reader({ ctx, file, line, others, edits, save, reveal, reload }:
         key={shown.path}
         ctx={ctx}
         x={shown}
+        previewHash={previewHash}
         sessions={listeners(ctx.terminals.list, id)}
         others={others}
         actions={actions}

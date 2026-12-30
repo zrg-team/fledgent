@@ -26,6 +26,31 @@ blockquote { margin: 0; padding-left: 16px; border-left: 3px solid var(--bar); c
 .wide { width: 100%; overflow: auto; align-self: start; }
 table { border-collapse: collapse; font-size: 13.5px; } td, th { padding: 6px 12px; border: 1px solid var(--edge); text-align: left; vertical-align: top; }
 th { background: var(--head); }
+/* A document shares the color scheme with the other viewers. Its images belong to the text. */
+body:has(> .markdown) { grid-template-columns: minmax(0, 1fr); padding: clamp(16px, 4vw, 38px); }
+.markdown { width: min(840px, 100%); min-width: 0; }
+.markdown :is(h1,h2,h3,h4,h5,h6) { margin: 1.6em 0 .65em; line-height: 1.3; scroll-margin-top: 20px; }
+.markdown :is(h1,h2) { padding-bottom: .3em; border-bottom: 1px solid var(--edge); }
+.markdown h1 { font-size: 2.1em; } .markdown h2 { font-size: 1.55em; }
+.markdown h3 { font-size: 1.22em; }
+.markdown > :first-child, .markdown blockquote > :first-child { margin-top: 0; }
+.markdown [align="center" i] { text-align: center; }
+.markdown [align="right" i] { text-align: right; }
+.markdown [align="center" i] :is(h1,h2,h3) { margin: .5em 0; padding: 0; border: none; }
+.markdown a { text-underline-offset: .18em; text-decoration-thickness: 1px; }
+.markdown a:hover { text-decoration-thickness: 2px; }
+.markdown img { max-height: none; vertical-align: middle; background: none; cursor: inherit; }
+.markdown img[width] { height: auto; }
+.markdown img:not([src]) { color: var(--muted); font-size: .9em; }
+.markdown :is(ul,ol) { padding-left: 1.7em; } .markdown li + li { margin-top: .25em; }
+.markdown pre { max-width: 100%; } .markdown code { font-family: ui-monospace, Consolas, monospace; }
+.markdown hr { margin: 2em 0; border: 0; border-top: 1px solid var(--edge); }
+.markdown kbd { padding: 1px 5px; border: 1px solid var(--bar); border-bottom-width: 2px; border-radius: 4px; background: var(--block); }
+.markdown table { display: block; max-width: 100%; overflow-x: auto; margin: 1.25em 0; font-size: .95em; }
+.markdown :is(td,th) { padding: 9px 12px; } .markdown tr:nth-child(even) { background: var(--block); }
+.markdown td[width] { vertical-align: middle; }
+.markdown details { margin: 1em 0; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 8px; }
+.markdown summary { cursor: pointer; } .markdown details[open] > :last-child { margin-bottom: 0; }
 /* A 3D file keeps its dark room. Its lights and lines are made for that. */
 body.model { display: block; padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 38%, #2a3236, #14171a 72%); }
 canvas { display: block; width: 100vw; height: 100vh; outline: none; opacity: 0; transition: opacity 0.35s; touch-action: none; }

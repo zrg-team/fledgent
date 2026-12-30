@@ -7,6 +7,7 @@ description = "The background program and the command line of Fledgent"
 
 [dependencies]
 aes-gcm = "0.10"
+ammonia = "4"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.16"
 fledgent-clients = { path = "../clients" }
@@ -17,6 +18,7 @@ httparse = "1"
 indexmap = { version = "2", features = ["serde"] }
 memchr = "2"
 parking_lot = "0.12"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 regex = "1"
 rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled"] }

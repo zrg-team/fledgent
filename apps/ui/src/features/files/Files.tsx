@@ -17,7 +17,7 @@ import { editsFor, hasEdits } from './edits'
 import { Reader } from './Reader'
 import { Tree } from './tree'
 
-type Selection = { path: string; line?: number }
+type Selection = { path: string; line?: number; previewHash?: string }
 const recent = new Map<string, string[]>()
 window.addEventListener('beforeunload', (event) => {
   if (hasEdits()) event.preventDefault()
@@ -56,9 +56,9 @@ export function Files({ ctx }: { ctx: Ctx }) {
   }, [edits])
   const flip = () => (narrow ? showTree(!browse) : collapse(!collapsed))
   const actions = useSteady({
-    pick(next: string, line?: number) {
+    pick(next: string, line?: number, previewHash?: string) {
       locate(undefined)
-      select({ path: next, line })
+      select({ path: next, line, previewHash })
       const previous = recent.get(id) ?? []
       recent.set(id, [next, ...previous.filter((name) => name !== next).slice(0, 19)])
       showTree(false)
@@ -124,8 +124,10 @@ export function Files({ ctx }: { ctx: Ctx }) {
   useLayoutEffect(() => {
     if (picked) actions.focus('editor')
   }, [picked])
-  useWanted('file', ({ project, file, line }) => {
-    if (project === id) actions.pick(file.path, line)
+  useWanted('file', ({ project, path, line, previewHash }) => {
+    if (project !== id) return
+    if (path.endsWith('/')) actions.reveal(path.slice(0, -1))
+    else actions.pick(path, line, previewHash)
   })
   useEffect(() => {
     if (!path) return
@@ -208,6 +210,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
             ctx={ctx}
             file={file}
             line={picked?.line}
+            previewHash={picked?.previewHash}
             others={{ hidden, flip }}
             edits={edits}
             save={actions.save}

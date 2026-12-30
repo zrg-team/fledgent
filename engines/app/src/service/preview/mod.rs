@@ -1,5 +1,6 @@
 //! Shows what the agents made. Servers and programs only run while they are used.
 pub(super) mod files;
+mod markdown;
 mod server;
 mod still;
 mod viewer;

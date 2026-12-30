@@ -257,6 +257,8 @@ In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to 
 
 Select a file to read it. For files such as HTML, Markdown and SVG, switch between **Source** and **Preview**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
 
+In a Markdown preview, select a heading link to jump to that section or a file link to open it in **Files**. Relative links and images start in the document’s folder. For example, `../README.md#quick-start` opens the README one folder up at **Quick start**.
+
 Type directly in the source editor. A dot next to the file name marks unsaved changes. Press Ctrl+S (⌘S on Mac) to save and keep typing. The **…** menu includes **Save all files** for this project. Changes stay in this window when you switch files or tabs. Save before closing the window. If another program changes the file, copy your edits before reloading.
 
 | In Files | Windows and Linux | Mac |

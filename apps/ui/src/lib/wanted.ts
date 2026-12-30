@@ -1,4 +1,3 @@
-import type { Result } from '@fledgent/contracts'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { Find } from '../features/terminals/find'
 
@@ -8,8 +7,8 @@ export type Wanted = {
   server: string
   rule: string
   command: string
-  /** A file of a project, and the line to start with. */
-  file: { project: string; file: Result; line?: number }
+  /** A project file, optionally at a source line or a heading in the rendered preview. */
+  file: { project: string; path: string; line?: number; previewHash?: string }
   /** What was said in a conversation. */
   said: Find
 }
