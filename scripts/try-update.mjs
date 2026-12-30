@@ -254,7 +254,9 @@ async function byHand() {
 async function byItself() {
   const diary = `${out}/steps.txt`
   const env = { ...process.env, FLEDGENT_TRIAL: diary }
-  const [file, ...args] = mac ? [app] : ['xvfb-run', '-a', 'dbus-run-session', app]
+  // The screen would end with the first window, before the new one opens.
+  const stay = ['sh', '-c', '"$0"; sleep 600', app]
+  const [file, ...args] = mac ? [app] : ['xvfb-run', '-a', 'dbus-run-session', ...stay]
   const window = spawn(file, args, { env, detached: true, stdio: 'inherit' })
   const steps = () => (fs.existsSync(diary) ? fs.readFileSync(diary, 'utf8').trim().split('\n') : [])
   const clock = Date.now()
@@ -262,6 +264,11 @@ async function byItself() {
     log(e.message),
   )
   log(steps().join(' → '))
+  log(
+    String(spawnSync('ps', ['-eo', 'pid,ppid,etime,args']).stdout)
+      .match(/.*[Ff]ledgent.*/g)
+      ?.join('\n'),
+  )
   check('the new version opens by itself', steps().includes(`idle ${next}`), `${Date.now() - clock} ms`)
   if (mac) {
     spawnSync('screencapture', ['-x', `${out}/new-version.png`])
