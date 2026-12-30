@@ -651,11 +651,22 @@ mod tests {
         // The first lane can have asked once more before the second one gets no answer.
         let asked = asked.into_inner();
         assert!((MOST_MISSES..=MOST_MISSES + 1).contains(&asked), "{asked}");
-        assert_eq!(states(&run)[..2], [("one", "failed"), ("two", "failed")]);
+        // Which two these are depends on which lane is faster. The third one is only stopped.
+        let failed = states(&run);
+        assert_eq!(failed.len(), MOST_MISSES, "{failed:?}");
+        assert!(failed.iter().all(|(_, state)| *state == "failed"), "{failed:?}");
         let a = shop.agent();
         let d = a.documents.as_ref().unwrap();
         assert_eq!(d.halted.as_ref().unwrap().problem.code(), Some("clientNoReply"));
-        assert!(d.drafts[..2].iter().all(|d| d.problem.is_some() && d.tried.is_some()));
+        for d in &d.drafts {
+            let of_these = failed.iter().any(|(name, _)| *name == d.skill.name);
+            assert_eq!(
+                (d.problem.is_some(), d.tried.is_some()),
+                (of_these, of_these),
+                "{}",
+                d.skill.name
+            );
+        }
         assert_eq!((d.drafts.len(), a.policy.skills().len(), a.rev), (3, 1, 0.0));
         // It asks again after an hour, and at once when the user wants it.
         assert!(!tests_due(&a, &shop.open.lock()));
