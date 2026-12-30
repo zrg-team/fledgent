@@ -41,9 +41,9 @@ In task #44, session `s-107` has two runs. The example initially has a handoff c
 
 ## Storage and identity
 
-The proposed local path is `~/.fledgent/handoffs/<project-key>/<session-id>.md`, under Fledgent’s [per-user data directory](../../engines/app/src/home.rs). A client rename or a change to the task folder does not move the handoff. The mock uses short, project-unique Fledgent session IDs. A production implementation needs stable, filename-safe IDs that distinguish client namespaces.
+The proposed local path is `~/.fledgent/handoffs/<project-key>/<session-id>.md`, under Fledgent’s [per-user data directory](../../../engines/app/src/home.rs). A client rename or a change to the task folder does not move the handoff. The mock uses short, project-unique Fledgent session IDs. A production implementation needs stable, filename-safe IDs that distinguish client namespaces.
 
-The session name is a display field. Use the current title when available and the stored name as a fallback. A missing session leaves the file readable and its source link unavailable. Never substitute another session with the same name. [Live sessions](../../packages/contracts/live.ts) distinguish the client resume key from a terminal. [Stored sessions](../../packages/contracts/storage.ts) can outlive their terminal.
+The session name is a display field. Use the current title when available and the stored name as a fallback. A missing session leaves the file readable and its source link unavailable. Never substitute another session with the same name. [Live sessions](../../../packages/contracts/live.ts) distinguish the client resume key from a terminal. [Stored sessions](../../../packages/contracts/storage.ts) can outlive their terminal.
 
 An illustrative `s-106.md` contains the following fields.
 
@@ -98,7 +98,7 @@ Compaction is background context for this design. Opening Handoff never requests
 
 ## Inserting a draft into an existing session
 
-Fledgent's [sendTo helper](../../apps/ui/src/features/terminals/send.ts) pastes a message and then submits it. Handoff needs only the paste. Use the receiving client's existing [terminal input](../../apps/ui/src/components/TerminalScreen.tsx) and exact terminal ID. Never fall back to the last session in the folder.
+Fledgent's [sendTo helper](../../../apps/ui/src/features/terminals/send.ts) pastes a message and then submits it. Handoff needs only the paste. Use the receiving client's existing [terminal input](../../../apps/ui/src/components/TerminalScreen.tsx) and exact terminal ID. Never fall back to the last session in the folder.
 
 | Destination condition | Behavior |
 | --- | --- |
@@ -132,11 +132,11 @@ Fledgent launches terminal clients. Check which interface owns the source sessio
 
 The following observations come from local `main` at `4771581`.
 
-- The [conversation contract](../../packages/contracts/terminal.ts) represents compaction as `{ kind: 'compact' }`. [Item](../../apps/ui/src/features/terminals/Item.tsx) renders a marker. There is no portable summary field on that row.
-- The [Claude reader](../../engines/live/src/clients/claude/talk.rs) excludes `isCompactSummary` from user requests and emits a boundary. The [Codex reader](../../engines/live/src/clients/codex/talk.rs) emits a marker for `compacted`. The [OpenCode reader](../../engines/live/src/clients/opencode/talk.rs) opens client-owned storage read-only and handles two schema generations. Keep that ownership boundary.
-- [Pane](../../apps/ui/src/features/terminals/Pane.tsx) owns a live terminal, [StoredPane](../../apps/ui/src/features/terminals/StoredPane.tsx) displays a saved conversation, and [StartAgent](../../apps/ui/src/features/terminals/StartAgent.tsx) already accepts a first task and a client. Reuse these surfaces. Send the reviewed message through a fresh launch, with no foreign resume key and no “continue last” selection.
-- The [existing first-task limit](../../packages/contracts/terminal.ts) is 8,000 characters. Count the assembled message, including separators and file references, before launch. Require editing when over the limit. Never silently drop the user's latest correction.
-- [Freehand's internal compaction](../../engines/freehand/freehand/runtime/compaction.py) already separates completed work, constraints, decisions and next steps. This is a useful checklist for the draft. Its private state belongs to that runtime.
+- The [conversation contract](../../../packages/contracts/terminal.ts) represents compaction as `{ kind: 'compact' }`. [Item](../../../apps/ui/src/features/terminals/Item.tsx) renders a marker. There is no portable summary field on that row.
+- The [Claude reader](../../../engines/live/src/clients/claude/talk.rs) excludes `isCompactSummary` from user requests and emits a boundary. The [Codex reader](../../../engines/live/src/clients/codex/talk.rs) emits a marker for `compacted`. The [OpenCode reader](../../../engines/live/src/clients/opencode/talk.rs) opens client-owned storage read-only and handles two schema generations. Keep that ownership boundary.
+- [Pane](../../../apps/ui/src/features/terminals/Pane.tsx) owns a live terminal, [StoredPane](../../../apps/ui/src/features/terminals/StoredPane.tsx) displays a saved conversation, and [StartAgent](../../../apps/ui/src/features/terminals/StartAgent.tsx) already accepts a first task and a client. Reuse these surfaces. Send the reviewed message through a fresh launch, with no foreign resume key and no “continue last” selection.
+- The [existing first-task limit](../../../packages/contracts/terminal.ts) is 8,000 characters. Count the assembled message, including separators and file references, before launch. Require editing when over the limit. Never silently drop the user's latest correction.
+- [Freehand's internal compaction](../../../engines/freehand/freehand/runtime/compaction.py) already separates completed work, constraints, decisions and next steps. This is a useful checklist for the draft. Its private state belongs to that runtime.
 
 ## Checks before implementation
 
