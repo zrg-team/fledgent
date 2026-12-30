@@ -5,9 +5,9 @@ use crate::{fault, fault::Res, learning::evaluate::test_client};
 use serde_json::{json, Value};
 
 pub fn documents(d: &Desk, o: &Options) -> Res<Value> {
-    let (a, value) = (&d.a, o.word(2));
+    let value = o.word(2);
     match o.word(1) {
-        "add" => d.ask(a, "readDocuments", json!({ "add": [value] }))?,
+        "add" => d.ask("readDocuments", json!({ "add": [value] }))?,
         "read" => {
             let mut what = json!({});
             if !value.is_empty() {
@@ -16,9 +16,9 @@ pub fn documents(d: &Desk, o: &Options) -> Res<Value> {
             if let Some(topic) = o.text("query") {
                 what["topic"] = topic.into();
             }
-            d.ask(a, "readDocuments", what)?;
+            d.ask("readDocuments", what)?;
         }
-        "remove" => d.ask(a, "documents", json!({ "remove": value }))?,
+        "remove" => d.ask("documents", json!({ "remove": value }))?,
         "every" => {
             let every = match value {
                 "off" => 0,
@@ -27,25 +27,27 @@ pub fn documents(d: &Desk, o: &Options) -> Res<Value> {
                 "weekly" => 604_800,
                 _ => return Err(usage("docs every off | hourly | daily | weekly")),
             };
-            d.ask(a, "documents", json!({ "every": every }))?;
+            d.ask("documents", json!({ "every": every }))?;
         }
         "test" => {
             // The background process does it, and adds the ones that help.
-            let drafts = a.documents.iter().flat_map(|d| &d.drafts);
-            let names: Vec<&str> = match value {
-                "" => drafts.map(|draft| &*draft.skill.name).collect(),
-                name => vec![name],
-            };
-            if names.is_empty() {
-                return Err(fault!("draftMissing"));
-            }
-            let client = test_client(&d.app.world, a)?.name();
-            d.ask(a, "testDrafts", json!({ "names": names, "client": client }))?;
+            d.ask_with("testDrafts", |a| {
+                let drafts = a.documents.iter().flat_map(|d| &d.drafts);
+                let names: Vec<&str> = match value {
+                    "" => drafts.map(|draft| &*draft.skill.name).collect(),
+                    name => vec![name],
+                };
+                if names.is_empty() {
+                    return Err(fault!("draftMissing"));
+                }
+                let client = test_client(&d.app.world, a)?.name();
+                Ok(json!({ "names": names, "client": client }))
+            })?;
         }
-        "stop" => d.ask(a, "stopTests", json!({}))?,
+        "stop" => d.ask("stopTests", json!({}))?,
         what @ ("accept" | "dismiss") => {
             let accept = what == "accept";
-            d.ask(a, "documentDraft", json!({ "names": [value], "accept": accept }))?;
+            d.ask("documentDraft", json!({ "names": [value], "accept": accept }))?;
         }
         "" => {}
         _ => {

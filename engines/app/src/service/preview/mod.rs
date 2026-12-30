@@ -16,6 +16,7 @@ use crate::{
     home::World,
     paths::WINDOWS,
     programs::{hand_over, show_folder},
+    say::Say,
     terminal::{About, Kind as Shown, Size, Task},
     types::Agent,
 };
@@ -78,15 +79,17 @@ impl Previews {
                 return Ok(to_raw_value(&self.list(app, a, session)?)?)
             }
             PreviewAsk::PreviewRead { path } => return Ok(to_raw_value(&read(a, &path)?)?),
-            PreviewAsk::PreviewOpen { path } => {
-                return Ok(to_raw_value(&self.open(app, a, &path)?)?)
+            PreviewAsk::PreviewOpen { path, locale } => {
+                return Ok(to_raw_value(&self.open(app, a, &path, locale)?)?)
             }
             PreviewAsk::PreviewStill { path } => {
                 return Ok(to_raw_value(&self.still(app, a, &path)?)?)
             }
             PreviewAsk::PreviewRun { install } => self.run(app, a, install == Some(true))?,
             PreviewAsk::PreviewStop => self.stop(app, &a.id),
-            PreviewAsk::PreviewShow { path, r#where } => self.show(app, a, &path, r#where)?,
+            PreviewAsk::PreviewShow { path, r#where, locale } => {
+                self.show(app, a, &path, r#where, locale)?
+            }
         }
         Ok(to_raw_value(&Value::Null)?)
     }
@@ -135,14 +138,22 @@ impl Previews {
         }
         Ok(found)
     }
-    fn open(&self, app: &Arc<Service>, a: &Agent, name: &str) -> Res<String> {
+    /// `locale` is the language of the page that shows it.
+    fn open(
+        &self,
+        app: &Arc<Service>,
+        a: &Agent,
+        name: &str,
+        locale: Option<String>,
+    ) -> Res<String> {
         let found = within(&a.root, name).ok_or_else(|| fault!("resultGone"))?;
         let kind = kind_of(&found.file);
         if !found.is.is_dir() && kind.is_none() {
             return Err(fault!("resultGone"));
         }
         let kind = kind.filter(|_| found.is.is_file());
-        Ok(self.server_of(app, a)?.open(name, kind))
+        let say = locale.and_then(|name| Say::named(&name)).unwrap_or_else(|| Say::new(&app.world));
+        Ok(self.server_of(app, a)?.open(name, kind, say))
     }
     /// The address of a small picture of a file, or nothing when there is nothing to draw.
     fn still(&self, app: &Arc<Service>, a: &Agent, name: &str) -> Res<Option<String>> {
@@ -183,7 +194,14 @@ impl Previews {
         Ok(next.url())
     }
     /// Outside of the app. Without a name it is the project itself, or its website.
-    fn show(&self, app: &Arc<Service>, a: &Agent, name: &str, place: Where) -> Res<()> {
+    fn show(
+        &self,
+        app: &Arc<Service>,
+        a: &Agent,
+        name: &str,
+        place: Where,
+        locale: Option<String>,
+    ) -> Res<()> {
         if name.is_empty() && place == Where::Browser {
             let own = self.runs.lock().get(&a.id).and_then(|run| run.own.clone());
             if let Some(own) = own {
@@ -197,7 +215,7 @@ impl Previews {
         let found = within(&a.root, name).ok_or_else(gone)?;
         match place {
             Where::Folder => show_folder(&found.file, !name.is_empty())?,
-            Where::Browser => hand_over(&self.open(app, a, name)?)?,
+            Where::Browser => hand_over(&self.open(app, a, name, locale)?)?,
             Where::Program if is_document(&found.file) => hand_over(&found.file)?,
             Where::Program => return Err(fault!("resultGone")),
         }

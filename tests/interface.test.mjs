@@ -178,12 +178,22 @@ test('without the program for it, names are still found', async () => {
     { text: 'Accost' },
     { text: 'Show the cost of a day' },
     { text: 'Bộ nhớ' },
+    { text: 'Sessions', also: 'terminals, trò chuyện, sub-agents' },
   ]
   const find = (text) => namesWith(text, names, 9).map((x) => names[x.at].text)
   assert.deepEqual(find('cost'), ['Cost', 'Show the cost of a day', 'Accost', 'notes'])
   assert.deepEqual(find('cost day'), ['Show the cost of a day'])
   assert.deepEqual(find('bo'), ['Bộ nhớ'])
   assert.equal(namesWith('cost', names, 2).length, 2)
+  // By another word for it, from the start of that word. Nothing of it is marked in the name.
+  for (const word of ['terminal', 'tro chuyen', 'agent'])
+    assert.deepEqual(find(word), ['Sessions'], word)
+  assert.deepEqual(find('minal'), [])
+  assert.deepEqual(namesWith('terminal', names, 9)[0].marks, [])
+  // The first of these words counts the most.
+  names.push({ text: 'New session', also: 'start, terminals' }, { text: 'Terms', also: 'agents' })
+  assert.deepEqual(find('terminal'), ['Sessions', 'New session'])
+  assert.deepEqual(find('agent'), ['Terms', 'Sessions'])
 })
 
 test('nobody is told about work on the page that shows it', async () => {

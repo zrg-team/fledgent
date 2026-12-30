@@ -32,7 +32,7 @@ pub fn sync(d: &Desk, o: &Options) -> Res<Value> {
     }
     match (o.word(1), id) {
         ("memory", "on" | "off") => {
-            d.ask(a, "syncShare", json!({ "on": id == "on" }))?;
+            d.ask("syncShare", json!({ "on": id == "on" }))?;
             Ok(json!({ "memory": id }))
         }
         ("solve", "") if o.is("all") => {
@@ -52,19 +52,19 @@ pub fn sync(d: &Desk, o: &Options) -> Res<Value> {
                 None => None,
             };
             let side = side.map_or(json!({ "gap": id }), |key| json!({ "gap": id, "side": key }));
-            d.ask_now("syncSolve", json!({ "picks": [side] }))?;
+            d.ask("syncSolve", json!({ "picks": [side] }))?;
             Ok(json!({ "solved": [id] }))
         }
         ("leave", id) if !id.is_empty() => {
-            d.ask_now("syncLeave", json!({ "gap": id }))?;
+            d.ask("syncLeave", json!({ "gap": id }))?;
             Ok(json!({ "left": id }))
         }
         ("undo", id) if !id.is_empty() => {
             let left = a.sync.as_ref().and_then(|s| s.left.as_ref());
             if left.is_some_and(|all| all.iter().any(|x| x == id)) {
-                d.ask_now("syncLeave", json!({ "gap": id, "back": true }))?;
+                d.ask("syncLeave", json!({ "gap": id, "back": true }))?;
             } else {
-                d.ask_now("syncUndo", json!({ "gaps": [id] }))?;
+                d.ask("syncUndo", json!({ "gaps": [id] }))?;
             }
             Ok(json!({ "undone": id }))
         }

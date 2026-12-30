@@ -122,6 +122,8 @@ The colors explain what belongs together. Each hub has a hue (`features/memory/h
 | `learning/` | Drafts of skills, their tests, rules and documents. `runs/` asks the clients |
 | `terminal/` | The terminals inside the app |
 
+The page sends the version of the project that the user looks at, and a change is refused when somebody else has saved in between. A command has nothing on a screen that this could protect. So it changes a project through `ask()` or `ask_with()` in `command/mod.rs`, which read it again and repeat. Each command has a line in `command/help.rs`, and its explanation is `help_…` in `command.ts` of each language.
+
 `store.rs` has the database. `home.rs` has the `World`: where data, programs and the home folder are. Every function takes it from there and never from the environment, so tests run side by side with a home of their own (`testing.rs`).
 
 - **Add a request:** describe it in `packages/contracts`, run `npm run build`, add it to `service/asks.rs`, and answer it in `service/`.
@@ -144,7 +146,7 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 
 `features/search` is the box behind Ctrl+K, and `engines/find` does the comparing. It uses [frizbee](https://github.com/saghen/frizbee) for names and the file walker of [ripgrep](https://github.com/BurntSushi/ripgrep). [PERFORMANCE.md](docs/PERFORMANCE.md#the-search) has the trial that chose them.
 
-- **Names** that only the page knows, in the language of the user, are collected in `useKnown.tsx` and sent along with the question. To make something new findable, add it there.
+- **Names** that only the page knows, in the language of the user, are collected in `useKnown.tsx` and sent along with the question. To make something new findable, add it there. Other words that find a page or an action are its `words_…` in `search.ts` of each language, first the most likely one. When you rename something, put its old name there. A new page without them fails the type check.
 - **Files** are found by `files.rs` and `lines.rs`. The page only names the project, and `service/find.rs` of `engines/app` adds the folder. So no request can look into another folder.
 - **The order** comes from `fit.rs`, where a score of 1 is a good hit. It is the same for files and names, so `rank.ts` only puts the group with the best hit first. What takes longer is always below, so nothing moves while somebody reads.
 - **Opening a hit:** `open.ts` goes to the page, and `want()` in `lib/wanted.ts` tells that page which entry to show. A page takes it with `useWanted()`.
@@ -194,7 +196,7 @@ An app is one file in `packages/contracts/apps`, added to the list in its `index
 
 - **Texts** in `packages/i18n/locales/<language>/appText.ts`: name, one line, what it does, three results and three requests of at most 128 characters. The first request must give something to look at quickly.
 - **A cover** in `apps/ui/src/features/apps/covers`, a small scene drawn in code that shows the result. It must look right when it stands still.
-- **Skills.** Read them, and install them once with `fledgent apps new APP DIR`. They need grade A, no key and no account. If there is no good one, write it in `engines/skills/bundled`: it is built into the Rust program, and a test checks its grade. Each skill works alone, so scripts that several of them need, such as `browser.mjs`, `survey.mjs` and `steps.mjs`, are copied into each. Change all copies together: a test compares them.
+- **Skills.** Read them, and install them once with `fledgent apps new APP DIR`. They need grade A, no key and no account. If there is no good one, write it in `engines/skills/bundled`: it is built into the Rust program, and a test checks its grade. Each skill works alone, so scripts that several of them need, such as `browser.mjs`, `survey.mjs` and `steps.mjs`, are copied into each. Change all copies together: a test compares them. A bundled skill names no client. Where a page of it has the line `<!-- clients -->`, `bundled.rs` writes what each client says in `adds_server()` of `engines/skills/src/clients`.
 - **Instructions** of at most 3,000 characters or so. Say how to work, how to prove that the result is good, what to choose when a request leaves something open, and what to hand over. Every command in them has to work.
 
 `apps/ui/src/features/apps` has the gallery, the page of an app and the **Apps** tab of a project. `engines/app/src/service/apps.rs` sets apps up and removes them, and `tests/apps.test.mjs` checks that.

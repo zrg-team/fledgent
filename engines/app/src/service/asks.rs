@@ -90,11 +90,11 @@ pub enum TerminalAsk {
 pub enum PreviewAsk {
     PreviewList { session: Option<Value> },
     PreviewRead { path: String },
-    PreviewOpen { path: String },
+    PreviewOpen { path: String, locale: Option<String> },
     PreviewStill { path: String },
     PreviewRun { install: Option<bool> },
     PreviewStop,
-    PreviewShow { path: String, r#where: Where },
+    PreviewShow { path: String, r#where: Where, locale: Option<String> },
 }
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]

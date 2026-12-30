@@ -84,9 +84,10 @@ export function useThings(
   const main = useTyped(
     said ? `${project ?? ''} ${said} ${known.length}` : undefined,
     async () => {
-      const names = known.map(({ text, part, note }) => ({
+      const names = known.map(({ text, part, note, also }) => ({
         text: text.slice(0, long),
         note: says(part, note).slice(0, long) || undefined,
+        also,
       }))
       const asked = { text: said, project, count: most.files }
       const [fits, files] = await Promise.all([

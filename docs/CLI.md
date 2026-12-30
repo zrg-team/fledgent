@@ -20,6 +20,10 @@ fledgent --root ../shop install claude
 fledgent --root ../shop run --client claude
 ```
 
+`fledgent --help` explains every command in your language. The names of commands, options and values are the same in both.
+
+A command that finds that Fledgent has just saved something else reads the project again and goes on. So you can use it while the app is open.
+
 | Command | Purpose |
 | --- | --- |
 | `init [DIR] [--name NAME] [--client NAME]` | Add a folder as a project. Without `--client`, it gets the installed client that most of your projects use. If none is installed, the command stops and says so |

@@ -75,6 +75,7 @@ test('names come back in the order of their fit', { timeout: 60000 }, async (t) 
     { text: 'Fix the footer', note: 'notes-app · Ended' },
     { text: 'notes-app', note: 'C:/work/notes-app' },
     { text: 'Cài đặt dự án' },
+    { text: 'Phiên', also: 'terminal, trò chuyện' },
   ]
   const find = (text) => w.ask({ op: 'findNames', text, names, count: 5 })
   assert.deepEqual(
@@ -88,6 +89,11 @@ test('names come back in the order of their fit', { timeout: 60000 }, async (t) 
     ['Cài', 'đặt'],
   )
   assert.deepEqual(await find('zzz'), [])
+  // By another word for it, which the user does not see.
+  assert.deepEqual(
+    (await find('terminal')).map((x) => [x.at, x.marks]),
+    [[3, []]],
+  )
   const { ok } = await w.reply({ op: 'findNames', text: 'a', names, count: 0 })
   assert.equal(ok, false, 'a question that nobody can answer')
 })

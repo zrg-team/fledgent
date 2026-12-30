@@ -250,6 +250,18 @@ fn an_own_server_is_saved_turned_on_and_deleted() {
     let shown: Value = js::parse(&h.app.rpc(json!({ "op": "list" }))).unwrap();
     let routes = shown["data"]["agents"][0]["freehand"]["routes"].as_array().unwrap();
     let own = routes.iter().find(|r| r["name"] == "mine").unwrap();
+    // Something else saves right after the version was found to be right. The server is saved by then,
+    // so it is also turned on.
+    let mut other = spec.clone();
+    other["name"] = "other".into();
+    let a = h.agent();
+    let ask =
+        json!({ "op": "saveMcp", "id": a.id, "version": a.version, "spec": other, "enable": true });
+    h.app.apply_when(ask, &|| drop(h.change(|x| x.name = "store".into()))).unwrap();
+    assert_eq!(
+        (h.last(), h.agent().name.as_str()),
+        (("route".into(), "other · on".into()), "store")
+    );
     h.ask("deleteMcp", json!({ "localId": own["localId"] })).unwrap();
     let again = json!({ "key": on[0], "enabled": true });
     assert!(h.ask("route", again).is_err());

@@ -16,7 +16,7 @@ const most = 4
  * others below. Each of them is one more click away, and opens in the browser or in its folder.
  */
 export function Results({ ctx, whole: { results }, folds, port }: Shared) {
-  const { t, fmt } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const { a, fail } = ctx
   const files = [...(results?.files ?? [])].sort((x, y) => y.at - x.at),
     isOpen = folds.isOpen('results')
@@ -36,7 +36,7 @@ export function Results({ ctx, whole: { results }, folds, port }: Shared) {
       </div>
     )
   const show = (path: string, where: 'browser' | 'folder' | 'program') => () =>
-    preview.show(a.id, path, where).catch((e) => {
+    preview.show(a.id, path, where, locale).catch((e) => {
       fail(e)
       return false
     })

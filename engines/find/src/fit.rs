@@ -20,6 +20,8 @@ const SURE: f32 = 0.8;
 const STRAY: f32 = 0.85;
 /// How much it counts that a word is most of a name.
 const WHOLE: f32 = 0.25;
+/// What is left of a hit in one of the words that the user does not see, except in the first one.
+const LATER: f32 = 0.95;
 
 /// Texts in which a word can be, one for each thing.
 pub struct Side<'a> {
@@ -27,10 +29,16 @@ pub struct Side<'a> {
     pub weight: f32,
     /// It is a name: a word can leave letters out, and one that is most of the name counts more.
     pub name: bool,
+    /// Only the start of a word counts. The user does not see these texts, and would not understand
+    /// why the middle of one was found. What stands first is the most likely one.
+    start: bool,
 }
 impl<'a> Side<'a> {
     pub fn new(texts: impl Iterator<Item = &'a str>, weight: f32, name: bool) -> Self {
-        Side { texts: texts.map(plain).collect(), weight, name }
+        Side { texts: texts.map(plain).collect(), weight, name, start: false }
+    }
+    pub fn from_start(self) -> Self {
+        Side { start: true, ..self }
     }
 }
 struct Word {
@@ -114,7 +122,11 @@ impl Word {
                 if share < if typos { LEAST_TYPO } else { LEAST } {
                     continue;
                 }
-                let holds = if side.name { self.holds(texts[at], typos) } else { 1.0 };
+                let holds = match (side.start, side.name) {
+                    (true, _) => begins(&texts[at].to_lowercase(), &self.text),
+                    (_, true) => self.holds(texts[at], typos),
+                    _ => 1.0,
+                };
                 if holds == 0.0 {
                     continue;
                 }
@@ -215,6 +227,16 @@ impl Query {
     }
 }
 
+/// How much of a hit is left: only a word that begins with this counts, and the first one the most.
+fn begins(text: &str, word: &str) -> f32 {
+    let mut starts =
+        text.match_indices(word).filter(|(at, _)| !text[..*at].ends_with(char::is_alphanumeric));
+    match starts.next() {
+        Some((0, _)) => 1.0,
+        Some(_) => LATER,
+        None => 0.0,
+    }
+}
 fn sure(all: &[Fit]) -> bool {
     all.iter().any(|x| !x.loose && x.score >= SURE)
 }

@@ -14,7 +14,14 @@ export const FindAsk = z.discriminatedUnion('op', [
     .object({
       op: z.literal('findNames'),
       text,
-      names: z.array(z.object({ text: z.string(), note: z.string().optional() }).strict()).max(5000),
+      /** `note` stands beside the name, and `also` has other words for it that nobody sees. */
+      names: z
+        .array(
+          z
+            .object({ text: z.string(), note: z.string().optional(), also: z.string().optional() })
+            .strict(),
+        )
+        .max(5000),
       count,
     })
     .strict(),

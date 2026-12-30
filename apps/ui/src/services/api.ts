@@ -312,8 +312,8 @@ const results = {
   list: (id: string, session?: ResultSession) => ask<Results>({ op: 'previewList', id, session }),
   read: (id: string, path: string) => ask<ResultText>({ op: 'previewRead', id, path }),
   /** The address of a result. The sample has the page itself instead. */
-  open: async (id: string, path: string): Promise<{ url: string; page?: string }> => ({
-    url: await ask<string>({ op: 'previewOpen', id, path }),
+  open: async (id: string, path: string, locale?: string): Promise<{ url: string; page?: string }> => ({
+    url: await ask<string>({ op: 'previewOpen', id, path, locale }),
   }),
   /** The address of a small picture, or null when there is nothing to draw. */
   still: async (id: string, path: string): Promise<{ url: string | null; page?: string }> => ({
@@ -321,7 +321,7 @@ const results = {
   }),
   run: (id: string, install: boolean) => ask<null>({ op: 'previewRun', id, install }),
   stop: (id: string) => ask<null>({ op: 'previewStop', id }),
-  show: (id: string, path: string, where: 'browser' | 'folder' | 'program') =>
-    ask<null>({ op: 'previewShow', id, path, where }),
+  show: (id: string, path: string, where: 'browser' | 'folder' | 'program', locale?: string) =>
+    ask<null>({ op: 'previewShow', id, path, where, locale }),
 }
 export let preview: typeof results = results

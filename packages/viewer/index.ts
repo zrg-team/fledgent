@@ -1,9 +1,9 @@
 /**
  * The page that shows a 3D file. It runs in a frame of its own and says to the page around it
- * `{ fledgent: { model: ModelFacts } }`, and hears `{ fledgent: { look: ModelLook } }`.
+ * `{ fledgent: { model: ModelFacts | null } }`, and hears `{ fledgent: { look: ModelLook } }`.
  */
 import { AnimationMixer, Group, Mesh, MeshBasicMaterial, type AnimationAction } from 'three'
-import type { ModelLook, Places } from '@fledgent/contracts'
+import type { ModelFacts, ModelLook, Places } from '@fledgent/contracts'
 import { factsOf, load, meshesOf } from './load'
 import { placesOf } from './places'
 import { Stage } from './stage'
@@ -14,19 +14,33 @@ declare global {
   }
 }
 const canvas = document.querySelector('canvas')!
-const { src = '', end = '' } = canvas.dataset
+const { src = '', end = '', empty = '', unreadable = '' } = canvas.dataset
 const kept = 'fledgent-camera:' + src
 
+function tell(model: ModelFacts | null) {
+  if (parent !== window) parent.postMessage({ fledgent: { model } }, '*')
+}
+/** In place of a picture in which nothing can be seen. The program has put the words into the page. */
+function say(text: string) {
+  const note = document.createElement('p')
+  note.role = 'status'
+  note.textContent = text
+  canvas.replaceWith(note)
+  tell(null)
+}
+
 async function start() {
-  const loaded = await load(src, end)
+  const loaded = await load(src, end).catch((e) => console.error(e))
+  if (!loaded) return say(unreadable)
   const { model, clips, up, unit } = loaded,
     facts = factsOf(loaded)
+  // A file can also have a part without a single triangle.
+  if (!facts.triangles) return say(empty)
   // Up is up: a printer counts it with z, and the picture with y.
   const turned = new Group()
   if (up === 'z') turned.rotation.x = -Math.PI / 2
   turned.add(model)
   turned.updateMatrixWorld(true)
-  if (!facts.parts) throw Error('There is nothing to see in ' + src)
   let timer = 0
   const stage = new Stage(canvas, () => {
     // The numbers of the marked places move along.
@@ -106,6 +120,6 @@ async function start() {
     step()
   })
   document.body.dataset.ready = ''
-  if (parent !== window) parent.postMessage({ fledgent: { model: facts } }, '*')
+  tell(facts)
 }
 void start()

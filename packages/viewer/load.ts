@@ -1,4 +1,13 @@
-import { AnimationClip, Box3, Group, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import {
+  AnimationClip,
+  Box3,
+  FileLoader,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Vector3,
+} from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -19,13 +28,28 @@ type Voxels = { scene?: Object3D | null; chunks: Parameters<typeof buildMesh>[0]
 /** Files without colours look like a part from a printer. */
 const plain = () => new MeshStandardMaterial({ color: 0xb9c6c0, roughness: 0.62, side: 2 })
 
+/** The part of a binary STL file before its first triangle. */
+const header = 84
+/** The loader expects this part in a text too, but a text without a triangle is shorter. */
+async function printed(url: string) {
+  const loader = new FileLoader().setResponseType('arraybuffer')
+  let data = (await loader.loadAsync(url)) as ArrayBuffer
+  if (data.byteLength < header) {
+    const longer = new Uint8Array(header).fill(32)
+    longer.set(new Uint8Array(data))
+    data = longer.buffer
+  }
+  return new STLLoader().parse(data)
+}
+
 export async function load(url: string, end: string): Promise<Loaded> {
   if (end === 'glb' || end === 'gltf') {
     const { scene, animations } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)
-    return { model: scene, clips: animations, unit: 'm', up: 'y' }
+    // A file does not need to have a scene.
+    return { model: scene ?? new Group(), clips: animations, unit: 'm', up: 'y' }
   }
   if (end === 'stl') {
-    const shape = await new STLLoader().loadAsync(url),
+    const shape = await printed(url),
       material = plain()
     material.vertexColors = shape.hasAttribute('color')
     return { model: new Mesh(shape, material), clips: [], unit: 'mm', up: 'z' }

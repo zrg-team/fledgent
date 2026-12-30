@@ -57,7 +57,7 @@ pub fn manage(d: &Desk, tokens: &[String], allowed: bool) -> Res<Value> {
             let all = look(d).shown.routes;
             let row = all.iter().find(|r| r.name == text).ok_or_else(|| usage(SERVERS))?;
             if row.enabled {
-                d.ask_now("route", json!({ "key": row.key, "enabled": false }))?;
+                d.ask("route", json!({ "key": row.key, "enabled": false }))?;
             }
             Ok(json!({ "name": row.name, "state": "off" }))
         }
@@ -67,7 +67,7 @@ pub fn manage(d: &Desk, tokens: &[String], allowed: bool) -> Res<Value> {
     }
 }
 fn instructions(d: &Desk, text: &str) -> Res<Value> {
-    d.ask_now("instructions", json!({ "text": text }))?;
+    d.ask("instructions", json!({ "text": text }))?;
     let now = d.now()?.policy.instructions.unwrap_or_default();
     Ok(json!({ "instructions": now, "from": "the next session" }))
 }
@@ -91,10 +91,7 @@ fn change_skills(d: &Desk, what: &str, text: &str) -> Res<Value> {
                 clients.push(d.a.client.name());
             }
             let from = source_of(text);
-            d.ask_now(
-                "installSkill",
-                json!({ "from": from, "clients": clients, "scope": "repo" }),
-            )?;
+            d.ask("installSkill", json!({ "from": from, "clients": clients, "scope": "repo" }))?;
         }
         "remove" => {
             let own = named(&load()?["skills"]).into_iter().filter(|k| k["scope"] != "user");
@@ -102,12 +99,12 @@ fn change_skills(d: &Desk, what: &str, text: &str) -> Res<Value> {
             if ids.is_empty() {
                 return Err(fault!("skillNotFound"));
             }
-            d.ask_now("removeSkills", json!({ "ids": ids }))?;
+            d.ask("removeSkills", json!({ "ids": ids }))?;
         }
         _ => {
             let removed = named(&load()?["removed"]);
             let removed = removed.first().ok_or_else(|| fault!("skillNotFound"))?;
-            d.ask_now("restoreSkill", json!({ "removed": removed["id"] }))?;
+            d.ask("restoreSkill", json!({ "removed": removed["id"] }))?;
         }
     }
     let kit = load()?;
@@ -193,7 +190,7 @@ fn add_server(d: &Desk, words: &[String]) -> Res<Value> {
         let next = format!("freehand mcp tools {name} shows whether it answers");
         Ok(json!({ "name": name, "state": "on", "next": next }))
     };
-    let save = |spec: Value| d.ask_now("saveMcp", json!({ "spec": spec, "enable": true }));
+    let save = |spec: Value| d.ask("saveMcp", json!({ "spec": spec, "enable": true }));
     if text.starts_with('{') {
         let spec = js::parse(text).and_then(|spec| check("LocalSpec", spec));
         let spec = spec.map_err(|_| fault!("toolConfigInvalid"))?;
@@ -207,7 +204,7 @@ fn add_server(d: &Desk, words: &[String]) -> Res<Value> {
     let row = routes.clone().find(|r| r.name == *name);
     if let Some(row) = row.or_else(|| routes.find(|r| r.preset.as_ref() == Some(name))) {
         if !row.enabled {
-            d.ask_now("route", json!({ "key": row.key, "enabled": true }))?;
+            d.ask("route", json!({ "key": row.key, "enabled": true }))?;
         }
         return on(&row.name);
     }

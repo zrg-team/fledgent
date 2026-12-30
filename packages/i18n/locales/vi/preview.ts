@@ -54,6 +54,8 @@ export const preview: Translated<'preview'> = {
   clip: 'Chuyển động',
   play: 'Phát chuyển động',
   pause: 'Tạm dừng chuyển động',
+  modelEmpty: 'Tệp này không có bề mặt nào nên không có gì để xem.',
+  modelUnreadable: 'Không đọc được tệp 3D này.',
   otherProgram: 'Một chương trình khác trên máy này hiển thị tệp này.',
   siteTitle: 'Dự án này có trang web',
   siteBody: 'Fledgent chạy {command} và hiện trang ở đây. Trang tự dừng khi không còn ai xem.',

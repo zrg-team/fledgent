@@ -10,6 +10,10 @@ pub struct Name {
     /// What stands beside it, such as the folder of a project. It counts less.
     #[serde(default)]
     note: String,
+    /// Other words for it, first the most likely one, such as its name from before an update. The user
+    /// does not see them.
+    #[serde(default)]
+    also: String,
 }
 #[derive(Deserialize)]
 pub struct Ask {
@@ -35,6 +39,7 @@ pub fn find(q: &Ask) -> Vec<Found> {
     let sides = [
         Side::new(q.names.iter().map(|n| &*n.text), 1.0, true),
         Side::new(notes.iter().map(|n| &**n), 0.6, false),
+        Side::new(q.names.iter().map(|n| &*n.also), 0.9, false).from_start(),
     ];
     let found = |Fit { at, score, loose }| {
         let name = &q.names[at as usize];
@@ -52,7 +57,11 @@ mod tests {
     use super::*;
     #[test]
     fn a_name_counts_more_than_what_stands_beside_it() {
-        let name = |text: &str, note: &str| Name { text: text.into(), note: note.into() };
+        let name = |text: &str, note: &str| Name {
+            text: text.into(),
+            note: note.into(),
+            also: String::new(),
+        };
         let names = vec![
             name("Write the guide", "fledgent · Ended"),
             name("fledgent", r"C:\Projects\OAgent"),
@@ -71,5 +80,33 @@ mod tests {
         q.names[0].note = "guide · Ended".into();
         q.text = "guide".into();
         assert_eq!(&*find(&q)[0].note, &[], "the name has it");
+    }
+    #[test]
+    fn another_word_for_it_finds_it_too() {
+        let name = |text: &str, also: &str| Name {
+            text: text.into(),
+            note: String::new(),
+            also: also.into(),
+        };
+        let names =
+            vec![name("Phiên", "terminal, trò chuyện"), name("Cost", "usage"), name("Teminal", "")];
+        let mut q = Ask { text: "terminal".into(), names, count: 9 };
+        let at = |q: &Ask| find(q).iter().map(|x| x.at).collect::<Vec<_>>();
+        // It is what was meant, so nothing with a typo comes with it.
+        assert_eq!(at(&q), [0]);
+        assert!(find(&q)[0].marks.is_empty(), "the word is not on the screen");
+        for text in ["termi", "tro chuyen", "phien chat"] {
+            q.text = text.into();
+            assert_eq!(at(&q).first() == Some(&0), text != "phien chat", "{text}");
+        }
+        // The first one counts the most.
+        q.names[1].also = "usage, terminal".into();
+        q.text = "terminal".into();
+        assert_eq!(at(&q), [0, 1]);
+        q.names[0].also = "chat, terminal".into();
+        q.names[1].also = "terminal".into();
+        assert_eq!(at(&q), [1, 0]);
+        q.text = "age".into();
+        assert!(at(&q).is_empty(), "only from the start of a word");
     }
 }

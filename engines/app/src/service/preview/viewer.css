@@ -30,3 +30,4 @@ th { background: var(--head); }
 body.model { display: block; padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 38%, #2a3236, #14171a 72%); }
 canvas { display: block; width: 100vw; height: 100vh; outline: none; opacity: 0; transition: opacity 0.35s; touch-action: none; }
 [data-ready] canvas { opacity: 1; }
+body.model p { display: grid; place-content: center; height: 100vh; margin: 0; padding: 28px; color: #b3bfbb; text-align: center; text-wrap: balance; }

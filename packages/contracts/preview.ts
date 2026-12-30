@@ -48,7 +48,10 @@ export type ResultText = { text: string; cut: boolean }
 
 /** 3D files that Fledgent draws itself. The computer has a program for the others. */
 export const modelEnds = ['glb', 'gltf', 'stl', '3mf', 'obj', 'vox']
-/** What the 3D view found in a file. Sizes are in the unit of its format, if it has one. */
+/**
+ * What the 3D view found in a file, or null when it shows nothing. Sizes are in the unit of its
+ * format, if it has one.
+ */
 export type ModelFacts = {
   size: [number, number, number]
   unit?: 'm' | 'mm'
@@ -63,6 +66,8 @@ export type ModelLook = { from?: (typeof modelSides)[number]; lines?: boolean; c
 
 const id = z.string().min(1).max(100)
 const path = z.string().max(1000)
+/** The language of the page, for a file that is shown with a text of Fledgent. */
+const locale = z.string().max(12).optional()
 /** A session of a client, by the ID that the client gave it. */
 const ResultSession = z.object({ client: Client, key: Resume }).strict()
 export type ResultSession = z.infer<typeof ResultSession>
@@ -73,7 +78,7 @@ export const PreviewAsk = z.discriminatedUnion('op', [
   /** Answers with the text of a file. */
   z.object({ op: z.literal('previewRead'), id, path }).strict(),
   /** Answers with the address of a file, on a server that only this computer reaches. */
-  z.object({ op: z.literal('previewOpen'), id, path }).strict(),
+  z.object({ op: z.literal('previewOpen'), id, path, locale }).strict(),
   /** Answers with the address of a small picture of a file, or null when there is nothing to draw. */
   z.object({ op: z.literal('previewStill'), id, path }).strict(),
   /** Starts the website of the project. With `install` its packages are installed first. */
@@ -89,6 +94,7 @@ export const PreviewAsk = z.discriminatedUnion('op', [
       id,
       path,
       where: z.enum(['browser', 'folder', 'program']),
+      locale,
     })
     .strict(),
 ])

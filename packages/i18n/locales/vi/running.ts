@@ -92,7 +92,7 @@ export const running: Translated<'running'> = {
   group_editor: 'Tiến trình hỗ trợ của trình soạn code',
 
   asked: 'Yêu cầu gần nhất',
-  client: 'Công cụ',
+  client: 'Client',
   model: 'Model',
   context: 'Token trong ngữ cảnh',
   started: 'Bắt đầu',

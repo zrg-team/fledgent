@@ -1,5 +1,5 @@
 //! Everything the Apps page does, for the terminal and for scripts.
-use super::{options::usage, Options};
+use super::{again, help, options::usage, Options};
 use crate::{
     contracts::{app_of, App, ALL},
     fault,
@@ -12,8 +12,6 @@ use crate::{
 use fledgent_js as js;
 use serde_json::{json, Value};
 use std::sync::Arc;
-
-const HELP: &str = "apps [list] | apps show APP | apps new APP DIR [--name NAME] [--client CLIENT] [--no-git] | apps use APP [--client CLIENT] [--allow-risk] | apps remove APP [--keep]";
 
 fn text(app: &App, part: &str, s: &Service) -> String {
     Say::new(&s.world).say(&format!("appText.{}_{part}", app.id), Value::Null)
@@ -45,18 +43,19 @@ pub fn apps(s: &Arc<Service>, root: &str, o: &Options) -> Res<Value> {
     let (client, words) = (o.client()?, o.rest());
     let word = |at: usize| words.get(at).copied().unwrap_or_default();
     let (what, id, dir) = (word(0), word(1), word(2));
+    let own = || help::of(&Say::new(&s.world), "apps");
     if matches!(what, "" | "list") {
         return ALL.apps.iter().map(|app| row(app, s)).collect();
     }
     if !matches!(what, "show" | "new" | "use" | "remove") {
-        return Err(usage(HELP));
+        return Err(usage(own()));
     }
     let app = match app_of(id) {
         Some(app) => Some(app),
         None if what == "remove" => None,
         None => {
             let ids: Vec<&str> = ALL.apps.iter().map(|app| &*app.id).collect();
-            return Err(usage(format!("{HELP}\nAPP: {}", ids.join(", "))));
+            return Err(usage(format!("{}\nAPP: {}", own(), ids.join(", "))));
         }
     };
     if let ("show", Some(app)) = (what, app) {
@@ -65,7 +64,7 @@ pub fn apps(s: &Arc<Service>, root: &str, o: &Options) -> Res<Value> {
     let mut root = root.to_owned();
     if what == "new" {
         if dir.is_empty() {
-            return Err(usage(HELP));
+            return Err(usage(own()));
         }
         root = resolve(&[&root, dir]);
         let name = o.some("name").map_or_else(|| name_of(&root), str::to_owned);
@@ -87,22 +86,26 @@ pub fn apps(s: &Arc<Service>, root: &str, o: &Options) -> Res<Value> {
             return Err(fault!("appNotUsed"));
         }
         let keep = o.is("keep");
-        s.apply(json!({
-            "op": "dropApp", "id": a.id, "version": a.version, "app": id, "skills": !keep,
-            "tools": !keep
-        }))?;
+        again(s, &a.id, |a| {
+            s.apply(json!({
+                "op": "dropApp", "id": a.id, "version": a.version, "app": id, "skills": !keep,
+                "tools": !keep
+            }))
+        })?;
         let left = s.pool.get()?.get(&a.id)?;
         let left: Vec<&str> = left.policy.apps().iter().map(|x| &*x.id).collect();
         return Ok(json!({ "project": a.root, "apps": left }));
     };
-    let mut order = json!({
-        "op": "useApp", "id": a.id, "version": a.version, "app": app.id,
-        "client": client.unwrap_or(a.client).name()
-    });
-    if o.is("allow-risk") {
-        order["risks"] = app.skills.iter().map(|x| &*x.id).collect();
-    }
-    s.apply(order)?;
+    again(s, &a.id, |a| {
+        let mut order = json!({
+            "op": "useApp", "id": a.id, "version": a.version, "app": app.id,
+            "client": client.unwrap_or(a.client).name()
+        });
+        if o.is("allow-risk") {
+            order["risks"] = app.skills.iter().map(|x| &*x.id).collect();
+        }
+        s.apply(order)
+    })?;
     let x = used(&app.id)?.ok_or_else(|| fault!("appNotUsed"))?;
     let names = |parts: &[crate::types::AppPart]| parts.iter().map(|x| &*x.name).collect::<Value>();
     Ok(js::row([

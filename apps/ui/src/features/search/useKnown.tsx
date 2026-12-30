@@ -46,6 +46,8 @@ export type Known = {
   part?: string
   /** Stands at the end of the row. */
   note?: string
+  /** Other words that find it. They are not shown. */
+  also?: string
   run: () => void
 }
 
@@ -109,6 +111,7 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
   const acts: Known[] = [
     {
       ...{ group: 'do', key: 'session', face: <SquareTerminal />, text: t('terminals.newSession') },
+      also: t('search.words_session'),
       note: only ? undefined : inAgent?.name,
       run: () => ctx.run(inAgent?.id),
     },
@@ -117,12 +120,14 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
   if (!only)
     acts.push({
       ...{ group: 'do', key: 'add', face: <FolderPlus />, text: t('app.addAgent') },
+      also: t('search.words_add'),
       note: t('projects.addHint'),
       run: app.startAdding,
     })
   const pages = (Object.keys(icons) as MainPage[]).map((id): Known => {
     const Icon = icons[id]
-    return { group: 'go', key: id, face: <Icon />, text: t(`app.page_${id}`), run: () => go(id) }
+    const also = t(`search.words_${id}`)
+    return { group: 'go', key: id, face: <Icon />, text: t(`app.page_${id}`), also, run: () => go(id) }
   })
   const here = inAgent
     ? [
@@ -130,7 +135,8 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
         ...agentTools,
       ].map(([id, Icon]): Known => {
         const text = t(id === 'settings' ? 'app.agentSettings' : `app.page_${id}`)
-        return { group: 'here', key: id, face: <Icon />, text, run: () => go(id) }
+        const also = t(`search.words_${id}`)
+        return { group: 'here', key: id, face: <Icon />, text, also, run: () => go(id) }
       })
     : []
   const looks = [

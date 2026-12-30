@@ -37,4 +37,32 @@ export const search = {
   open: 'Open',
   lookAll: 'Search everywhere',
   lookHere: 'Search this project',
+  /**
+   * Other words for a page or an action. Nobody sees them, each is found from its start, and the first
+   * one counts the most. The names from before a change belong here too: until December 2026, a project
+   * was an agent, and Sessions was Terminals.
+   */
+  words_projects: 'agents, folders, repos, workspaces',
+  words_terminals: 'terminals, conversations, chats, history, resume',
+  words_apps: 'ready-made, templates, gallery',
+  words_machineCosts: 'usage, tokens, prices, limits, plan, subscription',
+  words_machineStorage: 'disk space, clean up, compress, delete sessions',
+  words_machineMemory: 'notes, remembered, knowledge',
+  words_appSettings: 'options, preferences, language, theme, passcode, keys',
+  words_home: 'agent, dashboard, map, instructions, clients, documents',
+  words_agentTerminals: 'terminals, conversations, chats, history, resume',
+  words_running: 'live, processes, sub-agents, working now',
+  words_results: 'files, output, preview, website, pictures, videos, 3D',
+  words_memory: 'notes, remembered, knowledge',
+  words_grown: 'learned, rules, conventions, drafts, tests, automatic learning',
+  words_free: 'Bash, tools',
+  words_skills: 'abilities, market, install',
+  words_mcp: 'servers, tools, connections, integrations',
+  words_agentApps: 'ready-made, templates',
+  words_costs: 'usage, tokens, prices',
+  words_storage: 'disk space, clean up, compress, delete sessions',
+  words_log: 'events, history, changes',
+  words_settings: 'agent settings, options, background, profiles',
+  words_session: 'start, run, open a client, terminals, chat, agent',
+  words_add: 'new project, create, open a folder, import, agent',
 } as const

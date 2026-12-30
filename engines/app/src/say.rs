@@ -9,7 +9,9 @@ use fledgent_js as js;
 use serde_json::Value;
 use std::borrow::Cow;
 
-pub struct Say(&'static Texts);
+/// The name of a language, and its texts.
+#[derive(Clone, Copy)]
+pub struct Say(&'static str, &'static Texts);
 
 /// The language that the system is shown in, such as `en-US` or `vi_VN.UTF-8`.
 fn system(world: &World) -> String {
@@ -49,16 +51,24 @@ impl Say {
     /// The app passes its own language on. In another terminal the one of the system is used. An
     /// agent gets English, like everything else that it reads.
     pub fn new(world: &World) -> Self {
-        let named = |name: &str| ALL.texts.get(name.to_lowercase().split(['-', '_', '.']).next()?);
-        let chosen = world.var("FLEDGENT_LOCALE").and_then(named);
+        let chosen = world.var("FLEDGENT_LOCALE").and_then(Self::named);
         let own = chosen.or_else(|| match world.var("FLEDGENT_SESSION_AGENT") {
             Some(_) => None,
-            None => named(&system(world)),
+            None => Self::named(&system(world)),
         });
-        Say(own.unwrap_or_else(english))
+        own.unwrap_or_else(Self::english)
+    }
+    /// The language with a name such as `vi` or `en-US`, if there are texts in it.
+    pub fn named(name: &str) -> Option<Self> {
+        let name = name.to_lowercase();
+        let (name, texts) = ALL.texts.get_key_value(name.split(['-', '_', '.']).next()?)?;
+        Some(Say(name, texts))
+    }
+    pub fn language(&self) -> &'static str {
+        self.0
     }
     pub fn english() -> Self {
-        Say(english())
+        Say("en", english())
     }
     fn fill(&self, text: &Value, params: Option<&Params>) -> String {
         let count = params.and_then(|p| p.get("count")).and_then(Value::as_f64);
@@ -67,22 +77,22 @@ impl Say {
         let text = one.unwrap_or_else(|| entry(text));
         let Some((params, count)) = params.zip(count) else { return filled(text, params) };
         let mut params = params.clone();
-        params.insert("count".into(), grouped(count, &self.0.marks).into());
+        params.insert("count".into(), grouped(count, &self.1.marks).into());
         filled(text, Some(&params))
     }
     /// `say("drive.title", …)`, by the same names as in the interface.
     pub fn say(&self, key: &str, params: Value) -> String {
         let (group, name) = key.split_once('.').expect("a text has a group");
-        self.fill(&self.0.groups[group][name], params.as_object())
+        self.fill(&self.1.groups[group][name], params.as_object())
     }
     /// What only this client has to say about something.
     pub fn own(&self, client: Client, name: &str) -> Option<String> {
-        Some(self.fill(self.0.groups.get(client.name())?.get(name)?, None))
+        Some(self.fill(self.1.groups.get(client.name())?.get(name)?, None))
     }
     /// What went wrong. The reason in it can be a code, too.
     pub fn problem(&self, text: &Text) -> String {
         let Text::Coded { code, params, text } = text else { return text.shown().to_owned() };
-        let errors = &self.0.groups["errors"];
+        let errors = &self.1.groups["errors"];
         let reason = params.as_ref().and_then(|p| p.get("detail")).and_then(Value::as_str);
         let reason = reason.and_then(|reason| errors.get(reason));
         let params = params.as_ref().map(|params| {
@@ -116,9 +126,9 @@ mod tests {
         assert_eq!(en.say("drive.limited", json!({ "count": 12345 })), "At most 12,345 calls.");
         assert_eq!(vi.say("drive.limited", json!({ "count": 12345 })), "Tối đa 12.345 lượt gọi.");
         assert_eq!(en.say("drive.question", json!({ "number": 1234 })), "Question 1234");
-        assert_eq!(grouped(-123.0, &en.0.marks), "-123");
-        assert_eq!(grouped(-1234.5, &en.0.marks), "-1,234.5");
-        assert_eq!(grouped(-1234.5, &vi.0.marks), "-1.234,5");
+        assert_eq!(grouped(-123.0, &en.1.marks), "-123");
+        assert_eq!(grouped(-1234.5, &en.1.marks), "-1,234.5");
+        assert_eq!(grouped(-1234.5, &vi.1.marks), "-1.234,5");
     }
     #[test]
     fn a_problem_is_translated_with_its_reason() {
@@ -127,7 +137,7 @@ mod tests {
         for say in [&en, &vi] {
             let shown = say.problem(&text);
             assert!(!shown.contains('{') && !shown.contains("folderUnavailable"), "{shown}");
-            assert!(shown.contains(entry(&say.0.groups["errors"]["folderUnavailable"])));
+            assert!(shown.contains(entry(&say.1.groups["errors"]["folderUnavailable"])));
         }
         assert_ne!(en.problem(&text), vi.problem(&text));
         assert_eq!(en.problem(&Text::Plain("Own words".into())), "Own words");

@@ -23,6 +23,11 @@ pub trait Own: Sync {
     fn takes_profile(&self) -> bool {
         false
     }
+    /// How somebody adds an MCP server to it without Fledgent, with a server "notes" as the example. The
+    /// bundled skill about such servers has one of these lines for every client.
+    fn adds_server(&self) -> Option<&'static str> {
+        None
+    }
     /// The lines of its logs that can say something about a skill.
     fn lines(&self) -> Option<&'static Lines> {
         None

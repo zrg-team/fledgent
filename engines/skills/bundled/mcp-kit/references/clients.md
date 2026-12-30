@@ -1,19 +1,21 @@
 # Connecting it to an agent
 
-`mcp.mjs add servers/NAME` writes the entry for Claude Code into `.mcp.json` of the project:
+`mcp.mjs add servers/NAME` writes the server into `.mcp.json` of the project:
 
 ```json
 { "mcpServers": { "notes": { "command": "node", "args": ["servers/notes/server.mjs", "notes"] } } }
 ```
 
-- **Fledgent**: the server appears on the MCP tab of the project. The user reads the file and turns it on
-  there. It then works in every session of this agent.
-- **Claude Code** asks once whether it may use a server from this file.
-- **Codex**: `codex mcp add notes -- node C:/full/path/servers/notes/server.mjs C:/full/path/notes`
-- **OpenCode**: in `opencode.json`:
-  `{ "mcp": { "notes": { "type": "local", "command": ["node", "servers/notes/server.mjs", "notes"] } } }`
+In **Fledgent**, it then appears on the MCP tab of the project. The user reads the file and turns it on
+there. After that it works in every session of this project that Fledgent starts, with each client.
 
-Commands and file names of these programs change. When one does not work, look into its help.
+Sessions that are started elsewhere need it in the settings of their client:
+
+<!-- clients -->
+
+Commands and file names of these programs change. When one does not work, or your client is not in the
+list, look into its help. Most have a command `mcp` or a part of their settings with that name, and all
+of them need the same: a name, the command and its arguments.
 
 ## A key
 

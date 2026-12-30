@@ -19,6 +19,9 @@ impl Own for Opencode {
         let of = |client| homes.of(client).join("skills");
         vec![of(Client::Opencode), of(Client::Claude), homes.shared()]
     }
+    fn adds_server(&self) -> Option<&'static str> {
+        Some("`opencode mcp add notes -- node servers/notes/server.mjs notes`, in the folder of the project")
+    }
     fn database(&self, file: &Path) -> Option<(Vec<Use>, Kept)> {
         read(file).ok()
     }

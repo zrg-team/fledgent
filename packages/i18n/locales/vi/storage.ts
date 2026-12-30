@@ -27,7 +27,7 @@ export const storage: Translated<'storage'> = {
   files: '{count} tệp',
   sessions: '{count} phiên',
   sessionsShort: 'Số phiên',
-  subAgents: '{count} sub-agent',
+  subAgents: '{count} agent phụ',
   lastUsed: 'Dùng lần cuối',
   anyTime: 'Tất cả',
   anyLastUse: 'Dùng bất kỳ lúc nào',
@@ -92,7 +92,7 @@ export const storage: Translated<'storage'> = {
   done_clean: 'Đã dọn xong, trống thêm {size}',
   skipped: '{count} mục được giữ lại vì đang dùng',
   failed: '{count} mục không thay đổi được',
-  note: 'Dung lượng trên máy này. Mỗi phiên được tính cả sub-agent của nó.',
+  note: 'Dung lượng trên máy này. Mỗi phiên được tính cả agent phụ của nó.',
   method: 'Cách tính và những gì sẽ xảy ra',
   methodScope:
     'Tính mọi phiên của các client trong mọi thư mục trên máy này, cùng những gì chúng giữ thêm. Không có gì rời khỏi máy bạn.',

@@ -14,6 +14,7 @@ export function useModel(frame: RefObject<HTMLIFrameElement | null>, url: string
     function hear(e: MessageEvent) {
       if (e.source !== frame.current?.contentWindow || e.origin !== origin) return
       const said = e.data?.fledgent
+      if (said?.model === null) setFacts(undefined)
       if (!said?.model) return
       const { size, unit, triangles, parts, clips } = said.model
       setFacts({

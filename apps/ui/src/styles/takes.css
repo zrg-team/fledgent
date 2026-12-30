@@ -558,6 +558,7 @@
   font-variant-numeric: tabular-nums;
 }
 .rnUse {
+  container: use / inline-size;
   display: grid;
   overflow: clip;
   border-radius: 11px;
@@ -657,6 +658,22 @@
 }
 .rnUseMore {
   margin: 4px 0 2px 36px;
+}
+/* Beside three figures, a narrow panel has no room for a name. So they stand below it. */
+@container use (max-width: 380px) {
+  .rnUse [role='row']:not([data-head], [data-sum]) {
+    padding-bottom: 8px;
+  }
+  .rnUse [role='row']:not([data-head], [data-sum]) > :first-child {
+    grid-column: 1 / -1;
+    min-height: 32px;
+  }
+  .rnUse [role='row']:not([data-head], [data-sum]) > :nth-child(2) {
+    grid-column: 2;
+  }
+  .rnUnfold {
+    min-height: 32px;
+  }
 }
 
 /* The files */

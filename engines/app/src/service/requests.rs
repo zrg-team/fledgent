@@ -163,7 +163,9 @@ impl Service {
         }
         Ok(())
     }
-    /// Changes the agent that the user has seen. One that has changed since stays as it is.
+    /// Changes the agent that the user has seen. One that has changed since stays as it is. This is
+    /// always the first thing that a request saves, because a command asks again after that error.
+    /// Whatever a request saves after it uses `commit`.
     fn change(&self, a: &Agent, then: impl FnOnce(&mut Agent) -> Res<()>) -> Res<Agent> {
         Ok(self.pool.get()?.change(&a.id, a.version, then)?.0)
     }
@@ -437,8 +439,10 @@ impl Service {
             let (replace, protect) = (r.replace.as_deref(), r.protect.as_ref());
             vault::write(&self.world, Some(&r.spec), replace, protect, Some(&mut vault))?
         };
+        // The server is saved already, so what somebody else saves in this moment must not keep it
+        // off. Nothing but this one server changes here.
         if r.enable == Some(true) {
-            self.change(a, |x| {
+            self.commit(&a.id, |x| {
                 let all = routing(&self.world, x, &mut Seen::default()).shown.routes;
                 let row = all.iter().find(|v| v.local_id.is_some() && v.local_id == saved);
                 let row = row.ok_or_else(|| fault!("routeUnavailable"))?;

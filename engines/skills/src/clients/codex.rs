@@ -17,6 +17,9 @@ impl Own for Codex {
     fn of_user(&self, homes: &Homes) -> Vec<PathBuf> {
         vec![homes.shared(), homes.of(Client::Codex).join("skills")]
     }
+    fn adds_server(&self) -> Option<&'static str> {
+        Some("`codex mcp add notes -- node C:/full/path/servers/notes/server.mjs C:/full/path/notes`")
+    }
     fn takes_profile(&self) -> bool {
         true
     }

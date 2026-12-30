@@ -52,6 +52,8 @@ export const preview = {
   clip: 'Animation',
   play: 'Play the animation',
   pause: 'Pause the animation',
+  modelEmpty: 'This file has no surfaces, so there is nothing to see.',
+  modelUnreadable: 'This 3D file cannot be read.',
   otherProgram: 'Another program on this computer shows it.',
   siteTitle: 'This project has a website',
   siteBody: 'Fledgent runs {command} and shows the page here. It stops when nobody looks.',

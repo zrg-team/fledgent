@@ -1,5 +1,5 @@
 //! Has a client answer the questions of a skill draft, in a terminal that the user watches.
-use super::options::usage;
+use super::{again, options::usage};
 use crate::{
     contracts::limit,
     fault,
@@ -237,14 +237,16 @@ impl Work<'_> {
                 replies.insert(q.id.clone(), reply.into());
                 self.shown.note(json!({ "step": *used }), false);
             }
-            let current = self.app.pool.get()?.get(&a.id)?;
-            if current.trial.as_ref() != Some(&trial) || current.rev != a.rev {
-                return Err(fault!("runChanged"));
-            }
-            follow(fields(json!({ "step": count })));
-            self.app.apply(json!({
-                "op": "answers", "id": a.id, "version": current.version, "answers": replies
-            }))?;
+            // These answers were paid for, so they do not get lost when something else saves.
+            again(self.app, &a.id, |current| {
+                if current.trial.as_ref() != Some(&trial) || current.rev != a.rev {
+                    return Err(fault!("runChanged"));
+                }
+                follow(fields(json!({ "step": count })));
+                self.app.apply(json!({
+                    "op": "answers", "id": a.id, "version": current.version, "answers": replies
+                }))
+            })?;
             *a = self.app.pool.get()?.get(&a.id)?;
         }
     }

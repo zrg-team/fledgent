@@ -10,6 +10,7 @@ use crate::{
     http::{head, pass_on, Asked, Said, Server},
     learning::documents::places::changed_at,
     paths::{dirname, join},
+    say::Say,
 };
 use fledgent_js as js;
 use indexmap::IndexMap;
@@ -27,6 +28,8 @@ use std::{
 /// Fledgent's own parts have names that no project uses.
 const OWN: &str = "/__fledgent/";
 const STILL: &str = "/__fledgent/still/";
+/// Stands behind the address of a page that has a text of Fledgent, before the name of its language.
+const IN: &str = "?in=";
 /// Changed files are looked for this often, but only while somebody sees the page.
 const BEAT: Duration = Duration::from_millis(600);
 /// Without a viewer for this long, nobody needs the server.
@@ -161,14 +164,19 @@ impl PreviewServer {
         self.server.url()
     }
     /// The address that shows a file, with the parts of Fledgent around it if it is not a page.
-    pub fn open(&self, name: &str, kind: Option<Kind>) -> String {
+    pub fn open(&self, name: &str, kind: Option<Kind>, say: Say) -> String {
         if kind == Some(Kind::Page) {
             let home = name.rsplit_once('/').map_or("", |(home, _)| home);
             self.shop.state.lock().home = home.to_owned();
         }
         let plain = matches!(kind, Some(Kind::Page | Kind::Pdf));
         let way = if plain { "/".to_owned() } else { format!("{OWN}view/") };
-        format!("{}{way}{}", self.url(), link(name))
+        // Only the page of a 3D file has something to say itself.
+        let own = match kind {
+            Some(Kind::Model) => format!("{IN}{}", say.language()),
+            _ => String::new(),
+        };
+        format!("{}{way}{}{own}", self.url(), link(name))
     }
     /// The address of a small picture of a file.
     pub fn still(&self, name: &str) -> String {
@@ -254,7 +262,9 @@ impl Shop {
         let state = state_of(&found.is);
         self.state.lock().sent.insert(String::new(), (found.file.clone(), state));
         let name = wanted.strip_suffix('/').unwrap_or(&wanted);
-        let mut page = viewer(name.strip_prefix('/').unwrap_or(name), &found);
+        let language = asked.url.split_once(IN).and_then(|(_, name)| Say::named(name));
+        let say = language.unwrap_or_else(Say::english);
+        let mut page = viewer(name.strip_prefix('/').unwrap_or(name), &found, say);
         // Somebody has clicked on its picture, so it plays at once.
         if asked.url.ends_with("?play") {
             page = page.replacen("<video ", "<video autoplay ", 1);
@@ -500,7 +510,7 @@ mod tests {
         desk.write("p/src/a.ts", "secret");
         desk.write("p/film.mp4", "0123456789");
         let s = started(&desk, None);
-        let url = s.open("site/index.html", Some(Kind::Page));
+        let url = s.open("site/index.html", Some(Kind::Page), Say::english());
         assert_eq!(url, format!("{}/site/index.html", s.url()));
         let (head, body) = get(&url, "");
         assert!(head.contains(" 200 ") && head.contains("frame-ancestors http://127.0.0.1:*"));

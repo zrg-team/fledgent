@@ -106,7 +106,6 @@ const inCode = [
   ['engines/app/src/skills.rs', /freehand skill NAME/, 'only agents read it'],
   ['engines/app/src/service/sync/guides.rs', sentence, 'only agents read it'],
   ['engines/app/src/service/sync/skills.rs', sentence, 'only agents read it'],
-  ['packages/viewer/index.ts', /^There is nothing to see in $/, 'only the browser console has it'],
   ['packages/contracts/builtins.ts', /^Xin chào Fledgent$/, 'an example for a tool that counts words'],
   ['packages/contracts/presets.ts', /^How does login work\?$/, 'an example for a tool that searches'],
   ['packages/contracts/words.ts', /\[đĐ\]/, 'a letter that is compared as another one'],

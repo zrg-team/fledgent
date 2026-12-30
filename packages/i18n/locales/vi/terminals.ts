@@ -56,7 +56,7 @@ export const terminals: Translated<'terminals'> = {
   noRecord: 'Đầu ra của nó không được lưu nên không có gì để xem.',
   show: 'Hiển thị',
   sort_session: 'Agent',
-  sort_agent: 'Sub-agent',
+  sort_agent: 'Agent phụ',
   sort_command: 'Lệnh chạy nền',
   outside: 'Ở cửa sổ khác',
   anotherWindow: 'một cửa sổ khác',

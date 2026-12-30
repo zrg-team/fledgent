@@ -1,11 +1,9 @@
 //! Everything the Skills page does, for the terminal and for scripts.
-use super::{options::usage, Desk, Options};
-use crate::{contracts::limit, fault, fault::Res, skills::market, types::Client};
+use super::{help, options::usage, Desk, Options};
+use crate::{contracts::limit, fault, fault::Res, say::Say, skills::market, types::Client};
 use chrono::{DateTime, SecondsFormat, Utc};
 use fledgent_js as js;
 use serde_json::{json, Map, Value};
-
-const HELP: &str = "kit [list] | kit check | kit test NAME... [--client CLIENT] --confirm-usage | kit remove NAME... | kit restore NAME | kit keep NAME | kit unkeep NAME | kit install LINK [--client CLIENT] [--user] [--allow-risk] | kit find [WORDS]";
 
 /// A moment as `toISOString` writes it. Null for none.
 fn time(at: Option<&Value>) -> Value {
@@ -60,9 +58,10 @@ pub fn kit(d: &Desk, o: &Options) -> Res<Value> {
         None => ("list", &[][..]),
     };
     let load = || d.app.read_kit(&d.a, false);
+    let wrong = || usage(help::of(&Say::new(&d.app.world), "kit"));
     let pick = || -> Res<Vec<String>> {
         if names.is_empty() {
-            return Err(usage(HELP));
+            return Err(wrong());
         }
         let kit = load()?;
         let id = |name: &&str| {
@@ -82,7 +81,7 @@ pub fn kit(d: &Desk, o: &Options) -> Res<Value> {
         }
         "install" => {
             if names.is_empty() {
-                return Err(usage(HELP));
+                return Err(wrong());
             }
             let all: Vec<&str> = Client::ALL.iter().map(|c| c.name()).collect();
             let mut ask = json!({
@@ -93,20 +92,20 @@ pub fn kit(d: &Desk, o: &Options) -> Res<Value> {
             if o.is("allow-risk") {
                 ask["risk"] = true.into();
             }
-            d.ask_now("installSkill", ask)?;
+            d.ask("installSkill", ask)?;
         }
-        "remove" => d.ask_now("removeSkills", json!({ "ids": pick()? }))?,
+        "remove" => d.ask("removeSkills", json!({ "ids": pick()? }))?,
         "restore" => {
             let kit = load()?;
             let name = names.first().copied().unwrap_or_default();
             let mut removed = list(&kit["removed"]).iter();
             let removed = removed.find(|r| r["name"] == *name || r["id"] == *name);
             let removed = removed.ok_or_else(|| fault!("skillNotFound"))?;
-            d.ask_now("restoreSkill", json!({ "removed": removed["id"] }))?;
+            d.ask("restoreSkill", json!({ "removed": removed["id"] }))?;
         }
         "keep" | "unkeep" => {
             for skill in pick()? {
-                d.ask_now("keepSkill", json!({ "skill": skill, "keep": what == "keep" }))?;
+                d.ask("keepSkill", json!({ "skill": skill, "keep": what == "keep" }))?;
             }
         }
         "test" => {
@@ -115,10 +114,10 @@ pub fn kit(d: &Desk, o: &Options) -> Res<Value> {
                 let count = ids.len() * limit("callsPerTest");
                 return Err(fault!("testUnconfirmed", client = client, count = count));
             }
-            d.ask_now("testSkills", json!({ "client": client, "ids": ids }))?;
+            d.ask("testSkills", json!({ "client": client, "ids": ids }))?;
         }
         "list" | "check" => {}
-        _ => return Err(usage(HELP)),
+        _ => return Err(wrong()),
     }
     Ok(rows(&d.app.read_kit(&d.a, what == "check")?))
 }

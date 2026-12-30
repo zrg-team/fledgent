@@ -41,7 +41,7 @@ export function Viewer({
   /** The line of a code file to start with. */
   line?: number
 }) {
-  const { t, fmt } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const { a, fail } = ctx
   const frame = useRef<HTMLIFrameElement>(null)
   const [shown, show] = useState<{ url: string; page?: string }>(),
@@ -58,16 +58,16 @@ export function Viewer({
   useEffect(() => {
     if (!visible) return
     let left = false
-    preview.open(a.id, x.path).then(
+    preview.open(a.id, x.path, locale).then(
       (next) => !left && (show(next), setProblem(undefined)),
       (e) => !left && setProblem(toText(e)),
     )
     return () => {
       left = true
     }
-  }, [a.id, x.path, round, visible])
+  }, [a.id, x.path, round, visible, locale])
   const act = (where: 'browser' | 'folder' | 'program') =>
-    void preview.show(a.id, x.path, where).catch(fail)
+    void preview.show(a.id, x.path, where, locale).catch(fail)
   const Icon = icons[x.kind],
     name = nameOf(x, t)
   return (

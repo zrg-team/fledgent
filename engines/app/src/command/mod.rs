@@ -2,6 +2,7 @@
 mod apps;
 mod docs;
 mod drive;
+mod help;
 mod kit;
 mod manage;
 mod memory;
@@ -40,9 +41,8 @@ use std::{
     io::{Read, Write},
     process::Stdio,
     sync::Arc,
+    time::Duration,
 };
-
-const HELP: &str = "fledgent 0.14.0 · apps list/show/new/use/remove | costs [all] | mcp add < config.json | mcp remove NAME | mcp list | mcp enable NAME | mcp disable NAME | sleep start/next/answer/drive/status/auto-on/auto-off | docs [add/read/remove PATH] [every off/hourly/daily/weekly] [test [NAME]/stop] [accept/dismiss NAME] | grow sessions/documents on/off | distill FILE --query TEXT | skill NAME | skills | memory [NAME]/find/add/change/remove | sync [show ID] | sync solve ID [--with NUMBER] | sync solve --all [--rest newer|most|CLIENT] | sync leave/undo ID | sync memory on/off | kit list/check/test/remove/restore/keep/install/find | accept | discard | remove-skill NAME | ui | init [dir] [--name NAME] [--client CLIENT] | list | migrate | install CLIENT [--auto] | auto on/off/status | learn | resource FILE | note | pending | adopt/dismiss/approve/revoke ID | rollback | show | guide | run [--client {clients}] [--task TEXT] [--resume last|ID [--fork] [--folder PATH]] [--optimize] · Freehand Bash";
 
 /// Runs one command and gives back the exit code.
 pub fn main(line: Vec<String>) -> i32 {
@@ -103,20 +103,38 @@ struct Desk {
     a: Agent,
 }
 impl Desk {
-    /// The version is the one that the user has seen. Only what comes after a change of this
-    /// command itself starts from the present one.
-    fn ask(&self, a: &Agent, op: &str, more: Value) -> Res<()> {
-        let mut raw = fields(json!({ "op": op, "id": a.id, "version": a.version }));
-        raw.extend(fields(more));
-        self.app.apply(Value::Object(raw)).map(|_| ())
-    }
     fn now(&self) -> Res<Agent> {
         self.app.pool.get()?.get(&self.a.id)
     }
-    /// As `ask`, for whatever version is there.
-    fn ask_now(&self, op: &str, more: Value) -> Res<()> {
-        self.ask(&self.now()?, op, more)
+    /// Asks for a change of the project as it is now.
+    fn ask(&self, op: &str, more: Value) -> Res<()> {
+        self.ask_with(op, |_| Ok(more.clone()))
     }
+    /// The same for a request that says something about the project itself.
+    fn ask_with(&self, op: &str, more: impl Fn(&Agent) -> Res<Value>) -> Res<()> {
+        again(&self.app, &self.a.id, |a| {
+            let mut raw = fields(json!({ "op": op, "id": a.id, "version": a.version }));
+            raw.extend(fields(more(a)?));
+            self.app.apply(Value::Object(raw)).map(|_| ())
+        })
+    }
+}
+/// So often a command tries it. Whoever saves more often than that never stops.
+const TRIES: u64 = 8;
+/// Changes a project as it is now. The background can save something between reading and saving. On
+/// the page that protects what the user has seen, but a command has shown nothing yet. So it reads
+/// again and repeats. Both of these errors say that nothing of the request was saved, see
+/// `Service::change`.
+fn again<T>(app: &Service, id: &str, work: impl Fn(&Agent) -> Res<T>) -> Res<T> {
+    for pause in 1..TRIES {
+        match work(&app.pool.get()?.get(id)?) {
+            Err(e) if e.is("versionChanged") || e.is("dataChanged") => {
+                std::thread::sleep(Duration::from_millis(pause * 10));
+            }
+            done => return done,
+        }
+    }
+    work(&app.pool.get()?.get(id)?)
 }
 struct Open(Arc<Service>);
 impl Drop for Open {
@@ -135,8 +153,7 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     let o = Options::read(line)?;
     let op = o.word(0);
     if op.is_empty() || o.is("help") {
-        let clients: Vec<&str> = Client::ALL.iter().map(|c| c.name()).collect();
-        put(&HELP.replace("{clients}", &clients.join("|")));
+        put(&help::all(&Say::new(&world)));
         return Ok(0);
     }
     if op == "ui" && o.is("demo") {
@@ -326,20 +343,18 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
     let (a, op, what) = (&d.a, o.word(0), o.word(1));
     let auto = |on: bool| {
         let interval = o.some("interval").map(amount);
-        d.ask_now(
-            "auto",
-            json!({
-                "enabled": on, "source": o.some("source").unwrap_or(&a.settings.source),
-                "interval": interval.unwrap_or_else(|| js::number(a.settings.interval))
-            }),
-        )
+        d.ask_with("auto", |a| {
+            let interval = interval.clone().unwrap_or_else(|| js::number(a.settings.interval));
+            let source = o.some("source").unwrap_or(&a.settings.source);
+            Ok(json!({ "enabled": on, "source": source, "interval": interval }))
+        })
     };
     match op {
         "costs" => {
             if !matches!(what, "" | "all") {
                 return Err(usage("costs [all]"));
             }
-            d.ask(a, "costScan", json!({ "all": what == "all" }))?;
+            d.ask("costScan", json!({ "all": what == "all" }))?;
             let store = d.app.pool.get()?;
             let (mut rows, mut reports) = (vec![], vec![]);
             for x in store.list()? {
@@ -370,18 +385,18 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
         "sync" => {
             return print(world, sync::sync(&d, o)?);
         }
-        "accept" | "discard" => d.ask(a, "resolve", json!({ "accept": op == "accept" }))?,
-        "remove-skill" => d.ask(a, "removeSkill", json!({ "name": what }))?,
+        "accept" | "discard" => d.ask("resolve", json!({ "accept": op == "accept" }))?,
+        "remove-skill" => d.ask("removeSkill", json!({ "name": what }))?,
         "docs" => return print(world, docs::documents(&d, o)?),
         "grow" => {
             if !matches!(what, "sessions" | "documents") || !matches!(o.word(2), "on" | "off") {
                 return Err(usage("grow sessions | documents on | off"));
             }
-            d.ask(a, "grow", json!({ what: o.word(2) == "on" }))?;
+            d.ask("grow", json!({ what: o.word(2) == "on" }))?;
         }
         "distill" => {
             let query = o.text("query");
-            d.ask(a, "distill", json!({ "file": what, "query": query }))?;
+            d.ask("distill", json!({ "file": what, "query": query }))?;
             let trial = d.now()?.trial;
             return print(world, serde_json::to_value(trial.and_then(|t| t.skill))?);
         }
@@ -397,7 +412,8 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
             }
             let here = std::env::current_dir()?.to_string_lossy().into_owned();
             let root = resolve(&[&here, o.some("root").unwrap_or(".")]);
-            d.app.resource(a, &resolve(&[&root, what]))?;
+            let file = resolve(&[&root, what]);
+            again(&d.app, &a.id, |a| d.app.resource(a, &file))?;
         }
         "auto" => match what {
             "on" | "off" => auto(what == "on")?,
@@ -406,18 +422,19 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
         },
         "install" => {
             let named = Some(what).filter(|x| !x.is_empty()).or(o.some("client"));
-            d.ask(a, op, json!({ "client": named.unwrap_or(a.client.name()) }))?;
+            d.ask_with(op, |a| Ok(json!({ "client": named.unwrap_or(a.client.name()) })))?;
             if o.is("auto") {
                 auto(true)?;
             }
         }
         "scan" | "learn" => {
-            let source = o.some("source").unwrap_or(&a.settings.source);
-            d.ask(a, "scan", json!({ "source": source }))?;
+            d.ask_with("scan", |a| {
+                Ok(json!({ "source": o.some("source").unwrap_or(&a.settings.source) }))
+            })?;
         }
-        "rollback" => d.ask(a, op, json!({}))?,
+        "rollback" => d.ask(op, json!({}))?,
         "dismiss" | "adopt" | "approve" | "revoke" => {
-            d.ask(a, "review", json!({ "action": op, "key": what }))?;
+            d.ask("review", json!({ "action": op, "key": what }))?;
         }
         "guide" => return print_guide(&d, o.is("optimize")),
         "pending" => return print(world, serde_json::to_value(&a.pending)?),
@@ -451,12 +468,12 @@ fn mcp(world: &World, d: &Desk, o: &Options) -> Res<i32> {
     let row = all.routes.iter().find(|r| r.name == name);
     if what == "add" {
         let spec = js::parse(&input()?)?;
-        d.ask(a, "saveMcp", json!({ "spec": spec }))?;
+        d.ask("saveMcp", json!({ "spec": spec }))?;
         return print(world, json!({ "name": spec["name"], "enabled": false }));
     }
     if let ("remove", Some(row)) = (what, row) {
         if let Some(id) = &row.local_id {
-            d.ask(a, "deleteMcp", json!({ "localId": id }))?;
+            d.ask("deleteMcp", json!({ "localId": id }))?;
             return print(world, json!({ "removed": row.name }));
         }
     }
@@ -464,7 +481,7 @@ fn mcp(world: &World, d: &Desk, o: &Options) -> Res<i32> {
         return Err(usage("mcp list | mcp enable NAME | mcp disable NAME"));
     };
     let on = what == "enable";
-    d.ask(a, "route", json!({ "key": row.key, "enabled": on }))?;
+    d.ask("route", json!({ "key": row.key, "enabled": on }))?;
     print(world, json!({ "name": row.name, "enabled": on }))
 }
 fn sleep(d: &Desk, o: &Options) -> Res<i32> {
@@ -472,7 +489,7 @@ fn sleep(d: &Desk, o: &Options) -> Res<i32> {
     match what {
         "auto-on" | "auto-off" => {
             let on = what == "auto-on";
-            d.ask(a, "sleepAuto", json!({ "enabled": on }))?;
+            d.ask("sleepAuto", json!({ "enabled": on }))?;
             return print(&d.app.world, json!({ "sleepAuto": on }));
         }
         "drive" => {
@@ -484,8 +501,8 @@ fn sleep(d: &Desk, o: &Options) -> Res<i32> {
             let asked = a.trial.as_ref().map(|t| &t.requests);
             return print(&d.app.world, asked.map_or(Ok(json!([])), serde_json::to_value)?);
         }
-        "start" => d.ask(a, "sleep", json!({}))?,
-        "answer" => d.ask(a, "answers", json!({ "answers": js::parse(&input()?)? }))?,
+        "start" => d.ask("sleep", json!({}))?,
+        "answer" => d.ask("answers", json!({ "answers": js::parse(&input()?)? }))?,
         "status" => {}
         _ => return Err(usage("sleep start | next | answer | status")),
     }
@@ -566,6 +583,7 @@ mod tests {
         contracts::ALL,
         testing::{stand_in, world, Desk as Folder},
     };
+    use std::cell::Cell;
     #[test]
     fn a_message_is_shown_as_its_text() {
         let v = json!({
@@ -607,19 +625,92 @@ mod tests {
     fn options(line: &[&str]) -> Options {
         Options::read(line.iter().map(|word| word.to_string()).collect()).unwrap()
     }
-    #[test]
-    fn documents_and_apps_can_be_handled_in_a_terminal() {
-        let folder = Folder::new("commands");
+    /// A project in a home of its own.
+    fn shop(name: &str) -> (Folder, Open, String) {
+        let folder = Folder::new(name);
         folder.write("shop/docs/a.md", "The server has three parts.\n");
         let mut world = world(&folder, &[]);
         // It would be started for the background work.
         world.app = folder.at(&format!("app/fledgent-app{}", std::env::consts::EXE_SUFFIX));
         stand_in(&world.app);
         let app = Service::new(world).unwrap();
-        let _open = Open(app.clone());
         let root = folder.at("shop");
         app.apply(json!({ "op": "create", "root": root, "name": "shop", "client": "claude" }))
             .unwrap();
+        (folder, Open(app), root)
+    }
+    #[test]
+    fn a_command_goes_on_when_something_else_saves_in_the_same_moment() {
+        let (_folder, open, root) = shop("same-moment");
+        let app = &open.0;
+        let d = Desk { app: app.clone(), a: app.pool.get().unwrap().find(&root).unwrap() };
+        let id = &*d.a.id;
+        let count = Cell::new(0);
+        // What the background does: it saves the project as it is now.
+        let save = || {
+            count.set(count.get() + 1);
+            let change = |x: &mut Agent| {
+                x.name = format!("shop-{}", count.get());
+                Ok(())
+            };
+            app.pool.get().unwrap().commit(id, change).unwrap();
+        };
+        let now = || {
+            let a = d.now().unwrap();
+            (a.name, a.policy.instructions.unwrap_or_default())
+        };
+        let said = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+
+        // After the project was read, and before the request comes.
+        let text = |text: &str| Ok(json!({ "text": text }));
+        let twice = |_: &Agent| {
+            if count.get() < 2 {
+                save();
+            }
+            text("Use tabs.")
+        };
+        d.ask_with("instructions", twice).unwrap();
+        assert_eq!(now(), said("shop-2", "Use tabs."), "and what was saved meanwhile stays");
+        // After the version was found to be right, and before the change is saved.
+        let tries = Cell::new(0);
+        let ask = |a: &Agent| {
+            let begun = || {
+                if tries.replace(tries.get() + 1) == 0 {
+                    save();
+                }
+            };
+            let ask = json!({ "op": "instructions", "id": id, "version": a.version, "text": "Use spaces." });
+            app.apply_when(ask, &begun).map(|_| ())
+        };
+        assert!(
+            ask(&d.now().unwrap()).unwrap_err().is("dataChanged"),
+            "the page still hears of it"
+        );
+        tries.set(0);
+        again(app, id, ask).unwrap();
+        assert_eq!((now(), tries.get()), (said("shop-4", "Use spaces."), 2));
+
+        // Somebody who never stops saving does not keep a command for ever.
+        count.set(0);
+        let always = |_: &Agent| {
+            save();
+            text("No.")
+        };
+        assert!(d.ask_with("instructions", always).unwrap_err().is("versionChanged"));
+        assert_eq!((now().1, count.get()), ("Use spaces.".into(), TRIES));
+        // Nothing else is tried a second time.
+        tries.set(0);
+        let other = |_: &Agent| {
+            tries.set(tries.get() + 1);
+            Ok(json!({ "name": "none" }))
+        };
+        assert!(d.ask_with("removeSkill", other).unwrap_err().is("skillNotFound"));
+        assert_eq!(tries.get(), 1);
+    }
+    #[test]
+    fn documents_and_apps_can_be_handled_in_a_terminal() {
+        let (_folder, open, root) = shop("commands");
+        let app = &open.0;
         let docs = |line: &[&str]| {
             let a = app.pool.get().unwrap().find(&root).unwrap();
             docs::documents(&Desk { app: app.clone(), a }, &options(&[&["docs"], line].concat()))
@@ -632,7 +723,7 @@ mod tests {
         assert!(docs(&["other"]).unwrap_err().0.shown().starts_with("docs add"));
         assert_eq!(docs(&["remove", "docs"]).unwrap()["sources"], json!([]));
 
-        let apps = |line: &[&str]| apps::apps(&app, &root, &options(&[&["apps"], line].concat()));
+        let apps = |line: &[&str]| apps::apps(app, &root, &options(&[&["apps"], line].concat()));
         let all = apps(&[]).unwrap();
         assert_eq!(
             (all.as_array().unwrap().len(), &all[0]["projects"]),

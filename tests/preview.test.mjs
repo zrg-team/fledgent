@@ -153,7 +153,10 @@ test('results are listed by age, and a page is shown with its files', async (t) 
   put('models/cup.stl', 'solid cup\nendsolid cup')
   put('models/cup.step', 'ISO-10303-21;')
   const cup = await load(await open('models/cup.stl'))
-  assert.match(cup.text, /<canvas[^>]* data-src="\/models\/cup\.stl" data-end="stl">/)
+  assert.match(
+    cup.text,
+    /<canvas[^>]* data-src="\/models\/cup\.stl" data-end="stl" data-empty="[^"]+" data-unreadable="[^"]+">/,
+  )
   assert.match(cup.text, /<script src="\/__fledgent\/model\.js">/)
   assert.doesNotMatch(plan.text, /model\.js/)
   const script = await load(origin + '/__fledgent/model.js')

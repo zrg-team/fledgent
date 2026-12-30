@@ -16,6 +16,9 @@ impl Own for Claude {
     fn of_user(&self, homes: &Homes) -> Vec<PathBuf> {
         vec![homes.of(Client::Claude).join("skills")]
     }
+    fn adds_server(&self) -> Option<&'static str> {
+        Some("reads `.mcp.json` by itself, and asks once whether it may use a server from it.")
+    }
     fn lines(&self) -> Option<&'static Lines> {
         static LINES: Lines = Lines::new(
             &["\"attributionSkill\"", "<command-name>", "\"tool_use\""],

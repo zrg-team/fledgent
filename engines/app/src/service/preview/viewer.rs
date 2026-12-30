@@ -1,7 +1,9 @@
-//! A page of Fledgent around a file that is none. Its texts are only names and what is in the file.
+//! A page of Fledgent around a file that is none. Its texts are names and what is in the file. Only
+//! a 3D file in which nothing can be seen has a sentence of ours, in the language of the app.
 use super::files::{end_of, is_model, link, type_of, Found};
-use crate::paths::basename;
+use crate::{paths::basename, say::Say};
 use fledgent_js as js;
+use serde_json::Value;
 use std::{collections::VecDeque, fs, io::Read};
 
 /// So many letters of a text and so many pictures of a folder are shown.
@@ -26,22 +28,22 @@ fn safe(text: &str) -> String {
 fn source(name: &str) -> String {
     safe(&format!("/{}", link(name)))
 }
-pub fn viewer(name: &str, found: &Found) -> String {
-    page(name, found, MOST)
+pub fn viewer(name: &str, found: &Found, say: Say) -> String {
+    page(name, found, MOST, say)
 }
 /// The beginning of a text, or the first pictures of a folder. Nothing in it needs a script.
 pub fn beginning(name: &str, found: &Found) -> String {
-    page(name, found, FIRST)
+    page(name, found, FIRST, Say::english())
 }
-fn page(name: &str, found: &Found, most: Most) -> String {
+fn page(name: &str, found: &Found, most: Most, say: Say) -> String {
     let class = if is_model(&found.file) { " class=\"model\"" } else { "" };
     let title = safe(basename(name));
-    let inside = body(name, found, most);
+    let inside = body(name, found, most, say);
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title><style>{STYLE}</style></head><body{class}>{inside}</body></html>"
     )
 }
-fn body(name: &str, found: &Found, (letters, many): Most) -> String {
+fn body(name: &str, found: &Found, (letters, many): Most, say: Say) -> String {
     let file = &*found.file;
     if found.is.is_dir() {
         return pictures(name, file, many);
@@ -58,8 +60,10 @@ fn body(name: &str, found: &Found, (letters, many): Most) -> String {
         return format!("<audio src=\"{src}\" controls></audio>");
     }
     if is_model(file) {
+        let text = |name: &str| safe(&say.say(&format!("preview.{name}"), Value::Null));
+        let (empty, wrong) = (text("modelEmpty"), text("modelUnreadable"));
         return format!(
-            "<canvas tabindex=\"0\" data-src=\"{src}\" data-end=\"{end}\"></canvas><script src=\"/__fledgent/model.js\"></script>"
+            "<canvas tabindex=\"0\" data-src=\"{src}\" data-end=\"{end}\" data-empty=\"{empty}\" data-unreadable=\"{wrong}\"></canvas><script src=\"/__fledgent/model.js\"></script>"
         );
     }
     // No letter takes more than three bytes for each unit it counts as.
@@ -260,13 +264,17 @@ mod tests {
         for name in ["p/a 2.png", "p/a 10.png", "p/.b.png", "p/c.txt", "m.stl", "v.mp4", "t.csv"] {
             desk.write(name, "x,y");
         }
-        let page = |name: &str| viewer(name, &within(&desk.0, name).unwrap());
+        let page = |name: &str| viewer(name, &within(&desk.0, name).unwrap(), Say::english());
         let many = page("p");
         assert!(many.find("a%202.png") < many.find("a%2010.png") && !many.contains(".b.png"));
         assert_eq!(many.matches("<figure>").count(), 2);
         assert!(page("m.stl").contains(
-            "<body class=\"model\"><canvas tabindex=\"0\" data-src=\"/m.stl\" data-end=\"stl\">"
+            "<body class=\"model\"><canvas tabindex=\"0\" data-src=\"/m.stl\" data-end=\"stl\" data-empty="
         ));
+        // What it says when nothing can be seen is in the language of the app.
+        let vi = viewer("m.stl", &within(&desk.0, "m.stl").unwrap(), Say::named("vi").unwrap());
+        let said = |page: &str| page.split("data-empty=\"").nth(1).unwrap().to_owned();
+        assert_ne!(said(&vi), said(&page("m.stl")));
         assert!(page("p/a 2.png").contains("<img src=\"/p/a%202.png\" alt=\"\"><script>"));
         assert!(page("v.mp4").contains("<video src=\"/v.mp4\""));
         assert!(page("t.csv").contains("<th>x</th><th>y</th>"));

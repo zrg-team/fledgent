@@ -297,7 +297,7 @@ function add() {
   fs.writeFileSync(file, JSON.stringify(now, null, 2) + '\n')
   console.log(`.mcp.json has "${path.basename(dir)}": ${start[0]} ${args.join(' ')}`)
   console.log(
-    'Secrets do not belong into this file. Codex and OpenCode have files of their own: see references/clients.md.',
+    'Secrets do not belong into this file. Not every client reads it: see references/clients.md.',
   )
 }
 const end = () => wrong.forEach((x) => console.log('CHECK: ' + x))

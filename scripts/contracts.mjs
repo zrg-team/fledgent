@@ -112,7 +112,7 @@ function schemas(c) {
 
 /** What the command line shows in one language, by the same names as in the interface. */
 function texts({ meta, messages }, clients) {
-  const { errors, command, drive, terminals, appText } = messages
+  const { errors, command, drive, terminals, preview, appText } = messages
   const parts = new Intl.NumberFormat(meta.tag).formatToParts(1234567.5)
   const mark = (type) => parts.find((x) => x.type === type).value
   const ofApps = Object.entries(appText).filter(([name]) => /_(name|line|try\d)$/.test(name))
@@ -122,6 +122,7 @@ function texts({ meta, messages }, clients) {
     command,
     drive,
     terminals: { bash: terminals.bash },
+    preview: { modelEmpty: preview.modelEmpty, modelUnreadable: preview.modelUnreadable },
     appText: Object.fromEntries(ofApps),
     // What only this client has to say about something.
     ...Object.fromEntries(clients.map((x) => [x, { tests: messages[x]?.tests }])),
