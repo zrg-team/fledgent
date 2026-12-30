@@ -32,6 +32,7 @@ export function Columns({
       list.map(({ key, title, sum, more, by }, i) => (
         <div
           key={key}
+          className="plotBar"
           role="img"
           aria-label={[title, sum, more].filter(Boolean).join(' · ')}
           // One stop for the Tab key. The arrow keys go from column to column.

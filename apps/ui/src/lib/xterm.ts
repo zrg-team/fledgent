@@ -105,8 +105,20 @@ export function openScreen(place: HTMLElement, look: keyof typeof looks) {
 export function linkNames<Hit>(
   screen: Terminal,
   find: (name: string) => Hit | undefined,
-  open: (hit: Hit) => void,
+  open: (hit: Hit, external: boolean) => void,
 ) {
+  function activate(event: MouseEvent, address: string) {
+    const hit = find(address)
+    if (hit) open(hit, event.ctrlKey || event.metaKey)
+  }
+  // Clients can attach a local address directly to a label (OSC 8).
+  screen.options.linkHandler = {
+    allowNonHttpProtocols: true,
+    activate(event, address) {
+      if (/^https?:\/\//i.test(address)) visit(address)
+      else activate(event, address)
+    },
+  }
   return screen.registerLinkProvider({
     provideLinks(y, done) {
       const { active } = screen.buffer
@@ -131,7 +143,7 @@ export function linkNames<Hit>(
           start = places[at],
           end = places[at + name.length - 1]
         if (!hit || !start || !end) return []
-        return [{ range: { start, end }, text: name, activate: () => open(hit) }]
+        return [{ range: { start, end }, text: name, activate }]
       })
       done(links.length ? links : undefined)
     },

@@ -23,6 +23,8 @@ export type Result = {
   at: number
   title?: string
   count?: number
+  /** This individual file may also be handed to its default application. */
+  external?: boolean
 }
 /** A website of the project that needs its own program to be seen. */
 export type Site = {

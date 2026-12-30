@@ -255,7 +255,8 @@ The **Results** tab of a project shows what came out of the work: pages, picture
 On the **Sessions** pages, the **Results** icon above a session shows only what this session has made or changed, right beside it. This also works for sessions in other windows and for earlier ones. The list has their code as well, which you can read with colors and line numbers, but not change.
 
 - Fledgent reads from the session which files it wrote and which ones its commands and answers name. Only files that changed since the session began are listed. When several sessions work on the same files, a file can be listed in more than one.
-- A name in the text can be clicked once its file is in the list. If two files have the same name, the newest opens. Give the folder with it to tell them apart.
+- Each file has its own row with the path from the project folder. Click the row or its link in the conversation to preview it here. Fledgent recognizes absolute paths inside the project and relative paths such as `docs/plan.md`. If several files have the same name, include the folder. Use `./index.ts` for the one at the project root.
+- To open a file in its usual program, select **Open with default app** beside the row or hold **Ctrl** (**⌘** on Mac) when you click its link. Fledgent offers this for supported file types. Scripts that could run on opening stay in the built-in viewer.
 - With **Side by side**, **Results** changes to the view with one session.
 - Files outside the project folder and hidden files are not shown.
 
@@ -371,7 +372,7 @@ The **Running** page is a live map of everything that runs in the project's fold
 
 Select anything to open it beside the map. What you can do depends on what it is:
 
-- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** is what you and the agent wrote. A session that runs in Fledgent also has a button that opens its terminal, and one that runs elsewhere has **Move here**.
+- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** shows the live conversation in read-only mode. Select **Open in Sessions** to go to that session in the project’s **Sessions** tab. A session running in another window stays there.
 - **A command or a server** can be stopped. If a browser can open it, you see its page in the panel and can open it in your browser.
 - **Changed files** are sorted by folder, and the same small change in many files is one line. Select a file to see the lines that this session has changed.
 
@@ -379,7 +380,7 @@ Select anything to open it beside the map. What you can do depends on what it is
 
 Orange means that something waits for you or needs a look, for example when two sessions change the same file or the same command fails again and again. The number on the tab counts the sessions that work. It turns orange and counts the sessions that wait for you when there are any.
 
-On this page Fledgent only looks, unless you select **Move here** or **Stop**. Before it stops something, it says what ends and what stays. A session that another app has started can only be closed there. Fledgent never answers an agent for you. The clients record different things, so one session can show more than another.
+When you select **Stop**, Fledgent tells you what will end and what will keep running before you confirm. A session that another app has started can only be closed there. Fledgent never answers an agent for you. The clients record different things, so one session can show more than another.
 
 ## Grown
 
@@ -581,7 +582,8 @@ Some of them need no client and are there at once: a note that nobody finds, a l
 
 1. The panel says how many memories, questions and tokens it takes. Two questions are usual. **Compared by** chooses the client. Without a choice, each client gets its own memories.
 2. **Compare now** starts it. You can go on with something else, **Stop** ends it, and a message tells you when it is done. Meanwhile you can read [what is asked and answered](#what-fledgent-itself-asks).
-3. Each suggestion shows what goes, what comes, and which other memory proves it. You decide on each one, or select **Apply … safe ones**.
+3. **When a question gets no usable answer**, for example because your plan has reached its limit, it is asked up to three times. If that does not help, the other answers still count, and the other projects still get their turn. The panel then says how many memories still have to be compared. **Try again** asks only about these, also with another client, and **Questions and answers** shows what the client said.
+4. Each suggestion shows what goes, what comes, and which other memory proves it. You decide on each one, or select **Apply … safe ones**.
 
 | Suggestion | What it means |
 | --- | --- |

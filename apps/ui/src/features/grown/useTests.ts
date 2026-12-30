@@ -9,6 +9,7 @@ import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { running, sessionTest, usualSteps } from '../../lib/evaluation'
+import { useSteady } from '../../lib/useSteady'
 import { demo, terminal } from '../../services/api'
 import type { Way } from './ways'
 
@@ -64,7 +65,7 @@ export function useTests(ctx: Ctx) {
       run = runs.findLast((r) => r.asked.some(about))
     return run && (() => ctx.openTerminal(run.id, run.asked.findLast(about)?.id))
   }
-  return {
+  return useSteady({
     /** The clients that can be started on this computer. */
     ready,
     client,
@@ -105,6 +106,8 @@ export function useTests(ctx: Ctx) {
     async renew() {
       if (await send({ op: 'resolve', accept: false })) await send({ op: 'quickLearn' })
     },
-  }
+    /** What can be tested, and by whom, depends on these. */
+    of: [a, terminals.list, locale] as const,
+  })
 }
 export type Tests = ReturnType<typeof useTests>

@@ -183,64 +183,190 @@ pub enum Request {
     List,
     LockVault,
     Create(New),
-    Price { rate: Value, remove: Option<bool> },
-    CostScan { all: bool, live: Option<bool>, auto: Option<bool> },
-    StorageChange { act: String, ids: Value },
-    StorageClean { parts: Value, pack: Option<Value> },
+    Price {
+        rate: Value,
+        remove: Option<bool>,
+    },
+    CostScan {
+        all: bool,
+        live: Option<bool>,
+        auto: Option<bool>,
+    },
+    StorageChange {
+        act: String,
+        ids: Value,
+    },
+    StorageClean {
+        parts: Value,
+        pack: Option<Value>,
+    },
     MemorySave,
     MemoryRemove,
-    MemoryRestore { token: OneOrMany },
-    MemorySwitch { client: Client, on: bool },
-    MemoryLook { place: Option<String>, client: Option<Client>, language: String },
+    MemoryRestore {
+        token: OneOrMany,
+    },
+    MemorySwitch {
+        client: Client,
+        on: bool,
+    },
+    MemoryLook {
+        place: Option<String>,
+        client: Option<Client>,
+        language: String,
+        missed: Option<bool>,
+    },
     MemoryStop,
-    MemoryApply { place: String, change: Option<String>, right: Option<usize> },
-    MemoryLeave { place: String, change: String, back: Option<bool> },
+    MemoryApply {
+        place: String,
+        change: Option<String>,
+        right: Option<usize>,
+    },
+    MemoryLeave {
+        place: String,
+        change: String,
+        back: Option<bool>,
+    },
     MemoryAuto(Alone),
     RemoveAgent,
-    UnlockVault { passphrase: String },
-    ChangePasscode { current: String, next: String },
-    ForgetMcpKey { local_id: String },
+    UnlockVault {
+        passphrase: String,
+    },
+    ChangePasscode {
+        current: String,
+        next: String,
+    },
+    ForgetMcpKey {
+        local_id: String,
+    },
     SaveMcp(Spec),
-    DeleteMcp { local_id: String },
-    RouteTools { key: String },
+    DeleteMcp {
+        local_id: String,
+    },
+    RouteTools {
+        key: String,
+    },
     CheckSkills,
-    TestSkills { client: Client, ids: Vec<String> },
-    KeepSkill { skill: String, keep: bool },
-    InstallSkill { from: Value, clients: Vec<Client>, scope: String, risk: Option<bool> },
-    RestoreSkill { removed: String },
-    RemoveSkills { ids: Vec<String> },
+    TestSkills {
+        client: Client,
+        ids: Vec<String>,
+    },
+    KeepSkill {
+        skill: String,
+        keep: bool,
+    },
+    InstallSkill {
+        from: Value,
+        clients: Vec<Client>,
+        scope: String,
+        risk: Option<bool>,
+    },
+    RestoreSkill {
+        removed: String,
+    },
+    RemoveSkills {
+        ids: Vec<String>,
+    },
     UseApp(Order),
     DropApp(Drop),
-    SleepAuto { enabled: bool },
+    SleepAuto {
+        enabled: bool,
+    },
     Sleep,
-    Answers { answers: IndexMap<String, String> },
-    Distill { file: String, query: String },
-    ReadDocuments { add: Option<Vec<String>>, file: Option<String>, topic: Option<String> },
-    Documents { remove: Option<String>, every: Option<f64> },
-    Grow { sessions: Option<bool>, documents: Option<bool>, now: Option<bool> },
-    TestDrafts { names: Vec<String>, client: Client },
+    Answers {
+        answers: IndexMap<String, String>,
+    },
+    Distill {
+        file: String,
+        query: String,
+    },
+    ReadDocuments {
+        add: Option<Vec<String>>,
+        file: Option<String>,
+        topic: Option<String>,
+    },
+    Documents {
+        remove: Option<String>,
+        every: Option<f64>,
+    },
+    Grow {
+        sessions: Option<bool>,
+        documents: Option<bool>,
+        now: Option<bool>,
+    },
+    TestDrafts {
+        names: Vec<String>,
+        client: Client,
+    },
     StopTests,
-    Resolve { accept: bool },
-    RemoveSkill { name: String },
-    DocumentDraft { names: Vec<String>, accept: bool },
-    Drive { client: Client, limit: Option<u64>, locale: Option<String>, size: Option<Size> },
-    Launch { client: Client, task: Option<String> },
-    Scan { source: String, auto: Option<bool> },
+    Resolve {
+        accept: bool,
+    },
+    RemoveSkill {
+        name: String,
+    },
+    DocumentDraft {
+        names: Vec<String>,
+        accept: bool,
+    },
+    Drive {
+        client: Client,
+        limit: Option<u64>,
+        locale: Option<String>,
+        size: Option<Size>,
+    },
+    Launch {
+        client: Client,
+        task: Option<String>,
+    },
+    Scan {
+        source: String,
+        auto: Option<bool>,
+    },
     QuickLearn,
-    Route { key: String, enabled: bool },
-    Install { client: Client },
-    Auto { enabled: bool, interval: f64, source: String },
-    SetIcon { icon: Option<Value> },
-    Instructions { text: String },
-    Freehand { enabled: bool },
-    SyncShare { on: bool },
-    SyncSolve { picks: Option<Vec<Pick>>, rest: Option<Rule> },
-    SyncUndo { gaps: Vec<String> },
-    SyncLeave { gap: String, back: Option<bool> },
-    SyncAuto { rule: Option<Rule> },
+    Route {
+        key: String,
+        enabled: bool,
+    },
+    Install {
+        client: Client,
+    },
+    Auto {
+        enabled: bool,
+        interval: f64,
+        source: String,
+    },
+    SetIcon {
+        icon: Option<Value>,
+    },
+    Instructions {
+        text: String,
+    },
+    Freehand {
+        enabled: bool,
+    },
+    SyncShare {
+        on: bool,
+    },
+    SyncSolve {
+        picks: Option<Vec<Pick>>,
+        rest: Option<Rule>,
+    },
+    SyncUndo {
+        gaps: Vec<String>,
+    },
+    SyncLeave {
+        gap: String,
+        back: Option<bool>,
+    },
+    SyncAuto {
+        rule: Option<Rule>,
+    },
     SetUp(SetUp),
     Rollback,
-    Review { action: String, key: String },
+    Review {
+        action: String,
+        key: String,
+    },
 }
 /// What is the same in most requests.
 #[derive(Deserialize, Default)]

@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from 'react'
+import { memo, useState, type ReactNode, type Ref } from 'react'
 import { Freehand } from '../features/freehand/Freehand'
 import { Grown } from '../features/grown/Grown'
 import { Overview } from '../features/overview/Overview'
@@ -20,23 +20,36 @@ import { useNews } from './useNews'
 import { ScreenFrame } from './ScreenFrame'
 import { ViewBar } from './ViewBar'
 
-const AgentMemory = part(() => import('../features/memory/AgentMemory').then((m) => m.AgentMemory))
+const AgentMemory = part(
+  () => import('../features/memory/AgentMemory').then((m) => m.AgentMemory),
+  'memory',
+)
 
-/** One agent: its name, its tabs and the page of the chosen tab. */
-export function AgentView({
-  live,
-  ctx,
+/** The page of the chosen tab. */
+const Shown = memo(function Shown({
   page,
   mapKey,
-  showMap,
-  swapTo,
-  add,
-  error,
+  live,
+  ctx,
   ref,
-}: {
+}: Pick<Props, 'page' | 'mapKey' | 'live' | 'ctx' | 'ref'>) {
+  if (page === 'home')
+    return <Overview key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} now={live} />
+  if (page === 'agentTerminals') return <AgentTerminals ctx={ctx} />
+  if (page === 'running') return <Running ctx={ctx} now={live} />
+  if (page === 'results') return <Preview ctx={ctx} />
+  if (page === 'memory') return <AgentMemory ctx={ctx} />
+  if (page === 'grown') return <Grown ctx={ctx} />
+  if (page === 'free') return <Freehand ctx={ctx} />
+  return <ScreenFrame ref={ref} ctx={ctx} page={page} />
+})
+
+type Props = {
   live: LiveState
   ctx: Ctx
   page: AgentPage
+  /** Where the user is on the way to. The tab answers at once, and a large page takes a moment. */
+  aim: AgentPage
   /** Changes when the map has to start again from its first view. */
   mapKey: number
   showMap: () => void
@@ -45,7 +58,10 @@ export function AgentView({
   add: () => void
   error: ReactNode
   ref: Ref<HTMLElement>
-}) {
+}
+
+/** One agent: its name, its tabs and the page of the chosen tab. */
+export function AgentView({ live, ctx, page, aim, mapKey, showMap, swapTo, add, error, ref }: Props) {
   const { t } = useI18n()
   const { a, go } = ctx
   const [place, setPlace] = useState<HTMLElement | null>(null)
@@ -53,12 +69,12 @@ export function AgentView({
   const tab = tabOf(page)
   return (
     <BarPlace value={place}>
-      <AgentHeader ctx={ctx} page={page} swapTo={swapTo} add={add} />
+      <AgentHeader ctx={ctx} page={aim} swapTo={swapTo} add={add} />
       <AgentTabs
         a={a}
         live={live.live}
         sessions={runningIn(ctx, page === 'agentTerminals', live.live)}
-        chosen={tab}
+        chosen={tabOf(aim)}
         choose={(next) => (next === 'home' ? showMap() : go(next))}
       />
       <DetailsFrame>
@@ -77,23 +93,7 @@ export function AgentView({
               {t('app.workerWaiting')}
             </button>
           )}
-          {page === 'home' ? (
-            <Overview key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} now={live} />
-          ) : page === 'agentTerminals' ? (
-            <AgentTerminals ctx={ctx} />
-          ) : page === 'running' ? (
-            <Running ctx={ctx} now={live} />
-          ) : page === 'results' ? (
-            <Preview ctx={ctx} />
-          ) : page === 'memory' ? (
-            <AgentMemory ctx={ctx} />
-          ) : page === 'grown' ? (
-            <Grown ctx={ctx} />
-          ) : page === 'free' ? (
-            <Freehand ctx={ctx} />
-          ) : (
-            <ScreenFrame ref={ref} ctx={ctx} page={page} />
-          )}
+          <Shown page={page} mapKey={mapKey} live={live} ctx={ctx} ref={ref} />
         </div>
       </DetailsFrame>
     </BarPlace>

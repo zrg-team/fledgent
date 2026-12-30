@@ -342,22 +342,20 @@
   flex: none;
   align-items: flex-end;
   gap: 2px;
-  height: 18px;
+  height: 14px;
 }
-.rnBeat i {
+.rnBeat path {
+  fill: var(--hair2);
+}
+.rnBeat path[data-on] {
+  fill: color-mix(in oklab, var(--accent) 55%, var(--surface));
+}
+.rnBeat > i {
   width: 3px;
   height: 100%;
   border-radius: 1.5px;
-  background: var(--hair2);
-  transform: scaleY(var(--h));
-  transform-origin: bottom;
-  transition: transform 0.3s ease;
-}
-.rnBeat i[data-on='true'] {
-  background: color-mix(in oklab, var(--accent) 55%, var(--surface));
-}
-.rnBeat[data-live='true'] i:last-child {
   background: var(--accent);
+  transform-origin: bottom;
   animation: rnBar 0.9s ease-in-out infinite alternate;
 }
 
@@ -550,40 +548,6 @@
 }
 .rnPill[data-left='true'] :is(svg, time) {
   color: var(--caution);
-}
-
-/* ---------- Light on the wires: a bright head and the glow it leaves behind ---------- */
-.rnLights {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.rnLights i {
-  position: absolute;
-  top: -3px;
-  left: calc(3px - var(--tail, 9px));
-  width: var(--tail, 9px);
-  height: 6px;
-  /* It turns around its head, which is on the wire. */
-  transform-origin: calc(100% - 3px) 50%;
-  opacity: 0;
-  will-change: transform, opacity;
-}
-.rnLights i::before,
-.rnLights i::after {
-  content: '';
-  position: absolute;
-  inset: 0 3px 0 0;
-  background: linear-gradient(90deg, transparent, var(--accent) 60%);
-  clip-path: polygon(0 50%, 100% 0, 100% 100%);
-}
-.rnLights i::after {
-  inset: 0 0 0 auto;
-  width: 6px;
-  border-radius: 50%;
-  background: var(--spark);
-  box-shadow: 0 0 9px 2px var(--accent);
-  clip-path: none;
 }
 
 /* ---------- Nobody here ---------- */

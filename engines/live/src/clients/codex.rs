@@ -203,7 +203,7 @@ fn call(tool: &str, text: &str, root: &str) -> (Act, String, Asked) {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Thread {
     id: String,
     log: PathBuf,
@@ -216,6 +216,7 @@ struct Thread {
     nick: Option<String>,
     role: Option<String>,
     created: i64,
+    cli: bool,
     child: bool,
     parent: Option<String>,
 }
@@ -359,6 +360,7 @@ fn threads(path: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
             nick: text(9)?,
             role: text(10)?,
             created: r.get::<_, i64>(11)? * 1000,
+            cli: source.is_empty() || source == "cli",
             child: source.contains("subagent"),
             parent: text(13)?.or_else(|| {
                 let from = source.split("\"parent_thread_id\":\"").nth(1)?;
@@ -387,27 +389,53 @@ fn follow(w: &mut Watch, path: &Path) -> Option<Track> {
 /// The program that shows a thread, and whether it can be stopped for it. `by` are the programs that
 /// have its log open. The desktop app of Codex has several programs of the same name, and they run
 /// beside the one in a terminal. So the folder only counts when nobody says who has the log.
-fn shows(w: &Watch, programs: &[u32], by: &[u32], dir: &Path) -> (Option<u32>, bool) {
+fn shows(w: &Watch, programs: &[u32], by: &[u32], thread: &Thread) -> (Option<u32>, bool) {
     let get = |pid: &u32| w.procs.all.get(pid);
     let own = |pid: &u32| get(pid).is_some_and(|p| !serves(&p.args));
     // With an npm install, it is a program below this one.
     let has = |pid: &u32| {
-        let below = |b| w.procs.above(b, |a| a.pid == *pid).is_some();
+        // A script that only reads a log may itself have been started by a different agent.
+        let below = |b: &Proc| {
+            b.client == Some(Client::Codex) && w.procs.above(b, |a| a.pid == *pid).is_some()
+        };
         by.iter().any(|b| b == pid || get(b).is_some_and(below))
     };
-    // On Windows, Codex writes down the long form of a folder and the system says the short one.
-    let here =
-        |pid: &u32| get(pid).and_then(|p| p.cwd.as_ref()).is_some_and(|cwd| w.same(cwd, dir));
-    let mut list: Vec<u32> = programs.iter().copied().filter(has).collect();
-    if list.is_empty() {
-        list = programs.iter().copied().filter(here).collect();
+    // Fledgent passes the thread ID after the options of "resume", before any prompt.
+    let resumed = |pid: &u32| {
+        let mut args = get(pid)?.args.iter().take_while(|a| *a != "--");
+        args.find(|a| *a == "resume")?;
+        args.last().filter(|a| !a.starts_with('-'))
+    };
+    let possible = |pid: &u32| {
+        if !by.is_empty() {
+            return has(pid);
+        }
+        // When the system cannot tell, a thread of an editor must not take a nearby terminal.
+        let Some(p) = get(pid) else { return false };
+        if own(pid) {
+            if let Some(id) = resumed(pid) {
+                return id == &thread.id;
+            }
+            if !thread.cli {
+                return false;
+            }
+        }
+        // On Windows Codex writes the long form of a folder and the system says the short one.
+        p.cwd.as_ref().is_some_and(|cwd| w.same(cwd, &thread.cwd))
+    };
+    let list: Vec<u32> = programs.iter().copied().filter(possible).collect();
+    let mut terminals = list.iter().filter(|pid| own(pid));
+    let first = terminals.next();
+    if terminals.next().is_some() {
+        // Several terminals in one folder are common. Their order says nothing about ownership.
+        let mut exact = list.iter().filter(|pid| own(pid) && resumed(pid) == Some(&thread.id));
+        let one = exact.next().copied().filter(|_| exact.next().is_none());
+        return (one, false);
     }
-    // Only a program that shows this one thread and nothing else can be stopped for it.
-    let closes = matches!(&list[..], [pid] if own(pid));
-    let known = list.iter().find(|pid| own(pid)).or(list.first());
-    // One behind an editor has threads in many folders.
-    let editor = || programs.iter().find(|pid| !own(pid)).or(programs.first());
-    (known.or_else(editor).copied(), closes)
+    // An editor has threads in many folders. Never borrow an unrelated terminal as a fallback.
+    let editor = || programs.iter().find(|pid| !own(pid) && by.is_empty());
+    let known = first.or(list.first()).or_else(editor);
+    (known.copied(), first.is_some() && list.len() == 1)
 }
 
 fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
@@ -456,7 +484,9 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         // The log of a loaded thread is open. If the system does not say, trust a recent one. Its last
         // call would not do: a thread that only talks has none.
         let by = w.holders(&x.log, &pids);
-        if !by.as_ref().map_or(now - written < 1_800_000, |by| !by.is_empty()) {
+        // On Windows other programs can also be reading the log.
+        let open = |by: &[u32]| by.iter().any(|pid| pids.contains(pid));
+        if !by.as_deref().map_or(now - written < 1_800_000, open) {
             w.keep(x.log, t);
             continue;
         }
@@ -476,7 +506,7 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         }
         let mut s = w.at(Client::Codex, &x.cwd);
         w.describe(&mut s, &t, now);
-        (s.pid, s.closes) = shows(w, &shown, by.as_deref().unwrap_or_default(), &x.cwd);
+        (s.pid, s.closes) = shows(w, &shown, by.as_deref().unwrap_or_default(), &x);
         if let Some(place) = &mut s.place {
             place.host = if s.closes { Host::Terminal } else { Host::App };
         }
@@ -555,7 +585,8 @@ mod tests {
             at(13, 1, &script, &other),
             at(14, 13, &["codex"], &other),
         ]);
-        let of = |by: &[u32], dir: &Path| shows(&w, &[10, 11, 12, 13], by, dir);
+        let thread = |dir: &Path| Thread { cwd: dir.into(), cli: true, ..Thread::default() };
+        let of = |by: &[u32], dir: &Path| shows(&w, &[10, 11, 12, 13], by, &thread(dir));
         assert_eq!(of(&[12], &long), (Some(12), true));
         // It can work in another folder than its thread, and the folder can have another program.
         assert_eq!(of(&[12], &other), (Some(12), true));
@@ -563,9 +594,38 @@ mod tests {
         assert_eq!(of(&[14], &long), (Some(13), true));
         // Nobody says who has it: the one in this folder, before the one that works for an app.
         assert_eq!(of(&[], &long), (Some(12), false));
-        assert_eq!(shows(&w, &[10, 12], &[], &long), (Some(12), true));
-        assert_eq!(shows(&w, &[12, 10], &[], Path::new("/none")), (Some(10), false));
+        assert_eq!(shows(&w, &[10, 12], &[], &thread(&long)), (Some(12), true));
+        assert_eq!(shows(&w, &[12, 10], &[], &thread(Path::new("/none"))), (Some(10), false));
         fs::remove_dir_all(repo).unwrap();
+    }
+    #[test]
+    fn two_terminals_in_one_folder_do_not_exchange_threads() {
+        let dir = std::env::temp_dir();
+        let at = |pid, parent, args: &[&str]| {
+            let mut p = proc(pid, parent, 0, args);
+            p.cwd = Some(dir.clone());
+            p
+        };
+        let mut w = Watch::default();
+        w.procs = Procs::of(vec![
+            at(10, 1, &["codex"]),
+            at(11, 1, &["codex"]),
+            at(12, 1, &["codex", "resume", "-c", "option", "old", "--", "prompt"]),
+            at(13, 10, &["node", "inspect.js"]),
+            at(14, 1, &["codex", "app-server"]),
+        ]);
+        let thread = Thread { cwd: dir, id: "new".into(), cli: true, ..Thread::default() };
+        let of = |by: &[u32]| shows(&w, &[10, 11, 12], by, &thread);
+        assert_eq!(of(&[10]), (Some(10), true));
+        assert_eq!(of(&[11, 13]), (Some(11), true));
+        assert_eq!(of(&[13]), (None, false));
+        assert_eq!(of(&[10, 11]), (None, false));
+        assert_eq!(of(&[]), (None, false));
+        assert_eq!(shows(&w, &[12], &[], &thread), (None, false));
+        let resumed = Thread { id: "old".into(), ..thread.clone() };
+        assert_eq!(shows(&w, &[10, 11, 12], &[], &resumed), (Some(12), false));
+        let editor = Thread { cli: false, ..thread };
+        assert_eq!(shows(&w, &[10, 14], &[], &editor), (Some(14), false));
     }
     #[test]
     fn follows_turns() {

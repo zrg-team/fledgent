@@ -458,6 +458,39 @@
   font-weight: 580;
   letter-spacing: -0.012em;
 }
+/* One line. The ID of a session goes below it, out of sight, when not even its start has room. */
+.tmPane .tmTitle small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0 8px;
+  height: 1.45em;
+  overflow: hidden;
+}
+.tmTitle small > .cut:first-child {
+  max-width: 100%;
+}
+.tmId {
+  flex: 1 1 76px;
+  max-width: max-content;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+button.tmId {
+  gap: 5px;
+  min-width: 0;
+  border-radius: 4px;
+  outline-offset: -2px;
+}
+.tmId svg {
+  width: 11px;
+  height: 11px;
+}
+button.tmId:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
 .tmPane > header > .tmTree {
   flex: 0 1 auto;
   max-width: 190px;

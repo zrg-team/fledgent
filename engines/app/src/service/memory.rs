@@ -41,6 +41,8 @@ pub struct Done {
     /// on, or that the user has ended it.
     pub found: Option<usize>,
     pub made: Option<usize>,
+    /// So many memories were not compared, because their question had no answer.
+    pub missed: Option<usize>,
     pub stopped: Option<bool>,
 }
 pub struct Memory {

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useLocal } from '../../lib/useLocal'
+import { useShared } from '../../lib/useSteady'
 import { useUsage } from '../costs/useUsage'
 import { waysOf } from '../grown/ways'
 import { reread, usePlace } from '../memory/store'
@@ -18,13 +19,6 @@ import { lessonsOf, runsOf, waitingOf } from './model'
  */
 const rare = 300000
 
-/** The last value for as long as the new one says the same, so that nothing is drawn again for it. */
-function useSame<T>(next: T): T {
-  const last = useRef(next)
-  if (JSON.stringify(last.current) !== JSON.stringify(next)) last.current = next
-  return last.current
-}
-
 /** Everything that the overview says about the project, each part from where its own page has it. */
 export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
   const { t } = useI18n()
@@ -32,8 +26,8 @@ export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
   const live = useLocal(now)
   // What a session does at each moment is on its own page. Here only its name and its state count.
   const here = ctx.terminals.list.filter((x) => x.agent === a.id && !x.ended)
-  const runs = useSame(live && runsOf(live, here)),
-    branches = useSame(
+  const runs = useShared(live && runsOf(live, here)),
+    branches = useShared(
       useMemo(() => live && [{ id: '', branch: live.branch }, ...live.trees].map(plainTree), [live]),
     )
   const { value: memory, problem: unread } = usePlace(a.id, rare),
@@ -45,16 +39,16 @@ export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
     before.current = busy
   }, [busy])
   // The project is a new object after each update. The map is only measured again for a new list.
-  const ways = useSame(useMemo(() => waysOf(a, t), [a, t])),
-    skills = useSame(useMemo(() => growingOf(a, ways, t), [a, ways, t]))
+  const ways = useShared(useMemo(() => waysOf(a, t), [a, t])),
+    skills = useShared(useMemo(() => growingOf(a, ways, t), [a, ways, t]))
   const { results } = useResults(a.id, busy > 0, { follow: false })
   const usage = useUsage(ctx).data,
     storage = useStorage(ctx, false).totals
   const lessons = useMemo(() => lessonsOf(skills, memory, t), [skills, memory, t])
-  return {
+  return useShared({
     ...{ runs, branches, memory, unread, tidy, ways, skills, results, usage, storage, lessons },
     waiting: waitingOf(skills, runs ?? [], tidies ? undefined : memory),
-  }
+  })
 }
 export type Whole = ReturnType<typeof useWhole>
 const plainTree = ({ id, branch }: { id: string; branch: string | null }) => ({ id, branch })

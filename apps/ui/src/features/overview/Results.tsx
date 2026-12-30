@@ -1,6 +1,6 @@
 import type { Result } from '@fledgent/contracts'
 import { AppWindow, FileCheck, FolderOpen, SquareArrowOutUpRight } from 'lucide-react'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { preview } from '../../services/api'
 import { icons, nameOf } from '../preview/model'
@@ -15,7 +15,7 @@ const most = 4
  * The newest thing that somebody can look at, as a small picture. A click shows it larger, with the
  * others below. Each of them is one more click away, and opens in the browser or in its folder.
  */
-export function Results({ ctx, whole: { results }, folds, port }: Shared) {
+export const Results = memo(function Results({ ctx, whole: { results }, folds, port }: Shared) {
   const { t, fmt, locale } = useI18n()
   const { a, fail } = ctx
   const files = [...(results?.files ?? [])].sort((x, y) => y.at - x.at),
@@ -103,4 +103,4 @@ export function Results({ ctx, whole: { results }, folds, port }: Shared) {
       )}
     </div>
   )
-}
+})

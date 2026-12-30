@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { FlowMap } from '../../components/flow/FlowMap'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -21,7 +21,7 @@ import { filesOf, filesRead, waysOf } from './ways'
  * How your project learns: each skill with the source it is from, how far it has come, and who has it
  * in the end. Every wire goes from one source to one skill, and on to the project once it is added.
  */
-export function Grown({ ctx }: { ctx: Ctx }) {
+export const Grown = memo(function Grown({ ctx }: { ctx: Ctx }) {
   const { t } = useI18n()
   const { a } = ctx
   const all = grownOf(a, t),
@@ -79,4 +79,4 @@ export function Grown({ ctx }: { ctx: Ctx }) {
       }
     />
   )
-}
+})

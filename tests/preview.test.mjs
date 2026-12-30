@@ -237,6 +237,43 @@ test('a session has only its own files, and their code can be read', async (t) =
   assert.deepEqual(await open('src/basket.ts'), { failed: 'resultGone' })
 })
 
+test('session files keep their exact paths and default-app permissions', async (t) => {
+  const mock = 'docs/ui concepts/header.html'
+  const { ask, root, base } = await setup(t, {
+    [mock]: page('Header'),
+    'other/ui concepts/header.html': page('Elsewhere'),
+    'dist/index.html': page('Old'),
+    'bin/make.cmd': '@echo example',
+    README: 'Start here',
+  })
+  const log = path.join(base, 'home/.claude/projects/x/header.jsonl')
+  const content = [
+    ...[path.join(root, mock), 'bin/../bin/make.cmd', 'README'].map((file_path, i) => ({
+      type: 'tool_use',
+      id: String(i),
+      name: 'Write',
+      input: { file_path },
+    })),
+    { type: 'tool_use', id: 'r', name: 'Bash', input: { command: 'cat dist/index.html' } },
+    { type: 'text', text: 'I checked dist/index.html' },
+  ]
+  fs.mkdirSync(path.dirname(log), { recursive: true })
+  const timestamp = new Date(Date.now() - 5000).toISOString()
+  fs.writeFileSync(log, JSON.stringify({ type: 'assistant', timestamp, message: { content } }) + '\n')
+  const session = { client: 'claude', key: 'header' }
+  const { files } = await ask('previewList', { session })
+  assert.deepEqual(files.map((x) => x.path).sort(), ['README', 'bin/make.cmd', mock])
+  assert.deepEqual(
+    files.filter((x) => x.external).map((x) => x.path),
+    [mock],
+  )
+  assert.equal((await ask('previewRead', { path: 'README' })).text, 'Start here')
+  assert.deepEqual(await ask('previewShow', { path: 'bin/make.cmd', where: 'program' }), {
+    failed: 'resultGone',
+  })
+  assert.deepEqual((await ask('previewList', { session: { ...session, key: 'other' } })).files, [])
+})
+
 test('an open page hears of changes, and a video is sent in parts', async (t) => {
   const { open, put } = await setup(t, {
     'index.html': page('One'),

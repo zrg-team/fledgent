@@ -43,7 +43,7 @@ export function TidyStart({
     )
   const asked = client ?? (e.clients.length === 1 ? e.clients[0] : undefined)
   const news = e.fresh > 0,
-    clean = !found && !news
+    clean = !found && !news && !e.missed
   const ask = (
     <div className="tidyStart">
       <ul className="tidyEffort">
@@ -88,8 +88,10 @@ export function TidyStart({
           <p className="tidyQuiet">
             {[
               t('tidy.last', { time: fmt.time(e.at) }),
-              news ? t('tidy.fresh', { count: e.fresh }) : t('tidy.freshNone'),
-            ].join(' · ')}
+              news ? t('tidy.fresh', { count: e.fresh }) : !e.missed && t('tidy.freshNone'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         </div>
       )}

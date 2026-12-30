@@ -45,8 +45,7 @@ export function BuildView({
   chosen: string
 }) {
   const { t } = useI18n()
-  const ports = usePorts(board, partOf(s, chosen), ctx.a, s),
-    { port } = ports
+  const port = usePorts(board, partOf(s, chosen), ctx.a, s)
   const b = s.proof,
     doc = s.origin === 'resource',
     refs = s.source_trajectories,
@@ -55,7 +54,7 @@ export function BuildView({
   const lines = refs.map((_, i) => 'line-' + i),
     checks = validation.map((_, i) => 'check-' + i)
   return (
-    <Canvas board={board} ports={ports} label={skillLabel(s, t)} name="skillMap">
+    <Canvas board={board} label={skillLabel(s, t)} name="skillMap">
       {doc ? (
         <>
           <Node

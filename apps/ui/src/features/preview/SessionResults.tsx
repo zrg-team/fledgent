@@ -1,10 +1,11 @@
-import type { AgentTerminal } from '@fledgent/contracts'
+import type { AgentTerminal, Result } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { FileCheck, Maximize2, X } from 'lucide-react'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
+import { mac } from '../../lib/keys'
 import { listeners, website } from './model'
 import { ResultList } from './ResultList'
 import { SiteView } from './SiteView'
@@ -22,6 +23,7 @@ export function SessionResults({
   now: { results, problem, refresh },
   picked,
   pick,
+  external,
   close,
 }: {
   ctx: Ctx
@@ -32,6 +34,7 @@ export function SessionResults({
   now: ReturnType<typeof useResults>
   picked?: Picked
   pick: (next?: Picked) => void
+  external: (file: Result) => void
   close: () => void
 }) {
   const { t } = useI18n()
@@ -87,7 +90,19 @@ export function SessionResults({
           </header>
           {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
           {results && (results.files.length > 0 || results.site) ? (
-            <ResultList results={results} choose={(path) => pick({ path })} since={since} />
+            <>
+              <ResultList
+                results={results}
+                choose={(path) => pick({ path })}
+                external={external}
+                since={since}
+              />
+              {results.files.some((x) => x.external) && (
+                <small className="pvShortcut">
+                  {t('preview.defaultHint', { key: mac ? '⌘' : 'Ctrl' })}
+                </small>
+              )}
+            </>
           ) : known && !results ? (
             !problem && (
               <div className="pvEmpty">

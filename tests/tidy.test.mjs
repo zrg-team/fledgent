@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { until } from './home.mjs'
-import { merge, shop } from './notes.mjs'
+import { merge, note, shop } from './notes.mjs'
 
 test('a client finds what repeats, and the user decides', { timeout: 120000 }, async (t) => {
   const w = await shop(t)
@@ -116,12 +116,61 @@ test(
     w.put('answer.txt', 'I would rather not.')
     const bad = await w.reply({ op: 'memoryLook', place: w.id, language: 'English' })
     assert.equal(bad.message.code, 'tidyAnswer')
+    assert.equal(w.asked().length, 6, 'it was asked three times')
     w.put('hold', '')
     const work = w.look()
-    await until(async () => w.asked().length === 5, 'the next question')
+    await until(async () => w.asked().length === 7, 'the next question')
     await w.ask({ op: 'memoryStop' })
     assert.deepEqual(await work, { id: null, token: null, found: 0, stopped: true })
     assert.equal((await w.tidy()).run, null)
+  },
+)
+
+test(
+  'a question without an answer is asked again, and costs only its own memories',
+  { timeout: 120000 },
+  async (t) => {
+    const w = await shop(t)
+    const refuse = (words) => w.put('refuse.json', JSON.stringify(words))
+    const room = async () => (await w.tidy()).places[0]
+    // Two of these fill a question, so there are two questions.
+    for (const name of ['alpha', 'gamma', 'delta', 'kappa'])
+      w.put(w.folder + name + '.md', note(name, `Only ${name}. ` + `${name}word `.repeat(7500)))
+    w.says(merge)
+
+    // The client is only busy for a moment. Nobody has to know.
+    refuse({ 'Only alpha': 1 })
+    const first = w.look()
+    const { again } = await until(async () => {
+      const { run } = await w.tidy()
+      return run?.again && run
+    }, 'the second try')
+    assert.equal(again, 1)
+    assert.deepEqual(await first, { id: null, token: null, found: 1 })
+    assert.equal(w.asked().length, 3)
+    assert.deepEqual([(await room()).missed, (await room()).fresh], [0, 0])
+
+    // Without an answer to one of them, what the other one has found is there.
+    const [open] = (await room()).changes
+    await w.ask({ op: 'memoryApply', place: w.id, change: open.id })
+    w.says()
+    await w.ask({ op: 'memoryRestore', token: (await room()).done[0].token })
+    refuse({ 'Only alpha': 9 })
+    const { found, missed } = await w.look()
+    assert.deepEqual([found, missed], [0, (await room()).missed])
+    assert.ok(missed >= 2 && missed < 6, String(missed))
+    const asked = w.asked().length
+    assert.equal(asked, 3 + 1 + 3)
+
+    // Asked again, it is only about these.
+    refuse({})
+    const rest = { op: 'memoryLook', place: w.id, language: 'English', missed: true }
+    assert.deepEqual((await w.ask(rest)).memory, { id: null, token: null, found: 0 })
+    assert.equal(w.asked().length, asked + 1)
+    assert.match(w.asked().at(-1), /Only alpha/)
+    assert.equal((await room()).missed, 0)
+    assert.deepEqual((await w.ask(rest)).memory, { id: null, token: null, found: 0 }, 'nothing is left')
+    assert.equal(w.asked().length, asked + 1)
   },
 )
 
@@ -163,6 +212,7 @@ test('by itself it decides everything but contradictions', { timeout: 120000 }, 
     ...{ summary: 'The port has changed', reason: 'The run note is newer' },
   })
   const room = async () => (await w.tidy()).places[0]
+  w.put('answer.txt', 'no')
   await w.ask({ op: 'memoryAuto', place: w.id, on: true, language: 'English' })
   await until(async () => (await w.tidy()).problem, 'the first look, which has no answer yet')
 

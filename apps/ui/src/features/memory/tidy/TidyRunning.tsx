@@ -58,6 +58,7 @@ export function TidyRunning({
         {run?.steps
           ? t('tidy.step', { step: Math.min(run.step + 1, run.steps), steps: run.steps })
           : t('tidy.preparing')}
+        {!!run?.again && ' · ' + t('tidy.asksAgain', { count: run.again + 1 })}
         {run && ' · ' + elapsed(t, now - run.since)}
       </small>
       {!run?.auto && <small>{t('tidy.goOn')}</small>}

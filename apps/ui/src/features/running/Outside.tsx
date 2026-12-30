@@ -1,5 +1,6 @@
 import type { Live } from '@fledgent/contracts'
 import { AppWindow, CodeXml, Unplug } from 'lucide-react'
+import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { Elapsed } from './Elapsed'
@@ -8,7 +9,15 @@ import type { Open } from './nodes'
 const shown = 4
 
 /** What runs in the folder without an agent: a server in a terminal, the helpers of an editor. */
-export function Outside({ live, port, open }: { live: Live; port: Port; open: Open }) {
+export const Outside = memo(function Outside({
+  live,
+  port,
+  open,
+}: {
+  live: Live
+  port: Port
+  open: Open
+}) {
   const { t } = useI18n()
   const editor = live.programs.filter((p) => p.editor)
   const rest = live.programs.filter((p) => !p.editor)
@@ -49,4 +58,4 @@ export function Outside({ live, port, open }: { live: Live; port: Port; open: Op
       )}
     </button>
   )
-}
+})

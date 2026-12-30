@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSteady } from '../../lib/useSteady'
 
 /** Which nodes are open: every one with `all`, or none. Those in `turned` are the other way round. */
 type State = { all: boolean; turned: ReadonlySet<string> }
@@ -24,7 +25,7 @@ export function useFolds(project: string, first: string[]) {
       how(turned, old)
       return { ...old, turned }
     })
-  return {
+  return useSteady({
     state,
     /** Since when somebody looks at the map. */
     opened,
@@ -41,6 +42,6 @@ export function useFolds(project: string, first: string[]) {
     setAll: (all: boolean) => set({ all, turned: none }),
     /** Opens these and closes all others. */
     only: (ids: string[]) => set({ all: false, turned: new Set(ids) }),
-  }
+  })
 }
 export type Folds = ReturnType<typeof useFolds>

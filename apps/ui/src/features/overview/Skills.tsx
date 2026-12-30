@@ -163,7 +163,8 @@ function Next({ ctx, tests, x }: Shared & { x: Skill }) {
   if (w.before !== undefined && w.after !== undefined)
     return (
       <small data-tip={t('overview.proof')}>
-        <Change before={w.before} after={w.after} /> <span>{t('overview.right')}</span>
+        <Change before={w.before} after={w.after} />{' '}
+        <span className="whWord">{t('overview.right')}</span>
       </small>
     )
   return <small>{t(w.state === 'line' || w.soon ? 'way.soon' : 'way.untested')}</small>
@@ -435,7 +436,7 @@ export function SkillsHead({ ctx, alone: { on }, whole: { ways, skills }, tests,
       <strong>{t('app.page_grown')}</strong>
       <em>
         <b>{has}</b>
-        <span>{t('overview.skillsWord', { count: has })}</span>
+        <span className="whWord">{t('overview.skillsWord', { count: has })}</span>
       </em>
       {/* A single draft has its button in its own row. */}
       {drafts.length > 1 ? (

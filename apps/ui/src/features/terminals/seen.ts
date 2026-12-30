@@ -1,5 +1,5 @@
-import type { AgentTerminal, ElsewhereSession } from '@fledgent/contracts'
-import type { AppCtx } from '../../app/context'
+import type { AgentTerminal, ElsewhereSession, LiveSession } from '@fledgent/contracts'
+import type { AppCtx, Ctx } from '../../app/context'
 import { outsideMood } from './list'
 import { keyOf, moodOf, nameOf, titleOf, type Mood } from './model'
 
@@ -57,4 +57,21 @@ export function seenIn({ terminals, outside }: Pick<AppCtx, 'terminals' | 'outsi
 export function showSeen(ctx: AppCtx, { here, there }: Seen) {
   if (here) return ctx.openTerminal(here.id)
   if (there) ctx.lookAt(there)
+}
+
+/** Open one session from the project map, leaving its client where it is. */
+export function showLive(
+  ctx: Ctx,
+  { terminal, client, key }: Pick<LiveSession, 'terminal' | 'client' | 'key'>,
+) {
+  // The side-by-side view does not show sessions in other windows.
+  ctx.terminals.setView('one')
+  if (terminal) return ctx.openTerminal(terminal)
+  if (key) {
+    const other = ctx.outside.list.find((x) => x.client === client && x.key === key)
+    if (other) return ctx.lookAt(other)
+    // Running can see a new session before the list of other windows refreshes.
+    ctx.terminals.look({ kind: 'outside', name: keyOf({ client, key }) })
+  }
+  ctx.go('agentTerminals')
 }

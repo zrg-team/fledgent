@@ -1,5 +1,6 @@
 import { clients, minExamples } from '@fledgent/contracts'
 import { ArrowUpRight, LoaderCircle, MessagesSquare, RefreshCw, Sparkles } from 'lucide-react'
+import { memo } from 'react'
 import type { Ctx } from '../../app/context'
 import type { Port } from '../../components/canvas/useBoard'
 import { Logo } from '../../components/Logo'
@@ -14,7 +15,7 @@ import { Parts } from './Parts'
 import { Pips } from './Rail'
 
 /** The past sessions, one row for each client, with a wire to everything that they have taught. */
-export function SessionNodes({
+export const SessionNodes = memo(function SessionNodes({
   ctx,
   skills,
   port,
@@ -86,7 +87,7 @@ export function SessionNodes({
           <button className="nodeRow nodeSub learnMore" disabled={ctx.working} onClick={look}>
             <RefreshCw className={looking ? 'turning' : undefined} />
             <span className="cut">{t('way.findMore')}</span>
-            {teaches && <em>{teaches}</em>}
+            {teaches && <em className="onlyWide">{teaches}</em>}
           </button>
         ) : (
           <div className="nodeFoot learnNow">
@@ -102,4 +103,4 @@ export function SessionNodes({
       </div>
     </section>
   )
-}
+})

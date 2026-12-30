@@ -76,7 +76,7 @@ pub fn made(said: &mut Said, home: &Path, id: &str, depth: usize) {
 fn line(said: &mut Said, line: &[u8]) {
     let head = &line[..line.len().min(400)];
     let has = |text: &str| memmem::find(head, text.as_bytes()).is_some();
-    if said.has_begun() && !has("\"response_item\"") {
+    if said.has_begun() && !has("response_item") && !has("FileChange") && !has("patch_apply_end") {
         return;
     }
     let Ok(v) = serde_json::from_slice::<Value>(line) else { return };
@@ -85,27 +85,47 @@ fn line(said: &mut Said, line: &[u8]) {
     let (at, p) = (at.unwrap_or(0), &v["payload"]);
     let text = |name: &str| p[name].as_str().unwrap_or_default();
     match text("type") {
+        "patch_apply_end" | "item_completed" => {
+            let item = if text("type") == "patch_apply_end" {
+                p
+            } else if p["item"]["type"] == "FileChange" {
+                &p["item"]
+            } else {
+                return;
+            };
+            if item["success"] == false || item["status"] == "failed" {
+                return;
+            }
+            for (name, change) in item["changes"].as_object().into_iter().flatten() {
+                if change["type"] != "delete" {
+                    said.edits(change["move_path"].as_str().unwrap_or(name));
+                }
+            }
+        }
         _ if v["type"] != "response_item" => {}
         "message" if p["role"] == "assistant" => said.says_all(&p["content"]),
         "function_call" | "custom_tool_call" => {
             let given = p["arguments"].as_str().or(p["input"].as_str()).unwrap_or_default();
-            let mut patched = false;
-            for mark in ["*** Add File: ", "*** Update File: ", "*** Move to: "] {
-                for part in given.split(mark).skip(1) {
-                    // In a small program the end of a line is written as `\n`.
-                    let path = part.split(['\n', '\r']).next().unwrap_or("");
-                    let path = path.split("\\n").next().unwrap_or("");
-                    said.edits(path);
-                    patched = true;
-                }
-            }
             let input = serde_json::from_str::<Value>(given)
                 .ok()
                 .filter(Value::is_object)
                 .unwrap_or_else(|| Value::from(given));
-            if patched {
-                said.says_all(&input);
-            } else if input.is_object() {
+            let patch = input["input"].as_str().unwrap_or(given);
+            if text("name") == "apply_patch"
+                || patch.contains("*** Begin Patch\n")
+                || patch.contains("*** Begin Patch\\n")
+            {
+                for mark in ["*** Add File: ", "*** Update File: ", "*** Move to: "] {
+                    for part in patch.split(mark).skip(1) {
+                        // In a small program the end of a line is written as `\n`.
+                        let path = part.split(['\n', '\r']).next().unwrap_or("");
+                        let path = path.split("\\n").next().unwrap_or("");
+                        said.edits(path);
+                    }
+                }
+                return;
+            }
+            if input.is_object() {
                 said.tool(text("name"), text("call_id"), at, &input);
             } else {
                 said.runs(text("call_id"), at, &input);

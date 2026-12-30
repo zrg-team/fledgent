@@ -51,7 +51,7 @@
   color: var(--accent);
   scale: 1.06;
 }
-.vnode[data-chosen='true'] .gem {
+.vnode[data-chosen] .gem {
   box-shadow:
     0 0 0 1.5px var(--accent),
     0 0 0 6px var(--bg),
@@ -182,7 +182,7 @@
 :is(.signal, .record, .eliminated):hover {
   background: color-mix(in oklab, var(--ink) 3.5%, var(--surface));
 }
-.signal[data-chosen='true'],
+.signal[data-chosen],
 .record.selected {
   box-shadow:
     0 0 0 1.5px var(--accent),

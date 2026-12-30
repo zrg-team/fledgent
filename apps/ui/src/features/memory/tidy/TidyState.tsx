@@ -23,17 +23,18 @@ export function TidyState({
       <small>{t('common.reading')}</small>
     )
   const { run, problem, places } = value,
-    { own, at, fresh } = effortOf(places, false),
+    { own, at, fresh, missed } = effortOf(places, false),
     waiting = waitsIn(value).length,
     done = improvedIn(value)
   const running = run?.place === id && t('tidy.run', { client: names[run.client] })
   const last = at && [
     t('tidy.last', { time: fmt.time(at) }),
-    fresh ? t('tidy.fresh', { count: fresh }) : t('tidy.freshNone'),
+    missed ? t('tidy.missed', { count: missed }) : '',
+    fresh ? t('tidy.fresh', { count: fresh }) : missed ? '' : t('tidy.freshNone'),
   ]
   // A first look that did not work has nothing to say but why.
   const first = !problem && t(run ? 'tidy.autoNext' : 'tidy.autoSoon')
-  const state = !own ? t('tidy.few') : last ? last.join(' · ') : first
+  const state = !own ? t('tidy.few') : last ? last.filter(Boolean).join(' · ') : first
   return (
     <>
       {running ? (

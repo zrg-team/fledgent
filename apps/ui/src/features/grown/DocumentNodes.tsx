@@ -1,6 +1,6 @@
 import type { Nearby } from '@fledgent/contracts'
 import { ArrowUpRight, FileText, Files, FolderOpen, LoaderCircle, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import type { Port } from '../../components/canvas/useBoard'
 import { Popover } from '../../components/Popover'
@@ -16,7 +16,7 @@ import { nameOf } from './ways'
 const shown = 7
 
 /** The files that have taught something, one row for each, with a wire to every skill from it. */
-export function DocumentNodes({
+export const DocumentNodes = memo(function DocumentNodes({
   ctx,
   files,
   read,
@@ -99,7 +99,7 @@ export function DocumentNodes({
       )}
     </section>
   )
-}
+})
 
 /** Reads one more file or folder. */
 function useAdd({ send, doing, working }: Ctx) {
@@ -152,7 +152,7 @@ function Found({
           </span>
           <em>
             {adding === f.path ? <LoaderCircle className="turning" /> : <Plus />}
-            <span>{t('documents.add')}</span>
+            <span className="onlyWide">{t('documents.add')}</span>
           </em>
         </button>
       ))}

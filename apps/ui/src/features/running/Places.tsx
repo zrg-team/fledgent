@@ -1,5 +1,6 @@
 import type { Live } from '@fledgent/contracts'
 import { GitBranch } from 'lucide-react'
+import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { AgentAvatar } from '../agents/AgentAvatars'
@@ -23,7 +24,7 @@ const full = (percent: number) => ({
 })
 
 /** Where the work happens: the project folder and the worktrees in use. */
-export function Places({ agent, root, live, sessions, places, port, open }: Props) {
+export const Places = memo(function Places({ agent, root, live, sessions, places, port, open }: Props) {
   const { t, fmt } = useI18n()
   const name = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root
   const all = wholeOf(live, sessions)
@@ -77,4 +78,4 @@ export function Places({ agent, root, live, sessions, places, port, open }: Prop
       })}
     </div>
   )
-}
+})

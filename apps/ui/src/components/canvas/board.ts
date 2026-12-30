@@ -1,3 +1,4 @@
+import { Away } from './away'
 import {
   between,
   drag,
@@ -13,10 +14,12 @@ import {
   type Size,
   type View,
 } from './camera'
+import { Coast } from './coast'
 import { dodge } from './dodge'
 import { Motion, moving, shoot, type Shots } from './motion'
 import { inOrder, turnFor, turnOf } from './order'
 import { readOrder, readPlaces, saveOrder, savePlaces, type Places } from './places'
+import { Pointing } from './pointing'
 import { pathOf, route, type Curve } from './route'
 
 export type Link = Curve & {
@@ -28,6 +31,13 @@ export type Link = Curve & {
   fresh: boolean
   d: string
 }
+export const keyOf = ({ source, target }: Pick<Link, 'source' | 'target'>) => source + '-' + target
+/** A node with a name, and what its wires end at. */
+type Port = { id: string; el: HTMLElement; anchor: Element; card: HTMLElement | null; out: string[] }
+/** Where the wires of a node end. `row` is one of several in a card. */
+type End = { el: HTMLElement; box: Box; row: boolean; out: string[] }
+/** The parts of a map in the page. */
+type Parts = { room: HTMLElement; dots: HTMLElement; sheet: HTMLElement; ghosts: HTMLElement }
 /** What the buttons of a map show. */
 type State = { percent: number; moved: boolean }
 
@@ -65,6 +75,12 @@ const gliding = 220
 const settling = 500
 /** As long as a wire needs to fade in canvas.css. */
 const fading = 240
+/** So long after its last movement the map stands still. */
+const resting = 140
+/** A wheel that turns by so much at once is one of a mouse. A touchpad sends many small steps. */
+const notch = 40
+/** The dots of the background go on this far outside of the room, so that they can move with the map. */
+const skirt = 64
 
 /** A node that can be moved. Those inside another one move along with it. */
 type Piece = {
@@ -106,7 +122,10 @@ type Held =
  * free: the column closes up behind it, and it steps aside while something else needs its place.
  */
 export class CanvasBoard {
+  /** The room of the last map. The next one has the same, so it can be laid out for it at once. */
+  private static last?: Size
   private room?: HTMLElement
+  private dots?: HTMLElement
   private sheet?: HTMLElement
   private size: Size = { width: 0, height: 0 }
   private view: View = { x: Infinity, y: Infinity, zoom: 1 }
@@ -114,6 +133,10 @@ export class CanvasBoard {
   private atHome = true
   private homeZoom = 1
   private pieces: Piece[] = []
+  private ports: Port[] = []
+  private ends = new Map<string, End>()
+  /** The part of the map that has nodes, until one of them moves. */
+  private whole?: Box
   private places: Places
   private order: readonly string[]
   private history: Layout[] = []
@@ -129,19 +152,37 @@ export class CanvasBoard {
   private chosen = ''
   /** When the last movement ends, or 0. */
   private arrival = 0
+  /** Nodes are on their way, and not only the map. */
+  private traced = false
+  /** The timer that ends a movement of the map, or 0 while it stands still. */
+  private moves = 0
+  private coast = new Coast(({ x, y, zoom }, at) => {
+    if (zoom) this.look(zoomAt(this.view, at, Math.exp(zoom)), false, true)
+    else this.look(scroll(this.view, this.size, this.extent(), { x, y }), false, true)
+    this.carry()
+  })
   /** The size of the window. */
   private outer = ''
   /** When the map had something on it for the first time. */
   private opened = 0
   private motion = new Motion()
   private shots: Shots = new Map()
+  private sizes = new Map<Element, Size>()
   private ghosts?: HTMLElement
+  /** The nodes far outside of the room, which are not drawn. */
+  private away = new Away()
   /** For each wire whether it is a new one. */
   private wired = new Map<string, boolean>()
+  private trails = new Set<() => void>()
+  private early = new Set<() => void>()
 
-  /** For the page. Each is replaced only when it has changed. */
-  links: Link[] = []
-  /** The links without their course, which changes with every step of a drag. */
+  /** Who stands out because somebody points at it. */
+  readonly pointing = new Pointing()
+  /** What the page gives the map at first, so that it does not have to be laid out twice. */
+  readonly first?: { style: object; 'data-narrow'?: string }
+  /** All wires with their course, which changes with every step of a drag. */
+  readonly links = new Map<string, Link>()
+  /** For the page. Each is replaced only when it has changed. The course in it can be an old one. */
   net: Link[] = []
   /** Those that have just gone, while they fade. */
   gone: Link[] = []
@@ -158,6 +199,13 @@ export class CanvasBoard {
   ) {
     this.places = readPlaces(name)
     this.order = live ? readOrder(name) : []
+    const { last } = CanvasBoard
+    if (!last || fixed) return
+    const wide = this.wide(last)
+    this.first = {
+      style: { width: wide + 'px', '--fold': this.fold(last) + 'px' },
+      'data-narrow': wide < roomy ? '' : undefined,
+    }
   }
 
   follow = (tell: () => void) => {
@@ -167,15 +215,27 @@ export class CanvasBoard {
   private tell() {
     for (const tell of this.listeners) tell()
   }
+  /** For what is drawn along the wires. It is told about each new course, also while nodes move. */
+  trail = (draw: () => void) => {
+    this.trails.add(draw)
+    return () => void this.trails.delete(draw)
+  }
+  /** For what has to be measured before the nodes get their places. */
+  before = (measure: () => void) => {
+    this.early.add(measure)
+    return () => void this.early.delete(measure)
+  }
 
-  attach(room: HTMLElement, sheet: HTMLElement, ghosts: HTMLElement) {
-    this.room = room
-    this.sheet = sheet
-    this.ghosts = ghosts
-    this.watcher = new ResizeObserver(() => this.layout())
+  attach({ room, dots, sheet, ghosts }: Parts) {
+    Object.assign(this, { room, dots, sheet, ghosts })
+    // It tells about each element once at first, and by then all of them have been measured.
+    this.watcher = new ResizeObserver((all) => {
+      if (all.some(this.isNew)) this.layout()
+    })
     this.watcher.observe(room)
     const stop = new AbortController(),
       { signal } = stop
+    this.pointing.attach(room, signal)
     room.addEventListener('pointerdown', this.press, { signal })
     room.addEventListener('pointermove', this.move, { signal })
     room.addEventListener('pointerup', this.release, { signal })
@@ -193,13 +253,21 @@ export class CanvasBoard {
       this.watcher!.disconnect()
       this.watched.clear()
       this.pieces = []
+      this.ports = []
+      this.ends.clear()
       this.motion.end()
+      this.coast.stop()
+      this.land()
+      this.pointing.detach()
       ghosts.replaceChildren()
       this.shots.clear()
+      this.away.clear()
       this.wired.clear()
+      this.links.clear()
+      this.net = []
       this.gone = []
       this.opened = 0
-      this.room = this.sheet = this.ghosts = undefined
+      this.room = this.dots = this.sheet = this.ghosts = undefined
     }
   }
 
@@ -212,20 +280,36 @@ export class CanvasBoard {
     for (const el of now) if (!watched.has(el)) watcher.observe(el)
     this.watched = now
     this.layout()
+    this.pointing.update(
+      this.ports.map((p) => p.el),
+      this.net,
+      chosen,
+    )
     if (chosen && chosen !== this.chosen) this.show(chosen)
     this.chosen = chosen
+  }
+  /** Whether it has another size than when it was measured. */
+  private isNew = ({ target, borderBoxSize: [box] }: ResizeObserverEntry) => {
+    if (target === this.room)
+      return target.clientWidth !== this.size.width || this.high(this.room) !== this.size.height
+    const shot = this.sizes.get(target)
+    return (
+      !shot || Math.abs(shot.width - box!.inlineSize) >= 1 || Math.abs(shot.height - box!.blockSize) >= 1
+    )
   }
 
   /* Where the map stands */
 
   zoomBy(by: number, at: Point = { x: this.size.width / 2, y: this.size.height / 2 }, glide = false) {
     if (!this.size.width) return
+    this.coast.stop()
     this.atHome = false
-    this.look(zoomAt(this.view, at, by), glide)
+    this.look(zoomAt(this.view, at, by), glide, !glide)
   }
   /** As it was when the page opened. */
   home() {
     if (!this.size.width) return
+    this.coast.stop()
     this.atHome = true
     this.view = { x: Infinity, y: Infinity, zoom: 1 }
     this.look(this.homeView(), true)
@@ -233,13 +317,13 @@ export class CanvasBoard {
   /** All of the map, even if the text gets small. */
   fit() {
     if (!this.size.width) return
+    this.coast.stop()
     const map = this.extent(),
       { all } = fitting(this.size, map, this.best())
     this.atHome = all === this.homeZoom
     this.look(settle({ ...this.view, zoom: all }, this.size, map), true)
   }
-  private best() {
-    const { width, height } = this.size
+  private best({ width, height } = this.size) {
     // Points can be drawn larger than they are. Text in columns has the right size already.
     if (this.fixed)
       return between(0.53, Math.min(width / this.fixed.width, height / this.fixed.height), 2)
@@ -253,46 +337,96 @@ export class CanvasBoard {
     const as = calm && this.homeZoom === this.view.zoom ? keep : settle
     return as({ ...this.view, zoom: this.homeZoom }, this.size, map)
   }
-  /** `glide` is quick after a click, and slow together with nodes that move. */
-  private look(view: View, glide: boolean | 'slow' = false) {
-    const { room, sheet } = this,
-      same = view.x === this.view.x && view.y === this.view.y && view.zoom === this.view.zoom
+  /**
+   * `glide` is quick after a click, and slow together with nodes that move. With `goes` this is one of
+   * many small steps, and the next one comes with the next picture.
+   */
+  private look(view: View, glide: boolean | 'slow' = false, goes = false) {
+    const { dots, sheet } = this
+    // Between two points of the screen, all letters would be blurred.
+    if (!goes) view = { ...view, x: Math.round(view.x), y: Math.round(view.y) }
+    const old = this.view,
+      same = view.x === old.x && view.y === old.y && view.zoom === old.zoom
     this.view = view
-    if (!room || !sheet) return
+    this.away.show(Number.isFinite(old.x) ? old : view, view, this.size)
+    if (!dots || !sheet) return
+    if (goes) this.lift()
     if (glide && !same) {
       sheet.dataset.gliding = glide === 'slow' ? 'slow' : 'quick'
-      this.trace(glide === 'slow' ? moving : gliding)
+      this.trace(glide === 'slow' ? moving : gliding, false)
     }
     const { x, y, zoom } = view
     sheet.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`
-    room.style.backgroundPosition = `${x}px ${y}px`
     let dot = 24 * zoom
     while (dot < 16) dot *= 2
-    room.style.backgroundSize = `${dot}px ${dot}px`
+    const to = (n: number) => (((n + skirt) % dot) + dot) % dot
+    // The dots are one picture that is moved, up to where the next dot has the same place.
+    dots.style.transform = `translate(${to(x) - dot}px, ${to(y) - dot}px)`
+    dots.style.backgroundSize = `${dot}px ${dot}px`
     const percent = Math.round(zoom * 100)
     if (percent !== this.state.percent) {
       this.state = { ...this.state, percent }
       this.tell()
     }
   }
-  /** The wires follow the nodes and the map on their way, for so many milliseconds. */
-  private trace(time: number) {
+  /**
+   * While the map moves it is one finished picture, and the browser only has to put it elsewhere. It is
+   * drawn anew when it stands still, because in another size that picture is not sharp.
+   */
+  private lift() {
+    const { sheet, moves } = this
+    if (!sheet) return
+    if (!moves) {
+      sheet.dataset.moving = ''
+      this.pointing.pause(true)
+    }
+    clearTimeout(moves)
+    this.moves = window.setTimeout(() => {
+      // Somebody holds it, and can go on at any time.
+      if (this.held) return this.lift()
+      this.land()
+      if (!this.room) return
+      this.look(this.view)
+      this.rest()
+    }, resting)
+  }
+  /** Nothing moves any more. What can not be seen now does not have to be drawn. */
+  private rest() {
+    if (this.arrival || this.moves || this.held || this.fixed) return
+    this.away.hide(this.view, this.size)
+    for (const draw of this.trails) draw()
+  }
+  private land() {
+    clearTimeout(this.moves)
+    this.moves = 0
+    delete this.sheet?.dataset.moving
+    this.pointing.pause(false)
+  }
+  /**
+   * Waits for so many milliseconds until everything has arrived. The wires follow the `nodes` on their
+   * way. When only the map glides they lie still on it.
+   */
+  private trace(time: number, nodes = true) {
     const { sheet } = this
     if (!sheet) return
     const running = this.arrival > 0
+    this.traced ||= nodes
     this.arrival = Math.max(this.arrival, performance.now() + time)
     if (running) return
     const step = () => {
       const here = this.sheet === sheet
-      if (here) this.draw()
+      if (here && this.traced) this.draw()
       const late = performance.now() - this.arrival
       if (here && (late < 0 || (late < 500 && this.motion.busy))) requestAnimationFrame(step)
       else {
         this.arrival = 0
+        this.traced = false
         delete sheet.dataset.gliding
         if (this.landing && !this.places.has(this.landing.dataset.move!)) this.landing.style.zIndex = ''
         this.landing = undefined
-        if (here) this.draw()
+        if (!here) return
+        this.draw()
+        this.rest()
       }
     }
     requestAnimationFrame(step)
@@ -300,12 +434,16 @@ export class CanvasBoard {
   /** Brings a node into view. */
   private show(id: string) {
     const el = this.sheet?.querySelector(`[data-port="${CSS.escape(id)}"]`)
+    this.coast.stop()
     if (el) this.look(reveal(this.view, this.size, this.boxOf(el)), true)
   }
   /** A node on the map, also while the map is on its way to another size. */
-  private boxOf(el: Element, box = this.sheet!.getBoundingClientRect()): Box {
-    const r = el.getBoundingClientRect(),
-      by = this.sheet!.offsetWidth / box.width
+  private boxOf(
+    el: Element,
+    box = this.sheet!.getBoundingClientRect(),
+    by = this.sheet!.offsetWidth / box.width,
+  ): Box {
+    const r = el.getBoundingClientRect()
     return {
       left: (r.left - box.left) * by,
       top: (r.top - box.top) * by,
@@ -315,6 +453,7 @@ export class CanvasBoard {
   }
   /** The part of the map that has nodes. */
   private extent(): Box {
+    if (this.whole) return this.whole
     const all = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
     const add = (left: number, top: number, right: number, bottom: number) => {
       all.left = Math.min(all.left, left)
@@ -334,7 +473,15 @@ export class CanvasBoard {
       if (this.fixed) add(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
       else add(x, y, x + width, y + height)
     }
-    return all.left < all.right ? all : { left: 0, top: 0, right: 1, bottom: 1 }
+    return (this.whole = all.left < all.right ? all : { left: 0, top: 0, right: 1, bottom: 1 })
+  }
+  /** Whether some of a wire can be seen. */
+  inView({ from, to }: Link) {
+    const { x, y, zoom } = this.view,
+      { width, height } = this.size
+    const seen = (at: number, zero: number, room: number) =>
+      zero + at * zoom > 0 && zero + at * zoom < room
+    return [from, to].some((p) => seen(p.x, x, width) && seen(p.y, y, height))
   }
 
   /* Where the nodes are */
@@ -343,16 +490,20 @@ export class CanvasBoard {
   private layout() {
     const { room, sheet } = this
     if (!room || !sheet) return
+    // Nobody knows its room yet. Without its nodes that is found out at once.
+    const unknown = !this.size.width && !this.first
+    if (unknown) sheet.style.display = 'none'
     const { clientWidth: width } = room,
-      // The map goes on below what floats at the lower edge, but its nodes end above it.
-      height = room.clientHeight - parseFloat(getComputedStyle(room).paddingBottom)
+      height = this.high(room)
+    if (unknown) sheet.style.display = ''
     // A page behind another one has no size.
     if (!width || height <= 0) return
-    const old = { ...this.size, sheet: sheet.offsetWidth, home: this.homeZoom, fold: this.fold() }
+    const old = { ...this.size, home: this.homeZoom, fold: this.fold(), sheet: this.wide() }
     const resized = old.width !== width || old.height !== height
     if (resized) {
       this.size = { width, height }
-      const wide = this.fixed?.width ?? between(narrowest, width, widest)
+      if (!this.fixed) CanvasBoard.last = this.size
+      const wide = this.wide()
       sheet.style.width = wide + 'px'
       sheet.toggleAttribute('data-narrow', wide < roomy)
       sheet.style.setProperty('--fold', this.fold() + 'px')
@@ -361,6 +512,8 @@ export class CanvasBoard {
     const outer = window.innerWidth + ' ' + window.innerHeight,
       calm = !resized || (old.width === width && this.outer === outer)
     this.outer = outer
+    for (const measure of this.early) measure()
+    this.ports = this.named(sheet)
     const moves = this.settle(calm)
     if (this.atHome)
       this.look(this.homeView(calm), (moves || (resized && calm && this.watching())) && 'slow')
@@ -379,10 +532,30 @@ export class CanvasBoard {
     }
     this.draw()
     if (resized && this.chosen) this.show(this.chosen)
+    this.away.show(this.view, this.view, this.size)
+    this.rest()
+  }
+  /** The map goes on below what floats at the lower edge, but its nodes end above it. */
+  private high(room: Element) {
+    return room.clientHeight - parseFloat(getComputedStyle(room).paddingBottom)
+  }
+  private wide({ width } = this.size) {
+    return this.fixed?.width ?? between(narrowest, width, widest)
   }
   /** The height of the first screen. Columns that are lower stand in its middle. */
-  private fold() {
-    return this.fixed?.height ?? Math.floor(this.size.height / this.best()) - 2 * margin
+  private fold(size = this.size) {
+    return this.fixed?.height ?? Math.floor(size.height / this.best(size)) - 2 * margin
+  }
+  private named(sheet: HTMLElement): Port[] {
+    return Array.from(sheet.querySelectorAll<HTMLElement>('[data-port]'), (el) => {
+      const card = el.closest<HTMLElement>('[data-move]')
+      return {
+        ...{ id: el.dataset.port!, el, anchor: el.querySelector('[data-anchor]') ?? el },
+        // Alone, or one of several in a card. Then its wires end at the edge of the card.
+        card: card && card !== el && !('loose' in card.dataset) ? card : null,
+        out: (el.dataset.out ?? '').split(' ').filter(Boolean),
+      }
+    })
   }
   /**
    * Puts every node in its place, and lets those that change it glide there. Tells whether any do.
@@ -394,6 +567,8 @@ export class CanvasBoard {
     const old = this.shots,
       offs = new Map(this.pieces.map((p) => [p.el, p.off]))
     this.shots = shoot(sheet, (el) => offs.get(el))
+    this.sizes = new Map(Array.from(this.shots.values(), (s) => [s.el, s]))
+    this.away.measure(this.shots)
     const now = performance.now()
     if (!this.opened && this.shots.size) this.opened = now
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -411,6 +586,7 @@ export class CanvasBoard {
     return this.opened > 0 && performance.now() - this.opened > settling
   }
   private arrange() {
+    this.whole = undefined
     const byElement = new Map<Element, Piece>(),
       all = Array.from(this.sheet!.querySelectorAll<HTMLElement>('[data-move]'))
     const turned = this.live && this.line(all)
@@ -555,13 +731,16 @@ export class CanvasBoard {
   }
   private put({ el, off }: Piece, order?: number) {
     const by = (n: number) => (this.fixed ? `calc(${n}px - 50%)` : n + 'px')
-    el.style.translate = by(off.x) + ' ' + by(off.y)
+    // Most nodes are where the page has put them. They stay one picture with what is around them.
+    const still = !this.fixed && !off.x && !off.y
+    el.style.translate = still ? '' : by(off.x) + ' ' + by(off.y)
     const top = el === this.landing || 'held' in el.dataset
     el.style.zIndex = top ? '99' : order === undefined ? '' : String(order + 2)
   }
   /** Moves a node to a point of its frame, and brings it to the front. */
   private place(piece: Piece, at: Point) {
     const off = { x: at.x - piece.slot.x, y: at.y - piece.slot.y }
+    this.whole = undefined
     const home = !this.live && Math.hypot(off.x, off.y) < magnet
     piece.off = home ? { x: 0, y: 0 } : off
     if (!this.live || !this.turn(piece, at)) this.free(piece, home ? undefined : at)
@@ -667,51 +846,69 @@ export class CanvasBoard {
 
   /* The wires */
 
+  /** Measures where the wires end, and draws them. */
   private draw() {
     const { sheet } = this
     if (!sheet || !this.size.width) return
-    const whole = sheet.getBoundingClientRect()
-    const nodes = Array.from(sheet.querySelectorAll<HTMLElement>('[data-port]'), (el) => {
-      const card = el.closest<HTMLElement>('[data-move]')
-      const box = this.boxOf(el.querySelector('[data-anchor]') ?? el, whole)
-      // Alone, or one of several in a card. Then its wires end at the edge of the card.
-      const row = !!card && card !== el && !('loose' in card.dataset)
-      if (row) {
-        const { left, right } = this.boxOf(card, whole)
-        Object.assign(box, { left, right })
-      }
-      return { id: el.dataset.port!, out: el.dataset.out ?? '', box, row }
-    })
-    const byId = new Map(nodes.map((n) => [n.id, n]))
+    const whole = sheet.getBoundingClientRect(),
+      by = this.wide() / whole.width,
+      cards = new Map<Element, Box>()
+    const edges = (card: HTMLElement) => {
+      const box = cards.get(card) ?? this.boxOf(card, whole, by)
+      cards.set(card, box)
+      return { left: box.left, right: box.right }
+    }
+    this.ends = new Map(
+      this.ports.map(({ id, el, anchor, card, out }) => {
+        const box = this.boxOf(anchor, whole, by)
+        return [id, { el, box: card ? { ...box, ...edges(card) } : box, row: !!card, out }]
+      }),
+    )
+    this.join()
+  }
+  /** The wires of a node that was moved. To measure all others again would be slow in a drag. */
+  private shift({ el }: Piece, { x, y }: Point) {
+    for (const end of this.ends.values()) {
+      if (!el.contains(end.el)) continue
+      const { left, top, right, bottom } = end.box
+      end.box = { left: left + x, top: top + y, right: right + x, bottom: bottom + y }
+    }
+    this.join()
+  }
+  private join() {
+    const { ends, wired } = this
     const links: Link[] = []
-    for (const n of nodes)
-      for (const out of n.out.split(' ')) {
-        const planned = out.endsWith('~'),
-          target = planned ? out.slice(0, -1) : out,
-          to = byId.get(target)
+    for (const [source, { box, row, out }] of ends)
+      for (const name of out) {
+        const planned = name.endsWith('~'),
+          target = planned ? name.slice(0, -1) : name,
+          to = ends.get(target)
         if (!to) continue
-        const curve = route(n.box, to.box, n.row, to.row),
-          key = n.id + '-' + target
-        if (!this.wired.has(key)) this.wired.set(key, this.watching())
-        const fresh = this.wired.get(key)!
-        links.push({ ...curve, source: n.id, target, planned, fresh, d: pathOf(curve) })
+        const curve = route(box, to.box, row, to.row),
+          key = keyOf({ source, target })
+        if (!wired.has(key)) wired.set(key, this.watching())
+        links.push({ ...curve, source, target, planned, fresh: wired.get(key)!, d: pathOf(curve) })
       }
-    const same = (old: Link[], alike: (a: Link, b: Link) => boolean) =>
-      old.length === links.length && links.every((l, i) => alike(old[i], l))
-    const joined = (a: Link, b: Link) =>
-      a.source === b.source && a.target === b.target && a.planned === b.planned
-    if (same(this.links, (a, b) => a.d === b.d && joined(a, b))) return
-    this.fade(links)
-    this.links = links
-    if (!same(this.net, joined)) this.net = links
-    this.tell()
+    const { net } = this,
+      joined = (l: Link, i: number) =>
+        net[i]!.source === l.source && net[i]!.target === l.target && net[i]!.planned === l.planned
+    const same = net.length === links.length && links.every(joined)
+    if (same && links.every((l) => this.links.get(keyOf(l))?.d === l.d)) return
+    if (!same) this.fade(links)
+    this.links.clear()
+    for (const link of links) this.links.set(keyOf(link), link)
+    if (!same) {
+      this.net = links
+      this.tell()
+    }
+    for (const draw of this.trails) draw()
   }
 
   /** Wires that are no longer there go slowly. */
   private fade(links: Link[]) {
-    const now = new Set(links.map((l) => l.source + '-' + l.target))
-    const gone = this.links.filter((l) => !now.has(l.source + '-' + l.target))
-    for (const l of gone) this.wired.delete(l.source + '-' + l.target)
+    const now = new Set(links.map(keyOf))
+    const gone = [...this.links.values()].filter((l) => !now.has(keyOf(l)))
+    for (const l of gone) this.wired.delete(keyOf(l))
     if (!gone.length || !this.watching()) return
     this.gone = [...this.gone, ...gone]
     window.setTimeout(() => {
@@ -740,6 +937,8 @@ export class CanvasBoard {
       target,
       map: e.button === 1,
     }
+    // The picture of the map is ready by the time that somebody moves it.
+    if (!target.closest('[data-port]')) this.lift()
   }
   private move = (e: PointerEvent) => {
     const { pressed } = this,
@@ -755,7 +954,7 @@ export class CanvasBoard {
     if (held.what === 'map') {
       const by = { x: at.x - held.last.x, y: at.y - held.last.y }
       held.last = at
-      this.look(drag(this.view, this.size, this.extent(), by))
+      this.look(drag(this.view, this.size, this.extent(), by), false, true)
     } else {
       held.last = at
       this.carry()
@@ -769,6 +968,7 @@ export class CanvasBoard {
     const empty = !!el && 'loose' in el.dataset && !target.closest('[data-port]')
     const piece = !map && !empty && this.pieces.find((p) => p.el === el)
     this.dragged = true
+    this.coast.stop()
     delete this.sheet!.dataset.gliding
     if (piece) {
       const own = this.atOf(piece),
@@ -783,6 +983,7 @@ export class CanvasBoard {
         before: this.layoutNow(),
       }
       piece.el.dataset.held = 'true'
+      this.away.free(piece.el)
       this.motion.stop(piece.el)
       // The map stays where it is from now on, also when a node gets larger.
       this.atHome = false
@@ -800,15 +1001,16 @@ export class CanvasBoard {
     if (held?.what !== 'node') return
     // It has ended and is gone while somebody was dragging it.
     if (!held.piece.el.isConnected) return this.drop(false)
-    const { places, order } = this
-    this.place(held.piece, this.aim(held))
+    const { places, order } = this,
+      { piece } = held,
+      old = piece.off
+    this.place(piece, this.aim(held))
     // The others make room, or close up.
-    if (
-      this.live &&
-      (places.has(held.piece.id) !== this.places.has(held.piece.id) || order !== this.order)
-    )
-      this.settle(true)
-    this.draw()
+    const others =
+      this.live && (places.has(piece.id) !== this.places.has(piece.id) || order !== this.order)
+    if (others) this.settle(true)
+    if (others || this.traced) this.draw()
+    else this.shift(piece, { x: piece.off.x - old.x, y: piece.off.y - old.y })
   }
   /** Where the node that is dragged has to be now. */
   private aim({ piece, last, at, from }: Extract<Held, { what: 'node' }>): Point {
@@ -835,7 +1037,7 @@ export class CanvasBoard {
           : 0
     const by = { x: speed(held.last.x, size.width), y: speed(held.last.y, size.height) }
     if (by.x || by.y) {
-      this.look({ ...this.view, x: this.view.x + by.x, y: this.view.y + by.y })
+      this.look({ ...this.view, x: this.view.x + by.x, y: this.view.y + by.y }, false, true)
       this.carry()
     }
     requestAnimationFrame(this.pull)
@@ -868,13 +1070,20 @@ export class CanvasBoard {
   }
   private wheel = (e: WheelEvent) => {
     e.preventDefault()
-    const lines = e.deltaMode ? 20 : 1
+    if (!this.size.width) return
+    const lines = e.deltaMode ? 20 : 1,
+      at = this.inRoom(e)
     const by = { x: e.deltaX * lines, y: e.deltaY * lines }
     // Two fingers that are spread on a touchpad arrive as a wheel with Ctrl, in small steps.
-    if (e.ctrlKey || e.metaKey)
-      return this.zoomBy(Math.exp(-by.y * (Math.abs(by.y) < 40 ? 0.01 : 0.002)), this.inRoom(e))
-    if (e.shiftKey && !by.x) [by.x, by.y] = [by.y, 0]
-    this.look(scroll(this.view, this.size, this.extent(), by))
+    const zooms = e.ctrlKey || e.metaKey,
+      small = Math.max(Math.abs(by.x), Math.abs(by.y)) < notch
+    if (zooms) this.atHome = false
+    else if (e.shiftKey && !by.x) [by.x, by.y] = [by.y, 0]
+    const zoom = -by.y * (small ? 0.01 : 0.002)
+    if (!small && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return this.coast.push(zooms ? { zoom } : by, at)
+    if (zooms) this.look(zoomAt(this.view, at, Math.exp(zoom)), false, true)
+    else this.look(scroll(this.view, this.size, this.extent(), by), false, true)
     this.carry()
   }
 
@@ -893,6 +1102,7 @@ export class CanvasBoard {
     if (arrow) {
       e.preventDefault()
       const [x, y] = arrow
+      this.coast.stop()
       const el = e.shiftKey && target.closest('[data-move]')
       const piece = el && this.pieces.find((p) => p.el === el)
       if (!piece) {

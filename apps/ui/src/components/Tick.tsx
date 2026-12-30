@@ -20,7 +20,7 @@ export function Tick({
   children?: ReactNode
 }) {
   return (
-    <label className="row tick">
+    <label className="row tick" data-off={disabled || undefined}>
       <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => set(e.target.checked)} />
       {mark}
       <span>

@@ -102,7 +102,7 @@
 .plotBars::after {
   top: 50%;
 }
-.plotBars > div {
+.plotBar {
   position: relative;
   z-index: 1;
   display: flex;
@@ -114,7 +114,7 @@
   border-radius: 6px 6px 0 0;
   transition: opacity var(--fast);
 }
-.plotBars > div:focus-visible {
+.plotBar:focus-visible {
   outline-offset: -2px;
 }
 .plotBars i {
@@ -135,8 +135,8 @@
   }
 }
 /* The column that is looked at stands out, and its figures stand beside it. */
-.plotBars:hover > :not(:hover),
-.plotBars:not(:hover):has(:focus-visible) > :not(:focus-visible) {
+.plotBars:hover > .plotBar:not(:hover),
+.plotBars:not(:hover):has(:focus-visible) > .plotBar:not(:focus-visible) {
   opacity: 0.45;
 }
 .plotTip {
@@ -225,7 +225,7 @@
 .byClient button[aria-pressed='true'] {
   background: var(--sel);
 }
-.byClient:has([aria-pressed='true']) button:not([aria-pressed='true'], :hover) {
+.byClient[data-chosen] button:not([aria-pressed='true'], :hover) {
   opacity: 0.9;
 }
 .byClient b {

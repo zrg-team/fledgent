@@ -93,10 +93,12 @@ enum Question {
         #[serde(default)]
         rev: Option<String>,
     },
-    /// What has to be asked to find more.
+    /// What has to be asked to find more, or only about what the last look has left out.
     Look {
         #[serde(default)]
         place: Option<String>,
+        #[serde(default)]
+        missed: bool,
     },
     /// The questions about it, and with all answers what came of them.
     Think(tidy::Think),
@@ -181,7 +183,7 @@ fn reply(index: &mut Index, question: Question) -> Result<String, String> {
         Question::Adopt { place } => text(index.adopt(&place)?),
         Question::Restore { token } => text(index.undo(&token)?),
         Question::Tidy { place, rev } => text(index.tidy(place.as_deref(), rev.as_deref())?),
-        Question::Look { place } => text(index.look_at(place.as_deref())),
+        Question::Look { place, missed } => text(index.look_at(place.as_deref(), missed)),
         Question::Think(q) => text(index.think(&q)?),
         Question::Missed => text(index.missed()?),
         Question::Due { place } => text(index.due(place.as_deref())?),

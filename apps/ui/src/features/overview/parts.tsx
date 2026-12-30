@@ -62,7 +62,7 @@ export function Quick({ icon, name, tip = name, as, plain, busy, disabled, act }
       onClick={() => void run()}
     >
       <Icon className={turns ? 'turning' : undefined} />
-      {!plain && <span>{name}</span>}
+      {!plain && <span className="whName">{name}</span>}
     </button>
   )
 }
@@ -72,7 +72,7 @@ export function Warn({ text, tip, act }: { text: string; tip: string; act: () =>
   return (
     <button type="button" className="whWarn" aria-label={text} data-tip={tip} onClick={act}>
       <TriangleAlert />
-      <span className="cut">{text}</span>
+      <span className="cut whName">{text}</span>
     </button>
   )
 }

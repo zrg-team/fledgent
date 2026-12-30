@@ -14,7 +14,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { byUse, folderSkills, kitOf, suggested } from '../../lib/kit'
@@ -69,7 +69,7 @@ type Says = {
 }
 
 /** What the project was given. Each kind is a node of its own and leads into the project. */
-export function Supplies(shared: Shared & { guides?: Guides }) {
+export const Supplies = memo(function Supplies(shared: Shared & { guides?: Guides }) {
   const { t, fmt } = useI18n()
   const { ctx, whole, alone, drift, guides, folds, port, reveal } = shared
   const { a, send } = ctx
@@ -224,7 +224,7 @@ export function Supplies(shared: Shared & { guides?: Guides }) {
           <Row id={id} folds={folds} label={t(titles[id])} name="whTool">
             <Icon />
             <b>{t(titles[id])}</b>
-            {warn || <small className="cut">{!isOpen && text}</small>}
+            {warn || <small className="cut whSays">{!isOpen && text}</small>}
             {count && <em>{count}</em>}
             {quick}
           </Row>
@@ -232,4 +232,4 @@ export function Supplies(shared: Shared & { guides?: Guides }) {
         </div>
       )
     })
-}
+})

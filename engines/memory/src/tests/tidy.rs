@@ -1,6 +1,6 @@
 //! What can be better: found, made, left as it is and taken back.
 use super::*;
-use crate::tidy::{Change, Due, Fate, Next, Room, Think, What};
+use crate::tidy::{Change, Due, Fate, Found, Next, Room, Think, What};
 use std::time::{Duration, SystemTime};
 
 const RUN: &str =
@@ -42,12 +42,18 @@ impl Desk {
         self.found(json!({ "place": place, "notes": notes }), changes)
     }
     fn found(&mut self, q: Value, changes: Value) -> Vec<String> {
+        self.found_without(q, changes, &[]).0
+    }
+    /// The same, when there was no answer about some of them. Says how many these are.
+    fn found_without(&mut self, q: Value, changes: Value, missed: &[&str]) -> (Vec<String>, usize) {
         let own = q["notes"].as_array().unwrap().iter();
-        let looked: Vec<String> = own.map(|n| n["id"].as_str().unwrap().to_owned()).collect();
+        let all = own.map(|n| n["id"].as_str().unwrap().to_owned());
+        let (missed, looked) = all.partition(|id| missed.contains(&&**id));
         let q: Think = serde_json::from_value(q).unwrap();
         self.look();
-        match self.index.found(&q, &looked, serde_json::from_value(changes).unwrap()).unwrap() {
-            Next::Taken { make, .. } => make,
+        let proposals = serde_json::from_value(changes).unwrap();
+        match self.index.found(&q, Found { looked, missed, proposals }).unwrap() {
+            Next::Taken { make, missed, .. } => (make, missed),
             Next::Ask { .. } => panic!("there is nothing left to ask"),
         }
     }
@@ -573,6 +579,95 @@ fn a_client_that_does_not_answer_is_left_alone() {
         "nobody reads those of a folder that is gone"
     );
     assert!(d.due().ask.is_empty(), "each place once a day");
+}
+#[test]
+fn what_had_no_answer_is_asked_about_again() {
+    let (mut d, dir) = shop("left");
+    d.put(dir.join("video.md"), &note("video", "project", "Videos are short."));
+    let list = d.get(dir.join("MEMORY.md")) + "- [Videos](video.md)\n";
+    d.put(dir.join("MEMORY.md"), &list);
+    let q = |d: &mut Desk| json!({ "place": "shop", "notes": d.asked("shop") });
+    let counts = |d: &mut Desk| {
+        let room = d.room("shop");
+        (room.at > 0, room.fresh, room.missed, room.changes.len())
+    };
+    let again = |d: &mut Desk, place: Value| -> Vec<String> {
+        let all = d.ask(json!({ "op": "look", "place": place, "missed": true })).unwrap();
+        let notes = all.as_array().unwrap().iter().flat_map(|t| t["notes"].as_array().unwrap());
+        let mut ids: Vec<_> = notes.map(|n| n["id"].as_str().unwrap().to_owned()).collect();
+        ids.sort();
+        ids
+    };
+    // Without any answer it is as if nobody had asked.
+    let (first, all) = (q(&mut d), ["run.md", "again.md", "port.md", "video.md"]);
+    assert_eq!(d.found_without(first, json!([]), &all).1, 4);
+    assert_eq!(counts(&mut d), (false, 4, 0, 0));
+    assert!(again(&mut d, json!("shop")).is_empty());
+
+    // Half of them had one, and what came of it is there. The others are not called new.
+    let (half, left) = (q(&mut d), ["port.md", "video.md"]);
+    let merge = json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]);
+    assert_eq!(d.found_without(half, merge.clone(), &left), (vec![], 2));
+    assert_eq!(counts(&mut d), (true, 0, 2, 1));
+    // It is known after a restart, too, and only these are asked about.
+    assert!(d.get("kept/tidy.json").contains(r#""missed":["#));
+    for place in [json!("shop"), Value::Null] {
+        assert_eq!(again(&mut d, place), left);
+    }
+    // Another failure loses nothing.
+    let rest = d.ask(json!({ "op": "look", "place": "shop", "missed": true })).unwrap();
+    let rest = json!({ "place": "shop", "notes": rest[0]["notes"] });
+    assert_eq!(d.found_without(rest.clone(), json!([]), &left).1, 2);
+    assert_eq!(counts(&mut d), (true, 0, 2, 1));
+    // One alone cannot be compared, so it is only new.
+    let text = d.get(dir.join("video.md"));
+    fs::remove_file(dir.join("video.md")).unwrap();
+    assert_eq!((counts(&mut d).1, counts(&mut d).2), (1, 0));
+    d.put(dir.join("video.md"), &text);
+    assert_eq!(d.found_without(rest, json!([]), &[]).1, 0);
+    assert_eq!(counts(&mut d), (true, 0, 0, 1), "the suggestion from before is still there");
+    assert!(!d.get("kept/tidy.json").contains("missed"));
+
+    // By itself it takes them up again a day later, also those that were known before.
+    let whole = q(&mut d);
+    d.found_without(whole, json!([]), &left);
+    d.auto(json!({ "on": true }));
+    d.rest();
+    assert!(d.due().ask.is_empty(), "not on the same day");
+    let mut state: Value = serde_json::from_str(&d.get("kept/tidy.json")).unwrap();
+    state["places"]["shop"]["at"] = json!(5);
+    d.put("kept/tidy.json", &state.to_string());
+    let ask = d.due().ask;
+    assert_eq!((ask.len(), ask[0].near), (1, true));
+    assert_eq!(ask[0].notes.iter().filter(|n| n.new).count(), 2);
+}
+#[test]
+fn a_change_without_a_check_waits_for_the_user_or_the_next_look() {
+    let (mut d, dir) = shop("unchecked");
+    let gone = json!([{ "note": 0, "part": "text", "text": "The dev server is on port 5173." }]);
+    let proof = json!([["run.md", "a red build went out"]]);
+    let more = json!({ "checked": false, "safe": false, "gone": gone, "proof": proof });
+    let update = json!([change("update", &["port.md"], "There is none.", more)]);
+    let find = |d: &mut Desk| {
+        let q = json!({ "place": "shop", "notes": d.asked("shop") });
+        assert_eq!(d.found_without(q, update.clone(), &["port.md", "run.md"]), (vec![], 2));
+        d.room("shop")
+    };
+    d.auto(json!({ "on": true }));
+    let room = find(&mut d);
+    assert_eq!((room.fresh, room.missed, room.changes[0].fate), (0, 2, Fate::Leave));
+    // Whoever has read it knows enough.
+    d.make("shop", &room.changes[0]);
+    let room = d.room("shop");
+    assert_eq!((room.fresh, room.missed, room.changes.len()), (0, 0, 0));
+    assert!(d.get(dir.join("port.md")).contains("There is none."));
+
+    let d = &mut shop("unchecked-2").0;
+    let room = find(d);
+    let leave = json!({ "op": "leave", "place": "shop", "change": room.changes[0].id });
+    d.ask(leave).unwrap();
+    let room = d.room("shop");
+    assert_eq!((room.fresh, room.missed, room.changes.len()), (0, 0, 0));
 }
 #[test]
 fn everything_but_a_contradiction_is_decided() {

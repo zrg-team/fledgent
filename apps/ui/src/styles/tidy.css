@@ -108,9 +108,10 @@
   max-width: 100%;
 }
 
-/* ---------- While it runs, and by itself ---------- */
+/* ---------- While it runs, by itself, and what it has left out ---------- */
 .tidyRunning,
-.tidyAuto {
+.tidyAuto,
+.tidyMissed {
   padding: 13px 14px;
   border-radius: 12px;
   background: var(--rest);
@@ -145,8 +146,17 @@
 .tidyRunning small {
   font-variant-numeric: tabular-nums;
 }
-.inspector .tidyAuto {
+.inspector :is(.tidyAuto, .tidyMissed) {
   gap: 12px;
+}
+.tidyAgain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.inspector .tidyAgain .link {
+  align-self: center;
 }
 .tidyAuto .keepLine b {
   font-weight: 570;
@@ -406,6 +416,9 @@
 }
 .tidyNote[data-good] > svg {
   color: var(--accent);
+}
+.tidyNote[data-open] > svg {
+  color: var(--caution);
 }
 .tidyNote > span {
   display: grid;

@@ -3,6 +3,7 @@ import type { Live, View } from '@fledgent/contracts'
 import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
+import { warm } from '../lib/part'
 import { agentTabs, panelId, tabId, type AgentTab } from './tabs'
 
 /** A number next to the name of a tab. `ask` and `live` are about this moment. */
@@ -83,6 +84,7 @@ export function AgentTabs({
             aria-selected={id === chosen}
             aria-controls={panelId}
             tabIndex={id === entry ? 0 : -1}
+            onPointerEnter={() => warm(id)}
             onClick={() => choose(id)}
           >
             <Icon />

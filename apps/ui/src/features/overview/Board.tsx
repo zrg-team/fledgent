@@ -61,13 +61,12 @@ export function Board({
   const { ctx, whole, folds, apart, drift } = given
   const { a } = ctx
   const { runs, branches, memory, tidy, results, skills } = whole
-  const ports = usePorts(
-      board,
-      seen,
-      ...[a, folds.state, guides, look, runs, branches, memory, tidy, results, skills, ctx.firstRead],
-      ...[!apart, !drift.instructions, !drift.skills],
-    ),
-    { port } = ports
+  const port = usePorts(
+    board,
+    seen,
+    ...[a, folds.state, guides, look, runs, branches, memory, tidy, results, skills, ctx.firstRead],
+    ...[!apart, !drift.instructions, !drift.skills],
+  )
   /** Whether something new may come in from there right now. A test only shows on its own wire. */
   const looks = ctx.doing === 'scan' || ctx.doing === 'quickLearn' || ctx.reading === 'scan',
     reads = ctx.doing === 'readDocuments',
@@ -82,23 +81,22 @@ export function Board({
   return (
     <Canvas
       board={board}
-      ports={ports}
       label={t('map.region')}
       name="board wholeBoard"
-      moves={moves}
+      flow={(link) => (moves(link) ? 'on' : undefined)}
       dock={dock}
     >
-      <Column closed={closed}>
+      <Column board={board} closed={closed}>
         <Sources {...shared} />
       </Column>
-      <Column closed={closed}>
+      <Column board={board} closed={closed}>
         <Grown {...shared} />
         <Supplies {...shared} guides={guides} />
       </Column>
-      <Column closed={closed}>
+      <Column board={board} closed={closed}>
         <Hub {...shared} />
       </Column>
-      <Column closed={closed} name="whWork">
+      <Column board={board} closed={closed} name="whWork">
         <Work {...shared} guides={guides} look={look} />
       </Column>
     </Canvas>
@@ -110,21 +108,29 @@ export function Board({
  * lower end, so the row that somebody has clicked stays where it is, as long as there is room below.
  */
 function Column({
+  board,
   closed,
   name = '',
   children,
 }: {
+  board: CanvasBoard
   closed: boolean
   name?: string
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current!,
-      { style } = el.parentElement!
-    if (closed || !style.getPropertyValue('--closed'))
-      style.setProperty('--closed', el.offsetHeight + 'px')
-  })
+  /** The board knows when it can have another height. After each render it would be asked too often. */
+  useLayoutEffect(
+    () =>
+      board.before(() => {
+        const el = ref.current!,
+          { style } = el.parentElement!
+        const now = el.offsetHeight + 'px'
+        if (closed || !style.getPropertyValue('--closed'))
+          if (style.getPropertyValue('--closed') !== now) style.setProperty('--closed', now)
+      }),
+    [board, closed],
+  )
   return (
     <div className="whColumn">
       {/* As high as its nodes, because the map takes its turns from where this one begins and ends. */}

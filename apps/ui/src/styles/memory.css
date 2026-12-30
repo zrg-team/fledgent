@@ -61,7 +61,9 @@
 }
 .memWrite textarea,
 .memWrite textarea:focus {
+  field-sizing: content;
   flex: 1;
+  min-width: 0;
   min-height: 36px;
   max-height: 180px;
   padding: 7px 0;

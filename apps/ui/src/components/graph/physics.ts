@@ -248,13 +248,21 @@ export class Physics {
 
   /** Goes to the end of the movement at once. */
   settle() {
+    const way = this.settling()
+    while (!way.next().done);
+  }
+  /** The same step by step, for a page that has to answer meanwhile. */
+  *settling(): Generator<void> {
     const { count } = this
     // Very many dots have to be good enough earlier, or the page would wait for them.
     const most = Math.min(steps, Math.ceil(6e7 / Math.max(1, count * count)))
     this.wake()
     // The forces do not fade until everything has found its place.
     this.age = -Infinity
-    for (let n = 0; n < most && this.awake; n++) this.tick(1 / 60, n < most / 2 ? 1 : 2)
+    for (let n = 0; n < most && this.awake; n++) {
+      this.tick(1 / 60, n < most / 2 ? 1 : 2)
+      yield
+    }
     this.vx.fill(0)
     this.vy.fill(0)
     this.awake = false

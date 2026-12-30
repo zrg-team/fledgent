@@ -75,6 +75,7 @@ test(
     assert.deepEqual([work.run, (await first.ask({ op: 'memoryTidy', place: w.id })).run.id], [id, id])
 
     // It can be read while the client thinks.
+    await until(() => w.asked().length, 'the question')
     const view = (more) => ({ op: 'terminalView', client, key: id, from: 0, ...more })
     const page = await second.ask(view())
     assert.deepEqual(

@@ -10,6 +10,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
+import { memo } from 'react'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { AgentAvatar } from '../agents/AgentAvatars'
@@ -29,7 +30,7 @@ const latest = 6
  * The project in the middle: what it knows by now, how that has grown, and everything that it can do
  * by itself to know more.
  */
-export function Hub(shared: Shared) {
+export const Hub = memo(function Hub(shared: Shared) {
   const { ctx, whole, folds, port, reveal } = shared,
     { lessons, memory, unread } = whole
   const { t, fmt } = useI18n()
@@ -90,7 +91,7 @@ export function Hub(shared: Shared) {
       <Switches {...shared} />
     </div>
   )
-}
+})
 
 const options: { id: Alone; icon: LucideIcon }[] = [
   { id: 'sessions', icon: MessagesSquare },
@@ -134,11 +135,17 @@ function Switches({ whole, alone: { on: now, choose }, apart, drift }: Shared) {
           problem = problems[id],
           Sign = problem ? TriangleAlert : Icon
         return (
-          <label key={id} data-on={on || undefined} data-problem={!!problem || undefined}>
-            <Sign />
+          <label
+            key={id}
+            className="whSwitch"
+            data-on={on || undefined}
+            data-problem={!!problem || undefined}
+          >
+            {/* The names need the room more than the signs beside them. */}
+            <Sign className="onlyWide" />
             <span>
               {t(`overview.auto_${id}`)}
-              <small data-asks={!!problem || undefined}>
+              <small className={problem ? undefined : 'onlyWide'} data-asks={!!problem || undefined}>
                 {problem || news[id] || t(`overview.${on ? 'on' : 'off'}_${id}`)}
               </small>
             </span>

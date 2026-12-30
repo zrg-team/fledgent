@@ -73,33 +73,40 @@ fn fine() -> String {
     all(vec![json!({ "change": 1, "lost": [], "unproven": [] })])
 }
 
+/// In place of an answer: there is none, and nobody asks again.
+const NONE: &str = "-";
 struct Out {
     looked: Vec<String>,
+    missed: Vec<String>,
     proposals: Vec<Proposal>,
     prompts: Vec<String>,
 }
 /// Asks until there is nothing left to ask. The answers are given in their order.
-fn ask(notes: &[Asked], near: bool, answers: &[String]) -> Result<Out, String> {
-    let (mut given, mut prompts, mut left) = (HashMap::new(), vec![], answers.iter());
+fn ask(notes: &[Asked], near: bool, answers: &[String]) -> Out {
+    let (mut given, mut skipped) = (HashMap::new(), HashSet::new());
+    let (mut prompts, mut left) = (vec![], answers.iter());
     loop {
-        match next(notes, near, "Tiếng Việt\n{x}", &given)? {
+        match next(notes, near, "Tiếng Việt\n{x}", &given, &skipped) {
             Step::Ask { requests, more } => {
                 assert!(more + requests.len() > 0 && prompts.len() < 9);
                 for r in requests {
                     prompts.push(r.prompt);
-                    given.insert(r.id, left.next().expect("one more answer").clone());
+                    match left.next().expect("one more answer") {
+                        answer if answer == NONE => _ = skipped.insert(r.id),
+                        answer => _ = given.insert(r.id, answer.clone()),
+                    }
                 }
             }
-            Step::Done { looked, proposals } => {
+            Step::Done(Found { looked, missed, proposals }) => {
                 assert_eq!(left.len(), 0, "every answer was needed");
-                return Ok(Out { looked, proposals, prompts });
+                return Out { looked, missed, proposals, prompts };
             }
         }
     }
 }
 /// The only change that comes of it.
 fn one(notes: &[Asked], answers: &[String]) -> (Proposal, Vec<String>) {
-    let mut out = ask(notes, false, answers).unwrap();
+    let mut out = ask(notes, false, answers);
     assert_eq!(out.proposals.len(), 1);
     (out.proposals.remove(0), out.prompts)
 }
@@ -109,7 +116,7 @@ fn texts(facts: &[Fact]) -> Vec<(&str, &str)> {
 
 #[test]
 fn a_repeated_note_goes_without_a_second_question() {
-    let out = ask(&[tests(), again(), video()], false, &[all(vec![same(json!({}))])]).unwrap();
+    let out = ask(&[tests(), again(), video()], false, &[all(vec![same(json!({}))])]);
     assert_eq!((out.prompts.len(), out.proposals.len()), (1, 1));
     let p = &out.proposals[0];
     assert_eq!(
@@ -161,7 +168,7 @@ fn what_would_get_lost_needs_the_user() {
     assert_eq!(p.new.unwrap().text, "The dev server runs on http://localhost:4000.");
     assert_eq!((p.gone[2].doubt, p.checked, p.safe), (true, true, false));
     for bad in [
-        "no idea".to_owned(),
+        NONE.to_owned(),
         all(vec![]),
         all(vec![json!({ "change": 1, "lost": [9], "unproven": [] })]),
         all(vec![json!({ "change": 2, "lost": [], "unproven": [] })]),
@@ -193,7 +200,7 @@ fn only_a_newer_note_proves_something() {
 #[test]
 fn a_change_that_does_not_fit_is_left_out() {
     let none = |notes: &[Asked], changes: Vec<Value>| {
-        let out = ask(notes, false, &[all(changes.clone())]).unwrap();
+        let out = ask(notes, false, &[all(changes.clone())]);
         assert!(out.proposals.is_empty(), "{changes:?}");
         assert_eq!(out.looked.len(), 2);
     };
@@ -264,19 +271,39 @@ fn an_answer_can_have_something_around_it() {
         assert!(one(&notes, &[answer]).0.safe);
     }
     for bad in ["I would rather not.", "", "{\"changes\": 5}", &own[..own.len() / 2]] {
-        assert_eq!(ask(&notes, false, &[bad.into()]).err(), Some("answer".to_owned()), "{bad}");
+        let (p, prompts) = one(&notes, &[bad.into(), own.clone()]);
+        assert!(p.safe && prompts[0] == prompts[1], "the same is asked again: {bad}");
     }
+}
+#[test]
+fn without_any_answer_nobody_has_looked_at_them() {
+    // This one cannot be shown to anybody, which is known without a question.
+    let odd = with(video(), "An old [SECRET 1] in the text");
+    let out = ask(&[tests(), odd, again()], false, &[NONE.into()]);
+    assert_eq!(out.missed, ["tests.md", "tests-again.md"]);
+    assert!(out.looked.is_empty() && out.proposals.is_empty());
+}
+#[test]
+fn a_change_that_nobody_has_checked_is_for_the_user() {
+    let notes = [port(), moved(), video()];
+    let out = ask(&notes, false, &[all(vec![to_4000(json!({}))]), "no idea".into(), NONE.into()]);
+    assert_eq!((out.prompts.len(), out.prompts[1] == out.prompts[2]), (3, true));
+    let p = &out.proposals[0];
+    assert_eq!((p.checked, p.safe, p.gone.len()), (false, false, 2));
+    // Those that it is about have to be looked at again, and no others.
+    assert_eq!(out.missed, ["dev-port.md", "design-tool.md"]);
+    assert_eq!(out.looked, ["video.md"]);
 }
 #[test]
 fn nothing_to_compare_is_no_question() {
     for notes in [vec![], vec![port()]] {
-        let out = ask(&notes, false, &[]).unwrap();
+        let out = ask(&notes, false, &[]);
         assert_eq!((out.looked.len(), out.prompts.len()), (notes.len(), 0));
     }
 }
 #[test]
 fn the_question_has_the_language_and_what_is_new() {
-    let out = ask(&[port(), new(moved()), video()], true, &[all(vec![])]).unwrap();
+    let out = ask(&[port(), new(moved()), video()], true, &[all(vec![])]);
     let prompt = &out.prompts[0];
     for part in [
         "one short and simple sentence each, in Tiếng Việtx, for",
@@ -297,10 +324,10 @@ fn a_large_store_only_sends_what_is_close_to_something_new() {
     let head = ["", "", ""];
     let mut notes: Vec<_> = (0..120).map(|i| note(&format!("n{i}"), "", head, &text(i))).collect();
     notes.push(new(note("fresh", "", head, "Topic7 uses colour7 no more, see [[n55]].")));
-    let out = ask(&notes, true, &[all(vec![])]).unwrap();
+    let out = ask(&notes, true, &[all(vec![])]);
     assert!(out.prompts[0].contains("[n7.md]") && out.prompts[0].contains("[n55.md]"));
     assert!(out.looked.len() <= 12, "{:?}", out.looked);
-    assert_eq!(ask(&notes, false, &[all(vec![])]).unwrap().looked.len(), 121);
+    assert_eq!(ask(&notes, false, &[all(vec![])]).looked.len(), 121);
 }
 #[test]
 fn a_store_that_is_too_large_is_asked_about_in_parts() {
@@ -314,7 +341,7 @@ fn a_store_that_is_too_large_is_asked_about_in_parts() {
     let parts = letters.div_ceil(QUESTION);
     assert!(parts > 2 && parts < QUESTIONS, "{parts}");
     let empty = vec![all(vec![]); parts];
-    let out = ask(&notes, false, &empty).unwrap();
+    let out = ask(&notes, false, &empty);
     assert_eq!((out.prompts.len(), out.looked.len()), (parts, 80));
     assert!(out.prompts.iter().all(|p| p.len() < QUESTION + FIND.len() + 500));
     assert!(out.prompts.iter().all(|p| p.contains("These are not all notes")));
@@ -323,30 +350,33 @@ fn a_store_that_is_too_large_is_asked_about_in_parts() {
 
     // What does not fit into the last question is looked at the next time.
     let many: Vec<_> = (0..200).map(|i| new(note(&format!("n{i}"), "", head, &long(i)))).collect();
-    let out = ask(&many, false, &vec![all(vec![]); QUESTIONS]).unwrap();
+    let out = ask(&many, false, &vec![all(vec![]); QUESTIONS]);
     assert!(out.looked.len() > 100 && out.looked.len() < 200, "{}", out.looked.len());
 }
 #[test]
-fn a_mistake_in_one_part_does_not_cost_the_others() {
+fn a_part_without_an_answer_does_not_cost_the_others() {
     let head = ["", "", ""];
     let long = |i: usize, own: &str| own.to_owned() + &format!(" word{i}").repeat(9000);
     let mut notes: Vec<_> =
         (0..3).map(|i| note(&format!("n{i}"), "", head, &long(i, &format!("Own {i}.")))).collect();
     notes.extend([tests(), again()]);
-    let answers = |prompts: &[&str]| -> Vec<String> {
-        prompts
-            .iter()
-            .map(
-                |p| if p.contains("[tests.md]") { all(vec![same(json!({}))]) } else { "no".into() },
-            )
-            .collect()
+    let names = |all: &[&Vec<String>]| {
+        let mut all: Vec<String> = all.iter().copied().flatten().cloned().collect();
+        all.sort();
+        all
     };
-    // Which part has these two is not known before, so both orders are tried.
-    let found = [["[tests.md]", ""], ["", "[tests.md]"]].iter().filter_map(|order| {
-        let out = ask(&notes, false, &answers(order)).ok()?;
-        (out.proposals.len() == 1).then_some(out.looked.len())
+    let all_of_them = names(&[&notes.iter().map(|n| n.id.clone()).collect()]);
+    // Which part has the two that are the same is not known before, so both orders are tried.
+    let merge = all(vec![same(json!({}))]);
+    let found = [[NONE, &*merge], [&*merge, NONE]].map(|answers| {
+        let out = ask(&notes, false, &answers.map(str::to_owned));
+        assert!(!out.looked.is_empty() && !out.missed.is_empty());
+        assert_eq!(names(&[&out.looked, &out.missed]), all_of_them, "each one is counted once");
+        let own = out.looked.contains(&"tests.md".to_owned());
+        assert_eq!(out.proposals.len(), usize::from(own));
+        own
     });
-    assert!(found.collect::<Vec<_>>().iter().all(|n| (2..5).contains(n)));
+    assert_eq!(found.iter().filter(|own| **own).count(), 1);
 }
 #[test]
 fn passwords_stay_here_and_come_back() {
@@ -380,7 +410,7 @@ fn passwords_stay_here_and_come_back() {
 fn a_note_that_cannot_be_shown_is_left_out() {
     let odd = with(video(), "An old [SECRET 1] in the text");
     let long = with(note("long", "", ["", "", ""], ""), &"word ".repeat(QUESTION / 8));
-    let out = ask(&[tests(), odd, again(), long], false, &[all(vec![])]).unwrap();
+    let out = ask(&[tests(), odd, again(), long], false, &[all(vec![])]);
     assert!(!out.prompts[0].contains("[video.md]") && !out.prompts[0].contains("[long.md]"));
     assert_eq!(out.looked.len(), 4, "and it is not tried again before it changes");
 }

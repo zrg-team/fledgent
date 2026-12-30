@@ -73,6 +73,13 @@ Both got the same notes on December 29, 2026: 18 made-up ones whose right answer
 
 Every question runs in an empty folder and without tools. A note that gives orders finds nothing there that it could use.
 
+**One question without an answer does not end the look.** A client can be overloaded, reach its limit or answer in the wrong form.
+
+- **It is asked again.** Each question gets up to three tries, with 3 and 10 seconds between them when the client said nothing useful. After ten minutes without an answer there is only one more try. A client that had no answer at all for one place is asked only once per question in the next ones, until it answers.
+- **Then the others have to do.** What they found is taken in as usual. The memories of the missing question are noted in `tidy.json` as still to be compared, and are not counted as looked at. **Try again** asks only about these, and an automatic look takes them up a day later at the earliest.
+- **Without the check of step 6,** a proposal is marked **Not checked**. It is never made without you, and its memories are compared again, unless you decide about it first.
+- **Stop keeps what was answered.** Only when nothing at all was answered has the look failed. Then everything is as before.
+
 A proposal belongs to the memories as they were in the question. When an agent changes one of them in the meantime, the proposal goes and nothing is written.
 
 ## What may happen without you
@@ -93,7 +100,7 @@ Nothing, until you turn on **Optimize automatically**, for one project or for al
 
 - **Everything can be seen and taken back.** **Improved** lists each change with what went, what came and what proves it. The old version comes back with one click for 30 days, for one memory or for all of them. A memory shows its earlier versions, too.
 - **Not against you.** What you take back or keep as it is does not come again.
-- **Not in vain.** After two looks in a row without an answer it waits for six hours, for example because your plan has reached its limit.
+- **Not in vain.** After two looks in a row without any answer it waits for six hours, for example because your plan has reached its limit.
 
 Until December 30, 2026 only the first kind was made, and many changes at once waited as well. In a real project that left 15 of 22 corrections to a person, although none of the 15 would have lost anything. A page full of suggestions is not automatic. With the rules above, 14 of the 15 are made on a copy of that project. The last one stays as it is, because its proof is older than what it would correct, and nothing waits.
 

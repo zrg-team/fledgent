@@ -31,12 +31,12 @@ export function ClientNode({ ctx, port, open }: { ctx: Ctx; port: Port; open: Op
         <button className="btn ghost small" onClick={() => open({ pane: 'options' })}>
           <SlidersHorizontal />
           <span className="cut">{t('freehand.options')}</span>
-          <ChevronRight />
+          <ChevronRight className="onlyWide" />
         </button>
         <button className="btn ghost small" onClick={() => open({ pane: 'guide' })}>
           <BookOpen />
           <span className="cut">{t('freehand.guide')}</span>
-          <ChevronRight />
+          <ChevronRight className="onlyWide" />
         </button>
       </div>
     </div>

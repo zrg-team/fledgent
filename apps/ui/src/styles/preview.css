@@ -442,6 +442,19 @@
   flex: 1;
   border: 0;
 }
+.pvRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.pvPath {
+  overflow-wrap: anywhere;
+}
+.pvShortcut {
+  padding: 8px 18px;
+  border-top: 1px solid var(--hair);
+}
 .pvBeside > .pvTop {
   padding-left: 18px;
 }

@@ -36,18 +36,23 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 
 ### Publishing a version
 
-1. Write what is new for users into `CHANGELOG.md`, under the number of the version. The app shows this text before people update.
-2. `npm run release:version 0.16.0` writes the number into every file that has it. Commit that to `main` and push it.
-3. `npm run release:publish` puts it online. It sets the tag `v0.16.0`, and that starts `.github/workflows/release.yml`. GitHub builds and signs on each system, and publishes when all of them are ready. Until then nobody sees anything.
+Commit the app changes on `main` and write the release notes under a heading such as `## 0.16.0` in `CHANGELOG.md`. The installed app shows the notes before people update. Sign in with the [GitHub CLI](https://cli.github.com) using `gh auth login`. Run this once to release that version publicly.
 
-`release:publish` first looks whether something is missing, and then publishes nothing: no text in `CHANGELOG.md`, a number that is online already, a commit that is not on GitHub, or a check there that has failed or still runs. It needs the [GitHub CLI](https://cli.github.com).
+```sh
+npm run release:publish 0.16.0
+```
+
+This fast-forwards `main` when needed, sets the version, commits the version files and `CHANGELOG.md`, and pushes `main` including any local commits. Other uncommitted files stay local, even if staged. The command waits for **Check Fledgent** and **Try an update** on that commit. When both pass, it pushes `v0.16.0` and watches GitHub build, sign and publish the installers and `latest.json`.
+
+If you stop waiting before the tag goes out, run the same command again to resume. If a check failed, resolve it on GitHub first. After the tag goes out, GitHub continues on its own. Use `npm run release:status` to follow it.
 
 | Command | What it does |
 | --- | --- |
+| `npm run release:publish -- 0.16.0 --look` | Previews the release notes, local commits and files to be left out without committing or pushing |
 | `npm run release:version 0.16.0` | Sets the number of the next version |
 | `npm run release:build` | Builds a signed installer for this computer into the folder `release`, to try it. Nothing goes online |
 | `npm run release:publish -- --look` | Only says whether the version can go out |
-| `npm run release:publish` | Publishes it for Windows, macOS and Linux, and waits until it is online |
+| `npm run release:publish` | Publishes a version already committed, pushed and checked by hand |
 | `npm run release:status` | What is online, how often it was downloaded, and what GitHub is building |
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
@@ -134,6 +139,8 @@ The Overview, the way of a skill, Freehand, Grown and Running are drawn on the s
 
 - `{...port('hub', 'client other~')}` names a node and says where its wires go. A `~` means that a connection is not in use yet.
 - `data-move="hub"` makes a node movable. Without it, it stays with the node or column it is in. `data-loose` is for an element that only holds others together, such as a session with what it runs.
+- `flow` of `Canvas` says which wires show a light on its way, and in which direction.
+- A node that is pointed at or connected with it has `data-lit`, the one with open details `data-chosen`, and all others `data-dim`. `pointing.ts` sets them without React, so use them in the styles and not in the code. A node far outside of the view has `data-away` and is not drawn.
 
 What can be done on the page goes into `dock`, a bar that floats at the bottom in the middle, beside the buttons for the zoom. A map that fits is laid out so that neither covers a node.
 
@@ -258,6 +265,8 @@ What came out of the work is shown on the **Results** tab of a project, `apps/ui
 The app is open all day beside working agents, so what a page costs while nobody touches it counts most. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the limits, how to measure, what each part costs and what to do next.
 
 - **Endless animations** in the stylesheets are taken over by one slow clock, `lib/calm.ts`. The browser would draw the whole window for them up to 120 times a second. Write them as usual, and pass an animation made in code to `calm()`. One that ends is not touched.
+- **A rule with `:has()`** ends with a class or an attribute, never with `> *` or `> button`. One wrong rule slows down every page, so `tests/interface.test.mjs` refuses it. The same goes for a rule below `[data-narrow]`: give what can go on a narrow map the class `onlyWide`.
+- **Answers that repeat** go through `share()` from `lib/share.ts`, so that nothing is drawn again for the same news. Put functions and values that go to a `memo` part through `useSteady()`.
 - **Parts of the page:** `scripts/ui.mjs` builds one file for the first picture and others for what is needed later: the terminal, the Apps page, the demo and each language. `part()` in `lib/part.ts` makes such a part. `tests/page.test.mjs` fails when the first files get too large, or when a large part slips into them.
 - **Work in the background program** should be short. Anything that reads many files belongs into a program of its own under `engines`, and what is found on PATH comes from `on_path` in `engines/app/src/programs.rs`.
 

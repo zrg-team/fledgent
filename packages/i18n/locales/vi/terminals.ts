@@ -27,6 +27,7 @@ export const terminals: Translated<'terminals'> = {
   count_idle: '{count} sẵn sàng',
   running: '{count} phiên đang chạy',
   enlarge: 'Chỉ xem phiên này',
+  copyId: 'Sao chép mã phiên',
   end: 'Kết thúc phiên',
   remove: 'Xóa khỏi danh sách',
   resume: 'Tiếp tục phiên',

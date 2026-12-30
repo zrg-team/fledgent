@@ -1,12 +1,13 @@
 import type { Live } from '@fledgent/contracts'
 import type { Text } from '@fledgent/i18n'
+import { memo } from 'react'
 import { Fact } from '../../components/PageBar'
 import { useI18n } from '../../i18n/I18nProvider'
 import { count, type Session } from './model'
 import { wholeOf } from './resources'
 
 /** How many agents work, and what they have started. */
-export function Totals({
+export const Totals = memo(function Totals({
   live,
   sessions,
   problem,
@@ -34,4 +35,4 @@ export function Totals({
       ))}
     </>
   )
-}
+})

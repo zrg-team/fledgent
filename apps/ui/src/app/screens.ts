@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react'
 import { Activity } from '../features/activity/Activity'
-import { AgentApps } from '../features/apps/AgentApps'
 import { AgentCosts } from '../features/costs/AgentCosts'
 import { Documents } from '../features/documents/Documents'
 import { Inbox } from '../features/inbox/Inbox'
@@ -12,7 +11,12 @@ import { Studio } from '../features/studio/Studio'
 import { part } from '../lib/part'
 import type { AgentPage, Ctx } from './context'
 
-const AgentStorage = part(() => import('../features/storage/AgentStorage').then((m) => m.AgentStorage))
+// The moving pictures of the apps are large.
+const AgentApps = part(() => import('../features/apps/AgentApps').then((m) => m.AgentApps), 'agentApps')
+const AgentStorage = part(
+  () => import('../features/storage/AgentStorage').then((m) => m.AgentStorage),
+  'storage',
+)
 
 /** Pages that scroll in a frame. The maps fill the window instead. */
 export type FramedPage = Exclude<

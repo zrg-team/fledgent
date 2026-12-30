@@ -17,6 +17,7 @@ use crate::{
     state::Index,
     text::{alike, hash, same, words},
 };
+pub use ask::Found;
 use ask::{Request, Step, FIND, QUESTION, QUESTIONS};
 use chrono::{DateTime, Utc};
 use fledgent_clients::Client;
@@ -175,6 +176,9 @@ struct Look {
     tried: i64,
     /// Each memory as it was when somebody looked at it.
     seen: BTreeMap<String, String>,
+    /// The last look had no answer about these, so somebody still has to compare them.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    missed: BTreeSet<String>,
     open: Vec<Change>,
     /// The user wants these as they are.
     no: BTreeSet<String>,
@@ -193,6 +197,17 @@ pub struct State {
     misses: u32,
     rest: i64,
     places: BTreeMap<String, Look>,
+}
+impl Look {
+    /// Nobody has checked this change, so its memories were to be looked at again. Now the user has
+    /// read it, and that is enough.
+    fn decided(&mut self, c: &Change) {
+        for s in c.notes.iter().chain(c.proof.iter().map(|p| &p.side)).filter(|_| !c.checked) {
+            if self.missed.remove(&s.id) {
+                self.seen.insert(s.id.clone(), s.seen.clone());
+            }
+        }
+    }
 }
 impl State {
     fn file(dir: &Path) -> PathBuf {
@@ -221,6 +236,8 @@ pub struct Room {
     /// How many can be compared, and how many of them are new since.
     pub notes: usize,
     pub fresh: usize,
+    /// How many the last look has left out, because it got no answer about them.
+    pub missed: usize,
     /// How many belong to a client that keeps them in order itself. They are not compared.
     pub theirs: BTreeMap<Client, usize>,
     /// About so much is asked for one look, and who is asked when the user has chosen nobody.
@@ -285,14 +302,29 @@ pub struct Think {
     language: String,
     #[serde(default)]
     answers: HashMap<String, String>,
+    /// Questions that stay without an answer, however often somebody asks.
+    #[serde(default)]
+    skipped: HashSet<String>,
 }
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Next {
     /// These have to be asked now, and so many can come after them.
     Ask { requests: Vec<Request>, more: usize },
-    /// So much of it is a proposal now, and this can be made right away.
-    Taken { found: usize, make: Vec<String> },
+    /// So much of it is a proposal now, and this can be made right away. So many memories were not
+    /// compared.
+    Taken { found: usize, make: Vec<String>, missed: usize },
+}
+/// Which memories of a place are asked about.
+#[derive(Clone, Copy, PartialEq)]
+enum Which {
+    All,
+    /// Only where something is new.
+    News,
+    /// The same, and only what is close to it.
+    Near,
+    /// What the last look has left out.
+    Missed,
 }
 /// A change that a model wants, with the names that the notes have in the question.
 #[derive(Debug)]
@@ -369,6 +401,13 @@ impl Index {
     }
     fn is_new(&self, look: Option<&Look>, card: &Card) -> bool {
         look.and_then(|l| l.seen.get(&card.id)).is_none_or(|seen| *seen != card.mark)
+    }
+    /// What the last look has left out of these. Without one, all of them are only new, and one alone
+    /// has nothing that it could be compared with.
+    fn missed_in<'a>(&self, look: Option<&Look>, group: &[&'a Card]) -> Vec<&'a Card> {
+        let Some(look) = look.filter(|l| l.at > 0) else { return vec![] };
+        let all = group.iter().copied().filter(|c| look.missed.contains(&c.id));
+        Some(all.collect::<Vec<_>>()).filter(|all| all.len() > 1).unwrap_or_default()
     }
     fn letters(&self, card: &Card) -> usize {
         let head: usize = card.head.parts().into_iter().flatten().map(|t| t.chars().count()).sum();
@@ -537,12 +576,15 @@ impl Index {
             c.notes.iter().chain(c.proof.iter().map(|p| &p.side)).all(|s| self.still(s).is_ok())
         };
         let there: HashSet<&str> = self.kept.iter().map(|k| k.token.as_str()).collect();
+        let missed: HashSet<&str> =
+            groups.iter().flat_map(|g| self.missed_in(look, g)).map(|c| &*c.id).collect();
         let done = look.map(|l| &l.done[..]).unwrap_or_default().iter();
         Room {
             id: place.to_owned(),
             at: look.map_or(0, |l| l.at),
             notes: cards().count(),
-            fresh: cards().filter(|c| self.is_new(look, c)).count(),
+            fresh: cards().filter(|c| self.is_new(look, c) && !missed.contains(&*c.id)).count(),
+            missed: missed.len(),
             theirs,
             // One more checks what the first one has proposed.
             questions: parts.iter().map(|n| n + 1).sum(),
@@ -587,16 +629,23 @@ impl Index {
         Ok(Some(Tidy { rev: now, choice, except: except.map(str::to_owned).collect(), places }))
     }
 
-    /// What has to be asked about a place, or about all that have something new.
-    pub fn look_at(&self, place: Option<&str>) -> Vec<Task> {
+    /// What has to be asked about a place, or about all that have something new. With `missed`, it is
+    /// only about what the last look has left out.
+    pub fn look_at(&self, place: Option<&str>, missed: bool) -> Vec<Task> {
         let state = State::read(&self.at.kept);
+        let which = match place {
+            _ if missed => Which::Missed,
+            Some(_) => Which::All,
+            None => Which::News,
+        };
         let ids =
             self.places.iter().map(|p| p.id.as_str()).filter(|id| place.is_none_or(|p| p == *id));
-        ids.flat_map(|id| self.tasks(id, &state, place.is_none(), false)).collect()
+        ids.flat_map(|id| self.tasks(id, &state, which)).collect()
     }
-    /// `news` leaves out what somebody has looked at before.
-    fn tasks(&self, place: &str, state: &State, news: bool, near: bool) -> Vec<Task> {
+    fn tasks(&self, place: &str, state: &State, which: Which) -> Vec<Task> {
         let look = state.places.get(place);
+        let is_open =
+            |c: &Card| self.is_new(look, c) || look.is_some_and(|l| l.missed.contains(&c.id));
         let folder = self.place(place).filter(|p| p.agent.is_none() && p.folder.is_some());
         let folder = folder.map(|p| p.name.clone());
         let task = |cards: Vec<&Card>| {
@@ -616,15 +665,20 @@ impl Index {
                     head: c.head.clone(),
                     text: self.text(c).to_owned(),
                     at: self.day_of(c),
-                    new: self.is_new(look, c),
+                    new: is_open(c),
                 }
             };
             let client = state.of(place).client.unwrap_or_else(|| owner(&cards));
-            let notes = cards.iter().map(asked).collect();
+            let (notes, near) = (cards.iter().map(asked).collect(), which == Which::Near);
             Task { place: place.to_owned(), folder: folder.clone(), client, near, notes }
         };
-        let some = |g: &Vec<&Card>| !news || g.iter().any(|c| self.is_new(look, c));
-        self.groups(place).into_iter().filter(some).map(task).collect()
+        let mut groups = self.groups(place);
+        match which {
+            Which::All => {}
+            Which::News | Which::Near => groups.retain(|g| g.iter().any(|c| is_open(c))),
+            Which::Missed => groups.iter_mut().for_each(|g| *g = self.missed_in(look, g)),
+        }
+        groups.into_iter().filter(|g| !g.is_empty()).map(task).collect()
     }
     /// When its text was written. A note says so itself, because the time of its file also changes
     /// when it is copied.
@@ -679,11 +733,12 @@ impl Index {
         let looks = if state.day == today() { state.looks } else { 0 };
         let asked = |r: &Room| r.at.max(state.places.get(&r.id).map_or(0, |l| l.tried));
         let open = now() >= state.rest && looks < LOOKS;
-        let next = rooms.iter().filter(|r| open && r.fresh > 0 && asked(r) < now() - DAY);
+        let next =
+            rooms.iter().filter(|r| open && r.fresh + r.missed > 0 && asked(r) < now() - DAY);
         let next = next.min_by_key(|r| asked(r)).map(|r| r.id.clone());
         let mut ask = vec![];
         if let Some(id) = next {
-            ask = self.tasks(&id, &state, true, true);
+            ask = self.tasks(&id, &state, Which::Near);
             (state.day, state.looks) = (today(), looks + 1);
             state.places.entry(id).or_default().tried = now();
             state.write(&self.at.kept)?;
@@ -729,21 +784,16 @@ impl Index {
 
     /// What has to be asked next about these memories. After the last answer, what came of it.
     pub fn think(&mut self, q: &Think) -> Result<Next, String> {
-        match ask::next(&q.notes, q.near, &q.language, &q.answers)? {
+        match ask::next(&q.notes, q.near, &q.language, &q.answers, &q.skipped) {
             Step::Ask { requests, more } => Ok(Next::Ask { requests, more }),
-            Step::Done { looked, proposals } => self.found(q, &looked, proposals),
+            Step::Done(found) => self.found(q, found),
         }
     }
     /// Takes in what a model has found.
-    pub fn found(
-        &mut self,
-        q: &Think,
-        looked: &[String],
-        proposals: Vec<Proposal>,
-    ) -> Result<Next, String> {
+    pub fn found(&mut self, q: &Think, found: Found) -> Result<Next, String> {
+        let Found { looked, missed, proposals } = found;
         self.again();
         let mut state = State::read(&self.at.kept);
-        (state.misses, state.rest) = (0, 0);
         // The user can have turned it on or off since the question.
         let auto = state.of(&q.place).auto;
         let known: HashMap<&str, &Asked> = q.notes.iter().map(|k| (k.id.as_str(), k)).collect();
@@ -755,13 +805,25 @@ impl Index {
             self.still(&side).is_ok().then_some(side)
         };
         let look = state.places.entry(q.place.clone()).or_default();
+        let card = |id: &String| known.get(id.as_str()).map(|k| k.card.clone());
+        let left: Vec<String> = missed.iter().filter_map(card).collect();
+        let missed = left.len();
+        look.missed.extend(left);
+        if missed > 0 && looked.is_empty() && proposals.is_empty() {
+            // Without a single answer this was no look.
+            state.write(&self.at.kept)?;
+            return Ok(Next::Taken { found: 0, make: vec![], missed });
+        }
+        (state.misses, state.rest) = (0, 0);
         let mut open: Vec<Change> =
             proposals.into_iter().filter_map(|p| self.change_from(p, &side)).collect();
         open.retain(|c| !look.no.contains(&c.key()));
         for k in looked.iter().filter_map(|id| known.get(id.as_str())) {
             look.seen.insert(k.card.clone(), k.seen.clone());
+            look.missed.remove(&k.card);
         }
         look.seen.retain(|id, _| self.card(id).is_some());
+        look.missed.retain(|id| self.card(id).is_some());
         look.at = now();
         // An older proposal stays until the user decides, or something newer is about the same.
         look.open.retain(|c| {
@@ -776,7 +838,7 @@ impl Index {
         let make = ready.map(|c| c.id.clone()).collect();
         look.open.extend(open);
         state.write(&self.at.kept)?;
-        Ok(Next::Taken { found, make })
+        Ok(Next::Taken { found, make, missed })
     }
     fn change_from(&self, p: Proposal, side: &dyn Fn(&str) -> Option<Side>) -> Option<Change> {
         let mut notes: Vec<Side> = p.notes.iter().map(|id| side(id)).collect::<Option<_>>()?;
@@ -880,6 +942,7 @@ impl Index {
                 return Err(e);
             }
         };
+        look.decided(&change);
         let before = self.marks(place, look);
         self.told(&done);
         let stays = first.and_then(|c| {
@@ -1010,6 +1073,7 @@ impl Index {
             look.no.remove(&change.key());
         } else {
             look.no.insert(change.key());
+            look.decided(&change);
         }
         state.write(&self.at.kept)
     }

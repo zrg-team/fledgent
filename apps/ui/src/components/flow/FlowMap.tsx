@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Link } from '../canvas/board'
+import type { CanvasBoard, Link } from '../canvas/board'
 import { Canvas } from '../canvas/Canvas'
 import { useBoard, usePorts, type Port } from '../canvas/useBoard'
 import { PageBar } from '../PageBar'
@@ -36,21 +36,25 @@ export function FlowMap({
   content: [unknown, unknown?]
   /** Tells which wires show something on its way. */
   moves?: (link: Link) => boolean
-  /** `active` is the node under the pointer. */
-  columns: (port: Port, active: string) => ReactNode[]
+  columns: (port: Port, board: CanvasBoard) => ReactNode[]
   /** The node whose details are open. */
   chosen?: string
   details?: ReactNode
   dialogs?: ReactNode
 }) {
-  const board = useBoard(place)
-  const ports = usePorts(board, chosen, content[0], content[1])
+  const board = useBoard(place),
+    port = usePorts(board, chosen, content[0], content[1])
   return (
     <>
       <PageBar facts={facts}>{tools}</PageBar>
       {notes}
-      <Canvas board={board} ports={ports} label={label} name={'board ' + name} moves={moves}>
-        {columns(ports.port, ports.active).map((column, i) => (
+      <Canvas
+        board={board}
+        label={label}
+        name={'board ' + name}
+        flow={(link) => (moves?.(link) ? 'on' : undefined)}
+      >
+        {columns(port, board).map((column, i) => (
           <div key={i} className="boardColumn">
             {column}
           </div>

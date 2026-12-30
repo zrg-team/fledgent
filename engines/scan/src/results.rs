@@ -13,8 +13,8 @@ use std::{
 const MOST: usize = 60_000;
 const DEEPEST: usize = 9;
 const SHOWN: usize = 80;
-/// One session can change more files than are worth to be listed for a whole project.
-const SHOWN_CHANGED: usize = 200;
+/// Only read titles for a bounded number of results. Keep every path available to terminal links.
+const TITLES: usize = 200;
 /// More pictures than this in one folder are frames or slices. They are shown as one entry.
 const LOOSE: usize = 6;
 /// The start of a file, where its title is.
@@ -309,15 +309,21 @@ pub fn find(root: &Path) -> Results {
 /// What can be looked at comes before the code.
 pub fn changed(root: &Path, since: u64, own: impl Fn(&Item) -> bool) -> Results {
     let mut files = Vec::new();
-    walk(root, root, 0, &Wanted { kind: changed_kind, since }, &mut 0, &mut files);
+    // Sessions can also create files with custom extensions or no extension at all.
+    let kind = |name: &str| Some(changed_kind(name).unwrap_or("unknown"));
+    walk(root, root, 0, &Wanted { kind, since }, &mut 0, &mut files);
     files.retain(own);
     let site = site(root).filter(|s| {
         let below = |x: &Item| s.folder.is_empty() || x.path.starts_with(&(s.folder.clone() + "/"));
         files.iter().any(|x| ["page", "code"].contains(&x.kind) && below(x))
     });
-    files = grouped(files);
-    for item in &mut files {
-        if !titled(root, item) {
+    // A gallery includes pictures by other sessions. Keep each matching file separate.
+    files.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.path.cmp(&b.path)));
+    for (i, item) in files.iter_mut().enumerate() {
+        if item.kind == "unknown" {
+            let start = head(&root.join(&item.path));
+            item.kind = if start.contains('\0') { "file" } else { "code" };
+        } else if (i < TITLES || item.kind == "page") && !titled(root, item) {
             item.kind = "code";
         }
     }
@@ -325,9 +331,7 @@ pub fn changed(root: &Path, since: u64, own: impl Fn(&Item) -> bool) -> Results 
         let code = |x: &Item| x.kind == "code";
         code(a).cmp(&code(b)).then(b.at.cmp(&a.at)).then_with(|| a.path.cmp(&b.path))
     });
-    let more = files.len().saturating_sub(SHOWN_CHANGED);
-    files.truncate(SHOWN_CHANGED);
-    Results { files, more, site }
+    Results { files, more: 0, site }
 }
 /// Reads the title of a page or a text. The answer is no for a page that is only a piece.
 fn titled(root: &Path, item: &mut Item) -> bool {
@@ -438,6 +442,20 @@ mod tests {
         // Its website is only of interest when it worked on that.
         assert_eq!(changed(&root, 0, |x| x.kind == "video").site, None);
         assert!(changed(&root, u64::MAX, own).files.is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn session_links_keep_individual_pictures_and_all_named_files() {
+        let names: Vec<_> = (0..205).map(|i| format!("art/{i}.png")).collect();
+        let mut files: Vec<_> = names.iter().map(|n| (n.as_str(), "12")).collect();
+        files.extend([("art/other.png", "1"), ("LICENSE", "terms"), ("item.data", "x\0y")]);
+        let root = folder_with("individual", &files);
+        let found = changed(&root, 0, |item| item.path != "art/other.png");
+        assert_eq!(found.files.iter().filter(|x| x.kind == "picture").count(), names.len());
+        assert!(found.files.iter().any(|x| x.path == "LICENSE" && x.kind == "code"));
+        assert!(found.files.iter().any(|x| x.path == "item.data" && x.kind == "file"));
+        assert_eq!((found.files.len(), found.more), (207, 0));
         fs::remove_dir_all(root).unwrap();
     }
 

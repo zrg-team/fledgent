@@ -44,6 +44,7 @@ export function StoredPane({
           title={title}
           about={[project, names[client], s.branch].filter(Boolean).join(' · ')}
           hint={dir ?? undefined}
+          session={{ id: key, copy: ctx.copy }}
         />
         <span className="tmDoing">
           <span className="cut">{s.runs ? t('terminals.mood_open') : fmt.time(s.used)}</span>

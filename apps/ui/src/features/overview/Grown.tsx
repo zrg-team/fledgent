@@ -1,5 +1,6 @@
 import { translateText } from '@fledgent/i18n'
 import { ArrowUpRight, Brain, Plus } from 'lucide-react'
+import { memo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { namesOf } from '../../lib/clients'
 import { isNew } from '../memory/model'
@@ -14,7 +15,7 @@ import { Stars } from './pictures'
 import { Skills, SkillsHead } from './Skills'
 
 /** What has grown: every skill on its way, and what is remembered. */
-export function Grown(shared: Shared) {
+export const Grown = memo(function Grown(shared: Shared) {
   const { t, fmt } = useI18n()
   const { ctx, whole, apart, folds, port } = shared,
     { memory, unread, waiting, tidy } = whole
@@ -108,4 +109,4 @@ export function Grown(shared: Shared) {
       </div>
     </>
   )
-}
+})

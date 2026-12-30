@@ -8,11 +8,20 @@ import { PageFrame } from './PageFrame'
 import { Welcome } from './Welcome'
 
 /** Its pictures alone are as large as all other pages. */
-const Apps = part(() => import('../features/apps/Apps').then((m) => m.Apps))
-const AppSettings = part(() => import('../features/settings/AppSettings').then((m) => m.AppSettings))
-const Costs = part(() => import('../features/costs/Costs').then((m) => m.Costs))
-const MachineMemory = part(() => import('../features/memory/MachineMemory').then((m) => m.MachineMemory))
-const Storage = part(() => import('../features/storage/Storage').then((m) => m.Storage))
+const Apps = part(() => import('../features/apps/Apps').then((m) => m.Apps), 'apps')
+const AppSettings = part(
+  () => import('../features/settings/AppSettings').then((m) => m.AppSettings),
+  'appSettings',
+)
+const Costs = part(() => import('../features/costs/Costs').then((m) => m.Costs), 'machineCosts')
+const MachineMemory = part(
+  () => import('../features/memory/MachineMemory').then((m) => m.MachineMemory),
+  'machineMemory',
+)
+const Storage = part(
+  () => import('../features/storage/Storage').then((m) => m.Storage),
+  'machineStorage',
+)
 
 /** A page of the main menu. */
 export function MainView({

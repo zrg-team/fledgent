@@ -41,12 +41,13 @@ Measure the old and the new build in turns, on the same made-up home, and compar
 | Where does the time go? | Times of the parts of the slow step | `Instant` around each part and `eprintln!`, removed again afterwards, or a trace of the page |
 | Does the start feel fast? | Time until the projects are visible | Cold page and cold program, at least five times |
 
-Six mistakes that gave wrong results before:
+Seven mistakes that gave wrong results before:
 
 - **Measuring one easy request.** `--optimize-for-size` looked like half the memory with the project list alone. With mixed work it saved a quarter, and each list then cost more than twice the processor time.
 - **Always the same order.** The first program of a pair pays for the cold disk and the virus scanner. Swap the order in each round.
 - **Fresh `.exe` files.** Windows Defender scans a new program once, which adds up to 1.7 s to its first start.
 - **Waiting in the measuring script.** `spawnSync` blocks the script itself and shows up as a delay of the app.
+- **One build after the other.** Other agents build on the same computer, so the second one can look twice as slow. Open both at once and let them take turns, step by step.
 - **Too few rounds.** After two rounds, the Running page seemed to cost half as much again as before its new look. After four it was the same, 113 instead of 112 ms/s.
 - **Reading reserved memory.** Bun showed 220 MB reserved but used 36 MB. Report the used memory, and mention the reserved one only when it is large.
 
@@ -60,6 +61,8 @@ A change that breaks one of these limits needs a reason or a fix. "ms/s" is proc
 | --- | --- | --- |
 | Open window at rest, page and graphics together | 60 ms/s | 63 ms/s in the open app |
 | Sessions page with one working agent | 80 ms/s | 56 to 70 ms/s |
+| Next picture after a click or a key | 50 ms | 8 to 50 ms, was up to 168. **Details** on the Overview and a skill on Grown take 60 to 80 (December 30, a very full project) |
+| Pictures while a map is moved | 95 of 100 within 8.5 ms at 120 Hz | Reached on Overview and Running (December 30) |
 | Window that is minimised or hidden | 0 requests, 0 pictures | 0.0 ms/s and 107 MB over 20 s |
 | Window with others over all of it | 0 pictures, one look at the sessions per minute | 0.0 ms/s for the page and graphics, was 165 (December 30, start page) |
 | Cold page until the projects are visible | 500 ms | 637 ms with 12 projects and 720 sessions |
@@ -112,7 +115,7 @@ The browser stops a minimised window by itself. It does not know when other wind
 
 ### Start
 
-The page loads 1,118 KB of code before the first picture. With made-up data and in a browser without a window, that picture is there after 170 ms and the projects after 230 ms. All scripts together run for 101 ms of it.
+The page loads 1,168 KB of code before the first picture. It was 1,245 KB before the Apps page became a part of its own on December 30. With made-up data and in a browser without a window, that picture is there after 170 ms and the projects after 230 ms. All scripts together run for 101 ms of it.
 
 - **Largest parts:** `react-dom` 181 KB, the packages 147 KB, terminals 85 KB, icons 79 KB, apps 77 KB, `zod` 60 KB.
 - **Less code does not make the start faster.** The browser only looks over what is not called, so 437 KB less [brought nothing](#what-was-tried-without-gain). What runs at the start is what counts.
@@ -123,11 +126,51 @@ The page loads 1,118 KB of code before the first picture. With made-up data and 
 ### Lists and React
 
 - **Long lists** draw only what is visible, with `useRows` from `lib/rows.ts`. Do not add `content-visibility` or the scroll anchoring of the browser there: both work against it.
-- **Drawing again in React** was not measurable while agents work, 17 ms/s for all scripts. Do not add `memo` or `useMemo` without a profile that shows the need.
+- **Drawing again in React** costs little on a small page and a lot on Running, see [Answers that say nothing new](#answers-that-say-nothing-new). Do not add `memo` or `useMemo` without a profile that shows the need.
 - **What moves with the pointer** is set directly on the element, never through a CSS variable on a parent. A variable is inherited by everything inside and made each step of a drag several times slower.
 - **Diagrams** rest completely when nothing moves. `components/canvas` and `components/graph` ask for the next picture only while something is on its way.
 - **The Overview** shows something of almost every page, so it asks rarely. Memories are read when a session stops working and else every 5 minutes, results when work starts or ends, figures of cost and disk after an action. Its small pictures of results are pages without scripts. At rest it takes 27 ms/s, and the simpler page before it took 22 (December 30, 2026, sample data, both measured at the same time). While a skill is tested, it is drawn once a second. These two numbers are the work of the page alone. With graphics and browser process, while one agent works and the sample acts out a skill test, it takes 155 ms/s, and the page before took 92. It was 210 until the light on the line got fewer pictures.
 - **Many colors on a canvas** cost nothing if everything of one color is drawn at once. The map of 600 memories and 1,727 lines takes 2.9 ms for each picture with a color for each group. With three colors, drawn dot by dot, it took 3.3 ms.
+
+### Maps
+
+A map is one large sheet. What moves it, what is outside of the view and what lights up decide if it feels smooth. All of this is in `components/canvas`, so every map has it.
+
+- **Lift the sheet only while it moves.** `data-moving` gives it `will-change: transform` from the first touch until 140 ms after the last one. The graphics card then only shifts a finished picture. Always on, the letters would be blurred after a zoom.
+- **Put away what cannot be seen.** The browser draws about 4,000 pixels around a lifted sheet, and each small thing that moves out there is a layer of its own. That made a step of Running five to nine times dearer. `away.ts` gives those nodes `opacity: 0`, so the browser skips them. The Tab key still reaches them.
+- **Point without React.** `pointing.ts` waits 45 ms before a node counts as pointed at, and then sets `data-lit` and `data-dim` on the elements. Cards that are only crossed on the way to another one do not light up.
+- **Few pieces per drawing.** `opacity` on a line of an SVG, `transform` on many small bars and `translate: 0px 0px` each make a group of its own. Use `stroke-opacity`, one path for all bars, and no `translate` at all for a node that is in its place.
+- **Move only the wires of the node in hand.** Its way is known, so nothing has to be measured until it is dropped.
+
+### Style rules
+
+**One wrong rule with `:has()` makes every page slower.** The browser keeps one list for all `:has()` rules together. It says what to look at again when an element comes or goes. A rule such as `.tick:has(:disabled) > *` puts "everything" on that list. From then on each new row on any page made the browser work out the styles of all 3,000 elements, 12 to 18 ms each time. Now it takes less than 1 ms.
+
+- **What follows a `:has()` needs a class or an attribute:** `.a:has(.b) > .c`, never `> *`, `> button` or `> :not(.b)`. A test in `tests/interface.test.mjs` refuses the others.
+- **`:has()` on the element itself is fine:** `.a:has(> svg)::before`.
+- **Never `:has(i)` inside of `:not()`.** Set an attribute in the component instead.
+
+The same happens on a smaller scale with an attribute that changes for the whole map, and with variables:
+
+- **A rule below `[data-narrow]` ends with a class.** With `> span` or `> svg` the browser looked at all 1,560 elements of the map when details made it narrower, 19 ms. With classes it is 190 elements and 2 ms. What can simply go on a narrow map gets the class `onlyWide`.
+- **A variable that changes is not inherited.** `--fold` on the sheet made every element of the map be looked at again. `@property` with `inherits: false` in `canvas.css` stops that, and the few places that need the value ask for it with `inherit`.
+- **Do not measure right after a change.** To ask for `scrollHeight` or `offsetWidth` lays out the whole page at once. For a field that grows with its text the browser has `field-sizing: content`.
+
+### Answers that say nothing new
+
+The page asks every 1.5 to 8 seconds, and most answers are the same as before. As new objects they still made React draw the whole page, about 80 ms each time on a full Running page.
+
+- **`share()`** in `lib/share.ts` keeps every part of the old answer that says the same. Use it wherever an answer is kept.
+- **`useSteady()`** does this for an object with functions, such as `ctx`. A function stays the same one and always does what the newest would do. So `memo` works on the pages and nodes that get it.
+- **`startTransition`** is for news that nobody waits for. What somebody clicks or types goes first.
+- **A figure that depends on the day** needs `ctx.today`, because the page is no longer drawn again by itself.
+
+### Changing pages
+
+- **The tab answers first.** `go()` changes the page in a transition and tells the menu and the tabs at once where it goes (`aim` in `useController.ts`). The old page stays and moves until the new one is there. On a computer that is four times slower, a click on Running shows after 0.1 instead of 3 seconds.
+- **Point, then read.** A page with a file of its own names itself in `part()`, and `warm()` reads that file as soon as somebody points at its tab.
+- **Cut long work up.** The first picture of 400 memories took 320 ms in one piece. `breath()` in `lib/breath.ts` lets the page answer every 5 ms.
+- **Look up all animations at once.** `getAnimations()` goes through everything that moves on the page, also for one element. `lib/calm.ts` asks once per picture, not once per animation.
 
 ### Asking for news
 
@@ -414,11 +457,12 @@ The first five are small changes, and the first three are felt every day. "Tried
 | 5 | Run the 91 real calls several at once | Routes test | 3.7 seconds instead of 3.5 minutes | Small | Done |
 | 6 | Keep what was read of a project until it changes. Send the built-in tools once, then only changed projects | `engines/app/src/service`, `apps/ui/src/lib` | List close to 0 ms when nothing is new. About 70 instead of 262 KB, later almost nothing | Medium | First half done on December 30. A single list is not faster, several at once take half |
 | 7 | Cost report keeps its sums and sends differences | `engines/meter` | A few ms instead of 290 to 376 | Medium | Not started |
-| 8 | Load the pages of a project later | `app/AgentView.tsx`, `lib/part.ts` | None, although 437 KB less are loaded before the first picture | Medium | Tried, not taken |
+| 8 | Load the pages of a project later | `app/AgentView.tsx`, `lib/part.ts` | None, although 437 KB less are loaded before the first picture | Medium | Tried, not taken. Only the Apps page is loaded later, because of its size |
 | 9 | Mascot and project icons as HTML layers with `steps()` | `components`, `agentIcons.css` | About 1 ms/s. The number of pictures decides, not the layouts | Medium | Not taken. Fewer pictures instead, done |
 | 10 | Sign of life of waiting programs outside the shared database | `engines/wait`, `engines/app/src/service/watch.rs` | Cost no longer grows with the square of the waiting projects | Medium | Not started |
 | 11 | Remember the list of results until something changes | `engines/app/src/service/preview` | 30 to 60 ms less per question | Medium | Not started |
-| 12 | One Rust program with ten commands | `engines` | Smaller install, SQLite once instead of six times | Large | Not started |
+| 12 | Open the cards of **Details** and the details of a skill in two steps: first the frame, then what is in it | `features/overview`, `features/grown/Details.tsx` | First picture after about 30 instead of 60 to 80 ms | Small | Not started |
+| 13 | One Rust program with ten commands | `engines` | Smaller install, SQLite once instead of six times | Large | Not started |
 
 None of the open ones restarts the desktop window, so terminals stay open.
 
@@ -454,10 +498,11 @@ These ideas sound right and did not pay off here. Try them again only when somet
 | `--optimize-for-size` for Node | A quarter less memory in the middle of the work, 1.5 MB less at the end, 2.4 times the processor time per list | The list no longer creates large answers |
 | Heap limit `--max-old-space-size=48` | No useful gain, and the program can crash with large data | Never |
 | Pages of a project loaded while the start page rests | 672 instead of 1,109 KB at the start, but the first picture after 172 to 176 instead of 170 ms. A project opens in 45 to 66 instead of 42 ms the first time | The page comes over a network |
-| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile |
+| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile. The sheet of a [map](#maps) is another case |
 | Graphics settings of WebView2 | No measurable difference | A new major version of WebView2 |
 | Fewer graphics layers | No measurable difference | Never without a profile |
-| `memo` and `useMemo` in React | Drawing again was too small to measure | A profile shows long React tasks |
+| `memo` and `useMemo` in React | Too small to measure on most pages | A profile shows long React tasks. On Running it did, and `memo` together with [`share()`](#answers-that-say-nothing-new) helped |
+| Maps without dots, shadows, clipped edges or the picture of the wires | No measurable difference | Never without a profile |
 | Reading each program's data only once in `fledgent-live` | No measurable difference | Hundreds of programs run at once |
 
 Bun's own SQLite could not be used as a drop-in either: a database file stayed locked after it was closed, and one test failed because of that.
@@ -473,6 +518,8 @@ A change is finished when the app costs no more at rest than before. Go through 
 - [ ] What starts anew all the time is in `crowd` or `figures`.
 - [ ] A list that can have more than 100 rows uses `useRows`.
 - [ ] A large new part loads with `part()`, and `tests/page.test.mjs` passes.
+- [ ] What an answer brings goes through `share()`, and what nobody waits for through `startTransition`.
+- [ ] After a click, the next picture comes within 50 ms, and no step takes longer than that.
 
 **Background program**
 

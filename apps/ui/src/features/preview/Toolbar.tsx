@@ -3,6 +3,7 @@ import {
   ChevronsUpDown,
   ExternalLink,
   FolderOpen,
+  Globe,
   Monitor,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,6 +44,7 @@ export function Toolbar({
   turn,
   reload,
   browser,
+  program,
   folder,
   stop,
 }: {
@@ -55,6 +57,7 @@ export function Toolbar({
   turn?: (device: Device) => void
   reload?: () => void
   browser?: () => void
+  program?: () => void
   folder?: () => void
   stop?: () => void
 }) {
@@ -63,7 +66,8 @@ export function Toolbar({
     [stop, Square, 'preview.stop'],
     [reload, RotateCw, 'preview.reload'],
     [folder, FolderOpen, 'preview.folder'],
-    [browser, ExternalLink, 'preview.browser'],
+    [browser, program ? Globe : ExternalLink, 'preview.browser'],
+    [program, ExternalLink, 'preview.defaultApp'],
   ] as const
   const name = (
     <span className="tmTitle">

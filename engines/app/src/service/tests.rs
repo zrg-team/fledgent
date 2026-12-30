@@ -433,6 +433,94 @@ fn a_client_compares_memories_and_can_be_stopped() {
     let last = ran(&h).pop().unwrap().remove(0);
     assert_eq!((&last["agent"], &last["root"]), (&Value::Null, &json!(h.desk.at(".fledgent"))));
 }
+/// How often each question of a run was asked, what it planned at last, and how it ended.
+fn tries(run: &[Value]) -> (Vec<String>, Value, Value) {
+    let of = |kind: &str| run.iter().filter(|x| x["kind"] == kind).cloned().collect::<Vec<_>>();
+    let mut asked: Vec<_> =
+        of("ask").iter().map(|x| x["text"].as_str().unwrap().to_owned()).collect();
+    asked.sort();
+    (asked, of("plan").pop().unwrap()["of"].clone(), run.last().unwrap()["how"].clone())
+}
+#[test]
+fn a_question_without_an_answer_costs_only_itself() {
+    let h = library("retry");
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
+    let think = |all: Value| h.desk.write("app/think.json", &all.to_string());
+    let look = |more: Value| {
+        let mut q = json!({ "op": "memoryLook", "language": "English" });
+        q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        js::parse(&h.app.rpc(q)).unwrap()
+    };
+    let came = |reply: Value| reply["data"]["memory"].clone();
+    // It is asked three times, and then the other answers have to do.
+    think(json!({ "p": { "a": "say fine", "b": "refuse Overloaded", "c": "say What?" } }));
+    let done = came(look(json!({ "place": "p" })));
+    assert_eq!(done, json!({ "id": null, "token": null, "found": 1, "made": 1, "missed": 4 }));
+    let (asked, of, how) = tries(&ran(&h)[0]);
+    assert_eq!(
+        asked,
+        ["refuse Overloaded"; 3]
+            .into_iter()
+            .chain(["say What?"; 3])
+            .chain(["say fine"])
+            .collect::<Vec<_>>()
+    );
+    assert_eq!((of, how), (json!(8), json!("done")), "one more could have come after them");
+    // Only what was left out is asked about again.
+    think(json!({ "left": { "b": "say fine" } }));
+    let done = came(look(json!({ "place": "p", "missed": true })));
+    assert_eq!(done, json!({ "id": null, "token": null, "found": 1, "made": 1 }));
+    assert_eq!(tries(ran(&h).last().unwrap()).0, ["say fine"]);
+
+    // Without any answer it has failed, and the reason is that of the first one.
+    think(json!({ "p": { "a": "refuse Overloaded", "b": "say What?" } }));
+    assert_eq!(look(json!({ "place": "p" }))["message"]["code"], "clientNoReply");
+    assert_eq!(tries(ran(&h).last().unwrap()).2, "failed");
+    think(json!({ "p": { "a": "say What?" } }));
+    assert_eq!(look(json!({ "place": "p" }))["message"]["code"], "tidyAnswer");
+}
+#[test]
+fn a_place_without_an_answer_does_not_end_the_others() {
+    let h = library("places");
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
+    let look = || {
+        let q = json!({ "op": "memoryLook", "language": "English" });
+        js::parse(&h.app.rpc(q)).unwrap()
+    };
+    let no = json!({ "a": "refuse Overloaded" });
+    let all = json!({ "p1": no, "p2": no, "p3": { "a": "say fine" }, "p4": no });
+    h.desk.write("app/think.json", &all.to_string());
+    let done = look()["data"]["memory"].clone();
+    assert_eq!(done, json!({ "id": null, "token": null, "found": 1, "made": 1, "missed": 6 }));
+    // None of these is a project, so only the last run is kept.
+    let last = tries(ran(&h).last().unwrap());
+    assert_eq!((last.0.len(), last.2), (3, json!("failed")), "it had answered in between");
+    // One that has not answered at all is not asked three times again and again.
+    h.desk.write("app/think.json", &json!({ "p1": no, "p2": no }).to_string());
+    assert_eq!(look()["message"]["code"], "clientNoReply");
+    assert_eq!(tries(ran(&h).last().unwrap()).0.len(), 1);
+}
+#[test]
+fn what_was_answered_before_a_stop_is_kept() {
+    let h = library("half");
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
+    let id = h.agent().id;
+    let beat = h.desk.at("beat");
+    let all = json!({ &id: { "a": "say fine", "b": format!("work {beat}") } });
+    h.desk.write("app/think.json", &all.to_string());
+    let app = h.app.clone();
+    let look = json!({ "op": "memoryLook", "place": id, "language": "English" });
+    let work = thread::spawn(move || memory(&app, look));
+    let step = || memory(&h.app, json!({ "op": "memoryTidy" }))["run"]["step"].clone();
+    until("one answer", || step() == 1 && there(&beat));
+    memory(&h.app, json!({ "op": "memoryStop" }));
+    let done = work.join().unwrap();
+    assert_eq!(
+        done,
+        json!({ "id": null, "token": null, "found": 1, "made": 1, "missed": 2, "stopped": true })
+    );
+    assert_eq!(tries(&ran(&h)[0]).2, "stopped");
+}
 #[test]
 fn whoever_stops_an_automatic_look_is_left_alone() {
     let h = library("pause");

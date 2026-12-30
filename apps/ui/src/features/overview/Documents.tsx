@@ -49,7 +49,7 @@ export function Documents({ ctx, whole: { skills }, folds, port, reveal }: Share
     >
       <Row id="documents" folds={folds} label={t('grown.documents')} name="whFace">
         <Line
-          icon={<Files />}
+          icon={<Files className="onlyWide" />}
           name={t('grown.documents')}
           tag={
             a.grow?.documents && (

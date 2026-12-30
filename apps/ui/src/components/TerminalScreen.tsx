@@ -46,7 +46,7 @@ export function TerminalScreen<Hit>({
   /** It goes on without being seen, so it is there at once when it is needed again. */
   hidden?: boolean
   /** Names of files in the text that lead to them. */
-  files?: { find: (name: string) => Hit | undefined; open: (hit: Hit) => void }
+  files?: { find: (name: string) => Hit | undefined; open: (hit: Hit, external: boolean) => void }
   ended?: (empty: boolean) => void
 }) {
   const { t } = useI18n()
@@ -66,7 +66,7 @@ export function TerminalScreen<Hit>({
     linkNames(
       screen,
       (name) => names.current?.find(name),
-      (hit) => names.current?.open(hit),
+      (hit, outside) => names.current?.open(hit, outside),
     )
     let alive = true,
       open = true,

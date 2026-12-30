@@ -1,7 +1,21 @@
 /*
  * A map that is dragged and zoomed. Its nodes are in nodes.css, and where they are at first is in the
- * file of the page. --fold is the height of the first screen.
+ * file of the page.
  */
+
+/*
+ * The height of the first screen. It changes whenever the map gets another width, and an inherited value
+ * would make the browser look at every element of the map again. So a column asks for it with inherit.
+ */
+@property --fold {
+  syntax: '*';
+  inherits: false;
+}
+/* The same for the height of the closed nodes on the Overview. */
+@property --closed {
+  syntax: '*';
+  inherits: false;
+}
 .canvas {
   position: relative;
   isolation: isolate;
@@ -20,6 +34,13 @@
   flex: 1;
   min-height: 0;
 }
+/*
+ * What a node can do without on a narrow map. A class is enough here: with a rule for each svg or span
+ * the browser would look at all of them again whenever the map gets narrow.
+ */
+.canvasSheet[data-narrow] .onlyWide {
+  display: none;
+}
 /* That covers no node of a map that fits, see layout() in board.ts. */
 .mapRoom > .canvas {
   padding-bottom: 68px;
@@ -28,21 +49,20 @@
   outline: 1px solid var(--wire);
   outline-offset: -2px;
 }
-/* The dots move with the map, see board.ts. Towards the edges they fade into the page. */
-.canvas::before,
+/* The dots move with the map, see `skirt` in board.ts. Towards the edges they fade into the page. */
+.canvasDots,
 .canvas::after {
-  content: '';
   position: absolute;
   z-index: -1;
   inset: 0;
   pointer-events: none;
 }
-.canvas::before {
+.canvasDots {
+  inset: -64px;
   background-image: radial-gradient(circle at center, rgb(var(--veil) / 13%) 1px, transparent 1.4px);
-  background-position: inherit;
-  background-size: inherit;
 }
 .canvas::after {
+  content: '';
   background: radial-gradient(ellipse 78% 78% at 50% 48%, transparent 38%, var(--bg) 100%);
 }
 .canvasSheet {
@@ -72,6 +92,11 @@
 .canvas[data-dragging] * {
   cursor: grabbing !important;
 }
+/* For as long as somebody moves it. A picture that is kept needs memory, and is not sharp in each size. */
+.canvasSheet[data-moving],
+.canvas[data-dragging='node'] :is(.wires, [data-held]) {
+  will-change: transform;
+}
 /* Only on request, so the map is never late while it is dragged. The slow one goes with the nodes. */
 .canvasSheet[data-gliding] {
   transition: transform 0.2s ease-out;
@@ -88,56 +113,68 @@
   inset: 0;
   min-height: 1px;
   overflow: visible;
+  /* What changes in it does not concern the nodes. */
+  contain: size layout style;
   pointer-events: none;
 }
 .wires path {
   fill: none;
   stroke: var(--wire);
   stroke-width: 1.5;
-  opacity: 0.62;
-  transition: opacity 0.18s;
+  /* Not `opacity`: the browser would put each line together with the map as a part of its own. */
+  stroke-opacity: 0.62;
 }
 .wires circle {
   fill: var(--accent);
 }
 .wires g[data-planned='true'] path:first-child {
   stroke-dasharray: 3 5;
-  opacity: 0.4;
+  stroke-opacity: 0.4;
 }
-.wires g[data-highlight='yes'] path {
+/* All of them step back as one picture, and the highlighted ones are drawn once more above it. */
+.wires {
+  transition: opacity 0.18s;
+}
+.wires[data-back] {
+  opacity: 0.26;
+}
+.wires.isLit path {
   stroke: var(--accent);
   stroke-width: 1.8;
-  opacity: 1;
+  stroke-opacity: 1;
 }
-.wires g[data-highlight='no'] path {
-  opacity: 0.16;
+/* Light on a wire: a bright head and the glow it leaves behind. When it runs is in Lights.tsx. */
+.wireLights {
+  position: absolute;
+  inset: 0;
+  contain: size layout style;
+  pointer-events: none;
 }
-/* A light runs along the wire: once when the map opens, and for as long as something moves there. */
-.wires .wireLight {
-  stroke: var(--accent-hi);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-dasharray: 3 97;
-  stroke-dashoffset: 4;
+.wireLights i {
+  position: absolute;
+  top: -3px;
+  left: calc(3px - var(--tail, 9px));
+  width: var(--tail, 9px);
+  height: 6px;
+  /* It turns around its head, which is on the wire. */
+  transform-origin: calc(100% - 3px) 50%;
   opacity: 0;
-  animation: wireLight 1.5s linear infinite;
 }
-.wires .wireLight[data-once='true'] {
-  animation: wireLight 0.9s ease-in-out;
+.wireLights i::before,
+.wireLights i::after {
+  content: '';
+  position: absolute;
+  inset: 0 3px 0 0;
+  background: linear-gradient(90deg, transparent, var(--accent) 60%);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
 }
-@keyframes wireLight {
-  0% {
-    stroke-dashoffset: 3;
-    opacity: 0;
-  }
-  12%,
-  86% {
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: -97;
-    opacity: 0;
-  }
+.wireLights i::after {
+  inset: 0 0 0 auto;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--spark);
+  box-shadow: 0 0 9px 2px var(--accent);
+  clip-path: none;
 }
 
 /* What has just come shines for a moment, and its wire draws itself. */
@@ -400,10 +437,5 @@
   }
   .mapRoom > .canvas {
     padding-bottom: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wires .wireLight {
-    display: none;
   }
 }

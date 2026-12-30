@@ -2,7 +2,8 @@ import { clientFacts } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { Terminal } from 'lucide-react'
 import type { Ctx } from '../../app/context'
-import type { Port } from '../../components/canvas/useBoard'
+import type { CanvasBoard } from '../../components/canvas/board'
+import { useActive, type Port } from '../../components/canvas/useBoard'
 import { MainNode, screenLines as lines, type Screen } from '../../components/flow/MainNode'
 import { useI18n } from '../../i18n/I18nProvider'
 import { toolsCommand } from '../../lib/commands'
@@ -15,18 +16,19 @@ import { listState, type ListState } from './useToolLists'
 export function ShellNode({
   ctx,
   lists,
-  active,
+  board,
   port,
   open,
 }: {
   ctx: Ctx
   lists: Record<string, ListState>
-  active: string
+  board: CanvasBoard
   port: Port
   open: Open
 }) {
   const { t } = useI18n()
-  const { a, client } = ctx
+  const { a, client } = ctx,
+    active = useActive(board)
   const { replaced } = clientFacts[client].freehand
   const on = a.freehand?.routes?.filter((r) => r.enabled) ?? []
 

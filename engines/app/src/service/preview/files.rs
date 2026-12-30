@@ -173,10 +173,13 @@ pub fn link(name: &str) -> String {
     };
     name.chars().map(one).collect()
 }
-/// Files that a program of the user opens. None of them can start anything by itself.
-pub fn is_document(file: &str) -> bool {
+/// Pass only known viewer formats to the OS. Script associations can execute the file.
+pub fn can_open(file: &str) -> bool {
+    if kind_of(file).is_some() {
+        return true;
+    }
     js::pattern!(
-        r"^(?:docx|pptx|xlsx|epub|apkg|mid|ics|csv|md|3mf|step|stp|stl|obj|usdz|glb|gltf|vox)$"
+        r"^(?:docx|pptx|xlsx|epub|apkg|ics|zip|step|stp|usdz|ts|tsx|mts|cts|jsx|vue|svelte|astro|css|scss|less|json|jsonc|yaml|yml|toml|xml|ini|ipynb|rs|go|java|kt|c|h|cc|cpp|hpp|cs|sql|graphql|proto|glsl|wgsl|tf|gd|tex|diff)$"
     )
     .is_match(&end_of(file))
 }
@@ -210,7 +213,15 @@ mod tests {
         assert_eq!(kind_of("a.svg"), Some(Kind::Picture));
         assert_eq!(kind_of("a.log"), Some(Kind::Text));
         assert_eq!((kind_of("a.ts"), kind_of("a.js"), kind_of("html")), (None, None, None));
-        assert!(is_document("a.step") && !is_document("a.exe") && !is_document("a.html"));
+    }
+    #[test]
+    fn the_default_app_only_gets_viewable_files() {
+        for file in ["a.step", "a.html", "a.TSX", "a.md", "a.png", "a.docx", "a.glb", "a.pdf"] {
+            assert!(can_open(file), "{file}");
+        }
+        for file in ["a.exe", "x.html.cmd", "a.js", "a.py", "a.sh", "a.ps1", "a.lnk", "a.db"] {
+            assert!(!can_open(file), "{file}");
+        }
     }
     #[test]
     fn names_go_into_addresses_and_back() {

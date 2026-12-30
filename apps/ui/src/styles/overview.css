@@ -8,6 +8,7 @@
 .whColumn {
   display: flex;
   flex-direction: column;
+  --fold: inherit;
   min-width: 0;
   height: var(--fold);
 }
@@ -23,6 +24,8 @@
 /* As much room as above the closed nodes. It gets less only when the open ones need it. */
 .whColumn::before {
   content: '';
+  --fold: inherit;
+  --closed: inherit;
   flex: 0 1 calc((var(--fold) - var(--closed, 0px)) / 2);
 }
 .whStack.whWork {
@@ -211,7 +214,6 @@
 .whSteps > i {
   width: 12px;
   height: 5px;
-  overflow: hidden;
   border-radius: 2px;
   background: var(--sel);
 }
@@ -234,6 +236,7 @@
 .whState i > b {
   display: block;
   height: 100%;
+  border-radius: inherit;
   background: var(--accent-hi);
 }
 .whState[data-tone='ask'] {
@@ -359,7 +362,7 @@
 }
 .whStars line {
   stroke-width: 1.4;
-  opacity: 0.38;
+  stroke-opacity: 0.38;
 }
 .whStars circle {
   stroke: var(--surface);
@@ -546,13 +549,12 @@
 }
 /* With two buttons the word beside the number goes first, and then those on the buttons. */
 @container head (max-width: 440px) {
-  .whHead:has(.whQuick ~ .whQuick) > em > span,
-  .whHead > em:has(~ .whQuick ~ .whQuick) > span {
+  .whHead:has(.whQuick ~ .whQuick) .whWord {
     display: none;
   }
 }
 @container head (max-width: 380px) {
-  .whHead > .whQuick:has(~ .whQuick) > span {
+  .whHead > .whQuick:has(~ .whQuick) > .whName {
     display: none;
   }
   .whHead > .whQuick:has(~ .whQuick) {
@@ -786,7 +788,7 @@
 .whItem > .nodeLine > .whSign {
   width: 12px;
   height: 12px;
-  opacity: 0.55;
+  stroke-opacity: 0.55;
 }
 
 /* ---------- What can be done at once ---------- */
@@ -1172,14 +1174,14 @@
 .wholeBoard[data-narrow] .whFace > .whTurn {
   margin-left: -4px;
 }
-.wholeBoard[data-narrow] :is(.whStars, .whQuick:not(.whActs *, .whAdd *, .whBlank *) > span) {
+.wholeBoard[data-narrow] :is(.whStars, .whQuick:not(.whActs *, .whAdd *, .whBlank *) > .whName) {
   display: none;
 }
 .wholeBoard[data-narrow] .whQuick:not(.whActs *, .whAdd *, .whBlank *) {
   width: 27px;
   padding: 0;
 }
-.wholeBoard[data-narrow] :is(.whSteps, .whWay > small > span, .whHead > em > span) {
+.wholeBoard[data-narrow] :is(.whSteps, .whWay .whWord, .whHead .whWord) {
   display: none;
 }
 .wholeBoard[data-narrow] .whSkill > .whRow {
@@ -1189,20 +1191,17 @@
 .wholeBoard[data-narrow] .whBody {
   padding-left: 13px;
 }
-/* The names need the room more than the signs beside them. */
-.wholeBoard[data-narrow] :is(.whAuto label > svg, .whAuto label small:not([data-asks])),
-.wholeBoard[data-narrow] :is([data-move='sessions'], [data-move='documents']) .whFace > svg:first-child,
 .wholeBoard[data-narrow] .nodeLine .whDays {
   display: none;
 }
-.wholeBoard[data-narrow] .whTool > small {
+.wholeBoard[data-narrow] .whTool > .whSays {
   visibility: hidden;
 }
 /* Its sign alone says it here. The words are in its tip. */
-.wholeBoard[data-narrow] .whTool > .whWarn > span {
+.wholeBoard[data-narrow] .whTool > .whWarn > .whName {
   display: none;
 }
-.wholeBoard[data-narrow] .whAuto > label {
+.wholeBoard[data-narrow] .whAuto > .whSwitch {
   gap: 6px;
   min-height: 34px;
   font-size: 12px;

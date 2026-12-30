@@ -1,4 +1,5 @@
 import { Cable, FileDiff } from 'lucide-react'
+import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { folderOf, linesOf, ownOf } from './files'
@@ -8,7 +9,15 @@ import { Count } from './Count'
 import { sumOf } from './resources'
 
 /** All files that a session has changed, in one line. The list opens beside the map. */
-export function FilesNode({ s, port, open }: { s: Session; port: Port; open: Open }) {
+export const FilesNode = memo(function FilesNode({
+  s,
+  port,
+  open,
+}: {
+  s: Session
+  port: Port
+  open: Open
+}) {
   const { t } = useI18n()
   const own = ownOf(s.files)
   const clash = s.files.filter((f) => f.also)
@@ -40,10 +49,18 @@ export function FilesNode({ s, port, open }: { s: Session; port: Port; open: Ope
       <Count {...linesOf(own)} />
     </div>
   )
-}
+})
 
 /** The MCP servers of a session. They only wait for their client, so they are one node. */
-export function ServersNode({ s, port, open }: { s: Session; port: Port; open: Open }) {
+export const ServersNode = memo(function ServersNode({
+  s,
+  port,
+  open,
+}: {
+  s: Session
+  port: Port
+  open: Open
+}) {
   const { t, fmt } = useI18n()
   const list = servers(s)
   const sum = sumOf(s.processes.filter((p) => list.some((x) => x.id === p.task)))
@@ -66,4 +83,4 @@ export function ServersNode({ s, port, open }: { s: Session; port: Port; open: O
       <small className="rnLoad">{fmt.bytes(sum.memory)}</small>
     </div>
   )
-}
+})

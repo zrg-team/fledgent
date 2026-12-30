@@ -1,11 +1,12 @@
 import type { Live } from '@fledgent/contracts'
 import { useMemo } from 'react'
-import type { CanvasBoard, Link } from '../../components/canvas/board'
+import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
 import { Canvas } from '../../components/canvas/Canvas'
+import type { Flow } from '../../components/canvas/Lights'
 import { usePorts } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
+import { useShared } from '../../lib/useSteady'
 import type { Usual } from './effort'
-import { Lights, type Flow } from './Lights'
 import { branches, places, servers, type Place, type Session, type Task } from './model'
 import { filesPort, serversPort, taskPort, type Open, type Selection } from './nodes'
 import { Outside } from './Outside'
@@ -45,7 +46,7 @@ function chosenPort(sel: Selection | undefined, where: Place[]) {
  */
 export function Board({ agent, root, live, sessions, usual, board, sel, open }: Props) {
   const { t } = useI18n()
-  const where = useMemo(() => places(sessions, live.trees), [sessions, live.trees])
+  const where = useShared(useMemo(() => places(sessions, live.trees), [sessions, live.trees]))
   const rows = useMemo(() => sessions.map((s) => ({ s, own: branches(s) })), [sessions])
   // The map is measured again only when something on it comes, goes or changes its place.
   const shape = JSON.stringify([
@@ -59,8 +60,7 @@ export function Board({ agent, root, live, sessions, usual, board, sel, open }: 
     ]),
     live.programs.map((p) => p.pid),
   ])
-  const ports = usePorts(board, chosenPort(sel, where), shape),
-    { port } = ports
+  const port = usePorts(board, chosenPort(sel, where), shape)
 
   const flows = useMemo(() => {
     const map = new Map<string, Flow>()
@@ -80,11 +80,10 @@ export function Board({ agent, root, live, sessions, usual, board, sel, open }: 
     }
     return map
   }, [rows, where])
-  const flow = (l: Link) => flows.get(l.source + '-' + l.target)
+  const flow = (l: Link) => flows.get(keyOf(l))
 
   return (
-    <Canvas board={board} ports={ports} label={t('running.region')} name="rnBoard">
-      <Lights board={board} flow={flow} />
+    <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow}>
       <Places
         agent={agent}
         root={root}

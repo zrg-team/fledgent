@@ -15,7 +15,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Deserializer, Value};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::LazyLock,
 };
 
@@ -43,9 +43,21 @@ pub struct Request {
 #[derive(Debug)]
 pub enum Step {
     /// What has to be asked now, and how many questions can come after it.
-    Ask { requests: Vec<Request>, more: usize },
-    /// The notes that were compared, and what can be better.
-    Done { looked: Vec<String>, proposals: Vec<Proposal> },
+    Ask {
+        requests: Vec<Request>,
+        more: usize,
+    },
+    Done(Found),
+}
+/// What came of all answers.
+#[derive(Debug, Default)]
+pub struct Found {
+    /// The notes that were compared.
+    pub looked: Vec<String>,
+    /// Those that were not, because a question about them stayed without an answer.
+    pub missed: Vec<String>,
+    /// What can be better.
+    pub proposals: Vec<Proposal>,
 }
 
 /// A note without its secrets.
@@ -101,13 +113,15 @@ struct Draft {
 }
 
 /// The next step. The same notes and answers always lead to the same one, so nobody has to remember
-/// anything between two questions.
+/// anything between two questions. An answer that nobody can read is none, so its question comes
+/// again. What is in `skipped` never gets one, and then the other answers have to do.
 pub fn next(
     notes: &[Asked],
     near: bool,
     language: &str,
     answers: &HashMap<String, String>,
-) -> Result<Step, String> {
+    skipped: &HashSet<String>,
+) -> Step {
     let texts = |n: &'_ Asked| {
         let own = n.head.parts().into_iter().flatten().chain([&*n.text, &*n.title]);
         own.map(str::to_owned).collect::<Vec<_>>()
@@ -122,39 +136,50 @@ pub fn next(
     let questions: Vec<_> =
         parts.iter().map(|p| request(find(&entries, p, few, language))).collect();
     let mut looked: BTreeSet<usize> = alone.into_iter().flatten().collect();
+    let mut missed: BTreeSet<usize> = BTreeSet::new();
     let mut drafts: Vec<Draft> = Vec::new();
-    let (mut open, mut read) = (Vec::new(), false);
+    let mut open = Vec::new();
+    let said = |q: &Request| answers.get(&q.id).and_then(|answer| rows(answer));
     for (part, question) in parts.iter().zip(questions) {
-        let Some(answer) = answers.get(&question.id) else {
-            open.push(question);
-            continue;
-        };
-        if let Some(rows) = rows(answer) {
-            read = true;
+        if let Some(rows) = said(&question) {
             looked.extend(part);
             rows.into_iter().for_each(|row| take(&mut drafts, &entries, part, row));
+        } else if skipped.contains(&question.id) {
+            missed.extend(part);
+        } else {
+            open.push(question);
         }
     }
     if !open.is_empty() {
-        return Ok(Step::Ask { requests: open, more: 1 });
+        return Step::Ask { requests: open, more: 1 };
     }
-    if !read && !parts.is_empty() {
-        return Err("answer".into());
+    let names = |all: &BTreeSet<usize>| all.iter().map(|i| entries[*i].id.to_owned()).collect();
+    let asked: usize = parts.iter().map(Vec::len).sum();
+    if asked > 0 && missed.len() == asked {
+        // Nobody has answered anything, so nobody has looked at any of them.
+        return Step::Done(Found { missed: names(&missed), ..Found::default() });
     }
     drafts.retain_mut(|d| compare(d, &entries));
     let mut unsure: Vec<&mut Draft> = drafts.iter_mut().filter(|d| !d.checked).collect();
     if !unsure.is_empty() {
         let question = request(check(&unsure, &entries));
-        match answers.get(&question.id) {
-            Some(answer) => mark(&mut unsure, answer),
-            None => return Ok(Step::Ask { requests: vec![question], more: 0 }),
+        if let Some(rows) = said(&question) {
+            mark(&mut unsure, rows);
+        } else if skipped.contains(&question.id) {
+            // The user can still read both versions. Without that, somebody has to look again.
+            for d in &unsure {
+                missed.extend(d.sides.iter().chain(d.proof.iter().map(|(i, _)| i)));
+            }
+        } else {
+            return Step::Ask { requests: vec![question], more: 0 };
         }
     }
+    looked.retain(|i| !missed.contains(i));
     let shown: BTreeSet<&str> = entries.iter().map(|e| e.id).collect();
-    let mut names: Vec<String> = looked.iter().map(|i| entries[*i].id.to_owned()).collect();
-    names.extend(notes.iter().filter(|n| !shown.contains(&*n.id)).map(|n| n.id.clone()));
+    let (mut looked, missed): (Vec<String>, _) = (names(&looked), names(&missed));
+    looked.extend(notes.iter().filter(|n| !shown.contains(&*n.id)).map(|n| n.id.clone()));
     let proposals = drafts.into_iter().map(|d| proposal(d, &entries, &secrets)).collect();
-    Ok(Step::Done { looked: names, proposals })
+    Step::Done(Found { looked, missed, proposals })
 }
 fn request(prompt: String) -> Request {
     Request { id: hash(&[&prompt]), prompt }
@@ -379,15 +404,15 @@ fn check(changes: &[&mut Draft], entries: &[Entry]) -> String {
     }
     out + "\nAnswer with the JSON object now."
 }
-/// Reads the second answer. A change that it does not name, or not in the right way, stays unchecked.
-fn mark(changes: &mut [&mut Draft], answer: &str) {
+/// Takes in the second answer. A change that it does not name, or not in the right way, stays unchecked.
+fn mark(changes: &mut [&mut Draft], rows: Vec<Value>) {
     #[derive(Deserialize)]
     struct Row {
         change: usize,
         lost: Vec<usize>,
         unproven: Vec<usize>,
     }
-    for row in rows(answer).unwrap_or_default() {
+    for row in rows {
         let Ok(Row { change, lost, unproven }) = serde_json::from_value(row) else { continue };
         let Some(d) = change.checked_sub(1).and_then(|n| changes.get_mut(n)) else { continue };
         let fits = |all: &[usize], of: &[Fact]| all.iter().all(|n| (1..=of.len()).contains(n));

@@ -1,6 +1,7 @@
 import type { Evaluations, View } from '@fledgent/contracts'
 import { finished, isRunning } from '@fledgent/contracts'
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
+import { share } from '../lib/share'
 import { unseen } from '../lib/sight'
 import { evaluation } from '../services/api'
 
@@ -36,7 +37,7 @@ export function useEvaluation(a: View | undefined, refresh: () => void) {
         try {
           const found = await evaluation(id!)
           if (stopped) return
-          set({ id: id!, found })
+          startTransition(() => set((old) => share(old, { id: id!, found })))
           if (ended(found) !== ended(latest.current.a?.evaluation)) latest.current.refresh()
         } catch {
           // The last picture stays. The regular update tells what is wrong.

@@ -1,7 +1,8 @@
 import type { Live } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { live as look } from '../services/api'
+import { share } from './share'
 import { unseen } from './sight'
 
 /** On its own page every tool call should show. Elsewhere only the number in the tab changes. */
@@ -27,7 +28,8 @@ export function useLive(id: string | undefined, watching: boolean): LiveState {
       if (!document.hidden)
         try {
           const live = await look(id!)
-          if (!stopped) set({ id, live })
+          // What is under the pointer goes first. The new picture is drawn beside it.
+          if (!stopped) startTransition(() => set((old) => share(old, { id, live })))
         } catch (e) {
           // The last picture stays, with the reason why it stands still.
           if (!stopped)

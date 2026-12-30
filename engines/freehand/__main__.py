@@ -78,13 +78,15 @@ if "--check" in FLAGS:
     raise SystemExit(0)
 
 from freehand.runtime import agent, imagefiles, shellenv
+import console
 from login import Login
 
 schema = agent.tool_specs("the local user", interactive=False)[0]["parameters"]
 schema["properties"]["timeout_s"].update(minimum=1, maximum=3600)
 tool = dict(
     name=TOOL,
-    description="Run Bash in this project with Freehand. Use freehand mcp to list servers, freehand mcp tools SERVER [TOOL], freehand mcp call SERVER TOOL with JSON, and freehand skill NAME. freehand look FILE... shows you images (PNG, JPEG, GIF, WebP), so you can check pictures and screenshots. Returns output and exit status. Default timeout 120s.",
+    description="Run Bash in this project with Freehand. Use freehand mcp to list servers, freehand mcp tools SERVER [TOOL], freehand mcp call SERVER TOOL with JSON, and freehand skill NAME. freehand look FILE... shows you images (PNG, JPEG, GIF, WebP), so you can check pictures and screenshots. Returns output and exit status. Default timeout 120s."
+    + console.ADVICE,
     inputSchema=schema,
     annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True},
 )
@@ -142,7 +144,7 @@ def respond(i, result=None, error=None):
         print(json.dumps(obj, ensure_ascii=True, allow_nan=False), flush=True)
 
 
-def main(runtime, asked):
+def main(runtime, asked, noted):
     # Freehand uses one process slot. Serialize calls but keep the reader live for cancellation.
     tasks = queue.Queue(maxsize=32)
     lock = threading.Lock()
@@ -169,7 +171,7 @@ def main(runtime, asked):
             try:
                 if not WORK.samefile(".") or WORK.resolve(strict=True) != WORK:
                     raise ValueError("Project path changed")
-                text = runtime.tool_bash(args, serial)
+                text = noted(runtime.tool_bash(args, serial))
                 failed = status != [0] or text.endswith("s timeout]")
                 images, problems = pictures(asked)
                 if problems:
@@ -313,6 +315,6 @@ if __name__ == "__main__":
         osutil.bash_argv = login.argv
         login.begin(bash)
         try:
-            main(runtime, asked)
+            main(runtime, asked, console.watch(runtime))
         finally:
             login.close()

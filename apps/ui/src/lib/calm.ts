@@ -28,8 +28,18 @@ const paceOf = (effect: KeyframeEffect) =>
   effect.getKeyframes().some((k) => moves.some((m) => m in k) || 'backgroundPosition' in k)
     ? moving
     : fading
+/** An animation of the style sheets is the same everywhere, so it is only looked at once. */
+const paces = new Map<string, number>()
+function paceNamed(run: Animation) {
+  const { animationName: name } = run as Partial<CSSAnimation>
+  const pace = (name && paces.get(name)) || paceOf(run.effect as KeyframeEffect)
+  if (name) paces.set(name, pace)
+  return pace
+}
 
 const awake = () => [...held].filter(([, at]) => !resting || at.pace !== figure)
+/** On a map, but far outside of the view, see canvas/away.ts. */
+const isAway = ({ effect }: Animation) => !!(effect as KeyframeEffect).target?.closest('[data-away]')
 function tick() {
   const now = performance.now()
   // An element that is gone or a class that was taken off ends it. Setting the time would revive it.
@@ -38,7 +48,7 @@ function tick() {
   for (const [run, at] of awake())
     if (now - at.last >= at.pace - 8) {
       at.last = now
-      run.currentTime = at.base + now - at.from
+      if (!isAway(run)) run.currentTime = at.base + now - at.from
     }
   plan()
 }
@@ -77,7 +87,7 @@ const isEndless = (run: Animation) => run.effect?.getTiming().iterations === Inf
 export function calm(run: Animation, among?: 'crowd' | 'figures') {
   if (!(run.effect instanceof KeyframeEffect) || !isEndless(run)) return
   if (among) return hold(run, among === 'crowd' ? many : figure)
-  const pace = paceOf(run.effect)
+  const pace = paceNamed(run)
   if (pace === fading) hold(run, pace)
   else window.setTimeout(() => hold(run, pace), patience)
 }
@@ -90,20 +100,41 @@ const isLookedAt = (el: Element) => !!el.closest('button, label, .avatar, .bit')
  * `figures` and in a `crowd` get fewer pictures from the start.
  */
 export function calmDown({ free, figures, crowd }: Record<'free' | 'figures' | 'crowd', string>) {
-  document.addEventListener('animationstart', (event) => {
-    const target = event.target as Element
-    if (target.closest(free)) return
-    const kind = target.closest(figures)
+  const kindOf = (target: Element) =>
+    target.closest(figures)
       ? isLookedAt(target)
         ? undefined
         : 'figures'
       : target.closest(crowd)
         ? 'crowd'
         : undefined
-    for (const run of target.getAnimations({ subtree: true })) {
-      const mine = run instanceof CSSAnimation && run.animationName === event.animationName
-      if (mine && !held.has(run)) calm(run, kind)
-    }
+  let started = new Map<Element, Set<string>>()
+  /**
+   * A page that opens starts hundreds of them in one picture. The browser goes through all that move to
+   * find those of one element, so it is asked once. And all are found before the first one is stopped,
+   * or it would work out the styles again for each.
+   */
+  function takeOver() {
+    const from = started
+    started = new Map()
+    const found = document.getAnimations().flatMap((run) => {
+      const { target } = (run.effect as KeyframeEffect | null) ?? {}
+      const isNew =
+        target &&
+        run instanceof CSSAnimation &&
+        from.get(target)?.has(run.animationName) &&
+        !held.has(run)
+      return isNew ? [[run, kindOf(target)] as const] : []
+    })
+    for (const [run, kind] of found) calm(run, kind)
+  }
+  document.addEventListener('animationstart', (event) => {
+    const target = event.target as Element
+    if (target.closest(free)) return
+    // Still before this picture is drawn.
+    if (!started.size) requestAnimationFrame(takeOver)
+    const names = started.get(target) ?? new Set()
+    started.set(target, names.add(event.animationName))
   })
   document.addEventListener('visibilitychange', plan)
   let later = 0

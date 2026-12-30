@@ -1,5 +1,6 @@
 import { clients, type Client } from '@fledgent/contracts'
 import { MessagesSquare, RotateCw } from 'lucide-react'
+import { memo } from 'react'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { total } from '../../lib/agent'
@@ -14,14 +15,14 @@ import { Days } from './pictures'
 const days = 14
 
 /** What the project learns from: the sessions of all clients, and its documents. */
-export function Sources(shared: Shared) {
+export const Sources = memo(function Sources(shared: Shared) {
   return (
     <>
       <Sessions {...shared} />
       <Documents {...shared} />
     </>
   )
-}
+})
 
 function Sessions({ ctx, whole: { skills, memory }, folds, port }: Shared) {
   const { t, fmt } = useI18n()
@@ -41,7 +42,7 @@ function Sessions({ ctx, whole: { skills, memory }, folds, port }: Shared) {
     <div className="node" data-move="sessions" {...(!isOpen && port('sessions', out()))}>
       <Row id="sessions" folds={folds} label={t('grown.sessions')} name="whFace">
         <Line
-          icon={<MessagesSquare />}
+          icon={<MessagesSquare className="onlyWide" />}
           name={t('grown.sessions')}
           tag={
             a.grow?.sessions && (

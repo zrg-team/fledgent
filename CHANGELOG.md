@@ -8,8 +8,13 @@ The part of a version is shown in the app before people update to it, so it is a
 - **Notifications** tell you when a session needs your answer or has finished while you look at something else. A click opens it.
 - **Start with the computer,** if you like. Turn it on in the settings, and only the icon starts.
 - **Installing on a Mac is easier.** The window shows every step, and a button in it opens the right page of the settings.
+- **Comparing memories no longer stops at one failure.** A question without an answer is asked up to three times, and then the other answers are used. **Try again** asks only about what is left.
+- **Every page is smoother.** Tabs answer at once, also in a project with a lot in it. Maps follow your hand without a stutter, and switching projects, opening details and searching take less time.
 - **Stop works at once on a Mac.** A client could go on for up to 15 seconds.
 - **A Codex session is listed once.** On Windows, one that you started in Fledgent was also under **In other windows** when the desktop app of Codex was open.
+- **A Codex session has its title from the start on a Mac.** Until its first tool call it was listed without title and state.
+- **Agents leave your screen alone.** On Windows, a program that an agent left running could open terminal windows and take the keyboard. Agents now learn how to start it without that.
+- **An ended session shows its conversation,** not the last lines that its client left behind. The ID of a session is beside the name of its client, and a click copies it.
 
 ## 0.15.0
 

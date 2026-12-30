@@ -64,14 +64,16 @@ export const tokensTo = (d: Made, all: readonly Made[]) =>
 /** What a look at these takes. For all places, only those with something new are looked at. */
 export function effortOf(places: readonly TidyPlace[], all: boolean) {
   const own = places.filter((p) => p.notes > 0),
-    open = all ? own.filter((p) => p.fresh > 0) : own
+    open = all ? own.filter((p) => p.fresh + p.missed > 0) : own
   const sum = (of: (p: TidyPlace) => number) => open.reduce((n, p) => n + of(p), 0)
   return {
     /** Places in which something can be compared at all. */
     own: own.length,
     places: open.length,
-    notes: sum((p) => (all ? p.fresh : p.notes)),
+    notes: sum((p) => (all ? p.fresh + p.missed : p.notes)),
     fresh: own.reduce((n, p) => n + p.fresh, 0),
+    /** What the last look has left out, because it got no answer about it. */
+    missed: own.reduce((n, p) => n + p.missed, 0),
     questions: sum((p) => p.questions),
     tokens: about(sum((p) => p.tokens)),
     /** What a client keeps in order itself, so that nobody compares it. */

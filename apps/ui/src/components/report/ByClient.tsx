@@ -20,7 +20,7 @@ export function ByClient({
   const { t, fmt } = useI18n()
   const all = values.reduce((n, v) => n + v, 0) || 1
   return (
-    <section className="byClient">
+    <section className="byClient" data-chosen={!!chosen || undefined}>
       <h2>{t('report.byClient')}</h2>
       {clients.map(
         (c, i) =>

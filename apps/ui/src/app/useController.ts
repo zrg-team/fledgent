@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
 import type { AgentTerminal, Client, Progress, Request, Snapshot } from '@fledgent/contracts'
 import { message, toText, type Text, type Translator } from '@fledgent/i18n'
 import { localizeSample } from '../demo/localize'
@@ -16,7 +16,11 @@ import { useOutside } from '../features/terminals/useOutside'
 import { useTerminals, type Event } from '../features/terminals/useTerminals'
 import { outcomeOf as resultOf } from '../lib/evaluation'
 import { inField } from '../lib/fields'
+import { share } from '../lib/share'
 import { unseen } from '../lib/sight'
+import { useLocal } from '../lib/useLocal'
+import { useMoment } from '../lib/useSecond'
+import { useSteady } from '../lib/useSteady'
 import { demo, news, rpc } from '../services/api'
 import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page } from './context'
 import { doneMessage } from './doneMessage'
@@ -105,7 +109,7 @@ function outcomeOf(r: Request): Outcome | undefined {
 /** Application state: the data snapshot, navigation, requests and messages. */
 export function useController() {
   const { t, fmt } = useI18n()
-  const [snapshot, update] = useState<Snapshot>({ agents: [], cli: '' }),
+  const [snapshot, setSnapshot] = useState<Snapshot>({ agents: [], cli: '' }),
     [id, select] = useState(''),
     [page, setPage] = useState<Page>('projects'),
     [tab, setTab] = useState(''),
@@ -122,6 +126,10 @@ export function useController() {
     [started, setStarted] = useState<Started[]>([]),
     [outcome, setOutcome] = useState<Outcome>(),
     [starting, setStarting] = useState<{ id?: string; client?: Client }>()
+  /** Where the user is on the way to. It is the same as `page` and `id` once that page is there. */
+  const [aimedPage, aimPage] = useOptimistic(page),
+    [aimedAgent, aimAgent] = useOptimistic(id)
+  const update = useCallback((next: Snapshot) => setSnapshot((old) => share(old, next)), [])
   /** The state on the screen. The regular update asks only for what is different. */
   const mark = useRef<string>(undefined)
   mark.current = snapshot.mark
@@ -132,7 +140,7 @@ export function useController() {
     main = useRef<HTMLElement>(null)
   const notices = useNotices()
   useUpdateMessages(ready, notices.flash)
-  const db = useMemo(() => (demo ? localizeSample(snapshot, t) : snapshot), [snapshot, t])
+  const db = useLocal(snapshot)
   const index = Math.max(
       0,
       db.agents.findIndex((a) => a.id === id),
@@ -194,22 +202,35 @@ export function useController() {
     return run ? { label: (t) => t('terminals.openRun'), run: () => openTerminal(run) } : undefined
   }
 
-  function go(p: Page, part = '') {
-    setAdding(undefined)
-    setPage(p)
-    setTab(part)
-    setFocusSkill('')
+  /**
+   * A large page takes a moment. The menu and the tabs show at once where it goes, and what is on the
+   * screen stays and moves until the new page is there.
+   */
+  function go(p: Page, part = '', skill = '') {
+    startTransition(() => {
+      aimPage(p)
+      setAdding(undefined)
+      setPage(p)
+      setTab(part)
+      setFocusSkill(skill)
+    })
     fail('')
-    if (main.current) main.current.scrollTop = 0
+    // Another page starts at its top by itself.
+    if (main.current && p === shown.current.page) main.current.scrollTop = 0
   }
   function showMap() {
-    go('home')
-    resetMap((x) => x + 1)
+    startTransition(() => {
+      go('home')
+      resetMap((x) => x + 1)
+    })
   }
   function switchTo(next: string, to: Page = 'home') {
-    select(next)
-    choose(undefined)
-    go(to)
+    startTransition(() => {
+      aimAgent(next)
+      select(next)
+      choose(undefined)
+      go(to)
+    })
   }
   /** The list below the name changes only the agent. The page stays, so the two can be compared. */
   function swapTo(next: string) {
@@ -308,7 +329,9 @@ export function useController() {
       const answer = quiet && r.op === 'list' ? await news(mark.current) : await ask(r)
       if (!answer) return true
       const { storage: done, memory: _, ...data } = answer
-      update(data)
+      // Nobody waits for the regular update, so what somebody does meanwhile goes first.
+      if (quiet) startTransition(() => update(data))
+      else update(data)
       if (!quiet) {
         // A long request can finish after the user has moved on. Leave that screen alone.
         const same = shown.current.page === page && shown.current.id === (a?.id ?? '')
@@ -444,8 +467,11 @@ export function useController() {
   const refresh = () => void submit({ op: 'list' }, true)
   // Tests of new skills go on in the background. Their steps are asked for on their own.
   const evaluation = useEvaluation(isMain(page) ? undefined : a, refresh)
-  const ctx: Ctx = {
+  const agent = useMemo(() => a && { ...a, evaluation }, [a, evaluation]),
+    today = useMoment((now) => new Date(now).toDateString())
+  const ctx: Ctx = useSteady<Ctx>({
     db,
+    today,
     submit,
     async addProject(r) {
       const known = new Set(db.agents.map((x) => x.id)),
@@ -493,23 +519,29 @@ export function useController() {
         const { memory: done, ...data } = await rpc(r)
         update(data)
         reread()
-        const { found = 0, made = 0, stopped } = done!,
+        const { found = 0, made = 0, missed = 0, stopped } = done!,
           same = shown.current.page === from.page && shown.current.id === from.id
+        // Its panel leads to what the client has said.
+        if (missed) void terminals.refresh()
         notices.add({
           ...about,
           topic: 'tidy',
           unread: !same && !stopped,
-          say: (t) =>
-            stopped
-              ? t('tidy.stopped')
-              : made
-                ? [t('tidy.did', { count: made }), found && t('tidy.asks', { count: found })]
-                    .filter(Boolean)
-                    .join(' · ')
-                : found
-                  ? t('tidy.found', { count: found })
-                  : t('tidy.foundNone'),
-          open: { label: (t) => t(made && !found ? 'tidy.showDone' : 'tidy.show'), run },
+          asks: missed > 0 && !stopped,
+          say: (t) => {
+            if (stopped) return t('tidy.stopped')
+            const all = [
+              made && t('tidy.did', { count: made }),
+              found && t(made ? 'tidy.asks' : 'tidy.found', { count: found }),
+              missed && t('tidy.missed', { count: missed }),
+            ].filter(Boolean)
+            return all.join(' · ') || t('tidy.foundNone')
+          },
+          open: {
+            label: (t) =>
+              t(found ? 'tidy.show' : made ? 'tidy.showDone' : missed ? 'notices.details' : 'tidy.show'),
+            run,
+          },
         })
         return ''
       } catch (e) {
@@ -547,7 +579,7 @@ export function useController() {
         return toText(e)
       }
     },
-    a: a && { ...a, evaluation },
+    a: agent,
     working: !!doing,
     doing,
     reading,
@@ -561,12 +593,10 @@ export function useController() {
     client: chosen ?? a?.client,
     focusSkill,
     openGrown(s) {
-      go('grown')
-      setFocusSkill(s.name)
+      go('grown', '', s.name)
     },
     openSkill(s) {
-      go('home')
-      setFocusSkill(s.name)
+      go('home', '', s.name)
     },
     choose,
     copy,
@@ -574,11 +604,6 @@ export function useController() {
     cli: db.cli,
     terminals,
     outside,
-    bringIn(x) {
-      terminals.look({ kind: 'outside', name: keyOf(x) })
-      go(isMain(page) ? 'terminals' : 'agentTerminals')
-      void outside.bring(x)
-    },
     run(id, client) {
       fail('')
       setStarting({ id, client })
@@ -608,10 +633,12 @@ export function useController() {
       go('results')
     },
     openMemory: (agent) => switchTo(agent, 'memory'),
-  }
-  return {
+  })
+  return useSteady({
     ctx,
     page,
+    /** The page and the agent that the menu and the tabs show. */
+    aim: { page: aimedPage, agent: aimedAgent || a?.id },
     main,
     mapKey,
     showMap,
@@ -653,5 +680,5 @@ export function useController() {
     },
     searching,
     setSearching,
-  }
+  })
 }
