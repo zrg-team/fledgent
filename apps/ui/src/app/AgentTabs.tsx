@@ -1,3 +1,4 @@
+import { useTaskLocation } from '../features/tasks/location'
 import { type KeyboardEvent, useEffect, useRef } from 'react'
 import type { Live, View } from '@fledgent/contracts'
 import { grownCount } from '../features/grown/growing'
@@ -51,6 +52,7 @@ export function AgentTabs({
     running: { count: waiting || working, tone: waiting ? 'ask' : 'live' },
     grown: { count: grownCount(a, t) },
   }
+  const location = useTaskLocation(a.id)
   const hasApps = chosen === 'agentApps' || !!a.policy.apps?.length
   const entry = chosen ?? agentTabs[0][0]
   /** Arrow keys move between the tabs. Enter opens one, because a page can take a moment. */
@@ -63,6 +65,7 @@ export function AgentTabs({
     tabs[(to + tabs.length) % tabs.length].focus()
   }
   function tab([id, Icon]: (typeof agentTabs)[number], group: string) {
+    if (id === 'tasks' && (!location || location.mode === 'off')) return null
     if (id === 'agentApps' && !hasApps) return null
     const name = t(`app.page_${id}`)
     const detail = t(`app.tab_${id}`)

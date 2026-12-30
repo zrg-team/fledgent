@@ -1,0 +1,175 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { build } from 'esbuild'
+import { home } from './home.mjs'
+
+const { outputFiles } = await build({
+  entryPoints: ['apps/ui/src/features/tasks/model.ts'],
+  bundle: true,
+  platform: 'browser',
+  format: 'esm',
+  write: false,
+})
+const model = await import(
+  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
+)
+const source = {
+  client: 'codex',
+  key: 'demo-1',
+  id: 'run-1',
+  title: 'Find the missing state',
+  at: 1,
+}
+const task = {
+  ...model.blank('t-043.md', 1),
+  title: 'Save filters: "Search" #43',
+  description: 'Preserve filters.\n\nKeep selection per project.',
+  tag: 'UI',
+  checks: [{ ok: true, text: 'Verify the count' }],
+  runs: [source, { ...source, id: 'run-2' }],
+}
+const note = {
+  name: model.stable(source),
+  run: source,
+  body: 'Latest state',
+  saved: 1000,
+  sequence: 2,
+  tasks: ['.tasks/t-043.md'],
+  linked: ['codex/run-2'],
+  used: [],
+}
+
+test('tasks round-trip Markdown with distinct runs, unknown metadata and additional sections', () => {
+  const text =
+    model.taskMarkdown(task).replace('type: task', 'type: task\nx-local: custom') +
+    '\n## Extra\n\nKeep this.\n'
+  const parsed = model.readTask({ name: task.name, text })
+  assert.deepEqual(parsed.runs, task.runs)
+  assert.deepEqual(parsed.checks, task.checks)
+  assert.equal(parsed.description, task.description)
+  assert.equal(parsed.title, task.title)
+  const edited = model.taskMarkdown({ ...parsed, priority: 'High' })
+  assert.match(edited, /x-local: custom/)
+  assert.match(edited, /## Extra\n\nKeep this\./)
+  assert.equal(model.readTask({ name: task.name, text: edited }).priority, 'High')
+  assert.throws(() => model.readTask({ name: task.name, text: 'no frontmatter' }))
+  const missing = { ...task, needs: ['t-009.md'] }
+  assert.deepEqual(model.blocked(missing, [missing]), ['t-009.md'])
+  assert.throws(() =>
+    model.readTask({ name: task.name, text: model.taskMarkdown({ ...task, needs: ['../x.md'] }) }),
+  )
+  assert.equal(model.cycles([{ ...task, needs: ['t-044.md'] }], 't-044.md', task.name), true)
+})
+test('one stable file per client session, readable compacts only, links survive refresh', () => {
+  assert.equal(model.stable({ ...source, id: 'run-2' }), note.name)
+  assert.notEqual(model.stable({ ...source, client: 'claude' }), note.name)
+  const parsed = model.readNote({ name: note.name, text: model.noteMarkdown(note) })
+  assert.deepEqual(parsed.linked, note.linked)
+  assert.equal(parsed.run.title, source.title)
+  assert.equal(model.summary([{ kind: 'compact', place: 3 }]), undefined)
+  const rows = [
+    { kind: 'compact', place: 8, summary: 'New result' },
+    { kind: 'step', text: 'private tool payload', place: 9 },
+    { kind: 'ask', text: 'Latest correction', place: 10 },
+  ]
+  assert.deepEqual(model.summary(rows), { sequence: 9, body: 'New result' })
+  const next = model.replaceSummary(
+    parsed,
+    { ...source, id: 'run-2' },
+    [...rows, { kind: 'compact', place: 3, summary: 'delayed' }],
+    2000,
+  )
+  assert.equal(next.body, 'New result')
+  assert.equal(next.run.id, 'run-2')
+  assert.deepEqual(next.linked, parsed.linked)
+  assert.deepEqual(next.tasks, parsed.tasks)
+  assert.equal(model.replaceSummary(next, source, rows, 3000), undefined)
+  assert.equal(model.replaceSummary(next, source, [{ kind: 'compact', place: 23 }], 3000), undefined)
+  assert.equal(model.replaceSummary(parsed, { ...source, key: 'other' }, rows, 3000), undefined)
+  assert.match(model.draft(rows), /Latest correction/)
+  assert.doesNotMatch(model.draft(rows), /payload/)
+})
+test('task folders opt in, preserve conflicts and isolate local handoffs across storage changes', async (t) => {
+  const w = await home(t),
+    id = w.init('project')
+  w.start()
+  const read = (area) => w.ask({ op: 'filesWorkspace', id, area })
+  const settings = (mode, folder) => w.ask({ op: 'filesTaskSettings', id, mode, folder })
+  const initial = await read('settings')
+  assert.equal(initial.location.mode, 'off')
+  assert(!fs.existsSync(path.join(w.base, 'project', '.tasks')))
+  await settings('project')
+  const folder = await read('tasks')
+  const write = {
+    op: 'filesWriteNote',
+    id,
+    area: 'tasks',
+    path: folder.path,
+    name: task.name,
+    revision: '',
+    text: model.taskMarkdown(task),
+  }
+  const revision = await w.ask(write)
+  const file = path.join(w.base, 'project', '.tasks', task.name)
+  assert.equal(fs.readFileSync(file, 'utf8'), write.text)
+  assert.equal((await w.reply(write)).ok, false)
+  assert.equal((await w.reply({ ...write, name: '../bad.md' })).ok, false)
+  assert.equal((await read('tasks')).files[0].revision, revision)
+  fs.writeFileSync(file, 'edited by another tool')
+  assert.equal((await w.reply({ ...write, revision })).ok, false)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'edited by another tool')
+  const store = await read('handoffs')
+  const handoff = {
+    ...write,
+    area: 'handoffs',
+    path: store.handoffs,
+    name: note.name,
+    text: model.noteMarkdown(note),
+  }
+  const rev = await w.ask(handoff)
+  await w.ask({
+    ...handoff,
+    revision: rev,
+    text: model.noteMarkdown({ ...note, body: 'Updated state', sequence: 3 }),
+  })
+  const custom = w.dir('backlog')
+  await settings('custom', custom)
+  const other = await read('tasks')
+  assert.equal(other.path, custom)
+  assert.equal(other.files.length, 0)
+  await w.ask({ ...write, path: other.path })
+  assert(fs.existsSync(path.join(custom, task.name)))
+  await settings('private')
+  const local = await read('tasks')
+  assert(!local.path.startsWith(path.join(w.base, 'project') + path.sep))
+  assert.equal(local.files.length, 0)
+  await w.ask({ ...write, path: local.path })
+  await settings('off')
+  assert.equal((await w.reply(write)).ok, false)
+  const notes = await read('handoffs')
+  assert.equal(notes.files.length, 1)
+  assert.equal(model.readNote(notes.files[0]).body, 'Updated state')
+  assert(fs.existsSync(path.join(local.path, task.name)))
+})
+
+test('the session viewer exposes a readable Claude summary without repeating it as a user request', async (t) => {
+  const w = await home(t)
+  w.init('sample')
+  const key = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001',
+    cwd = w.dir('sample')
+  const file = w.talk(key, cwd, ['Review saved selection'])
+  const line = (event) =>
+    JSON.stringify({ sessionId: key, cwd, timestamp: new Date().toISOString(), ...event }) + '\n'
+  const content = 'Verified search and pending keyboard cases.'
+  fs.appendFileSync(
+    file,
+    line({ type: 'system', subtype: 'compact_boundary' }) +
+      line({ type: 'user', isCompactSummary: true, message: { role: 'user', content } }),
+  )
+  w.start()
+  const page = await w.ask({ op: 'terminalView', client: 'claude', key, from: 0 })
+  assert.equal(model.summary(page.rows)?.body, content)
+  assert(!page.rows.some((row) => row.kind === 'ask' && row.text === content))
+})

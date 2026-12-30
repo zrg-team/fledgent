@@ -1,3 +1,4 @@
+import { TaskSettings } from '../tasks/location'
 import { clients } from '@fledgent/contracts'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import type { Ctx } from '../../app/context'
@@ -33,6 +34,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
       </PageBar>
       <div className="settings">
         <div className="space">
+          <TaskSettings ctx={ctx} />
           <AutoSettings ctx={ctx} />
           <Reading ctx={ctx} />
         </div>

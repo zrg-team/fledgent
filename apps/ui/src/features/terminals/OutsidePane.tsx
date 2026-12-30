@@ -1,3 +1,5 @@
+import { HandoffButton } from '../tasks/HandoffButton'
+import { external } from '../tasks/runs'
 import type { ElsewhereSession } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { LogIn, SquareTerminal } from 'lucide-react'
@@ -61,6 +63,7 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
         {/* The page says below what went wrong. */}
         {!problem && <OutsideState x={x} busy={busy} />}
         <span className="tmTools">
+          <HandoffButton id={x.agent} run={external(x)} />
           <FindButton find={find} />
           <MadeButton made={made} />
         </span>

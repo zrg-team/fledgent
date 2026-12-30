@@ -1,3 +1,5 @@
+import { HandoffButton } from '../tasks/HandoffButton'
+import { previous } from '../tasks/runs'
 import type { StoredSession } from '@fledgent/contracts'
 import { RotateCw } from 'lucide-react'
 import type { Ctx } from '../../app/context'
@@ -50,6 +52,7 @@ export function StoredPane({
           <span className="cut">{s.runs ? t('terminals.mood_open') : fmt.time(s.used)}</span>
         </span>
         <span className="tmTools">
+          <HandoffButton id={s.agent ?? agent} run={previous(s)} />
           <FindButton find={find} />
           <MadeButton made={made} />
         </span>

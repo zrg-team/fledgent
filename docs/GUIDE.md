@@ -369,6 +369,54 @@ The **Sessions** tab of a project works the same way, with only the sessions of 
 
 The number on the tab counts the sessions that run, in Fledgent and in other windows. It turns orange when one needs you. Select the name of a part to collapse it. The search field looks only through the sessions of this project.
 
+### Tasks and runs
+
+Turn on **Tasks** when you create a project, open a folder, or visit **Project settings**. Choose where to keep the files.
+
+- **In project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
+- **Private** keeps the files in Fledgent’s data folder under `tasks/<project-key>/`.
+- **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
+
+Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off hides the tab and keeps the files.
+
+Open a card on **Board** or **List** and type directly in the title, description, tag or checklist. Changes save automatically. **Escape** restores the field you are editing. **Markdown** shows the file. If another program changes it during an edit, copy your changes before reloading.
+
+Use **Link task** to set a prerequisite or a related task. **Map** shows what needs to happen first. Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
+
+[See the task board](assets/tasks-board.png) · [See two runs and their handoffs in Manage](assets/tasks-manage.png)
+
+You can also edit a task in a text editor. Give each file a unique name such as `t-007.md`. Keep that filename when renaming the task so its links still work. The YAML header identifies a task and the Markdown body holds the description and checklist.
+
+```markdown
+---
+type: task
+title: Show which projects need a reply
+tags: [Sessions]
+x-fledgent-status: in-progress
+x-fledgent-priority: high
+---
+
+Open the waiting session when someone clicks its badge.
+
+## Checklist
+
+- [x] Group waiting sessions
+- [ ] Verify the count
+```
+
+Use `todo`, `in-progress` or `done` for status and `low`, `medium` or `high` for priority. Leave the generated session and run fields intact. Fledgent reports unreadable task files and leaves them untouched.
+
+### Handing work to another session
+
+**Handoffs** in the project header works even with Tasks off. Choose **Generate handoff** and select the source session by name. Review the draft, remove private details and add any missing decisions or next steps. Fledgent uses readable summaries and recent conversation text when available. You can also write the note yourself.
+
+A session has one current file under `handoffs/<project-key>/<client>-<session-id>.md` in Fledgent’s data folder. Once you save a handoff, a newer readable client summary replaces its text, including manual edits. Task and run links stay in place. An empty or unreadable summary leaves the note alone.
+
+- Choose a session name to reopen the source, the filename to see Markdown, or the excerpt to review the note.
+- From a task, **Generate handoff** links the result to that task. **All project handoffs** lets you attach more files. **Copy into file** publishes a snapshot into the task Markdown, which can be shared through Git.
+- Choose **New run** beside a note on a task or in the store. Check the first message and select a client. Launching from the store includes a task when exactly one linked task is eligible. Launch from a task to choose it explicitly.
+- For an existing run, choose **Handoff → Choose a handoff**. **Keep with this run** saves a reference. Use **Copy summary** and paste it into the terminal when you are ready. Linking a file never sends a message.
+
 ### What Fledgent itself asks
 
 Some work needs a client that you are signed in to, for example testing a skill or comparing memories. Fledgent then gives your client a few questions, and nothing about that is hidden. Such a run stands among the sessions of its project, in **Sessions** and on the **Running** page, also when the project has started it by itself. The word **Fledgent** in its line says who has asked.
@@ -454,6 +502,8 @@ For a project named `shop`:
 | Claude Code | `.claude/agents/shop.md` |
 | Codex | `.agents/skills/shop/SKILL.md` |
 | OpenCode | `.opencode/agents/shop.md` |
+
+When you enable Tasks and choose **In project**, task files also appear under `.tasks/`. See [Tasks and runs](#tasks-and-runs).
 
 Fledgent never commits for you. Review the diff first, because a profile can contain private conventions and local paths.
 

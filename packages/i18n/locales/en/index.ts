@@ -1,5 +1,6 @@
 import { meta } from './meta'
 import { common } from './common'
+import { tasks } from './tasks'
 import { app } from './app'
 import { projects } from './projects'
 import { search } from './search'
@@ -58,6 +59,7 @@ export const en = {
   messages: {
     common,
     app,
+    tasks,
     projects,
     search,
     apps,

@@ -30,6 +30,7 @@ import { AgentAvatar } from '../agents/AgentAvatars'
 import { appName } from '../apps/model'
 import { allCommands } from '../library/commands'
 import { installedOf } from '../mcp/items'
+import { useTaskLocation } from '../tasks/location'
 import { outsideMood } from '../terminals/list'
 import { Mark, OutsideMark } from '../terminals/Mark'
 import { keyOf, moodOf, nameOf, titleOf, type Mood } from '../terminals/model'
@@ -70,6 +71,7 @@ const start = (text?: string) => text?.slice(0, 160).replace(/\s+/g, ' ')
 
 /** Everything that has a name: in the project `only`, or in the whole app. */
 export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, only = false) {
+  const location = useTaskLocation(inAgent?.id)
   const { t, locale, setLocale } = useI18n()
   const { ctx } = app,
     { db, terminals, outside, go } = ctx
@@ -127,11 +129,22 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
   const pages = (Object.keys(icons) as MainPage[]).map((id): Known => {
     const Icon = icons[id]
     const also = t(`search.words_${id}`)
-    return { group: 'go', key: id, face: <Icon />, text: t(`app.page_${id}`), also, run: () => go(id) }
+    return {
+      group: 'go',
+      key: id,
+      face: <Icon />,
+      text: t(`app.page_${id}`),
+      also,
+      run: () => go(id),
+    }
   })
   const here = inAgent
     ? [
-        ...agentTabs.filter(([id]) => id !== 'agentApps' || !!inAgent.policy.apps?.length),
+        ...agentTabs.filter(([id]) =>
+          id === 'tasks'
+            ? !!location && location.mode !== 'off'
+            : id !== 'agentApps' || !!inAgent.policy.apps?.length,
+        ),
         ...agentTools,
       ].map(([id, Icon]): Known => {
         const text = t(id === 'settings' ? 'app.agentSettings' : `app.page_${id}`)

@@ -14,6 +14,8 @@ export const app = {
   page_appSettings: 'Settings',
   page_home: 'Overview',
   page_agentTerminals: 'Sessions',
+  page_tasks: 'Tasks',
+  tab_tasks: 'Manage tasks, linked sessions and handoffs',
   page_running: 'Running',
   page_results: 'Results',
   resources: 'Resources',

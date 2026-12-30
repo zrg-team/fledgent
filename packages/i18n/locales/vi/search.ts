@@ -48,6 +48,7 @@ export const search: Translated<'search'> = {
   words_appSettings: 'tùy chọn, thiết lập, ngôn ngữ, giao diện, mã chung, khóa',
   words_home: 'agent, bảng điều khiển, bản đồ, chỉ dẫn, client, tài liệu',
   words_agentTerminals: 'terminals, hội thoại, trò chuyện, chat, lịch sử, tiếp tục',
+  words_tasks: 'công việc, bảng, danh sách, phiên, bàn giao',
   words_running: 'trực tiếp, tiến trình, agent phụ, đang làm',
   words_results: 'tệp, kết quả, xem trước, trang web, ảnh, video, 3D',
   words_files: 'tài nguyên, dự án, thư mục, mã nguồn, chỉnh sửa, cây',

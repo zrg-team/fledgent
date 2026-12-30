@@ -1,4 +1,6 @@
-import { clients as every, type Client } from '@fledgent/contracts'
+import { demo } from '../../services/api'
+import { TaskChoice, configure } from '../tasks/location'
+import { clients as every, type Client, type TaskLocation } from '@fledgent/contracts'
 import { languages } from '@fledgent/i18n'
 import { ArrowLeft, X } from 'lucide-react'
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
@@ -44,6 +46,7 @@ export function Setup({
   const { t, locale } = useI18n()
   const { machine } = useMachine(),
     { folders, counts } = useFolders()
+  const [tasks, setTasks] = useState<TaskLocation>({ mode: 'off' })
   const [plan, set] = useState<Plan>(),
     /** What was settled with the last request. */
     [saved, keep] = useState<Plan>(),
@@ -126,7 +129,10 @@ export function Setup({
   /** Makes the project when there is none yet. */
   async function project({ from, name, icon, git }: Plan) {
     const old = agents.find((x) => x.id === made)
-    if (old) return old
+    if (old) {
+      if (!back && tasks.mode !== 'off') await configure(old.id, tasks)
+      return old
+    }
     const root = git === undefined ? from.root : joined(from.root, name)
     const a = await ctx.addProject({
       ...{ op: 'create', root, name, client },
@@ -134,6 +140,7 @@ export function Setup({
       ...(git !== undefined && { make: { git } }),
     })
     make(a.id)
+    if (tasks.mode !== 'off' || demo) await configure(a.id, tasks)
     return a
   }
   async function during<T>(work: () => Promise<T>) {
@@ -259,6 +266,7 @@ export function Setup({
           <div className="obMain">
             {step === 'folder' && !back && (
               <Open
+                tasks={<TaskChoice value={tasks} change={setTasks} fail={ctx.fail} />}
                 {...{ folders, counts, machine, taken, choose, openProject: ctx.openProject }}
                 create={(folder, name, git) =>
                   set(start({ ...nothing(folder), fresh: true, clients: [...clients] }, name, git))

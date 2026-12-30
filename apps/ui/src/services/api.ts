@@ -330,6 +330,18 @@ const finds = {
 }
 export let finder: typeof finds = finds
 
+export const workFiles = {
+  read: (id: string, area: 'tasks' | 'handoffs' | 'settings', since?: string) =>
+    ask<import('@fledgent/contracts').WorkFolder>({ op: 'filesWorkspace', id, area, since }),
+  configure: (id: string, location: import('@fledgent/contracts').TaskLocation) =>
+    ask<null>({ op: 'filesTaskSettings', id, ...location }),
+  write: (
+    id: string,
+    area: 'tasks' | 'handoffs',
+    path: string,
+    file: import('@fledgent/contracts').WorkFile,
+  ) => ask<string>({ op: 'filesWriteNote', id, area, path, ...file }),
+}
 const projectFiles = {
   list: (id: string, path: string, from = 0, around?: string, fresh?: boolean) =>
     ask<FolderPage>({ op: 'filesList', id, path, from, around, fresh }),

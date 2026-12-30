@@ -51,6 +51,7 @@ export const search = {
   words_appSettings: 'options, preferences, language, theme, passcode, keys',
   words_home: 'agent, dashboard, map, instructions, clients, documents',
   words_agentTerminals: 'terminals, conversations, chats, history, resume',
+  words_tasks: 'tasks, board, checklist, runs, handoffs',
   words_running: 'live, processes, sub-agents, working now',
   words_results: 'files, output, preview, website, pictures, videos, 3D',
   words_files: 'resources, project, folder, source, code, editor, tree',

@@ -176,7 +176,7 @@ export function useController() {
   // The sample has them on every page, because its projects have no folder to look at.
   // The project grid also shows what the agents are doing in other windows.
   const some = db.agents.length > 0,
-    near = onTerminals || demo || (page === 'projects' && some)
+    near = onTerminals || page === 'tasks' || demo || (page === 'projects' && some)
   const outside = useOutside(near ? 'near' : some ? 'far' : undefined, {
     async arrived(next, show) {
       await terminals.refresh()
@@ -624,6 +624,12 @@ export function useController() {
       setEditingIcon(id)
     },
     openProject: (agent) => switchTo(agent),
+    openTasks(agent, part) {
+      startTransition(() => {
+        if (agent !== id) switchTo(agent, 'tasks')
+        go('tasks', part)
+      })
+    },
     finishSetup(id) {
       fail('')
       setAdding({ id })

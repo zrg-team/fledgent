@@ -11,6 +11,7 @@ import {
   HardDrive,
   History,
   LayoutDashboard,
+  ListChecks,
   Settings,
   Sprout,
   SquareTerminal,
@@ -26,6 +27,7 @@ export const tabGroups = [
     tabs: [
       ['agentTerminals', SquareTerminal],
       ['running', Activity],
+      ['tasks', ListChecks],
     ],
   },
   {
@@ -53,7 +55,10 @@ export const tabGroups = [
       ['storage', HardDrive],
     ],
   },
-] as const satisfies readonly { name: string; tabs: readonly (readonly [AgentPage, LucideIcon])[] }[]
+] as const satisfies readonly {
+  name: string
+  tabs: readonly (readonly [AgentPage, LucideIcon])[]
+}[]
 
 /** Pages about the agent itself. They open from icons at the top right. */
 const tools = {

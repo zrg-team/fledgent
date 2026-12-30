@@ -31,7 +31,13 @@ export function StartAgent({
 }: {
   ctx: Ctx
   /** What is known already from the place where the user clicked. */
-  from: { id?: string; client?: Client }
+  from: {
+    id?: string
+    client?: Client
+    prompt?: string
+    source?: string
+    started?: (id: string, client: Client) => void
+  }
   submit: (r: Request) => Promise<boolean>
   close: () => void
   /** What went wrong. */
@@ -41,7 +47,7 @@ export function StartAgent({
   const { agents } = ctx.db
   const [id, setId] = useState(from.id ?? ctx.a.id),
     [picked, choose] = useState(from.client),
-    [task, setTask] = useState(''),
+    [task, setTask] = useState(from.prompt ?? ''),
     [last, setLast] = useState(false),
     [busy, setBusy] = useState(false)
   const lock = useRef(false),
@@ -85,6 +91,7 @@ export function StartAgent({
       setBusy(false)
     }
   }
+  const tooLong = task.trim().length > maxTask || (!!from.started && !task.trim())
   const here = () =>
     start(async () => {
       const next = await terminal.start({
@@ -96,7 +103,8 @@ export function StartAgent({
         ...(last && { resume: 'last' }),
       })
       await ctx.terminals.refresh()
-      ctx.openTerminal(next)
+      if (from.started) from.started(next, client)
+      else ctx.openTerminal(next)
     })
   const outside = () => start(() => own.send({ op: 'launch', client }))
 
@@ -108,18 +116,20 @@ export function StartAgent({
         className="form"
         onSubmit={(e) => {
           e.preventDefault()
-          if (able && !locked && !waits) void here()
+          if (able && !locked && !waits && !tooLong) void here()
         }}
       >
         <div className="formPart">
+          {from.source && <p className="ftOrigin">{from.source}</p>}
           <label>
             <span className="between">
-              {t('terminals.task')} <small>{t('terminals.optional')}</small>
+              {t('terminals.task')}{' '}
+              <small>{from.started ? task.length + ' / ' + maxTask : t('terminals.optional')}</small>
             </span>
             <textarea
               ref={field}
-              rows={3}
-              maxLength={maxTask}
+              rows={from.started ? 8 : 3}
+              maxLength={from.started ? undefined : maxTask}
               value={task}
               placeholder={t('terminals.taskHint')}
               onChange={(e) => setTask(e.target.value)}
@@ -130,6 +140,9 @@ export function StartAgent({
               }}
             />
           </label>
+          {from.started && task.trim().length > maxTask && (
+            <Notice kind="warn">{t('tasks.shortenPrompt')}</Notice>
+          )}
           <AttachFiles attached={attached} done={() => field.current?.focus()} />
         </div>
         <div className="formPart">
@@ -151,35 +164,37 @@ export function StartAgent({
             a.freehand?.issue && <Notice kind="warn">{translateText(a.freehand.issue, t)}</Notice>
           )}
         </div>
-        <div className="formPair">
-          {agents.length > 1 && (
-            <label>
-              {t('terminals.project')}
-              <select value={a.id} onChange={(e) => setId(e.target.value)}>
-                {agents.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="formPart">
-            <span className="formName">{t('terminals.begin')}</span>
-            <Choices
-              label={t('terminals.begin')}
-              chosen={last}
-              choose={setLast}
-              items={[
-                { id: false, name: t('terminals.beginNew') },
-                { id: true, name: t('terminals.beginLast') },
-              ]}
-            />
+        {!from.started && (
+          <div className="formPair">
+            {agents.length > 1 && (
+              <label>
+                {t('terminals.project')}
+                <select value={a.id} onChange={(e) => setId(e.target.value)}>
+                  {agents.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="formPart">
+              <span className="formName">{t('terminals.begin')}</span>
+              <Choices
+                label={t('terminals.begin')}
+                chosen={last}
+                choose={setLast}
+                items={[
+                  { id: false, name: t('terminals.beginNew') },
+                  { id: true, name: t('terminals.beginLast') },
+                ]}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </form>
       {/* These have buttons and a form of their own. */}
-      <Others ctx={own} able={able && !busy && !locked} outside={outside} />
+      {!from.started && <Others ctx={own} able={able && !busy && !locked} outside={outside} />}
       <div className="formEnd">
         <small>
           {able && profile.state !== 'ready' && (
@@ -195,9 +210,9 @@ export function StartAgent({
           {t('common.cancel')}
         </button>
         {locked && able ? (
-          <VaultButton ctx={own} launch={here} />
+          <VaultButton ctx={own} launch={tooLong ? undefined : here} />
         ) : (
-          <button className="btn primary" form={form} disabled={!able || waits}>
+          <button className="btn primary" form={form} disabled={!able || waits || tooLong}>
             <Play />
             {t(busy ? 'terminals.starting' : 'terminals.start')}
             {!busy && <kbd>{keyName('↵')}</kbd>}

@@ -30,6 +30,7 @@ export type AgentPage =
   | 'home'
   | 'agentTerminals'
   | 'running'
+  | 'tasks'
   | 'results'
   | 'files'
   | 'memory'
@@ -138,6 +139,7 @@ export type AppCtx = {
   editIcon: (id: string) => void
   /** Shows the map of an agent. */
   openProject: (agent: string) => void
+  openTasks: (agent: string, tab: string) => void
   /** Goes on with the setup of a project that was left for later. */
   finishSetup: (agent: string) => void
   /** Shows what an agent has made. */

@@ -6,6 +6,7 @@ import { More } from '../../../components/More'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { resumeCommand } from '../../../lib/commands'
+import { HandoffButton } from '../../tasks/HandoffButton'
 import { showLive } from '../../terminals/seen'
 import { canClose, useActs } from '../acts'
 import type { DetailsProps } from '../Details'
@@ -54,6 +55,18 @@ export function SessionPane({ talk, ...props }: DetailsProps & { s: Session; tal
               {names[s.client]}
             </small>
           </div>
+          {!run && (s.terminal || s.key) && (
+            <HandoffButton
+              id={ctx.a.id}
+              run={{
+                client: s.client,
+                key: s.key ?? undefined,
+                id: s.terminal || s.client + ':' + s.key,
+                title,
+                at: s.since || s.started,
+              }}
+            />
+          )}
         </div>
         {!s.ended && (s.terminal || s.key) && (
           <div className="detailsActs">

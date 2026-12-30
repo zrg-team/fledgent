@@ -16,6 +16,8 @@ export const app: Translated<'app'> = {
   page_appSettings: 'Cài đặt',
   page_home: 'Tổng quan',
   page_agentTerminals: 'Phiên',
+  page_tasks: 'Công việc',
+  tab_tasks: 'Quản lý công việc, phiên và bàn giao',
   page_running: 'Đang chạy',
   page_results: 'Kết quả',
   resources: 'Tài nguyên',

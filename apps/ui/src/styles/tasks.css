@@ -1,0 +1,914 @@
+/* Task surfaces use the project theme, including the shared session viewer. */
+.ftPage {
+  display: flex;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  container: taskPage / inline-size;
+}
+.ftWork,
+.ftViewer,
+.ftPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.ftWork {
+  flex: 1;
+  container: taskWork / inline-size;
+}
+.ftPanel,
+.ftViewer {
+  width: clamp(425px, 31vw, 560px);
+  border-left: 1px solid var(--hair2);
+  background: var(--nav);
+  container: taskPanel / inline-size;
+}
+.ftPage[data-manage='true'] .ftWork {
+  flex: 0 0 clamp(405px, 42%, 830px);
+}
+.ftBack.btn {
+  display: none;
+}
+.ftViewer {
+  flex: 1;
+  overflow: hidden;
+}
+.ftViewer .tmSplit {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ftPage :is(h1, h3, p),
+.ftModal :is(h1, h3, p) {
+  margin: 0;
+}
+.ftPage small,
+.ftModal small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+  font-weight: 450;
+}
+.ftPage code,
+.ftModal code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ftBetween,
+.ftToolbar,
+.ftTabs,
+.ftShelf,
+.ftPanel > header,
+.ftPanel > footer,
+.ftLane > header,
+.ftActions,
+.ftSetting,
+.ftStep,
+.ftProps,
+.ftEdge,
+.ftChoice label,
+.ftDest,
+.ftFeedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ftBetween {
+  justify-content: space-between;
+  min-width: 0;
+}
+.ftToolbar {
+  padding: 14px 18px 10px;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ftSpacer {
+  flex: 1;
+}
+.ftToolbar .ftLocation {
+  min-width: 0;
+  max-width: min(180px, 35%);
+}
+.ftTabs {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--hair2);
+  background: var(--inset);
+  border-radius: 11px;
+}
+.ftTabs button,
+.ftText,
+.ftCardFoot button,
+.ftFilter,
+.ftGlobal,
+.ftName,
+.ftEdge > button:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 550;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.ftTabs button {
+  padding: 7px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.ftTabs button:hover,
+.ftTabs button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+.ftTabs button[aria-pressed='true'] {
+  box-shadow:
+    inset 0 1px var(--hair2),
+    0 1px 3px rgb(0 0 0 / calc(20% * var(--depth)));
+}
+.ftTabs button[aria-pressed='true'] svg,
+.ftLane:nth-child(3) > header svg,
+.ftText,
+.ftFilter[data-on='true'] {
+  color: var(--accent);
+}
+.ftLane:nth-child(2) > header > svg {
+  color: var(--term-blue, var(--accent));
+}
+.ftText {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 0;
+  text-align: left;
+}
+.ftText:hover,
+.ftCardFoot button:hover,
+.ftName:hover,
+.ftEdge > button:hover,
+.ftNoteFile:hover {
+  color: var(--accent-hi);
+  text-decoration: underline;
+}
+:is(
+    .ftText,
+    .ftTabs,
+    .ftFilter,
+    .ftProps,
+    .ftCard,
+    .ftEntry,
+    .ftSection,
+    .ftNote,
+    .ftPick,
+    .ftGraph,
+    .ftFeedback
+  )
+  svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.ftSearch,
+.ftFilter {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--hair2);
+  background: var(--inset);
+  border-radius: 10px;
+  height: 36px;
+  padding-inline: 11px;
+  color: var(--muted);
+}
+.ftToolbar .ftSearch {
+  width: clamp(140px, 21cqw, 240px);
+}
+.ftSearch:focus-within,
+.ftProps label:focus-within,
+.ftFilter:focus-within {
+  outline: 1px solid var(--accent);
+}
+.ftSearch input,
+.ftProps input,
+.ftSearch input:focus,
+.ftProps input:focus {
+  height: auto;
+  background: none;
+  border: none;
+  padding: 0;
+  min-width: 0;
+  outline: 0;
+  box-shadow: none;
+}
+.ftSearch input {
+  width: 100%;
+}
+.ftFilter,
+.ftProps label {
+  position: relative;
+  cursor: pointer;
+}
+.ftFilter select,
+.ftProps select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ftCanvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px 16px;
+  background-image: radial-gradient(circle, var(--hair) 0.8px, transparent 1px);
+  background-size: 22px 22px;
+}
+.ftBoard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  min-height: 100%;
+}
+.ftLane {
+  min-width: 0;
+}
+.ftLane > header {
+  font-size: 14px;
+  font-weight: 600;
+  height: 46px;
+}
+.ftLane > header small {
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--surface);
+}
+.ftLane > header button {
+  margin-left: auto;
+}
+.ftCard,
+.ftEntry,
+.ftNode {
+  background: var(--surface);
+  border: 1px solid var(--hair2);
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 2px 3px rgb(0 0 0 / calc(7% * var(--depth)));
+}
+.ftCard {
+  margin-bottom: 10px;
+}
+.ftCard:hover,
+.ftEntry:hover,
+.ftNode:hover,
+.ftPick:hover,
+.ftRun:hover,
+.ftNote:hover {
+  border-color: var(--line);
+}
+.ftCard[data-selected='true'],
+.ftEntry[data-selected='true'],
+.ftCenter .ftNode,
+.ftRun[aria-pressed='true'] {
+  background: var(--soft);
+  border-color: var(--accent-edge);
+}
+.ftCardBody,
+.ftNode {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 13px;
+  width: 100%;
+  min-width: 0;
+}
+.ftCardBody strong,
+.ftNode b,
+.ftRun b,
+.ftPick b {
+  font-weight: 580;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ftCardBody small,
+.ftNode small,
+.ftCardFoot span,
+.ftSection h3,
+.ftRun,
+.ftPick,
+.ftExcerpt,
+.ftCardFoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ftMark,
+.ftTag,
+.ftCardFoot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftCardBody .ftMark {
+  font: 11.5px var(--mono, monospace);
+}
+.ftBars {
+  display: flex;
+  height: 13px;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ftBars i {
+  width: 3px;
+  background: var(--muted);
+  height: 5px;
+  border-radius: 1px;
+}
+.ftBars i:nth-child(2) {
+  height: 8px;
+}
+.ftBars i:last-child {
+  height: 12px;
+}
+.ftBars[data-level='Low'] i:not(:first-child),
+.ftBars[data-level='Medium'] i:last-child {
+  opacity: 0.34;
+}
+.ftTag {
+  border-radius: 6px;
+  padding: 3px 7px;
+  color: var(--term-blue, var(--accent));
+  background: rgb(var(--veil) / 6%);
+  font-size: 12px;
+  max-width: 70%;
+}
+.ftCardFoot {
+  border-top: 1px solid var(--hair);
+  justify-content: space-between;
+  padding: 10px 13px;
+  gap: 6px;
+}
+.ftCardFoot span,
+.ftCardFoot button {
+  font-size: 12px;
+  color: var(--body);
+}
+.ftCardFoot button {
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.ftCardFoot button[data-mood='waiting'],
+.ftRun[data-mood='waiting'] em {
+  color: var(--caution);
+}
+.ftCardFoot button[data-mood='working'],
+.ftRun[data-mood='working'] em {
+  color: var(--accent);
+}
+.ftHere {
+  justify-content: center;
+  color: var(--muted);
+  height: 36px;
+  width: 100%;
+  border-radius: 9px;
+  border: 1px dashed var(--hair2);
+}
+.ftEntry {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+  border-radius: 9px;
+}
+.ftEntry .ftCardBody {
+  flex-direction: row;
+  align-items: center;
+}
+.ftEntry strong {
+  flex: 1;
+}
+.ftEntry .ftCardFoot {
+  border: 0;
+  min-width: 190px;
+}
+.ftEntry .ftTag {
+  max-width: 125px;
+}
+.ftShelf {
+  padding: 9px 20px;
+  color: var(--muted);
+  font-size: 12px;
+  border-top: 1px solid var(--hair);
+}
+.ftPage progress,
+.ftModal progress {
+  height: 5px;
+  width: 78px;
+  accent-color: var(--accent);
+  border: none;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.ftPage progress::-webkit-progress-bar,
+.ftModal progress::-webkit-progress-bar {
+  background: var(--edge);
+}
+.ftPage progress::-webkit-progress-value,
+.ftModal progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.ftEmpty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex-direction: column;
+  padding: 25px;
+  gap: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ftEmpty > svg {
+  width: 38px;
+  height: 38px;
+  color: var(--accent);
+}
+.ftPanel > header {
+  padding: 14px 16px 15px 20px;
+  gap: 4px;
+}
+.ftFeedback {
+  font-size: 11px;
+  color: var(--muted);
+  gap: 3px;
+}
+.ftFeedback > svg {
+  color: var(--accent);
+}
+.ftBody,
+.ftManager {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 21px 32px;
+}
+.ftTextFields h1 {
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1.28;
+  letter-spacing: -0.034em;
+  font-weight: 650;
+  margin-bottom: 14px;
+}
+.ftTextFields {
+  margin: 3px 0 16px;
+  color: var(--body);
+  line-height: 1.6;
+  font-size: 14px;
+}
+.ftTextFields > textarea:not(:focus) {
+  color: var(--muted);
+}
+.ftField,
+.ftField:focus {
+  display: block;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  border-radius: 4px;
+  background: none;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  min-height: 1lh;
+  field-sizing: content;
+  overflow: hidden;
+  resize: none;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  caret-color: var(--accent);
+}
+.ftField:hover {
+  background: var(--shade);
+  box-shadow: 0 0 0 5px var(--shade);
+}
+textarea.ftField:focus {
+  background: var(--inset);
+  box-shadow:
+    0 0 0 5px var(--inset),
+    0 0 0 6px var(--hair2);
+}
+.ftProps {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.ftProps label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 540;
+  background: var(--surface);
+  border: 1px solid var(--hair2);
+  min-height: 29px;
+  padding: 3px 7px;
+  border-radius: 7px;
+}
+.ftProps input {
+  font-size: 12px;
+  max-width: 15ch;
+  min-width: 4ch;
+  width: auto;
+  field-sizing: content;
+}
+.ftProps label:hover,
+.ftFilter:hover {
+  background: var(--hover);
+}
+.ftSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 0;
+  border-top: 1px solid var(--hair2);
+}
+.ftSection h3,
+.ftGraph h3 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.ftSection h3 small {
+  margin-left: 3px;
+}
+.ftNote,
+.ftPick,
+.ftRun {
+  background: var(--inset);
+  border: 1px solid var(--hair2);
+  border-radius: 11px;
+  padding: 12px;
+  text-align: left;
+  min-width: 0;
+}
+.ftNote {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ftOrigin {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.ftNoteTop {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.ftName {
+  font-size: 14px;
+  text-align: left;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ftLaunch {
+  margin-left: auto;
+  flex: none;
+  color: var(--accent);
+  border-color: var(--accent-edge);
+  background: var(--soft);
+}
+.ftNoteFile {
+  display: block;
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftExcerpt {
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.48;
+}
+.ftExcerpt span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ftNote .ftRemove {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ftRun,
+.ftPick {
+  width: 100%;
+  gap: 10px;
+  background: var(--surface);
+}
+.ftPick > *:nth-child(2),
+.ftRun > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ftRun small,
+.ftPick small {
+  display: block;
+  margin-top: 3px;
+}
+.ftRun em {
+  font-size: 12px;
+  font-style: normal;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.ftEdge > button:first-child {
+  min-width: 0;
+  flex: 1;
+  color: var(--body);
+  font-weight: 450;
+  justify-content: flex-start;
+}
+.ftEdge small {
+  width: 48px;
+  text-align: left;
+  flex: none;
+}
+.ftStep {
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ftStep input:checked + textarea:not(:focus) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.ftStep:not(:hover, :focus-within) button {
+  opacity: 0;
+}
+.ftPanel > footer {
+  padding: 13px 20px;
+  border-top: 1px solid var(--hair2);
+}
+.ftPanel > footer button {
+  flex: 1;
+}
+.ftRaw {
+  font: 12.5px/1.65 var(--mono, monospace);
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  margin: 10px 0;
+}
+.ftManager > .ftBetween {
+  margin: 8px 0 17px;
+}
+.ftManager .ftTextFields h1 {
+  font-size: 26px;
+}
+.ftManager .ftRun {
+  padding: 15px;
+}
+.ftSelect {
+  min-width: 0;
+  width: 100%;
+  max-width: 560px;
+}
+.ftGraph {
+  min-width: 550px;
+  min-height: 90%;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  align-items: center;
+  gap: 25px 35px;
+  padding: 24px;
+}
+.ftGraph h3,
+.ftGraph > div > small {
+  grid-column: 1/-1;
+  text-align: center;
+}
+.ftGraph > div {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+.ftCenter::before,
+.ftCenter::after {
+  content: '→';
+  font-size: 24px;
+  position: absolute;
+  top: 45%;
+  color: var(--accent);
+}
+.ftCenter::before {
+  right: calc(100% + 6px);
+}
+.ftCenter::after {
+  left: calc(100% + 6px);
+}
+.ftGraph > section {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  text-align: center;
+}
+.ftProblem {
+  background: var(--caution-soft);
+  color: var(--caution);
+  padding: 10px 18px;
+  font-size: 13px;
+}
+.ftModal {
+  width: min(580px, 94vw);
+}
+.ftModal .dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.ftModal .dialogBody > * {
+  flex-shrink: 0;
+}
+.ftActions,
+.ftDest {
+  flex-wrap: wrap;
+}
+.ftSetting {
+  width: 100%;
+  text-align: left;
+}
+.ftSetting strong {
+  margin-right: auto;
+}
+.ftChoice {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  margin: 12px 0;
+  max-width: 100%;
+}
+.ftChoice label {
+  flex-direction: row;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.ftChoice small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ftDest {
+  justify-content: center;
+}
+.ftDest :is(select, button) {
+  max-width: 265px;
+}
+@container taskWork (max-width:1000px) {
+  .ftFilter span {
+    display: none;
+  }
+  .ftToolbar {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+  .ftTabs button {
+    padding-inline: 8px;
+  }
+  .ftBoard {
+    gap: 10px;
+  }
+  .ftCanvas {
+    padding-inline: 12px;
+  }
+}
+@container taskWork (max-width:820px) {
+  .ftToolbar .ftSpacer {
+    display: none;
+  }
+  .ftToolbar .ftSearch {
+    flex: 1;
+    min-width: 120px;
+  }
+  .ftEntry .ftMark,
+  .ftEntry .ftTag,
+  .ftEntry .ftCardFoot span {
+    display: none;
+  }
+  .ftEntry .ftCardFoot {
+    min-width: 0;
+  }
+  .ftToolbar .ftLocation {
+    margin-right: auto;
+  }
+  .ftCardFoot {
+    flex-wrap: wrap;
+  }
+}
+@container taskWork (max-width:640px) {
+  .ftBoard {
+    grid-template-columns: 1fr;
+  }
+  .ftToolbar .ftTabs {
+    margin-right: auto;
+  }
+  .ftCardBody {
+    gap: 7px;
+  }
+  .ftToolbar .ftLocation {
+    max-width: 130px;
+  }
+  .ftGraph {
+    padding: 10px;
+  }
+  .ftTabs button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+@container taskPage (max-width:890px) {
+  .ftPanel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    max-width: 100%;
+    box-shadow: -12px 0 40px rgb(0 0 0 / calc(20% * var(--depth)));
+    z-index: 2;
+  }
+  .ftPage[data-manage='true'] .ftWork {
+    flex-basis: 100%;
+  }
+  .ftViewer {
+    position: absolute;
+    inset: 0;
+    background: var(--nav);
+    z-index: 2;
+  }
+  .ftViewer[data-show='false'] {
+    display: none;
+  }
+  .ftBack.btn {
+    display: inline-flex;
+    align-self: start;
+    margin: 6px;
+  }
+}
+@container taskPanel (max-width:410px) {
+  .ftFeedback {
+    font-size: 0;
+    gap: 0;
+  }
+  .ftPanel > header {
+    padding-inline: 10px;
+    gap: 1px;
+  }
+  .ftBody {
+    padding-inline: 15px;
+  }
+  .ftTabs button {
+    padding-inline: 6px;
+  }
+  .ftProps label {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1400px) {
+  .ftGlobal span {
+    display: none;
+  }
+  .ftGlobal.btn {
+    padding: 6px;
+  }
+}
+@media (hover: none) {
+  .ftStep button {
+    opacity: 1 !important;
+  }
+}

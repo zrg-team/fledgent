@@ -505,7 +505,7 @@ impl Service {
         }
         if op.starts_with("files") {
             let (q, _): (files::FilesAsk, _) = asks::read("FilesAsk", raw)?;
-            return self.files.ask(&self.agent(&id)?.root, q);
+            return self.files.ask(&self.world.data, &id, &self.agent(&id)?.root, q);
         }
         if op.starts_with("preview") {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;

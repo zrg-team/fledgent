@@ -221,7 +221,7 @@ export type ViewRow = { id: string; at: number; place: number } & (
   /** What the step with the same ID gave back. `lines` counts all, also those that are left out. */
   | { kind: 'result'; text: string; failed: boolean; lines: number; patch?: PatchLine[] }
   /** From here on the client only knows a summary of what came before. */
-  | { kind: 'compact' }
+  | { kind: 'compact'; summary?: string }
 )
 /** A row with the words of a search, and the text around them. `marks` are the words in it. */
 export type Hit = {

@@ -699,6 +699,7 @@ export type AskReply = {
     | Results
     | ResultText
     | FolderPage
+    | import('./files').WorkFolder
     | FileVersion
     | ProjectFile
     | FileLines

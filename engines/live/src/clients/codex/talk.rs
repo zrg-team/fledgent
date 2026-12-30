@@ -22,7 +22,12 @@ pub fn talks(home: &Path, of: &[Of]) -> Vec<Vec<Talk>> {
 fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
     let (at, p) = (when(&v["timestamp"]), &v["payload"]);
     if v["type"] == "compacted" {
-        rows.push(Row { id: line.to_string(), at, place: line, part: Part::Compact });
+        rows.push(Row {
+            id: line.to_string(),
+            at,
+            place: line,
+            part: crate::rows::compact(p["message"].as_str().unwrap_or_default()),
+        });
     }
     if v["type"] != "response_item" {
         return;

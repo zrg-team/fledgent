@@ -1,6 +1,7 @@
 //! Project files are only read over the authenticated app channel. The preview server keeps
 //! its own allowlist, even when a file has both a source and a rendered view.
 mod lines;
+mod workspace;
 
 use super::{
     preview::files::{can_open, end_of, hidden, kind_of, Kind},
@@ -24,6 +25,9 @@ const PAGE: usize = 1024;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum FilesAsk {
+    FilesTaskSettings { mode: String, folder: Option<String> },
+    FilesWorkspace { area: String, since: Option<String> },
+    FilesWriteNote { area: String, path: String, name: String, revision: String, text: String },
     FilesList { path: String, from: usize, around: Option<String>, fresh: Option<bool> },
     FilesOpen { path: String },
     FilesChanges { items: Vec<Check> },
@@ -43,9 +47,21 @@ pub struct Files {
     writing: Mutex<()>,
 }
 impl Files {
-    pub fn ask(&self, root: &str, q: FilesAsk) -> Res<String> {
+    pub fn ask(&self, data: &str, id: &str, root: &str, q: FilesAsk) -> Res<String> {
+        if matches!(
+            &q,
+            FilesAsk::FilesTaskSettings { .. }
+                | FilesAsk::FilesWorkspace { .. }
+                | FilesAsk::FilesWriteNote { .. }
+        ) {
+            let _guard = self.writing.lock();
+            return workspace::request(data, id, root, q);
+        }
         let root = fs::canonicalize(root).map_err(|_| fault!("folderUnavailable"))?;
         match q {
+            FilesAsk::FilesTaskSettings { .. }
+            | FilesAsk::FilesWorkspace { .. }
+            | FilesAsk::FilesWriteNote { .. } => unreachable!(),
             FilesAsk::FilesList { path, from, around, fresh } => {
                 let (dir, meta) = resolve(&root, &path, true)?;
                 let folder = self.folder(dir, stamp(&meta)?, fresh == Some(true))?;
@@ -300,11 +316,28 @@ fn save(root: &Path, path: &str, revision: &str, text: &str) -> Res<Version> {
         out.set_permissions(meta.permissions())?;
         out.sync_all()?;
         drop(out);
-        let (current, now) = resolve(root, path, false)?;
-        if file != current || stamp(&now)? != stamp(&meta)? || bytes(&current, EDIT + 1)? != old {
-            return Err(fault!("fileChanged"));
+        // Windows can briefly deny replacement just after a file is created.
+        // Check both identity and content again after every wait.
+        let mut delay = 10;
+        loop {
+            let (current, now) = resolve(root, path, false)?;
+            if file != current || stamp(&now)? != stamp(&meta)? || bytes(&current, EDIT + 1)? != old
+            {
+                return Err(fault!("fileChanged"));
+            }
+            match fs::rename(&temp, &file) {
+                Ok(()) => break,
+                Err(e)
+                    if cfg!(windows)
+                        && matches!(e.raw_os_error(), Some(5 | 32))
+                        && delay <= 160 =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(delay));
+                    delay *= 2;
+                }
+                Err(e) => return Err(e.into()),
+            }
         }
-        fs::rename(&temp, &file)?;
         Ok(Version { size: data.len(), stamp: stamp(&fs::metadata(file)?)?, revision: hash(data) })
     })();
     if result.is_err() {

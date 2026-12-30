@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { HandoffButton } from '../tasks/HandoffButton'
+import { runOf } from '../tasks/runs'
 import { Doing } from '../terminals/Doing'
 import { Mark as ClientMark } from '../terminals/Mark'
 import { moodOf, nameOf } from '../terminals/model'
@@ -181,6 +183,7 @@ export function Composer({
             )}
             <Doing x={to} mood={mood} />
             {waits && <span>{t('preview.answerFirst')}</span>}
+            <HandoffButton id={to.agent} run={runOf(to)} />
             <button className="link" onClick={() => ctx.openTerminal(to.id)}>
               <SquareTerminal />
               {t('terminals.open')}

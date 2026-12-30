@@ -1,0 +1,169 @@
+// Optional end-to-end test. Build Fledgent, make Playwright and its Chromium
+// browser available, then run node --test tests/tasks.browser.mjs.
+// Only HTTP transport is substituted. The app, files and PTY are real.
+// Both the session log and CLI are fixtures in an isolated home.
+import { home, until } from './home.mjs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)('playwright')
+test(
+  'a task takes the latest session handoff into one terminal shared by Manage and Sessions',
+  { timeout: 55000 },
+  async (t) => {
+    const w = await home(t, {
+      codex: `
+const fs=require('fs')
+if(process.argv.includes('mcp')){console.log('[]'); process.exit(0)}
+if(process.argv.includes('--version')){console.log('codex-cli 0.135.0'); process.exit(0)}
+fs.writeFileSync('received.json', JSON.stringify(process.argv))
+process.stdout.write('Codex fixture ready\\r\\n')
+process.stdin.on('data',chunk=>{fs.appendFileSync('test-input.log',chunk)})
+setInterval(()=>{},2000)
+`,
+    })
+    const id = w.init('atlas-demo'),
+      key = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001'
+    const session = w.talk(key, w.dir('atlas-demo'), ['Review search results'])
+    w.start()
+    const browser = await chromium.launch({ headless: true })
+    t.after(() => browser.close())
+    const p = await browser.newPage({ viewport: { width: 1460, height: 932 } }),
+      l = (s) => p.locator(s),
+      b = (name, s = 'body') => l(s).getByRole('button', { name, exact: true }).first()
+    const errors = []
+    p.on('pageerror', (e) => {
+      console.error(e.message)
+      errors.push(e.message)
+    })
+    p.setDefaultTimeout(5200)
+    await p.route('**/*', async (route) => {
+      const req = route.request(),
+        url = new URL(req.url())
+      if (url.host !== 'localhost') return route.abort()
+      if (url.pathname === '/rpc') {
+        const msg = req.postDataJSON()
+        return route.fulfill({ json: await w.reply(msg) })
+      }
+      if (req.method() !== 'GET') return route.fulfill({ json: {} })
+      const name = url.pathname === '/' ? '/index.html' : url.pathname
+      if (!/^\/(parts\/)?[\w.-]+\.(js|css|html)$/.test(name)) return route.abort()
+      await route.fulfill({ path: 'dist/ui' + name })
+    })
+    await p.goto('http://localhost/')
+    await l('.projectOpen').first().click()
+    await l('.agentHead').waitFor()
+    assert.equal(await l('#agentTab-tasks').count(), 0)
+    await l('.agentTools button').last().click()
+    await l('.ftSetting').click()
+    await l('.ftChoice input').click()
+    await b('Save', 'dialog').click()
+    await l('#agentTab-tasks').click()
+    await b('New task').click()
+    await l('dialog [aria-label="Task title"]').fill('Search across projects')
+    await b('Create task').click()
+    const file = path.join(w.base, 'atlas-demo', '.tasks', 't-001.md')
+    await until(() => fs.existsSync(file), 'initial file', 4500)
+    const title = l('.ftPanel [aria-label="Task title"]')
+    await title.fill('Unfinished change')
+    await title.press('Escape')
+    assert.equal(await title.inputValue(), 'Search across projects')
+    await title.fill('Keep highlighted matches between projects')
+    await title.press('Enter')
+    await l('[aria-label=Priority]').selectOption('High')
+    await b('Add step').click()
+    await l('[aria-label="New step"]').fill('Try switching twice')
+    await l('[aria-label="New step"]').press('Enter')
+    await until(() => fs.readFileSync(file, 'utf8').includes('Try switching twice'), 'save edits', 5000)
+    assert.match(fs.readFileSync(file, 'utf8'), /x-fledgent-priority: high/)
+    await b('Generate handoff').click()
+    await b('Generate', 'dialog').click()
+    const field = l('dialog [aria-label="Handoff summary"]')
+    await until(async () => !!(await field.inputValue()), 'conversation', 5000)
+    assert.match(await field.inputValue(), /Review search results/)
+    await b('Save handoff', 'dialog').click()
+    await b('Close', 'dialog').click()
+    await until(
+      async () => (await w.ask({ op: 'filesWorkspace', area: 'handoffs', id })).files.length === 1,
+      'local handoff',
+      4000,
+    )
+    const before = (await w.ask({ op: 'filesWorkspace', area: 'handoffs', id })).files[0]
+    const content = 'Current compact after testing keyboard navigation.'
+    const line = (event) =>
+      JSON.stringify({
+        sessionId: key,
+        cwd: w.dir('atlas-demo'),
+        timestamp: new Date().toISOString(),
+        ...event,
+      }) + '\n'
+    fs.appendFileSync(
+      session,
+      line({ type: 'system', subtype: 'compact_boundary' }) +
+        line({ type: 'user', isCompactSummary: true, message: { role: 'user', content } }),
+    )
+    await p.reload()
+    await l('.projectOpen').first().click()
+    await l('#agentTab-tasks').click()
+    await l('.ftCardBody').first().click()
+    assert.equal(await title.inputValue(), 'Keep highlighted matches between projects')
+    await l('.ftNote').waitFor()
+    assert.equal(await l('.ftNote').count(), 1)
+    await until(
+      async () => (await l('.ftNote').innerText()).includes(content),
+      'refresh from new compaction',
+      7500,
+    )
+    await until(
+      async () =>
+        (await w.ask({ op: 'filesWorkspace', area: 'handoffs', id })).files[0].text.includes(content),
+      'file refreshed',
+      5000,
+    )
+    const notes = (await w.ask({ op: 'filesWorkspace', area: 'handoffs', id })).files
+    assert.equal(notes.length, 1)
+    assert.equal(notes[0].name, before.name)
+    assert(notes[0].text.includes(content))
+    assert(!notes[0].text.includes('Done with Review search results'))
+
+    await b('New run', '.ftNote').click()
+    await l('.startDialog textarea').waitFor()
+    assert((await l('.startDialog textarea').inputValue()).includes(content))
+    await l('dialog').getByText('Codex', { exact: true }).click()
+    await l('dialog button.primary').click()
+    const received = path.join(w.base, 'atlas-demo', 'received.json')
+    await until(() => fs.existsSync(received), 'real client launcher', 15000)
+    assert(fs.readFileSync(received, 'utf8').includes(content))
+    const [started] = await w.ask({ op: 'terminalList' })
+    assert(started)
+    const type = async (selector, text) => {
+      const box = l(selector + ' .terminalBox[data-ready=true] .xterm-helper-textarea').first()
+      await box.waitFor({ state: 'attached', timeout: 10000 })
+      await box.focus()
+      await box.pressSequentially(text, { delay: 18 })
+      await p.keyboard.press('Enter')
+      const log = path.join(w.base, 'atlas-demo', 'test-input.log')
+      await until(
+        () => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes(text),
+        'pty receives ' + text,
+        5500,
+      )
+    }
+    await type('.ftViewer', 'from manage')
+    assert.equal(await l('.ftViewer .tmList').count(), 0)
+    await l('#agentTab-agentTerminals').click()
+    await type('.tmPane', 'from sessions')
+    const after = await w.ask({ op: 'terminalList' })
+    assert.equal(after.length, 1)
+    assert.equal(after[0].id, started.id)
+
+    await l('#agentTab-tasks').click()
+    await l('.ftCardBody').first().click()
+    await l('.ftNote .ftName').click()
+    await l('.tmPane').first().waitFor()
+    await l('.tmPane').getByText('About Review search results', { exact: true }).first().waitFor()
+    assert.deepEqual(errors, [])
+  },
+)

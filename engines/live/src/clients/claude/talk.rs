@@ -123,6 +123,17 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
                 rows.push(Row { id, at, place: line, part });
             }
             let text = words(content);
+            if v["isCompactSummary"] == true {
+                let part = crate::rows::compact(&text);
+                if let Some(row) =
+                    rows.last_mut().filter(|r| matches!(r.part, Part::Compact { summary: None }))
+                {
+                    row.part = part;
+                    row.place = line;
+                } else {
+                    rows.push(Row { id: id(0), at, place: line, part });
+                }
+            }
             // After a summary its text is in the log like a request.
             let own = v["isMeta"] != true && v["isCompactSummary"] != true;
             if own && asked(&text) {
@@ -153,7 +164,7 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
             }
         }
         Some("system") if v["subtype"] == "compact_boundary" => {
-            rows.push(Row { id: id(0), at, place: line, part: Part::Compact });
+            rows.push(Row { id: id(0), at, place: line, part: crate::rows::compact("") });
         }
         _ => {}
     }

@@ -16,6 +16,7 @@ import { AppIcons } from './AppIcons'
 import { useController } from './useController'
 import { WindowBar } from './WindowBar'
 
+const Handoffs = part(() => import('../features/tasks/Handoffs').then((m) => m.Handoffs))
 /** Its pictures move, and most days nobody adds a project. */
 const Setup = part(() => import('../features/setup/Setup').then((m) => m.Setup))
 const Tour = part(() => import('../features/setup/Tour').then((m) => m.Tour))
@@ -105,6 +106,7 @@ export function App() {
           />
         )}
         {app.busy && <div className="progress" />}
+        {a && <Handoffs ctx={ctx} />}
         <Tips />
       </AppIcons>
     </div>

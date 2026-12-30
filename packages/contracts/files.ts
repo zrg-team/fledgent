@@ -27,7 +27,46 @@ const id = z.string().min(1).max(100)
 const path = z.string().max(32_767)
 const stamp = z.string().max(100)
 const offset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+export type TaskLocation = { mode: 'off' | 'project' | 'private' | 'custom'; folder?: string }
+export type WorkFile = { name: string; revision: string; text: string }
+export type WorkFolder = {
+  location: TaskLocation
+  path: string
+  handoffs: string
+  files?: WorkFile[]
+  stamp?: string
+}
 export const FilesAsk = z.discriminatedUnion('op', [
+  z
+    .object({
+      op: z.literal('filesTaskSettings'),
+      id,
+      mode: z.enum(['off', 'project', 'private', 'custom']),
+      folder: path.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('filesWorkspace'),
+      id,
+      area: z.enum(['settings', 'tasks', 'handoffs']),
+      since: stamp.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('filesWriteNote'),
+      id,
+      area: z.enum(['tasks', 'handoffs']),
+      path,
+      name: z.string().min(1).max(160),
+      revision: stamp,
+      text: z
+        .string()
+        .min(1)
+        .max(512 * 1024),
+    })
+    .strict(),
   z
     .object({
       op: z.literal('filesList'),

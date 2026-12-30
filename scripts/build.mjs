@@ -48,6 +48,7 @@ const notices = [
   'react-dom',
   'scheduler',
   'lucide-react',
+  'yaml',
   'zod',
   '@tauri-apps/api',
   '@xterm/xterm',

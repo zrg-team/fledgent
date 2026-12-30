@@ -26,6 +26,12 @@ pub struct Row {
     #[serde(flatten)]
     pub part: Part,
 }
+/// A boundary is still useful when the client only supplied opaque state.
+pub fn compact(value: &str) -> Part {
+    let text = value.trim();
+    let readable = !text.is_empty() && text.len() <= 80_000 && text.split_whitespace().count() > 1;
+    Part::Compact { summary: readable.then(|| mask(text).to_string()) }
+}
 impl Row {
     /// Leaves out what is too much to show.
     pub fn shorten(&mut self) {
@@ -61,7 +67,10 @@ pub enum Part {
         patch: Vec<Line>,
     },
     /// From here on the client only knows a summary of what came before.
-    Compact,
+    Compact {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        summary: Option<String>,
+    },
     /// What the step with the same ID gave back.
     Result {
         text: String,
@@ -181,7 +190,7 @@ pub mod tests {
         let one = |r: &Row| match &r.part {
             Part::Ask { text } => format!("> {text}"),
             Part::Say { text } => text.clone(),
-            Part::Compact => "compact".into(),
+            Part::Compact { .. } => "compact".into(),
             Part::Step { act, label, detail, .. } => {
                 format!("{act:?} {label} {}", detail.as_deref().unwrap_or("-"))
             }

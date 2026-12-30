@@ -152,6 +152,9 @@ fn stored(
 fn row(role: &str, id: &str, at: i64, place: u64, b: &Value, rows: &mut Vec<Row>) {
     let text = b["text"].as_str().unwrap_or_default();
     match (role, b["type"].as_str()) {
+        ("compaction", Some("text")) if !text.trim().is_empty() => {
+            rows.push(Row { id: id.to_owned(), at, place, part: crate::rows::compact(text) });
+        }
         ("user", Some("text")) if b["synthetic"] != true && asked(text) => {
             rows.push(Row {
                 id: id.to_owned(),

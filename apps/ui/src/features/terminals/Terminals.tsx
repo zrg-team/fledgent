@@ -37,7 +37,17 @@ const wideWithResults = 1268
  * sub-agents and what they run in the background are part of both. With `agent` it is a page of
  * that project, and `ctx` has only the sessions of it, see AgentTerminals.tsx.
  */
-export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; agent?: string }) {
+export function Terminals({
+  ctx,
+  add,
+  agent,
+  embedded,
+}: {
+  embedded?: boolean
+  ctx: Ctx
+  add?: () => void
+  agent?: string
+}) {
   const { t } = useI18n()
   const { list, ready, chosen, choose, view, setView, spot } = ctx.terminals
   const [hidden, setHidden] = useState<ReadonlySet<Sort>>(new Set()),
@@ -59,7 +69,7 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
     }),
   ])
   const count = (sort: Sort) => tiles.filter((tile) => tile.sort === sort).length
-  const all = view === 'all' && tiles.length > 1
+  const all = !embedded && view === 'all' && tiles.length > 1
   const shown = tiles.filter(({ sort }) => !hidden.has(sort))
   const rows = useRef<ListHandle>(null)
   // In the grid only running sessions are visible, so the keyboard goes to one of those.
@@ -91,6 +101,7 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
   }, [picking])
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (embedded && !page.current?.contains(document.activeElement)) return
       const inside = document.activeElement?.closest('.terminalBox')
       // In a terminal this key belongs to the client.
       const finds = e.code === 'KeyF' && (e.ctrlKey || e.metaKey) && !e.altKey && (e.shiftKey || !inside)
@@ -102,6 +113,7 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
         if (all) setView('one')
         return setFind((old) => ({ of: named, text: '', ...old }))
       }
+      if (embedded) return
       if (e.key === 'F6') {
         const typing = document.activeElement?.closest('.terminalBox, .tmTalk')
         if (!typing) return focusTerminal()
@@ -164,10 +176,11 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
       .filter((other) => spot?.kind !== 'outside' || spot.name !== keyOf(other))
       .map(outsideMood),
   ])
-  const picker = narrow && {
-    ...{ open: picking, show: pick, list: sessions },
-    counts: { ...away, all: list.length + ctx.outside.list.length },
-  }
+  const picker = !embedded &&
+    narrow && {
+      ...{ open: picking, show: pick, list: sessions },
+      counts: { ...away, all: list.length + ctx.outside.list.length },
+    }
   return (
     <FindContext value={looks}>
       <div className="tmPage" ref={page}>
@@ -281,8 +294,8 @@ export function Terminals({ ctx, add, agent }: { ctx: Ctx; add?: () => void; age
           </>
         ) : list.length || agent || others || spot ? (
           <PickerContext value={picker || undefined}>
-            <div className="tmSplit" data-narrow={narrow}>
-              {!narrow && sessions}
+            <div className="tmSplit" data-narrow={embedded || narrow}>
+              {!embedded && !narrow && sessions}
               <Main ctx={ctx} agent={agent} x={x} empty={empty} results={results} />
             </div>
           </PickerContext>
