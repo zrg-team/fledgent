@@ -30,7 +30,7 @@ npm run desktop:build
 
 A Rust program is compiled only when the content of its sources changed, or that of a program it uses. If one ever seems out of date, delete `engines/scan/target/release/built.json`, and Cargo checks all of them itself.
 
-Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, no Python and no Git Bash. Builds have no certificate of Microsoft or Apple. On a Mac they get a signature without a name (`signingIdentity` in `tauri.conf.json`), because without one a Mac with an Apple chip calls the app broken. Before you distribute a build, include the license notices of the dependencies.
+Build on the OS and CPU you are targeting. Output goes to `apps/desktop/src-tauri/target/release`, with installers in its `bundle` folder. Users of it need no Node.js, no Python and no Git Bash. Builds have no certificate of Microsoft or Apple. On a Mac they get a signature without a name (`signingIdentity` in `tauri.conf.json`), because without one a Mac with an Apple chip calls the app broken. The window of the `.dmg` shows what to do then. It is drawn in `apps/desktop/mac/window.html`. After a change there, run `node scripts/mac-window.mjs draw` on a computer with Chrome. Before you distribute a build, include the license notices of the dependencies.
 
 With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Tauri signs the window with it, but not the programs that lie beside it as resources, so `scripts/stage.mjs` signs those first. Without the variable nothing is signed.
 

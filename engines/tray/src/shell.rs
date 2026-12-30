@@ -17,6 +17,7 @@ pub fn send(event: Event) {
 pub fn run(mut tray: Tray) {
     let (door, events) = channel();
     let _ = DOOR.set(door);
+    send(Event::Began);
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(|event: MenuEvent| {
         send(Event::Chosen(event.id.0.clone()));
     })));

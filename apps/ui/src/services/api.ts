@@ -118,7 +118,7 @@ export const updates = {
 /** The icon beside the clock. It belongs to the window of the app. */
 export const trays = {
   able: native && !demo,
-  tell: (news: TrayNews) => invoke<void>('tray_tell', { news }),
+  tell: (news: Partial<TrayNews>) => invoke<void>('tray_tell', { news }),
   end: () => invoke<void>('tray_end'),
 }
 

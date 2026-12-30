@@ -106,7 +106,10 @@ mod tests {
         crate::home::private(&desk.at("shell"), 0o755).unwrap();
         let w = world(&desk, &[("SHELL", &desk.at("shell"))]);
         assert!(asked(&w).unwrap().starts_with("/from the/file:"));
-        let silent = world(&desk, &[("SHELL", "/bin/true")]);
+        // A shell that is not there would be replaced by the usual one of the system.
+        desk.write("silent", "#!/bin/sh\n");
+        crate::home::private(&desk.at("silent"), 0o755).unwrap();
+        let silent = world(&desk, &[("SHELL", &desk.at("silent"))]);
         assert_eq!(asked(&silent), None);
     }
 }

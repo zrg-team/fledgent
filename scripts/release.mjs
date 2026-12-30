@@ -55,7 +55,7 @@ export function downloadsOf(version, files, base = `${home}/v${version}`) {
   return [
     '## Download\n\n| Your computer | File |\n| --- | --- |',
     ...rows,
-    `\nWindows and macOS ask once whether you trust the app. [What to select there](${guide}). The other files are for apps that are installed already and update themselves.`,
+    `\nWindows and macOS ask once whether you trust the app. On a Mac, select **Done** and not **Move to Trash**. [What to select then](${guide}). The other files are for apps that are installed already and update themselves.`,
   ].join('\n')
 }
 /** The answer to every installed app that asks for a new version. */

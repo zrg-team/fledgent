@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { partsOf } from './release.mjs'
-import { tryIcon } from './try-icon.mjs'
+import { atLogin, tryIcon } from './try-icon.mjs'
 
 if (process.env.GITHUB_ACTIONS !== 'true')
   throw Error('This installs an app, so it only runs on GitHub.')
@@ -249,7 +249,7 @@ async function byHand() {
   // In a small window the menu has no words.
   await window.run(`[...document.querySelectorAll('.sideItem')].at(-1).click()`)
   await window.picture('7-settings')
-  await tryIcon({ out, check, log, until })
+  await tryIcon({ out, check, log, until }, dir)
 }
 /** The app goes on alone, and writes down each step. */
 async function byItself() {
@@ -283,7 +283,7 @@ async function byItself() {
     const signed = spawnSync('codesign', ['--verify', '--strict', '/Applications/Fledgent.app'])
     check('its signature is whole', signed.status === 0, String(signed.stderr).trim())
   }
-  await tryIcon({ out, check, log, until })
+  await tryIcon({ out, check, log, until }, dir)
   try {
     process.kill(-window.pid)
   } catch {}
@@ -313,6 +313,7 @@ if (windows) {
   await until('the end of the uninstaller', () => !fs.existsSync(app)).catch((e) => log(e.message))
   await sleep(3000)
   const left = fs.existsSync(home) ? fs.readdirSync(home, { recursive: true }) : []
+  check('nothing starts with the computer any more', !atLogin(), atLogin())
   check('the uninstaller leaves no old programs', !left.some((x) => x.endsWith('.old')), left.join(', '))
 }
 log(failed ? `${failed} checks failed` : 'The update works.')

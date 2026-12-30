@@ -582,13 +582,14 @@ fn rules_and_notes_of_sub_agents() {
         ["# Tester memory\n\n- Runs them twice\n- Sleeps\n", "- Runs them twice\n- Sleeps\n"]
     {
         d.put(list, text);
+        // Both can be equally old, so the order does not tell which one it is.
         let all = d.cards("shop");
-        let own = all.iter().find(|c| c.title != "B").unwrap();
+        let own = all.iter().find(|c| c.title != "Tests at night").unwrap();
         assert_eq!((&*own.title, own.by.as_deref()), ("Runs them twice", Some("tester")));
         assert!(own.text.ends_with("Runs them twice Sleeps"), "{own:?}");
     }
     // Such a text is changed together with its list.
-    let id = d.cards("shop").iter().find(|c| c.title != "B").unwrap().id.clone();
+    let id = d.cards("shop").iter().find(|c| c.title != "Tests at night").unwrap().id.clone();
     let full = d.index.full(&id).unwrap();
     let (edits, whole) = (full.card.unwrap().edits, full.whole.unwrap());
     assert!(!edits);

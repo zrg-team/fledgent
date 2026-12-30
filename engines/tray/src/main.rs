@@ -5,12 +5,16 @@
 //! It sleeps until somebody clicks or a window says something. Only while there is no window and a
 //! session still runs, it asks `fledgent-app` now and then how that session is doing.
 //!
-//! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`. With `--end` it asks
-//! the one that runs to go.
+//! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`. With `--start` it
+//! begins together with the computer and knows the rest itself. With `--end`, which the uninstaller
+//! uses, it asks the one that runs to go. With `--now` it only says what it sees without a window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod desk;
 mod face;
+mod login;
+mod news;
 mod shell;
+mod toast;
 mod tray;
 mod watch;
 
@@ -29,19 +33,75 @@ pub struct Start {
 
 /// What wakes this program.
 pub enum Event {
+    /// The loop is there.
+    Began,
     /// A window is there that knows the word, and what it says at first.
     Joined(u64, std::net::TcpStream, desk::Say),
     Said(desk::Say),
     Left(u64),
     /// How the sessions are doing, while there is no window. None when nothing runs any more.
     Seen(Option<desk::Now>),
+    /// What was new a moment ago is worth a notification, if it still is.
+    Due,
     Clicked,
     Chosen(String),
 }
 
+/// The folder with the other programs.
+pub fn own_dir() -> Option<PathBuf> {
+    let own = std::env::current_exe().ok()?;
+    let dir = own.parent()?;
+    // See `dress`.
+    let bundle = if cfg!(target_os = "macos") { dir.to_str()?.strip_suffix(BUNDLE) } else { None };
+    Some(bundle.map_or_else(|| dir.into(), PathBuf::from))
+}
+const BUNDLE: &str = "/Fledgent.app/Contents/MacOS";
+/// A Mac only shows notifications of a program that lies in a bundle. The build puts a copy of this
+/// one into a bundle beside it, and this one becomes that one. It keeps its number, stdin and stdout.
+#[cfg(target_os = "macos")]
+fn dress() {
+    use std::os::unix::process::CommandExt;
+    let own = std::env::current_exe().ok();
+    let dir = own.as_ref().and_then(|own| own.parent()?.to_str().map(str::to_owned));
+    let Some(dir) = dir.filter(|dir| !dir.ends_with(BUNDLE)) else { return };
+    let dressed = PathBuf::from(dir + BUNDLE).join("fledgent-tray");
+    if dressed.is_file() {
+        // It only comes back when that has failed, and then there are no notifications.
+        let _ = std::process::Command::new(dressed).args(std::env::args_os().skip(1)).exec();
+    }
+}
+
+/// Without a window that tells it something, it takes what the last one has said.
+fn alone() -> Option<tray::Tray> {
+    // Another one is there already.
+    if desk::reach().is_some() {
+        return None;
+    }
+    let file = desk::place()?;
+    let kept = login::read(&file)?;
+    let start = Start { app: kept.app.clone(), file };
+    desk::open(&start.file).ok()?;
+    Some(tray::Tray::alone(start, kept))
+}
+
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--end") {
+    let how = std::env::args().nth(1);
+    if how.as_deref() == Some("--now") {
+        let sessions = watch::once().map(|now| now.sessions);
+        println!("{}", serde_json::to_string(&sessions).unwrap_or_default());
+        return;
+    }
+    if how.as_deref() == Some("--end") {
         desk::end();
+        login::leave();
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    dress();
+    if how.as_deref() == Some("--start") {
+        if let Some(tray) = alone() {
+            shell::run(tray);
+        }
         return;
     }
     let mut line = String::new();

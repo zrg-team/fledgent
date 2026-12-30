@@ -2,8 +2,15 @@ import { useSyncExternalStore } from 'react'
 import { save, saved } from '../../lib/saved'
 import { trays } from '../../services/api'
 
-const place = 'fledgent-tray'
-let on = saved(place) !== 'no'
+/** The icon itself, its notifications, and whether it starts together with the computer. */
+export type Choice = 'tray' | 'notify' | 'login'
+const place = (what: Choice) => 'fledgent-' + what
+let now: Record<Choice, boolean> = {
+  tray: saved(place('tray')) !== 'no',
+  notify: saved(place('notify')) !== 'no',
+  // Nothing starts by itself before the user wants it.
+  login: saved(place('login')) === 'yes',
+}
 const watchers = new Set<() => void>()
 const watch = (w: () => void) => {
   watchers.add(w)
@@ -11,11 +18,18 @@ const watch = (w: () => void) => {
 }
 
 /** Whether there is an icon, which also wants news while nobody looks at the page. */
-export const trayOn = () => trays.able && on
-export const useTrayOn = () => useSyncExternalStore(watch, trayOn)
-export function setTray(next: boolean) {
-  on = next
-  save(place, on ? 'yes' : 'no')
-  if (!on) void trays.end().catch(() => {})
+export const trayOn = () => trays.able && now.tray
+export const useTrayChoices = () => useSyncExternalStore(watch, () => now)
+/** Undefined until the user has chosen. Another window of the app can know it. */
+export const loginChoice = () => (saved(place('login')) ? now.login : undefined)
+export function choose(what: Choice, on: boolean) {
+  now = { ...now, [what]: on }
+  save(place(what), on ? 'yes' : 'no')
+  if (!now.tray) void leave().catch(() => {})
   for (const w of watchers) w()
+}
+/** Without the icon there is nothing to start. It comes back together with the icon. */
+async function leave() {
+  if (now.login) await trays.tell({ login: false })
+  await trays.end()
 }

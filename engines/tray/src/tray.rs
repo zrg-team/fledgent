@@ -1,7 +1,10 @@
 //! What the icon shows and what a click does.
 use crate::{
-    desk::{Now, Say, Words},
+    desk::{Mood as State, Now, Say, Words},
     face::{icon, Mood},
+    login,
+    news::{News, Note},
+    toast,
     watch::Watch,
     Event, Start,
 };
@@ -31,6 +34,12 @@ pub struct Tray {
     words: Option<Words>,
     now: Now,
     update: Option<String>,
+    /// Whether the user looks at the window, and whether they want to hear something when not.
+    seen: bool,
+    notify: bool,
+    /// Whether the system knows already that there will be notifications.
+    asked: bool,
+    news: News,
     /// The last one that came is in front.
     windows: Vec<(u64, TcpStream)>,
     /// What the window shows that is about to open: a session, or whatever it wants.
@@ -58,9 +67,9 @@ fn short(name: &str) -> String {
     cut.trim_end().to_owned() + "…"
 }
 fn mood(now: &Now) -> Mood {
-    if !now.waiting.is_empty() {
+    if now.all(State::Waiting).next().is_some() {
         Mood::Waiting
-    } else if now.working > 0 {
+    } else if now.all(State::Working).next().is_some() {
         Mood::Working
     } else {
         Mood::Quiet
@@ -68,12 +77,13 @@ fn mood(now: &Now) -> Mood {
 }
 fn rows(words: &Words, now: &Now, update: Option<&str>) -> Vec<Row> {
     let mut rows = vec![];
-    for x in now.waiting.iter().take(NAMES) {
+    for x in now.all(State::Waiting).take(NAMES) {
         rows.push(Row::Do(format!("show {}", x.id), words.waiting.replace("{title}", &short(&x.name))));
     }
-    if now.working > 0 {
-        let text = &words.working[usize::from(now.working > 1)];
-        rows.push(Row::Say(text.replace("{count}", &now.working.to_string())));
+    let working = now.all(State::Working).count();
+    if working > 0 {
+        let text = &words.working[usize::from(working > 1)];
+        rows.push(Row::Say(text.replace("{count}", &working.to_string())));
     }
     if !rows.is_empty() {
         rows.push(Row::Line);
@@ -127,6 +137,10 @@ impl Tray {
             words: None,
             now: Now::default(),
             update: None,
+            seen: false,
+            notify: true,
+            asked: false,
+            news: News::default(),
             windows: vec![],
             opening: None,
             watch: None,
@@ -135,17 +149,30 @@ impl Tray {
             mood: Mood::Quiet,
         }
     }
+    /// It was started together with the computer, so no window tells it anything.
+    pub fn alone(start: Start, kept: login::Kept) -> Self {
+        let words = Some(kept.words);
+        Self { words, notify: kept.notify, ..Self::new(start) }
+    }
     /// Says whether this program goes on.
     pub fn take(&mut self, event: Event) -> bool {
         match event {
+            Event::Began => {
+                // A session can run already, for example one from a terminal.
+                if self.words.is_some() {
+                    self.watch = Some(Watch::new());
+                }
+            }
             Event::Joined(id, window, say) => {
                 self.windows.push((id, window));
                 self.watch = None;
-                if let Some((_, show)) = self.opening.take() {
-                    self.tell(&json!({ "show": show }));
-                }
+                // First what it says. A newer window that takes over waits for the end of this program, and
+                // any other word would look like it.
                 if !self.hear(say) {
                     return false;
+                }
+                if let Some((_, show)) = self.opening.take() {
+                    self.tell(&json!({ "show": show }));
                 }
             }
             Event::Said(say) => {
@@ -158,16 +185,37 @@ impl Tray {
                 if self.windows.is_empty() {
                     // The next one says it again.
                     self.update = None;
-                    self.watch = (self.now.running > 0).then(Watch::new);
+                    self.seen = false;
+                    self.watch = self.now.runs().then(Watch::new);
                 }
             }
             Event::Seen(now) => {
                 // A window that came meanwhile knows more.
                 if self.windows.is_empty() {
-                    if now.is_none() {
+                    let mut now = now.unwrap_or_default();
+                    if !now.runs() {
                         self.watch = None;
                     }
-                    self.now = now.unwrap_or_default();
+                    // Only the page knows what the projects and the clients are called.
+                    for x in &mut now.sessions {
+                        let Some(old) = self.now.sessions.iter().find(|old| old.id == x.id) else { continue };
+                        x.project.clone_from(&old.project);
+                        // A new look at a long log can miss where its turn began. Its end is never missed.
+                        if x.mood == State::Open && old.mood == State::Working {
+                            x.mood = old.mood;
+                        }
+                        if x.bare {
+                            x.name.clone_from(&old.name);
+                        }
+                    }
+                    self.now = now;
+                    self.look();
+                }
+            }
+            Event::Due => {
+                let texts = self.words.as_ref().map(|words| &words.news);
+                if let Some(note) = texts.and_then(|texts| self.news.take(&self.now, texts)) {
+                    self.toast(&note);
                 }
             }
             Event::Clicked => self.open(None),
@@ -191,15 +239,40 @@ impl Tray {
         if let Some(app) = say.app {
             self.start.app = app;
         }
+        self.seen = say.seen.unwrap_or(self.seen);
+        self.notify = say.notify.unwrap_or(self.notify);
+        if self.notify && self.seen && !self.asked {
+            self.asked = true;
+            toast::ask();
+        }
         if let Some(words) = say.words {
             // Together with the texts comes everything that they are about.
             self.words = Some(words);
             self.update = say.update;
         }
+        // When this fails, the user starts the app as before.
+        let _ = match (say.login, &self.words) {
+            (Some(true), Some(words)) => login::keep(&self.start, words, self.notify),
+            (Some(false), _) => login::forget(&self.start.file),
+            _ => Ok(()),
+        };
         if let Some(now) = say.now {
             self.now = now;
         }
+        self.look();
+        if let Some(told) = say.told {
+            self.draw();
+            self.toast(&Note { title: told.title, body: told.body, show: None });
+        }
         true
+    }
+    fn look(&mut self) {
+        self.news.look(&self.now, self.seen || !self.notify);
+    }
+    fn toast(&self, note: &Note) {
+        if let Some(icon) = self.icon.as_ref().filter(|_| self.notify && !self.seen) {
+            toast::show(icon, note);
+        }
     }
     /// Lets the icon go at once. On Windows it would stay until somebody points at it.
     fn end(&mut self) -> bool {
@@ -270,25 +343,27 @@ fn tip(rows: &[Row]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
-    use crate::desk::Session;
+    use crate::{desk::Session, news::Texts};
 
-    fn words() -> Words {
+    pub fn words() -> Words {
         Words {
             open: "Open Fledgent".into(),
             quit: "Quit".into(),
             waiting: "{title} needs you".into(),
             working: ["1 session is working".into(), "{count} sessions are working".into()],
+            news: Texts { waiting: "Asks".into(), done: "Done".into(), failed: "Failed".into() },
         }
     }
-    fn session(name: &str) -> Session {
-        Session { id: "7".into(), name: name.into() }
+    fn session(name: &str, mood: State) -> Session {
+        Session { id: "7".into(), name: name.into(), project: None, mood, bare: false }
     }
 
     #[test]
     fn says_first_what_waits() {
-        let now = Now { waiting: vec![session("Add a column")], working: 2, running: 4 };
+        let moods = [State::Waiting, State::Working, State::Idle, State::Working];
+        let now = Now { sessions: moods.map(|mood| session("Add a column", mood)).into() };
         let rows = rows(&words(), &now, Some("Fledgent 2.0.0 is available"));
         let row = |id: &str, text: &str| Row::Do(id.into(), text.into());
         assert_eq!(
@@ -312,15 +387,70 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert_eq!(tip(&rows), "Fledgent");
         assert_eq!(mood(&Now::default()), Mood::Quiet);
-        let one = Now { working: 1, running: 1, ..Now::default() };
+        let one = Now { sessions: vec![session("A", State::Working)] };
         assert_eq!(super::rows(&words(), &one, None)[0], Row::Say("1 session is working".into()));
+    }
+    #[test]
+    fn keeps_the_names_that_the_page_has_given() {
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: "nothing".into() });
+        let named = Session { project: Some("shop".into()), ..session("Claude Code", State::Working) };
+        tray.now = Now { sessions: vec![named] };
+        let seen = |name, bare| Now { sessions: vec![Session { bare, ..session(name, State::Working) }] };
+        tray.take(Event::Seen(Some(seen("claude", true))));
+        let known = |tray: &Tray| (tray.now.sessions[0].name.clone(), tray.now.sessions[0].project.clone());
+        assert_eq!(known(&tray), ("Claude Code".into(), Some("shop".into())));
+        tray.take(Event::Seen(Some(seen("Add a column", false))));
+        assert_eq!(known(&tray), ("Add a column".into(), Some("shop".into())));
+    }
+    #[test]
+    fn knows_the_end_of_work_whose_begin_was_not_seen() {
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: "nothing".into() });
+        tray.now = Now { sessions: vec![session("Add a column", State::Working)] };
+        tray.look();
+        let mut seen = |mood| {
+            tray.take(Event::Seen(Some(Now { sessions: vec![session("Add a column", mood)] })));
+            tray.now.sessions[0].mood
+        };
+        assert_eq!(seen(State::Open), State::Working);
+        assert_eq!(seen(State::Idle), State::Idle);
+        let texts = words().news;
+        assert_eq!(tray.news.take(&tray.now, &texts).unwrap().body, texts.done);
+    }
+    #[test]
+    fn a_window_that_opens_for_a_session_hears_which() {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let window = std::net::TcpStream::connect(door.local_addr().unwrap()).unwrap();
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: "nothing".into() });
+        tray.opening = Some((Instant::now(), Some("7".into())));
+        assert!(tray.take(Event::Joined(1, door.accept().unwrap().0, Say::default())));
+        let mut heard = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(window), &mut heard).unwrap();
+        assert_eq!(heard, "{\"show\":\"7\"}\n");
+        assert!(tray.opening.is_none());
+    }
+    #[test]
+    fn a_newer_window_only_hears_the_end() {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut newer = std::net::TcpStream::connect(door.local_addr().unwrap()).unwrap();
+        let file = std::env::temp_dir().join(format!("fledgent-tray-{}.json", std::process::id()));
+        fs::write(&file, "{}").unwrap();
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: file.clone() });
+        // Somebody clicked, and the app that opened is newer than this icon.
+        tray.opening = Some((Instant::now(), None));
+        let say = serde_json::from_str(r#"{"quit":true}"#).unwrap();
+        assert!(!tray.take(Event::Joined(1, door.accept().unwrap().0, say)));
+        assert!(!file.exists());
+        drop(tray);
+        let mut heard = String::new();
+        std::io::Read::read_to_string(&mut newer, &mut heard).unwrap();
+        assert_eq!(heard, "");
     }
     #[test]
     fn long_names_do_not_make_the_menu_wide() {
         let name = short(&"một phiên rất dài\n".repeat(9));
         assert!(name.chars().count() <= LONGEST && name.ends_with('…') && !name.contains('\n'));
         assert_eq!(short("Short"), "Short");
-        let many = Now { waiting: (0..20).map(|_| session("x")).collect(), ..Now::default() };
+        let many = Now { sessions: (0..20).map(|_| session("x", State::Waiting)).collect() };
         let rows = rows(&words(), &many, None);
         assert_eq!(rows.iter().filter(|r| matches!(r, Row::Do(id, _) if id == "show 7")).count(), NAMES);
         assert!(tip(&rows).chars().count() < 127);

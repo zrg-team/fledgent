@@ -24,7 +24,7 @@ Download the app from [the newest release](https://github.com/zrg-team/fledgent/
 | System | File | The first start |
 | --- | --- | --- |
 | Windows | `…-setup.exe` | Installs for you alone, without an administrator. If Windows says that it protected your PC, select **More info** and **Run anyway** |
-| macOS, Apple chip | `…_aarch64.dmg` | Drag Fledgent into **Applications** and open it. macOS stops it once: open **System Settings → Privacy & Security** and select **Open Anyway** |
+| macOS, Apple chip | `…_aarch64.dmg` | Drag Fledgent into **Applications** and open it. macOS stops it once: select **Done**, not **Move to Trash**. Then double-click **Open Settings** in the window of the download, or open **System Settings → Privacy & Security** yourself. Scroll down there and select **Open Anyway**, then again in the question that follows, and enter your password |
 | macOS, Intel | `…_x64.dmg` | The same |
 | Debian and Ubuntu | `…_amd64.deb` | `sudo apt install ./Fledgent_…_amd64.deb` |
 
@@ -62,7 +62,13 @@ The installed app has an icon in the taskbar on Windows, in the menu bar on a Ma
 - **A click on the icon** opens the window. On a Mac and on Linux it can open the menu first, with **Open Fledgent** in it.
 - **Quit** closes the window and takes the icon away. Sessions and learning in the background go on, and the icon comes back the next time you open Fledgent.
 
-While the window is closed, the icon needs about 2 MB of memory. It looks at the sessions every 15 seconds, and only while one is running. To have no icon, turn off **Icon beside the clock** in the settings.
+While the window is closed, the icon needs about 2 MB of memory on Windows, 5 MB on Linux and 40 MB on a Mac. It looks at the sessions every 5 seconds while one is working, once a minute while one is only open, and not at all when none is running. To have no icon, turn off **Icon beside the clock** in the settings.
+
+**Desktop notifications** tell you when a session needs your answer, has finished or closed with an error, and when other work in Fledgent is done. They only come while you look at something else, also when the window is closed. A click opens the session. Several at once become one. A Mac asks you the first time whether Fledgent may show them.
+
+**Start with the computer** is off at first. When you turn it on, only the icon starts, and the window opens when you click on it. If you remove Fledgent from a Mac or from Linux, turn this off first. The uninstaller on Windows does it for you.
+
+Windows puts a new icon behind the small arrow beside the clock at first. Drag it out from there to see it all the time.
 
 Some Linux desktops show no such icons by themselves. GNOME needs the extension *AppIndicator*.
 

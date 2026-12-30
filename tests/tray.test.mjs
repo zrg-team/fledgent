@@ -16,8 +16,11 @@ const words = {
   quit: 'Quit',
   waiting: '{title} needs you',
   working: ['1 session is working', '{count} sessions are working'],
+  news: { waiting: 'Needs your answer', done: 'Has finished', failed: 'Closed with an error' },
 }
-const now = (working, running = working) => ({ waiting: [], working, running })
+const now = (working) => ({
+  sessions: Array.from({ length: working }, (_, i) => ({ id: `${i}`, name: 'A', mood: 'working' })),
+})
 
 /** Code of the page, put together like the build does it. */
 async function load(contents) {
@@ -43,14 +46,25 @@ async function until(look, what) {
   }
   assert.fail('waited for ' + what)
 }
-/** The program with a home of its own, and a stand-in for the window that notes each start. */
-async function world(t) {
-  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(tmpdir(), 'fl-tray-test-')))
-  const at = (name) => path.join(base, name),
-    opened = at('opened.txt')
+/** A stand-in for the window that notes each start. */
+function standIn(at) {
+  const opened = at('opened.txt')
   const app = at(windows ? 'window.cmd' : 'window.sh')
   const text = windows ? `@echo x>>"${opened}"\r\n` : `#!/bin/sh\necho x >> "${opened}"\n`
   fs.writeFileSync(app, text, { mode: 0o755 })
+  const times = () =>
+    fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8').trim().split('\n').length : 0
+  return { app, text, times, opened }
+}
+const home = () => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(tmpdir(), 'fl-tray-test-')))
+  return { base, at: (name) => path.join(base, name) }
+}
+const gone = (tray) => tray.exitCode !== null || tray.signalCode !== null
+/** The program with a home of its own. */
+async function world(t) {
+  const { base, at } = home(),
+    { app, text, times, opened } = standIn(at)
   const moved = at(windows ? 'moved.cmd' : 'moved.sh')
   fs.writeFileSync(moved, text.replace(opened, moved + '.txt'), { mode: 0o755 })
   const env = { ...process.env, FLEDGENT_HOME: at('data'), CLAUDE_CONFIG_DIR: at('claude') }
@@ -59,7 +73,7 @@ async function world(t) {
     file = at('tray.json')
   t.after(async () => {
     tray.kill()
-    await until(() => tray.exitCode !== null || tray.signalCode !== null, 'its end')
+    await until(() => gone(tray), 'its end')
     remove(base)
   })
   tray.stdin.write(JSON.stringify({ app, file }) + '\n')
@@ -69,8 +83,7 @@ async function world(t) {
   if (!windows) assert.equal(fs.statSync(file).mode & 0o777, 0o600)
   return {
     ...{ tray, file, place, moved },
-    opened: () =>
-      fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8').trim().split('\n').length : 0,
+    opened: times,
     async window(say) {
       const socket = net.connect(place.port, '127.0.0.1'),
         heard = []
@@ -101,6 +114,16 @@ test('only a window that knows the word is heard', { timeout: 30000 }, async (t)
   own.say({ quit: true })
   await until(() => w.tray.exitCode === 0, 'its end')
   assert.equal(fs.existsSync(w.file), false)
+})
+
+test('a window that has nothing to say is still there', { timeout: 30000 }, async (t) => {
+  const w = await world(t)
+  const own = await w.window({ words, now: now(0) })
+  // A stranger gets 5 seconds for the word. Somebody who knows it has all the time.
+  await sleep(6500)
+  assert.equal(own.over(), false)
+  own.say({ quit: true })
+  await until(() => w.tray.exitCode === 0, 'its end')
 })
 
 test(
@@ -168,7 +191,41 @@ test(
   },
 )
 
-test('the icon counts like the page, in the language of the user', async () => {
+test('starts together with the computer, and only once', { timeout: 60000 }, async (t) => {
+  const { base, at } = home(),
+    { app, times } = standIn(at)
+  const env = { ...process.env, FLEDGENT_HOME: base }
+  const start = (how) => spawn(program, [how], { env, stdio: 'ignore' })
+  // The user has not chosen it, so there is nothing that it could show.
+  const none = start('--start')
+  await until(() => none.exitCode === 0, 'the end of one without a choice')
+  assert.equal(fs.existsSync(at('tray.json')), false)
+
+  fs.writeFileSync(at('tray-start.json'), JSON.stringify({ app, words, notify: true }))
+  const tray = start('--start')
+  t.after(async () => {
+    tray.kill()
+    await until(() => gone(tray), 'its end')
+    remove(base)
+  })
+  await until(() => fs.existsSync(at('tray.json')), 'the icon')
+  const place = fs.readFileSync(at('tray.json'), 'utf8')
+  const second = start('--start')
+  await until(() => second.exitCode === 0, 'the end of the second one')
+  assert.equal(fs.readFileSync(at('tray.json'), 'utf8'), place)
+  assert.equal(tray.exitCode, null)
+  if (windows) {
+    const args = ['-NoProfile', '-NonInteractive', '-Command', click(tray.pid)]
+    assert.match(spawnSync('powershell', args, { encoding: 'utf8' }).stdout, /True/)
+    await until(times, 'a window')
+  }
+  // The uninstaller does this.
+  assert.equal(spawnSync(program, ['--end'], { env }).status, 0)
+  await until(() => tray.exitCode === 0, 'its end')
+  assert.equal(fs.existsSync(at('tray.json')), false)
+})
+
+test('the icon knows each session like the page, in the language of the user', async () => {
   const { newsOf, createTranslator } = await load(
     [
       "export { newsOf } from './features/tray/model'",
@@ -186,13 +243,25 @@ test('the icon counts like the page, in the language of the user', async () => {
     x('3', 'idle'),
     x('4', 'working', { ended: { at: 2, code: 0 } }),
     x('5', 'waiting', { run: { op: 'drive' } }),
+    x('6', 'idle', { ended: { at: 2, code: 1 }, title: 'Long '.repeat(99), agent: 'gone' }),
   ]
-  const en = newsOf(list, 'Fledgent 2.0.0 is available', createTranslator('en'))
-  assert.deepEqual(en.now, { waiting: [{ id: '1', name: 'Title 1' }], working: 1, running: 3 })
-  assert.equal(en.update, 'Fledgent 2.0.0 is available')
+  const en = newsOf(list, [{ id: 'a', name: 'shop' }], createTranslator('en'))
+  assert.deepEqual(
+    en.now.sessions.map((s) => [s.id, s.mood, s.project]),
+    [
+      ['1', 'waiting', 'shop'],
+      ['2', 'working', 'shop'],
+      ['3', 'idle', 'shop'],
+      ['6', 'failed', undefined],
+    ],
+  )
+  assert.equal(en.now.sessions[0].name, 'Title 1')
+  // A whole order can be the name, and the icon only shows its beginning.
+  assert.equal(en.now.sessions[3].name.length, 120)
+  assert.deepEqual(Object.keys(en.words.news), ['waiting', 'done', 'failed'])
   assert.deepEqual(en.words.working, ['1 session is working', '{count} sessions are working'])
   assert.equal(en.words.waiting, '{title} needs your answer')
-  const vi = newsOf([], undefined, createTranslator('vi'))
+  const vi = newsOf([], [], createTranslator('vi'))
   assert.deepEqual(vi.words.working, ['1 phiên đang làm việc', '{count} phiên đang làm việc'])
   assert.match(vi.words.waiting, /\{title\}/)
 })

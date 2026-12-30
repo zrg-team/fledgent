@@ -180,6 +180,7 @@ console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:9,cached_i
     agent,
     root,
     base,
+    env,
     close,
     start,
     async drive(more = {}) {
@@ -350,6 +351,16 @@ test('agents go on while the app is closed', { timeout: 60000 }, async (t) => {
   const before = await seen()
   await w.close()
   assert.ok(alive(pid), 'closing the app leaves an agent running')
+  // The icon beside the clock looks after them now, and must understand what the app answers.
+  const icon = path.join(path.dirname(program), 'fledgent-tray' + path.extname(program))
+  const { stdout } = spawnSync(icon, ['--now'], { env: w.env, encoding: 'utf8' })
+  assert.deepEqual(
+    JSON.parse(stdout).map((x) => [x.id, x.name, x.mood]),
+    [
+      [one, 'A title', 'waiting'],
+      [two, 'claude', 'idle'],
+    ],
+  )
   w.start()
   assert.deepEqual(
     (await list()).map((x) => [x.id, x.title, !!x.ended]),

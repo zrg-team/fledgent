@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { closeSync, openSync, readSync } from 'node:fs'
 import path from 'node:path'
+import { BUNDLE } from './dress.mjs'
 import { files } from './parts.mjs'
 
 /** The kinds of programs and libraries on a Mac: for one CPU, and for several in one file. */
@@ -24,6 +25,10 @@ export function sign(dir) {
   const later = (file) => (/\.(so|dylib)$/.test(file) ? 0 : 1)
   all.sort((a, b) => later(a) - later(b))
   const how = ['--force', '--options', 'runtime', '--timestamp', '--sign', who]
-  execFileSync('codesign', [...how, ...all.map((file) => path.resolve(dir, file))], { stdio: 'inherit' })
+  // The program in the bundle is signed together with it, see `dress.mjs`.
+  const places = [...all.filter((file) => !file.startsWith(BUNDLE)), BUNDLE]
+  execFileSync('codesign', [...how, ...places.map((file) => path.resolve(dir, file))], {
+    stdio: 'inherit',
+  })
   console.log(`Signed ${all.length} programs and libraries.`)
 }

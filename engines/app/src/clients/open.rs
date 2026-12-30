@@ -178,7 +178,10 @@ mod tests {
             "--task=Do it",
         ];
         assert_eq!(line[9..], more);
-        assert!(launch(&w, &a, Client::Claude, None, None).unwrap_err().is("terminalMissing"));
+        // Every Mac has a terminal, and a test must not open it.
+        if !cfg!(target_os = "macos") {
+            assert!(launch(&w, &a, Client::Claude, None, None).unwrap_err().is("terminalMissing"));
+        }
     }
     #[test]
     fn a_terminal_of_the_project_is_not_used() {
