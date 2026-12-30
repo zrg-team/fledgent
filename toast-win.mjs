@@ -29,7 +29,7 @@ tray.on('exit', (code, signal) => console.log('the icon ended', code, signal))
 tray.stdin.write(JSON.stringify({ app: 'C:/Windows/System32/whoami.exe', file }) + '\n')
 const place = JSON.parse(await new Promise((r) => tray.stdout.once('data', (x) => r(String(x)))))
 const socket = net.connect(place.port, '127.0.0.1')
-socket.on('data', (x) => console.log('HEARD', String(x).trim())).on('close', () => console.log('closed'))
+socket.on('data', (x) => console.log('HEARD', String(x).trim())).on('close', () => console.log('closed')).on('error', (e) => console.log(e.code))
 const say = (x) => socket.write(JSON.stringify(x) + '\n')
 const one = (mood) => ({ sessions: [{ id: 'a', name: 'Add a column', project: 'shop', mood }] })
 const words = { open: 'Open Fledgent', quit: 'Quit', waiting: '{title} needs your answer', working: ['1 session is working', '{count} sessions are working'], news: { waiting: 'Needs your answer', done: 'Has finished', failed: 'Closed with an error' } }

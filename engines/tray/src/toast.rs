@@ -36,9 +36,10 @@ mod system {
         UI::{Shell::*, WindowsAndMessaging::*},
     };
 
-    /// Both are from `tray-icon`: the message about its icon, and the number of the first one.
+    /// From `tray-icon`: the message about its icon. It also gives each icon a number, but keeps that to
+    /// itself. It is one of the first, and Windows says no to the others.
     const ABOUT_ICON: u32 = 6002;
-    const FIRST: u32 = 1;
+    const NUMBERS: std::ops::Range<u32> = 1..9;
     static BEFORE: AtomicIsize = AtomicIsize::new(0);
     static LAST: Mutex<String> = Mutex::new(String::new());
 
@@ -72,7 +73,6 @@ mod system {
             let mut data: NOTIFYICONDATAW = std::mem::zeroed();
             data.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
             data.hWnd = window;
-            data.uID = FIRST;
             data.uFlags = NIF_INFO;
             fill(&mut data.szInfoTitle, &note.title);
             fill(&mut data.szInfo, &note.body);
@@ -84,8 +84,10 @@ mod system {
             let face = CreateIcon(null_mut(), size as i32, size as i32, 1, 32, mask.as_ptr(), points.as_ptr());
             data.hBalloonIcon = face;
             data.dwInfoFlags = if face.is_null() { NIIF_NONE } else { NIIF_USER | NIIF_LARGE_ICON };
-            let did = Shell_NotifyIconW(NIM_MODIFY, &data);
-            eprintln!("SHOWN {did}");
+            NUMBERS.into_iter().any(|number| {
+                data.uID = number;
+                { let did = Shell_NotifyIconW(NIM_MODIFY, &data) != 0; eprintln!("SHOWN {number} {did}"); did }
+            });
             if !face.is_null() {
                 DestroyIcon(face);
             }
