@@ -13,7 +13,7 @@ on:
       - 'scripts/dress.mjs'
       - 'scripts/release.mjs'
       - 'scripts/try-icon.mjs'
-      - 'scripts/try-session.mjs'
+      - 'tests/session.mjs'
       - 'scripts/try-update.mjs'
       - '.github/workflows/try-update.yml'
 permissions:

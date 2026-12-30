@@ -1,4 +1,4 @@
-// A session of a stand-in client for `try-icon.mjs`, started like the page starts one. Nothing here
+// A session of a stand-in client for `scripts/try-icon.mjs`, started like the page starts one. Nothing here
 // belongs to an open window, so only the icon can notice how the session is doing.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'

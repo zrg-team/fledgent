@@ -6,7 +6,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { startSession } from './try-session.mjs'
+import { startSession } from '../tests/session.mjs'
 
 const windows = process.platform === 'win32',
   mac = process.platform === 'darwin'
