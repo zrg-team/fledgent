@@ -4,6 +4,7 @@ name: Try an update
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths:
       - 'apps/desktop/**'
       - 'apps/ui/src/features/tray/**'

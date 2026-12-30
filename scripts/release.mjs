@@ -38,6 +38,26 @@ export function partsOf({ platform, arch, version }) {
   const deb = { x64: 'amd64', arm64: 'arm64' }[arch]
   return { target: `linux-${cpu}-deb`, update: { from: `deb/Fledgent_${version}_${deb}.deb` }, more: [] }
 }
+/** Which file is for whom. Only the page of the release has it, because an installed app knows. */
+export function downloadsOf(version, files, base = `${home}/v${version}`) {
+  const kinds = [
+    ['Windows', /setup\.exe$/],
+    ['Mac with an Apple chip', /aarch64\.dmg$/],
+    ['Mac with an Intel chip', /x64\.dmg$/],
+    ['Ubuntu, Debian and other Linux systems with `.deb` packages', /\.deb$/],
+  ]
+  const rows = kinds.flatMap(([who, name]) =>
+    files
+      .filter((x) => name.test(x))
+      .map((x) => `| ${who} | [${x}](${base}/${encodeURIComponent(x)}) |`),
+  )
+  const guide = `https://github.com/zrg-team/fledgent/blob/v${version}/docs/GUIDE.md#install`
+  return [
+    '## Download\n\n| Your computer | File |\n| --- | --- |',
+    ...rows,
+    `\nWindows and macOS ask once whether you trust the app. [What to select there](${guide}). The other files are for apps that are installed already and update themselves.`,
+  ].join('\n')
+}
 /** The answer to every installed app that asks for a new version. */
 export function answerOf(version, notes, found, base = `${home}/v${version}`) {
   const platforms = Object.fromEntries(
@@ -69,7 +89,7 @@ export function list(base) {
   const notes = notesOf(version)
   if (!notes) throw Error(`CHANGELOG.md does not say what is new in ${version}.`)
   writeFileSync(`${out}/latest.json`, JSON.stringify(answerOf(version, notes, found, base), null, 2))
-  writeFileSync('release-notes.md', notes + '\n')
+  writeFileSync('release-notes.md', `${notes}\n\n${downloadsOf(version, readdirSync(out), base)}\n`)
   for (const name of parts) rmSync(`${out}/${name}`)
   console.log(readdirSync(out).join('\n'))
 }

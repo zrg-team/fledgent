@@ -1,5 +1,10 @@
 name: Check Fledgent
-on: [push, pull_request, workflow_dispatch]
+on:
+  # What goes out with a tag was checked on its branch.
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
