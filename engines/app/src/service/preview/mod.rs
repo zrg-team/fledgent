@@ -20,7 +20,7 @@ use crate::{
     terminal::{About, Kind as Shown, Size, Task},
     types::Agent,
 };
-use files::{is_document, kind_of, text_of, within, Said};
+use files::{can_open, kind_of, text_of, within, Said};
 use fledgent_js as js;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -119,7 +119,18 @@ impl Previews {
 
     fn list(&self, app: &Service, a: &Agent, session: Option<Value>) -> Res<Map<String, Value>> {
         let mut found = match session {
-            Some(session) => self.maker.made(&a.root, session)?,
+            Some(session) => {
+                let mut found: Map<String, Value> = self.maker.made(&a.root, session)?;
+                if let Some(files) = found.get_mut("files").and_then(Value::as_array_mut) {
+                    for file in files {
+                        if file["kind"] != "pictures" && file["path"].as_str().is_some_and(can_open)
+                        {
+                            file["external"] = true.into();
+                        }
+                    }
+                }
+                found
+            }
             None => results(&app.world, &a.root)?,
         };
         #[skip_serializing_none]
@@ -216,7 +227,9 @@ impl Previews {
         match place {
             Where::Folder => show_folder(&found.file, !name.is_empty())?,
             Where::Browser => hand_over(&self.open(app, a, name, locale)?)?,
-            Where::Program if is_document(&found.file) => hand_over(&found.file)?,
+            Where::Program if found.is.is_file() && can_open(&found.file) => {
+                hand_over(&found.file)?
+            }
             Where::Program => return Err(fault!("resultGone")),
         }
         Ok(())

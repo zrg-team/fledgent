@@ -2,10 +2,13 @@ import type { AgentTerminal, ResultSession } from '@fledgent/contracts'
 import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Splitter } from '../../components/Splitter'
+import { useI18n } from '../../i18n/I18nProvider'
+import { findFile, type Hit } from '../../lib/names'
 import { useSettled } from '../../lib/useSettled'
+import { preview } from '../../services/api'
 import { SessionResults } from '../preview/SessionResults'
 import { useResults } from '../preview/useResults'
-import { Files, findFile, type Hit } from './files'
+import { Files } from './files'
 import { focusTerminal } from './focus'
 
 /** The session on the page, as far as its results need to know it. */
@@ -52,25 +55,33 @@ export function Beside({
 }) {
   const { agent, session, working, terminal } = of
   const { width, change } = state
+  const { locale } = useI18n()
   const a = ctx.db.agents.find((x) => x.id === agent)
   const open = state.open && !!a,
     name = [agent, session?.client, session?.key].join()
   const stays = useSettled(name, passing)
   const now = useResults(session && (open || stays) ? a?.id : undefined, working, {
     session,
-    follow: open,
+    follow: open || working,
   })
   const [picked, pick] = useState<Hit & { of: string }>()
   const files = now.results?.files
+  const external = useCallback(
+    ({ path }: { path: string }) => {
+      if (agent) void preview.show(agent, path, 'program', locale).catch(ctx.fail)
+    },
+    [agent, locale, ctx.fail],
+  )
   const links = useMemo(
     () => ({
-      find: (text: string) => files && findFile(files, text),
-      open(hit: Hit) {
+      find: (text: string) => files && a && findFile(files, text, a.root),
+      open(hit: Hit, outside: boolean) {
+        if (outside && hit.external && hit.path) return external({ path: hit.path })
         pick({ ...hit, of: name })
         change({ open: true })
       },
     }),
-    [files, name, change],
+    [files, name, change, a, external],
   )
   function close() {
     change({ open: false })
@@ -98,6 +109,7 @@ export function Beside({
               terminal={terminal}
               known={!!session}
               now={now}
+              external={external}
               picked={picked?.of === name ? picked : undefined}
               pick={(hit) => pick(hit && { ...hit, of: name })}
               close={close}

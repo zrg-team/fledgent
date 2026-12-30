@@ -21,10 +21,10 @@ const files = [
 /** What one session of the sample has made. */
 const own = [
   files[0]!,
-  files[1]!,
+  result('site/icons/loaf.svg', 'picture', 12, 4200),
   result('site/src/basket.ts', 'code', 3, 640),
   result('site/styles.css', 'code', 5, 2100),
-]
+].map((file) => ({ ...file, external: true }))
 /** What is in the code files of the sample. The search looks through it as well. */
 export const code: Record<string, string> = {
   'src/api/client.ts': `/** Every request of the app goes through here. */
@@ -129,6 +129,7 @@ const plain =
   'body{margin:0;padding:34px;background:#14171a;color:#e6ecea;font:15px/1.7 system-ui}@media(prefers-color-scheme:light){body{background:#fafbfb;color:#1d2020}}'
 const pages: Record<string, string> = {
   'site/index.html': site,
+  'site/icons/loaf.svg': frame(plain, loaf(28)),
   'site/icons': frame(
     plain + 'main{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}',
     `<main>${[10, 22, 34, 46, 58, 70, 82, 94].map(loaf).join('')}</main>`,

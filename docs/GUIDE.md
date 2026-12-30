@@ -249,7 +249,8 @@ The **Results** tab of a project shows what came out of the work: pages, picture
 On the **Sessions** pages, the **Results** icon above a session shows only what this session has made or changed, right beside it. This also works for sessions in other windows and for earlier ones. The list has their code as well, which you can read with colors and line numbers, but not change.
 
 - Fledgent reads from the session which files it wrote and which ones its commands and answers name. Only files that changed since the session began are listed. When several sessions work on the same files, a file can be listed in more than one.
-- A name in the text can be clicked once its file is in the list. If two files have the same name, the newest opens. Give the folder with it to tell them apart.
+- Each file has its own row with the path from the project folder. Click the row or its link in the conversation to preview it here. Fledgent recognizes absolute paths inside the project and relative paths such as `docs/plan.md`. If several files have the same name, include the folder. Use `./index.ts` for the one at the project root.
+- To open a file in its usual program, select **Open with default app** beside the row or hold **Ctrl** (**⌘** on Mac) when you click its link. Fledgent offers this for supported file types. Scripts that could run on opening stay in the built-in viewer.
 - With **Side by side**, **Results** changes to the view with one session.
 - Files outside the project folder and hidden files are not shown.
 

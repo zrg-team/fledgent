@@ -5,17 +5,20 @@ use crate::{
     clients::{own, Homes},
     model::Act,
     track::Tail,
+    work::{commands::only_reads, files::Roots},
 };
 use fledgent_clients::Client;
 use fledgent_scan::{
     read::{lines, Blocks},
     results::{self, folder, Item, Results},
 };
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
 /// A file can be written a moment before or after the log says so.
@@ -24,7 +27,7 @@ const BLOCK: usize = 1 << 20;
 /// So many sessions are remembered.
 const KEPT: usize = 3;
 /// Longer ones are no paths.
-const LONGEST: usize = 400;
+const LONGEST: usize = 1000;
 
 #[derive(Deserialize)]
 pub struct Made {
@@ -70,70 +73,130 @@ struct Run {
     from: i64,
     to: Option<i64>,
     names: Names,
+    /// A destination can still belong to the session after someone edits it again.
+    outputs: Names,
 }
-/// Paths in small letters, with `/` on every system.
+/// Project-relative paths in the same form as the scanner. A tail such as "ui/index.html"
+/// is not an identity: several builds can each have one.
 #[derive(Default)]
-struct Names {
-    /// As they were written, below the project.
-    whole: HashSet<String>,
-    /// The same with every shorter ending, because a command can run in a folder below.
-    ends: HashSet<String>,
+struct Names(HashSet<String>);
+
+fn key(path: &str) -> String {
+    if cfg!(windows) {
+        path.to_lowercase()
+    } else {
+        path.to_owned()
+    }
 }
 impl Names {
-    /// `bare` also takes single words. In a command they can be files, in a sentence they are not.
-    fn add(&mut self, text: &str, root: &str, bare: bool) {
-        for word in text.split(between) {
-            // The last sign can be the only one that shows a folder, as in `art/`.
-            let placed = word.contains(['/', '\\']);
-            let word = word.trim_end_matches(['.', '/', '\\']);
-            if word.len() < 2 || word.len() > LONGEST || !(bare || placed || word.contains('.')) {
-                continue;
-            }
-            let plain = word.replace('\\', "/").to_lowercase();
-            let plain = match plain.find(root) {
-                Some(at) => &plain[at + root.len()..],
-                None => plain.trim_start_matches("./"),
-            };
-            if plain.is_empty() || !self.whole.insert(plain.to_owned()) {
-                continue;
-            }
-            let ends = plain.match_indices('/').map(|(i, _)| &plain[i + 1..]);
-            for end in ends.chain([plain]).filter(|e| !e.is_empty()) {
-                self.ends.insert(end.to_owned());
-            }
+    fn insert(&mut self, path: &str, roots: &Roots, dir: &str) {
+        let path = path.trim();
+        if path.is_empty() || path.len() > LONGEST || path.contains("://") {
+            return;
+        }
+        let absolute = path.starts_with('/') || path.as_bytes().get(1) == Some(&b':');
+        let relative;
+        let path = if dir.is_empty() || absolute {
+            path
+        } else {
+            relative = format!("{dir}/{path}");
+            &relative
+        };
+        if let Some((_, shown)) = roots.place(path) {
+            self.0.insert(key(&shown));
         }
     }
-    /// Whether it names this file. The name alone is enough only where nothing else can be meant.
-    fn file(&self, path: &str) -> bool {
-        let parts = path.matches('/').count();
-        let far =
-            path.match_indices('/').take(parts.saturating_sub(1)).map(|(i, _)| &path[i + 1..]);
-        if self.ends.contains(path) || far.into_iter().any(|end| self.ends.contains(end)) {
-            return true;
+    fn add(&mut self, text: &str, roots: &Roots, dir: &str) {
+        // Quoted paths can have spaces. Keep drive letters attached to Windows paths.
+        static WORD: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r#""([^"\r\n]+)"|'([^'\r\n]+)'|`([^`\r\n]+)`|[^\s"'·`()\[\]{}<>|;,=*&$!?]+"#)
+                .unwrap()
+        });
+        for parts in WORD.captures_iter(text) {
+            let word =
+                parts.iter().skip(1).flatten().next().unwrap_or(parts.get(0).unwrap()).as_str();
+            if word.len() > LONGEST
+                || !word.contains(['.', '/', '\\']) && word != "Makefile" && word != "Dockerfile"
+            {
+                continue;
+            }
+            self.insert(word.trim_end_matches(['.', ':']), roots, dir);
         }
-        let name = path.rsplit('/').next().unwrap_or(path);
-        // A name with spaces was taken apart above.
-        let last = name.rsplit(between).next().unwrap_or(name);
-        let place = folder(path).rsplit('/').next().unwrap_or("");
-        self.ends.contains(last) && (last != name || self.ends.contains(place))
+    }
+    fn file(&self, path: &str) -> bool {
+        self.0.contains(path)
     }
     fn folder(&self, path: &str) -> bool {
-        !folder(path).is_empty() && self.whole.contains(folder(path))
+        !folder(path).is_empty() && self.file(folder(path))
     }
 }
-/// What stands between two paths. A drive such as `C:` is no part of a path here.
-fn between(c: char) -> bool {
-    c.is_whitespace() || "\"'`()[]{}<>|;,=*&$!?:".contains(c)
+impl Run {
+    fn command(&mut self, script: &str, roots: &Roots, cwd: &str) {
+        if only_reads(script) {
+            return;
+        }
+        // Clients can log a script that calls tools. Recover literal destinations even when
+        // the last modification time belongs to a later edit of the same file.
+        static OP: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(concat!(
+                r#"\b(\w+)\s*=\s*(?:Path\(\s*)?["']([^"'\r\n]+)["']"#,
+                r#"|\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|write)\(\s*(?:["']([^"'\r\n]+)["']|(\w+)\s*,)"#,
+                r#"|\b(\w+)\.write_(?:text|bytes)\("#,
+            )).unwrap()
+        });
+        let mut paths = HashMap::new();
+        for op in OP.captures_iter(script) {
+            if let (Some(name), Some(value)) = (op.get(1), op.get(2)) {
+                paths.insert(name.as_str(), value.as_str());
+            } else if let Some(path) = op.get(3) {
+                self.outputs.insert(path.as_str(), roots, cwd);
+            } else if let Some(name) = op.get(4).or(op.get(5)) {
+                if let Some(path) = paths.get(name.as_str()) {
+                    self.outputs.insert(path, roots, cwd);
+                }
+            }
+        }
+        let mut dir = cwd.to_owned();
+        for part in script.split(['\n', ';', '&', '|']).map(str::trim) {
+            if let Some(to) = part.strip_prefix("cd ") {
+                let to = to.trim().trim_matches(['\'', '"']);
+                dir = if dir.is_empty() || Path::new(to).is_absolute() {
+                    to.to_owned()
+                } else {
+                    format!("{dir}/{to}")
+                };
+            } else if part.starts_with("freehand look ") {
+                continue;
+            } else if let Some((_, to)) =
+                part.rsplit_once('>').filter(|(from, _)| !from.ends_with('='))
+            {
+                // The input of a redirect is not its output.
+                self.names.add(to, roots, &dir);
+            } else if part.starts_with("cp ") || part.starts_with("mv ") {
+                let end = part.trim_end();
+                let to = match end.chars().last() {
+                    Some(quote @ ('\'' | '"')) => {
+                        end[..end.len() - 1].rfind(quote).map(|i| &end[i..])
+                    }
+                    _ => end.split_whitespace().last(),
+                };
+                if let Some(to) = to {
+                    self.names.add(to, roots, &dir);
+                }
+            } else if !only_reads(part) {
+                self.names.add(part, roots, &dir);
+            }
+        }
+    }
 }
 
 /// What a session has said and done so far, as far as it can have made a file.
 pub struct Said {
-    /// The project without its drive and with `/` at the end, as paths are compared.
-    root: String,
+    roots: Roots,
     start: Option<i64>,
     /// Files that a tool for this has changed.
     edits: Names,
-    /// What the agent wrote to the user, to other agents and into files.
+    /// What the agent told the user it made.
     words: Names,
     runs: Vec<Run>,
     /// Commands that have not answered yet, by the ID of their call.
@@ -145,11 +208,8 @@ pub struct Said {
 }
 impl Said {
     fn new(root: &Path) -> Self {
-        let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
-        let root = root.trim_start_matches("//?/");
-        let root = root.split_once(':').map_or(root, |x| x.1).trim_end_matches('/');
         Said {
-            root: root.to_owned() + "/",
+            roots: Roots::new(std::iter::once(root)),
             start: None,
             edits: Names::default(),
             words: Names::default(),
@@ -165,27 +225,30 @@ impl Said {
         !self.replaced
     }
     fn owns(&self, x: &Item) -> bool {
-        let path = x.path.to_lowercase();
+        let path = key(&x.path);
         if self.edits.file(&path) {
             return true;
         }
         let at = x.at as i64;
         let during = |r: &&Run| at >= r.from - LOOSE && r.to.is_none_or(|to| at <= to + LOOSE);
+        if self.runs.iter().any(|r| at >= r.from - LOOSE && r.outputs.file(&path)) {
+            return true;
+        }
         let mut runs = self.runs.iter().filter(during);
         match x.kind {
             // Other sessions change code and texts too, so it has to be this very command.
-            "code" => runs.any(|r| r.names.file(&path)),
+            "code" | "unknown" | "page" | "file" | "pdf" => runs.any(|r| r.names.file(&path)),
             "text" => {
                 // An agent also names texts that it only read. Those are not in a folder of its own.
-                (self.words.file(&path) && self.words.folder(&path))
+                (self.words.folder(&path) && self.words.file(path.rsplit('/').next().unwrap_or("")))
                     || runs.any(|r| r.names.file(&path) || r.names.folder(&path))
             }
-            // A film is often ready long after the command that started it.
+            // A film can be ready long after its command. Keep the client's output-folder
+            // convention for media, and support transcripts that have no tool records.
             _ => {
-                self.words.file(&path)
+                (self.runs.is_empty() && self.words.file(&path))
                     || self.words.folder(&path)
-                    || self.runs.iter().any(|r| r.names.file(&path))
-                    || runs.any(|r| r.names.folder(&path))
+                    || runs.any(|r| r.names.file(&path) || r.names.folder(&path))
             }
         }
     }
@@ -196,7 +259,7 @@ impl Said {
         }
     }
     pub fn says(&mut self, text: &str) {
-        self.words.add(text, &self.root, false);
+        self.words.add(text, &self.roots, "");
     }
     pub fn says_all(&mut self, v: &Value) {
         match v {
@@ -207,16 +270,21 @@ impl Said {
         }
     }
     pub fn runs(&mut self, id: &str, at: i64, input: &Value) -> usize {
-        fn all(v: &Value, names: &mut Names, root: &str) {
-            match v {
-                Value::String(s) => names.add(s, root, true),
-                Value::Array(list) => list.iter().for_each(|v| all(v, names, root)),
-                Value::Object(map) => map.values().for_each(|v| all(v, names, root)),
-                _ => {}
+        let mut run = Run { from: at, ..Default::default() };
+        let text = |field: &str| input[field].as_str();
+        let dir = text("cwd").or(text("workdir")).unwrap_or_default();
+        if let Some(script) = text("command").or(text("cmd")).or(input.as_str()) {
+            run.command(script, &self.roots, dir);
+        } else {
+            // Tools that produce media usually give the destination as an argument.
+            for field in
+                ["out", "output", "output_path", "outputPath", "path", "file_path", "filePath"]
+            {
+                if let Some(path) = text(field) {
+                    run.outputs.insert(path, &self.roots, dir);
+                }
             }
         }
-        let mut run = Run { from: at, ..Default::default() };
-        all(input, &mut run.names, &self.root);
         self.runs.push(run);
         self.open.insert(id.to_owned(), self.runs.len() - 1);
         self.runs.len() - 1
@@ -232,7 +300,7 @@ impl Said {
     }
     /// A file that a tool for this has changed.
     pub fn edits(&mut self, path: &str) {
-        self.edits.add(path, &self.root, true);
+        self.edits.insert(path, &self.roots, "");
     }
     /// Whether it is known when the session began.
     pub fn has_begun(&self) -> bool {
@@ -248,13 +316,12 @@ impl Said {
                 let paths =
                     [&given.file_path, &given.file_path_camel, &given.notebook_path, &given.path];
                 for path in paths.iter().filter_map(|p| p.get()) {
-                    self.edits.add(path, &self.root, true);
+                    self.edits.insert(path, &self.roots, "");
                 }
-                self.says_all(input);
             }
             // A tool of a server can write files too.
             Act::Run | Act::Mcp | Act::Other => return Some(self.runs(id, at, input)),
-            _ => self.says_all(input),
+            _ => {}
         }
         None
     }
@@ -446,12 +513,85 @@ mod tests {
     }
 
     #[test]
+    fn paths_are_resolved_in_the_project_and_reads_do_not_claim_output() {
+        let p = Place::new("paths");
+        for path in [
+            "docs/mock ui/index.html",
+            "other/mock ui/index.html",
+            "index.html",
+            "docs/same.ts",
+            "other/same.ts",
+            "src/lib/foo.rs",
+            "lib/foo.rs",
+            "docs/old.png",
+            "docs/read.ts",
+            "docs/ref.html",
+            "docs/input.png",
+            "docs/another.html",
+            "docs/mine.png",
+            "outside.txt",
+            "notes/CUSTOM",
+            "docs/theme.css",
+        ] {
+            p.put(path, 12);
+        }
+        let absolute = p.0.join("project/docs/mock ui/index.html");
+        let outside = p.0.join("outside.txt");
+        let tool = |id: &str, file: &Path| {
+            calls(
+                10,
+                id,
+                "Write",
+                serde_json::json!({
+                    "file_path": file, "content": "include docs/ref.html",
+                }),
+            )
+        };
+        let run = |id: &str, cmd: &str| calls(11, id, "Bash", serde_json::json!({"command": cmd}));
+        p.log(
+            "claude/projects/-x/s-1.jsonl",
+            &[
+                tool("a", &absolute),
+                tool("b", &outside),
+                tool("c", Path::new("./docs/sub/../same.ts")),
+                tool("d", Path::new("notes/CUSTOM")),
+                run("e", "cat docs/read.ts docs/ref.html; freehand look docs/old.png"),
+                run("f", "cd src && sed -i s/x/y/ lib/foo.rs"),
+                run("g", "cp docs/input.png docs/mine.png"),
+                calls(
+                    11,
+                    "h",
+                    "Bash",
+                    serde_json::json!({"command": "echo body > theme.css", "cwd":"docs"}),
+                ),
+                run("i", "cat ../outside.txt"),
+                says(14, "I checked docs/another.html and docs/ref.html."),
+            ],
+        );
+        assert_eq!(
+            p.made(Client::Claude).unwrap(),
+            [
+                "docs/mine.png",
+                "docs/mock ui/index.html",
+                "docs/same.ts",
+                "docs/theme.css",
+                "notes/CUSTOM",
+                "src/lib/foo.rs",
+            ]
+        );
+    }
+
+    #[test]
     fn reads_what_codex_changed() {
         let p = Place::new("codex");
         for (path, s) in [("a/new.rs", 11), ("a/b.rs", 12), ("out/x.png", 25), ("a/theirs.rs", 12)]
         {
             p.put(path, s);
         }
+        p.put("docs/header mock.html", 340);
+        p.put("work/later.rs", 40);
+        p.put("saved/actual.rs", 17);
+        p.put("saved/failed.rs", 17);
         let log = p.0.join("codex/s-1.jsonl");
         fs::create_dir_all(p.0.join("codex")).unwrap();
         let db = Connection::open(p.0.join("codex/state_5.sqlite")).unwrap();
@@ -474,11 +614,53 @@ mod tests {
             &[
                 line(0, serde_json::json!({ "type": "message", "role": "user", "content": [] })),
                 line(10, call("custom_tool_call", "apply_patch", ("input", patch), "1")),
+                serde_json::json!({"timestamp": time(17), "type":"event_msg", "payload":{
+                    "type":"item_completed","item":{"type":"FileChange","status":"completed",
+                    "changes":{"a/old.rs":{"move_path":"saved/actual.rs"}}}
+                }})
+                .to_string(),
+                serde_json::json!({"timestamp": time(17), "type":"event_msg", "payload":{
+                    "type":"patch_apply_end","success":false,"changes":{"saved/failed.rs":{}}
+                }})
+                .to_string(),
                 line(20, call("function_call", "exec_command", ("arguments", run), "2")),
+                line(
+                    22,
+                    call(
+                        "custom_tool_call",
+                        "exec",
+                        (
+                            "input",
+                            "const out = 'docs/header mock.html'; fs.writeFileSync(out, body)",
+                        ),
+                        "3",
+                    ),
+                ),
+                line(23, call("custom_tool_call_output", "", ("output", "ok"), "3")),
+                line(
+                    24,
+                    call(
+                        "custom_tool_call",
+                        "exec",
+                        ("input", "p=Path('work/later.rs')\np.write_text('x')"),
+                        "4",
+                    ),
+                ),
+                line(25, call("custom_tool_call_output", "", ("output", "ok"), "4")),
                 line(26, call("function_call_output", "", ("output", "ok"), "2")),
             ],
         );
-        assert_eq!(p.made(Client::Codex).unwrap(), ["a/b.rs", "a/new.rs", "out/x.png"]);
+        assert_eq!(
+            p.made(Client::Codex).unwrap(),
+            [
+                "a/b.rs",
+                "a/new.rs",
+                "docs/header mock.html",
+                "out/x.png",
+                "saved/actual.rs",
+                "work/later.rs"
+            ]
+        );
     }
 
     #[test]

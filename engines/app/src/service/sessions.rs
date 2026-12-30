@@ -129,6 +129,21 @@ impl Shown {
         Shown { about, look: None, run: Some(ran.all) }
     }
 }
+/// A client may have several logs open. The list changes order as they work, so the first
+/// match cannot decide which conversation to resume or which results to show.
+fn in_terminal<'a>(about: &About, sessions: &'a [Session]) -> Option<&'a Session> {
+    let mut matches = sessions
+        .iter()
+        .filter(|s| s.client == about.client && s.terminal.as_ref() == Some(&about.id));
+    let first = matches.next()?;
+    if matches.clone().next().is_none() {
+        // A single match can also correct an ID learned from an earlier look.
+        return Some(first);
+    }
+    let id = about.resume.as_ref()?;
+    std::iter::once(first).chain(matches).find(|s| s.key.as_ref() == Some(id))
+}
+
 /// Where a session of another window is.
 #[derive(Default, Clone)]
 struct Around {
@@ -173,9 +188,7 @@ impl Sessions {
                 return Ok(Shown::session(about, None));
             }
             let seen = self.seen(&self.place(&agents, &about));
-            let live = seen.as_ref().and_then(|seen| {
-                seen.sessions.iter().find(|s| s.terminal.as_ref() == Some(&about.id))
-            });
+            let live = seen.as_ref().and_then(|seen| in_terminal(&about, &seen.sessions));
             let (Some(seen), Some(live)) = (&seen, live) else {
                 return Ok(Shown::session(about, None));
             };
@@ -351,6 +364,25 @@ mod tests {
         }));
         all.extend(crate::helpers::fields(more));
         serde_json::from_str(&fledgent_js::text(&all)).unwrap()
+    }
+    #[test]
+    fn a_shared_terminal_never_learns_a_session_from_list_order() {
+        let mut about = About::new("a", Client::Claude);
+        about.id = "here".into();
+        let mut seen = [
+            session(json!({ "terminal": "elsewhere", "key": "another" })),
+            session(json!({ "terminal": "here", "client": "codex" })),
+            session(json!({ "terminal": "here", "key": "old" })),
+            session(json!({ "terminal": "here", "key": "new" })),
+        ];
+        assert!(in_terminal(&about, &seen).is_none());
+        about.resume = Some("new".into());
+        for _ in 0..2 {
+            assert_eq!(in_terminal(&about, &seen).unwrap().key.as_deref(), Some("new"));
+            seen.reverse();
+        }
+        // The client can correct a stale ID once the mapping is unambiguous.
+        assert_eq!(in_terminal(&about, &seen[..3]).unwrap().key.as_deref(), Some("old"));
     }
     #[test]
     fn a_look_leaves_out_where_commands_write() {

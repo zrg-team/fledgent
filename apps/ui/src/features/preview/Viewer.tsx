@@ -81,7 +81,8 @@ export function Viewer({
         device={page ? device : undefined}
         turn={turn}
         reload={visible ? () => again(round + 1) : undefined}
-        browser={visible ? () => act('browser') : undefined}
+        browser={visible && (!x.external || page) ? () => act('browser') : undefined}
+        program={x.external ? () => act('program') : undefined}
         folder={() => act('folder')}
       />
       {code ? (
@@ -115,7 +116,7 @@ export function Viewer({
               <FolderOpen />
               {t('preview.folder')}
             </button>
-            {!x.path.endsWith('.zip') && (
+            {(x.external || (!beside && !x.path.endsWith('.zip'))) && (
               <button className="btn primary" onClick={() => act('program')}>
                 <ExternalLink />
                 {t('preview.program')}
