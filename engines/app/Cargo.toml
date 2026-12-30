@@ -15,6 +15,7 @@ fledgent-sync = { path = "../sync" }
 getrandom = "0.3"
 httparse = "1"
 indexmap = { version = "2", features = ["serde"] }
+memchr = "2"
 parking_lot = "0.12"
 regex = "1"
 rpassword = "7"

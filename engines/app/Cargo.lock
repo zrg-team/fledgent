@@ -318,6 +318,7 @@ dependencies = [
  "httparse",
  "indexmap",
  "libc",
+ "memchr",
  "parking_lot",
  "regex",
  "rpassword",

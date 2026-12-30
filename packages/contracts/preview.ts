@@ -67,7 +67,7 @@ export const modelSides = ['start', 'front', 'side', 'top'] as const
 export type ModelLook = { from?: (typeof modelSides)[number]; lines?: boolean; clip?: number | null }
 
 const id = z.string().min(1).max(100)
-const path = z.string().max(1000)
+const path = z.string().max(32_767)
 /** The language of the page, for a file that is shown with a text of Fledgent. */
 const locale = z.string().max(12).optional()
 /** A session of a client, by the ID that the client gave it. */

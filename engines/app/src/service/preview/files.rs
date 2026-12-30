@@ -90,7 +90,7 @@ pub fn kind_of(file: &str) -> Option<Kind> {
 }
 
 /// `..` counts as hidden, and `:` names a hidden part of a file on Windows.
-fn hidden(part: &str) -> bool {
+pub(crate) fn hidden(part: &str) -> bool {
     part.starts_with('.') || part.contains([':', '\\', '\0'])
 }
 pub struct Found {

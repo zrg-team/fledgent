@@ -173,6 +173,9 @@ export const errors = {
   appNotUsed: 'This project does not use the app.',
   appsFull: 'A project can use up to {count} apps. Remove one first.',
   resultGone: 'This file is no longer there, or it can not be shown.',
+  fileChanged: 'The file changed on disk. Copy any edits you want to keep before reloading.',
+  fileCannotSave: 'Only writable UTF-8 files up to 2 MiB can be saved.',
+  fileNotText: 'This file contains binary data or invalid UTF-8.',
   siteMissing: 'This project has no command that starts a website.',
   memoryChanged:
     'This memory was changed somewhere else in the meantime. Look at the new version first.',

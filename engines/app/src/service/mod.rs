@@ -4,6 +4,7 @@ mod apps;
 pub mod asks;
 mod attachments;
 mod changes;
+mod files;
 mod find;
 pub mod learn;
 mod memory;
@@ -179,6 +180,7 @@ pub struct Service {
     finds: find::Finds,
     moves: Moves,
     previews: Previews,
+    files: files::Files,
     running: Running,
     listed: Changes,
     others: Changes,
@@ -210,6 +212,7 @@ impl Service {
             finds: find::Finds::new(&world),
             moves: Moves::default(),
             previews: Previews::new(&world),
+            files: files::Files::default(),
             running: Running::new(&world),
             listed: Changes::default(),
             others: Changes::default(),
@@ -499,6 +502,10 @@ impl Service {
                 return told(&self.watcher.look(Some(&root))?);
             }
             _ => {}
+        }
+        if op.starts_with("files") {
+            let (q, _): (files::FilesAsk, _) = asks::read("FilesAsk", raw)?;
+            return self.files.ask(&self.agent(&id)?.root, q);
         }
         if op.starts_with("preview") {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;

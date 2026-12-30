@@ -19,6 +19,7 @@ export * from './storage'
 export * from './memory'
 export * from './tidy'
 export * from './preview'
+export * from './files'
 export * from './find'
 export * from './review'
 export * from './sync'
@@ -49,6 +50,7 @@ import { SetUp, type FolderLook, type FoundFolder, type SetupAsk } from './setup
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
+import type { FilesAsk, FileLines, FileVersion, FolderPage, ProjectFile } from './files'
 import type { FindAsk, FoundFiles, FoundLines, FoundName } from './find'
 import type { Machine } from './programs'
 import {
@@ -641,7 +643,7 @@ export type Progress = {
   parts?: Record<string, PartState>
 }
 export type Follow = (now: Partial<Progress>) => void
-/** Questions that change nothing and are answered without a snapshot. */
+/** Requests answered without a snapshot. */
 export type Ask =
   | { op: 'progress' }
   /** `live` first asks the clients for their plan limits, unless that was minutes ago. It takes seconds. */
@@ -659,6 +661,7 @@ export type Ask =
   | StorageAsk
   | MemoryAsk
   | PreviewAsk
+  | FilesAsk
   | FindAsk
 export type AskReply = {
   ok: true
@@ -695,6 +698,11 @@ export type AskReply = {
     | MemoryReply
     | Results
     | ResultText
+    | FolderPage
+    | FileVersion
+    | ProjectFile
+    | FileLines
+    | string[]
     | FoundName[]
     | FoundFiles
     | FoundLines
