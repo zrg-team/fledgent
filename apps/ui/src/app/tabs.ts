@@ -5,6 +5,7 @@ import {
   Cable,
   ChartNoAxesColumn,
   FileCheck,
+  FolderTree,
   GraduationCap,
   Hand,
   HardDrive,
@@ -17,12 +18,13 @@ import {
 } from 'lucide-react'
 import type { AgentPage } from './context'
 
-/** The tabs below the name of the agent. They are one flat row: every page is one click away. */
+export const resources = { results: FileCheck, files: FolderTree }
+/** The tabs below the name of the agent. Every page is one click away. */
 const strip = {
   home: LayoutDashboard,
   agentTerminals: SquareTerminal,
   running: Activity,
-  results: FileCheck,
+  ...resources,
   memory: Brain,
   grown: Sprout,
   free: Hand,

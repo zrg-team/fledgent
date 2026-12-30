@@ -92,6 +92,7 @@ const sentence = /(?:^|[.!?:]\s|\n)\P{L}*\p{Lu}\p{Ll}*(?:,? \p{Ll}+){2}/u
 const names = /^(Fledgent|SkillLens|Freehand|SkillOpt-Sleep|BM25|HTTP|USD|MCP · stdio)$/
 /** What is in quotes in the code and still no text for the user. */
 const inCode = [
+  ['apps/ui/src/features/files/Editor.tsx', /^Go to line$/, 'a CodeMirror translation key'],
   ['packages/contracts/apps/*.ts', sentence, 'only agents read it'],
   ['engines/app/src/clients/profile.rs', sentence, 'only agents read it'],
   ['engines/app/src/clients/codex.rs', /^\[Fledgent project guidance\]/, 'only agents read it'],

@@ -21,7 +21,7 @@ const AgentStorage = part(
 /** Pages that scroll in a frame. The maps fill the window instead. */
 export type FramedPage = Exclude<
   AgentPage,
-  'home' | 'agentTerminals' | 'running' | 'results' | 'memory' | 'grown' | 'free'
+  'home' | 'agentTerminals' | 'running' | 'results' | 'files' | 'memory' | 'grown' | 'free'
 >
 export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
   inbox: Inbox,

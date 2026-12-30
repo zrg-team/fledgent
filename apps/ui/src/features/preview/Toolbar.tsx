@@ -39,6 +39,7 @@ export function Toolbar({
   title,
   about,
   others,
+  actions,
   beside,
   device,
   turn,
@@ -52,6 +53,7 @@ export function Toolbar({
   title: string
   about: string
   others?: Others
+  actions?: ReactNode
   beside?: Beside
   device?: Device
   turn?: (device: Device) => void
@@ -95,6 +97,7 @@ export function Toolbar({
         )
       )}
       {others && 'list' in others ? <Pick {...others}>{name}</Pick> : name}
+      {actions}
       {device && turn && (
         <Choices
           label={t('preview.size')}

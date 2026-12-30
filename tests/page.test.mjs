@@ -32,7 +32,7 @@ test('the page starts without the parts that are not needed yet', () => {
   const code = first.map(read).join('\n')
   assert.ok(code.length < 1.25e6, `The first ${first.length} files have ${code.length} characters`)
   // The terminal, the demo and the texts of each language come when they are needed.
-  for (const name of ['TerminalScreen', 'Apps', 'demo', 'en', 'vi']) {
+  for (const name of ['TerminalScreen', 'Apps', 'Files', 'Editor', 'demo', 'en', 'vi']) {
     assert.ok(
       parts.some((x) => x.startsWith(name + '-')),
       name,

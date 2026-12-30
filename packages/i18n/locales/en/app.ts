@@ -16,6 +16,8 @@ export const app = {
   page_agentTerminals: 'Sessions',
   page_running: 'Running',
   page_results: 'Results',
+  resources: 'Resources',
+  page_files: 'Files',
   page_inbox: 'Pending review',
   page_studio: 'Create skill',
   page_documents: 'Documents',

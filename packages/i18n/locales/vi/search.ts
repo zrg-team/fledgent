@@ -50,6 +50,7 @@ export const search: Translated<'search'> = {
   words_agentTerminals: 'terminals, hội thoại, trò chuyện, chat, lịch sử, tiếp tục',
   words_running: 'trực tiếp, tiến trình, agent phụ, đang làm',
   words_results: 'tệp, kết quả, xem trước, trang web, ảnh, video, 3D',
+  words_files: 'tài nguyên, dự án, thư mục, mã nguồn, chỉnh sửa, cây',
   words_memory: 'ghi chú, ghi nhớ, kiến thức',
   words_grown: 'đã học, quy ước, bản nháp, kiểm tra, tự động học',
   words_free: 'Bash, công cụ',

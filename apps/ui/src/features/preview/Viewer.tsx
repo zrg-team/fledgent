@@ -1,7 +1,7 @@
 import type { AgentTerminal, Result } from '@fledgent/contracts'
 import { toText, translateText, type Text } from '@fledgent/i18n'
 import { ExternalLink, FolderOpen } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -21,6 +21,7 @@ export type Look = {
   sessions: AgentTerminal[]
   /** The way to the other results. */
   others?: Others
+  actions?: ReactNode
   /** It stands beside the session that gets the requests. */
   beside?: Beside
 }
@@ -33,6 +34,7 @@ export function Viewer({
   ctx,
   sessions,
   others,
+  actions,
   beside,
   x,
   line,
@@ -77,6 +79,7 @@ export function Viewer({
         title={name}
         about={x.path}
         others={others}
+        actions={actions}
         beside={beside}
         device={page ? device : undefined}
         turn={turn}
@@ -116,7 +119,7 @@ export function Viewer({
               <FolderOpen />
               {t('preview.folder')}
             </button>
-            {(x.external || (!beside && !x.path.endsWith('.zip'))) && (
+            {(x.external || (x.external === undefined && !beside && !x.path.endsWith('.zip'))) && (
               <button className="btn primary" onClick={() => act('program')}>
                 <ExternalLink />
                 {t('preview.program')}

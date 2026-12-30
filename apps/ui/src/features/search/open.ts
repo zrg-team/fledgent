@@ -8,7 +8,7 @@ type App = ReturnType<typeof useController>
 
 /** Shows a file of a project, and with `line` the place in it. */
 export function openFile(app: App, { project, path, kind, size, at }: FoundFile, line?: number) {
-  app.openAgent(project, 'results')
+  app.openAgent(project, 'files')
   want('file', { project, file: { path, kind, size, at }, line })
 }
 

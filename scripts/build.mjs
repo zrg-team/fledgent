@@ -35,7 +35,15 @@ const changed = engines
   .map((name) => [buildRust(name), program(name)])
   .filter(([from, to]) => place(from, to))
 if (changed.length) utimesSync(program('app'), new Date(), new Date())
+const modules = Object.keys(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages)
+const editor = modules
+  .filter((name) => /^node_modules\/@(codemirror|lezer|marijn|tanstack)\//.test(name))
+  .map((name) => name.slice('node_modules/'.length))
 const notices = [
+  ...editor,
+  'crelt',
+  'style-mod',
+  'w3c-keyname',
   'react',
   'react-dom',
   'scheduler',

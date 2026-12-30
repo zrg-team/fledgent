@@ -31,6 +31,7 @@ export type AgentPage =
   | 'agentTerminals'
   | 'running'
   | 'results'
+  | 'files'
   | 'memory'
   | 'inbox'
   | 'studio'

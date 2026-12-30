@@ -7,7 +7,7 @@ export { sampleLive, sampleRunning } from './live'
 export { sampleDetail, sampleMarket, sampleNotes } from './market'
 export { sampleMemory } from './setup'
 export { pickFiles, pickFolder } from './pick'
-export { samplePreview } from './preview'
+export { sampleFiles, samplePreview } from './preview'
 export { pretend, pretended } from './progress'
 export {
   sampleEvaluation,

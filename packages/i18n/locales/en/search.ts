@@ -53,6 +53,7 @@ export const search = {
   words_agentTerminals: 'terminals, conversations, chats, history, resume',
   words_running: 'live, processes, sub-agents, working now',
   words_results: 'files, output, preview, website, pictures, videos, 3D',
+  words_files: 'resources, project, folder, source, code, editor, tree',
   words_memory: 'notes, remembered, knowledge',
   words_grown: 'learned, rules, conventions, drafts, tests, automatic learning',
   words_free: 'Bash, tools',

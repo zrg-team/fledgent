@@ -20,6 +20,7 @@ import { useNews } from './useNews'
 import { ScreenFrame } from './ScreenFrame'
 import { ViewBar } from './ViewBar'
 
+const Files = part(() => import('../features/files/Files').then((m) => m.Files), 'files')
 const AgentMemory = part(
   () => import('../features/memory/AgentMemory').then((m) => m.AgentMemory),
   'memory',
@@ -38,6 +39,7 @@ const Shown = memo(function Shown({
   if (page === 'agentTerminals') return <AgentTerminals ctx={ctx} />
   if (page === 'running') return <Running ctx={ctx} now={live} />
   if (page === 'results') return <Preview ctx={ctx} />
+  if (page === 'files') return <Files ctx={ctx} />
   if (page === 'memory') return <AgentMemory ctx={ctx} />
   if (page === 'grown') return <Grown ctx={ctx} />
   if (page === 'free') return <Freehand ctx={ctx} />

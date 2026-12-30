@@ -65,9 +65,12 @@ export function Stage({
             referrerPolicy="no-referrer"
             allow="fullscreen; autoplay"
             sandbox={
-              open
-                ? undefined
-                : 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads'
+              // Inline demo pages can contain edits. Keep them isolated from the app.
+              shown.page !== undefined
+                ? 'allow-scripts'
+                : open
+                  ? undefined
+                  : 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads'
             }
             style={{ width: size.width, height: size.height, transform: `scale(${size.scale})` }}
           />

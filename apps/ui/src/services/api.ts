@@ -4,6 +4,10 @@ import type {
   AskReply,
   Evaluations,
   FindAsk,
+  FileLines,
+  FileVersion,
+  FolderPage,
+  ProjectFile,
   FolderLook,
   FoundFiles,
   FoundFolder,
@@ -77,6 +81,7 @@ export async function prepare() {
   storage = sample.sampleStorage
   memory = sample.sampleMemory
   preview = sample.samplePreview
+  files = sample.sampleFiles
   running = sample.sampleRunning
   finder = sample.sampleFinder
 }
@@ -324,6 +329,19 @@ const finds = {
   lines: (q: Find<'findLines'>) => ask<FoundLines>({ op: 'findLines', ...q }),
 }
 export let finder: typeof finds = finds
+
+const projectFiles = {
+  list: (id: string, path: string, from = 0, around?: string, fresh?: boolean) =>
+    ask<FolderPage>({ op: 'filesList', id, path, from, around, fresh }),
+  open: (id: string, path: string) => ask<ProjectFile>({ op: 'filesOpen', id, path }),
+  changes: (id: string, items: { path: string; stamp: string }[]) =>
+    ask<string[]>({ op: 'filesChanges', id, items }),
+  lines: (id: string, path: string, stamp: string, from?: number, line?: number) =>
+    ask<FileLines>({ op: 'filesLines', id, path, stamp, from, line }),
+  save: (id: string, path: string, revision: string, text: string) =>
+    ask<FileVersion>({ op: 'filesSave', id, path, revision, text }),
+}
+export let files: typeof projectFiles = projectFiles
 
 /** The skill market. The sample has a list of its own and never uses the network. */
 export const market = async (question: Extract<MarketAsk, { op: 'market' }>): Promise<Market> =>

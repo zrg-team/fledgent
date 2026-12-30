@@ -1,5 +1,6 @@
 import {
   reviewScript,
+  type ProjectFile,
   type Result,
   type Results,
   type ResultSession,
@@ -146,9 +147,51 @@ export const samplePreview = {
     ...{ files: session ? own : files, more: 0, site: null },
   }),
   read: async (_: string, path: string): Promise<ResultText> => ({ text: code[path] ?? '', cut: false }),
-  open: async (_: string, path: string) => ({ url: 'about:srcdoc', page: pages[path] ?? '' }),
+  open: async (id: string, path: string) => ({
+    url: 'about:srcdoc',
+    page: edits.get(id + '/' + path) ?? pages[path] ?? '',
+  }),
   still: async (_: string, path: string) => ({ url: null, page: pages[path] }),
   run: async () => null,
   stop: async () => null,
   show: async () => null,
+}
+
+/** The demo keeps edits in this window only. */
+const entries = new Map([...files, ...own].filter((x) => x.kind !== 'pictures').map((x) => [x.path, x]))
+for (const path of Object.keys(code)) entries.set(path, result(path, 'code', 1, code[path].length))
+const edits = new Map<string, string>()
+export const sampleFiles = {
+  async list(_: string, path: string, from = 0, around?: string) {
+    const folders = new Set<string>(),
+      names: string[] = []
+    const prefix = path ? path + '/' : ''
+    for (const key of entries.keys()) {
+      if (!key.startsWith(prefix)) continue
+      const [name, child] = key.slice(prefix.length).split('/')
+      if (child) folders.add(name)
+      else names.push(name)
+    }
+    const all = [...Array.from(folders).sort(), ...names.sort()]
+    return {
+      stamp: '',
+      total: all.length,
+      folders: folders.size,
+      from,
+      names: all.slice(from),
+      index: around ? all.indexOf(around) : undefined,
+    }
+  },
+  async open(id: string, path: string): Promise<ProjectFile> {
+    const entry = entries.get(path)!
+    const text = edits.get(id + '/' + path) ?? code[path] ?? pages[path]
+    if (text === undefined) return { ...entry, stamp: '' }
+    return { ...entry, size: text.length, stamp: '', source: { text, revision: '' } }
+  },
+  changes: async () => [],
+  lines: async () => ({ rows: 0, done: true, lines: [] }),
+  async save(id: string, path: string, _: string, text: string) {
+    edits.set(id + '/' + path, text)
+    return { stamp: '', revision: '', size: text.length }
+  },
 }

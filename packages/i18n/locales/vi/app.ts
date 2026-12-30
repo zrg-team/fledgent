@@ -18,6 +18,8 @@ export const app: Translated<'app'> = {
   page_agentTerminals: 'Phiên',
   page_running: 'Đang chạy',
   page_results: 'Kết quả',
+  resources: 'Tài nguyên',
+  page_files: 'Tệp',
   page_inbox: 'Chờ duyệt',
   page_studio: 'Tạo skill',
   page_documents: 'Tài liệu',

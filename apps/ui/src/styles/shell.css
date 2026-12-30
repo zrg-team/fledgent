@@ -480,6 +480,26 @@ main {
   scrollbar-width: none;
   anchor-scope: --tab;
 }
+.resourceTabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  margin: 0 4px;
+  padding: 0 4px;
+  border-inline: 1px solid var(--hair2);
+}
+.resourceTabs > span {
+  padding: 0 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+@container stage (max-width: 1180px) {
+  .resourceTabs > span {
+    display: none;
+  }
+}
 .agentTabs button {
   position: relative;
   flex: none;

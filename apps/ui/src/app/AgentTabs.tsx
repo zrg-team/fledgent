@@ -4,7 +4,7 @@ import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import { warm } from '../lib/part'
-import { agentTabs, panelId, tabId, type AgentTab } from './tabs'
+import { agentTabs, panelId, resources, tabId, type AgentTab } from './tabs'
 
 /** A number next to the name of a tab. `ask` and `live` are about this moment. */
 type Count = { count: number; tone?: 'live' | 'ask'; says?: string }
@@ -66,6 +66,29 @@ export function AgentTabs({
     e.preventDefault()
     tabs[(to + tabs.length) % tabs.length].focus()
   }
+  const tab = ([id, Icon]: (typeof agentTabs)[number]) => {
+    const { count, tone, says } = counts[id] ?? {}
+    return (
+      <button
+        key={id}
+        id={tabId(id)}
+        role="tab"
+        aria-selected={id === chosen}
+        aria-controls={panelId}
+        tabIndex={id === entry ? 0 : -1}
+        onPointerEnter={() => warm(id)}
+        onClick={() => choose(id)}
+      >
+        <Icon />
+        {t(`app.page_${id}`)}
+        {!!count && (
+          <span className="count" data-tone={tone} title={says} aria-label={says}>
+            {count}
+          </span>
+        )}
+      </button>
+    )
+  }
   return (
     <div
       className="agentTabs"
@@ -74,29 +97,16 @@ export function AgentTabs({
       aria-label={t('app.toolsOf', { name: a.name })}
       onKeyDown={move}
     >
-      {shown.map(([id, Icon]) => {
-        const { count, tone, says } = counts[id] ?? {}
-        return (
-          <button
-            key={id}
-            id={tabId(id)}
-            role="tab"
-            aria-selected={id === chosen}
-            aria-controls={panelId}
-            tabIndex={id === entry ? 0 : -1}
-            onPointerEnter={() => warm(id)}
-            onClick={() => choose(id)}
-          >
-            <Icon />
-            {t(`app.page_${id}`)}
-            {!!count && (
-              <span className="count" data-tone={tone} title={says} aria-label={says}>
-                {count}
-              </span>
-            )}
-          </button>
-        )
-      })}
+      {shown.map((item) =>
+        item[0] === 'results' ? (
+          <div key="resources" className="resourceTabs" role="group" aria-label={t('app.resources')}>
+            <span>{t('app.resources')}</span>
+            {shown.filter(([id]) => id in resources).map(tab)}
+          </div>
+        ) : item[0] in resources ? null : (
+          tab(item)
+        ),
+      )}
     </div>
   )
 }

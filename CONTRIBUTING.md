@@ -260,6 +260,10 @@ What came out of the work is shown on the **Results** tab of a project, `apps/ui
 - **Add a variable:** if it depends on the theme, add it to `names` and `paletteOf` in `theme/palette.ts` and to the first block of `theme.css`. If it only depends on dark or light, add it to both blocks of `theme.css`.
 - **Keep a part dark** on every theme: give it `data-scheme="dark"`.
 
+### Project files
+
+The **Files** tab lives in `apps/ui/src/features/files`. It loads TanStack Virtual when the tab opens and CodeMirror when a source file needs it. A range of siblings occupies one entry in the tree index. The Rust module `engines/app/src/service/files.rs` returns up to 1,024 names at a time. Its `lines.rs` indexes large text incrementally and serves 128 rows per request, splitting exceptionally long lines at UTF-8 character boundaries. The authenticated app channel carries source and edits. Rendered previews use the existing Results server. Run `node --test tests/files.test.mjs` after a build to exercise both the tree and the Rust requests.
+
 ### Speed and memory
 
 The app is open all day beside working agents, so what a page costs while nobody touches it counts most. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the limits, how to measure, what each part costs and what to do next.
