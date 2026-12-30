@@ -80,7 +80,7 @@ export function useThings(
     () => finder.files({ text: '', project, count: atFirst.files }),
     { again: (x) => x.reading },
   )
-  // Names and files come together, so the list is only put in order once.
+  // Keep the first results while typing. Slower searches join them only for the current query.
   const main = useTyped(
     said ? `${project ?? ''} ${said} ${known.length}` : undefined,
     async () => {
@@ -96,7 +96,7 @@ export function useThings(
       ])
       return { fits: fits.map((x) => ({ ...x, of: idOf(known[x.at]!) })), files }
     },
-    { again: (x) => x.files.reading },
+    { keep: true, again: (x) => x.files.reading },
   )
   const earlier = useTyped(
       about(!!said),
@@ -148,81 +148,58 @@ export function useThings(
   }
   const plain = (list: Known[]): Thing[] => list.map((x) => ({ ...x, score: 0 }))
 
-  /** Rows that need a moment longer. Each group waits for the one above it. */
+  /** Each slower search can contribute as soon as it has an answer. */
   function later(): Thing[] {
-    const rows: Thing[] = [],
-      seen = new Set([
-        ...terminals.list.flatMap((x) => (x.resume ? [keyOf({ client: x.client, key: x.resume })] : [])),
-        ...outside.list.map(keyOf),
-      ])
-    const parts: [ready: boolean, () => Thing[]][] = [
-      [
-        !!lines.value || !lines.asking,
-        () =>
-          (lines.value?.list ?? []).flatMap((x) =>
-            x.places.slice(0, places).map(
-              ({ line, text, marks }): Thing => ({
-                ...fileRow(x, () => openFile(app, x, line)),
-                ...{ group: 'text', key: `text:${x.project}:${x.path}:${line}` },
-                ...{ text, marks, line: true, part: undefined, partMarks: undefined },
-                note: says(nameOf(x.project), `${fileOf(x.path)}:${line}`),
-              }),
-            ),
-          ),
-      ],
-      [
-        !!earlier.value || !earlier.asking,
-        () =>
-          stored
-            .filter((s) => !seen.has(keyOf(s)))
-            .map((s) => ({
-              ...{ group: 'earlier', key: 'earlier:' + s.id, score: 0 },
-              face: <StoredMark client={s.client} runs={!!s.runs} />,
-              text: s.title ?? s.prompt ?? t('running.untitled'),
-              note: says(nameOf(s.agent), fmt.moment(s.used)),
-              run: () => openSession(app, s),
-            })),
-      ],
-      [
-        !!remembered.value || !remembered.asking,
-        () => {
-          const own = (m: { place: string }) => Number(m.place === inAgent?.id)
-          return memories
-            .toSorted((x, y) => own(y) - own(x))
-            .map((m) => {
-              const Icon = kindIcons[m.kind]
-              return {
-                ...{ group: 'memory', key: 'memory:' + m.id, face: <Icon />, score: 0 },
-                text: m.title,
-                part: hasWords(m.title, words) ? undefined : goesOn(m.title, m.part),
-                note: only ? undefined : placeOf(m.place, home?.places, db, t),
-                run() {
-                  askFor({ open: m.id })
-                  go(own(m) ? 'memory' : 'machineMemory')
-                },
-              }
-            })
+    const rows: Thing[] = []
+    for (const x of lines.value?.list ?? []) {
+      for (const { line, text, marks } of x.places.slice(0, places))
+        rows.push({
+          ...fileRow(x, () => openFile(app, x, line)),
+          ...{ group: 'text', key: `text:${x.project}:${x.path}:${line}` },
+          ...{ text, marks, line: true, part: undefined, partMarks: undefined },
+          note: says(nameOf(x.project), `${fileOf(x.path)}:${line}`),
+        })
+    }
+    const seen = new Set([
+      ...terminals.list.flatMap((x) => (x.resume ? [keyOf({ client: x.client, key: x.resume })] : [])),
+      ...outside.list.map(keyOf),
+    ])
+    for (const s of stored) {
+      if (seen.has(keyOf(s))) continue
+      rows.push({
+        ...{ group: 'earlier', key: 'earlier:' + s.id, score: 0 },
+        face: <StoredMark client={s.client} runs={!!s.runs} />,
+        text: s.title ?? s.prompt ?? t('running.untitled'),
+        note: says(nameOf(s.agent), fmt.moment(s.used)),
+        run: () => openSession(app, s),
+      })
+    }
+    const own = (m: { place: string }) => Number(m.place === inAgent?.id)
+    for (const m of memories.toSorted((x, y) => own(y) - own(x))) {
+      const Icon = kindIcons[m.kind]
+      rows.push({
+        ...{ group: 'memory', key: 'memory:' + m.id, face: <Icon />, score: 0 },
+        text: m.title,
+        part: hasWords(m.title, words) ? undefined : goesOn(m.title, m.part),
+        note: only ? undefined : placeOf(m.place, home?.places, db, t),
+        run() {
+          askFor({ open: m.id })
+          go(own(m) ? 'memory' : 'machineMemory')
         },
-      ],
-      [
-        !!talks.value || !talks.asking,
-        () =>
-          talked
-            .filter((s) => s.hits.length)
-            .map((s) => ({
-              ...{ group: 'said', key: 'said:' + s.id, score: 0 },
-              face: <StoredMark client={s.client} runs={!!s.runs} />,
-              text: s.title ?? s.prompt ?? t('running.untitled'),
-              part: s.hits[0]!.text,
-              partMarks: s.hits[0]!.marks,
-              note: says(nameOf(s.agent), fmt.moment(s.used)),
-              run: () => openSession(app, s, said, s.hits[0]),
-            })),
-      ],
-    ]
-    for (const [ready, list] of parts) {
-      if (!ready) break
-      rows.push(...list())
+      })
+    }
+    for (const s of talked) {
+      const hit = s.hits[0]
+      if (!hit) continue
+      rows.push({
+        ...{ group: 'said', key: 'said:' + s.id, score: 0 },
+        face: <StoredMark client={s.client} runs={!!s.runs} />,
+        text: s.title ?? s.prompt ?? t('running.untitled'),
+        part: hit.text,
+        partMarks: hit.marks,
+        note: says(nameOf(s.agent), fmt.moment(s.used)),
+        run: () => openSession(app, s, said, hit),
+      })
     }
     return rows
   }
@@ -270,11 +247,8 @@ export function useThings(
       const hit = byName.get(idOf(x))
       return hit ? [marked(x, hit)] : []
     })
-    const list = [
-      ...rank(settle([...found, ...files.list.map((x) => fileRow(x))])),
-      ...later(),
-      ...last(),
-    ]
+    const names = settle([...found, ...files.list.map((x) => fileRow(x))])
+    const list = [...rank([...names, ...later()], words), ...last()]
     const total: Partial<Record<Group, number>> = {
       files: files.total,
       text: lines.value?.total,
@@ -307,7 +281,7 @@ export function useThings(
   }
 }
 
-const idOf = (x: Known) => x.group + ':' + x.key
+export const idOf = (x: Known) => x.group + ':' + x.key
 /** The marks behind the name are those of both texts there, one after the other. */
 function marked(x: Known, { score, loose, marks, note }: FoundName): Thing {
   const { length } = x.part ?? ''

@@ -9,7 +9,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { escapeKey, tabKey } from '../../lib/keys'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import type { Group } from './rank'
-import { useThings, type Scope, type Thing } from './useThings'
+import { idOf, useThings, type Scope, type Thing } from './useThings'
 
 /** Where the user has looked last. In a project that is its own things, until they choose the other. */
 let last: Scope = 'project'
@@ -21,7 +21,7 @@ let last: Scope = 'project'
 export function Search({ app, close }: { app: ReturnType<typeof useController>; close: () => void }) {
   const { t, fmt } = useI18n()
   const [text, type] = useState(''),
-    [at, move] = useState(0),
+    [selection, select] = useState<{ id: string; at: number }>(),
     [scope, setScope] = useState(last),
     /** The groups that show more than their first rows. */
     [opened, setOpened] = useState<ReadonlySet<Group>>(new Set()),
@@ -36,21 +36,26 @@ export function Search({ app, close }: { app: ReturnType<typeof useController>; 
     everywhere: () => lookIn('all'),
   })
   const things = parts.flatMap((p) => p.rows)
-  // Sessions come and go while the list is open.
-  const chosen = Math.min(at, things.length - 1),
+  // Follow the best hit until the user chooses a row. Keep that row if its group moves.
+  const at = selection ? things.findIndex((x) => idOf(x) === selection.id) : -1,
+    chosen = at < 0 ? Math.min(selection?.at ?? 0, things.length - 1) : at,
     current = things[chosen]
   useEffect(() => {
     box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [chosen, text, scope])
+  }, [chosen, current?.key, text, scope])
   useEffect(() => {
     if (!waits || behind) return
     setWaits(false)
     open(current)
   }, [waits, behind])
 
+  function move(at: number) {
+    const row = things[at]
+    if (row && idOf(row) !== selection?.id) select({ id: idOf(row), at })
+  }
   /** Starts again from the first row. */
   function anew() {
-    move(0)
+    select(undefined)
     setWaits(false)
     setOpened(new Set())
   }

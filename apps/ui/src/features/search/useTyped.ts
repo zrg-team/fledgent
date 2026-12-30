@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 const soon = 90
 
 /**
- * What a question finds while somebody is typing. The last answer stays until the next one is here,
- * so the list does not flicker. Each question has a `name`, and without one nothing is asked. `wait`
+ * What a question finds while somebody is typing. With `keep` the last answer stays until the next one
+ * is here. Each question has a `name`, and without one nothing is asked. `wait`
  * is for questions that cost something: the next letter mostly comes sooner.
  */
 export function useTyped<T>(
   name: string | undefined,
   ask: () => Promise<T>,
-  { wait = 0, again }: { wait?: number; again?: (answer: T) => boolean } = {},
+  { wait = 0, again, keep }: { wait?: number; again?: (answer: T) => boolean; keep?: boolean } = {},
 ) {
   const [found, set] = useState<{ of: string; value?: T }>()
   const latest = useRef({ ask, again })
@@ -32,9 +32,6 @@ export function useTyped<T>(
       clearTimeout(timer)
     }
   }, [name, wait])
-  return {
-    value: name === undefined ? undefined : found?.value,
-    /** What is shown is still about an earlier text, or there is nothing yet. */
-    asking: name !== undefined && found?.of !== name,
-  }
+  const asking = name !== undefined && found?.of !== name
+  return { value: name === undefined || (asking && !keep) ? undefined : found?.value, asking }
 }

@@ -178,7 +178,7 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 
 - **Names** that only the page knows, in the language of the user, are collected in `useKnown.tsx` and sent along with the question. To make something new findable, add it there. Other words that find a page or an action are its `words_…` in `search.ts` of each language, first the most likely one. When you rename something, put its old name there. A new page without them fails the type check.
 - **Files** are found by `files.rs` and `lines.rs`. The page only names the project, and `service/find.rs` of `engines/app` adds the folder. So no request can look into another folder.
-- **The order** comes from `fit.rs`, where a score of 1 is a good hit. It is the same for files and names, so `rank.ts` only puts the group with the best hit first. What takes longer is always below, so nothing moves while somebody reads.
+- **The order** comes from the best hit in each group. As results arrive, `rank.ts` puts matches that contain every search word ahead of short forms and typos. It uses the scores from `fit.rs` and `lines.rs` where available. A row chosen with the mouse or keyboard stays selected when its group moves.
 - **Opening a hit:** `open.ts` goes to the page, and `want()` in `lib/wanted.ts` tells that page which entry to show. A page takes it with `useWanted()`.
 
 `tests/search.test.mjs` checks the whole way with real folders, and the unit tests in `engines/find` the order of the hits.

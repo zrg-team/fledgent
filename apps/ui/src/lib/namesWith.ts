@@ -1,5 +1,7 @@
 import { fold, hasWords, marksIn, wordsOf, type FoundName } from '@fledgent/contracts'
 
+type Name = { text: string; note?: string; also?: string }
+
 /** Whether a word starts here. */
 const starts = (text: string, at: number) => at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)
 /** Where a word of the text begins with this, or -1. */
@@ -14,7 +16,11 @@ function begins(text: string, word: string) {
  * not see and that are found only from their start, the first one before the others. What stands beside
  * it counts the least. 0 when a word is in none of them.
  */
-function rate(name: string, note: string, also: string, words: string[]) {
+export function rateName(x: Name, words: string[]) {
+  if (!words.length) return 0
+  const name = fold(x.text),
+    note = fold(x.note ?? ''),
+    also = fold(x.also ?? '')
   let sum = 0
   for (const word of words) {
     const at = name.indexOf(word),
@@ -32,17 +38,10 @@ function rate(name: string, note: string, also: string, words: string[]) {
  * Finds names without the program for it, which also knows short forms and typos: for the sample, and
  * when that program does not answer.
  */
-export function namesWith(
-  text: string,
-  names: { text: string; note?: string; also?: string }[],
-  count: number,
-): FoundName[] {
+export function namesWith(text: string, names: Name[], count: number): FoundName[] {
   const words = wordsOf(text)
   return names
-    .map(({ text, note = '', also = '' }, at) => ({
-      at,
-      score: rate(fold(text), fold(note), fold(also), words),
-    }))
+    .map((name, at) => ({ at, score: rateName(name, words) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.at - b.at)
     .slice(0, count)

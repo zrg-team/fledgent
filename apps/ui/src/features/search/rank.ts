@@ -1,30 +1,12 @@
 import type { Marks } from '@fledgent/contracts'
-
-/** What a search can lead to. Between equal ones, the first of these comes first. */
-export const groups = [
-  'sessions',
-  'agents',
-  'files',
-  'do',
-  'go',
-  'here',
-  'knows',
-  'theme',
-  // These need a moment longer. They come below, one after the other, so that nothing moves.
-  'text',
-  'earlier',
-  'memory',
-  'said',
-  'keep',
-  'wide',
-] as const
-export type Group = (typeof groups)[number]
+import { rateName } from '../../lib/namesWith'
 
 /** So many of each are shown at first. */
-const few: Record<Group, number> = {
+const few = {
   ...{ sessions: 5, agents: 5, files: 7, do: 3, go: 4, here: 4, knows: 5, theme: 3 },
   ...{ earlier: 4, memory: 4, text: 6, said: 4, keep: 1, wide: 1 },
 }
+export type Group = keyof typeof few
 
 /** From here on, a hit is what was meant. */
 const sure = 0.8
@@ -32,21 +14,43 @@ const sure = 0.8
 export function settle<T extends { score: number; loose?: boolean }>(all: T[]): T[] {
   return all.some((x) => !x.loose && x.score >= sure) ? all.filter((x) => !x.loose) : all
 }
-/** Puts the group with the best hit first, and in each group the best hit. */
-export function rank<T extends { group: Group; score: number }>(all: T[]): T[] {
-  const best = new Map<Group, number>()
-  for (const { group, score } of all) best.set(group, Math.max(best.get(group) ?? 0, score))
-  const place = (g: Group) => groups.indexOf(g)
-  return all.toSorted(
-    (a, b) =>
-      best.get(b.group)! - best.get(a.group)! || place(a.group) - place(b.group) || b.score - a.score,
-  )
+
+type Hit = {
+  group: Group
+  score: number
+  loose?: boolean
+  text: string
+  part?: string
+  note?: string
+  noteMarks?: Marks
+  also?: string
 }
 
-/** Group by group, the first ones of each, and whether it has more. An open group shows all. */
+/** A short form can score well even when its letters are far apart. Prefer hits that contain each
+ * word as typed. For sources without a score, use the same comparison as the sample search. */
+export function rank<T extends Hit>(all: T[], words: string[]): T[] {
+  const pathWords = words.map((w) => w.replaceAll('\\', '/'))
+  const rated = all.map((row) => {
+    const { group, text, part, note, noteMarks, also } = row
+    // Project labels and dates are just context. Only a searched note can contribute a match.
+    const beside = noteMarks?.length ? [part, note].join(' ') : part
+    const literal =
+      group === 'files'
+        ? rateName({ text: part ? part + '/' + text : text }, pathWords)
+        : rateName({ text, note: beside, also }, words)
+    return { row, direct: !row.loose && literal > 0, score: row.score || literal }
+  })
+  rated.sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score)
+  return rated.map((x) => x.row)
+}
+
+/** Groups appear in the order of their first (best) hit. An open group shows all its rows. */
 export function shorten<T extends { group: Group }>(all: T[], opened: ReadonlySet<Group>) {
   const parts = new Map<Group, T[]>()
-  for (const x of all) parts.set(x.group, [...(parts.get(x.group) ?? []), x])
+  for (const x of all) {
+    if (!parts.has(x.group)) parts.set(x.group, [])
+    parts.get(x.group)!.push(x)
+  }
   return [...parts].map(([group, rows]) => {
     const most = opened.has(group) ? rows.length : few[group]
     // One row that says there is one more would take the place of that one.
