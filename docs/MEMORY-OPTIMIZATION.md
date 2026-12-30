@@ -1,13 +1,13 @@
 # How memories are optimized
 
-Agents write down what they learn. After a few weeks two notes say the same, a third one says something that was true last month, and a fourth is missing in the list that every session reads first. **Optimize** on the Memory page finds this. Your harness compares the memories, fixed rules check what it proposes, and you decide what changes.
+Agents write down what they learn. After a few weeks two notes say the same, a third one says something that was true last month, and a fourth is missing in the list that every session reads first. **Optimize** on the Memory page finds this. Your harness compares the memories, fixed rules check what it proposes, and you decide what changes. Or you turn on **Optimize automatically**, and are asked only about contradictions.
 
 This page is about how that works, why it asks in the way of [agentdream](https://github.com/mvplab-ai/agentdream), and what was measured. How to use it is in the [guide](GUIDE.md#optimize-memories).
 
 - **The harness that you already use does it.** Nothing else is needed. Only OpenCode 1.x still needs Python to be asked.
 - **It finds what is no longer true.** One question of agentdream about a copy of this project's 43 real notes found five with an outdated sentence. All five were right.
 - **The best way of asking was taken, whoever made it.** Two libraries were really run on the same notes. agentdream found more than Microsoft's toolkit, with 1 question instead of 34.
-- **The model never has the last word.** Rules compare every change with the old notes, sentence by sentence. What could get lost is marked, and then the change waits for you.
+- **The model never has the last word.** Rules compare every change with the old notes, sentence by sentence. What could get lost is marked, and such a change is never made without you.
 - **Nothing is final.** The old version is kept for 30 days, and one click brings it back.
 
 ## What it finds
@@ -81,10 +81,21 @@ Nothing, until you turn on **Optimize automatically**, for one project or for al
 
 - **Not often.** Each project at most once a day, one after the other, and at most six of them a day. The last new memory has to be ten minutes old, because agents often write several in a row.
 - **Not everything.** In a larger project, a new memory goes with the ten closest ones and those it has links with.
-- **Only what is safe.** The model has to be sure, everything has to be checked, nothing may get lost, and what proves a correction must not be older than what it corrects.
-- **Never much at once.** More than five changes that are also more than a third of the memories wait for you.
+- **It decides, and you are asked only about contradictions.** What becomes of a proposal depends on one question: could something be wrong afterwards that was right before?
+
+  | Proposal | What becomes of it |
+  | --- | --- |
+  | Nothing gets lost, and everything new is proven | It is made |
+  | Nothing gets lost, but the model was not sure, or not every detail is proven | It is made and marked **Best guess** |
+  | Something would get lost, or nobody has compared both versions | Everything stays as it was |
+  | An older memory would correct a newer one | Everything stays as it was |
+  | Two memories disagree, and nothing shows which one is right | **You decide.** One click says which one is right, and the other one then says the same |
+
+- **Everything can be seen and taken back.** **Improved** lists each change with what went, what came and what proves it. The old version comes back with one click for 30 days, for one memory or for all of them. A memory shows its earlier versions, too.
 - **Not against you.** What you take back or keep as it is does not come again.
 - **Not in vain.** After two looks in a row without an answer it waits for six hours, for example because your plan has reached its limit.
+
+Until December 30, 2026 only the first kind was made, and many changes at once waited as well. In a real project that left 15 of 22 corrections to a person, although none of the 15 would have lost anything. A page full of suggestions is not automatic. With the rules above, 14 of the 15 are made on a copy of that project. The last one stays as it is, because its proof is older than what it would correct, and nothing waits.
 
 ## What it costs
 

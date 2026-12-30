@@ -11,14 +11,16 @@ import { part } from '../../lib/part'
 import type { LiveState } from '../../lib/useLive'
 import { useTests } from '../grown/useTests'
 import { useGuides } from '../guides/useGuides'
+import { apartOf } from '../memory/apart'
 import { Dock } from '../map/Dock'
 import { useOptimize } from '../optimize/useOptimize'
 import { useSetups } from '../setup/store'
 import { TestSkills } from '../skills/TestSkills'
+import { driftOf } from '../sync/model'
 import { useSync } from '../sync/useSync'
 import { Board } from './Board'
 import { useFolds } from './folds'
-import { bytesOf, tokensOf, type Reveal } from './model'
+import { bytesOf, connected, tokensOf, type Reveal } from './model'
 import { useAlone } from './useAlone'
 import { useWhole } from './useWhole'
 
@@ -56,6 +58,9 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
     tests = useTests(ctx),
     optimize = useOptimize(ctx),
     folds = useFolds(a.id, firstSteps(a))
+  const own = connected(a),
+    apart = alone.on.share ? undefined : apartOf(whole.memory?.list, own),
+    drift = driftOf(look, a, own, alone.on.sync)
   /** The node that something else on the map has just led to. It stands out for a moment. */
   const [seen, see] = useState(''),
     [testing, test] = useState<string[]>()
@@ -125,7 +130,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
         )}
       </PageBar>
       <Board
-        {...{ ctx, board, whole, alone, guides, look, folds, reveal, seen, tests, test }}
+        {...{ ctx, board, whole, alone, guides, look, apart, drift, folds, reveal, seen, tests, test }}
         dock={<Dock ctx={ctx} optimize={optimize} />}
       />
       {optimize.open && <OptimizePanel ctx={ctx} now={optimize} />}

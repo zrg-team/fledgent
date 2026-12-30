@@ -45,6 +45,7 @@ export const RollCover = painted((c, t) => {
       if (live) box(c, x, y + 0.9, w, row - 1.8, 2.4, '#ffffff55')
       c.globalAlpha = 1
     }
+  box(c, 20, 14, 32, rows * row, 0, '#0f1123')
   for (let r = 0; r < rows; r++) {
     const y = 14 + (rows - 1 - r) * row
     box(
@@ -57,6 +58,7 @@ export const RollCover = painted((c, t) => {
       playing.get(r) ?? (black(r) ? '#262b3d' : '#eef0f6'),
     )
   }
+  box(c, head - 4, 14, 8, 4, 1.5, '#fff')
   line(c, [[head, 14], [head, 14 + rows * row]], 1.5, '#ffffff') // prettier-ignore
   for (const [r, color] of playing) dot(c, head, 14 + (rows - 0.5 - r) * row, 5 + Math.sin(t * 12) * 0.8, color + '77') // prettier-ignore
   c.restore()

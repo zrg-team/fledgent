@@ -493,7 +493,7 @@ export function useController() {
         const { memory: done, ...data } = await rpc(r)
         update(data)
         reread()
-        const { found = 0, stopped } = done!,
+        const { found = 0, made = 0, stopped } = done!,
           same = shown.current.page === from.page && shown.current.id === from.id
         notices.add({
           ...about,
@@ -502,10 +502,14 @@ export function useController() {
           say: (t) =>
             stopped
               ? t('tidy.stopped')
-              : found
-                ? t('tidy.found', { count: found })
-                : t('tidy.foundNone'),
-          open: { label: (t) => t('tidy.show'), run },
+              : made
+                ? [t('tidy.did', { count: made }), found && t('tidy.asks', { count: found })]
+                    .filter(Boolean)
+                    .join(' · ')
+                : found
+                  ? t('tidy.found', { count: found })
+                  : t('tidy.foundNone'),
+          open: { label: (t) => t(made && !found ? 'tidy.showDone' : 'tidy.show'), run },
         })
         return ''
       } catch (e) {

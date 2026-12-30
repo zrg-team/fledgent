@@ -11,6 +11,7 @@ import {
   type View,
 } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
+import { connected } from '../../lib/agent'
 import { dayOf, daysAgo } from '../../lib/dates'
 import { isLost } from '../memory/model'
 import { moodOf, nameOf as titleOf, type Mood } from '../terminals/model'
@@ -81,8 +82,7 @@ export const sayMade = (skills: number, memories: number, t: Translator) =>
     memories && t('overview.memories', { count: memories }),
   ].filter((x) => typeof x === 'string')
 
-/** The clients that start with what the project knows. */
-export const connected = (a: View) => clients.filter((c) => a.profiles[c].state !== 'absent')
+export { connected }
 /** The others that could be added: this computer has them, or they have worked here. */
 export const addable = (a: View) =>
   clients.filter((c) => a.profiles[c].state === 'absent' && (a.available ? a.available[c] : true))

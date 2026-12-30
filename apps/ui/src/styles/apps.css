@@ -33,7 +33,7 @@
   transition: scale 0.5s var(--ease);
 }
 .appCard:is(:hover, :focus-visible) .cover > * {
-  scale: 1.045;
+  scale: 1.025;
 }
 .appText {
   display: flex;
@@ -91,6 +91,7 @@
   flex-direction: row;
 }
 .appGrid[data-part='mine'] .cover {
+  align-self: center;
   flex: none;
   width: 236px;
 }
@@ -124,6 +125,8 @@
   margin-top: -9px;
 }
 .appMain > .bread {
+  justify-content: space-between;
+  flex-wrap: wrap;
   margin-bottom: -14px;
 }
 .appTitle {
@@ -603,7 +606,7 @@ summary.partHead:focus-visible {
     flex-direction: column;
   }
   .appGrid[data-part='mine'] .cover {
-    width: auto;
+    width: 100%;
   }
   .appGrid[data-part='mine'] .appText {
     padding-inline: 16px;

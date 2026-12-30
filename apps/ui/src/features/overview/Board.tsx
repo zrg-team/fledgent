@@ -6,6 +6,8 @@ import { Canvas } from '../../components/canvas/Canvas'
 import { usePorts, type Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { Tests } from '../grown/useTests'
+import type { Apart } from '../memory/apart'
+import type { Drift } from '../sync/model'
 import type { Folds } from './folds'
 import { Grown } from './Grown'
 import { Hub } from './Hub'
@@ -22,6 +24,10 @@ export type Shared = {
   whole: Whole
   /** What the project does without a question. */
   alone: ByItself
+  /** The memories that not every client of the project knows, while they do not share them. */
+  apart?: Apart
+  /** What not every client of the project is told. */
+  drift: Drift
   /** Which nodes are open. */
   folds: Folds
   port: Port
@@ -52,13 +58,14 @@ export function Board({
   dock: ReactNode
 }) {
   const { t } = useI18n()
-  const { ctx, whole, folds } = given
+  const { ctx, whole, folds, apart, drift } = given
   const { a } = ctx
-  const { runs, branches, memory, results, skills } = whole
+  const { runs, branches, memory, tidy, results, skills } = whole
   const ports = usePorts(
       board,
       seen,
-      ...[a, folds.state, guides, look, runs, branches, memory, results, skills, ctx.firstRead],
+      ...[a, folds.state, guides, look, runs, branches, memory, tidy, results, skills, ctx.firstRead],
+      ...[!apart, !drift.instructions, !drift.skills],
     ),
     { port } = ports
   /** Whether something new may come in from there right now. A test only shows on its own wire. */

@@ -77,6 +77,17 @@ pub enum Status {
     Solved,
     Left,
 }
+/// What becomes of it while it is open, where the user has turned on that a rule settles it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Fate {
+    /// Not even the rule can tell the sides apart, or only people can repair it.
+    #[default]
+    Ask,
+    Make,
+    /// It is there on purpose, or it would start a program. So it stays as it is.
+    Leave,
+}
 /// Something that the clients of a project do not have in common.
 #[serde_with::skip_serializing_none]
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -111,6 +122,7 @@ pub struct Mismatch {
     /// The place of the side that each rule would take, so that nobody else has to know the rules.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub by: BTreeMap<&'static str, usize>,
+    pub fate: Fate,
     pub status: Status,
 }
 impl Mismatch {
@@ -132,12 +144,42 @@ impl Mismatch {
             safe: false,
             choice: false,
             by: BTreeMap::new(),
+            fate: Fate::Ask,
             status: Status::Open,
         }
     }
     fn is_open(&self) -> bool {
         self.status == Status::Open && self.state != State::Copies
     }
+    fn fate(&self, rule: Rule) -> Fate {
+        match self.area {
+            // Turning one on starts a program for every client.
+            Area::Servers => Fate::Leave,
+            _ if self.safe => Fate::Make,
+            _ if self.choice && !is_even(rule, &self.sides) => Fate::Make,
+            _ if self.choice => Fate::Ask,
+            // A file that is too long, or a skill with a broken head.
+            _ if self.state == State::Unread => Fate::Ask,
+            // Somebody has taken it out, or it is an old version of something else.
+            _ => Fate::Leave,
+        }
+    }
+}
+/// Files that somebody has just downloaded or copied all have about the same time. So a smaller
+/// difference says nothing about which one is newer.
+const MOMENT: f64 = 10_000.0;
+/// Whether this rule would only guess: nothing that it goes by is different.
+fn is_even(rule: Rule, sides: &[Side]) -> bool {
+    let Some(best) = decide(rule, sides) else { return true };
+    let own = &sides[best];
+    let named = matches!(rule, Rule::One(client) if own.clients.contains(&client));
+    let time = |s: &Side| s.at.unwrap_or_default();
+    let mut others = sides.iter().enumerate().filter(|(at, _)| *at != best).map(|(_, s)| s);
+    !named
+        && others.any(|s| {
+            let as_many = rule != Rule::Most || s.clients.len() == own.clients.len();
+            as_many && (time(own) - time(s)).abs() < MOMENT
+        })
 }
 /// The side that this rule takes.
 fn decide(rule: Rule, sides: &[Side]) -> Option<usize> {
@@ -161,10 +203,11 @@ fn decide(rule: Rule, sides: &[Side]) -> Option<usize> {
     };
     own.or_else(|| sides.iter().enumerate().rev().max_by(best).map(|(at, _)| at))
 }
-/// The side that was changed last, when the times are not the same.
+/// The side that was changed last, when the times are not about the same.
 fn later(sides: &[Side]) -> Option<Likely> {
     let last = sides.iter().filter_map(|s| s.at).fold(0.0, f64::max);
-    let mut newest = sides.iter().enumerate().filter(|(_, s)| s.at == Some(last));
+    let near = |at: f64| last - at < MOMENT;
+    let mut newest = sides.iter().enumerate().filter(|(_, s)| s.at.is_some_and(near));
     let (side, _) = newest.next()?;
     let alone = sides.len() > 1 && newest.next().is_none();
     alone.then_some(Likely { side, why: Proof::Later })
@@ -235,7 +278,10 @@ impl Service {
         gaps.extend(servers);
         let same = read.found.same + skills.same + reached;
         let sync = a.sync.clone().unwrap_or_default();
+        // Without a rule it says what the usual one would do, so that a page can show it at once.
+        let rule = sync.rule.unwrap_or(Rule::Newer);
         for gap in &mut gaps {
+            gap.fate = gap.fate(rule);
             if gap.choice {
                 let by = |rule: Rule| Some((rule.name(), decide(rule, &gap.sides)?));
                 gap.by = Rule::all().filter_map(by).collect();
@@ -271,8 +317,8 @@ impl Service {
     pub fn keep_alike(&self, a: &Agent) -> Res<Option<(Agent, Look)>> {
         let Some(rule) = rule_of(a) else { return Ok(None) };
         let mut look = self.sync_look(a)?;
-        // A server that is turned on starts a program for every client, so people do that.
-        let all = look.rest(Some(rule), |g| g.area != Area::Servers)?;
+        // What the rule would only guess waits for the user, and so does everything with a program.
+        let all = look.rest(Some(rule), |g| g.fate == Fate::Make)?;
         if all.is_empty() {
             return Ok(Some((a.clone(), look)));
         }

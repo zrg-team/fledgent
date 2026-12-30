@@ -19,11 +19,29 @@ export const AuditCover = painted((c, t) => {
   box(c, 42, 40, 80, 8, 2.5, fixed > 0.5 ? '#1e2c31' : '#c4ced1')
   box(c, 42, 53, 56, 8, 2.5, fixed > 0.5 ? '#1e2c31' : '#c4ced1')
   box(c, 42, 72, mix(126, 60, fixed), 40, 4, '#8fd0c3')
+  c.save()
+  c.beginPath()
+  c.roundRect(42, 72, mix(126, 60, fixed), 40, 4)
+  c.clip()
+  dot(c, 53, 107, 23, '#368c83')
+  dot(c, 89, 102, 20, '#225565')
+  for (let i = 0; i < 9; i++) {
+    const a = (i * Math.PI * 2) / 9
+    dot(c, 73 + Math.cos(a) * 10, 91 + Math.sin(a) * 10, 5, '#fff1cb')
+  }
+  dot(c, 73, 91, 6, '#f8914b')
+  c.restore()
   c.globalAlpha = fixed
   words(c, 112, 76, [56, 50, 54, 36], '#9fb0b5', 9, 4)
   c.globalAlpha = 1
   const spread = mix(3, 0, fixed)
   for (let i = 0; i < 3; i++) box(c, 42 + i * 44 - spread * i, 124 + spread * i, 38, 26, 4, '#e4ebed')
+  for (let i = 0; i < 3; i++) {
+    const x = 48 + i * (44 - spread),
+      y = 130 + i * spread
+    box(c, x, y, 12, 3, 1.5, '#92a9b1')
+    words(c, x, y + 6, [26, 20], '#bbcad0', 5, 2.5)
+  }
   if (scan < 1 && (s < 3.6 || s > 5.4)) {
     const y = 29 + scan * 137
     const g = c.createLinearGradient(0, y - 26, 0, y)
@@ -63,4 +81,4 @@ export const AuditCover = painted((c, t) => {
     digits(c, String(value), 218, y + 0.6, 13, '#fff')
     words(c, 248, y - 6, [44, 30], '#ffffff66', 9, 4)
   }
-}, 7.8)
+}, 7.24)

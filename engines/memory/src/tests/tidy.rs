@@ -1,6 +1,6 @@
 //! What can be better: found, made, left as it is and taken back.
 use super::*;
-use crate::tidy::{Change, Due, Next, Room, Think, What};
+use crate::tidy::{Change, Due, Fate, Next, Room, Think, What};
 use std::time::{Duration, SystemTime};
 
 const RUN: &str =
@@ -37,9 +37,9 @@ impl Desk {
             .collect()
     }
     /// Gives the program what a model has found.
-    fn find(&mut self, place: &str, auto: bool, changes: Value) -> Vec<String> {
+    fn find(&mut self, place: &str, changes: Value) -> Vec<String> {
         let notes = self.asked(place);
-        self.found(json!({ "place": place, "notes": notes, "auto": auto }), changes)
+        self.found(json!({ "place": place, "notes": notes }), changes)
     }
     fn found(&mut self, q: Value, changes: Value) -> Vec<String> {
         let own = q["notes"].as_array().unwrap().iter();
@@ -53,7 +53,7 @@ impl Desk {
     }
     fn make(&mut self, place: &str, change: &Change) -> Done {
         self.look();
-        let done = self.index.apply(place, &change.id, false);
+        let done = self.index.apply(place, &change.id, false, None);
         self.done(done).unwrap()
     }
     fn undo(&mut self, done: &Done) -> Result<Done, String> {
@@ -146,7 +146,7 @@ fn a_repeated_note_goes_and_its_links_follow() {
     assert_eq!((&run["text"], &run["new"]), (&json!(RUN), &json!(true)));
 
     assert!(d
-        .find("shop", false, json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]))
+        .find("shop", json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]))
         .is_empty());
     let room = d.room("shop");
     assert_eq!((room.fresh, room.changes.len()), (0, 1));
@@ -189,13 +189,13 @@ fn a_repeated_note_goes_and_its_links_follow() {
     let room = d.room("shop");
     assert_eq!((room.fresh, room.changes.len(), room.done.len()), (0, 0, 0));
     // What was taken back does not come again, also in other words.
-    d.find("shop", false, json!([change("merge", &["again.md", "run.md"], AGAIN, json!({}))]));
+    d.find("shop", json!([change("merge", &["again.md", "run.md"], AGAIN, json!({}))]));
     assert!(d.room("shop").changes.is_empty());
 }
 #[test]
 fn a_link_that_was_repaired_does_not_block_the_way_back() {
     let (mut d, dir) = shop("near");
-    d.find("shop", false, json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]));
+    d.find("shop", json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]));
     let found = d.room("shop").changes.remove(0);
     let done = d.make("shop", &found);
     let port = d.get(dir.join("port.md")).replace("5173", "4000");
@@ -209,7 +209,7 @@ fn a_link_that_was_repaired_does_not_block_the_way_back() {
     );
     // The other note itself is not overwritten when it is newer.
     let mut d = shop("near-2").0;
-    d.find("shop", false, json!([change("update", &["run.md"], "Run them.", json!({}))]));
+    d.find("shop", json!([change("update", &["run.md"], "Run them.", json!({}))]));
     let found = d.room("shop").changes.remove(0);
     let done = d.make("shop", &found);
     d.put(d.notes("shop").join("run.md"), &note("run", "feedback", "Newer"));
@@ -240,7 +240,7 @@ fn an_outdated_note_is_corrected_where_a_session_sees_it() {
     let more = json!({ "new": new, "proof": [["tool.md", "The dev server moved to port 4000."]],
         "gone": [{ "note": 0, "part": "line", "text": "port 5173" }],
         "added": [{ "part": "line", "text": "port 4000", "doubt": true }] });
-    d.find("shop", false, json!([change("update", &["port.md"], "", more)]));
+    d.find("shop", json!([change("update", &["port.md"], "", more)]));
     let found = d.room("shop").changes.into_iter().find(|c| c.kind == What::Update).unwrap();
     assert_eq!(
         (found.gone[0].note, found.gone[0].doubt, found.added[0].doubt),
@@ -276,18 +276,18 @@ fn a_change_ends_when_one_of_its_memories_does() {
     assert_eq!((room.changes.len(), room.fresh), (0, 1), "the new text is looked at the next time");
 
     // Or after it.
-    d.find("shop", false, merge.clone());
+    d.find("shop", merge.clone());
     let found = d.room("shop").changes.remove(0);
     d.put(dir.join("run.md"), &note("run", "feedback", "Other"));
     assert!(d.room("shop").changes.is_empty());
     d.look();
-    assert_eq!(d.index.apply("shop", &found.id, false).unwrap_err(), "changed");
-    assert_eq!(d.index.apply("shop", "nothing", false).unwrap_err(), "gone");
+    assert_eq!(d.index.apply("shop", &found.id, false, None).unwrap_err(), "changed");
+    assert_eq!(d.index.apply("shop", "nothing", false, None).unwrap_err(), "gone");
     // An older proposal stays, unless something newer is about the same.
-    d.find("shop", false, merge.clone());
-    d.find("shop", false, json!([]));
+    d.find("shop", merge.clone());
+    d.find("shop", json!([]));
     assert_eq!(d.room("shop").changes.len(), 1);
-    d.find("shop", false, json!([change("update", &["run.md"], "Test it.", json!({}))]));
+    d.find("shop", json!([change("update", &["run.md"], "Test it.", json!({}))]));
     assert_eq!(d.kinds("shop"), [What::Update]);
 }
 #[test]
@@ -300,11 +300,7 @@ fn nobody_loses_a_memory_that_goes() {
     assert_eq!(asked.len(), 3);
     // The model keeps the one that only Claude Code reads. The other one stays, with the new text.
     let more = json!({ "new": { "head": { "title": "Cents" }, "text": "All prices are in cents, never floats." } });
-    d.find(
-        "shop",
-        false,
-        json!([change("merge", &["cents.md", "prices-are-in-cents.md"], "", more)]),
-    );
+    d.find("shop", json!([change("merge", &["cents.md", "prices-are-in-cents.md"], "", more)]));
     let found = d.room("shop").changes.into_iter().find(|c| c.kind == What::Merge).unwrap();
     assert_eq!(found.notes[0].title, "Prices are in cents");
     let done = d.make("shop", &found);
@@ -328,7 +324,7 @@ fn nobody_loses_a_memory_that_goes() {
         &"x".repeat(2001),
         json!({})
     )]);
-    d.find("shop", false, long);
+    d.find("shop", long);
     assert!(d.room("shop").changes.iter().all(|c| c.kind != What::Merge));
 }
 #[test]
@@ -381,7 +377,7 @@ fn what_nobody_has_to_be_asked_about() {
 fn what_the_user_wants_to_keep_stays_until_it_changes() {
     let (mut d, dir) = shop("leave");
     let merge = json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]);
-    d.find("shop", false, merge.clone());
+    d.find("shop", merge.clone());
     let found = d.room("shop").changes.remove(0);
     let leave = |back| json!({ "op": "leave", "place": "shop", "change": found.id, "back": back });
     assert_eq!(d.ask(leave(false)), Ok(Value::Null));
@@ -389,18 +385,18 @@ fn what_the_user_wants_to_keep_stays_until_it_changes() {
     assert_eq!(d.ask(leave(true)), Ok(Value::Null));
     assert_eq!(d.kinds("shop"), [What::Merge], "the user can think about it again");
     d.ask(leave(false)).unwrap();
-    d.find("shop", false, merge.clone());
+    d.find("shop", merge.clone());
     assert!(d.room("shop").changes.is_empty());
     d.put(dir.join("again.md"), &note("again", "feedback", "Run `pnpm test` first."));
-    d.find("shop", false, merge);
+    d.find("shop", merge);
     assert_eq!(d.kinds("shop"), [What::Merge]);
     // A contradiction has no change that could be made.
     let both =
         change("conflict", &["run.md", "port.md"], "", json!({ "new": null, "safe": false }));
-    d.find("shop", false, json!([both]));
+    d.find("shop", json!([both]));
     let found = d.room("shop").changes.into_iter().find(|c| c.kind == What::Conflict).unwrap();
     d.look();
-    assert_eq!(d.index.apply("shop", &found.id, false).unwrap_err(), "fixed");
+    assert_eq!(d.index.apply("shop", &found.id, false, None).unwrap_err(), "fixed");
 }
 #[test]
 fn only_memories_of_the_same_agent_are_compared() {
@@ -450,11 +446,16 @@ fn it_works_by_itself_only_when_it_is_on() {
     d.put(dir.join("lost.md"), &note("lost", "project", "Nobody finds this."));
     d.rest();
     assert!(d.due().ask.is_empty() && d.due().make.is_empty());
-    assert!(d.find("shop", true, merge.clone()).is_empty(), "it is off, so nothing is made");
+    assert!(d.find("shop", merge.clone()).is_empty(), "it is off, so nothing is made");
     d.ask(json!({ "op": "auto", "on": true, "client": "codex", "language": "Tiếng Việt" }))
         .unwrap();
     d.put(dir.join("new.md"), &note("new", "project", "Just written"));
-    assert!(d.due().make.is_empty(), "a client may still be writing");
+    let kinds = |d: &mut Desk| -> Vec<What> {
+        let (make, room) = (d.due().make, d.room("shop"));
+        let made = room.changes.iter().filter(|c| make.iter().any(|(_, id)| *id == c.id));
+        made.map(|c| c.kind).collect()
+    };
+    assert_eq!(kinds(&mut d), [What::Merge], "a client may still be writing its list");
     d.rest();
     let now = d.due();
     assert_eq!(
@@ -470,10 +471,10 @@ fn it_works_by_itself_only_when_it_is_on() {
     let now = d.due();
     assert_eq!((now.ask.len(), now.ask[0].near, now.ask[0].client), (1, true, Client::Claude));
     assert!(d.due().ask.is_empty(), "another window does not ask the same");
-    let ids = d.find("shop", true, merge);
+    let ids = d.find("shop", merge);
     assert_eq!(ids.len(), 1);
     d.look();
-    let done = d.index.apply("shop", &ids[0], true);
+    let done = d.index.apply("shop", &ids[0], true, None);
     d.done(done).unwrap();
     assert!(d.room("shop").done[0].auto);
     d.rest();
@@ -512,7 +513,7 @@ fn a_place_can_have_a_choice_of_its_own() {
     d.auto(json!({ "place": "shop", "on": false }));
     assert_eq!(d.choice(None), json!([true, "codex", ["shop"]]));
     let merge = json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]);
-    assert!(d.find("shop", true, merge).is_empty(), "it is off here, so nothing is made");
+    assert!(d.find("shop", merge).is_empty(), "it is off here, so nothing is made");
     d.auto(json!({ "on": true, "client": "claude" }));
     assert_eq!(
         d.choice(Some("shop")),
@@ -574,44 +575,126 @@ fn a_client_that_does_not_answer_is_left_alone() {
     assert!(d.due().ask.is_empty(), "each place once a day");
 }
 #[test]
-fn many_changes_at_once_are_for_the_user() {
-    let mut d = Desk::new("many");
-    let dir = d.notes("shop");
-    for n in 0..14 {
-        d.put(
-            dir.join(format!("n{n}.md")),
-            &note(&format!("n{n}"), "project", &format!("Fact {n}")),
-        );
-    }
-    d.ask(json!({ "op": "auto", "on": true })).unwrap();
-    let changes = |n: usize| -> Value {
-        (0..n)
-            .map(|i| {
-                change(
-                    "merge",
-                    &[&format!("n{}.md", i * 2), &format!("n{}.md", i * 2 + 1)],
-                    "One",
-                    json!({}),
-                )
-            })
-            .collect()
+fn everything_but_a_contradiction_is_decided() {
+    let (mut d, dir) = shop("fate");
+    let dated = |name: &str, day: &str, text: &str| {
+        note(name, "project", text)
+            .replace("metadata:\n", &format!("metadata:\n  modified: {day}\n"))
     };
-    assert_eq!(d.find("shop", true, changes(5)).len(), 5);
-    assert!(d.find("shop", true, changes(6)).is_empty());
+    for (name, day) in [("a", "2026-12-01"), ("b", "2026-12-02"), ("c", "2026-12-03")] {
+        let text = format!("The build takes a minute. It is about {name}.");
+        d.put(dir.join(format!("{name}.md")), &dated(name, day, &text));
+    }
+    let list = d.get(dir.join("MEMORY.md")) + "- [A](a.md)\n- [B](b.md)\n- [C](c.md)\n";
+    d.put(dir.join("MEMORY.md"), &list);
+    d.auto(json!({ "on": true }));
+    let fact = |doubt| json!([{ "note": 0, "part": "text", "text": "A minute.", "doubt": doubt }]);
+    let quote = "The build takes a minute.";
+    let update = |note: &str, from: &str, more: Value| {
+        let mut out = change(
+            "update",
+            &[note],
+            "The build takes an hour.",
+            json!({ "safe": false, "gone": fact(false), "proof": [[from, quote]] }),
+        );
+        out.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        out
+    };
+    let fate = |d: &mut Desk, change: Value| {
+        let make = d.find("shop", json!([change]));
+        let room = d.room("shop");
+        // The ones from before are still there.
+        let found = room.changes.iter().rfind(|c| c.kind != What::List).unwrap();
+        assert_eq!(make.contains(&found.id), found.fate == Fate::Make);
+        found.fate
+    };
+    let unproven = json!({ "added": [{ "part": "text", "text": "An hour.", "doubt": true }] });
+    assert_eq!(fate(&mut d, update("a.md", "b.md", json!({}))), Fate::Make);
+    assert_eq!(fate(&mut d, update("a.md", "b.md", unproven)), Fate::Make, "it is the best guess");
+    let lost = json!({ "gone": fact(true) });
+    assert_eq!(fate(&mut d, update("a.md", "b.md", lost)), Fate::Leave, "nothing may get lost");
+    let blind = json!({ "checked": false });
+    assert_eq!(fate(&mut d, update("a.md", "b.md", blind)), Fate::Leave, "nobody has compared it");
+    assert_eq!(
+        fate(&mut d, update("c.md", "b.md", json!({}))),
+        Fate::Leave,
+        "the newer one counts"
+    );
+    let both = json!({ "new": null, "safe": false, "proof": [["a.md", quote], ["b.md", quote]] });
+    assert_eq!(fate(&mut d, change("conflict", &["a.md", "b.md"], "", both)), Fate::Ask);
+
+    // However many there are, nobody has to go through them. A guess says that it is one.
+    let many: Value = [("a.md", "b.md"), ("b.md", "c.md")]
+        .iter()
+        .map(|(note, from)| update(note, from, json!({})))
+        .chain([change("merge", &["run.md", "again.md"], RUN, json!({}))])
+        .collect();
+    let make = d.find("shop", many);
+    assert_eq!(make.len(), 3);
+    for id in &make {
+        d.look();
+        let done = d.index.apply("shop", id, true, None);
+        d.done(done).unwrap();
+    }
+    let done = d.room("shop").done;
+    let guesses: Vec<_> = done.iter().map(|m| (m.kind, m.guess, m.gone.len())).collect();
+    let wanted = [(What::Merge, false, 0), (What::Update, true, 1), (What::Update, true, 1)];
+    assert_eq!(guesses, wanted);
+    assert_eq!((&*done[1].reason, done[1].proof.len()), ("Why", 1));
+}
+#[test]
+fn the_user_says_which_of_two_is_right() {
+    let (mut d, dir) = shop("right");
+    let old = "Deploy by hand.\n\nThe port is **5173**. It never changes.";
+    d.put(dir.join("ship.md"), &note("ship", "project", old));
+    d.put(dir.join("MEMORY.md"), &(d.get(dir.join("MEMORY.md")) + "- [Ship](ship.md)\n"));
+    let before = d.files();
+    let both = |quote: &str| {
+        let proof = json!([["ship.md", quote], ["port.md", "The dev server is on port 5173."]]);
+        change(
+            "conflict",
+            &["ship.md", "port.md"],
+            "",
+            json!({ "new": null, "safe": false, "proof": proof }),
+        )
+    };
+    let conflict =
+        |d: &mut Desk| d.room("shop").changes.into_iter().find(|c| c.kind == What::Conflict);
+    // It is not clear which words these are, so only the other one can follow.
+    d.find("shop", json!([both("The port is 5173.")]));
+    assert_eq!(conflict(&mut d).unwrap().picks, [0]);
+    d.find("shop", json!([both("The port is **5173**.")]));
+    let found = conflict(&mut d).unwrap();
+    assert_eq!((found.fate, &*found.picks), (Fate::Ask, &[0, 1][..]));
+    d.look();
+    assert_eq!(d.index.apply("shop", &found.id, false, None).unwrap_err(), "fixed");
+    assert_eq!(d.index.apply("shop", &found.id, false, Some(2)).unwrap_err(), "fixed");
+    let done = d.index.apply("shop", &found.id, false, Some(1));
+    let done = d.done(done).unwrap();
+    let text = d.get(dir.join("ship.md"));
+    assert!(text.contains("Deploy by hand.\n\nThe dev server is on port 5173. It never changes."));
+    assert!(d.get(dir.join("port.md")).contains("The dev server is on port 5173."));
     let room = d.room("shop");
-    assert!(room.changes.iter().all(|c| c.kind != What::Merge || !c.safe));
+    let made = &room.done[0];
+    assert_eq!((made.kind, made.less, made.auto, made.guess), (What::Conflict, 0, false, false));
+    assert_eq!(made.gone[0].text, "The port is **5173**.");
+    assert!(conflict(&mut d).is_none());
+    // Taken back, it is as open as before.
+    d.undo(&done).unwrap();
+    assert_eq!(d.files(), before);
+    assert_eq!(conflict(&mut d).unwrap().id, found.id);
 }
 #[test]
 fn half_a_change_is_taken_back() {
     let (mut d, dir) = shop("half");
-    d.find("shop", false, json!([change("merge", &["run.md", "again.md"], "Test.", json!({}))]));
+    d.find("shop", json!([change("merge", &["run.md", "again.md"], "Test.", json!({}))]));
     let found = d.room("shop").changes.remove(0);
     let before = d.files();
     // The list is written last, and this is in its way.
     let block = dir.join(format!(".MEMORY.md.{}.tmp", std::process::id()));
     fs::create_dir(&block).unwrap();
     d.look();
-    assert!(d.index.apply("shop", &found.id, false).unwrap_err().starts_with("write "));
+    assert!(d.index.apply("shop", &found.id, false, None).unwrap_err().starts_with("write "));
     assert_eq!(d.files(), before);
     let room = d.room("shop");
     assert_eq!((room.changes.len(), room.done.len()), (1, 0), "it can be tried again");

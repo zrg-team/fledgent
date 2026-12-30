@@ -26,6 +26,7 @@ import { MemoryFilters } from './MemoryFilters'
 import { PlaceMark, useBoard, usePicture, type By, type Group } from './MemoryGraph'
 import { MemoryList, type Part, type Shown } from './MemoryList'
 import { MemoryPanel } from './MemoryPanel'
+import { MemorySwitches } from './MemorySwitches'
 import { MemoryStage } from './MemoryStage'
 import {
   countBy,
@@ -41,9 +42,9 @@ import {
   type Opened,
 } from './model'
 import { Scale } from './Scale'
-import { Sharing } from './Sharing'
 import { Starts } from './Starts'
 import { askFor, useAsked, useFound, useHome, usePlace } from './store'
+import { doneIn, waitsIn } from './tidy/model'
 import { TidyButton } from './tidy/TidyButton'
 import { useTidy, useWanted } from './tidy/useTidy'
 
@@ -96,7 +97,9 @@ export function MemoryPage({
     [opened, setOpened] = useState<Opened>(),
     [added, setAdded] = useState(''),
     /** How often the search of the app has handed over a text to write down. */
-    [begun, setBegun] = useState(0)
+    [begun, setBegun] = useState(0),
+    /** A warning on another page has just led to what happens by itself. */
+    [pointed, point] = useState(false)
   const one = useBelow(),
     asGraph = !one || view === 'graph',
     asList = !one || view === 'list'
@@ -212,11 +215,21 @@ export function MemoryPage({
     if ('open' in asked) {
       showAll()
       read(asked.open)
+    } else if ('show' in asked) {
+      setOpened(undefined)
+      // Where there is only room for one of them, they are below the list.
+      setView((last.view = 'list'))
+      point(true)
     } else {
       begin(of, asked.write)
       setBegun((n) => n + 1)
     }
   }, [asked])
+  useEffect(() => {
+    if (!pointed) return
+    const timer = setTimeout(() => point(false), 2600)
+    return () => clearTimeout(timer)
+  }, [pointed])
   /** A hub narrows the list to what hangs on it. The one in the middle shows everything again. */
   const pick = useCallback(
     ({ by, id }: Group) => {
@@ -232,12 +245,19 @@ export function MemoryPage({
 
   /* The graph */
 
+  const made = useMemo(() => doneIn(tidy?.places ?? []), [tidy])
   // While the suggestions are open, it shows only what they are about.
   const onMap = useMemo(() => {
-    const changes = tidying ? (tidy?.places.flatMap((p) => p.changes) ?? []) : [],
+    const changes = tidying ? waitsIn(tidy) : [],
       about = new Set(changes.flatMap((c) => [...c.notes, ...c.proof].map((n) => n.id)))
+    // When nothing waits, it is what has got better.
+    if (tidying && !changes.length) for (const { id } of made) if (id) about.add(id)
     return about.size ? (id: string) => about.has(id) && (!matches || matches(id)) : matches
-  }, [tidying, tidy, matches])
+  }, [tidying, tidy, made, matches])
+  const better = useMemo(
+    () => new Map(made.filter((d) => d.auto && d.id && isNew(d)).map((d) => [d.id!, d.at])),
+    [made],
+  )
   const board = useBoard(of)
   const chosenColors = db.agents.flatMap((a) => (a.icon ? [[a.id, a.icon.color]] : [])),
     figures = useMemo(() => new Map(chosenColors as [string, string][]), [JSON.stringify(chosenColors)])
@@ -384,6 +404,7 @@ export function MemoryPage({
               board={board}
               colors={drawn?.colors}
               mixed={mixed}
+              better={better}
               open={press}
               aside={
                 lost > 0 &&
@@ -421,7 +442,12 @@ export function MemoryPage({
             {page &&
               (project ? (
                 <>
-                  <Sharing ctx={project.ctx} />
+                  <MemorySwitches
+                    ctx={project.ctx}
+                    list={page.list}
+                    pointed={pointed}
+                    showTidy={() => show({ kind: 'tidy' })}
+                  />
                   {starts(page)}
                 </>
               ) : (
@@ -445,6 +471,7 @@ export function MemoryPage({
             opened={opened}
             open={show}
             list={shown}
+            made={made}
             colors={drawn?.colors}
             here={here}
             home={home}

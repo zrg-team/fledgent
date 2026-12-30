@@ -1,6 +1,6 @@
-import type { Client, MemoryHome, TidyPlace } from '@fledgent/contracts'
+import type { Client, MemoryHome, TidyChange } from '@fledgent/contracts'
 import { languages, toText, translateText, type Text } from '@fledgent/i18n'
-import { CheckCheck, Sparkles } from 'lucide-react'
+import { CheckCheck, CheckCircle2, LoaderCircle, Sparkles } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { AppCtx, MemoryRequest } from '../../../app/context'
 import { DetailsTitle } from '../../../components/details/DetailsTitle'
@@ -8,7 +8,7 @@ import { More } from '../../../components/More'
 import { Notice } from '../../../components/Notice'
 import { useI18n } from '../../../i18n/I18nProvider'
 import type { Opened } from '../model'
-import { effortOf } from './model'
+import { doneIn, effortOf, isAuto, sortOut } from './model'
 import { TidyAuto } from './TidyAuto'
 import { TidyCard } from './TidyCard'
 import { TidyDone } from './TidyDone'
@@ -22,8 +22,8 @@ const leaves = 260
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * What can be better in one place or in all of them. A client finds it, the user decides, and
- * everything that was done can be taken back.
+ * What can be better in one place or in all of them. A client finds it, and the user decides, or only
+ * what nobody else can decide where it works by itself. Everything that was made can be taken back.
  */
 export function TidyPanel({
   ctx,
@@ -47,7 +47,7 @@ export function TidyPanel({
   open: (what?: Opened) => void
   openPlace?: (id: string) => void
 }) {
-  const { t, locale } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const [asked, setAsked] = useState(false)
   const { value, problem: unread } = useTidy(place, asked)
   const [chosen, choose] = useState<Client | ''>(),
@@ -62,11 +62,15 @@ export function TidyPanel({
   const { run, auto } = value ?? {}
   // Until the next answer, what was just decided is still in this one.
   const decided = left.rev === value?.rev ? left.ids : []
-  const places = (value?.places ?? []).map((p) => ({
-    ...p,
-    changes: p.changes.filter((c) => !decided.includes(c.id)),
-  }))
-  const found = places.filter((p) => p.changes.length),
+  const places = (value?.places ?? []).map((p) => {
+    const changes = p.changes.filter((c) => !decided.includes(c.id))
+    return { ...p, changes, ...sortOut(changes, isAuto(value!, p.id)) }
+  })
+  const found = places.filter((p) => p.waits.length),
+    kept = places.filter((p) => p.stays.length),
+    soon = places.reduce((n, p) => n + p.soon.length, 0),
+    stays = kept.reduce((n, p) => n + p.stays.length, 0),
+    done = doneIn(places),
     looks = !!run || asked,
     effort = effortOf(places, all)
   const client = (chosen ?? value?.client) || undefined
@@ -116,6 +120,7 @@ export function TidyPanel({
       effort={effort}
       all={all}
       found={found.length > 0}
+      auto={!!auto}
       client={client}
       who={auto ? null : who}
       start={() => void start()}
@@ -123,6 +128,35 @@ export function TidyPanel({
   )
   // Before anybody has compared them, that comes first, unless something already waits for the user.
   const first = !looks && !auto && !effort.at && !!effort.own && !found.length
+  const list = (p: (typeof places)[number], changes: TidyChange[], title = '') => (
+    <Suggestions
+      key={p.id}
+      changes={changes}
+      title={title}
+      name={all ? nameOf(p.id) : undefined}
+      show={all && openPlace ? () => openPlace(p.id) : undefined}
+      at={at}
+      leaving={leaving}
+      busy={busy}
+      open={openMemory}
+      apply={(change, right) =>
+        void act(
+          { op: 'memoryApply', place: p.id, change, right },
+          change ? [change] : changes.filter((c) => c.safe).map((c) => c.id),
+        )
+      }
+      leave={(change) => void act({ op: 'memoryLeave', place: p.id, change }, [change])}
+    />
+  )
+  const improved = (
+    <TidyDone
+      list={done}
+      nameOf={all ? nameOf : undefined}
+      busy={busy}
+      undo={(token) => void act({ op: 'memoryRestore', token }).then(toTop)}
+      open={openMemory}
+    />
+  )
   return (
     <>
       <DetailsTitle
@@ -137,7 +171,7 @@ export function TidyPanel({
         {t('tidy.title')}
       </DetailsTitle>
       {/* Who comes to review something should see it at once. */}
-      {!found.length && <p>{t('tidy.about')}</p>}
+      {!found.length && <p>{t(auto ? 'tidy.aboutAuto' : 'tidy.about')}</p>}
       {(problem || unread) && <Notice kind="warn">{translateText(problem || unread!, t)}</Notice>}
       {looks && (
         <TidyRunning
@@ -148,27 +182,36 @@ export function TidyPanel({
         />
       )}
       {first && begin}
-      {found.map((p) => (
-        <Suggestions
-          key={p.id}
-          of={p}
-          name={all ? nameOf(p.id) : undefined}
-          show={all && openPlace ? () => openPlace(p.id) : undefined}
-          at={at}
-          leaving={leaving}
-          busy={busy}
-          open={openMemory}
-          apply={(change) =>
-            void act(
-              { op: 'memoryApply', place: p.id, change },
-              change ? [change] : p.changes.filter((c) => c.safe).map((c) => c.id),
-            )
-          }
-          leave={(change) => void act({ op: 'memoryLeave', place: p.id, change }, [change])}
-        />
-      ))}
+      {found.map((p) => {
+        const count = { count: p.waits.length }
+        return list(p, p.waits, t(isAuto(value!, p.id) ? 'tidy.asks' : 'tidy.suggestions', count))
+      })}
       {value && (
         <>
+          {soon > 0 ? (
+            <div className="tidyNote">
+              <LoaderCircle className="turning" />
+              <span>
+                <b>{t('tidy.soon', { count: soon })}</b>
+                <small>{t('tidy.soonAbout')}</small>
+              </span>
+            </div>
+          ) : (
+            auto &&
+            !found.length &&
+            !looks &&
+            effort.at > 0 && (
+              <div className="tidyNote" data-good>
+                <CheckCircle2 />
+                <span>
+                  <b>{t('tidy.asksNone')}</b>
+                  <small>{t('tidy.last', { time: fmt.time(effort.at) })}</small>
+                </span>
+              </div>
+            )
+          )}
+          {/* Where it works by itself, what came of it is what people want to see. */}
+          {auto && improved}
           {!looks && !auto && !first && begin}
           <TidyAuto
             of={value}
@@ -177,23 +220,27 @@ export function TidyPanel({
             busy={busy}
             flip={() => change(!auto, client)}
           />
+          {stays > 0 && (
+            <More
+              title={t('tidy.kept', { count: stays })}
+              open={kept.some((p) => p.stays.some((c) => c.id === at))}
+            >
+              <p className="tidyQuiet">{t('tidy.keptAbout')}</p>
+              {kept.map((p) => list(p, p.stays))}
+            </More>
+          )}
           {!looks && auto && <More title={t('grow.advanced')}>{begin}</More>}
-          <TidyDone
-            places={places}
-            nameOf={all ? nameOf : undefined}
-            busy={busy}
-            undo={(token) => void act({ op: 'memoryRestore', token }).then(toTop)}
-            open={openMemory}
-          />
+          {!auto && improved}
         </>
       )}
     </>
   )
 }
 
-/** Everything that can be better in one place. */
+/** What can be better in one place. */
 function Suggestions({
-  of: p,
+  changes,
+  title,
   name,
   show,
   at,
@@ -203,56 +250,59 @@ function Suggestions({
   leave,
   open,
 }: {
-  of: TidyPlace
+  changes: TidyChange[]
+  /** How many wait for the user. Empty where they do not wait. */
+  title: string
   /** Only on the page for all places. */
   name?: string
   show?: () => void
   at?: string
   leaving: string[]
   busy: boolean
-  /** Makes one change, or all that are safe. */
-  apply: (change?: string) => void
+  /** Makes one change, or all that are safe. Of those that disagree, `right` is right. */
+  apply: (change?: string, right?: number) => void
   leave: (change: string) => void
   open: (id: string, from: string) => void
 }) {
   const { t } = useI18n()
-  const safe = p.changes.filter((c) => c.safe).length,
-    count = t('tidy.suggestions', { count: p.changes.length })
+  const safe = title ? changes.filter((c) => c.safe).length : 0
   return (
     <section className="tidyPlace">
-      <div className="tidyBar">
-        <h3>
-          {name ? (
-            <>
-              {show ? (
-                <button className="link" onClick={show}>
-                  {name}
-                </button>
-              ) : (
-                name
-              )}
-              <small>{count}</small>
-            </>
-          ) : (
-            count
+      {(name || title) && (
+        <div className="tidyBar">
+          <h3>
+            {name ? (
+              <>
+                {show ? (
+                  <button className="link" onClick={show}>
+                    {name}
+                  </button>
+                ) : (
+                  name
+                )}
+                {title && <small>{title}</small>}
+              </>
+            ) : (
+              title
+            )}
+          </h3>
+          {safe > 1 && (
+            <button className="btn small soft" disabled={busy} onClick={() => apply()}>
+              <CheckCheck />
+              {t('tidy.applySafe', { count: safe })}
+            </button>
           )}
-        </h3>
-        {safe > 1 && (
-          <button className="btn small soft" disabled={busy} onClick={() => apply()}>
-            <CheckCheck />
-            {t('tidy.applySafe', { count: safe })}
-          </button>
-        )}
-      </div>
+        </div>
+      )}
       <ul>
-        {p.changes.map((c) => (
+        {changes.map((c) => (
           <TidyCard
             key={c.id}
             change={c}
             leaving={leaving.includes(c.id)}
             busy={busy}
             shown={c.id === at}
-            apply={() => apply(c.id)}
+            apply={(right) => apply(c.id, right)}
             leave={() => leave(c.id)}
             open={(id) => open(id, c.id)}
           />

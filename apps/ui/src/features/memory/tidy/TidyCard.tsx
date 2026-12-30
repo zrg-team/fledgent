@@ -1,13 +1,11 @@
-import type { TidyChange, TidyFact, TidySide } from '@fledgent/contracts'
-import { ChevronDown, CornerDownRight, FileText, Minus, Plus, ShieldCheck } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { TidyChange, TidySide } from '@fledgent/contracts'
+import { Check, ChevronDown, CornerDownRight, FileText, ShieldCheck } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Chip } from '../../../components/Chip'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { Markdown, Names } from '../../terminals/Markdown'
 import { sureOf, tidyIcons } from './model'
-
-/** So many statements are shown at once. */
-const few = 4
+import { Facts, Proof, quiet } from './TidyFacts'
 
 /** One suggestion: what is wrong, what changes, why, and what to do about it. */
 export function TidyCard({
@@ -25,7 +23,8 @@ export function TidyCard({
   busy: boolean
   /** The user comes back to this one. */
   shown: boolean
-  apply: () => void
+  /** Makes it. Of memories that disagree, the one at this place is right. */
+  apply: (right?: number) => void
   leave: () => void
   /** Opens a memory. */
   open: (id: string) => void
@@ -66,11 +65,11 @@ export function TidyCard({
             </div>
           )}
           {c.kind === 'conflict' ? (
-            <Against of={c} open={open} />
+            <Against of={c} busy={busy} right={apply} open={open} />
           ) : (
             <>
               <Notes of={c.notes} open={open} />
-              <Facts of={c} />
+              <Facts of={c} checked={c.checked} />
               <Proof of={c} open={open} />
             </>
           )}
@@ -81,7 +80,7 @@ export function TidyCard({
             {t(c.kind === 'conflict' ? 'tidy.leaveBoth' : 'tidy.leave')}
           </button>
           {c.kind !== 'conflict' && (
-            <button className="btn small" disabled={busy} onClick={apply}>
+            <button className="btn small" disabled={busy} onClick={() => apply()}>
               {t(`tidy.do_${c.kind}`)}
             </button>
           )}
@@ -90,9 +89,6 @@ export function TidyCard({
     </li>
   )
 }
-
-/** The name of another note inside a text. The notes themselves are buttons beside it. */
-const quiet = (name: string): ReactNode => <i className="tidyName">{name.replace(/\.md$/, '')}</i>
 
 /** The memories of a change. Of several, the first one stays and the others go into it. */
 function Notes({ of, open }: { of: TidySide[]; open: (id: string) => void }) {
@@ -113,12 +109,23 @@ function Notes({ of, open }: { of: TidySide[]; open: (id: string) => void }) {
   )
 }
 
-/** What disagrees: each memory with its own words. */
-function Against({ of: c, open }: { of: TidyChange; open: (id: string) => void }) {
+/** What disagrees: each memory with its own words. One click says which one is right. */
+function Against({
+  of: c,
+  busy,
+  right,
+  open,
+}: {
+  of: TidyChange
+  busy: boolean
+  right: (at: number) => void
+  open: (id: string) => void
+}) {
   const { t } = useI18n()
+  const picks = c.picks ?? []
   return (
     <ul className="tidyAgainst">
-      {c.notes.map((n) => (
+      {c.notes.map((n, at) => (
         <li key={n.id}>
           {c.proof
             .filter((p) => p.id === n.id)
@@ -131,91 +138,18 @@ function Against({ of: c, open }: { of: TidyChange; open: (id: string) => void }
             <FileText />
             {n.title}
           </button>
+          {picks.includes(at) && (
+            <button className="btn small" disabled={busy} onClick={() => right(at)}>
+              <Check />
+              {t('tidy.right')}
+            </button>
+          )}
         </li>
       ))}
       <li>
-        <small>{t('tidy.about_conflict')}</small>
+        <small>{t(picks.length ? 'tidy.about_pick' : 'tidy.about_conflict')}</small>
       </li>
     </ul>
-  )
-}
-
-/** Every statement that goes and every one that is new. Those with a doubt come first. */
-function Facts({ of: c }: { of: TidyChange }) {
-  const { t } = useI18n()
-  const [all, showAll] = useState(false)
-  const rows = [
-    ...c.gone.map((f) => ({ ...f, way: 'goes' as const })),
-    ...c.added.map((f) => ({ ...f, way: 'comes' as const })),
-  ]
-  if (!rows.length) return null
-  const doubts = rows.filter((f) => f.doubt)
-  // Memories that say the same differ in their words only, so the words alone would look like a loss.
-  const first = c.kind === 'merge' && c.checked ? doubts : rows.length > few ? pick(rows, doubts) : rows
-  const shown = all ? rows : first
-  return (
-    <div className="tidyFacts">
-      {shown.length > 0 && (
-        <ul>
-          {shown.map((f, i) => (
-            <li key={i} data-way={f.way} data-doubt={f.doubt}>
-              {f.way === 'goes' ? (
-                <Minus role="img" aria-label={t('tidy.goes')} />
-              ) : (
-                <Plus role="img" aria-label={t('tidy.comes')} />
-              )}
-              <div className="memText">
-                <Part of={f} />
-                {f.doubt && <em>{t(f.way === 'goes' ? 'tidy.lost' : 'tidy.unproven')}</em>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!all && shown.length < rows.length && (
-        <button className="link" onClick={() => showAll(true)}>
-          {t(shown.length ? 'tidy.allFacts' : 'tidy.wording', { count: rows.length })}
-          <ChevronDown />
-        </button>
-      )}
-    </div>
-  )
-}
-/** The first few in their order, with every doubt among them. */
-function pick<T>(rows: T[], doubts: T[]) {
-  const chosen = new Set([...doubts, ...rows].slice(0, Math.max(few, doubts.length)))
-  return rows.filter((r) => chosen.has(r))
-}
-function Part({ of: f }: { of: TidyFact }) {
-  const { t } = useI18n()
-  if (f.part === 'file') return <code>{f.text}</code>
-  return (
-    <>
-      {f.part !== 'text' && <small>{t(`tidy.part_${f.part}`)}</small>}
-      <Markdown text={f.part === 'line' ? f.text.replace(/^[-*+]\s+/, '') : f.text} />
-    </>
-  )
-}
-
-/** What another memory says, word for word. */
-function Proof({ of: c, open }: { of: TidyChange; open: (id: string) => void }) {
-  const { t } = useI18n()
-  if (!c.proof.length) return null
-  return (
-    <div className="tidyProof">
-      <small>{t('tidy.proof')}</small>
-      {c.proof.map((p, i) => (
-        <blockquote key={i}>
-          <div className="memText">
-            <Markdown text={p.quote} />
-          </div>
-          <button className="link" onClick={() => open(p.id)}>
-            <FileText />
-            {p.title}
-          </button>
-        </blockquote>
-      ))}
-    </div>
   )
 }
 

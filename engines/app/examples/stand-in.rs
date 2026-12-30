@@ -45,10 +45,12 @@ fn memories(q: &Value) -> Value {
             "ask": due().unwrap_or_else(|| json!([]))
         }),
         Some("tidy") if q["rev"] == "r1" => Value::Null,
-        Some("tidy") => json!({ "rev": "r1", "auto": true, "places": [{ "changes": [
+        Some("tidy") => {
+            json!({ "rev": "r1", "auto": true, "places": [{ "id": q["place"], "changes": [
             { "id": "c1", "safe": true }, { "id": "c2", "safe": false }, { "id": "never", "safe": true },
             { "id": "c3", "safe": true }
-        ] }] }),
+        ] }] })
+        }
         Some("apply") if q["change"] == "never" => return json!({ "error": "gone" }),
         Some("apply") => json!({ "id": "n", "token": q["change"], "tell": [], "untell": [] }),
         _ => Value::Null,

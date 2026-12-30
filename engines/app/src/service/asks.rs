@@ -193,7 +193,7 @@ pub enum Request {
     MemorySwitch { client: Client, on: bool },
     MemoryLook { place: Option<String>, client: Option<Client>, language: String },
     MemoryStop,
-    MemoryApply { place: String, change: Option<String> },
+    MemoryApply { place: String, change: Option<String>, right: Option<usize> },
     MemoryLeave { place: String, change: String, back: Option<bool> },
     MemoryAuto(Alone),
     RemoveAgent,

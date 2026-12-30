@@ -128,7 +128,7 @@ Each client knows something else about your project. So Fledgent compares them f
 
 **Finish later** saves only the project. A button on its **Overview** brings you back to where you were.
 
-Everything can be changed afterwards: the switches under **Auto learn**, and what was settled in **Your clients** on the [Overview](#overview).
+Everything can be changed afterwards: the switches under your project on the [Overview](#overview) or under **Auto learn**, and what was settled in **Your clients**.
 
 ## Overview
 
@@ -136,7 +136,7 @@ The **Overview** shows your whole project on one map, from left to right:
 
 1. **What it learns from.** Your **Sessions** and your **Documents**, with what became of them.
 2. **What it has.** The **Grown** card lists its skills, and below it are its **Memory** and what you gave it: **Instructions**, **MCP servers**, **Installed skills**, **Apps**, the command-line tools of this computer, **Freehand** and the project folder.
-3. **Your project,** in the middle of it all. It says how much it has learned and how much of that is from this week. Below are the three things that it can do by itself.
+3. **Your project,** in the middle of it all. It says how much it has learned and how much of that is from this week. Below are the five things that it can do by itself, each with a switch: learn from sessions, learn from documents, [optimize memories](#optimize-memories), use [one shared memory](#one-memory-for-all-clients) and [sync instructions and skills](#what-your-clients-do-not-have-in-common).
 4. **Who works with it.** **Your clients** with what each of them gets and [what they do not have in common](#what-your-clients-do-not-have-in-common), the sessions that are **Running** now, and the newest **Results**.
 
 **Every node opens in its place.** Select it for what is in it, and select one of its lines for more. **Details** opens all of them at once, and **Compact** closes them. Nodes make room for each other, so nothing is covered. You can drag them, and the map keeps their places.
@@ -144,6 +144,13 @@ The **Overview** shows your whole project on one map, from left to right:
 **The usual next step is a button on the node:** rescan the sessions, add documents, a server or a client, test or publish a skill, write a memory or your own instructions, start a session, open a result or the folder. All of it happens on the map. Only links with the name of a page, such as **Open Sessions**, and the arrow in the head of a card lead to another page.
 
 **What waits for you is orange,** and the button at the top right has the number. Select it for the whole list, with a button for each entry.
+
+**When your clients do not know the same,** the node says so in orange, and so does the switch that solves it:
+
+- **Memory** shows how many memories are **not shared**. Select it to open the **Memory** tab, where one switch shares them.
+- **Instructions** shows how many **mismatches** there are. **Sync** on the node solves them and those that come later. Select the number to see them first.
+
+Both only count the clients that work with this project.
 
 The bar at the bottom has what concerns the whole project: **Rescan**, **Profile** and **Optimize project**.
 
@@ -517,7 +524,7 @@ Fledgent never changes the `CLAUDE.md` or `AGENTS.md` of a repo for this.
 
 ### One memory for all clients
 
-At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, and under **Auto learn** at the top of it. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
+At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, under your project on the **Overview**, and under **Auto learn** at the top. While it is off and a client misses a memory, the tab and the **Overview** say how many. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
 
 - **Which notes:** those that Claude Code keeps for this project. When it keeps none, because it is not installed or its memory is off, the project gets a folder in `~/.fledgent/memory/projects`.
 - **What a session gets:** a list of the most useful notes that its client does not know yet. It can read them, search in all of them, and write new ones. Each note says which client wrote it.
@@ -538,7 +545,10 @@ Fledgent finds these mismatches and solves them **without changing one of your f
 - **Select the line** for the list. Each entry says who misses something, or has all versions with their file. There you choose which version counts with **Use this**, or keep both with **Leave it**.
 - **One rule can decide the rest:** the version changed last, the one that most clients have, or the one of a client.
 - **Settled** at the end of the list has everything that you have solved or left. **Take back** opens it again.
-- **Settle what differs later** under **Auto learn** applies your rule to new mismatches as well, each time that a session starts or you open the project. A new MCP server always waits for you, and so does what you have taken back.
+- **Sync instructions and skills** solves all of them by one rule, now and later: each time that a session starts or you open the project. The switch is under your project on the **Overview** and under **Auto learn**, where you can also choose the rule. At first, the version changed last counts.
+  - **You are asked only where the rule would have to guess,** for example when both files were changed at the same moment, or when a client cannot read a file. The line then says how many need your decision, and one rule can settle all of them.
+  - **Settled** shows each of them with its versions and the one in use. **Use this** takes another one, and **Take back** leaves both as they are from then on.
+  - **An MCP server is never turned on by itself.** It is listed under those that stay as they are, and so is what somebody has taken out on purpose.
 
 The same works in a terminal:
 
@@ -553,7 +563,7 @@ fledgent sync auto newer    # settle what differs later by this rule, or `off`
 - **Skills:** a session is told where to find a skill that its client does not look for, or which of two versions counts.
 - **MCP servers:** Fledgent turns the server on for the project, so that every client reaches it through Freehand.
 
-**Safe** is only what nobody contradicts. When two files say something different, Fledgent decides alone only if just one of them has changed since both were the same, or if the project shows it: with a `pnpm-lock.yaml`, "use pnpm" is right. For all others one answer is enough: with `sync solve --all --rest newer` the side counts that was changed last, with `--rest most` the one that most clients have, and with `--rest claude` the one of this client. You can also choose for a single one with `sync solve ID --with NUMBER`, or leave it as it is with `sync leave ID`. A server that a file of the project names always waits for you, because it starts a program that somebody else may have chosen.
+**Safe** is only what nobody contradicts. When two files say something different, Fledgent decides alone only if just one of them has changed since both were the same, or if the project shows it: with a `pnpm-lock.yaml`, "use pnpm" is right. For all others one answer is enough: with `sync solve --all --rest newer` the side counts that was changed last, with `--rest most` the one that most clients have, and with `--rest claude` the one of this client. You can also choose for a single one with `sync solve ID --with NUMBER`, or leave it as it is with `sync leave ID`. A server that a file of the project names is never turned on without you, because it starts a program that somebody else may have chosen.
 
 A solution belongs to the texts that you have seen. When one of them changes later, the mismatch is open again, unless a rule settles it. **Sessions that you start outside Fledgent** only read the files of their client, so they do not get any of this.
 
@@ -571,16 +581,19 @@ Some of them need no client and are there at once: a note that nobody finds, a l
 | --- | --- |
 | **These say the same** | One memory stays, and the others go into it. Links to them lead to the one that stays |
 | **No longer true** | A newer memory shows that a sentence is wrong. Only this sentence is changed |
-| **These disagree** | Nothing shows which one is right. Open the one that is wrong, or select **Both are right** |
+| **These disagree** | Nothing shows which one is right. **This one is right** makes the other one say the same. You can also correct one yourself, or select **Both are right** |
 | **Nobody finds it** | A line in the list leads to the note again |
 | **A line that leads nowhere** | The note is gone, and its line goes as well |
 | **The same note twice** | One of the two files goes |
 
 - **Safe** means that nothing gets lost, and that another memory proves everything new. **Look first** marks the sentence that could get lost or that nothing proves.
 - **Keep as it is** leaves everything as it was, and the same is not suggested again.
-- **Undo** takes a change back, also later under **Done lately**, for 30 days. What you take back is not suggested again.
-- **Optimize automatically** is off at first. Once it is on, new memories are compared by themselves while the app is open: each project at most once a day, and at most six of them a day. Only safe changes are made, and each is marked **auto**. When many changes would be made at once, they wait for you.
-  - **For one project**, turn it on here in its **Memory** tab, under **Auto learn** at the top of the project, or in its **Settings**. It is the same switch everywhere. **Auto learn** also shows when the memories were compared and what came of it.
+- **Improved** lists what was changed in the last 30 days. Select an entry to see what went, what came and why. The button beside it brings the old version back, and **Restore all** does that for all of them. An open memory has the same under **Earlier versions**. What you restore is left alone from then on.
+- **Optimize automatically** is off at first. Once it is on, new memories are compared by themselves while the app is open: each project at most once a day, and at most six of them a day.
+  - **Fledgent decides.** Each change is marked **auto**, and **Best guess** when not every detail in it is proven. An improved memory has a small star in the list for a week.
+  - **You are asked only about contradictions:** when two memories disagree and nothing shows which one is right. Then the button says **Review**, and the **Overview** says so in orange.
+  - **What could lose something stays as it was.** The panel has these below, closed, and you can still make each change yourself.
+  - **For one project**, turn it on in its **Memory** tab, under your project on the **Overview**, under **Auto learn** at the top, or in its **Settings**. It is the same switch everywhere. **Auto learn** also shows when the memories were compared and what came of it.
   - **For all projects**, turn it on in the same panel on the **Memory** page of the main menu. It also counts for projects that you add later. You can still turn it off for one of them, and the panel then names it.
 - **What is not compared:** what a client keeps in order itself, such as the notebook of Codex, and the rules that you wrote yourself.
 

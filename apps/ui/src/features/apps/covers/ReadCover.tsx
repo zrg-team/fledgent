@@ -40,7 +40,7 @@ export const ReadCover = painted((c, t) => {
   const left: Point[] = [[160, 100], [128, 90], [78, 94], [48, 101], [40, 160], [74, 152], [126, 150], [160, 161]] // prettier-ignore
   const right = left.map(([x, y]) => [320 - x, y] as const)
   c.save()
-  c.translate(0, 6)
+  c.translate(0, 2)
   shape(
     c,
     [
@@ -53,6 +53,18 @@ export const ReadCover = painted((c, t) => {
     '#7c2f3a',
   )
   c.restore()
+  for (const page of [left, right]) {
+    shape(
+      c,
+      page.map(([x, y]) => [x, y + 4]),
+      '#bd9b70',
+    )
+    shape(
+      c,
+      page.map(([x, y]) => [x, y + 2]),
+      '#e8d4aa',
+    )
+  }
   shape(c, left, '#f8efdc')
   shape(c, right, '#fff8e9')
   shape(
@@ -98,6 +110,17 @@ export const ReadCover = painted((c, t) => {
   }
   text(-1, !second, second)
   text(1, second, false)
+  shape(
+    c,
+    [
+      [239, 95],
+      [251, 97],
+      [253, 121],
+      [247, 116],
+      [241, 120],
+    ],
+    '#d75641',
+  )
   const flip = part(s, 9.4, 10)
   if (flip) {
     const x = 160 + Math.cos(flip * Math.PI) * 118,

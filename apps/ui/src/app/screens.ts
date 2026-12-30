@@ -8,9 +8,11 @@ import { Library } from '../features/library/Library'
 import { Mcp } from '../features/mcp/Mcp'
 import { Settings } from '../features/settings/Settings'
 import { Skills } from '../features/skills/Skills'
-import { AgentStorage } from '../features/storage/AgentStorage'
 import { Studio } from '../features/studio/Studio'
+import { part } from '../lib/part'
 import type { AgentPage, Ctx } from './context'
+
+const AgentStorage = part(() => import('../features/storage/AgentStorage').then((m) => m.AgentStorage))
 
 /** Pages that scroll in a frame. The maps fill the window instead. */
 export type FramedPage = Exclude<

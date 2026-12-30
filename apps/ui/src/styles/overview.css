@@ -349,9 +349,11 @@
 }
 
 /* ---------- Memory ---------- */
+/* The words beside it need the room more. */
 .nodeRow > .whStars {
-  flex: none;
-  width: 118px;
+  flex: 0 9999 118px;
+  width: 0;
+  min-width: 62px;
   height: 42px;
   overflow: visible;
 }
@@ -366,12 +368,49 @@
 .nodeRow.whMemory {
   padding-block: 7px;
 }
+.nodeRow.whMemory > span {
+  flex: 1 1 auto;
+}
 .node.main > .whMemory > svg:first-child {
   color: var(--accent);
 }
 .nodeRow.whMemory > em {
   color: var(--ink);
   font-weight: 600;
+}
+/* Something is wrong here. It is a way to where it is solved, so it looks like one below the pointer. */
+.whWarn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-start;
+  justify-self: start;
+  /* Its text begins where the name above it does. */
+  max-width: calc(100% + 5px);
+  min-width: 0;
+  margin: 1px 0 0 -5px;
+  padding: 1px 6px 1px 5px;
+  border-radius: 6px;
+  color: var(--caution);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: left;
+}
+.whWarn:hover {
+  background: var(--caution-soft);
+  box-shadow: inset 0 0 0 1px var(--caution-edge);
+}
+.whWarn > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.whTool > .whWarn {
+  margin-block: 0;
+}
+.whTool > .whWarn ~ :is(em, .whQuick):not(em ~ .whQuick) {
+  margin-left: auto;
 }
 /* What it was given is one quiet line for each kind. What it has learned stands out beside that. */
 .nodeRow.whTool {
@@ -486,6 +525,9 @@
 .whAuto > [data-on] svg {
   color: var(--accent);
 }
+.whAuto > [data-problem] svg {
+  color: var(--caution);
+}
 .whAuto label > span {
   display: grid;
   flex: 1;
@@ -585,6 +627,17 @@
 .whSide .whPath {
   flex: 1;
   min-width: 0;
+}
+.whUsed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.whUsed svg {
+  width: 12px;
+  height: 12px;
 }
 .whRule select {
   flex: 1 1 150px;
@@ -1137,13 +1190,17 @@
   padding-left: 13px;
 }
 /* The names need the room more than the signs beside them. */
-.wholeBoard[data-narrow] :is(.whAuto label > svg, .whAuto label small),
+.wholeBoard[data-narrow] :is(.whAuto label > svg, .whAuto label small:not([data-asks])),
 .wholeBoard[data-narrow] :is([data-move='sessions'], [data-move='documents']) .whFace > svg:first-child,
 .wholeBoard[data-narrow] .nodeLine .whDays {
   display: none;
 }
 .wholeBoard[data-narrow] .whTool > small {
   visibility: hidden;
+}
+/* Its sign alone says it here. The words are in its tip. */
+.wholeBoard[data-narrow] .whTool > .whWarn > span {
+  display: none;
 }
 .wholeBoard[data-narrow] .whAuto > label {
   gap: 6px;

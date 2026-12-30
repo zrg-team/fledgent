@@ -1,4 +1,4 @@
-import { box, clamp, digits, dot, part, shadow, shape, words, type Ctx, type Point } from './draw'
+import { box, clamp, digits, dot, line, part, shadow, shape, words, type Ctx, type Point } from './draw'
 import { painted } from './painted'
 
 const colors = [
@@ -19,18 +19,91 @@ function card(c: Ctx, i: number) {
   c.beginPath()
   c.roundRect(0, 0, size, size, 6)
   c.clip()
-  const top: Point[] = Array.from({ length: 20 }, (_, k) => [k * 6.4, hill(i * size + k * 6.4)])
-  shape(c, [...top, [size, size], [0, size]], ink + '2e')
-  shape(c, [...top.map(([x, y]) => [x, y + 15] as const), [size, size], [0, size]], ink + '40')
-  c.restore()
-  if (i % 5 === 0) {
-    words(c, 11, 16, [84, 70, 50], ink, 14, 9)
-    dot(c, 96, 68, 9, '#ffd166')
+  const top: Point[] = Array.from({ length: 31 }, (_, k) => [k * 4, hill(i * size + k * 4)])
+  const sun = i === 0 ? '#ffe7ae' : '#ff915f'
+  dot(c, 81, 48, 26, sun)
+  for (let j = 0; j < 4; j++) box(c, 48 + 7 * j, 51 + 5 * j, 74, 2, 0, paper)
+  // A panorama continues across the gutters.
+  shape(c, [...top, [size, size], [0, size]], '#428987')
+  shape(c, [...top.map(([x, y]) => [x, y + 12] as const), [size, size], [0, size]], '#18485d')
+  if (i % 2 === 1) {
+    shape(
+      c,
+      [
+        [0, 97],
+        [28, 86],
+        [68, 101],
+        [118, 93],
+        [118, 118],
+        [0, 118],
+      ],
+      '#3aafad',
+    )
+    shape(
+      c,
+      [
+        [38, 91],
+        [67, 91],
+        [61, 97],
+        [44, 97],
+      ],
+      '#102e49',
+    )
+    shape(
+      c,
+      [
+        [53, 60],
+        [53, 89],
+        [34, 89],
+      ],
+      '#da5841',
+    )
+    shape(
+      c,
+      [
+        [56, 68],
+        [56, 89],
+        [70, 89],
+      ],
+      '#ffbc68',
+    )
+    for (let k = 0; k < 4; k++) box(c, 41 + (k % 2) * 6, 100 + 4 * k, 18 - k * 3, 1, 0, '#fff9ce')
   } else {
-    digits(c, String(i % 5), 11, 24, 26, ink, 'left')
-    words(c, 11, 42, [72, 56], ink, 9, 5)
-    words(c, 11, 62, [i % 2 ? 60 : 78, 44], ink + '88', 7, 3)
+    for (let k = 0; k < 10; k++) {
+      const x = 7 + 11 * k,
+        y = hill(i * size + x) + 16
+      shape(
+        c,
+        [
+          [x - 10, y],
+          [x, y - 18 - ((k * 13) % 25)],
+          [x + 10, y],
+        ],
+        '#18485d',
+      )
+    }
   }
+  for (const [x, y] of [
+    [51, 24],
+    [61, 18],
+    [78, 30],
+  ] as const)
+    line(
+      c,
+      [
+        [x - 4, y - 2],
+        [x, y],
+        [x + 4, y - 3],
+      ],
+      1.4,
+      ink,
+    )
+  if (i === 0) words(c, 11, 12, [32, 54, 34], ink, 10, 6)
+  else {
+    digits(c, String(i).padStart(2, '0'), 10, 18, 19, ink, 'left')
+    words(c, 11, 33, [33, 24], ink, 6, 3)
+  }
+  c.restore()
 }
 /** Pictures for a post that people swipe through. */
 export const SwipeCover = painted((c, t) => {
@@ -55,7 +128,7 @@ export const SwipeCover = painted((c, t) => {
     box(c, 138 + i * 9.6 - on * 2, 156, 5 + on * 5, 5, 2.5, on > 0.5 ? '#ffffff' : '#ffffff66')
   }
   // A thumb
-  const swipe = (s - 1) % 1.9,
+  const swipe = ((s - 1 + 2.2) % 1.9) - 0.3,
     live = s > 0.7 && s < 7.5 ? part(swipe, -0.3, 0) - part(swipe, 0.45, 0.7) : 0
   if (live > 0) dot(c, 218 - part(swipe, 0, 0.55) * 78, 118, 11, `rgba(255,255,255,${live * 0.6})`)
-}, 1.25)
+}, 2.65)

@@ -1,5 +1,5 @@
 import type { Memory } from '@fledgent/contracts'
-import { Clock3, TriangleAlert, UsersRound } from 'lucide-react'
+import { Clock3, Sparkles, TriangleAlert, UsersRound } from 'lucide-react'
 import { memo, type CSSProperties } from 'react'
 import { Marked } from '../../components/Marked'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -18,6 +18,7 @@ export const MemoryRow = memo(function MemoryRow({
   words,
   chosen,
   added,
+  better,
   open,
 }: {
   memory: Memory
@@ -34,6 +35,8 @@ export const MemoryRow = memo(function MemoryRow({
   chosen: boolean
   /** The user has added it just now. */
   added: boolean
+  /** When Fledgent has improved it, if that was lately. */
+  better?: number
   open: (id: string) => void
 }) {
   const { t, fmt } = useI18n()
@@ -68,6 +71,13 @@ export const MemoryRow = memo(function MemoryRow({
               data-tip={t('memory.how_helper', { name: m.by })}
             />
           )
+        )}
+        {better !== undefined && (
+          <Sparkles
+            data-better
+            aria-label={t('tidy.done')}
+            data-tip={t('tidy.improvedAt', { time: fmt.time(better) })}
+          />
         )}
         <time dateTime={new Date(m.at).toISOString()}>{fmt.moment(m.at)}</time>
       </span>

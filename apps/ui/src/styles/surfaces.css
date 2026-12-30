@@ -191,7 +191,7 @@ button.card:hover:not(:disabled) {
   border-top: 1px solid var(--hair);
 }
 /* A row can have a button of its own at its end. */
-.rowList :is(button:not(:where(.row *)), .row) {
+.rowList :is(button:not(:where(.row *, .tidyMore *)), .row) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -204,11 +204,11 @@ button.card:hover:not(:disabled) {
   line-height: 1.45;
   text-align: left;
 }
-.rowList button:not(:where(.row *)):hover {
+.rowList button:not(:where(.row *, .tidyMore *)):hover {
   background: var(--hov);
   color: var(--ink);
 }
-.rowList button:not(:where(.row *)):focus-visible {
+.rowList button:not(:where(.row *, .tidyMore *)):focus-visible {
   outline-offset: -2px;
 }
 .rowList :is(button, .row) > span:not(.clientLogo, .shelfMark, .avatar, .tile, .chip) {

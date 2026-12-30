@@ -200,7 +200,8 @@ impl Tidy {
         let problem = problem.filter(|(at, _)| place.is_none_or(|p| p == at)).map(|(_, why)| why);
         let run = self.run();
         let counted = run.as_ref().map(|run| (&run.id, run.since, run.step, run.steps));
-        let here = short(&js::text(&(counted, &problem)));
+        let refused = self.refused.lock().clone();
+        let here = short(&js::text(&(counted, &problem, refused.len())));
         let seen = rev.split_once(' ').filter(|(_, before)| *before == here).map(|(seen, _)| seen);
         let q = js::row([
             ("op", Some("tidy".into())),
@@ -212,6 +213,16 @@ impl Tidy {
             let rev = format!("{} {here}", found["rev"].as_str().unwrap_or_default());
             (found["rev"], found["run"]) = (rev.into(), serde_json::to_value(run)?);
             found["problem"] = serde_json::to_value(problem)?;
+            for room in found["places"].as_array_mut().into_iter().flatten() {
+                let place = room["id"].as_str().unwrap_or_default().to_owned();
+                for change in room["changes"].as_array_mut().into_iter().flatten() {
+                    let id = change["id"].as_str().unwrap_or_default().to_owned();
+                    // It did not work by itself, so it waits for the user.
+                    if refused.contains(&(place.clone(), id)) {
+                        change["fate"] = "ask".into();
+                    }
+                }
+            }
         }
         Ok(found)
     }
@@ -219,9 +230,13 @@ impl Tidy {
         match r {
             Request::MemoryLook { place, client, language } => {
                 let look = Look { place: place.as_deref(), client: *client, language };
-                let done = self.look(app, &look, None)?;
-                let stopped = done.stopped.then_some(true);
-                return Ok(Done { found: Some(done.found), stopped, ..Done::default() });
+                let Outcome { found, make, stopped } = self.look(app, &look, None)?;
+                let wanted = make.len();
+                let made = self.make(app, make).len();
+                // What did not work by itself waits for the user, too.
+                let found = Some(found + wanted - made);
+                let (made, stopped) = (Some(made).filter(|n| *n > 0), stopped.then_some(true));
+                return Ok(Done { found, made, stopped, ..Done::default() });
             }
             Request::MemoryStop => self.stop(),
             Request::MemoryLeave { place, change, back } => {
@@ -248,11 +263,11 @@ impl Tidy {
                     self.begin(app, place.clone());
                 }
             }
-            Request::MemoryApply { place, change: Some(change) } => {
-                let q = json!({ "op": "apply", "place": place, "change": change });
+            Request::MemoryApply { place, change: Some(change), right } => {
+                let q = json!({ "op": "apply", "place": place, "change": change, "right": right });
                 return app.memory.make(app, q);
             }
-            Request::MemoryApply { place, change: None } => return self.safe(app, place),
+            Request::MemoryApply { place, change: None, .. } => return self.safe(app, place),
             _ => return Err(fault!("invalidInput")),
         }
         Ok(Done::default())
@@ -414,7 +429,7 @@ impl Tidy {
                 let (client, stop) = (own, stop.clone());
                 let about =
                     About { op: "memoryLook", client, who, auto, stop, report: Some(report) };
-                let think = Think { app, task, language: q.language, auto };
+                let think = Think { app, task, language: q.language };
                 let (found, make) = think.run(about, &say)?;
                 out.make.extend(make.into_iter().map(|id| (task.place.clone(), id)));
                 out.found += found;
@@ -439,7 +454,7 @@ impl Tidy {
     fn by_itself(&self, app: &Service, place: Option<&str>) -> Res<()> {
         let q = js::row([("op", Some("due".into())), ("place", place.map(Into::into))]);
         let Due { make, ask, language } = serde_json::from_value(app.memory.question(app, q)?)?;
-        self.make(app, make);
+        self.tell(self.make(app, make));
         if ask.is_empty() || self.running.lock().is_some() {
             return Ok(());
         }
@@ -447,7 +462,7 @@ impl Tidy {
         let look = Look { place: Some(&place), client: None, language: &language };
         match self.look(app, &look, Some(ask)) {
             Ok(done) => {
-                self.make(app, done.make);
+                self.tell(self.make(app, done.make));
                 *self.problem.lock() = None;
                 if done.stopped {
                     *self.pause.lock() = now() + DAY;
@@ -460,7 +475,8 @@ impl Tidy {
         }
         Ok(())
     }
-    fn make(&self, app: &Service, all: Vec<(String, String)>) {
+    /// Makes these changes, and returns the place of each one that worked.
+    fn make(&self, app: &Service, all: Vec<(String, String)>) -> Vec<String> {
         let mut done = vec![];
         for (place, change) in all {
             let known = (place, change);
@@ -468,12 +484,20 @@ impl Tidy {
                 continue;
             }
             let (place, change) = &known;
+            // There can be many of them, and the user can turn it off meanwhile.
+            if !self.chosen(app).is_on(place) {
+                continue;
+            }
             let q = json!({ "op": "apply", "place": place, "change": change, "auto": true });
             match app.memory.make(app, q) {
                 Ok(_) => done.push(known.0),
                 Err(_) => _ = self.refused.lock().insert(known),
             }
         }
+        done
+    }
+    /// The user did not wait for this, so a message says it.
+    fn tell(&self, mut done: Vec<String>) {
         let count = done.len();
         if count > 0 {
             let place = Some(done.swap_remove(0)).filter(|first| done.iter().all(|x| x == first));
@@ -494,7 +518,6 @@ struct Think<'a> {
     app: &'a Service,
     task: &'a Task,
     language: &'a str,
-    auto: bool,
 }
 impl Think<'_> {
     /// Asks until there are no more questions about them. Each place has a run of its own, so that
@@ -521,9 +544,7 @@ impl Think<'_> {
             "op": "think", "place": self.task.place, "client": self.task.client
         }));
         q.extend(self.task.rest.clone());
-        q.extend(fields(json!({
-            "auto": self.auto, "language": self.language, "answers": answers
-        })));
+        q.extend(fields(json!({ "language": self.language, "answers": answers })));
         Ok(serde_json::from_value(self.app.memory.question(self.app, Value::Object(q))?)?)
     }
 }

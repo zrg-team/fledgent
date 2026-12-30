@@ -54,7 +54,7 @@ Each step can be used alone, and lands as soon as its tests pass.
 | 1.1 | `share` for a project, the base folder, notes belong to all clients | `engines/memory` | Built |
 | 1.2 | Sessions start with the list of notes | `engines/memory`, `clients/profile.rs` | Built |
 | 1.3 | `freehand memory` to read, search and write | `command/memory.rs` | Built. [Not tried with a real Codex or OpenCode](#10-not-known-yet) |
-| 1.4 | The switch, in the contracts and on the page | `packages/contracts`, `apps/ui` | Built, in the **Memory** tab and under **Auto learn** |
+| 1.4 | The switch, in the contracts and on the page | `packages/contracts`, `apps/ui` | Built, in the **Memory** tab, on the **Overview** and under **Auto learn** |
 | 1.5 | What Fledgent told so far becomes notes | `engines/memory` | Built |
 | 1.6 | Memories for all projects leave the instruction files | `engines/memory` | Open. Follows [decision 3](#3-decisions) |
 | **2** | **Finding mismatches** | | |
@@ -67,7 +67,7 @@ Each step can be used alone, and lands as soon as its tests pass.
 | **5** | **The page** | `apps/ui` | |
 | 5.1 | The line in **Your clients** on the **Overview**: solve, choose, leave and take back | `features/sync`, `features/overview/Alike.tsx` | Built. [What it leaves out](#the-page) |
 | 5.2 | The same while a project is added | `features/setup`, `service/setup.rs` | Built from the [mock](../ui-concepts/onboarding-ui-mock.html), as the user asked for on December 30, 2026. [What it does](#adding-a-project), and [what was never tried](#10-not-known-yet) |
-| 5.3 | What differs later is settled by the same rule | `service/sync`, `app/AutoMenu.tsx` | Built. Off until people turn it on, see [Later mismatches](#later-mismatches) |
+| 5.3 | What differs later is settled by the same rule | `service/sync`, `features/sync/useAutoSync.ts` | Built. Off until people turn it on, see [Later mismatches](#later-mismatches) |
 | **6** | **Contradictions between sentences that look nothing alike,** with a client | `service/sync` | Open |
 
 The documents change with each step: `GUIDE.md`, `ENGINES.md`, `PRIVACY.md`, `CLI.md`, CONTRIBUTING.md.
@@ -240,6 +240,7 @@ pub struct Mismatch {
     pub safe: bool,
     pub choice: bool,           // nothing shows the right side, and one rule may say it
     pub by: BTreeMap<&str, usize>, // the side that each rule would take
+    pub fate: Fate,             // what becomes of it by itself: ask, make or leave
     pub status: Status,         // open, solved or left
 }
 pub enum Proof { Changed, Project, Later }
@@ -301,12 +302,20 @@ All of it can be taken back at once, and no file changes. **The rule never touch
 Without a saved rule, a new mismatch waits for people on the **Overview**. With one (`sync.rule`), Fledgent settles it in the same way as **Solve all** with this rule:
 
 - **When:** a session starts from Fledgent, or somebody opens the project. Nothing runs in the background for it.
-- **Never a server.** Turning one on starts a program for every client, so people do that.
+- **Only a real tie is asked.** `fate` says what becomes of each mismatch, and it is the same three words as for [memories](../MEMORY-OPTIMIZATION.md#what-may-happen-without-you):
+
+  | `fate` | When |
+  | --- | --- |
+  | `make` | It is safe, or the rule has an answer |
+  | `ask` | The rule would only guess: the files were changed within ten seconds of each other, for example by one checkout, and nothing else that the rule goes by is different. Also what Fledgent cannot solve and people have to repair, such as a skill with a broken head |
+  | `leave` | Every server, because turning one on starts a program for every client. What somebody has taken out, and what is probably an old version |
+
+  Without a saved rule, it says what `newer` would do. **Solve all** with a rule still decides ties, because then people have asked for it.
 - **What people took back stays open for them.** Undo moves it to `left`, or the rule would settle it again at the next start.
 - A session starts whatever goes wrong here.
 - Each time is in **Activity** as `syncKept`, with its number.
 
-The switch is part of **Stay in sync** while a project is added, and is under **Auto learn** afterwards.
+The switch is part of **Stay in sync** while a project is added. Afterwards it is **Sync instructions and skills**, on the **Overview** and under **Auto learn**. Turning it on also settles what is open already, because the page looks again after each change of the project.
 
 ### Adding a project
 
@@ -490,7 +499,9 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 - **Only the clients of the project count.** The service compares all clients on the computer. The page leaves out what only another one misses, and **Solve** sends the IDs of what is in the list. The rule for the rest has no such list, so it also settles what another client misses.
 - **It asks again** when the project or one of its files with instructions has changed, and when the window comes back after a minute or more. Skills and servers that change in the meantime show up then.
 - **What is settled stays in reach.** A server that every client reaches is no mismatch any more, so the page takes it from `solved`.
-- **Not built:** leaving many of them at once. What may be an old version, or was taken out by somebody, has to be decided one by one.
+- **With the rule on, three groups** (`sumUp`): what needs a decision, what is settled, and what stays as it is. The last two are one closed line each. Every entry that is settled shows its versions and the one in use, and another one can be chosen there.
+- **Not built:** leaving many of them at once while the rule is off.
+- **The Overview warns where the thing is:** the node **Memory** counts what a client of the project does not know (`features/memory/apart.ts`) and leads to the switch in the **Memory** tab. The node **Instructions** counts its mismatches (`driftOf`), and **Sync** on it turns the rule on. The two switches under the project say the same in orange. With the rule on, only what it would guess is counted.
 - **While a project is added,** all of them count, because its clients are not chosen yet. The list there draws only the rows that are in sight. It was tried with 243 mismatches.
 
 ## 9. Tests
@@ -498,7 +509,7 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 - **`engines/sync`:** every case above with a small text, and two made-up readers, so that it cannot depend on one client.
 - **`engines/memory`:** the base folder in each case, the order and room of `Known`, `by` in a note, sharing off, and two writers.
 - **`tests/sync.test.mjs`:** a made-up project with one mismatch of each kind and an empty home folder. It looks, solves all, looks again, takes everything back, and compares every byte.
-- **`tests/alike.test.mjs`:** which of them the page counts, what is settled, and the sample project.
+- **`tests/alike.test.mjs`:** which of them the page counts, what is settled, what the **Overview** warns about, and the sample project.
 - **`tests/setup.test.mjs`:** the folders that are found, a look that saves nothing, everything that was chosen in one request, and what the next session of each client is told. `tests/drift.mjs` has the made-up project.
 - **`tests/adding.test.mjs`:** what the pages for adding a project count and send, and the sample folders.
 - **No false alarm:** equal files with other line endings, another order and a profile of Fledgent have no mismatch.

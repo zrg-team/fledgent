@@ -6,6 +6,7 @@ import { useLocal } from '../../lib/useLocal'
 import { useUsage } from '../costs/useUsage'
 import { waysOf } from '../grown/ways'
 import { reread, usePlace } from '../memory/store'
+import { useTidy } from '../memory/tidy/useTidy'
 import { useResults } from '../preview/useResults'
 import { useStorage } from '../storage/useStorage'
 import { growingOf } from '../grown/growing'
@@ -35,7 +36,8 @@ export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
     branches = useSame(
       useMemo(() => live && [{ id: '', branch: live.branch }, ...live.trees].map(plainTree), [live]),
     )
-  const { value: memory, problem: unread } = usePlace(a.id, rare)
+  const { value: memory, problem: unread } = usePlace(a.id, rare),
+    { value: tidy } = useTidy(a.id, false, rare)
   const busy = runs?.filter((r) => r.state === 'working').length ?? 0,
     before = useRef(busy)
   useEffect(() => {
@@ -50,7 +52,7 @@ export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
     storage = useStorage(ctx, false).totals
   const lessons = useMemo(() => lessonsOf(skills, memory, t), [skills, memory, t])
   return {
-    ...{ runs, branches, memory, unread, ways, skills, results, usage, storage, lessons },
+    ...{ runs, branches, memory, unread, tidy, ways, skills, results, usage, storage, lessons },
     waiting: waitingOf(skills, runs ?? [], tidies ? undefined : memory),
   }
 }

@@ -3,12 +3,15 @@ import type { Translated } from '../../types'
 export const sync: Translated<'sync'> = {
   about: 'Chỗ các client khác nhau',
   open: '{count} chỗ khác nhau',
+  asks: '{count} mục cần bạn quyết định',
   same: 'Mọi client đều biết như nhau',
   sameOne: 'Client này biết những gì client khác biết',
   instructions: '{count} hướng dẫn',
   skills: '{count} skill',
   servers: '{count} máy chủ',
   settled: '{count} mục đã xong',
+  stays: '{count} mục giữ nguyên',
+  soon: '{count} mục trong đó sẽ được giải quyết ngay khi một phiên bắt đầu.',
   solve: 'Giải quyết {count}',
   solveAbout:
     'Phiên bạn mở tại đây sẽ biết những gì client của nó còn thiếu. Không tệp nào của bạn bị sửa, và bạn có thể hoàn tác.',
@@ -41,15 +44,19 @@ export const sync: Translated<'sync'> = {
   leaveAbout: 'Để nguyên như vậy và không tính là khác nhau nữa.',
 
   rest: 'Có {count} mục không rõ bản nào đúng. Một quy tắc có thể quyết định:',
+  restAuto: 'Có {count} mục mà quy tắc của bạn chỉ có thể đoán. Quyết định một lần cho tất cả:',
   restLabel: 'Bản nào được tính',
   rest_newer: 'Bản sửa gần đây nhất',
   rest_most: 'Bản mà nhiều client có nhất',
   rest_one: 'Bản của {client}',
 
-  auto: 'Tự giải quyết chỗ lệch sau này',
-  autoOn: 'Khi hướng dẫn hoặc skill khác nhau, phiên mới bắt đầu với bản này:',
+  auto: 'Đồng bộ hướng dẫn và skill',
+  autoOn:
+    'Chỗ lệch được tự giải quyết, và bạn có thể hoàn tác từng chỗ. Bạn chỉ được hỏi khi quy tắc này phải đoán:',
   autoOff: 'Chỗ lệch sẽ chờ bạn ở trang Tổng quan.',
 
+  picked: 'Mọi client nhận bản của {clients}',
+  inUse: 'Đang dùng',
   solved: 'Đã giải quyết',
   left: 'Giữ nguyên',
   back: 'Hoàn tác',

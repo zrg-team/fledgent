@@ -134,7 +134,7 @@ export const app: Translated<'app'> = {
   done_syncShareOn: 'Từ giờ mọi client dùng chung một bộ nhớ',
   done_syncShareOff: 'Mỗi client lại dùng bộ nhớ riêng. Các ghi chú vẫn ở nguyên chỗ cũ.',
   done_syncSolve: 'Đã giải quyết. Có hiệu lực từ phiên sau.',
-  done_syncAutoOn: 'Quy tắc của bạn cũng giải quyết những chỗ lệch sau này',
+  done_syncAutoOn: 'Từ phiên sau, hướng dẫn và skill luôn được đồng bộ',
   done_syncAutoOff: 'Những chỗ lệch sau này sẽ chờ bạn',
   done_setUp: 'Đã thiết lập dự án. Có hiệu lực từ phiên sau.',
   done_syncUndo: 'Mục này lại mở',

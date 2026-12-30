@@ -1,7 +1,7 @@
 import { translateText } from '@fledgent/i18n'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
-import { countOf, effortOf } from './model'
+import { effortOf, improvedIn, waitsIn } from './model'
 import { TidyBar } from './TidyBar'
 import { useTidy } from './useTidy'
 
@@ -11,7 +11,7 @@ export function TidyState({
   open,
 }: {
   id: string
-  /** Shows the suggestions, and what was done. */
+  /** Shows what waits for the user, and what was made. */
   open: () => void
 }) {
   const { t, fmt } = useI18n()
@@ -24,8 +24,8 @@ export function TidyState({
     )
   const { run, problem, places } = value,
     { own, at, fresh } = effortOf(places, false),
-    waiting = countOf(value),
-    done = places.flatMap((p) => p.done).filter((d) => d.auto).length
+    waiting = waitsIn(value).length,
+    done = improvedIn(value)
   const running = run?.place === id && t('tidy.run', { client: names[run.client] })
   const last = at && [
     t('tidy.last', { time: fmt.time(at) }),
@@ -49,9 +49,14 @@ export function TidyState({
           {t('tidy.autoProblem', { problem: translateText(problem, t) })}
         </small>
       )}
-      {waiting + done > 0 && (
-        <button className="link" data-asks={waiting > 0 || undefined} onClick={open}>
-          {waiting ? t('tidy.reviewTip', { count: waiting }) : t('tidy.did', { count: done })}
+      {waiting > 0 && (
+        <button className="link" data-asks onClick={open}>
+          {t('tidy.asks', { count: waiting })}
+        </button>
+      )}
+      {done > 0 && (
+        <button className="link" onClick={open}>
+          {t('tidy.did', { count: done })}
         </button>
       )}
     </>

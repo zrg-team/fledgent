@@ -26,7 +26,15 @@ export const tidyRequests = [
   /** Ends it. What was found before stays. */
   z.object({ op: z.literal('memoryStop') }).strict(),
   /** Makes one change, or all in this place that are safe. */
-  z.object({ op: z.literal('memoryApply'), place: name, change: name.optional() }).strict(),
+  z
+    .object({
+      op: z.literal('memoryApply'),
+      place: name,
+      change: name.optional(),
+      /** The place of the memory that is right, when those of the change disagree. */
+      right: z.number().int().min(0).max(50).optional(),
+    })
+    .strict(),
   /** It stays as it is, and nobody proposes the same again. `back` shows the proposal again. */
   z
     .object({
@@ -62,6 +70,11 @@ export type TidyKind =
   | 'line'
   /** The same note is in two files. */
   | 'twice'
+/**
+ * What becomes of a change where the user has turned it on. `ask`: only the user can decide it.
+ * `leave`: it would cost something, or goes against the newer memory, so everything stays as it is.
+ */
+export type TidyFate = 'ask' | 'make' | 'leave'
 export type TidySide = { id: string; title: string; seen: string }
 /** Something that a memory says before or after a change. */
 export type TidyFact = {
@@ -88,6 +101,9 @@ export type TidyChange = {
   checked: boolean
   /** Nothing gets lost, and everything new is proven. */
   safe: boolean
+  fate: TidyFate
+  /** Which of those that disagree can be chosen as the right one. The others then say the same. */
+  picks?: number[]
 }
 export type TidyDone = {
   /** Takes it back. */
@@ -102,6 +118,13 @@ export type TidyDone = {
   /** Fledgent has made it by itself. */
   auto: boolean
   at: number
+  /** It was made although not everything in it is proven. */
+  guess?: true
+  /** What has changed and why. Empty for what was made before this was kept. */
+  reason: string
+  gone: TidyFact[]
+  added: TidyFact[]
+  proof: (TidySide & { quote: string })[]
 }
 export type TidyPlace = {
   id: string

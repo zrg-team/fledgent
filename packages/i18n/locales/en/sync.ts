@@ -2,12 +2,18 @@
 export const sync = {
   about: 'Where your clients differ',
   open: { one: '{count} difference', other: '{count} differences' },
+  asks: { one: '{count} needs your decision', other: '{count} need your decision' },
   same: 'They all know the same',
   sameOne: 'It knows what the other clients know',
   instructions: { one: '{count} instruction', other: '{count} instructions' },
   skills: { one: '{count} skill', other: '{count} skills' },
   servers: { one: '{count} server', other: '{count} servers' },
   settled: { one: '{count} settled', other: '{count} settled' },
+  stays: { one: '{count} stays as it is', other: '{count} stay as they are' },
+  soon: {
+    one: '{count} of them is settled as soon as a session starts.',
+    other: '{count} of them are settled as soon as a session starts.',
+  },
   solve: 'Solve {count}',
   solveAbout:
     'Sessions that you start here learn what their client is missing. None of your files changes, and you can take it back.',
@@ -40,15 +46,19 @@ export const sync = {
   leaveAbout: 'It stays as it is, and no longer counts as a difference.',
 
   rest: 'In {count} of them, nothing shows which one is right. One rule can decide:',
+  restAuto: 'Your rule would only guess in {count} of them. Decide all at once:',
   restLabel: 'Which one counts',
   rest_newer: 'The one changed last',
   rest_most: 'The one most clients have',
   rest_one: 'The one of {client}',
 
-  auto: 'Settle what differs later',
-  autoOn: 'When their instructions or skills differ, a new session starts with this one:',
+  auto: 'Sync instructions and skills',
+  autoOn:
+    'Differences are settled by themselves, and you can take each of them back. You are only asked where this rule would have to guess:',
   autoOff: 'It waits for you on the Overview.',
 
+  picked: 'Everybody gets the version of {clients}',
+  inUse: 'In use',
   solved: 'Solved',
   left: 'Left as it is',
   back: 'Take back',

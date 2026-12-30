@@ -2,7 +2,7 @@ import type { CoverProps } from './types'
 import { useScene, type Draw } from './useScene'
 
 type Point = [number, number, number]
-type Face = { points: Point[]; hue: number; full: number; light: number }
+type Face = { detail?: boolean; points: Point[]; hue: number; full: number; light: number }
 type Solid = { at: Point; faces: Face[] }
 
 const ring = (n: number, r: number, y: number, x = 0, z = 0, uneven = 0): Point[] =>
@@ -41,7 +41,7 @@ function tree(x: number, z: number, size: number, hue: number): Solid {
   }
 }
 function hut(x: number, z: number): Solid {
-  const [w, d, h, top] = [0.2, 0.15, 0.24, 0.42],
+  const [w, d, h, top] = [0.25, 0.19, 0.29, 0.5],
     wall = { hue: 38, full: 60, light: 78 },
     roof = { hue: 8, full: 62, light: 54 }
   const at = (a: number, y: number, b: number): Point => [x + a * w, y, z + b * d]
@@ -53,15 +53,26 @@ function hut(x: number, z: number): Solid {
     at: [x, 0, z],
     faces: [
       ...sides(low, high, wall),
+      ...[-1, 1].map((side) => {
+        const pane = (a: number, y: number) => at(side * 1.01, y, a * side)
+        return {
+          detail: true,
+          hue: 42,
+          full: 95,
+          light: 64,
+          points: [pane(-0.38, 0.09), pane(-0.38, 0.23), pane(0.38, 0.23), pane(0.38, 0.09)],
+        }
+      }),
       { ...wall, points: [at(-1, h, 1), at(-1, top - 0.02, 0), at(-1, h, -1)] },
       { ...wall, points: [at(1, h, -1), at(1, top - 0.02, 0), at(1, h, 1)] },
       { ...roof, points: [eave(1, 1), ridge[1], ridge[0], eave(-1, 1)] },
       { ...roof, points: [eave(-1, -1), ridge[0], ridge[1], eave(1, -1)] },
       {
-        hue: 20,
-        full: 45,
+        detail: true,
+        hue: 18,
+        full: 48,
         light: 34,
-        points: [at(0.25, 0, 1.01), at(0.25, 0.15, 1.01), at(-0.25, 0.15, 1.01), at(-0.25, 0, 1.01)],
+        points: [at(0.25, 0, 1.01), at(0.25, 0.18, 1.01), at(-0.25, 0.18, 1.01), at(-0.25, 0, 1.01)],
       },
     ],
   }
@@ -78,32 +89,33 @@ const solids = [
   tree(-0.5, 0.2, 0.92, 150),
   tree(-0.22, -0.52, 1.12, 140),
   tree(0.55, -0.4, 0.85, 158),
-  hut(0.18, 0.3),
+  hut(0.05, 0.38),
 ]
 const tilt = 0.42,
   sun: Point = [-0.5, 0.75, 0.44]
 
 /** A small island turns. A line moves over it: the wire model on one side, the finished one on the other. */
 const draw: Draw = (ctx, w, h, time) => {
-  const size = Math.min(w / 2.7, h / 2.02),
-    turn = -0.75 + time * 0.00035,
-    split = w * (0.5 - 0.44 * Math.cos((time / 7000) * Math.PI * 2))
+  const size = Math.min(w / 2.7, h / 2.22),
+    turn = -1.26 + time * 0.00035,
+    split = w * (0.5 - 0.4 * Math.cos((time / 7000) * Math.PI * 2))
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
   const spin = ([x, y, z]: Point): Point => [x * cos - z * sin, y, x * sin + z * cos]
   const flat = ([x, y, z]: Point) =>
-    [w / 2 + x * size, h * 0.6 - (y * Math.cos(tilt) - z * Math.sin(tilt)) * size] as const
+    [w / 2 + x * size, h * 0.59 - (y * Math.cos(tilt) - z * Math.sin(tilt)) * size] as const
   const far = ([, y, z]: Point) => z * Math.cos(tilt) + y * Math.sin(tilt)
 
   const ordered = [
     island,
-    ...solids.toSorted((a, b) => far(spin(a.at)) - far(spin(b.at))).map((s) => s.faces),
+    ...[...solids].sort((a, b) => far(spin(a.at)) - far(spin(b.at))).map((s) => s.faces),
   ].map((faces) =>
     faces
       .map((f) => {
         const own = f.points.map(spin)
         return { ...f, own, depth: own.reduce((sum, p) => sum + far(p), 0) / own.length }
       })
-      .sort((a, b) => a.depth - b.depth),
+      // The windows and door sit on their walls, even when their centres are farther away.
+      .sort((a, b) => Number(!!a.detail) - Number(!!b.detail) || a.depth - b.depth),
   )
   const outline = (points: Point[]) => {
     ctx.beginPath()
@@ -138,9 +150,21 @@ const draw: Draw = (ctx, w, h, time) => {
     }
   })
   side(true, () => {
+    ctx.fillStyle = '#10192a66'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#a4bbf51c'
+    ctx.lineWidth = Math.max(0.6, w / 640)
+    ctx.beginPath()
+    for (let i = 0; i < 20; i++) {
+      ctx.moveTo((w * i) / 20, 0)
+      ctx.lineTo((w * i) / 20, h)
+      ctx.moveTo(0, (w * i) / 20)
+      ctx.lineTo(w, (w * i) / 20)
+    }
+    ctx.stroke()
     ctx.strokeStyle = '#ffb35c'
     ctx.lineWidth = Math.max(0.6, w / 720)
-    ctx.globalAlpha = 0.62
+    ctx.globalAlpha = 0.76
     for (const { own } of ordered.flat()) {
       outline(own)
       ctx.stroke()
@@ -158,6 +182,6 @@ const draw: Draw = (ctx, w, h, time) => {
 }
 
 export function ModelCover({ playing }: CoverProps) {
-  const { canvas } = useScene(draw, playing, 1750)
+  const { canvas } = useScene(draw, playing, 1390)
   return <canvas ref={canvas} className="coverCanvas" />
 }

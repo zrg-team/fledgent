@@ -14,8 +14,12 @@ export const ToolCover = painted((c, t) => {
   // The phone on the right, the page behind it
   shadow(c, () => box(c, 28, 22, 220, 138, 9, '#fff7ef'))
   box(c, 28, 22, 220, 138, 9, work ? '#fff1e8' : '#e6f8f2')
-  box(c, 42, 36, 58, 7, 3.5, '#2b2320')
-  box(c, 42, 48, 40, 4, 2, '#2b232055')
+  box(c, 42, 35, 24, 20, 6, color)
+  if (work) {
+    box(c, 46, 44, 16, 2, 1, '#fff')
+    for (const x of [47, 58]) box(c, x, 40, 3, 10, 1.5, '#fff')
+  } else for (const x of [50, 56]) box(c, x, 40, 3, 10, 1, '#fff')
+  digits(c, `${round + 1} / 8`, 75, 45, 14, '#2b2320', 'left')
   for (let i = 0; i < 8; i++)
     box(c, 42 + i * 13.4, 140, 10, 6, 3, i < round ? '#2b2320' : i === round ? color : '#2b232022')
   digits(c, `0:${String(seconds).padStart(2, '0')}`, 42, 98, 50, '#2b2320', 'left')
@@ -52,4 +56,4 @@ export const ToolCover = painted((c, t) => {
   c.lineTo(cx + 6 + beat * 2, 152)
   c.stroke()
   box(c, 219, 158, 48, 5, 2.5, part(s, 0, 0.3) < 1 ? color : '#ffffff2e')
-}, 3.3)
+}, 27.3)

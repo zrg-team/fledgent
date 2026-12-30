@@ -1,4 +1,4 @@
-import { clients, ownDraftTests, ownTestLimit, usesFreehand } from '@fledgent/contracts'
+import { ownDraftTests, ownTestLimit, usesFreehand } from '@fledgent/contracts'
 import { ChevronDown, Sprout } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Popover } from '../components/Popover'
@@ -10,8 +10,9 @@ import { useAutoTidy } from '../features/memory/tidy/useAutoTidy'
 import { wantTidy } from '../features/memory/tidy/useTidy'
 import { useSharing } from '../features/memory/useSharing'
 import { RuleSelect } from '../features/sync/RuleSelect'
+import { useAutoSync } from '../features/sync/useAutoSync'
 import { useI18n } from '../i18n/I18nProvider'
-import { learnState } from '../lib/agent'
+import { connected, learnState } from '../lib/agent'
 import type { Ctx } from './context'
 
 /** Turns on or off what an agent does by itself, and what its new sessions get, from every page of it. */
@@ -25,9 +26,8 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
     documents = useGrow(ctx, 'documents'),
     memories = useAutoTidy(ctx),
     sharing = useSharing(ctx),
-    freehand = usesFreehand(a),
-    rule = a.sync?.rule,
-    own = clients.filter((c) => a.profiles[c].state !== 'absent')
+    sync = useAutoSync(ctx),
+    freehand = usesFreehand(a)
   const starting = [sessions, documents].some((x) => x.on && x.busy),
     grow = { sessions: sessions.on, documents: documents.on }
   const learns = learnState({ grow, awake: a.awake || starting }),
@@ -119,12 +119,18 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
           </Choice>
           <Choice
             title={t('sync.auto')}
-            on={!!rule}
-            flip={() => void send({ op: 'syncAuto', rule: rule ? undefined : 'newer' })}
+            on={sync.on}
+            busy={sync.busy}
+            flip={() => void sync.set(!sync.on)}
           >
-            <small>{t(rule ? 'sync.autoOn' : 'sync.autoOff')}</small>
-            {rule && (
-              <RuleSelect rule={rule} own={own} choose={(rule) => void send({ op: 'syncAuto', rule })} />
+            <small>{t(sync.on ? 'sync.autoOn' : 'sync.autoOff')}</small>
+            {sync.on && (
+              <RuleSelect
+                rule={sync.rule}
+                own={connected(a)}
+                disabled={sync.busy}
+                choose={(rule) => void sync.set(true, rule)}
+              />
             )}
           </Choice>
         </Popover>

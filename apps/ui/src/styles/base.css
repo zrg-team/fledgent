@@ -306,7 +306,9 @@ details[open] > summary > svg:last-child {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* App previews use paused SVG animations to select a still frame. Only an explicit
+     choice to play overrides reduced motion there. */
+  *:where(:not(.cover .scene *)),
   *::before,
   *::after {
     animation: none !important;

@@ -10,7 +10,7 @@ What belongs to the whole computer is in the main menu. What belongs to one proj
 
 - Facts about the whole computer, such as subscriptions and price lists, are not shown inside a project.
 - A page opens on what the project has. Finding more is the second tab.
-- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page. The one exception is what a project does by itself: **Auto learn** is at hand on every page, and the **Overview** shows the same switches because the whole project is led from there. They share one state (`features/grow/chosen.ts`), so they can never differ.
+- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page. The one exception is what a project does by itself: **Auto learn** is at hand on every page, the **Overview** shows the same switches because the whole project is led from there, and the **Memory** tab has the two about memories. They share one state (`features/grow/chosen.ts`), so they can never differ.
 
 ## The same thing looks the same everywhere
 
@@ -101,6 +101,7 @@ Opening a project is enough to see its figures. A change to what it knows, the u
 - What the project learned by itself is marked **auto**. After an **Undo** it does not make the same change again.
 - What cannot be undone asks first, each time, and says what goes and what stays. Compressing is offered before deleting.
 - Nothing that belongs to a client is cleaned up by itself, and a session that is in use is never touched. The only exception is memories, once people have turned on **Optimize automatically**: it makes only changes that lose nothing, and each can be taken back for 30 days.
+- **Automatic means that it decides.** With a switch on, people are asked only what nobody else can know, such as which of two contradicting memories is right. A guess is made and marked, what could cost something stays as it was, and everything that was made can be seen in one list and taken back there.
 
 ## A large change is shown before it is built
 

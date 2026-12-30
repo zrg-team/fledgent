@@ -11,6 +11,7 @@ export function TidyStart({
   effort: e,
   all,
   found,
+  auto,
   client,
   who,
   start,
@@ -20,6 +21,8 @@ export function TidyStart({
   all: boolean
   /** Whether there are suggestions. Without them, everything is in order. */
   found: boolean
+  /** What the look finds is made at once. */
+  auto: boolean
   /** The one that is asked about everything. Without one, each agent is asked about its own. */
   client?: Client
   who: ReactNode
@@ -66,7 +69,10 @@ export function TidyStart({
         <Sparkles />
         {t(e.at ? 'tidy.again' : 'tidy.start')}
       </button>
-      <small>{asked ? t('tidy.sends', { client: names[asked] }) : t('tidy.sendsOwn')}</small>
+      <small>
+        {asked ? t('tidy.sends', { client: names[asked] }) : t('tidy.sendsOwn')}
+        {!auto && ' ' + t('tidy.notYet')}
+      </small>
     </div>
   )
   return (

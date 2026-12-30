@@ -28,6 +28,15 @@ export function StackCover({ playing, large }: CoverProps) {
   const draw: Draw = (ctx, w, h, time) => {
     if (!sheet?.complete) return
     const scale = Math.min((w * 0.94) / reach, (h * 0.94) / (reach * tilt + layers))
+    // Keep the contact shadow attached to the footprint as the street turns.
+    ctx.setTransform(scale, 0, 0, scale * tilt, w / 2, h / 2 + (layers / 2 + 2) * scale)
+    ctx.rotate(time * speed + turned.current)
+    ctx.save()
+    ctx.fillStyle = '#09132370'
+    ctx.shadowBlur = scale * 6
+    ctx.shadowColor = '#071020'
+    ctx.fillRect(-width / 2, -height / 2, width, height)
+    ctx.restore()
     ctx.imageSmoothingEnabled = false
     // The gap between two layers is filled by drawing each one again, a screen pixel higher.
     const copies = Math.ceil(scale)

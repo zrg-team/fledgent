@@ -82,7 +82,7 @@ export const memoryRequests = [
   z
     .object({
       op: z.literal('memoryRestore'),
-      token: z.union([name, z.array(name).min(1).max(200)]),
+      token: z.union([name, z.array(name).min(1).max(300)]),
     })
     .strict(),
   /** Turns the memory of a client on or off, with its own command. */
@@ -266,5 +266,7 @@ export type MemoryDone = {
   tokens?: string[]
   /** How much a look has found, or that the user has ended it. */
   found?: number
+  /** So many were made at once, because it works by itself there. `found` is what waits for the user. */
+  made?: number
   stopped?: true
 }

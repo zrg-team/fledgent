@@ -2,7 +2,6 @@ import type { ReactNode, Ref } from 'react'
 import { DetailsFrame } from '../components/details/Beside'
 import { Costs } from '../features/costs/Costs'
 import { Projects } from '../features/projects/Projects'
-import { Storage } from '../features/storage/Storage'
 import { Terminals } from '../features/terminals/Terminals'
 import { part } from '../lib/part'
 import type { Ctx, MainPage } from './context'
@@ -13,6 +12,7 @@ import { Welcome } from './Welcome'
 const Apps = part(() => import('../features/apps/Apps').then((m) => m.Apps))
 const AppSettings = part(() => import('../features/settings/AppSettings').then((m) => m.AppSettings))
 const MachineMemory = part(() => import('../features/memory/MachineMemory').then((m) => m.MachineMemory))
+const Storage = part(() => import('../features/storage/Storage').then((m) => m.Storage))
 
 /** A page of the main menu. */
 export function MainView({
