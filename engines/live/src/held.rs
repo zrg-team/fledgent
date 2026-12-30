@@ -1,10 +1,10 @@
-//! Whether a program has a file open. Codex keeps the log of every loaded thread open and
-//! closes it with the thread, so this tells an open thread from a finished one.
+//! Which programs have a file open. Codex keeps the log of every loaded thread open and closes it
+//! with the thread, so this tells an open thread from a finished one, and who works on it.
 use std::path::Path;
 
-/// None when the system does not say.
+/// None when the system does not say. Windows also names programs that are not in the list.
 #[cfg(windows)]
-pub fn held(path: &Path, _pids: &[u32]) -> Option<bool> {
+pub fn holders(path: &Path, _pids: &[u32]) -> Option<Vec<u32>> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::{
         Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS},
@@ -26,10 +26,19 @@ pub fn held(path: &Path, _pids: &[u32]) -> Option<bool> {
         if RmRegisterResources(session, 1, files.as_ptr(), 0, none, 0, std::ptr::null())
             == ERROR_SUCCESS
         {
-            let (mut need, mut room, mut reason) = (0, 0, 0);
-            let code = RmGetList(session, &mut need, &mut room, std::ptr::null_mut(), &mut reason);
-            if code == ERROR_SUCCESS || code == ERROR_MORE_DATA {
-                found = Some(need > 0);
+            // Nearly always it is one program. When there are more, the system says how many.
+            let mut list = vec![RM_PROCESS_INFO::default(); 4];
+            for _ in 0..3 {
+                let (mut need, mut room, mut reason) = (0, list.len() as u32, 0);
+                let code = RmGetList(session, &mut need, &mut room, list.as_mut_ptr(), &mut reason);
+                if code == ERROR_SUCCESS {
+                    let all = list.iter().take(room as usize);
+                    found = Some(all.map(|p| p.Process.dwProcessId).collect());
+                }
+                if code != ERROR_MORE_DATA {
+                    break;
+                }
+                list.resize(need as usize + 4, RM_PROCESS_INFO::default());
             }
         }
         RmEndSession(session);
@@ -37,20 +46,20 @@ pub fn held(path: &Path, _pids: &[u32]) -> Option<bool> {
     }
 }
 #[cfg(target_os = "linux")]
-pub fn held(path: &Path, pids: &[u32]) -> Option<bool> {
+pub fn holders(path: &Path, pids: &[u32]) -> Option<Vec<u32>> {
     let path = std::fs::canonicalize(path).ok()?;
-    let mut asked = false;
+    let (mut asked, mut found) = (false, vec![]);
     for pid in pids {
         let Ok(list) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
         asked = true;
         if list.flatten().any(|fd| std::fs::read_link(fd.path()).is_ok_and(|f| f == path)) {
-            return Some(true);
+            found.push(*pid);
         }
     }
-    asked.then_some(false)
+    asked.then_some(found)
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn held(_path: &Path, _pids: &[u32]) -> Option<bool> {
+pub fn holders(_path: &Path, _pids: &[u32]) -> Option<Vec<u32>> {
     None
 }
 
@@ -62,9 +71,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("fl-held-{}", std::process::id()));
         let file = std::fs::File::create(&path).unwrap();
         let pids = [std::process::id()];
-        assert_eq!(super::held(&path, &pids), Some(true));
+        assert_eq!(super::holders(&path, &pids), Some(pids.to_vec()));
         drop(file);
-        assert_eq!(super::held(&path, &pids), Some(false));
+        assert_eq!(super::holders(&path, &pids), Some(vec![]));
         std::fs::remove_file(path).unwrap();
     }
 }

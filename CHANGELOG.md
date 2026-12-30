@@ -9,6 +9,7 @@ The part of a version is shown in the app before people update to it, so it is a
 - **Start with the computer,** if you like. Turn it on in the settings, and only the icon starts.
 - **Installing on a Mac is easier.** The window shows every step, and a button in it opens the right page of the settings.
 - **Stop works at once on a Mac.** A client could go on for up to 15 seconds.
+- **A Codex session is listed once.** On Windows, one that you started in Fledgent was also under **In other windows** when the desktop app of Codex was open.
 
 ## 0.15.0
 

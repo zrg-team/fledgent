@@ -1,7 +1,7 @@
 //! What is remembered between two looks, and how the parts of the picture fit together.
 use crate::{
     clients::{own, Homes},
-    held::held,
+    held::holders,
     model::{Act, Host, Kind, Live, Program, Run, Session, State, Task, Tree, Where, NOW},
     procs::{Group, Proc, Procs},
     runs::{self, Runs},
@@ -74,7 +74,7 @@ impl Kept {
     }
 }
 /// When it was asked, about which state of the log and which programs, and the answer.
-type Held = (Instant, (i64, Vec<u32>), Option<bool>);
+type Held = (Instant, (i64, Vec<u32>), Option<Vec<u32>>);
 /// One project folder.
 #[derive(Default)]
 pub struct Watch {
@@ -247,18 +247,21 @@ impl Watch {
         self.used.insert(path.clone());
         self.tracks.insert(path, track);
     }
-    pub fn held(&mut self, path: &Path, pids: &[u32]) -> Option<bool> {
+    /// The programs that have a log open. None when the system does not say.
+    pub fn holders(&mut self, path: &Path, pids: &[u32]) -> Option<Vec<u32>> {
         let mut pids = pids.to_vec();
         pids.sort_unstable();
         let now = (modified(path), pids);
         if let Some((at, then, known)) = self.held.get(path) {
-            // A closed log stays closed until somebody writes to it or a program starts.
-            if at.elapsed() < TRUST && (*known == Some(true) || *then == now) {
-                return *known;
+            // A closed log stays closed until somebody writes to it or a program starts. An open one
+            // stays with its program for as long as that runs.
+            let stays = known.iter().flatten().any(|pid| now.1.contains(pid));
+            if at.elapsed() < TRUST && (stays || *then == now) {
+                return known.clone();
             }
         }
-        let known = held(path, &now.1);
-        self.held.insert(path.to_owned(), (Instant::now(), now, known));
+        let known = holders(path, &now.1);
+        self.held.insert(path.to_owned(), (Instant::now(), now, known.clone()));
         known
     }
     /// The newest line a command wrote.
