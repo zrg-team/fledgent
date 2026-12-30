@@ -230,6 +230,11 @@ impl Tray {
             },
         }
         self.draw();
+        // Only now, so that whatever the system does with the question, the icon is there.
+        if self.notify && self.seen && !self.asked && self.icon.is_some() {
+            self.asked = true;
+            toast::ask();
+        }
         true
     }
     fn hear(&mut self, say: Say) -> bool {
@@ -241,10 +246,6 @@ impl Tray {
         }
         self.seen = say.seen.unwrap_or(self.seen);
         self.notify = say.notify.unwrap_or(self.notify);
-        if self.notify && self.seen && !self.asked {
-            self.asked = true;
-            toast::ask();
-        }
         if let Some(words) = say.words {
             // Together with the texts comes everything that they are about.
             self.words = Some(words);

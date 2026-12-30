@@ -1,6 +1,6 @@
 //! Starts this program together with the computer, when the user wants that. Only the icon starts then,
 //! and the window with its browser waits for a click.
-use crate::{desk::Words, own_dir, Start};
+use crate::{desk::Words, own_dir, own_program, Start};
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs, io,
@@ -49,8 +49,7 @@ pub fn keep(start: &Start, words: &Words, notify: bool) -> io::Result<()> {
     if fs::read_to_string(&file).ok().as_deref() != Some(&text) {
         fs::write(&file, text)?;
     }
-    let dir = own_dir().ok_or(io::ErrorKind::NotFound)?;
-    system::keep(&dir.join(format!("fledgent-tray{}", env::consts::EXE_SUFFIX)))
+    system::keep(&own_program().ok_or(io::ErrorKind::NotFound)?)
 }
 
 #[cfg(windows)]

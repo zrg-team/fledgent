@@ -80,7 +80,10 @@ fn found(file: &PathBuf, app: &AppHandle) -> Option<(TcpStream, Place)> {
 }
 fn start(app: &AppHandle, own: &PathBuf, file: &PathBuf) -> io::Result<(TcpStream, Place)> {
     let dir = runtime(app).map_err(io::Error::other)?;
-    let mut tray = Command::new(program(&dir, "tray"));
+    // A Mac only shows notifications of a program in a bundle, see `BUNDLE` in `engines/tray/src/main.rs`.
+    let dressed = dir.join("Fledgent.app/Contents/MacOS/fledgent-tray");
+    let there = cfg!(target_os = "macos") && dressed.is_file();
+    let mut tray = Command::new(if there { dressed } else { program(&dir, "tray") });
     tray.current_dir(file.parent().unwrap_or(&dir));
     tray.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]

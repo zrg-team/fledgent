@@ -257,7 +257,9 @@ async function byItself() {
   const env = { ...process.env, FLEDGENT_TRIAL: diary }
   // The screen would end with the first window, before the new one opens.
   const stay = ['sh', '-c', '"$0"; sleep 600', app]
-  const [file, ...args] = mac ? [app] : ['xvfb-run', '-a', 'dbus-run-session', ...stay]
+  // On a Mac like a click does it. One that a script starts is treated in another way there.
+  const click = ['open', '--env', `FLEDGENT_TRIAL=${diary}`, '/Applications/Fledgent.app']
+  const [file, ...args] = mac ? click : ['xvfb-run', '-a', 'dbus-run-session', ...stay]
   const window = spawn(file, args, { env, detached: true, stdio: 'inherit' })
   const steps = () => (fs.existsSync(diary) ? fs.readFileSync(diary, 'utf8').trim().split('\n') : [])
   const clock = Date.now()

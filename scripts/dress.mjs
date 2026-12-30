@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 export const BUNDLE = 'Fledgent.app'
 /**
  * A Mac only shows notifications of a program that lies in a bundle, with the name and the picture of
- * that. So the icon in the menu bar gets a second copy in one, see `dress` in `engines/tray/src/main.rs`.
+ * that. So the icon in the menu bar gets a second copy in one, see `BUNDLE` in `engines/tray/src/main.rs`.
  */
 export function dress(dir) {
   if (process.platform !== 'darwin') return

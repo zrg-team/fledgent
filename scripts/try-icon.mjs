@@ -77,6 +77,24 @@ const onBar = (id) =>
       `tell application "System Events" to count menu bar items of menu bar 1 of (first process whose unix id is ${id})`,
     ]),
   ) > 0
+/** Whether the character is to be seen at the top of a picture of the screen. The system can keep an icon
+ * away without telling its program, so only this is sure. */
+export function seenIn(file) {
+  const plain = file.replace(/png$/, 'bmp')
+  if (mac) run('sips', ['-s', 'format', 'bmp', file, '--out', plain])
+  const map = fs.readFileSync(plain),
+    [begin, width, height] = [10, 18, 22].map((at) => map.readInt32LE(at)),
+    size = map.readUInt16LE(28) / 8,
+    line = Math.ceil((width * size) / 4) * 4
+  let found = 0
+  for (let y = 0; y < 24; y++)
+    for (let x = 0; x < width; x++) {
+      const at = begin + (height > 0 ? height - 1 - y : y) * line + x * size
+      const [blue, green, red] = map.subarray(at, at + 3)
+      if (green > 220 && red > 170 && red < 245 && blue < 150) found++
+    }
+  return found > 20
+}
 /** A newer window brings its own icon. Tells when which one was there. */
 async function followBar(log, seconds) {
   const began = Date.now()
@@ -220,6 +238,7 @@ async function tryLogin({ out, check, until }, file, env) {
   check('it starts together with the computer', id && !more.length, what.split('\n')[0])
   check('and only the icon, without a window', !programs('fledgent').length, use(id))
   picture(`${out}/icon-5-login.png`, env)
+  if (mac) check('and it is to be seen', seenIn(`${out}/icon-5-login.png`))
   return id
 }
 
@@ -240,6 +259,7 @@ export async function tryIcon({ out, check, log, until }, dir) {
     log(panel(env, id, '/MenuBar', 'com.canonical.dbusmenu.GetLayout', '0', '-1', '[]'))
   }
   picture(`${out}/icon-1-window.png`, env)
+  if (mac) check('the icon is to be seen', seenIn(`${out}/icon-1-window.png`))
 
   await closeWindow(until)
   await sleep(windows ? 3000 : 1000)
@@ -251,6 +271,7 @@ export async function tryIcon({ out, check, log, until }, dir) {
   await sleep(15_000)
   log('15 seconds later:', use(id))
   picture(`${out}/icon-2-alone.png`, env)
+  if (mac) check('and also without the window', seenIn(`${out}/icon-2-alone.png`))
 
   const window = await tryNotification({ out, check, log, until }, place, id, env)
   const session = await startSession(dir)
@@ -297,4 +318,18 @@ export async function tryIcon({ out, check, log, until }, dir) {
     log(e.message),
   )
   check('Quit ends the icon', !programs('fledgent-tray').length && !fs.existsSync(file))
+  if (mac) await tryClick({ out, check, until }, file)
+}
+/** A Mac treats an app that somebody opens with a click in another way than one that a script starts. */
+async function tryClick({ out, check, until }, file) {
+  run('pkill', ['-TERM', '-x', 'fledgent'])
+  await until('the end of the window', () => !programs('fledgent').length)
+  run('open', ['/Applications/Fledgent.app'])
+  await until('the icon', () => fs.existsSync(file) && programs('fledgent-tray').length)
+  await sleep(4000)
+  picture(`${out}/icon-9-click.png`)
+  check('the icon is to be seen after a click on the app', seenIn(`${out}/icon-9-click.png`))
+  const { port, key } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  pretend({ port, key }).say({ quit: true })
+  await until('the end of the icon', () => !programs('fledgent-tray').length, 10)
 }
