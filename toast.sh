@@ -16,7 +16,9 @@ let found = (look.results ?? []).filter { $0.topCandidates(1)[0].string.contains
 guard let x = a.count > 4 ? found.max(by: { $0.boundingBox.midY < $1.boundingBox.midY }) : found.first else { print("not found:", a[2]); print((look.results ?? []).map { $0.topCandidates(1)[0].string }); exit(1) }
 let b = x.boundingBox, p = CGPoint(x: b.midX * screen.width, y: (1 - b.midY) * screen.height)
 func send(_ t: CGEventType, _ n: Int64) { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.setIntegerValueField(.mouseEventClickState, value: n); e?.post(tap: .cghidEventTap); usleep(60000) }
-send(.mouseMoved, 0); send(.leftMouseDown, 1); send(.leftMouseUp, 1)
+send(.mouseMoved, 0); usleep(300000); send(.mouseMoved, 0)
+if a.count > 3 && a[3] == "0" { print("over", a[2], p); exit(0) }
+send(.leftMouseDown, 1); send(.leftMouseUp, 1)
 if a.count > 3 && a[3] == "2" { send(.leftMouseDown, 2); send(.leftMouseUp, 2) }
 print("clicked", a[2], p)
 S

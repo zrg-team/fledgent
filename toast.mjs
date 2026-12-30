@@ -40,13 +40,14 @@ const press = (what) => console.log('PRESS', what, run('osascript', '-e', `tell 
   end repeat
   return said & "nothing"
 end tell`).slice(0, 1500))
-tree()
 // The banner shows its buttons when the pointer is over it.
-press('Allow'); await sleep(2500); shot('allowed')
+click('may include', '0'); await sleep(1200); shot('pointer')
+click('Options'); await sleep(1500); shot('options')
+click('Allow'); await sleep(2500); shot('allowed')
 say({ seen: false }); await sleep(300)
 say({ now: one('waiting') })
 await sleep(5000); shot('notification')
-tree(); press('AXPress'); await sleep(2500); shot('clicked')
+click('Needs your answer'); await sleep(2500); shot('clicked')
 use()
 console.log(run('launchctl', 'print', `gui/${process.getuid()}`).split('\n').filter((x) => /fledgent/i.test(x)).join('\n'))
 say({ quit: true }); await sleep(1500)
