@@ -40,7 +40,8 @@ function put(bin) {
 
 /** `dir` has the programs of the app. Returns the number of the session and how to change its state. */
 export async function startSession(dir, env = process.env) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fledgent-trial-')))
+  // On Windows the usual folder can have a short name (RUNNER~1), and a project has its real path.
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'fledgent-trial-')))
   const root = path.join(base, 'shop'),
     bin = path.join(base, 'bin')
   fs.mkdirSync(root)
