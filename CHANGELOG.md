@@ -1,0 +1,11 @@
+# What is new
+
+The part of a version is shown in the app before people update to it, so it is a short list for users.
+
+## 0.15.0
+
+- **Fledgent updates itself.** It looks for a new version when you open it. One click downloads it, and **Reload** opens it. Turn on **Update automatically** in the settings, and only Reload is left.
+- **Nothing else to install.** The app brings its own Python and Bash.
+- **Adding a project is one click.** What your clients do not have in common is settled by one rule.
+- **The Overview shows the whole project on one map,** with everything that it has learned.
+- **Search with Ctrl K,** in a project or everywhere.

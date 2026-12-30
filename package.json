@@ -1,7 +1,7 @@
 {
   "name": "fledgent",
   "private": true,
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Work on your project, not on your agents. Fledgent keeps everything about your project in one place, lets it learn from the work, and works with the coding agents that you already have. No API key.",
   "keywords": [
     "agent-memory",
@@ -42,6 +42,8 @@
     "desktop:prepare": "npm run build && node scripts/stage.mjs",
     "desktop:dev": "npm run build && node scripts/stage.mjs --dev && npm run tauri -w @fledgent/desktop -- dev",
     "desktop:build": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build --config bundle.json",
+    "desktop:release": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build --config bundle.json --config release.json",
+    "release:version": "node scripts/version.mjs",
     "engine": "node scripts/engine.mjs"
   },
   "devDependencies": {

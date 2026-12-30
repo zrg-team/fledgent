@@ -17,6 +17,7 @@ use std::sync::atomic::AtomicBool;
 use tauri::Manager;
 #[cfg(windows)]
 mod sight;
+mod update;
 
 #[tauri::command]
 async fn folder() -> Result<Option<String>, String> {
@@ -238,7 +239,10 @@ fn rest(window: &tauri::Window, resting: &AtomicBool) {
 }
 
 fn main() {
-    let app = tauri::Builder::default().manage(Slot::new(None));
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Updates::default())
+        .manage(Slot::new(None));
     #[cfg(windows)]
     let app = {
         let resting = AtomicBool::new(false);
@@ -261,7 +265,16 @@ fn main() {
         })
     };
     let app = app
-        .invoke_handler(tauri::generate_handler![request, folder, documents, theme])
+        .invoke_handler(tauri::generate_handler![
+            request,
+            folder,
+            documents,
+            theme,
+            update::update_state,
+            update::update_look,
+            update::update_load,
+            update::update_place
+        ])
         .build(tauri::generate_context!())
         .expect("Fledgent desktop");
     // The first answer is there before the page asks for it. When it fails, the first request tries
@@ -274,6 +287,8 @@ fn main() {
             }
         }
     });
+    #[cfg(feature = "trial")]
+    update::trial(app.handle().clone());
     app.run(|_, _| {});
 }
 

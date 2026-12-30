@@ -1,0 +1,26 @@
+import type { Translated } from '../../types'
+
+export const update: Translated<'update'> = {
+  found: 'Đã có Fledgent {version}',
+  foundHint: 'Bạn vẫn dùng ứng dụng bình thường trong lúc tải.',
+  loading: 'Đang tải Fledgent {version}',
+  size: '{done} trên {total}',
+  ready: 'Fledgent {version} đã sẵn sàng',
+  readyHint: 'Cửa sổ đóng trong giây lát rồi tự mở lại. Các phiên của bạn vẫn chạy tiếp.',
+  cuts: 'Fledgent đang chạy {count} tác vụ. Tải lại sẽ dừng chúng.',
+  placing: 'Đang cài Fledgent {version}',
+  get: 'Cập nhật',
+  reload: 'Tải lại',
+  again: 'Thử lại',
+  look: 'Kiểm tra ngay',
+  notes: 'Có gì mới',
+  looking: 'Đang tìm phiên bản mới.',
+  newest: 'Đây là phiên bản mới nhất. Đã kiểm tra lúc {time}.',
+  each: 'Tìm phiên bản mới mỗi lần bạn mở ứng dụng.',
+  own: 'Bản này được tạo từ mã nguồn nên không tự cập nhật.',
+  failedLooking: 'Không tìm được phiên bản mới.',
+  failedLoading: 'Tải về không thành công.',
+  failedPlacing: 'Không cài được phiên bản mới. Bạn vẫn còn bản cũ.',
+  auto: 'Tự động cập nhật',
+  autoHint: 'Tải phiên bản mới ngay khi ứng dụng tìm thấy. Bạn chỉ cần tải lại.',
+}

@@ -3,6 +3,8 @@ import { Bell } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
+import { share as shareOf, shows, titleOf, waits } from '../update/model'
+import { useUpdate } from '../update/store'
 import { Toast } from './Toast'
 import { percent, share, type Notice } from './model'
 import { NoticePanel } from './NoticePanel'
@@ -35,15 +37,21 @@ export function Notices({
   const button = useRef<HTMLButtonElement>(null)
   const { list, latest, read, hide } = notices
   const unread = open ? [] : list.filter((n) => n.unread)
+  // A new version of the app stands above the list until it is installed.
+  const version = useUpdate(),
+    update = version && shows(version) ? version : undefined
+  const loading = update?.stage === 'loading',
+    fresh = unread.length + (!open && update && waits(update) ? 1 : 0)
   const close = () => {
     setOpen(false)
     read()
   }
 
-  const parts = works.map(share).filter((x) => x !== undefined)
+  const all = [...works.map(share), ...(loading ? [shareOf(update)] : [])],
+    parts = all.filter((x) => x !== undefined)
   // As long as one amount is unknown there is no honest sum.
   const part =
-    parts.length && parts.length === works.length
+    parts.length && parts.length === all.length
       ? parts.reduce((sum, x) => sum + x, 0) / parts.length
       : undefined
   const [first] = works
@@ -53,6 +61,7 @@ export function Notices({
     works.length > 1
       ? t('notices.running', { count: works.length })
       : first && name + (done === undefined ? '' : ` · ${done}%`),
+    update && titleOf(update, t),
     unread.length > 0 && t('notices.unread', { count: unread.length }),
   ]
     .filter(Boolean)
@@ -82,12 +91,12 @@ export function Notices({
       >
         <i className="noticeIcon">
           <Bell />
-          {!!first && <Ring part={part} />}
+          {(!!first || loading) && <Ring part={part} />}
         </i>
         <span className="sideName">{title}</span>
-        {unread.length > 0 ? (
+        {fresh > 0 ? (
           <em className="count" data-tone={tone}>
-            {unread.length}
+            {fresh}
           </em>
         ) : (
           part !== undefined && !small && <em className="count">{Math.floor(part * 100)}%</em>
@@ -96,7 +105,7 @@ export function Notices({
       {open && (
         <Popover at={button} close={close} label={title} align="beside" name="noticePanel">
           <NoticePanel
-            {...{ db, works, list }}
+            {...{ db, works, list, update }}
             clear={notices.clear}
             follow={openFrom}
             openRun={(run) => {

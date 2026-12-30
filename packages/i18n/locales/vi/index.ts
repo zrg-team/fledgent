@@ -6,6 +6,7 @@ import { search } from './search'
 import { apps } from './apps'
 import { appText } from './appText'
 import { notices } from './notices'
+import { update } from './update'
 import { agents } from './agents'
 import { activity } from './activity'
 import { settings } from './settings'
@@ -61,6 +62,7 @@ export const vi = {
     apps,
     appText,
     notices,
+    update,
     agents,
     activity,
     settings,

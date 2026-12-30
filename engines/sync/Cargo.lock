@@ -10,14 +10,14 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fledgent-clients"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "fledgent-sync"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "fledgent-clients",
  "serde",

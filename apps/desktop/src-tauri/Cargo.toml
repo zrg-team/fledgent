@@ -1,7 +1,11 @@
 [package]
 name = "fledgent"
-version = "0.14.0"
+version = "0.15.0"
 edition = "2021"
+
+[features]
+# Updates without a click, for `scripts/try-update.mjs`. No release has it.
+trial = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -9,6 +13,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2.13.1", features = [] }
 serde_json = "1"
 rfd = "0.15"
+tauri-plugin-updater = "2.14.1"
+serde = { version = "1", features = ["derive"] }
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"

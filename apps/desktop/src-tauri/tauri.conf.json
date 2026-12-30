@@ -2,10 +2,18 @@
   "$schema":"https://schema.tauri.app/config/2",
   "productName":"Fledgent",
   "identifier":"app.fledgent.desktop",
-  "version":"0.14.0",
+  "version":"0.15.0",
   "build":{"frontendDist":"../../../dist/ui"},
   "app":{"windows":[{"title":"Fledgent","width":1260,"height":820,"minWidth":820,"minHeight":600}],
     "security":{"csp":"default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost; frame-src http://127.0.0.1:*"}
   },
-  "bundle":{"active":true,"resources":["runtime/*"],"targets":"all","icon":["icons/icon.png","icons/icon.ico","icons/icon.icns"]}
+  "bundle":{"active":true,"resources":["runtime/*"],"targets":["nsis","app","dmg","deb"],"icon":["icons/icon.png","icons/icon.ico","icons/icon.icns"],
+    "windows":{"nsis":{"installerHooks":"installer.nsh"}},
+    "macOS":{"signingIdentity":"-"}
+  },
+  "plugins":{"updater":{
+    "endpoints":["https://github.com/zrg-team/fledgent/releases/latest/download/latest.json"],
+    "pubkey":"dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRDODc0QkREQTRBQzNBNDEKUldSQk9xeWszVXVIVEpzZVUwNXpnMWR6QUM4VHk3K2RnaFpGZTR1ZC9lME5CM3Q1YW9tSU8xOFkK",
+    "requireSignedVersion":true
+  }}
 }

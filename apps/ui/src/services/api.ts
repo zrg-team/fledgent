@@ -58,6 +58,7 @@ import type {
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
 import type * as Sample from '../demo'
+import type { AppNews } from '../features/update/model'
 import { namesWith } from '../lib/namesWith'
 import { Latest } from '../lib/news'
 
@@ -103,6 +104,15 @@ export const folder = () => (demo ? sample.pickFolder() : invoke<string | null>(
 export const chooseDocuments = () => (demo ? sample.pickFiles() : invoke<string[]>('documents'))
 /** The title bar of the desktop window. Without a theme it is like the system. */
 export const titleBar = (theme: 'dark' | 'light' | null) => invoke<void>('theme', { theme })
+/** New versions of the app. Only its window can get them. */
+export const updates = {
+  able: native && !demo,
+  state: () => invoke<AppNews>('update_state'),
+  look: () => invoke<AppNews>('update_look'),
+  load: () => invoke<AppNews>('update_load'),
+  /** Does not come back when it works: the app opens again. */
+  place: () => invoke<AppNews>('update_place'),
+}
 
 async function desktop(message: Request | Ask) {
   try {

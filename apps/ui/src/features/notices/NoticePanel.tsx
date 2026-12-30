@@ -3,6 +3,8 @@ import { translateText } from '@fledgent/i18n'
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import type { AppNews } from '../update/model'
+import { UpdateItem } from '../update/UpdateItem'
 import { leads, type Notice, type Work } from './model'
 import { NoticeMark } from './Toast'
 import { WorkItem } from './WorkItem'
@@ -11,6 +13,7 @@ import { WorkItem } from './WorkItem'
 export function NoticePanel({
   db,
   works,
+  update,
   list,
   clear,
   follow,
@@ -18,6 +21,8 @@ export function NoticePanel({
 }: {
   db: Snapshot
   works: Work[]
+  /** A new version of the app that is not installed yet. */
+  update?: AppNews
   list: Notice[]
   clear: () => void
   follow: (notice: Pick<Notice, 'id' | 'op' | 'outcome' | 'open'>) => void
@@ -37,6 +42,8 @@ export function NoticePanel({
           </button>
         )}
       </header>
+      {/* What goes on in the background does not end with the window. */}
+      {update && <UpdateItem news={update} busy={works.filter((w) => !w.auto).length} />}
       {works.length > 0 && (
         <ul aria-label={t('notices.now')}>
           {works.map((w) => (
@@ -59,7 +66,7 @@ export function NoticePanel({
           ))}
         </ul>
       )}
-      {!works.length && !list.length && (
+      {!update && !works.length && !list.length && (
         <div className="noticeEmpty">
           <b>{t('notices.empty')}</b>
           <small>{t('notices.emptyHint')}</small>

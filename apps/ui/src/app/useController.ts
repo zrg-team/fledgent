@@ -22,6 +22,7 @@ import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page 
 import { doneMessage } from './doneMessage'
 import { useAutoScan } from './useAutoScan'
 import { useEvaluation } from './useEvaluation'
+import { useUpdateMessages } from '../features/update/useUpdateMessages'
 
 const refreshEvery = 8000
 /** After its last sign of life a test in the background still has to save what it found. */
@@ -129,6 +130,7 @@ export function useController() {
     shown = useRef({ page, id, adding }),
     main = useRef<HTMLElement>(null)
   const notices = useNotices()
+  useUpdateMessages(ready, notices.flash)
   const db = useMemo(() => (demo ? localizeSample(snapshot, t) : snapshot), [snapshot, t])
   const index = Math.max(
       0,

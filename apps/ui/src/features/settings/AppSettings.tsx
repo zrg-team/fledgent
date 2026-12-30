@@ -4,6 +4,7 @@ import { Setting } from '../../components/Setting'
 import { useI18n } from '../../i18n/I18nProvider'
 import { LanguageSelect } from '../../i18n/LanguageSelect'
 import { ThemePicker } from '../../theme/ThemePicker'
+import { UpdateSettings } from '../update/UpdateSettings'
 import { VaultButton } from '../vault/VaultButton'
 
 /** Settings of the whole app. Those of one agent are in its own tab. */
@@ -22,6 +23,7 @@ export function AppSettings({ ctx }: { ctx: Ctx }) {
           </Setting>
         )}
       </section>
+      <UpdateSettings />
       <ThemePicker />
     </div>
   )
