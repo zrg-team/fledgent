@@ -141,11 +141,13 @@ impl Tray {
             Event::Joined(id, window, say) => {
                 self.windows.push((id, window));
                 self.watch = None;
-                if let Some((_, show)) = self.opening.take() {
-                    self.tell(&json!({ "show": show }));
-                }
+                // First what it says. A newer window that takes over waits for the end of this program, and
+                // any other word would look like it.
                 if !self.hear(say) {
                     return false;
+                }
+                if let Some((_, show)) = self.opening.take() {
+                    self.tell(&json!({ "show": show }));
                 }
             }
             Event::Said(say) => {
@@ -314,6 +316,23 @@ mod tests {
         assert_eq!(mood(&Now::default()), Mood::Quiet);
         let one = Now { working: 1, running: 1, ..Now::default() };
         assert_eq!(super::rows(&words(), &one, None)[0], Row::Say("1 session is working".into()));
+    }
+    #[test]
+    fn a_newer_window_only_hears_the_end() {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut newer = std::net::TcpStream::connect(door.local_addr().unwrap()).unwrap();
+        let file = std::env::temp_dir().join(format!("fledgent-tray-{}.json", std::process::id()));
+        fs::write(&file, "{}").unwrap();
+        let mut tray = Tray::new(Start { app: "nothing".into(), file: file.clone() });
+        // Somebody clicked, and the app that opened is newer than this icon.
+        tray.opening = Some((Instant::now(), None));
+        let say = serde_json::from_str(r#"{"quit":true}"#).unwrap();
+        assert!(!tray.take(Event::Joined(1, door.accept().unwrap().0, say)));
+        assert!(!file.exists());
+        drop(tray);
+        let mut heard = String::new();
+        std::io::Read::read_to_string(&mut newer, &mut heard).unwrap();
+        assert_eq!(heard, "");
     }
     #[test]
     fn long_names_do_not_make_the_menu_wide() {
