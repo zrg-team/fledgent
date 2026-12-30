@@ -139,6 +139,17 @@ in dark mode. So it stays light. Its words for the buttons are the ones of Apple
       margin: 9px 0 0 auto;
       width: 92px;
     }
+    /* The icon of a settings page is a pale sheet of paper, so it gets something to lie on. */
+    .tile {
+      position: absolute;
+      left: 50px;
+      top: -9px;
+      width: 116px;
+      height: 104px;
+      border-radius: 24px;
+      background: linear-gradient(#3c7d64, #173a2e);
+      box-shadow: 0 5px 14px #10261f2e;
+    }
     .once {
       position: absolute;
       left: 0;
@@ -184,9 +195,9 @@ in dark mode. So it stays light. Its words for the buttons are the ones of Apple
       </div>
       <div class="step" style="left: 228px">
         <span class="number" style="left: 44px">2</span>
-        <div class="drawn"></div>
-        <b>Double-click this button</b>
-        <p class="vi">Bấm đúp vào nút này</p>
+        <div class="drawn"><div class="tile"></div></div>
+        <b>Double-click it, then scroll down</b>
+        <p class="vi">Bấm đúp, rồi cuộn xuống</p>
       </div>
       <div class="step" style="left: 444px">
         <span class="number" style="left: 0">3</span>
@@ -195,8 +206,8 @@ in dark mode. So it stays light. Its words for the buttons are the ones of Apple
             “Fledgent” was blocked to protect your Mac.<i class="press">Open Anyway</i>
           </div>
         </div>
-        <b>Click Open Anyway twice</b>
-        <p class="vi">Bấm Vẫn mở hai lần</p>
+        <b>Open Anyway twice, then password</b>
+        <p class="vi">Vẫn mở hai lần, rồi mật khẩu</p>
       </div>
       <p class="once">
         Only once. Fledgent is free and open source, and has no paid certificate from Apple.<br />Chỉ một
