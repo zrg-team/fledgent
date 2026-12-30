@@ -136,6 +136,7 @@ function roomOf(id: string): TidyPlace {
   return {
     ...{ id, at, questions: 2, tokens: Math.round(letters / 4), clients: ['claude'] },
     ...{ notes: notes.length > 1 ? notes.length : 0, fresh: notes.filter((n) => n.at > at).length },
+    missed: 0,
     theirs: book ? { codex: book } : {},
     changes: changesIn(id),
     done: (done.get(id) ?? []).map(({ change: _, ...d }) => d),

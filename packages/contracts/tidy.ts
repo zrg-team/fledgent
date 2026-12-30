@@ -21,6 +21,8 @@ export const tidyRequests = [
       /** Without one, the client that has written most of them. */
       client: Client.optional(),
       language,
+      /** Only the memories that the last look has left out, because it got no answer about them. */
+      missed: z.boolean().optional(),
     })
     .strict(),
   /** Ends it. What was found before stays. */
@@ -133,6 +135,8 @@ export type TidyPlace = {
   /** How many can be compared, and how many of them are new since. */
   notes: number
   fresh: number
+  /** How many the last look has left out, because it got no answer about them. They are not in `fresh`. */
+  missed: number
   /** How many belong to a client that keeps them in order itself. They are not compared. */
   theirs: Partial<Record<Client, number>>
   /** About so much one look takes. */
@@ -153,6 +157,8 @@ export type TidyRun = {
   since: number
   step: number
   steps: number
+  /** How often the open questions were asked before, without an answer. */
+  again?: number
 }
 export type MemoryTidy = {
   rev: string

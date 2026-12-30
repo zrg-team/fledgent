@@ -493,23 +493,29 @@ export function useController() {
         const { memory: done, ...data } = await rpc(r)
         update(data)
         reread()
-        const { found = 0, made = 0, stopped } = done!,
+        const { found = 0, made = 0, missed = 0, stopped } = done!,
           same = shown.current.page === from.page && shown.current.id === from.id
+        // Its panel leads to what the client has said.
+        if (missed) void terminals.refresh()
         notices.add({
           ...about,
           topic: 'tidy',
           unread: !same && !stopped,
-          say: (t) =>
-            stopped
-              ? t('tidy.stopped')
-              : made
-                ? [t('tidy.did', { count: made }), found && t('tidy.asks', { count: found })]
-                    .filter(Boolean)
-                    .join(' · ')
-                : found
-                  ? t('tidy.found', { count: found })
-                  : t('tidy.foundNone'),
-          open: { label: (t) => t(made && !found ? 'tidy.showDone' : 'tidy.show'), run },
+          asks: missed > 0 && !stopped,
+          say: (t) => {
+            if (stopped) return t('tidy.stopped')
+            const all = [
+              made && t('tidy.did', { count: made }),
+              found && t(made ? 'tidy.asks' : 'tidy.found', { count: found }),
+              missed && t('tidy.missed', { count: missed }),
+            ].filter(Boolean)
+            return all.join(' · ') || t('tidy.foundNone')
+          },
+          open: {
+            label: (t) =>
+              t(found ? 'tidy.show' : made ? 'tidy.showDone' : missed ? 'notices.details' : 'tidy.show'),
+            run,
+          },
         })
         return ''
       } catch (e) {

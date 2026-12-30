@@ -25,6 +25,13 @@ export const tidy: Translated<'tidy'> = {
   freshNone: 'Từ đó chưa có gì mới.',
   few: 'Ở đây chưa có gì để so sánh. Cần ít nhất hai ghi nhớ của cùng một client.',
   theirs: '{count} ghi nhớ thuộc về {client}, vốn tự giữ sổ của mình ngăn nắp.',
+  missed: '{count} ghi nhớ vẫn cần được so sánh',
+  missedAbout:
+    'Một câu hỏi về chúng không có câu trả lời dùng được. Những gì các câu trả lời khác tìm thấy vẫn được giữ.',
+  missedAuto:
+    'Một câu hỏi về chúng không có câu trả lời dùng được. Fledgent sẽ hỏi lại ở lần so sánh tới. Những gì các câu trả lời khác tìm thấy vẫn được giữ.',
+  tryAgain: 'Thử lại',
+  asksAgain: 'đang hỏi lại, lần {count}',
   clean: 'Không có gì cần cải thiện',
   run: '{client} đang so sánh các ghi nhớ',
   runIn: '{client} đang so sánh các ghi nhớ của {name}',

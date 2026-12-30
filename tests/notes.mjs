@@ -3,7 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { age, home } from './home.mjs'
 
-/** Answers a question like Claude Code. It waits as long as there is a file with the name `hold`. */
+/**
+ * Answers a question like Claude Code. It waits as long as there is a file with the name `hold`. It
+ * has no answer to a question with a word from `refuse.json`, as often as the number there says.
+ */
 const claude = String.raw`
 const fs = require('fs'), path = require('path')
 const args = process.argv.slice(2), base = process.env.HOME
@@ -13,6 +16,14 @@ const file = (name) => path.join(base, name)
 const prompt = fs.readFileSync(0, 'utf8')
 fs.appendFileSync(file('asked.jsonl'), JSON.stringify(prompt) + '\n')
 const check = prompt.startsWith('You check changes')
+const refused = fs.existsSync(file('refuse.json')) ? JSON.parse(fs.readFileSync(file('refuse.json'), 'utf8')) : {}
+const word = Object.keys(refused).find((word) => prompt.includes(word) && refused[word] > 0)
+if (word) {
+  refused[word]--
+  fs.writeFileSync(file('refuse.json'), JSON.stringify(refused))
+  console.log(JSON.stringify({ type: 'result', is_error: true, result: 'Overloaded' }))
+  process.exit(1)
+}
 const answer = () => {
   if (fs.existsSync(file('hold'))) return void setTimeout(answer, 40)
   const result = fs.readFileSync(file(check ? 'check.txt' : 'answer.txt'), 'utf8')
@@ -69,5 +80,5 @@ export async function shop(t) {
   }
   const tidy = async (more = {}) => w.ask({ op: 'memoryTidy', place: id, ...more })
   const look = async () => (await w.ask({ op: 'memoryLook', place: id, language: 'English' })).memory
-  return { ...w, first, id, notes, files, says, asked, tidy, look }
+  return { ...w, first, id, folder, notes, files, says, asked, tidy, look }
 }

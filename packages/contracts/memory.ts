@@ -268,5 +268,7 @@ export type MemoryDone = {
   found?: number
   /** So many were made at once, because it works by itself there. `found` is what waits for the user. */
   made?: number
+  /** So many memories were not compared, because their question had no answer. */
+  missed?: number
   stopped?: true
 }

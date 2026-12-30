@@ -12,6 +12,7 @@ import { doneIn, effortOf, isAuto, sortOut } from './model'
 import { TidyAuto } from './TidyAuto'
 import { TidyCard } from './TidyCard'
 import { TidyDone } from './TidyDone'
+import { TidyMissed } from './TidyMissed'
 import { TidyRunning } from './TidyRunning'
 import { TidyStart } from './TidyStart'
 import { TidyWho } from './TidyWho'
@@ -74,6 +75,10 @@ export function TidyPanel({
     looks = !!run || asked,
     effort = effortOf(places, all)
   const client = (chosen ?? value?.client) || undefined
+  const failed = ctx.terminals.list.findLast(
+    ({ agent, run }) =>
+      run?.op === 'memoryLook' && (all || agent === place) && run.asked.some((q) => q.failed),
+  )
   const own = home && [home.all, ...home.places].map((p) => p.id)
 
   /** The button that was pressed is no longer there, and the keyboard goes on from the top. */
@@ -95,10 +100,11 @@ export function TidyPanel({
     setLeaving([])
     setBusy(false)
   }
-  async function start() {
+  /** `missed` asks only about what the last look has left out. */
+  async function start(missed?: true) {
     setAsked(true)
     toTop()
-    setProblem(await ctx.compare({ op: 'memoryLook', place, client, language }))
+    setProblem(await ctx.compare({ op: 'memoryLook', place, client, language, missed }))
     setAsked(false)
   }
   /** From now on it works without the user, or only with them: here, or in all places. */
@@ -179,6 +185,16 @@ export function TidyPanel({
           name={run?.place && run.place !== place && own?.includes(run.place) ? nameOf(run.place) : ''}
           open={run?.id ? () => ctx.openTerminal(run.id!) : undefined}
           stop={() => ctx.remember({ op: 'memoryStop' }).then(toTop)}
+        />
+      )}
+      {!looks && effort.missed > 0 && (
+        <TidyMissed
+          count={effort.missed}
+          auto={!!auto}
+          // With something new, the choice is already below.
+          who={!auto && !effort.fresh && who}
+          open={failed && (() => ctx.openTerminal(failed.id))}
+          retry={() => void start(true)}
         />
       )}
       {first && begin}

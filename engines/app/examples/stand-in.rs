@@ -19,30 +19,52 @@ fn skills(request: &Value) -> Value {
     };
     json!({ "data": data })
 }
-/// The program for memories. It has two questions about the one project that it knows, and with
-/// their answers it has found a change. It says no to the change "never". What it wants to compare by
-/// itself is in the file `due.json` beside it, and `auto.json` gets what it was told about that.
+/// The program for memories. It has two questions about each place, and with their answers it has found
+/// a change. It says no to the change "never". What it wants to compare by itself is in the file
+/// `due.json` beside it, and `auto.json` gets what it was told about that. `think.json` has other
+/// questions for some places. The answer "What?" is none, and each one that is left out costs two memories.
 fn memories(q: &Value) -> Value {
-    let due = || -> Option<Value> {
-        let file = std::env::current_exe().ok()?.with_file_name("due.json");
+    let read = |name: &str| -> Option<Value> {
+        let file = std::env::current_exe().ok()?.with_file_name(name);
         serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
     };
-    let asked = q["answers"].as_object().map_or(0, |all| all.len());
+    let think = || {
+        let place = q["place"].as_str().unwrap_or_default();
+        let own = read("think.json").and_then(|all| all.get(place).cloned());
+        let all = own.unwrap_or_else(|| json!({ "a": "one", "b": "two" }));
+        let skipped = q["skipped"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let is_open = |id: &str| {
+            let said = q["answers"][id].as_str().filter(|said| *said != "What?");
+            said.is_none() && !skipped.contains(&json!(id))
+        };
+        let open = all.as_object().unwrap().iter().filter(|(id, _)| is_open(id));
+        let open: Vec<_> = open.map(|(id, text)| json!({ "id": id, "prompt": text })).collect();
+        if !open.is_empty() {
+            return json!({ "requests": open, "more": 1 });
+        }
+        let came = q["answers"].as_object().is_some_and(|all| !all.is_empty());
+        let make = if came { json!(["c1"]) } else { json!([]) };
+        json!({ "found": usize::from(came), "make": make, "missed": skipped.len() * 2 })
+    };
     if q["op"] == "auto" {
         let file = std::env::current_exe().unwrap().with_file_name("auto.json");
         std::fs::write(file, q.to_string()).unwrap();
     }
     let data = match q["op"].as_str() {
         Some("look") => {
-            json!([{ "place": q["place"], "client": "opencode", "near": true, "notes": [] }])
+            // What was left out before is only one of the questions.
+            let place = if q["missed"] == true { json!("left") } else { q["place"].clone() };
+            let task =
+                |place| json!({ "place": place, "client": "opencode", "near": true, "notes": [] });
+            let all = read("think.json").filter(|_| place.is_null());
+            let all =
+                all.map(|all| all.as_object().unwrap().keys().map(|id| task(json!(id))).collect());
+            Value::Array(all.unwrap_or_else(|| vec![task(place)]))
         }
-        Some("think") if asked == 0 => json!({
-            "requests": [{ "id": "a", "prompt": "one" }, { "id": "b", "prompt": "two" }], "more": 1
-        }),
-        Some("think") if asked == 2 && q["near"] == true => json!({ "found": 1, "make": ["c1"] }),
+        Some("think") if q["near"] == true => think(),
         Some("due") => json!({
             "make": [["p1", "c1"], ["p1", "never"]], "language": "English",
-            "ask": due().unwrap_or_else(|| json!([]))
+            "ask": read("due.json").unwrap_or_else(|| json!([]))
         }),
         Some("tidy") if q["rev"] == "r1" => Value::Null,
         Some("tidy") => {

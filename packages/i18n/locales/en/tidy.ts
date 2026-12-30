@@ -27,6 +27,15 @@ export const tidy = {
     one: '{count} memory belongs to {client}, which keeps its notebook in order itself.',
     other: '{count} memories belong to {client}, which keeps its notebook in order itself.',
   },
+  missed: {
+    one: '{count} memory still has to be compared',
+    other: '{count} memories still have to be compared',
+  },
+  missedAbout: 'A question about them had no usable answer. What the other answers found is kept.',
+  missedAuto:
+    'A question about them had no usable answer. Fledgent asks again with its next look. What the other answers found is kept.',
+  tryAgain: 'Try again',
+  asksAgain: 'asking again, try {count}',
   clean: 'Nothing to improve',
   run: '{client} compares the memories',
   runIn: '{client} compares the memories of {name}',

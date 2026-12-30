@@ -575,7 +575,8 @@ Some of them need no client and are there at once: a note that nobody finds, a l
 
 1. The panel says how many memories, questions and tokens it takes. Two questions are usual. **Compared by** chooses the client. Without a choice, each client gets its own memories.
 2. **Compare now** starts it. You can go on with something else, **Stop** ends it, and a message tells you when it is done. Meanwhile you can read [what is asked and answered](#what-fledgent-itself-asks).
-3. Each suggestion shows what goes, what comes, and which other memory proves it. You decide on each one, or select **Apply … safe ones**.
+3. **When a question gets no usable answer**, for example because your plan has reached its limit, it is asked up to three times. If that does not help, the other answers still count, and the other projects still get their turn. The panel then says how many memories still have to be compared. **Try again** asks only about these, also with another client, and **Questions and answers** shows what the client said.
+4. Each suggestion shows what goes, what comes, and which other memory proves it. You decide on each one, or select **Apply … safe ones**.
 
 | Suggestion | What it means |
 | --- | --- |
