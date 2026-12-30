@@ -2,7 +2,7 @@ import { translateText } from '@fledgent/i18n'
 import {
   ChevronDown,
   ChevronRight,
-  ChevronsDownUp,
+  CopyMinus,
   File,
   FileCode,
   FileText,
@@ -11,7 +11,7 @@ import {
   History,
   Image,
   Music,
-  RotateCw,
+  RefreshCw,
   Search,
   Video,
   X,
@@ -171,7 +171,7 @@ export const FileTree = memo(function FileTree({
       }}
     >
       <div className="fileActions">
-        <label className="field" data-tip={t('preview.findFile') + ' · ' + keyName('P')}>
+        <label className="field">
           <Search />
           <input
             ref={input}
@@ -183,6 +183,7 @@ export const FileTree = memo(function FileTree({
             value={text}
             maxLength={200}
             aria-label={t('preview.findFile')}
+            aria-keyshortcuts="Control+P Meta+P"
             placeholder={t('preview.findFile')}
             onFocus={() => {
               showRecent(true)
@@ -204,7 +205,7 @@ export const FileTree = memo(function FileTree({
               }
             }}
           />
-          {text && (
+          {text ? (
             <Tool
               icon={X}
               label={t('common.clearSearch')}
@@ -213,20 +214,24 @@ export const FileTree = memo(function FileTree({
                 input.current?.focus()
               }}
             />
+          ) : (
+            <kbd aria-hidden="true">{keyName('P')}</kbd>
           )}
         </label>
-        <Tool
-          icon={ChevronsDownUp}
-          label={t('preview.collapse')}
-          act={() => {
-            showRecent(false)
-            type('')
-            tree.collapse()
-            move(0)
-            scroll(0)
-          }}
-        />
-        <Tool icon={RotateCw} label={t('common.rescan')} act={refresh} />
+        <span className="tmTools">
+          <Tool icon={RefreshCw} label={t('common.rescan')} act={refresh} />
+          <Tool
+            icon={CopyMinus}
+            label={t('preview.collapse')}
+            act={() => {
+              showRecent(false)
+              type('')
+              tree.collapse()
+              move(0)
+              scroll(0)
+            }}
+          />
+        </span>
       </div>
       <div
         className="fileTree"

@@ -14,6 +14,7 @@
   flex-direction: column;
 }
 .fileSide {
+  container: fileExplorer / inline-size;
   border-right: 1px solid var(--hair);
   background: var(--nav);
 }
@@ -33,22 +34,53 @@
 }
 .fileActions {
   height: 54px;
-  padding: 0 8px 0 12px;
+  padding: 0 8px;
+  gap: 5px;
+  background: var(--bg);
 }
-.fileActions label {
+.fileActions .field {
   flex: 1;
-  gap: 7px;
-  height: 31px;
-  padding: 0 7px;
-  margin-right: 3px;
+  gap: 9px;
+  height: 34px;
+  padding: 0 8px;
+  cursor: text;
 }
-.fileActions label > svg {
-  width: 14px;
-  height: 14px;
+.fileActions .field:not(:hover, :focus-within) {
+  border-color: transparent;
+  background: transparent;
 }
-.fileActions label .iconBtn {
-  width: 21px;
-  height: 21px;
+.fileActions .field:focus-within > svg {
+  color: var(--accent);
+}
+.fileActions .field:focus-within kbd {
+  display: none;
+}
+.fileActions .field .iconBtn {
+  width: 24px;
+  height: 24px;
+}
+.fileActions .tmTools {
+  align-items: center;
+}
+.fileActions .tmTools::before {
+  content: '';
+  height: 16px;
+  border-left: 1px solid var(--hair2);
+  margin-right: 4px;
+}
+.fileActions .tmTools .iconBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.fileActions .tmTools svg {
+  width: 15px;
+  height: 15px;
+}
+@container fileExplorer (max-width: 248px) {
+  .fileActions kbd {
+    display: none;
+  }
 }
 .fileTree,
 .fileLarge {
