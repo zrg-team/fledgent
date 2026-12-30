@@ -1130,9 +1130,19 @@ input.ftAdd:focus {
   font-size: 13px;
 }
 .ftTagPop > button {
+  justify-content: flex-start;
+  text-align: left;
   width: 100%;
   padding: 7px 8px;
   border-radius: 6px;
+}
+.ftTagPop > button .ftColorDot {
+  margin-inline: 3px;
+}
+.ftTagPop > button svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 .ftTagPop > button:hover {
   background: var(--hover);
