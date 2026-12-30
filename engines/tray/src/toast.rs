@@ -83,7 +83,7 @@ mod system {
             let mask: Vec<u8> = points.chunks_exact(4).map(|p| u8::MAX - p[3]).collect();
             let face = CreateIcon(null_mut(), size as i32, size as i32, 1, 32, mask.as_ptr(), points.as_ptr());
             data.hBalloonIcon = face;
-            data.dwInfoFlags = NIIF_RESPECT_QUIET_TIME | if face.is_null() { NIIF_NONE } else { NIIF_USER | NIIF_LARGE_ICON };
+            data.dwInfoFlags = if face.is_null() { NIIF_NONE } else { NIIF_USER | NIIF_LARGE_ICON };
             Shell_NotifyIconW(NIM_MODIFY, &data);
             if !face.is_null() {
                 DestroyIcon(face);

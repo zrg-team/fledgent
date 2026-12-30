@@ -116,6 +116,16 @@ test('only a window that knows the word is heard', { timeout: 30000 }, async (t)
   assert.equal(fs.existsSync(w.file), false)
 })
 
+test('a window that has nothing to say is still there', { timeout: 30000 }, async (t) => {
+  const w = await world(t)
+  const own = await w.window({ words, now: now(0) })
+  // A stranger gets 5 seconds for the word. Somebody who knows it has all the time.
+  await sleep(6500)
+  assert.equal(own.over(), false)
+  own.say({ quit: true })
+  await until(() => w.tray.exitCode === 0, 'its end')
+})
+
 test(
   'goes on without a window and lets go of a session that has ended',
   { timeout: 30000 },
