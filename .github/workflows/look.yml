@@ -4,27 +4,27 @@ permissions:
   contents: read
 jobs:
   look:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    runs-on: ubuntu-22.04
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/setup-node@v4
         with:
-          path: target
-          key: toast-${{ matrix.os }}-${{ github.sha }}
-          restore-keys: toast-${{ matrix.os }}-
-      - if: runner.os == 'macOS'
-        run: bash toast.sh
-      - if: runner.os == 'Windows'
-        run: |
-          cargo build --release --locked --manifest-path engines/tray/Cargo.toml --target-dir target
-          node toast-win.mjs
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: seen-${{ matrix.os }}
-          path: seen
+          node-version: '24'
+      - run: sudo apt-get install -y dbus-x11 libglib2.0-bin
+      - run: |
+          cat > try.mjs <<'X'
+          import { spawnSync } from 'node:child_process'
+          import { setTimeout as sleep } from 'node:timers/promises'
+          import { lastNote, listen } from './scripts/try-icon.mjs'
+          listen('notes.txt', process.env)
+          await sleep(1000)
+          for (const text of ['Needs your answer', 'Has finished']) {
+            spawnSync('gdbus', ['call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications', '--method', 'org.freedesktop.Notifications.Notify', 'Fledgent', '0', '', 'Add a column', text, "['default','Open']", "{'desktop-entry': <'fledgent'>}", '5000'], { timeout: 5000 })
+            await sleep(500)
+            console.log('LAST', JSON.stringify(lastNote('notes.txt')))
+          }
+          process.exit()
+          X
+          timeout 60 dbus-run-session -- node try.mjs
+          cat notes.txt
