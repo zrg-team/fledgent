@@ -182,6 +182,8 @@ main {
   display: grid;
   flex: none;
   gap: 1px;
+  /* As wide as the panel, not as the longest name: that one is cut with an ellipsis. */
+  grid-template-columns: minmax(0, 1fr);
 }
 .sideItem {
   position: relative;
