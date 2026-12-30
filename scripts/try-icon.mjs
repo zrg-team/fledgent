@@ -93,6 +93,7 @@ async function tryNotification({ out, check, log, until }, place, id, env) {
   const window = pretend(place)
   const one = (mood) => ({ sessions: [{ id: 'trial', name: 'Add a column', project: 'shop', mood }] })
   if (!windows && !mac) {
+    listen(`${out}/notes.txt`, env)
     spawn('dunst', [], { env, detached: true, stdio: 'ignore' }).unref()
     await sleep(1000)
   }
@@ -111,10 +112,19 @@ async function tryNotification({ out, check, log, until }, place, id, env) {
   return window
 }
 const clickNote = (id, env) => (windows ? shell(press(id, '0x405')) : run('dunstctl', ['action'], env))
-/** The texts of the last notification, where the system tells them. */
-const lastNote = (env) => {
-  const all = JSON.parse(run('dunstctl', ['history'], env)).data[0]
-  return all[0] && `${all[0].summary.data}: ${all[0].body.data}`
+/** Writes down what goes to the program that shows notifications on Linux. */
+export function listen(file, env) {
+  const what = "interface='org.freedesktop.Notifications',member='Notify'"
+  const stdio = ['ignore', fs.openSync(file, 'w'), 'ignore']
+  spawn('dbus-monitor', ['--session', what], { env, detached: true, stdio }).unref()
+}
+/** The title and the text of the last one. The name of the app and its picture come first. */
+export function lastNote(file) {
+  const last = fs.readFileSync(file, 'utf8').split('member=Notify').at(-1)
+  return [...last.matchAll(/^ {3}string "(.*)"$/gm)]
+    .slice(2, 4)
+    .map((x) => x[1])
+    .join(': ')
 }
 /** A real session asks something after the last window has closed, so only the icon can notice it. */
 async function trySession({ out, check, log }, session, window, id, env) {
@@ -127,8 +137,12 @@ async function trySession({ out, check, log }, session, window, id, env) {
   picture(`${out}/icon-4-session.png`, env)
   if (!windows && !mac) {
     run('dunstctl', ['close-all'], env)
-    const said = lastNote(env)
-    check('without a window it says what a session needs', /^Add a column: .*answer/.test(said), said)
+    const said = lastNote(`${out}/notes.txt`)
+    check(
+      'without a window it says what a session needs',
+      said === 'Add a column: Needs your answer',
+      said,
+    )
   }
   log('While a session runs:', use(id))
 }
@@ -146,7 +160,10 @@ async function tryFinished({ out, check, log, until }, session, id, env) {
   check('a click on what has finished opens the window', window === 1, said)
   await sleep(10_000)
   picture(`${out}/icon-7-its-session.png`, env)
-  if (!windows) log('Its text:', lastNote(env))
+  if (!windows) {
+    const said = lastNote(`${out}/notes.txt`)
+    check('it says that the session has finished', said === 'Add a column: Has finished', said)
+  }
   await closeWindow(until)
 }
 /** The way that a person closes it, where the system has one. */
