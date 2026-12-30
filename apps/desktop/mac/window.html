@@ -1,0 +1,207 @@
+<!doctype html>
+<!-- The background of the window that opens from the .dmg. `node scripts/mac-window.mjs draw` makes
+window.png from it. macOS puts the icons on it, see `places` there, and writes their names in black, also
+in dark mode. So it stays light. Its words for the buttons are the ones of Apple, in both languages. -->
+<html lang="en">
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="../../ui/src/styles/fonts.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+    body {
+      position: relative;
+      width: 720px;
+      height: 568px;
+      overflow: hidden;
+      color: #10261f;
+      background: radial-gradient(520px 260px at 50% 128px, #d3f3e2, #eff8f3 75%);
+      font:
+        500 13px/1.4 Inter,
+        sans-serif;
+      text-align: center;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1 {
+      padding-top: 22px;
+      font-size: 23px;
+      line-height: 1.25;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .vi {
+      color: #4d6a60;
+      font-weight: 450;
+    }
+    .arrow {
+      position: absolute;
+      left: 306px;
+      top: 132px;
+    }
+    .card {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      top: 262px;
+      height: 294px;
+      padding-top: 14px;
+      border: 1px solid #c4e0d2;
+      border-radius: 18px;
+      background: #fff;
+    }
+    .step {
+      position: absolute;
+      top: 68px;
+      width: 216px;
+    }
+    .step b {
+      display: block;
+      margin-top: 11px;
+      font-weight: 650;
+      font-size: 12.5px;
+    }
+    .number {
+      position: absolute;
+      left: 0;
+      top: -9px;
+      z-index: 1;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #10261f;
+      color: #d5ff67;
+      font: 700 12px/22px Inter;
+    }
+    .drawn {
+      height: 118px;
+    }
+    .said,
+    .row {
+      position: absolute;
+      border: 1px solid #d5deda;
+      background: #f5f7f6;
+      border-radius: 12px;
+      font-size: 10.5px;
+      line-height: 1.35;
+      box-shadow: 0 5px 14px #10261f14;
+    }
+    .said {
+      left: 34px;
+      width: 148px;
+      height: 118px;
+      padding: 9px 11px 0;
+      text-align: left;
+      font-weight: 650;
+    }
+    .said svg {
+      width: 25px;
+      display: block;
+      margin: 0 0 3px;
+    }
+    .said i,
+    .row i {
+      display: block;
+      border-radius: 10px;
+      background: #dde3e0;
+      font: 500 10px/19px Inter;
+      text-align: center;
+    }
+    .said i {
+      margin-top: 6px;
+    }
+    /* The loud button is the wrong one, so the right one gets the mark. */
+    i.blue {
+      background: #8dbdf7;
+      color: #fff;
+    }
+    i.press {
+      color: #10261f;
+      font-weight: 650;
+      box-shadow:
+        0 0 0 2.5px #fff,
+        0 0 0 5px #1f9d63;
+    }
+    .row {
+      left: 9px;
+      top: 20px;
+      width: 198px;
+      padding: 10px 11px;
+      text-align: left;
+      font-weight: 450;
+    }
+    .row i {
+      margin: 9px 0 0 auto;
+      width: 92px;
+    }
+    .once {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 13px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #4d6a60;
+      font-weight: 450;
+    }
+  </style>
+  <body>
+    <h1>Drag Fledgent into Applications</h1>
+    <p class="vi">Kéo Fledgent vào Applications</p>
+    <svg class="arrow" width="108" height="52" viewBox="0 0 108 52" fill="#2f9e6b">
+      <path
+        d="M0 22h12v8H0zM20 22h12v8H20zM40 22h12v8H40zM60 22h22v-8h-8V6h8v8h8v8h8v8h-8v8h-8v8h-8v-8h8v-8H60z"
+      />
+    </svg>
+    <div class="card">
+      <h2>The first time, macOS asks whether you trust Fledgent</h2>
+      <p class="vi">Lần đầu, macOS hỏi bạn có tin Fledgent không</p>
+      <div class="step" style="left: 12px">
+        <span class="number" style="left: 22px">1</span>
+        <div class="drawn">
+          <div class="said">
+            <svg viewBox="0 0 28 26">
+              <path
+                fill="#f6c915"
+                stroke="#fff"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+                d="M14 2 26.500 24H1.500Z"
+              />
+              <path stroke="#fff" stroke-width="2.600" d="M14 9v7M14 18.500v2.600" />
+            </svg>
+            “Fledgent” Not Opened
+            <i class="blue">Move to Trash</i><i class="press">Done</i>
+          </div>
+        </div>
+        <b>Open Fledgent, click Done</b>
+        <p class="vi">Mở Fledgent, bấm Xong</p>
+      </div>
+      <div class="step" style="left: 228px">
+        <span class="number" style="left: 44px">2</span>
+        <div class="drawn"></div>
+        <b>Double-click this button</b>
+        <p class="vi">Bấm đúp vào nút này</p>
+      </div>
+      <div class="step" style="left: 444px">
+        <span class="number" style="left: 0">3</span>
+        <div class="drawn">
+          <div class="row">
+            “Fledgent” was blocked to protect your Mac.<i class="press">Open Anyway</i>
+          </div>
+        </div>
+        <b>Click Open Anyway, then confirm</b>
+        <p class="vi">Bấm Vẫn mở, rồi xác nhận</p>
+      </div>
+      <p class="once">
+        Only once. Fledgent is free and open source, and has no paid certificate from Apple.<br />Chỉ một
+        lần. Fledgent miễn phí, mã nguồn mở và không có chứng chỉ trả phí của Apple.
+      </p>
+    </div>
+  </body>
+</html>
