@@ -239,7 +239,7 @@ Good to know:
 
 ## Searching
 
-Open **Search** at the top of the main menu, or press Ctrl+K on any page. Use the arrow keys to choose and Enter to open.
+Open **Search** at the top of the main menu, or press Ctrl+K outside the file editor. Use the arrow keys to choose and Enter to open.
 
 - **Where it looks.** Inside a project, it looks only there at first. The switch at the right end of the field, or the Tab key, changes to everywhere and back. The last row, **Search everywhere for …**, does it once. On the pages of the main menu it always looks everywhere.
 - **What it finds.** Sessions, files by their name, skills, MCP servers, rules, commands and pages come first. A moment later come earlier sessions, memories, lines of your files and what was said in conversations. Everywhere, it also finds projects, the pages of the main menu, themes and languages. Before you type, an open project shows the files that changed last.
@@ -251,11 +251,26 @@ If you type more than one word, it also offers to remember them.
 
 ## Files
 
-In **Resources**, open **Files**. Expand folders on the left or type part of a file name. The tree includes ignored folders that the search skips. It leaves out links and names starting with a dot. Drag the divider to give either side more space.
+In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to choose a recent file or search by name. Use the arrow keys and Enter to open a match. Select a folder under the file name to reveal it in the tree. The tree includes ignored folders that the search skips. It leaves out links and names starting with a dot. Drag the divider to give either side more space.
 
 Select a file to read it. For files such as HTML, Markdown and SVG, switch between **Source** and **Preview**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
 
-Choose **Edit** to change a UTF-8 file and **Save** or Ctrl+S (⌘S on Mac) to write it. Unsaved edits stay in this window when you change tabs. Save before closing the window. If another program changes the file, copy your edits before reloading. Files over 2 MiB or with more than 100,000 line breaks open in a read-only view that loads text as you scroll.
+Type directly in the source editor. A dot next to the file name marks unsaved changes. Press Ctrl+S (⌘S on Mac) to save and keep typing. The **…** menu includes **Save all files** for this project. Changes stay in this window when you switch files or tabs. Save before closing the window. If another program changes the file, copy your edits before reloading.
+
+| In Files | Windows and Linux | Mac |
+| --- | --- | --- |
+| Find a file | Ctrl+P | ⌘P |
+| Show or hide the folder tree | Ctrl+B | ⌘B |
+| Focus the tree or the editor | Ctrl+Shift+E or Ctrl+1 | ⇧⌘E or ⌘1 |
+| Save all files in this project | Ctrl+K, then S | ⌥⌘S |
+| Find or replace | Ctrl+F or Ctrl+H | ⌘F or ⌥⌘F |
+| Go to a line | Ctrl+G | ⌃G |
+| Select the next match or all matches | Ctrl+D or Ctrl+Shift+L | ⌘D or ⇧⌘L |
+| Toggle a line comment | Ctrl+/ | ⌘/ |
+| Move a line up or down | Alt+↑ or Alt+↓ | ⌥↑ or ⌥↓ |
+| Wrap lines | Alt+Z | ⌥Z |
+
+Files over 2 MiB or with more than 100,000 line breaks open in a read-only view that loads text as you scroll.
 
 ## Results
 

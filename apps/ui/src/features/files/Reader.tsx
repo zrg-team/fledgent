@@ -1,66 +1,53 @@
-import type { Text as Document } from '@codemirror/state'
 import type { ProjectFile } from '@fledgent/contracts'
-import { toText, translateText, type Text } from '@fledgent/i18n'
-import { CodeXml, Eye, FileCode, Image, Images, Pencil, Save, Search, WrapText } from 'lucide-react'
+import { ChevronRight, CodeXml, Ellipsis, Eye, FileCode, Image, Images } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Choices } from '../../components/Choices'
 import { Confirm } from '../../components/Confirm'
-import { Notice } from '../../components/Notice'
+import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
-import { keyName } from '../../lib/keys'
+import { keyName, mac } from '../../lib/keys'
 import { part } from '../../lib/part'
-import { demo, files, preview } from '../../services/api'
+import { preview } from '../../services/api'
 import { fileOf, folderOf, listeners } from '../preview/model'
 import { Tool, Toolbar, type Others } from '../preview/Toolbar'
 import { Viewer } from '../preview/Viewer'
+import type { EditorActions } from './Editor'
+import type { Edits } from './edits'
 import { Large } from './Large'
 
 const Editor = part(() => import('./Editor').then((m) => m.Editor))
-
-/** Retain only unsaved documents, in memory, across project and tab changes. */
-type Draft = { file: ProjectFile; doc: Document; separator: string }
-export const drafts = new Map<string, Map<string, Draft>>()
-window.addEventListener('beforeunload', (event) => {
-  if (drafts.size) event.preventDefault()
-})
 
 type Props = {
   ctx: Ctx
   file: ProjectFile
   line?: number
   others: Others
-  saved: (file: ProjectFile) => void
-  changed: () => void
+  edits: Edits
+  save: (all?: boolean) => void
+  reveal: (folder: string) => void
   reload: () => void
 }
 
-export function Reader({ ctx, file, line, others, saved, changed, reload }: Props) {
+export function Reader({ ctx, file, line, others, edits, save, reveal, reload }: Props) {
   const { t, fmt, locale } = useI18n()
   const id = ctx.a.id
   const { path, source } = file
   const name = fileOf(path)
-  const draft = drafts.get(id)?.get(path)
-  const [edit, editing] = useState(!!draft)
-  const [saving, wait] = useState(false)
-  const [problem, fail] = useState<Text>()
+  const draft = edits.get(path)
+  const editor = useRef<EditorActions>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  const [menu, showMenu] = useState(false)
   const [discard, confirm] = useState(false)
   const [wrap, wrapLines] = useState(false)
   const [gallery, group] = useState(false)
-  const [find, search] = useState(0)
   const [code, showCode] = useState(
     !!draft ||
       !!line ||
       file.kind === 'code' ||
-      (!!source && ('paged' in source || /\.(txt|log)$/i.test(path))),
-  )
-  const here = useRef(true)
-  const busy = useRef(false)
-  useEffect(
-    () => () => {
-      here.current = false
-    },
-    [],
+      file.kind === 'text' ||
+      file.kind === 'page' ||
+      (!!source && 'paged' in source),
   )
   useEffect(() => {
     if (line) showCode(true)
@@ -72,7 +59,7 @@ export function Reader({ ctx, file, line, others, saved, changed, reload }: Prop
       choose={showCode}
       items={[
         { id: true, icon: CodeXml, tip: t('preview.source') },
-        { id: false, icon: Eye, tip: t('preview.rendered'), disabled: edit },
+        { id: false, icon: Eye, tip: t('preview.rendered'), disabled: !!draft },
       ]}
     />
   )
@@ -104,52 +91,9 @@ export function Reader({ ctx, file, line, others, saved, changed, reload }: Prop
     )
   }
   const small = 'text' in source ? source : undefined
-  function change(doc: Document, separator: string) {
-    const group = drafts.get(id) ?? new Map<string, Draft>()
-    const first = !group.has(path)
-    group.set(path, { file, doc, separator })
-    drafts.set(id, group)
-    if (first) changed()
-  }
-  function forget() {
-    const group = drafts.get(id)
-    group?.delete(path)
-    if (!group?.size) drafts.delete(id)
-    changed()
-  }
-  async function save() {
-    const current = drafts.get(id)?.get(path)
-    if (!small || !current || busy.current) return
-    busy.current = true
-    wait(true)
-    fail(undefined)
-    try {
-      const text = current.doc.sliceString(0, current.doc.length, current.separator)
-      const version = await files.save(id, path, small.revision, text)
-      const next = {
-        ...file,
-        size: version.size,
-        stamp: version.stamp,
-        source: { revision: version.revision, text },
-      }
-      const latest = drafts.get(id)?.get(path)
-      if (latest === current) forget()
-      else if (latest) latest.file = next
-      if (here.current) {
-        saved(next)
-        editing(!!drafts.get(id)?.has(path))
-      }
-    } catch (error) {
-      if (here.current) fail(toText(error))
-      else ctx.fail(error)
-    } finally {
-      busy.current = false
-      wait(false)
-    }
-  }
   function reset() {
-    if (saving) return
-    if (drafts.get(id)?.has(path)) confirm(true)
+    if (edits.get(path)?.saving) return
+    if (edits.get(path)) confirm(true)
     else reload()
   }
   const size =
@@ -159,14 +103,97 @@ export function Reader({ ctx, file, line, others, saved, changed, reload }: Prop
         ? fmt.kilobytes(file.size)
         : fmt.bytes(file.size)
   const about = path + ' · ' + size
+  const folders = path.split('/').slice(0, -1)
+  const toggleWrap = () => wrapLines((on) => !on)
+  const commands = [
+    [t('common.save'), keyName('S'), () => save(), !draft],
+    [t('preview.saveAll'), mac ? '⌥ ⌘ S' : 'Ctrl K  S', () => save(true), !edits.size],
+    [t('preview.findInFile'), keyName('F'), () => editor.current?.find()],
+    [t('preview.replace'), mac ? '⌥ ⌘ F' : keyName('H'), () => editor.current?.replace()],
+    [t('preview.goToLine'), mac ? '⌃ G' : keyName('G'), () => editor.current?.go()],
+    [t('preview.wrap'), mac ? '⌥ Z' : 'Alt Z', toggleWrap, false, wrap],
+  ] as const
   return (
     <section className="pvView fileReader" aria-label={path}>
       <Toolbar
         icon={FileCode}
         title={name}
+        status={
+          draft && (
+            <span
+              className="fileDirty"
+              role="status"
+              aria-label={t('preview.unsaved')}
+              data-tip={t('preview.unsaved') + ' · ' + keyName('S')}
+            >
+              ●
+            </span>
+          )
+        }
         about={about}
+        trail={
+          <>
+            {folders.length > 3 && <span>…</span>}
+            {folders.slice(-3).map((folder, i, last) => {
+              const target = folders.slice(0, folders.length - last.length + i + 1).join('/')
+              return (
+                <span className="fileCrumb" key={target}>
+                  {i > 0 && <ChevronRight />}
+                  <button data-tip={target} onClick={() => reveal(target)}>
+                    <span className="cut">{folder}</span>
+                  </button>
+                </span>
+              )
+            })}
+            <span className="fileSize">{size}</span>
+          </>
+        }
         others={others}
-        actions={modes}
+        actions={
+          <>
+            {modes}
+            {small && (
+              <button
+                ref={more}
+                className="iconBtn"
+                aria-haspopup="menu"
+                aria-expanded={menu}
+                aria-label={t('preview.editorActions')}
+                data-tip={t('preview.editorActions')}
+                onClick={() => showMenu(!menu)}
+              >
+                <Ellipsis />
+              </button>
+            )}
+            {menu && (
+              <Popover
+                at={more}
+                close={() => showMenu(false)}
+                align="right"
+                role="menu"
+                name="fileCommands"
+                label={t('preview.editorActions')}
+              >
+                {commands.map(([name, shortcut, run, disabled, checked]) => (
+                  <button
+                    key={name}
+                    role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                    aria-checked={checked}
+                    disabled={disabled}
+                    onClick={() => {
+                      showMenu(false)
+                      editor.current?.focus()
+                      run()
+                    }}
+                  >
+                    <span>{name}</span>
+                    <kbd>{shortcut}</kbd>
+                  </button>
+                ))}
+              </Popover>
+            )}
+          </>
+        }
         reload={reset}
         folder={() => void preview.show(id, path, 'folder', locale).catch(ctx.fail)}
         program={
@@ -175,64 +202,17 @@ export function Reader({ ctx, file, line, others, saved, changed, reload }: Prop
             : undefined
         }
       />
-      {small && (
-        <div className="fileEdit">
-          <Tool
-            icon={Search}
-            label={t('preview.findInFile') + ' · ' + keyName('F')}
-            act={() => search(find + 1)}
-          />
-          <button
-            className="iconBtn"
-            data-tip={t('preview.wrap')}
-            aria-label={t('preview.wrap')}
-            aria-pressed={wrap}
-            onClick={() => wrapLines(!wrap)}
-          >
-            <WrapText />
-          </button>
-          <small className="cut" role="status">
-            {draft ? t('preview.unsaved') : demo ? t('preview.demoEdits') : ''}
-          </small>
-          {edit ? (
-            <>
-              <button
-                className="btn small ghost"
-                disabled={saving}
-                onClick={() => (draft ? reset() : editing(false))}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                className="btn small primary"
-                disabled={!draft || saving}
-                onClick={() => void save()}
-                data-tip={keyName('S')}
-              >
-                <Save />
-                {t('common.save')}
-              </button>
-            </>
-          ) : (
-            <button className="btn small" onClick={() => editing(true)}>
-              <Pencil />
-              {t('preview.edit')}
-            </button>
-          )}
-        </div>
-      )}
-      {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
       {small ? (
         <Editor
+          ref={editor}
           path={path}
           text={small.text}
-          draft={draft?.doc}
-          edit={edit && !saving}
+          draft={draft}
           wrap={wrap}
           line={line}
-          find={find}
-          change={change}
-          save={() => void save()}
+          toggleWrap={toggleWrap}
+          change={(before, doc, separator) => edits.change(file, before, doc, separator)}
+          saveAll={() => save(true)}
         />
       ) : (
         <Large key={line} id={id} file={file} line={line} />
@@ -244,7 +224,7 @@ export function Reader({ ctx, file, line, others, saved, changed, reload }: Prop
           forGood
           close={() => confirm(false)}
           run={async () => {
-            forget()
+            edits.discard(path)
             reload()
             return true
           }}

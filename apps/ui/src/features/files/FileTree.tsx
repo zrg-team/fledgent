@@ -8,6 +8,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  History,
   Image,
   Music,
   RotateCw,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { keyName } from '../../lib/keys'
 import { files, finder } from '../../services/api'
 import { fileOf, folderOf } from '../preview/model'
 import { Tool } from '../preview/Toolbar'
@@ -39,8 +41,11 @@ type Props = {
   id: string
   tree: Tree
   path?: string
+  recent?: string[]
+  reveal?: { folder: string }
   pick: (path: string) => void
   refresh: () => void
+  back: () => void
   hidden: boolean
   edited: ReadonlySet<string>
 }
@@ -49,13 +54,17 @@ export const FileTree = memo(function FileTree({
   id,
   tree,
   path,
+  recent,
+  reveal,
   pick,
   refresh,
+  back,
   hidden,
   edited,
 }: Props) {
   const { t } = useI18n()
   const [text, type] = useState('')
+  const [quick, showRecent] = useState(false)
   const [focus, move] = useState(0)
   const query = text.trim()
   const { value, asking } = useTyped(
@@ -64,7 +73,9 @@ export const FileTree = memo(function FileTree({
     { wait: 100, again: (r) => r.reading },
   )
   const visible = useSyncExternalStore(tree.subscribe, tree.snapshot)
-  const length = query ? (value?.list.length ?? 0) : visible.length
+  const history = quick && !query && recent?.length ? recent : undefined
+  const results = query ? (value?.list ?? []) : history?.map((path) => ({ path }))
+  const length = results ? results.length : visible.length
   const { ref, rows, pixels, scroll, onScroll } = useRows(length, 29)
   const current = Math.min(focus, length - 1)
   const jump = useRef<number | undefined>(undefined)
@@ -75,13 +86,15 @@ export const FileTree = memo(function FileTree({
       void tree.load(tree.root)
       return
     }
-    if (clicked.current === path) {
+    if (!reveal && clicked.current === path) {
       clicked.current = undefined
       return
     }
     let left = false
-    void tree.reveal(path).then((index) => {
+    void tree.reveal(reveal?.folder ?? path).then((index) => {
       if (left || index === undefined) return
+      const row = tree.visible.row(index)
+      if (reveal && row.folder && !row.dir.children.has(row.index)) tree.toggle(row.dir, row.index)
       jump.current = index
       move(index)
       type('')
@@ -89,23 +102,25 @@ export const FileTree = memo(function FileTree({
     return () => {
       left = true
     }
-  }, [tree, path])
+  }, [tree, path, reveal])
   useEffect(() => {
-    if (jump.current === undefined || hidden || query || !rows.length) return
+    if (jump.current === undefined || hidden || results || !rows.length) return
     scroll(jump.current, true)
     jump.current = undefined
   })
   useEffect(() => {
-    if (query || hidden) return
+    if (results || hidden) return
     for (const item of rows) {
       const { dir, index, name } = visible.row(item.index)
       if (!name && !dir.problem && dir.count) void tree.load(dir, Math.floor(index / pageSize))
     }
   })
   function activate(at: number) {
-    if (query) {
-      const hit = value?.list[at]
+    if (results) {
+      const hit = results[at]
       if (hit) {
+        showRecent(false)
+        input.current?.blur()
         type('')
         pick(hit.path)
       }
@@ -122,13 +137,20 @@ export const FileTree = memo(function FileTree({
     }
   }
   function key(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      showRecent(false)
+      type('')
+      back()
+      return
+    }
     let go = { ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: length - 1 }[e.key]
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       if (current >= 0) activate(current)
       return
     }
-    if (!query && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (!results && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
       const { dir, index, folder } = visible.row(current)
       if (folder && dir.children.has(index) === (e.key === 'ArrowLeft')) return activate(current)
@@ -141,25 +163,42 @@ export const FileTree = memo(function FileTree({
     scroll(go)
   }
   return (
-    <aside className="fileSide" hidden={hidden}>
+    <aside
+      className="fileSide"
+      hidden={hidden}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) showRecent(false)
+      }}
+    >
       <div className="fileActions">
-        <label className="field">
+        <label className="field" data-tip={t('preview.findFile') + ' · ' + keyName('P')}>
           <Search />
           <input
             ref={input}
+            role="combobox"
+            aria-expanded={!!results}
+            aria-controls="file-tree"
+            aria-haspopup="tree"
+            aria-activedescendant={results && current >= 0 ? 'file-row-' + current : undefined}
             value={text}
             maxLength={200}
             aria-label={t('preview.findFile')}
             placeholder={t('preview.findFile')}
+            onFocus={() => {
+              showRecent(true)
+              move(!query && recent && recent.length > 1 ? 1 : 0)
+              ref.current?.scrollTo(0, 0)
+            }}
             onChange={(e) => {
               type(e.target.value)
               move(0)
               ref.current?.scrollTo(0, 0)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') type('')
-              if (e.key === 'Enter' && query) activate(0)
-              if (e.key === 'ArrowDown') {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape' || (results && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)))
+                key(e)
+              else if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 ref.current?.focus()
               }
@@ -180,6 +219,7 @@ export const FileTree = memo(function FileTree({
           icon={ChevronsDownUp}
           label={t('preview.collapse')}
           act={() => {
+            showRecent(false)
             type('')
             tree.collapse()
             move(0)
@@ -190,7 +230,9 @@ export const FileTree = memo(function FileTree({
       </div>
       <div
         className="fileTree"
+        id="file-tree"
         role="tree"
+        data-results={!!results}
         aria-label={t('app.page_files')}
         tabIndex={0}
         aria-activedescendant={rows.some((r) => r.index === current) ? 'file-row-' + current : undefined}
@@ -201,7 +243,7 @@ export const FileTree = memo(function FileTree({
         {!length && <p>{t(asking || value?.reading ? 'common.reading' : 'preview.noMatches')}</p>}
         <div style={{ height: pixels }}>
           {rows.map(({ index: at, top }) => {
-            const hit = query ? value?.list[at] : undefined
+            const hit = results?.[at]
             const row = hit ? undefined : visible.row(at)
             const name = hit ? fileOf(hit.path) : row?.name
             const full = hit?.path ?? row?.path
@@ -230,6 +272,10 @@ export const FileTree = memo(function FileTree({
                 data-focus={current === at}
                 data-empty={!name}
                 title={full ?? label}
+                onMouseDown={(e) => {
+                  // Keep recent matches mounted until the click has picked one.
+                  if (results) e.preventDefault()
+                }}
                 style={{ top, paddingLeft: 6 + Math.min(depth - 1, 10) * 13 }}
                 onClick={() => {
                   ref.current?.focus({ preventScroll: true })
@@ -237,7 +283,7 @@ export const FileTree = memo(function FileTree({
                   activate(at)
                 }}
               >
-                {row?.folder ? <Arrow /> : <i />}
+                {row?.folder ? <Arrow /> : history ? <History /> : <i />}
                 {name && <Icon />}
                 <span className="cut">{label}</span>
                 {full && edited.has(full) && <b aria-label={t('preview.unsaved')}>●</b>}

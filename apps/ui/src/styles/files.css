@@ -24,7 +24,6 @@
   flex: 1;
 }
 .fileActions,
-.fileEdit,
 .fileStatus {
   display: flex;
   flex: none;
@@ -92,7 +91,8 @@
   color: var(--ink);
   font-weight: 550;
 }
-.fileTree:focus-visible [data-focus='true'] {
+.fileTree:focus-visible [data-focus='true'],
+.fileSide:focus-within .fileTree[data-results='true'] [data-focus='true'] {
   box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 .fileTree [role='treeitem'] svg {
@@ -123,13 +123,47 @@
 .fileTree [role='treeitem'] b {
   font-size: 9px;
 }
-.fileEdit {
-  height: 41px;
-  padding: 0 12px;
+.fileDirty {
+  margin-right: 7px;
+  color: var(--accent);
+  font-size: 10px;
+  vertical-align: 1px;
 }
-.fileEdit small {
-  flex: 1;
-  margin: 0 6px;
+.fileCrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fileCrumb button {
+  min-width: 0;
+}
+.fileCrumb button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.fileSize {
+  flex: none;
+}
+.fileCrumb + .fileSize {
+  padding-left: 9px;
+  margin-left: 3px;
+  border-left: 1px solid var(--hair2);
+}
+.fileCommands {
+  min-width: 240px;
+}
+.fileCommands kbd {
+  color: var(--muted);
+  font: 12px var(--mono);
+  white-space: pre;
+}
+.fileCommands [aria-checked='true'] span {
+  color: var(--accent);
+}
+.fileCommands button:nth-child(3) {
+  margin-top: 5px;
+  border-top: 1px solid var(--hair);
 }
 .fileEditor {
   flex: 1;
@@ -141,6 +175,37 @@
 .fileLarge {
   background: var(--inset);
 }
+.fileFindPanel {
+  padding: 6px 10px;
+  background: var(--bg);
+}
+.fileFind {
+  max-width: 460px;
+  margin-left: auto;
+}
+.fileFind > div {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fileFind > div + div {
+  margin: 5px 30px 0;
+}
+.fileFind .field {
+  flex: 1;
+  gap: 1px;
+  padding: 0 3px 0 8px;
+  margin-inline: 3px;
+  height: 31px;
+}
+.fileFind .field .iconBtn {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.fileFind .field input[aria-invalid='true'] {
+  color: var(--danger);
+}
 .fileStatus {
   justify-content: space-between;
   gap: 12px;
@@ -150,6 +215,24 @@
   color: var(--muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+}
+.fileStatus > button {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.fileStatus > button:hover {
+  color: var(--ink);
+}
+@container fileReader (max-width: 420px) {
+  .fileCrumb:not(:nth-last-child(2)),
+  .fileCrumb > svg,
+  .fileEncoding {
+    display: none;
+  }
+  .fileStatus {
+    gap: 7px;
+    padding-inline: 8px;
+  }
 }
 .fileLarge > div > div {
   position: absolute;

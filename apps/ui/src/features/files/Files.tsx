@@ -1,7 +1,7 @@
 import type { ProjectFile } from '@fledgent/contracts'
 import { toText, translateText, type Text } from '@fledgent/i18n'
 import { FileCode, Files as FilesIcon, PanelLeftOpen, RotateCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { Splitter } from '../../components/Splitter'
@@ -13,11 +13,15 @@ import { useWanted } from '../../lib/wanted'
 import { demo, files } from '../../services/api'
 import { Tool } from '../preview/Toolbar'
 import { changedFolders, FileTree } from './FileTree'
-import { Reader, drafts } from './Reader'
+import { editsFor, hasEdits } from './edits'
+import { Reader } from './Reader'
 import { Tree } from './tree'
 
 type Selection = { path: string; line?: number }
-const recent = new Map<string, string>()
+const recent = new Map<string, string[]>()
+window.addEventListener('beforeunload', (event) => {
+  if (hasEdits()) event.preventDefault()
+})
 
 /** The page keeps the tree mounted while a narrow window shows the reader. */
 export function Files({ ctx }: { ctx: Ctx }) {
@@ -30,29 +34,96 @@ export function Files({ ctx }: { ctx: Ctx }) {
   const [browse, showTree] = useState(false)
   const [tree] = useState(() => new Tree((...args) => files.list(id, ...args)))
   const [picked, select] = useState<Selection | undefined>(() => {
-    const path = recent.get(id)
+    const path = recent.get(id)?.[0]
     return path ? { path } : undefined
   })
   const path = picked?.path
-  const [edited, mark] = useState(() => new Set(drafts.get(id)?.keys()))
+  const [reveal, locate] = useState<{ folder: string }>()
+  const [edits] = useState(() => editsFor(id, files.save))
+  const [edited, mark] = useState(() => edits.paths())
   const [file, open] = useState<ProjectFile>()
   const [problem, fail] = useState<Text>()
   const [round, reload] = useState(0)
   const hidden = !!path && (narrow ? !browse : collapsed)
+  useLayoutEffect(() => {
+    edits.changed = (saved) => {
+      mark(edits.paths())
+      if (saved) open((old) => (old?.path === saved.path ? saved : old))
+    }
+    return () => {
+      edits.changed = undefined
+    }
+  }, [edits])
+  const flip = () => (narrow ? showTree(!browse) : collapse(!collapsed))
   const actions = useSteady({
     pick(next: string, line?: number) {
+      locate(undefined)
       select({ path: next, line })
-      recent.set(id, next)
+      const previous = recent.get(id) ?? []
+      recent.set(id, [next, ...previous.filter((name) => name !== next).slice(0, 19)])
       showTree(false)
     },
-    changed() {
-      mark(new Set(drafts.get(id)?.keys()))
+    reveal(folder: string) {
+      actions.focus('tree')
+      locate({ folder })
+    },
+    save(all = false) {
+      for (const name of all ? edits.paths() : path ? [path] : []) void edits.save(name).catch(ctx.fail)
+    },
+    focus(where: 'editor' | 'tree' | 'search') {
+      const editor = where === 'editor'
+      if (editor && !path) return
+      if (narrow) showTree(!editor)
+      else if (!editor) collapse(false)
+      requestAnimationFrame(() => {
+        const selector = editor
+          ? '.cm-content, .fileLarge'
+          : where === 'tree'
+            ? '.fileTree'
+            : '.fileActions input'
+        const target = page.current?.querySelector<HTMLElement>(selector)
+        target?.focus({ preventScroll: true })
+        if (target instanceof HTMLInputElement) target.select()
+      })
+    },
+    back() {
+      actions.focus('editor')
+    },
+    key(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.isComposing || document.querySelector('dialog[open]')) return
+      const target = e.target
+      if (
+        target instanceof Element &&
+        target !== document.body &&
+        !page.current?.contains(target) &&
+        !target.closest('.agentTabs [aria-selected="true"]')
+      )
+        return
+      if (!e.altKey && !e.shiftKey && e.code === 'KeyP') actions.focus('search')
+      else if (!e.altKey && e.shiftKey && e.code === 'KeyE') actions.focus('tree')
+      else if (!e.altKey && !e.shiftKey && e.code === 'Digit1') actions.focus('editor')
+      else if (!e.altKey && !e.shiftKey && e.code === 'KeyB') {
+        if (path) {
+          flip()
+          actions.focus(hidden ? 'tree' : 'editor')
+        }
+      } else if (!e.altKey && !e.shiftKey && e.code === 'KeyS') actions.save()
+      else return
+      e.preventDefault()
+      e.stopPropagation()
     },
     refresh() {
       void changedFolders(id, tree, true).catch(ctx.fail)
-      if (path && !drafts.get(id)?.has(path)) reload((n) => n + 1)
+      if (path && !edits.get(path)) reload((n) => n + 1)
     },
   })
+  useEffect(() => {
+    window.addEventListener('keydown', actions.key, true)
+    return () => window.removeEventListener('keydown', actions.key, true)
+  }, [actions])
+  useLayoutEffect(() => {
+    if (picked) actions.focus('editor')
+  }, [picked])
   useWanted('file', ({ project, file, line }) => {
     if (project === id) actions.pick(file.path, line)
   })
@@ -60,7 +131,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
     if (!path) return
     let left = false
     fail(undefined)
-    const draft = drafts.get(id)?.get(path)
+    const draft = edits.get(path)
     open(draft?.file)
     if (!draft)
       void files.open(id, path).then(
@@ -83,9 +154,9 @@ export function Files({ ctx }: { ctx: Ctx }) {
       if (stopped || busy || unseen()) return
       busy = true
       try {
-        if (file && file.path === path && !drafts.get(id)?.has(path)) {
+        if (file && file.path === path && !edits.get(path)) {
           const changes = await files.changes(id, [{ path, stamp: file.stamp }])
-          if (!stopped && changes.length && !drafts.get(id)?.has(path)) reload((n) => n + 1)
+          if (!stopped && changes.length && !edits.get(path)) reload((n) => n + 1)
         }
         if (!hidden && !stopped) await changedFolders(id, tree)
       } catch (error) {
@@ -102,7 +173,6 @@ export function Files({ ctx }: { ctx: Ctx }) {
       document.removeEventListener('visibilitychange', check)
     }
   }, [file, id, path, tree, hidden])
-  const flip = () => (narrow ? showTree(!browse) : collapse(!collapsed))
   return (
     <div
       ref={page}
@@ -112,7 +182,13 @@ export function Files({ ctx }: { ctx: Ctx }) {
           hidden || narrow ? 'minmax(0, 1fr)' : 'min(' + width + 'px, 48%) minmax(0, 1fr)',
       }}
     >
-      <FileTree {...{ id, tree, hidden, path, edited }} pick={actions.pick} refresh={actions.refresh} />
+      <FileTree
+        {...{ id, tree, hidden, path, edited, reveal }}
+        recent={recent.get(id)}
+        pick={actions.pick}
+        refresh={actions.refresh}
+        back={actions.back}
+      />
       <div className="fileMain" hidden={narrow && !hidden}>
         {!hidden && !narrow && (
           <Splitter
@@ -133,8 +209,9 @@ export function Files({ ctx }: { ctx: Ctx }) {
             file={file}
             line={picked?.line}
             others={{ hidden, flip }}
-            changed={actions.changed}
-            saved={open}
+            edits={edits}
+            save={actions.save}
+            reveal={actions.reveal}
             reload={() => reload((n) => n + 1)}
           />
         ) : (

@@ -2,19 +2,74 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { build } from 'esbuild'
+import { Text } from '@codemirror/state'
 import { home } from './home.mjs'
 
-test('the tree indexes expanded ranges, independent of sibling count or depth', async () => {
+async function load(name) {
   const { outputFiles } = await build({
-    entryPoints: ['apps/ui/src/features/files/tree.ts'],
+    entryPoints: ['apps/ui/src/features/files/' + name + '.ts'],
     bundle: true,
     platform: 'node',
     format: 'esm',
     write: false,
   })
-  const { Branch, outline, Tree } = await import(
-    'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
-  )
+  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+}
+
+test('undo clears the modified mark and a save only writes the requested snapshot', async () => {
+  const { editsFor, hasEdits } = await load('edits')
+  const file = { path: 'a.ts', source: { text: 'one', revision: '0' } }
+  const writes = []
+  const gate = Promise.withResolvers()
+  const write = async (id, path, revision, text) => {
+    writes.push({ id, path, revision, text })
+    await gate.promise
+    return { revision: String(writes.length), stamp: String(writes.length), size: text.length }
+  }
+  const edits = editsFor('a', write)
+  const one = Text.of(['one']),
+    two = Text.of(['one', 'two']),
+    three = Text.of(['three'])
+  const change = (before, after) => edits.change(file, before, after, '\r\n')
+  change(one, two)
+  assert.equal(edits, editsFor('a', write))
+  assert.equal(editsFor('b', write).size, 0)
+  change(two, Text.of(['one']))
+  assert.equal(hasEdits(), false)
+  change(one, two)
+  const saving = edits.save(file.path)
+  change(two, three)
+  void edits.save(file.path)
+  change(three, one)
+  gate.resolve()
+  await saving
+  assert.deepEqual(writes, [
+    { id: 'a', path: 'a.ts', revision: '0', text: 'one\r\ntwo' },
+    { id: 'a', path: 'a.ts', revision: '1', text: 'three' },
+  ])
+  assert.equal(edits.get(file.path).doc, one)
+  assert.equal(edits.get(file.path).file.source.revision, '2')
+  change(one, three)
+  assert.equal(hasEdits(), false)
+})
+
+test('a rejected save keeps the unsaved document and its original revision', async () => {
+  const { editsFor } = await load('edits')
+  const edits = editsFor('conflict', async () => {
+    throw Error('fileChanged')
+  })
+  const file = { path: 'a.ts', source: { text: 'first', revision: '1' } }
+  const doc = Text.of(['changed'])
+  edits.change(file, Text.of(['first']), doc, '\n')
+  await assert.rejects(edits.save(file.path), /fileChanged/)
+  assert.equal(edits.get(file.path).doc, doc)
+  assert.equal(edits.get(file.path).file, file)
+  edits.discard(file.path)
+  assert.equal(edits.size, 0)
+})
+
+test('the tree indexes expanded ranges, independent of sibling count or depth', async () => {
+  const { Branch, outline, Tree } = await load('tree')
   const root = new Branch('')
   root.count = 1_000_000
   root.folders = 1

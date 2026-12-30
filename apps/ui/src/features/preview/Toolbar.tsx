@@ -37,6 +37,8 @@ export type Others =
 export function Toolbar({
   icon: Icon,
   title,
+  status,
+  trail,
   about,
   others,
   actions,
@@ -51,6 +53,8 @@ export function Toolbar({
 }: {
   icon: LucideIcon
   title: string
+  status?: ReactNode
+  trail?: ReactNode
   about: string
   others?: Others
   actions?: ReactNode
@@ -74,11 +78,12 @@ export function Toolbar({
   const name = (
     <span className="tmTitle">
       <b className="cut" title={title}>
+        {status}
         {title}
       </b>
       <small className="cut" title={about}>
         <Icon />
-        {about}
+        {trail ?? about}
       </small>
     </span>
   )
