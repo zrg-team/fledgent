@@ -143,9 +143,13 @@ test('every panel at the right stands in the same frame', () => {
 
 test('the group with the best hit comes first, and each shows only its first rows', async () => {
   const { rank, settle, shorten, within } = await load('features/search/rank')
-  const row = (group, score) => ({ group, score })
+  const row = (group, score) => ({ group, score, text: 'shop' })
   const all = [row('files', 0.7), row('sessions', 0.9), row('go', 0.9), row('files', 1.2)]
-  assert.deepEqual(rank(all), [all[3], all[0], all[1], all[2]])
+  const ranked = shorten(rank(all, ['shop']), new Set())
+  assert.deepEqual(
+    ranked.flatMap((x) => x.rows),
+    [all[3], all[0], all[1], all[2]],
+  )
 
   // A guessed typo only counts as long as nothing fits as it is.
   const typo = { ...row('go', 0.9), loose: true }
@@ -168,6 +172,38 @@ test('the group with the best hit comes first, and each shows only its first row
   assert.deepEqual(within([[2, 6]], 4), [[0, 2]])
   assert.deepEqual(within([[2, 6]], 0, 4), [[2, 4]])
   assert.deepEqual(within([[0, 3]], 3), [])
+})
+
+test('a direct match in any group beats scattered letters, regardless of the number of hits', async () => {
+  const { rank, shorten } = await load('features/search/rank')
+  const pictures = Array.from({ length: 12 }, (_, i) => ({
+    group: 'files',
+    text: `vox-bg_sling_a_up_x2-${i}.png`,
+    score: 0.795,
+  }))
+  const line = { group: 'text', text: '# macOS and Linux', score: 0.7 }
+  const file = { group: 'files', text: 'linux.ts', score: 1.1 }
+  const first = (...rows) => shorten(rank(rows, ['linux']), new Set()).map((x) => x.rows[0])
+  assert.deepEqual(first(...pictures, line), [line, pictures[0]])
+  assert.deepEqual(first(line, ...pictures, file), [file, line])
+
+  // These searches have no score of their own.
+  const title = { group: 'earlier', text: 'Linux setup', score: 0 }
+  const memory = { group: 'memory', text: 'Building on Linux', score: 0 }
+  const chat = { group: 'said', text: 'Setup', part: 'Try Linux', score: 0 }
+  assert.deepEqual(first(...pictures, chat, memory, title), [title, memory, chat, pictures[0]])
+  assert.deepEqual(first(...pictures, chat), [chat, pictures[0]])
+})
+
+test('direct matches respect accents, aliases, and words split across a path', async () => {
+  const { rank } = await load('features/search/rank')
+  const file = { group: 'files', part: 'src/linux', text: 'setup.ts', score: 0.7 }
+  const scattered = { group: 'sessions', text: 'List new user experiences', score: 0.9 }
+  const page = { group: 'go', text: 'Sessions', also: 'terminal, trò chuyện', score: 0.8 }
+  const chat = { group: 'text', text: 'Trò chuyện', score: 0.7 }
+  for (const words of [['linux', 'setup'], ['linux\\setup']])
+    assert.deepEqual(rank([scattered, file], words), [file, scattered])
+  assert.deepEqual(rank([scattered, chat, page], ['tro', 'chuyen']), [page, chat, scattered])
 })
 
 test('without the program for it, names are still found', async () => {
