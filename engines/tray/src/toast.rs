@@ -127,6 +127,7 @@ mod system {
     thread_local!(static EAR: RefCell<Option<Retained<Ear>>> = const { RefCell::new(None) });
 
     pub fn show(_: &TrayIcon, note: &Note) {
+        eprintln!("BUNDLE {:?} {:?}", NSBundle::mainBundle().bundleIdentifier().map(|x| x.to_string()), NSBundle::mainBundle().bundlePath().to_string());
         if NSBundle::mainBundle().bundleIdentifier().is_none() {
             return;
         }
@@ -147,7 +148,8 @@ mod system {
         let name = NSString::from_str(&choice(note.show.as_deref()));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&name, &content, None);
         // The system asks the user only the first time.
-        let then = RcBlock::new(move |may: Bool, _: *mut NSError| {
+        let then = RcBlock::new(move |may: Bool, why: *mut NSError| {
+            eprintln!("ANSWER {} {:?}", may.as_bool(), unsafe { why.as_ref() }.map(|e| e.to_string()));
             if may.as_bool() {
                 UNUserNotificationCenter::currentNotificationCenter()
                     .addNotificationRequest_withCompletionHandler(&request, None);

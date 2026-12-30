@@ -26,5 +26,5 @@ cp target/release/fledgent-tray runtime/
 wait
 node --input-type=module -e "import { dress } from './scripts/dress.mjs'; dress('runtime/')"
 codesign -dvv runtime/Fledgent.app 2>&1 | head -5
-t 90 node toast.mjs
+t 100 node ways.mjs
 exit 0
