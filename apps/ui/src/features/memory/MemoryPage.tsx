@@ -44,6 +44,7 @@ import {
 import { Scale } from './Scale'
 import { Starts } from './Starts'
 import { askFor, useAsked, useFound, useHome, usePlace } from './store'
+import { doneIn, waitsIn } from './tidy/model'
 import { TidyButton } from './tidy/TidyButton'
 import { useTidy, useWanted } from './tidy/useTidy'
 
@@ -244,12 +245,19 @@ export function MemoryPage({
 
   /* The graph */
 
+  const made = useMemo(() => doneIn(tidy?.places ?? []), [tidy])
   // While the suggestions are open, it shows only what they are about.
   const onMap = useMemo(() => {
-    const changes = tidying ? (tidy?.places.flatMap((p) => p.changes) ?? []) : [],
+    const changes = tidying ? waitsIn(tidy) : [],
       about = new Set(changes.flatMap((c) => [...c.notes, ...c.proof].map((n) => n.id)))
+    // When nothing waits, it is what has got better.
+    if (tidying && !changes.length) for (const { id } of made) if (id) about.add(id)
     return about.size ? (id: string) => about.has(id) && (!matches || matches(id)) : matches
-  }, [tidying, tidy, matches])
+  }, [tidying, tidy, made, matches])
+  const better = useMemo(
+    () => new Map(made.filter((d) => d.auto && d.id && isNew(d)).map((d) => [d.id!, d.at])),
+    [made],
+  )
   const board = useBoard(of)
   const chosenColors = db.agents.flatMap((a) => (a.icon ? [[a.id, a.icon.color]] : [])),
     figures = useMemo(() => new Map(chosenColors as [string, string][]), [JSON.stringify(chosenColors)])
@@ -396,6 +404,7 @@ export function MemoryPage({
               board={board}
               colors={drawn?.colors}
               mixed={mixed}
+              better={better}
               open={press}
               aside={
                 lost > 0 &&
@@ -462,6 +471,7 @@ export function MemoryPage({
             opened={opened}
             open={show}
             list={shown}
+            made={made}
             colors={drawn?.colors}
             here={here}
             home={home}

@@ -453,6 +453,9 @@ section + section > .memPart {
 .memEnd > [data-ask] {
   color: var(--caution);
 }
+.memEnd > [data-better] {
+  color: var(--accent);
+}
 .memMark {
   display: inline-flex;
   align-items: center;

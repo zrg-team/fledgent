@@ -33,7 +33,7 @@ export function Clients({ look, ...shared }: Shared & { guides?: Guides; look?: 
           {folds.isOpen('client-' + c) && <ClientFacts {...shared} c={c} />}
         </div>
       ))}
-      <Alike ctx={ctx} folds={folds} look={look} />
+      <Alike ctx={ctx} folds={folds} look={look} auto={shared.alone.on.sync} />
       {!own.length && (
         <div className="nodePart whNone" {...port('clients')}>
           <small>{t('overview.noClient')}</small>

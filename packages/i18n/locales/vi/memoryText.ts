@@ -30,8 +30,7 @@ export const memoryText: Translated<'memoryText'> = {
   contract:
     'Ứng dụng điện thoại còn đọc `owner_name` cho đến khi bỏ phiên bản 4. Trường mới được thêm bên cạnh. Phần kiểm tra nằm ở `tests/contract.test.ts`, chạy cùng [[tests]].',
   flags_: 'Phần mới ẩn sau một cờ',
-  flags:
-    'Các cờ nằm trong `src/flags.ts`. Cờ được gỡ hai tuần sau khi mọi người đã có phần mới. Danh sách ở trên bảng: [[board]].',
+  flags: 'Các cờ nằm trong `src/flags.ts`. Danh sách ở trên bảng: [[board]].',
   scroll_: 'Quay lại đúng chỗ trong danh sách',
   scroll:
     'Danh sách ghi nhớ con trỏ và vị trí cuộn ngay trong địa chỉ trang. Người dùng yêu cầu điều này nhiều nhất. Phần này dựa vào [[cursor]].',

@@ -12,6 +12,7 @@ import { MemoryDetails } from './MemoryDetails'
 import { MemoryOpen, type Steps } from './MemoryOpen'
 import { everywhere, placeOf, type Opened } from './model'
 import { usePlace } from './store'
+import type { Made } from './tidy/model'
 import { TidyPanel } from './tidy/TidyPanel'
 import { useFull } from './useFull'
 
@@ -21,6 +22,7 @@ export function MemoryPanel({
   opened,
   open,
   list,
+  made,
   colors,
   here,
   home,
@@ -34,6 +36,8 @@ export function MemoryPanel({
   open: (what?: Opened) => void
   /** What the list shows, in its order. */
   list: readonly { id: string }[]
+  /** What was improved here lately. */
+  made: readonly Made[]
   /** The colors of the memories on the graph. */
   colors?: ReadonlyMap<string, string>
   /** The clients on this computer. */
@@ -135,6 +139,7 @@ export function MemoryPanel({
       key={card.id}
       ctx={ctx}
       full={full}
+      made={made.filter((d) => d.id === card.id)}
       colors={colors}
       here={here}
       places={places}

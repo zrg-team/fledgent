@@ -92,6 +92,11 @@ export type Mismatch = {
   choice: boolean
   /** The place of the side that each rule would take, when there is a `choice`. */
   by?: Partial<Record<SyncRule, number>>
+  /**
+   * What becomes of it by itself, with the rule of the project or the usual one. `ask`: the rule
+   * would only guess, or people have to repair it. `leave`: it is there on purpose.
+   */
+  fate: 'ask' | 'make' | 'leave'
   status: 'open' | 'solved' | 'left'
 }
 export type SyncAsk = { op: 'syncLook'; id: string }

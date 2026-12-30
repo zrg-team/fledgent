@@ -1,11 +1,15 @@
-use super::{guides::Read, servers, How, Mismatch, Proof, State};
+use super::{guides::Read, servers, Fate, How, Mismatch, Proof, State};
 use crate::{
     clients::guides::tests::desk,
     testing::{agent, world, Desk},
-    types::{Agent, Area, Client, Solved},
+    types::{Agent, Area, Client, Rule, Solved},
 };
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    fs,
+    time::{Duration, SystemTime},
+};
 use Client::{Claude as Cc, Codex as Cx, Opencode as Oc};
 
 const RULES: &str = "# Shop\n\n- Run the tests before every commit\n- Write short sentences in documents\n- Never push to the main branch on Friday\n";
@@ -84,6 +88,44 @@ fn what_shows_the_right_side_makes_it_safe() {
     let gaps = read(&desk, &root, &BTreeSet::new()).gaps(&root);
     let likely = gaps[0].likely.unwrap();
     assert_eq!((likely.side, likely.why, gaps[0].safe), (1, Proof::Project, true));
+}
+#[test]
+fn only_what_a_rule_would_guess_waits_for_the_user() {
+    let other = RULES.replace("before every commit", "before you commit anything")
+        + "- Prices are saved in cents\n";
+    let files = [("work/shop/CLAUDE.md", RULES), ("work/shop/AGENTS.md", &*other)];
+    let (desk, root) = desk("sync-fate", &files);
+    let wrote = |name: &str, ago: u64| {
+        let then = SystemTime::now() - Duration::from_secs(ago);
+        let file = fs::File::options().write(true).open(desk.at(name)).unwrap();
+        file.set_modified(then).unwrap();
+    };
+    let fates = |rule: Rule| -> Vec<_> {
+        let gaps = read(&desk, &root, &BTreeSet::new()).gaps(&root);
+        gaps.iter().map(|g| (g.state, g.fate(rule), g.likely.map(|l| l.side))).collect()
+    };
+    let missing = (State::Missing, Fate::Make, None);
+    // Both came with the same download, so their times say nothing.
+    wrote("work/shop/CLAUDE.md", 3600);
+    wrote("work/shop/AGENTS.md", 3598);
+    assert_eq!(fates(Rule::Newer), [(State::Differs, Fate::Ask, None), missing]);
+    // Two clients read one of them, and a client that the user has named always counts.
+    assert_eq!(fates(Rule::Most), [(State::Differs, Fate::Make, None), missing]);
+    assert_eq!(fates(Rule::One(Cc)), [(State::Differs, Fate::Make, None), missing]);
+    wrote("work/shop/AGENTS.md", 60);
+    assert_eq!(fates(Rule::Newer), [(State::Differs, Fate::Make, Some(1)), missing]);
+    // What somebody has taken out of one of them stays out. A file that is too long waits.
+    let agreed = read(&desk, &root, &BTreeSet::new()).found.agreed;
+    desk.write(".codex/config.toml", "project_doc_max_bytes = 100\n");
+    desk.write("work/shop/CLAUDE.md", &RULES.replace("- Write short sentences in documents\n", ""));
+    let gaps = read(&desk, &root, &agreed).gaps(&root);
+    let of = |state, why: &str| {
+        let fits =
+            |g: &&Mismatch| g.state == state && g.why.as_ref().and_then(|w| w.code()) == Some(why);
+        gaps.iter().find(fits).unwrap().fate(Rule::Newer)
+    };
+    assert_eq!(of(State::Missing, "syncRemoved"), Fate::Leave);
+    assert_eq!(of(State::Unread, "syncTooLong"), Fate::Ask);
 }
 #[test]
 fn whole_files_links_imports_and_limits() {

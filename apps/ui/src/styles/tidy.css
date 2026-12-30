@@ -248,7 +248,7 @@
   font-size: 13.5px;
   font-weight: 570;
 }
-.tidyCard .memText {
+:is(.tidyCard, .tidyMore) .memText {
   font-size: 13px;
   line-height: 1.55;
 }
@@ -380,6 +380,10 @@
   font-size: 13px;
   font-weight: 570;
 }
+/* The way to say that this side is right stands apart from the way to read it. */
+.tidyAgainst .btn {
+  margin: 4px 0 6px;
+}
 .tidyActs {
   display: flex;
   flex-wrap: wrap;
@@ -387,29 +391,100 @@
   gap: 6px;
 }
 
-/* ---------- What was done ---------- */
+/* What happens to the rest of them, when nothing waits. */
+.tidyNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.tidyNote > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.tidyNote[data-good] > svg {
+  color: var(--accent);
+}
+.tidyNote > span {
+  display: grid;
+  gap: 2px;
+}
+.tidyNote b {
+  font-size: 13.5px;
+  font-weight: 570;
+}
+
+/* ---------- What has got better, and the way back ---------- */
 .tidyDone .row {
   align-items: flex-start;
 }
 .tidyDone .row > svg {
   margin-top: 2px;
 }
-.tidyDone .row > span {
+/* The whole line opens it, and the button beside it brings back the old version. */
+.tidyOpen {
   display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 1px;
-}
-.tidyDone .link {
-  color: var(--ink);
-  font-weight: 550;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
   text-align: left;
-  white-space: normal;
+  cursor: pointer;
+}
+.tidyOpen b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+.tidyOpen b svg {
+  width: 13px;
+  height: 13px;
+  margin-left: 5px;
+  color: var(--muted);
+  vertical-align: -2px;
+  transition: rotate 0.18s var(--ease);
+}
+.tidyOpen[aria-expanded='true'] b svg {
+  rotate: 180deg;
+}
+.tidyOpen:hover b {
+  color: var(--accent);
 }
 .tidyDone small {
   max-width: 100%;
 }
 .tidyDone .autoTag {
-  margin-left: 8px;
+  display: inline-block;
+  margin-left: 6px;
+}
+.tidyDone [data-guess] {
+  box-shadow: inset 0 0 0 1px var(--caution-edge);
+  color: var(--caution);
+}
+.tidyMore {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  padding: 2px 14px 13px 40px;
+  font-size: 13px;
+  animation: tidyIn 0.2s var(--ease);
+}
+.tidyMore .link {
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+}
+.tidyMore .link svg {
+  width: 13px;
+  height: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {

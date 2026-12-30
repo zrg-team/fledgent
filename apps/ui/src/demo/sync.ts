@@ -10,7 +10,7 @@ import {
 import { folderAt } from './folders'
 import { sampleGuides } from './guides'
 
-type Gap = Omit<Mismatch, 'status'>
+type Gap = Omit<Mismatch, 'status' | 'fate'>
 type Settle = Extract<Request, { op: 'syncSolve' | 'syncUndo' | 'syncLeave' | 'syncAuto' | 'setUp' }>
 
 const hour = 3600000
@@ -35,15 +35,28 @@ function guideGaps(id: string): Gap[] {
     ...{ title: side.text, sides: [side], without: others(side.clients) },
   }))
 }
+/** Files that were changed at the same moment have no newer one, so the user says which one counts. */
+export function fateOf(g: Gap): Mismatch['fate'] {
+  if (g.area === 'servers') return 'leave'
+  const [a, b] = g.sides.map((s) => s.at ?? 0)
+  const isEven = g.choice && Math.abs(a! - b!) < 10000
+  return isEven || (g.state === 'unread' && !g.safe) ? 'ask' : 'make'
+}
 /** Two skills whose copies have drifted apart. Nothing shows which one is right. */
-function skillGap(name: string, scope: Gap['scope'], files: string[], n: number): Gap {
+function skillGap(
+  name: string,
+  scope: Gap['scope'],
+  files: string[],
+  n: number,
+  ages: [number, number] = [30, 300],
+): Gap {
   const side = (folder: string, has: Client[], hours: number): SyncSide => {
     const file = (scope === 'user' ? '~/' : '') + folder + '/skills/' + name
     return { key: file, clients: has, places: [{ file }], at: now - hours * hour }
   }
   return {
     ...{ id: `b${n}`.padEnd(16, '0'), area: 'skills', scope, state: 'differs', title: name, files },
-    sides: [side('.claude', ['claude', 'opencode'], 30), side('.agents', ['codex'], 300)],
+    sides: [side('.claude', ['claude', 'opencode'], ages[0]), side('.agents', ['codex'], ages[1])],
     ...{ without: [], likely: { side: 0, why: 'later' }, how: 'tell', safe: false, choice: true },
     by: { newer: 0, most: 0, claude: 0, opencode: 0, codex: 1 },
   }
@@ -60,23 +73,26 @@ const serverGaps = (a: View): Gap[] =>
     }
   })
 /** Some were folders that the setup has found, and those have differences of their own. */
-const gapsOf = (a: View): Gap[] => folderAt(a.root)?.gaps ?? [
-  ...guideGaps(a.id),
-  ...(a.kit?.skills.length
-    ? [
-        skillGap('component-guide', 'project', ['SKILL.md'], 0),
-        skillGap('commit-messages', 'user', ['SKILL.md', 'examples.md'], 1),
-      ]
-    : []),
-  ...serverGaps(a),
-]
+const gapsOf = (a: View): Gap[] =>
+  folderAt(a.root)?.gaps ?? [
+    ...guideGaps(a.id),
+    ...(a.kit?.skills.length
+      ? [
+          skillGap('component-guide', 'project', ['SKILL.md'], 0),
+          skillGap('commit-messages', 'user', ['SKILL.md', 'examples.md'], 1),
+          // Both came with the same checkout.
+          skillGap('release-notes', 'project', ['SKILL.md'], 2, [90, 90]),
+        ]
+      : []),
+    ...serverGaps(a),
+  ]
 
 /** What the clients of a sample project do not have in common. */
 export function alikeSample(a: View): SyncLook {
   const { solved = [], left = [] } = a.sync ?? {}
   const gaps = gapsOf(a).map((g): Mismatch => {
     const status = left.includes(g.id) ? 'left' : solved.some((s) => s.id === g.id) ? 'solved' : 'open'
-    return { ...g, status }
+    return { ...g, fate: fateOf(g), status }
   })
   return { clients: [...clients], same: folderAt(a.root)?.same ?? 2, gaps }
 }
@@ -95,12 +111,13 @@ export function settleSample(a: View, r: Settle) {
     // With a rule, what is there already is settled as well. A server waits for the user.
     const news = alikeSample(a).gaps.flatMap((g) => {
       const side = g.safe ? (g.likely?.side ?? 0) : g.choice && rule ? g.by?.[rule] : undefined
-      if (g.status !== 'open' || g.area === 'servers' || side === undefined) return []
+      if (g.status !== 'open' || g.fate !== 'make' || side === undefined) return []
       return [{ id: g.id, area: g.area, side: g.sides[side]!.key }]
     })
     if (rule) sync.solved = [...(sync.solved ?? []), ...news]
   } else if (r.op === 'syncSolve' || r.op === 'setUp') {
-    const open = alikeSample(a).gaps.filter((g) => g.status === 'open')
+    const { gaps } = alikeSample(a),
+      open = gaps.filter((g) => g.status === 'open')
     const chosen: { gap: string; side?: string }[] = r.picks ?? [],
       kept = 'left' in r ? (r.left ?? []) : [],
       free = open.filter((g) => ![...kept, ...chosen.map((p) => p.gap)].includes(g.id))
@@ -115,15 +132,20 @@ export function settleSample(a: View, r: Settle) {
     ]
     sync.left = [...(sync.left ?? []), ...kept]
     const news = picks.flatMap((p) => {
-      const g = open.find((x) => x.id === p.gap)
+      const g = gaps.find((x) => x.id === p.gap)
       return g ? [{ id: g.id, area: g.area, side: p.side || g.sides[g.likely?.side ?? 0]!.key }] : []
     })
     for (const s of news) if (s.area === 'servers') turn(s.side, true)
-    sync.solved = [...(sync.solved ?? []), ...news]
+    // The other side can count from now on.
+    const isNew = (id: string) => news.some((s) => s.id === id)
+    sync.solved = [...(sync.solved ?? []).filter((s) => !isNew(s.id)), ...news]
+    sync.left = sync.left.filter((id) => !isNew(id))
     count = news.length
   } else if (r.op === 'syncUndo') {
     const isBack = (s: { id: string }) => r.gaps.includes(s.id)
     for (const s of sync.solved ?? []) if (isBack(s) && s.area === 'servers') turn(s.side, false)
+    // Or the rule would solve it again.
+    if (sync.rule) sync.left = [...(sync.left ?? []), ...r.gaps]
     sync.solved = sync.solved?.filter((s) => !isBack(s))
     count = r.gaps.length
   } else {

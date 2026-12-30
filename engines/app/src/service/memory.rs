@@ -37,8 +37,10 @@ pub struct Done {
     pub token: Option<String>,
     /// The same for several changes at once, in the order in which they were made.
     pub tokens: Option<Vec<String>>,
-    /// How much a look has found, or that the user has ended it.
+    /// How much a look has found for the user, how much of it was made at once where that is turned
+    /// on, or that the user has ended it.
     pub found: Option<usize>,
+    pub made: Option<usize>,
     pub stopped: Option<bool>,
 }
 pub struct Memory {
@@ -110,17 +112,25 @@ impl Memory {
         rename(&mut r, "item");
         self.make(app, r)
     }
-    /// Takes changes back, beginning with the last one.
+    /// Takes changes back, beginning with the last one. One that is not as it was any more does not
+    /// stop the others.
     fn restore(&self, app: &Service, token: &OneOrMany) -> Res<Done> {
         let back = |token: &String| self.make(app, json!({ "op": "restore", "token": token }));
         match token {
             OneOrMany::One(token) => back(token),
             OneOrMany::Many(all) => {
-                let mut last = Done::default();
+                let (mut last, mut problem) = (Done::default(), None);
                 for token in all.iter().rev() {
-                    last = back(token)?;
+                    match back(token) {
+                        Ok(done) => last = done,
+                        Err(e) => _ = problem.get_or_insert(e),
+                    }
                 }
-                Ok(if all.len() > 1 { Done::default() } else { last })
+                match problem {
+                    Some(problem) => Err(problem),
+                    None if all.len() > 1 => Ok(Done::default()),
+                    None => Ok(last),
+                }
             }
         }
     }

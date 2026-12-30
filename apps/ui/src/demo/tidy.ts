@@ -5,6 +5,7 @@ import type {
   TidyChange,
   TidyDone,
   TidyFact,
+  TidyFate,
   TidyPlace,
 } from '@fledgent/contracts'
 import { AppError, type Messages } from '@fledgent/i18n'
@@ -24,6 +25,10 @@ type Idea = Pick<TidyChange, 'kind' | 'summary' | 'reason'> & {
   gone?: TidyFact[]
   added?: TidyFact[]
   proof?: [name: string, quote: string][]
+  /** It is not safe, but it is made where everything goes by itself. */
+  guess?: true
+  fate?: TidyFate
+  picks?: number[]
 }
 const ideas: Idea[] = [
   {
@@ -39,6 +44,31 @@ const ideas: Idea[] = [
     gone: [{ note: 0, part: 'text', text: '{{memoryText.pages}}' }],
     added: [{ part: 'text', text: say('pagesNew') }],
     proof: [['cursor', say('cursorSays')]],
+  },
+  {
+    ...{ place: 'demo-0', kind: 'conflict', notes: ['flags', 'small'], picks: [0, 1] },
+    ...{ summary: say('flags'), reason: say('conflictWhy') },
+    proof: [
+      ['flags', say('flagsSays')],
+      ['small', say('smallSays')],
+    ],
+  },
+  {
+    ...{ place: 'demo-0', kind: 'update', notes: ['board'], guess: true },
+    ...{ summary: say('board'), reason: say('boardWhy') },
+    text: `${say('boardNew')} ${say('boardFlags')}`,
+    gone: [{ note: 0, part: 'text', text: '{{memoryText.board}}' }],
+    added: [
+      { part: 'text', text: say('boardNew') },
+      { part: 'text', text: say('boardFlags'), doubt: true },
+    ],
+    proof: [['flags', say('flagsFile')]],
+  },
+  {
+    ...{ place: 'demo-0', kind: 'merge', notes: ['cursor', 'slow'], fate: 'leave' },
+    ...{ summary: say('slow'), reason: say('slowWhy') },
+    text: '{{memoryText.cursor}}',
+    gone: [{ note: 1, part: 'text', text: say('slowLost'), doubt: true }],
   },
   {
     ...{ place: 'marketing-site', kind: 'conflict', notes: ['launch', 'freeze'] },
@@ -70,12 +100,15 @@ function changesIn(place: string): TidyChange[] {
   const notes = own.notesIn(place),
     find = (name: string) => notes.find((n) => n.name === name)
   const none = { summary: '', reason: '', gone: [], added: [], proof: [], checked: true }
-  const found = ideas.flatMap(({ place: at, notes: names, text, proof = [], ...idea }): TidyChange[] => {
-    const all = names.map(find)
+  const found = ideas.flatMap(({ place: at, notes: names, text, ...idea }): TidyChange[] => {
+    const { proof = [], guess, ...rest } = idea,
+      all = names.map(find)
     if (at !== place || !looked.has(place) || !all.every((n) => !!n)) return []
+    const fate = idea.kind === 'conflict' ? 'ask' : (idea.fate ?? 'make')
     return [
       {
-        ...{ ...none, ...idea, id: names.join(), notes: all.map(side), safe: idea.kind !== 'conflict' },
+        ...{ ...none, ...rest, id: names.join(), notes: all.map(side), fate },
+        safe: fate === 'make' && !guess,
         ...(text && { new: { head: { title: all[0]!.title }, text } }),
         proof: proof.flatMap(([name, quote]) => {
           const n = find(name)
@@ -88,7 +121,7 @@ function changesIn(place: string): TidyChange[] {
   const free = lost.map((n): TidyChange => {
     const line = `- [${n.title}](${n.name}.md)`
     return {
-      ...{ ...none, id: n.id, kind: 'list', notes: [side(n)], safe: true },
+      ...{ ...none, id: n.id, kind: 'list', notes: [side(n)], safe: true, fate: 'make' },
       added: [{ part: 'line', text: line }],
     }
   })
@@ -108,19 +141,48 @@ function roomOf(id: string): TidyPlace {
     done: (done.get(id) ?? []).map(({ change: _, ...d }) => d),
   }
 }
-function make(place: string, c: TidyChange, byItself = false) {
+/** The one that is wrong says what the right one says. */
+function follow(place: string, c: TidyChange, right: number): TidyChange {
+  const [wrong] = c.notes.filter((_, i) => i !== right),
+    said = (id: string) => c.proof.find((p) => p.id === id)!.quote,
+    [from, to] = [said(wrong!.id), said(c.notes[right]!.id)]
+  const { text } = own.notesIn(place).find((n) => n.id === wrong!.id)!
+  return {
+    ...c,
+    notes: [wrong!],
+    new: { head: { title: wrong!.title }, text: text.replace(from, to) },
+    gone: [{ note: 0, part: 'text', text: from }],
+    added: [{ part: 'text', text: to }],
+    proof: c.proof.filter((p) => p.id !== wrong!.id),
+  }
+}
+function make(place: string, given: TidyChange, byItself = false, right?: number) {
+  const c = right === undefined ? given : follow(place, given, right)
   const old = c.notes.map((s) => own.notesIn(place).find((n) => n.id === s.id)!),
     [first] = old
   const next = c.new ? { ...first!, text: c.new.text, at: Date.now() } : { ...first!, reach: undefined }
   const token = own.swap(old, next)
+  const { kind, summary, reason, gone, added, proof } = c
   const entry = {
-    ...{ token, kind: c.kind, id: next.id, title: next.title ?? '', less: old.length - 1 },
-    ...{ summary: c.summary, auto: byItself, at: Date.now(), change: c.id },
+    ...{ token, kind, id: next.id, title: next.title ?? '', less: old.length - 1 },
+    ...{ summary, auto: byItself, at: Date.now() + ++turn / 1000, change: c.id },
+    ...{ reason, gone, added, proof, ...(byItself && !c.safe && { guess: true as const }) },
   }
   // What the app has changed itself is nothing new to compare.
   if (looked.has(place)) looked.set(place, Date.now())
   done.set(place, [entry, ...(done.get(place) ?? [])])
   return token
+}
+
+/** What the user has to decide here. */
+const waitsIn = (place: string) =>
+  changesIn(place).filter((c) => !tidiesItself(place) || c.fate === 'ask')
+/** Compares the notes of a place, and makes what needs nobody where that is turned on. */
+function look(place: string) {
+  looked.set(place, Date.now())
+  const all = tidiesItself(place) ? changesIn(place).filter((c) => c.fate === 'make') : []
+  for (const c of all) make(place, c, true)
+  return all.length
 }
 
 export const sampleMemory = {
@@ -153,8 +215,8 @@ export function changeMemory(r: MemoryRequest): MemoryDone {
       if (stopped.has(r)) return { ...none, found: 0, stopped: true }
       const places = r.place ? [r.place] : own.samplePlaces
       const before = places.flatMap(changesIn).length
-      for (const p of places) looked.set(p, Date.now())
-      return { ...none, found: places.flatMap(changesIn).length - before }
+      const made = places.map(look).reduce((sum, n) => sum + n)
+      return { ...none, found: Math.max(0, places.flatMap(waitsIn).length - before), made }
     }
     case 'memoryStop':
       return none
@@ -165,7 +227,7 @@ export function changeMemory(r: MemoryRequest): MemoryDone {
     case 'memoryApply': {
       const all = changesIn(r.place).filter((c) => (r.change ? c.id === r.change : c.safe))
       if (!all.length) throw new AppError('memoryGone')
-      const tokens = all.map((c) => make(r.place, c))
+      const tokens = all.map((c) => make(r.place, c, false, r.right))
       return { id: all[0]!.notes[0]!.id, token: tokens.at(-1)!, tokens }
     }
     case 'memoryAuto': {
@@ -177,10 +239,7 @@ export function changeMemory(r: MemoryRequest): MemoryDone {
         if (on !== before.auto) chosen.clear()
         every = choice
       }
-      for (const p of on ? (place ? [place] : own.samplePlaces) : []) {
-        looked.set(p, Date.now())
-        for (const c of changesIn(p)) if (c.safe) make(p, c, true)
-      }
+      if (on) (place ? [place] : own.samplePlaces).forEach(look)
       return none
     }
     case 'memoryRestore': {
@@ -191,7 +250,8 @@ export function changeMemory(r: MemoryRequest): MemoryDone {
           for (const [place, list] of done) {
             const entry = list.find((d) => d.token === token)
             if (!entry) continue
-            left.add(entry.change)
+            // A contradiction is still one.
+            if (entry.kind !== 'conflict') left.add(entry.change)
             done.set(
               place,
               list.filter((d) => d !== entry),

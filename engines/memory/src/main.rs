@@ -111,6 +111,9 @@ enum Question {
         change: String,
         #[serde(default)]
         auto: bool,
+        /// The place of the memory that is right, when they disagree.
+        #[serde(default)]
+        right: Option<usize>,
     },
     /// The user wants it as it is.
     Leave {
@@ -182,7 +185,9 @@ fn reply(index: &mut Index, question: Question) -> Result<String, String> {
         Question::Think(q) => text(index.think(&q)?),
         Question::Missed => text(index.missed()?),
         Question::Due { place } => text(index.due(place.as_deref())?),
-        Question::Apply { place, change, auto } => text(index.apply(&place, &change, auto)?),
+        Question::Apply { place, change, auto, right } => {
+            text(index.apply(&place, &change, auto, right)?)
+        }
         Question::Leave { place, change, back } => text(index.leave(&place, &change, back)?),
         Question::Auto { place, on, client, language } => {
             text(index.switch(place.as_deref(), on, client, language)?)

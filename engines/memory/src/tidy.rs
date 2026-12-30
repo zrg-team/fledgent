@@ -20,6 +20,7 @@ use crate::{
 use ask::{Request, Step, FIND, QUESTION, QUESTIONS};
 use chrono::{DateTime, Utc};
 use fledgent_clients::Client;
+use parts::{apart, edited, whole, Edit};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -35,8 +36,6 @@ const LOOKS: u32 = 6;
 /// So many misses in a row mean that a client does not answer at all, for example because of its limit.
 const MISSES: u32 = 2;
 const REST: i64 = 6 * 3_600_000;
-/// More changes than this at once, and more than a third of all memories, are for the user to decide.
-const MANY: usize = 5;
 /// What was done is shown for as long as it can be taken back.
 const SHOWN: i64 = 30 * DAY;
 const DONE: usize = 60;
@@ -56,6 +55,19 @@ pub enum What {
     Line,
     /// The same note is in two files.
     Twice,
+}
+/// What becomes of a change where the user has turned it on. Only a real contradiction asks.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fate {
+    /// The user decides.
+    #[default]
+    Ask,
+    /// It is made. The old version stays, so it can be taken back.
+    Make,
+    /// It would cost something that may still be of use, or it goes against the newer memory. So
+    /// everything stays as it is.
+    Leave,
 }
 /// A memory of a change, as it was when the change was found.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,8 +116,14 @@ pub struct Change {
     pub proof: Vec<Proof>,
     /// Somebody has compared both versions, or the rules alone could tell that nothing gets lost.
     pub checked: bool,
-    /// It can be made without the user.
+    /// Nothing gets lost, and everything new is proven.
     pub safe: bool,
+    /// Worked out again for each answer, because it also depends on what the memories are now.
+    #[serde(default)]
+    pub fate: Fate,
+    /// Which of two that disagree can be chosen as the right one. The others then say the same.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub picks: Vec<usize>,
     /// The list and the name in it, for a line that leads nowhere.
     #[serde(skip)]
     line: Option<(PathBuf, String)>,
@@ -121,6 +139,18 @@ pub struct Made {
     pub summary: String,
     pub auto: bool,
     pub at: i64,
+    /// It was made although not everything in it is proven.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub guess: bool,
+    /// What has changed and why, so that somebody can look at it later.
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub gone: Vec<Fact>,
+    #[serde(default)]
+    pub added: Vec<Fact>,
+    #[serde(default)]
+    pub proof: Vec<Proof>,
     /// Never proposed again when it is taken back.
     #[serde(default)]
     key: String,
@@ -252,8 +282,6 @@ pub struct Think {
     #[serde(default)]
     near: bool,
     #[serde(default)]
-    auto: bool,
-    #[serde(default)]
     language: String,
     #[serde(default)]
     answers: HashMap<String, String>,
@@ -362,6 +390,8 @@ impl Index {
             proof: vec![],
             checked: true,
             safe,
+            fate: Fate::Ask,
+            picks: vec![],
             line: None,
         };
         let fact =
@@ -429,6 +459,64 @@ impl Index {
         index::line_of(&item.name, &item.title, &hook)
     }
 
+    fn fate(&self, c: &Change) -> Fate {
+        let is_loss = !c.checked || c.gone.iter().any(|f| f.doubt);
+        match c.kind {
+            What::Conflict => Fate::Ask,
+            _ if is_loss || self.is_backwards(c) => Fate::Leave,
+            _ => Fate::Make,
+        }
+    }
+    /// Whether an older memory would correct a newer one. Then the newer one counts.
+    fn is_backwards(&self, c: &Change) -> bool {
+        if c.safe || c.kind != What::Update {
+            return false;
+        }
+        let at = |s: &Side| self.card(&s.id).map(|i| self.day_of(&self.cards[i]));
+        let newer =
+            |old: &Side| c.proof.iter().any(|p| p.side.id != old.id && at(&p.side) >= at(old));
+        let changed: BTreeSet<usize> = c.gone.iter().filter_map(|f| f.note).collect();
+        let changed = if changed.is_empty() { [0].into() } else { changed };
+        !changed.iter().filter_map(|n| c.notes.get(*n)).all(newer)
+    }
+    /// The change that makes all others say what this memory of a contradiction says, with the new
+    /// text of each. None when it is not clear which sentence of them is wrong.
+    fn settled(&self, c: &Change, right: usize) -> Option<(Change, Vec<New>)> {
+        let said = |side: &Side| {
+            let own = c.proof.iter().filter(|p| p.side.id == side.id);
+            own.map(|p| p.quote.as_str()).collect::<Vec<_>>()
+        };
+        let side = c.notes.get(right).filter(|_| c.kind == What::Conflict)?;
+        let true_text = Some(said(side).join(" ")).filter(|t| !t.is_empty())?;
+        let mut wrong = c.notes.clone();
+        wrong.remove(right);
+        let (mut news, mut gone) = (vec![], vec![]);
+        for (n, side) in wrong.iter().enumerate() {
+            let card = self.still(side).ok().filter(|card| card.edits)?;
+            let quotes = said(side);
+            // The first one makes room for what is right, and the others go.
+            let edit = |(i, quote): (usize, &&str)| Edit {
+                find: (*quote).to_owned(),
+                put: Some(true_text.clone()).filter(|_| i == 0),
+            };
+            let edits: Vec<Edit> = quotes.iter().enumerate().map(edit).collect();
+            let all = whole(&card.head, self.text(card));
+            let new = apart(&edited(&all, &edits).filter(|t| *t != all)?, &card.head);
+            news.push(Some(new).filter(|new| !new.text.is_empty())?);
+            gone.extend(quotes.into_iter().map(|quote| Fact {
+                note: Some(n),
+                part: "text".into(),
+                text: quote.to_owned(),
+                doubt: false,
+            }));
+        }
+        let added = Fact { note: None, part: "text".into(), text: true_text, doubt: false };
+        let proof = c.proof.iter().filter(|p| p.side.id == side.id).cloned().collect();
+        let new = news.first().cloned();
+        let change = Change { notes: wrong, new, gone, added: vec![added], proof, ..c.clone() };
+        Some((change, news))
+    }
+
     fn room(&self, place: &str, look: Option<&Look>) -> Room {
         let groups = self.groups(place);
         let sizes: Vec<usize> =
@@ -465,6 +553,11 @@ impl Index {
                 .cloned()
                 .chain(self.free(place))
                 .filter(|c| !no(c))
+                .map(|c| Change {
+                    fate: self.fate(&c),
+                    picks: (0..c.notes.len()).filter(|n| self.settled(&c, *n).is_some()).collect(),
+                    ..c
+                })
                 .collect(),
             done: done.filter(|m| there.contains(&*m.token)).cloned().collect(),
         }
@@ -549,8 +642,8 @@ impl Index {
         at.map(|t: DateTime<Utc>| t.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default()
     }
 
-    /// What can be done without the user now: the changes that are safe, and the one place that has
-    /// waited longest for a look. That one is not handed out again today, also not to another window.
+    /// What can be done without the user now: every change but those that nobody else can decide, and
+    /// the one place that has waited longest for a look. That one is not handed out again today, also not to another window.
     /// With `only`, it is about this place alone.
     pub fn due(&mut self, only: Option<&str>) -> Result<Due, String> {
         let mut state = State::read(&self.at.kept);
@@ -566,14 +659,23 @@ impl Index {
             state.write(&self.at.kept)?;
         }
         // Nobody reads the memories of a folder that is gone.
-        let quiet = self.places.iter().filter(|p| p.there && p.at < now() - QUIET);
-        let on = quiet.filter(|p| state.of(&p.id).auto && only.is_none_or(|id| id == p.id));
-        let rooms: Vec<Room> = on.map(|p| self.room(&p.id, state.places.get(&p.id))).collect();
-        let safe = |r: &Room| {
-            let own = r.changes.iter().filter(|c| c.safe);
-            own.map(|c| (r.id.clone(), c.id.clone())).collect::<Vec<_>>()
-        };
-        let make = rooms.iter().flat_map(safe).collect();
+        let on = self.places.iter().filter(|p| p.there && state.of(&p.id).auto);
+        let on = on.filter(|p| only.is_none_or(|id| id == p.id));
+        let (mut rooms, mut make) = (vec![], vec![]);
+        for p in on {
+            let room = self.room(&p.id, state.places.get(&p.id));
+            let is_quiet = p.at < now() - QUIET;
+            // What a client has found is about texts that are still the same. A note without a line
+            // can get one in a moment, because its client writes the list after it.
+            let ready = |c: &&Change| {
+                let found = matches!(c.kind, What::Merge | What::Update);
+                c.fate == Fate::Make && (is_quiet || found)
+            };
+            make.extend(room.changes.iter().filter(ready).map(|c| (p.id.clone(), c.id.clone())));
+            if is_quiet {
+                rooms.push(room);
+            }
+        }
         let looks = if state.day == today() { state.looks } else { 0 };
         let asked = |r: &Room| r.at.max(state.places.get(&r.id).map_or(0, |l| l.tried));
         let open = now() >= state.rest && looks < LOOKS;
@@ -642,8 +744,8 @@ impl Index {
         self.again();
         let mut state = State::read(&self.at.kept);
         (state.misses, state.rest) = (0, 0);
-        // The user can have turned it off since the question.
-        let auto = q.auto && state.of(&q.place).auto;
+        // The user can have turned it on or off since the question.
+        let auto = state.of(&q.place).auto;
         let known: HashMap<&str, &Asked> = q.notes.iter().map(|k| (k.id.as_str(), k)).collect();
         // Only what is still as it was in the question.
         let side = |id: &str| {
@@ -661,9 +763,6 @@ impl Index {
         }
         look.seen.retain(|id, _| self.card(id).is_some());
         look.at = now();
-        if open.iter().filter(|c| c.safe).count() > MANY.max(q.notes.len() / 3) {
-            open.iter_mut().for_each(|c| c.safe = false);
-        }
         // An older proposal stays until the user decides, or something newer is about the same.
         look.open.retain(|c| {
             let of = |s: &Side| open.iter().any(|n| n.notes.iter().any(|o| o.id == s.id));
@@ -671,11 +770,13 @@ impl Index {
                 !look.no.contains(&c.key()) && c.notes.iter().all(|s| self.still(s).is_ok());
             still && !c.notes.iter().any(of)
         });
-        let found = open.len();
-        let safe = open.iter().filter(|c| c.safe).map(|c| c.id.clone()).collect();
+        // Where it works by itself, only what nobody else can decide is news for the user.
+        let found = open.iter().filter(|c| !auto || self.fate(c) == Fate::Ask).count();
+        let ready = open.iter().filter(|c| auto && self.fate(c) == Fate::Make);
+        let make = ready.map(|c| c.id.clone()).collect();
         look.open.extend(open);
         state.write(&self.at.kept)?;
-        Ok(Next::Taken { found, make: if auto { safe } else { vec![] } })
+        Ok(Next::Taken { found, make })
     }
     fn change_from(&self, p: Proposal, side: &dyn Fn(&str) -> Option<Side>) -> Option<Change> {
         let mut notes: Vec<Side> = p.notes.iter().map(|id| side(id)).collect::<Option<_>>()?;
@@ -716,6 +817,8 @@ impl Index {
             proof: proof.collect::<Option<_>>()?,
             checked: p.checked,
             safe: p.safe,
+            fate: Fate::Ask,
+            picks: vec![],
             line: None,
         };
         let text = change.new.as_ref().map_or("", |n| &n.text);
@@ -723,21 +826,36 @@ impl Index {
         Some(change)
     }
 
-    /// Makes one of the changes.
-    pub fn apply(&mut self, place: &str, id: &str, auto: bool) -> Result<Done, String> {
+    /// Makes one of the changes. When its memories disagree, `right` says which one the others follow.
+    pub fn apply(
+        &mut self,
+        place: &str,
+        id: &str,
+        auto: bool,
+        right: Option<usize>,
+    ) -> Result<Done, String> {
         self.again();
         let mut state = State::read(&self.at.kept);
         let look = state.places.entry(place.to_owned()).or_default();
         let open = look.open.iter().find(|c| c.id == id).cloned();
         let change =
             open.or_else(|| self.free(place).into_iter().find(|c| c.id == id)).ok_or(GONE)?;
+        // Also those that stay as they are have to say what the user has seen.
+        change.notes.iter().try_for_each(|s| self.still(s).map(|_| ()))?;
+        let (change, news) = match change.kind {
+            What::Conflict => right.and_then(|n| self.settled(&change, n)).ok_or(FIXED)?,
+            _ => (change, vec![]),
+        };
         let cards: Vec<Card> =
             change.notes.iter().map(|s| self.still(s).cloned()).collect::<Result<_, _>>()?;
-        if change.kind == What::Conflict || cards.iter().any(|c| !c.edits) {
+        if cards.iter().any(|c| !c.edits) {
             return Err(FIXED.into());
         }
         let mut work = self.work();
-        let made = self.make(&mut work, &change, &cards);
+        let made = match change.kind {
+            What::Conflict => self.follow(&mut work, &cards, &news),
+            _ => self.make(&mut work, &change, &cards),
+        };
         let (back, mut done) = (work.back, work.done);
         let first = cards.first();
         let title = first.map(|c| c.title.clone()).or(change.line.as_ref().map(|(_, n)| n.clone()));
@@ -770,7 +888,9 @@ impl Index {
         });
         done.id = stays.map(|c| c.id.clone());
         done.token = Some(token.clone());
-        look.open.retain(|c| c.id != id);
+        // A contradiction comes back when the user takes the answer back. Until then its memories are
+        // not as they were, so nobody sees it.
+        look.open.retain(|c| c.id != id || c.kind == What::Conflict);
         self.settle(place, look, &before);
         if let (Some(old), Some(new)) = (first, stays) {
             for p in look.open.iter_mut().flat_map(|c| &mut c.proof).filter(|p| p.side.id == old.id)
@@ -792,11 +912,16 @@ impl Index {
                 kind: change.kind,
                 id: done.id.clone(),
                 title: stays.map(|c| c.title.clone()).or(title).unwrap_or_default(),
-                less: cards.len().saturating_sub(1),
-                summary: change.summary.clone(),
+                less: if news.is_empty() { cards.len().saturating_sub(1) } else { 0 },
                 auto,
                 at: now(),
+                guess: auto && !change.safe,
                 key: change.key(),
+                summary: change.summary,
+                reason: change.reason,
+                gone: change.gone,
+                added: change.added,
+                proof: change.proof,
             },
         );
         look.done.retain(|m| m.at > now() - SHOWN);
@@ -804,6 +929,20 @@ impl Index {
         // The change is made, and the app has to do its part of it in any case.
         let _ = state.write(&self.at.kept);
         Ok(done)
+    }
+    /// These get their new text, and nothing else changes.
+    fn follow(
+        &self,
+        work: &mut crate::change::Work,
+        cards: &[Card],
+        news: &[New],
+    ) -> Result<(), String> {
+        for (card, new) in cards.iter().zip(news) {
+            for item in self.items_of(card) {
+                work.better(item, card.kind, &new.head, new.text.trim())?;
+            }
+        }
+        Ok(())
     }
     fn make(
         &self,
@@ -906,7 +1045,11 @@ impl Index {
         self.told(&done);
         let look = state.places.entry(place.clone()).or_default();
         if let Some(at) = look.done.iter().position(|m| m.token == token) {
-            look.no.insert(look.done.remove(at).key);
+            let made = look.done.remove(at);
+            // Somebody still has to say which one of two is right.
+            if made.kind != What::Conflict {
+                look.no.insert(made.key);
+            }
         }
         self.settle(&place, look, &news);
         let _ = state.write(&self.at.kept);

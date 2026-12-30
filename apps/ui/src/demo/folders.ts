@@ -8,7 +8,7 @@ import {
   type SyncSide,
 } from '@fledgent/contracts'
 
-export type Gap = Omit<Mismatch, 'status'>
+export type Gap = Omit<Mismatch, 'status' | 'fate'>
 export type Sample = Omit<FoundFolder, 'name' | 'memories'> & {
   same: number
   gaps: Gap[]

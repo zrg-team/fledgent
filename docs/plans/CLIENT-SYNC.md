@@ -240,6 +240,7 @@ pub struct Mismatch {
     pub safe: bool,
     pub choice: bool,           // nothing shows the right side, and one rule may say it
     pub by: BTreeMap<&str, usize>, // the side that each rule would take
+    pub fate: Fate,             // what becomes of it by itself: ask, make or leave
     pub status: Status,         // open, solved or left
 }
 pub enum Proof { Changed, Project, Later }
@@ -301,7 +302,15 @@ All of it can be taken back at once, and no file changes. **The rule never touch
 Without a saved rule, a new mismatch waits for people on the **Overview**. With one (`sync.rule`), Fledgent settles it in the same way as **Solve all** with this rule:
 
 - **When:** a session starts from Fledgent, or somebody opens the project. Nothing runs in the background for it.
-- **Never a server.** Turning one on starts a program for every client, so people do that.
+- **Only a real tie is asked.** `fate` says what becomes of each mismatch, and it is the same three words as for [memories](../MEMORY-OPTIMIZATION.md#what-may-happen-without-you):
+
+  | `fate` | When |
+  | --- | --- |
+  | `make` | It is safe, or the rule has an answer |
+  | `ask` | The rule would only guess: the files were changed within ten seconds of each other, for example by one checkout, and nothing else that the rule goes by is different. Also what Fledgent cannot solve and people have to repair, such as a skill with a broken head |
+  | `leave` | Every server, because turning one on starts a program for every client. What somebody has taken out, and what is probably an old version |
+
+  Without a saved rule, it says what `newer` would do. **Solve all** with a rule still decides ties, because then people have asked for it.
 - **What people took back stays open for them.** Undo moves it to `left`, or the rule would settle it again at the next start.
 - A session starts whatever goes wrong here.
 - Each time is in **Activity** as `syncKept`, with its number.
@@ -490,8 +499,9 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 - **Only the clients of the project count.** The service compares all clients on the computer. The page leaves out what only another one misses, and **Solve** sends the IDs of what is in the list. The rule for the rest has no such list, so it also settles what another client misses.
 - **It asks again** when the project or one of its files with instructions has changed, and when the window comes back after a minute or more. Skills and servers that change in the meantime show up then.
 - **What is settled stays in reach.** A server that every client reaches is no mismatch any more, so the page takes it from `solved`.
-- **Not built:** leaving many of them at once. What may be an old version, or was taken out by somebody, has to be decided one by one.
-- **The Overview warns where the thing is:** the node **Memory** counts what a client of the project does not know (`features/memory/apart.ts`) and leads to the switch in the **Memory** tab. The node **Instructions** counts its mismatches (`driftOf`), and **Sync** on it turns the rule on. The two switches under the project say the same in orange. With the rule on, only what no rule decides is counted.
+- **With the rule on, three groups** (`sumUp`): what needs a decision, what is settled, and what stays as it is. The last two are one closed line each. Every entry that is settled shows its versions and the one in use, and another one can be chosen there.
+- **Not built:** leaving many of them at once while the rule is off.
+- **The Overview warns where the thing is:** the node **Memory** counts what a client of the project does not know (`features/memory/apart.ts`) and leads to the switch in the **Memory** tab. The node **Instructions** counts its mismatches (`driftOf`), and **Sync** on it turns the rule on. The two switches under the project say the same in orange. With the rule on, only what it would guess is counted.
 - **While a project is added,** all of them count, because its clients are not chosen yet. The list there draws only the rows that are in sight. It was tried with 243 mismatches.
 
 ## 9. Tests

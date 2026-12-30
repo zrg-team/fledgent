@@ -70,6 +70,7 @@ export const overview: Translated<'overview'> = {
   auto_memories: 'Tối ưu ghi nhớ',
   on_memories: 'Tối đa mỗi ngày một lần',
   off_memories: 'Chỉ khi bạn yêu cầu',
+  improved: '{count} mục đã cải thiện',
   auto_share: 'Dùng chung bộ nhớ',
   on_share: 'Một client học, tất cả biết',
   off_share: 'Mỗi client chỉ biết của mình',
@@ -78,6 +79,9 @@ export const overview: Translated<'overview'> = {
   off_sync: 'Chỉ khi bạn giải quyết',
   apart: '{count} chưa chia sẻ',
   apartAbout: '{clients} chưa biết. Bấm vào đây để chia sẻ.',
+  decide: '{count} cần quyết định',
+  decideAbout:
+    'Hai ghi nhớ trái ngược nhau và không có gì cho biết bên nào đúng. Bấm vào đây để quyết định.',
   drift: '{count} chỗ lệch',
   driftAbout: 'Không phải client nào cũng nhận cùng nội dung. Bấm vào đây để xem chỗ khác nhau.',
   syncNow: 'Đồng bộ',

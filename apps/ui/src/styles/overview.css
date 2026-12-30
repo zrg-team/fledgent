@@ -628,6 +628,17 @@
   flex: 1;
   min-width: 0;
 }
+.whUsed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.whUsed svg {
+  width: 12px;
+  height: 12px;
+}
 .whRule select {
   flex: 1 1 150px;
   width: auto;

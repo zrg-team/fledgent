@@ -60,11 +60,11 @@ export function Board({
   const { t } = useI18n()
   const { ctx, whole, folds, apart, drift } = given
   const { a } = ctx
-  const { runs, branches, memory, results, skills } = whole
+  const { runs, branches, memory, tidy, results, skills } = whole
   const ports = usePorts(
       board,
       seen,
-      ...[a, folds.state, guides, look, runs, branches, memory, results, skills, ctx.firstRead],
+      ...[a, folds.state, guides, look, runs, branches, memory, tidy, results, skills, ctx.firstRead],
       ...[!apart, !drift.instructions, !drift.skills],
     ),
     { port } = ports

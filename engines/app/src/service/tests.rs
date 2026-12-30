@@ -377,8 +377,12 @@ fn a_client_compares_memories_and_can_be_stopped() {
     let h = library("tidy");
     let id = h.agent().id;
     let look = json!({ "op": "memoryLook", "place": id, "language": "English" });
+    // It works by itself here, so what needs nobody is made at once also when the user asks.
+    h.desk.write(".fledgent/memory/tidy.json", &json!({ "auto": true }).to_string());
     let done = memory(&h.app, look.clone());
-    assert_eq!(done, json!({ "id": null, "token": null, "found": 1 }));
+    assert_eq!(done, json!({ "id": null, "token": null, "found": 1, "made": 1 }));
+    // The user has waited for it, so no other message says the same.
+    assert_eq!(memory(&h.app, json!({ "op": "list" }))["tidied"], Value::Null);
     // The project has a run with everything that was asked and said.
     let run = ran(&h).remove(0);
     let first = [&run[0]["op"], &run[0]["agent"], &run[0]["root"], &run[0]["auto"]];
@@ -489,6 +493,14 @@ fn memories_get_better_by_themselves_only_when_that_is_on() {
     tick(None);
     let done = list()["tidied"].clone();
     assert_eq!((&done["place"], &done["count"]), (&json!("p1"), &json!(1)));
+    // What did not work by itself waits for the user, and only there.
+    let waits = |place: &str| {
+        let page = memory(&h.app, json!({ "op": "memoryTidy", "place": place }));
+        let all = page["places"][0]["changes"].as_array().unwrap().clone();
+        let asks = all.into_iter().filter(|c| c["fate"] == "ask");
+        asks.map(|c| c["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!((waits("p1"), waits("p2")), (vec!["never".to_owned()], vec![]));
     h.app.close();
 }
 #[test]

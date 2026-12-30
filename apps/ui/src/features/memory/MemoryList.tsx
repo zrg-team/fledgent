@@ -30,6 +30,7 @@ export function MemoryList({
   board,
   colors,
   mixed,
+  better,
   open,
   aside,
   children,
@@ -46,6 +47,8 @@ export function MemoryList({
   colors?: ReadonlyMap<string, string>
   /** Not all agents know the same, so each row says who does. */
   mixed: boolean
+  /** When Fledgent has improved some of them lately. */
+  better?: ReadonlyMap<string, number>
   open: (id: string) => void
   /** Beside the name of the first part. */
   aside?: ReactNode
@@ -111,7 +114,7 @@ export function MemoryList({
           key={part.id}
           part={part}
           aside={!n && aside}
-          {...{ nameOf, words, chosen, added, colors, mixed, open }}
+          {...{ nameOf, words, chosen, added, colors, mixed, better, open }}
         />
       ))}
       {children}
@@ -128,6 +131,7 @@ function Rows({
   added,
   colors,
   mixed,
+  better,
   open,
 }: {
   part: Part
@@ -138,6 +142,7 @@ function Rows({
   added?: string
   colors?: ReadonlyMap<string, string>
   mixed: boolean
+  better?: ReadonlyMap<string, number>
   open: (id: string) => void
 }) {
   const keys = useMemo(() => list.map((m) => m.id), [list])
@@ -172,6 +177,7 @@ function Rows({
             words={words}
             chosen={m.id === chosen}
             added={m.id === added}
+            better={better?.get(m.id)}
             open={open}
           />
         ))}

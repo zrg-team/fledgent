@@ -29,8 +29,7 @@ export const memoryText = {
   contract:
     'The phone app reads `owner_name` until version 4 is gone. New fields are added beside it. The check is in `tests/contract.test.ts`, and [[tests]] runs it.',
   flags_: 'New parts hide behind a flag',
-  flags:
-    'Flags are in `src/flags.ts`. A flag goes away two weeks after everybody has the new part. The board has a list of them: [[board]].',
+  flags: 'Flags are in `src/flags.ts`. The board has a list of them: [[board]].',
   scroll_: 'Going back keeps the place in the list',
   scroll:
     'The list remembers its cursor and how far it was scrolled, in the address. Users asked for this more than for anything else. It depends on [[cursor]].',

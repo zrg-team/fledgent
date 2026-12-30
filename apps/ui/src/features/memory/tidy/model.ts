@@ -2,6 +2,7 @@ import {
   clients,
   type MemoryTidy,
   type TidyChange,
+  type TidyDone,
   type TidyKind,
   type TidyPlace,
 } from '@fledgent/contracts'
@@ -24,8 +25,41 @@ export function sureOf(c: TidyChange) {
   return c.checked ? 'unsure' : 'unchecked'
 }
 
-export const countOf = (tidy: MemoryTidy | undefined) =>
-  tidy?.places.reduce((sum, p) => sum + p.changes.length, 0) ?? 0
+/** Whether the memories of a place get better by themselves. */
+export const isAuto = ({ auto, except }: Pick<MemoryTidy, 'auto' | 'except'>, place: string) =>
+  auto !== except.includes(place)
+
+/**
+ * What the user has to decide, what is made by itself soon, and what stays as it is. Where nothing
+ * happens by itself, the user decides everything.
+ */
+export function sortOut(changes: TidyChange[], auto: boolean) {
+  const of = (fate: TidyChange['fate']) => (auto ? changes.filter((c) => c.fate === fate) : [])
+  return { waits: auto ? of('ask') : changes, soon: of('make'), stays: of('leave') }
+}
+/** What waits for the user in these places. */
+export const waitsIn = (tidy: MemoryTidy | undefined) =>
+  tidy?.places.flatMap((p) => sortOut(p.changes, isAuto(tidy, p.id)).waits) ?? []
+
+/** What was made, the last one first. */
+export const doneIn = (places: readonly TidyPlace[]) =>
+  places
+    .flatMap((p) => p.done.map((d) => ({ ...d, place: p.id })))
+    .sort((a, b) => b.at - a.at || b.token.localeCompare(a.token))
+export type Made = TidyDone & { place: string }
+/** How many memories Fledgent has improved by itself. */
+export const improvedIn = (tidy: MemoryTidy | undefined) =>
+  tidy ? doneIn(tidy.places).filter((d) => d.auto).length : 0
+
+/**
+ * What has to be taken back for the version before `d`: everything that has changed the same memory
+ * since, and then `d` itself. The list is in the order in which it was made.
+ */
+export const tokensTo = (d: Made, all: readonly Made[]) =>
+  all
+    .filter((x) => x === d || (d.id !== null && x.id === d.id && x.place === d.place && x.at > d.at))
+    .map((x) => x.token)
+    .reverse()
 
 /** What a look at these takes. For all places, only those with something new are looked at. */
 export function effortOf(places: readonly TidyPlace[], all: boolean) {

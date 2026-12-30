@@ -23,6 +23,8 @@ import { kindIcons } from './kinds'
 import { MemoryEditor, type Draft } from './MemoryEditor'
 import { MemoryText } from './MemoryText'
 import { able, below, inOrder, isCut, isLost, isStart, later, placeName, readerOf } from './model'
+import type { Made } from './tidy/model'
+import { Versions } from './tidy/Versions'
 
 /** What somebody has begun to write stays until it is saved or given up, also when the panel closes. */
 const drafts = new Map<string, Draft>()
@@ -31,6 +33,7 @@ const drafts = new Map<string, Draft>()
 export function MemoryDetails({
   ctx,
   full,
+  made,
   colors,
   here,
   places,
@@ -42,6 +45,8 @@ export function MemoryDetails({
 }: {
   ctx: AppCtx
   full: MemoryFull
+  /** What was improved in it lately. */
+  made: Made[]
   /** Those of the dots on the graph. */
   colors?: ReadonlyMap<string, string>
   /** The clients on this computer. */
@@ -273,6 +278,18 @@ export function MemoryDetails({
           {full.missing.length > 0 && (
             <small>{t('memory.unwritten', { names: full.missing.join(', ') })}</small>
           )}
+        </section>
+      )}
+      {made.length > 0 && (
+        <section>
+          <h3>{t('tidy.versions')}</h3>
+          <Versions
+            own
+            list={made}
+            busy={busy}
+            undo={(token) => void change(() => ctx.remember({ op: 'memoryRestore', token }))}
+            open={open}
+          />
         </section>
       )}
       <section>

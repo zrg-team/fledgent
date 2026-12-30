@@ -155,6 +155,66 @@ test('it works by itself only after the user has turned it on', { timeout: 12000
   assert.deepEqual(other.files(), other.notes)
 })
 
+test('by itself it decides everything but contradictions', { timeout: 120000 }, async (t) => {
+  const w = await shop(t)
+  const move = (find, put) => ({
+    ...{ type: 'update', targets: ['port.md'], confidence: 0.6, edits: [{ find, put }] },
+    evidence: [{ entry: 'run.md', quote: 'before you say that a change is done.' }],
+    ...{ summary: 'The port has changed', reason: 'The run note is newer' },
+  })
+  const room = async () => (await w.tidy()).places[0]
+  await w.ask({ op: 'memoryAuto', place: w.id, on: true, language: 'English' })
+  await until(async () => (await w.tidy()).problem, 'the first look, which has no answer yet')
+
+  // Not everything in it is proven. It is made, and says so.
+  const old = 'The dev server is on port 5173.'
+  w.says(move(old, 'The dev server is on port 5180.'))
+  w.put('check.txt', JSON.stringify({ changes: [{ change: 1, lost: [], unproven: [1] }] }))
+  const first = await w.look()
+  assert.deepEqual([first.found, first.made], [0, 1])
+  const [made] = (await room()).done
+  assert.deepEqual([made.auto, made.guess, made.reason], [true, true, 'The run note is newer'])
+  assert.deepEqual([made.gone[0].text, made.added[0].doubt], [old, true])
+  assert.match(w.files()['port.md'], /port 5180/)
+
+  // Its old version comes back, and the same is not done again.
+  await w.ask({ op: 'memoryRestore', token: [made.token] })
+  assert.deepEqual(w.files(), w.notes)
+  assert.deepEqual([(await w.look()).made, (await room()).done], [undefined, []])
+
+  // Something would get lost, so it stays as it is, and nobody is asked.
+  const lossy = move(old, 'There is no dev server.')
+  w.says({ ...lossy, evidence: [{ entry: 'again.md', quote: 'say a change is done.' }] })
+  w.put('check.txt', JSON.stringify({ changes: [{ change: 1, lost: [1], unproven: [] }] }))
+  assert.equal((await w.look()).found, 0)
+  assert.deepEqual(
+    (await room()).changes.map((c) => [c.kind, c.fate]),
+    [['update', 'leave']],
+  )
+  assert.deepEqual(w.files(), w.notes)
+
+  // Two of them disagree. That is for the user, and one click says which one is right.
+  const quotes = ['say that a change is done.', 'say a change is done.']
+  w.says({
+    ...{ type: 'conflict', targets: ['run.md', 'again.md'], edits: [], confidence: 0.9 },
+    evidence: ['run.md', 'again.md'].map((entry, i) => ({ entry, quote: quotes[i] })),
+    ...{ summary: 'They do not agree', reason: 'Nothing shows it' },
+  })
+  const look = await w.look()
+  assert.deepEqual([look.found, look.made], [1, undefined])
+  const open = (await room()).changes.find((c) => c.kind === 'conflict')
+  assert.deepEqual([open.fate, open.picks], ['ask', [0, 1]])
+  assert.deepEqual(w.files(), w.notes)
+  const { token } = (await w.ask({ op: 'memoryApply', place: w.id, change: open.id, right: 0 })).memory
+  assert.match(w.files()['again.md'], /before you say that a change is done\./)
+  assert.equal(w.files()['run.md'], w.notes['run.md'])
+  assert.ok(!(await room()).changes.some((c) => c.kind === 'conflict'))
+  // Taken back, it is a contradiction again.
+  await w.ask({ op: 'memoryRestore', token })
+  assert.deepEqual(w.files(), w.notes)
+  assert.ok((await room()).changes.some((c) => c.id === open.id))
+})
+
 test('it can work by itself in one project only', { timeout: 120000 }, async (t) => {
   const w = await shop(t)
   w.says(merge)

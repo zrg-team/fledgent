@@ -21,22 +21,34 @@ export type Settled = {
   by: 'solve' | 'leave'
   /** The clients are alike in it now. */
   alike: boolean
+  /** Its versions, as long as they are there, and the one that counts. */
+  gap?: Mismatch
+  side?: string
 }
 
-/** What the clients that work with the project do not have in common, and what of it is settled. */
-export function sumUp({ gaps }: SyncLook, a: View, own: Client[]) {
+/**
+ * What the clients that work with the project do not have in common, and what of it is settled. With
+ * `auto` a rule settles it, and only what the rule would guess waits for the user.
+ */
+export function sumUp({ gaps }: SyncLook, a: View, own: Client[], auto: boolean) {
   // Two files that say the same are no difference.
   const all = gaps.filter((g) => g.state !== 'copies' && concerns(g, own)),
-    open = all.filter((g) => g.status === 'open')
+    rest = all.filter((g) => g.status === 'open'),
+    of = (fate: Mismatch['fate']) => (auto ? rest.filter((g) => g.fate === fate) : []),
+    open = auto ? of('ask') : rest
+  const solved = a.sync?.solved ?? []
   const settled = all
     .filter((g) => g.status !== 'open')
-    .map(({ id, area, title, status }): Settled => {
-      const solved = status === 'solved'
+    .map((gap): Settled => {
+      const { id, area, title, status } = gap,
+        isSolved = status === 'solved',
+        side = solved.find((s) => s.id === id)?.side
       // A server is only still in here when somebody has turned it off again.
-      return { id, area, title, by: solved ? 'solve' : 'leave', alike: solved && area !== 'servers' }
+      const alike = isSolved && area !== 'servers'
+      return { id, area, title, by: isSolved ? 'solve' : 'leave', alike, gap, side }
     })
   // One that every client reaches is no difference any more, but it can still be taken back.
-  for (const { id, area, side } of a.sync?.solved ?? []) {
+  for (const { id, area, side } of solved) {
     if (area !== 'servers' || gaps.some((g) => g.id === id)) continue
     const route = a.freehand?.routes?.find((r) => r.key === side && r.enabled)
     if (route) settled.push({ id, area, title: route.name, by: 'solve', alike: true })
@@ -45,24 +57,27 @@ export function sumUp({ gaps }: SyncLook, a: View, own: Client[]) {
   return {
     open,
     settled,
+    /** The rule settles these when the next session starts. */
+    soon: of('make'),
+    /** Nobody asks about these, and no rule changes them. */
+    stays: of('leave'),
     counts: counts.filter((x) => x.count > 0),
     /** The IDs of what nothing speaks against, so that one click solves all of it. */
     safe: open.filter((g) => g.safe).map((g) => g.id),
     /** Where nothing shows which side is right, and one rule can say it. */
-    choice: open.filter((g) => g.choice).length,
+    choice: open.filter((g) => g.choice),
   }
 }
 export type Sum = ReturnType<typeof sumUp>
 
-/** The rule settles these by itself. A server starts a program, so people turn it on. */
-const settlesItself = (g: Mismatch) => g.area !== 'servers' && (g.safe || g.choice)
 /**
- * How much of what the clients are told is not the same for all of them. With `auto` it is only what
- * no rule may decide.
+ * How much of what the clients are told is not the same for all of them, and how much is settled. With
+ * `auto` it is only what no rule may decide.
  */
 export function driftOf(look: SyncLook | undefined, a: View, own: Client[], auto: boolean) {
-  const open = look ? sumUp(look, a, own).open.filter((g) => !auto || !settlesItself(g)) : [],
-    count = (area: Area) => open.filter((g) => g.area === area).length
-  return { instructions: count('instructions'), skills: count('skills') }
+  const sum = look && sumUp(look, a, own, auto),
+    count = (area: Area) => sum?.open.filter((g) => g.area === area).length ?? 0,
+    settled = sum ? sum.settled.filter((x) => x.by === 'solve').length + sum.soon.length : 0
+  return { instructions: count('instructions'), skills: count('skills'), settled }
 }
 export type Drift = ReturnType<typeof driftOf>

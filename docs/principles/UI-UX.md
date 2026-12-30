@@ -101,6 +101,7 @@ Opening a project is enough to see its figures. A change to what it knows, the u
 - What the project learned by itself is marked **auto**. After an **Undo** it does not make the same change again.
 - What cannot be undone asks first, each time, and says what goes and what stays. Compressing is offered before deleting.
 - Nothing that belongs to a client is cleaned up by itself, and a session that is in use is never touched. The only exception is memories, once people have turned on **Optimize automatically**: it makes only changes that lose nothing, and each can be taken back for 30 days.
+- **Automatic means that it decides.** With a switch on, people are asked only what nobody else can know, such as which of two contradicting memories is right. A guess is made and marked, what could cost something stays as it was, and everything that was made can be seen in one list and taken back there.
 
 ## A large change is shown before it is built
 

@@ -1,7 +1,7 @@
 import type { FolderLook, FoundFolder, MemoryPage, Request, View } from '@fledgent/contracts'
 import { folderAt, folders, type Sample } from './folders'
 import { shareMemory } from './memory'
-import { settleSample } from './sync'
+import { fateOf, settleSample } from './sync'
 import { changeMemory, sampleMemory as own, tidiesItself } from './tidy'
 
 const nameOf = (path: string) => path.split('/').at(-1)!
@@ -21,7 +21,7 @@ export async function lookIn(root: string, agents: View[]): Promise<FolderLook> 
     memories: FolderLook['memories'] = {}
   await new Promise((resolve) => setTimeout(resolve, 120 + (f?.gaps.length ?? 0) * 2))
   for (const { clients } of f?.notes ?? []) for (const c of clients) memories[c] = (memories[c] ?? 0) + 1
-  const gaps = (f?.gaps ?? []).map((g) => ({ ...g, status: 'open' as const }))
+  const gaps = (f?.gaps ?? []).map((g) => ({ ...g, fate: fateOf(g), status: 'open' as const }))
   return {
     ...{ root, name: name.toLowerCase().replace(/[^a-z0-9-]/g, '-'), memories, guides: f?.files ?? [] },
     agent: agents.find((a) => a.root === root)?.id,
