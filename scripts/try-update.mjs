@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { partsOf } from './release.mjs'
+import { tryIcon } from './try-icon.mjs'
 
 if (process.env.GITHUB_ACTIONS !== 'true')
   throw Error('This installs an app, so it only runs on GitHub.')
@@ -248,6 +249,7 @@ async function byHand() {
   // In a small window the menu has no words.
   await window.run(`[...document.querySelectorAll('.sideItem')].at(-1).click()`)
   await window.picture('7-settings')
+  await tryIcon({ version: next, out, check, log, until })
 }
 /** The app goes on alone, and writes down each step. */
 async function byItself() {
@@ -281,6 +283,7 @@ async function byItself() {
     const signed = spawnSync('codesign', ['--verify', '--strict', '/Applications/Fledgent.app'])
     check('its signature is whole', signed.status === 0, String(signed.stderr).trim())
   }
+  await tryIcon({ version: next, out, check, log, until })
   try {
     process.kill(-window.pid)
   } catch {}

@@ -1,0 +1,141 @@
+// Looks at the icon beside the clock together with the real window, after `try-update.mjs` has installed
+// the app. The window ends, the icon stays, and a click brings the window back.
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const windows = process.platform === 'win32',
+  mac = process.platform === 'darwin'
+const run = (file, args, env = process.env) => {
+  const { stdout, stderr } = spawnSync(file, args, { encoding: 'utf8', env })
+  return (stdout + stderr).trim()
+}
+const shell = (text) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', text])
+
+/** The numbers of the programs with this name. */
+function programs(name) {
+  const said = windows
+    ? shell(`(Get-Process ${name} -ErrorAction SilentlyContinue).Id`)
+    : run('pgrep', ['-x', name])
+  return said.match(/^\d+$/gm)?.map(Number) ?? []
+}
+/** What the icon needs, in the words of the system. */
+const use = (id) =>
+  windows
+    ? shell(
+        `$p = Get-Process -Id ${id}; '{0:n1} MB own, {1:n1} MB in RAM, {2:n2} s processor' -f ($p.PrivateMemorySize64/1MB), ($p.WorkingSet64/1MB), $p.CPU`,
+      )
+    : run('ps', ['-o', 'rss=,time=', '-p', id]).replace(
+        /^\s*(\d+)/,
+        (_, kb) => `${(kb / 1024).toFixed(1)} MB in RAM,`,
+      )
+
+/** On Linux everything belongs to the screen and the bus of the window. */
+function around(id) {
+  if (windows || mac) return process.env
+  const own = fs.readFileSync(`/proc/${id}/environ`, 'utf8').split('\0')
+  return Object.fromEntries(
+    own.filter(Boolean).map((x) => [x.split('=', 1)[0], x.slice(x.indexOf('=') + 1)]),
+  )
+}
+/** Asks the icon like a panel does. */
+function panel(env, id, place, method, ...args) {
+  const to = ['call', '--session', '--dest', `org.kde.StatusNotifierItem-${id}-1`]
+  return run('gdbus', [...to, '--object-path', place, '--method', method, ...args], env)
+}
+/** What a click does on Windows: a message to the hidden window of the icon. */
+const press = (id) => `
+Add-Type -Namespace W -Name U -MemberDefinition '
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string n);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'
+$at = [IntPtr]::Zero
+while (($at = [W.U]::FindWindowExW([IntPtr]::Zero, $at, "tray_icon_app", $null)) -ne [IntPtr]::Zero) {
+  $own = 0; [void][W.U]::GetWindowThreadProcessId($at, [ref]$own)
+  if ($own -eq ${id}) { [W.U]::PostMessageW($at, 6002, [IntPtr]::Zero, [IntPtr]0x202) }
+}`
+/** Opens the menu on a Mac, and selects a line of it. */
+const choose = (line) =>
+  run('osascript', [
+    '-e',
+    `tell application "System Events" to tell process "fledgent-tray"
+      click menu bar item 1 of menu bar 1
+      delay 1
+      click menu item "${line}" of menu 1 of menu bar item 1 of menu bar 1
+    end tell`,
+  ])
+function picture(file, env) {
+  if (mac) run('screencapture', ['-x', file])
+  else if (!windows) run('import', ['-window', 'root', file], env)
+  else
+    shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$all = [Windows.Forms.SystemInformation]::VirtualScreen
+$map = New-Object Drawing.Bitmap $all.Width, $all.Height
+[Drawing.Graphics]::FromImage($map).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
+$map.Save('${path.resolve(file)}')`)
+}
+
+export async function tryIcon({ version, out, check, log, until }) {
+  const file = path.join(os.homedir(), '.fledgent/tray.json')
+  const place = await until('the icon', () => {
+    const found = fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))
+    return found.version === version && found
+  })
+  const [id, ...more] = programs('fledgent-tray')
+  check('the new version has its own icon, and only one', id && !more.length, `version ${place.version}`)
+  const env = around(id)
+  if (!windows && !mac) {
+    // A desktop with a panel, so that somebody can see the icon.
+    spawn('xfce4-panel', [], { env, detached: true, stdio: 'ignore' }).unref()
+    await sleep(6000)
+    log(panel(env, id, '/MenuBar', 'com.canonical.dbusmenu.GetLayout', '0', '-1', '[]'))
+  }
+  picture(`${out}/icon-1-window.png`, env)
+
+  // The way that a person closes it, where the system has one.
+  if (windows) run('taskkill', ['/IM', 'fledgent.exe'])
+  else run('pkill', ['-TERM', '-x', 'fledgent'])
+  await until('the end of the window', () => !programs('fledgent').length)
+  await sleep(windows ? 3000 : 1000)
+  check('the icon stays without the window', programs('fledgent-tray')[0] === id, use(id))
+  const browsers = windows ? programs('msedgewebview2') : programs('WebKitWebProces')
+  log(
+    `${browsers.length} programs of the browser are left, and ${programs('fledgent-app').length} of fledgent-app`,
+  )
+  await sleep(15_000)
+  log('15 seconds later:', use(id))
+  picture(`${out}/icon-2-alone.png`, env)
+
+  let said
+  if (windows) said = shell(press(id))
+  else if (mac) said = choose('Open Fledgent')
+  else said = panel(env, id, '/StatusNotifierItem', 'org.kde.StatusNotifierItem.Activate', '0', '0')
+  // Some Macs do not let a script click. Then the picture has to be enough.
+  const barred = mac && /assistive|not allowed|-25211|-1719/i.test(said)
+  if (barred) log('This Mac does not let a script click:', said)
+  else {
+    const back = await until('the window', () => programs('fledgent').length).catch(() => 0)
+    check('a click opens one window', back === 1, said.replace(/\s+/g, ' '))
+    await sleep(8000)
+    picture(`${out}/icon-3-again.png`, env)
+    check('the icon is still the same one', String(programs('fledgent-tray')) === String(id))
+  }
+
+  if (windows || mac) {
+    const last = net.connect(place.port, '127.0.0.1')
+    last.on('error', () => {}).write(JSON.stringify({ key: place.key, quit: true }) + '\n')
+  } else {
+    const menu = panel(env, id, '/MenuBar', 'com.canonical.dbusmenu.GetLayout', '0', '-1', '[]')
+    const quit = menu.match(/\((\d+), \{[^}]*'label': <'Quit'>/)?.[1]
+    panel(env, id, '/MenuBar', 'com.canonical.dbusmenu.Event', quit, 'clicked', "<''>", '0')
+    await until('the end of the window', () => !programs('fledgent').length).catch((e) => log(e.message))
+    check('Quit closes the window too', !programs('fledgent').length, `line ${quit}`)
+  }
+  await until('the end of the icon', () => !programs('fledgent-tray').length, 10).catch((e) =>
+    log(e.message),
+  )
+  check('Quit ends the icon', !programs('fledgent-tray').length && !fs.existsSync(file))
+}

@@ -61,11 +61,15 @@ fn join(place: &Place) -> io::Result<TcpStream> {
 fn say(mut window: &TcpStream, what: &Value) -> io::Result<()> {
     window.write_all(format!("{what}\n").as_bytes())
 }
-/// The one that runs already. One from another version of the app makes room.
-fn found(file: &PathBuf, version: &str) -> Option<(TcpStream, Place)> {
+/// Two windows with different versions would otherwise replace the icon of each other for ever.
+fn older<V: std::str::FromStr + PartialOrd>(version: &str, own: &V) -> bool {
+    version.parse::<V>().map_or(true, |other| other < *own)
+}
+/// The one that runs already. One from an older version of the app makes room.
+fn found(file: &PathBuf, app: &AppHandle) -> Option<(TcpStream, Place)> {
     let place: Place = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
     let window = join(&place).ok()?;
-    if place.version == version {
+    if !older(&place.version, &app.package_info().version) {
         return Some((window, place));
     }
     say(&window, &json!({ "key": place.key, "quit": true })).ok()?;
@@ -74,9 +78,8 @@ fn found(file: &PathBuf, version: &str) -> Option<(TcpStream, Place)> {
     let _ = (&window).read(&mut [0; 64]);
     None
 }
-fn start(app: &AppHandle, file: &PathBuf) -> io::Result<(TcpStream, Place)> {
+fn start(app: &AppHandle, own: &PathBuf, file: &PathBuf) -> io::Result<(TcpStream, Place)> {
     let dir = runtime(app).map_err(io::Error::other)?;
-    let own = tauri::process::current_binary(&app.env())?;
     let mut tray = Command::new(program(&dir, "tray"));
     tray.current_dir(file.parent().unwrap_or(&dir));
     tray.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -133,13 +136,14 @@ pub async fn tray_tell(app: AppHandle, news: Value) -> Result<(), String> {
             return Ok(());
         }
         let file = file().ok_or(io::ErrorKind::NotFound)?;
-        let version = app.package_info().version.to_string();
-        let (window, place) = match found(&file, &version) {
+        let own = tauri::process::current_binary(&app.env())?;
+        let (window, place) = match found(&file, &app) {
             Some(known) => known,
-            None => start(&app, &file)?,
+            None => start(&app, &own, &file)?,
         };
         let mut first = news;
         first["key"] = place.key.into();
+        first["app"] = json!(own);
         say(&window, &first)?;
         let (ear, going) = (window.try_clone()?, app.clone());
         std::thread::spawn(move || listen(going, ear));
@@ -155,7 +159,7 @@ pub async fn tray_end(app: AppHandle) {
         let known = app.state::<Tray>().0.lock().ok().and_then(|mut held| held.take());
         if let Some(window) = known {
             let _ = say(&window, &json!({ "quit": true }));
-        } else if let Some((window, place)) = file().and_then(|file| found(&file, "")) {
+        } else if let Some((window, place)) = file().and_then(|file| found(&file, &app)) {
             let _ = say(&window, &json!({ "key": place.key, "quit": true }));
         }
     };
@@ -173,5 +177,11 @@ mod tests {
         let end = wish(r#"{"quit":true}"#).unwrap();
         assert!(end.quit && end.show.is_none());
         assert!(wish("nonsense").is_none());
+    }
+    #[test]
+    fn only_an_older_icon_makes_room() {
+        // The app compares versions. Here a number is enough: as a text, 9 would be more than 16.
+        assert!(older("9", &16) && older("nonsense", &16));
+        assert!(!older("16", &16) && !older("17", &16));
     }
 }

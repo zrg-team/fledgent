@@ -53,6 +53,19 @@ The installed app looks for a new version each time you open it. When there is o
 
 If something goes wrong, the line says what, and you keep the version that you have. On Linux, your system asks for your password at each update. A version that you built from the source code does not update itself.
 
+### The icon beside the clock
+
+The installed app has an icon in the taskbar on Windows, in the menu bar on a Mac and in the panel on Linux. It stays when you close the window, and sessions in the terminals go on as before.
+
+- **An orange dot** means that a session needs you. The menu names it, and a click opens it.
+- **A green dot** means that sessions are working.
+- **A click on the icon** opens the window. On a Mac and on Linux it can open the menu first, with **Open Fledgent** in it.
+- **Quit** closes the window and takes the icon away. Sessions and learning in the background go on, and the icon comes back the next time you open Fledgent.
+
+While the window is closed, the icon needs about 2 MB of memory. It looks at the sessions every 15 seconds, and only while one is running. To have no icon, turn off **Icon beside the clock** in the settings.
+
+Some Linux desktops show no such icons by themselves. GNOME needs the extension *AppIndicator*.
+
 ## Finding your way
 
 The main menu is on the left. The button beside the logo collapses it to its icons, and the round button on its edge brings it back. Ctrl+B does both. It collapses by itself when you open a project. On all pages of the main menu it stays as you left it.

@@ -7,7 +7,7 @@ use std::{
     fs,
     io::{self, BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
-    path::Path,
+    path::{Path, PathBuf},
     thread,
     time::Duration,
 };
@@ -46,6 +46,8 @@ pub struct Words {
 #[serde(default)]
 pub struct Say {
     key: String,
+    /// Its program. The app can have moved since this one was started.
+    pub app: Option<PathBuf>,
     pub words: Option<Words>,
     pub now: Option<Now>,
     /// A new version of the app that waits, in the words of the page.

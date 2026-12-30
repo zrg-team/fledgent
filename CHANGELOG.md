@@ -2,6 +2,10 @@
 
 The part of a version is shown in the app before people update to it, so it is a short list for users.
 
+## 0.16.0
+
+- **Fledgent stays beside the clock.** Close the window, and a small icon shows when a session needs you. A click opens it. It needs about 2 MB, and you can turn it off in the settings.
+
 ## 0.15.0
 
 - **Fledgent updates itself.** It looks for a new version when you open it. One click downloads it, and **Reload** opens it. Turn on **Update automatically** in the settings, and only Reload is left.

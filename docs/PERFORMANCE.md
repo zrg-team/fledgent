@@ -231,11 +231,19 @@ Work that reads many files, compares, counts or waits belongs in a program under
 | `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines |
 | `fledgent-term` | Holds the terminals | 0 ms/s for ten sessions while nobody looks, was 27 |
 | `fledgent-wait` | Waits in place of the larger program | 0.6 MB each. Looks at the documents every 15 s, was 3 s |
+| `fledgent-tray` | The icon beside the clock, also without a window | 1.8 MB of its own, and no processor time in 20 s while nothing runs |
 | `fledgent-disk` | Storage totals | 7–24 ms after the first count |
 | `fledgent-meter` | Costs | 290–376 ms every time, should be close to 0 |
 | `fledgent-memory` | Memory page | 12 ms per look when nothing has changed, was 105. Ends 30 s after the page is left |
 | `fledgent-tools` | The 91 built-in MCP servers | First answer after 16 ms with 0.8 MB each, was 380 ms and 49 MB with Node |
 | `fledgent-skills` | Checks and tests skills | Runs only on request |
+
+### The window ends, a small icon stays
+
+The usual way to keep an app beside the clock is to hide its window. The browser inside stays loaded then, for hours in which nobody looks. Fledgent ends the window and leaves `fledgent-tray`, which has no browser and no page.
+
+- **It is told, it does not ask.** An open window sends a line when something has changed. Nothing is repeated.
+- **Without a window it looks only while a session runs.** Then `fledgent-app` stays with it and answers every 15 seconds. After the last session both rest.
 
 ### Two programs that still repeat work
 

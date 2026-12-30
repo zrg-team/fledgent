@@ -188,6 +188,9 @@ impl Tray {
         if say.quit {
             return self.end();
         }
+        if let Some(app) = say.app {
+            self.start.app = app;
+        }
         if let Some(words) = say.words {
             // Together with the texts comes everything that they are about.
             self.words = Some(words);

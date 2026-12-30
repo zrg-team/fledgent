@@ -50,6 +50,8 @@ async function world(t) {
   const app = at(windows ? 'window.cmd' : 'window.sh')
   const text = windows ? `@echo x>>"${opened}"\r\n` : `#!/bin/sh\necho x >> "${opened}"\n`
   fs.writeFileSync(app, text, { mode: 0o755 })
+  const moved = at(windows ? 'moved.cmd' : 'moved.sh')
+  fs.writeFileSync(moved, text.replace(opened, moved + '.txt'), { mode: 0o755 })
   const env = { ...process.env, FLEDGENT_HOME: at('data'), CLAUDE_CONFIG_DIR: at('claude') }
   Object.assign(env, { CODEX_HOME: at('codex'), XDG_DATA_HOME: at('share') })
   const tray = spawn(program, [], { env, stdio: ['pipe', 'pipe', 'inherit'] }),
@@ -65,7 +67,7 @@ async function world(t) {
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), place)
   if (!windows) assert.equal(fs.statSync(file).mode & 0o777, 0o600)
   return {
-    ...{ tray, file, place },
+    ...{ tray, file, place, moved },
     opened: () =>
       fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8').trim().split('\n').length : 0,
     async window(say) {
@@ -154,6 +156,14 @@ test(
     assert.equal(w.opened(), 1)
     const next = await w.window({ words, now: now(0) })
     await until(() => next.heard.length, 'what the click was for')
+
+    // The app has moved. The place that the last window named is the right one.
+    next.say({ app: w.moved })
+    next.close()
+    await sleep(300)
+    press()
+    await until(() => fs.existsSync(w.moved + '.txt'), 'the window at the new place')
+    assert.equal(w.opened(), 1)
   },
 )
 

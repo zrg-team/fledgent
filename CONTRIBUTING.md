@@ -85,6 +85,7 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `engines/find` | Rust program behind the search: it finds files by their name and their text, and ranks everything that has a name, see [Search](#search) |
 | `engines/term` | Rust program that runs a command in a terminal and keeps what it shows. Each terminal has its own process, so an agent goes on while the app is closed |
 | `engines/wait` | Rust program that waits in place of the larger `fledgent-app`, for work in the background and for open sessions |
+| `engines/tray` | Rust program for the icon beside the clock. It stays when the window has closed, and shows when a session needs somebody |
 | `engines/tools` | Rust program with the 91 built-in MCP servers. Each only reads the project it is started in |
 | `engines/learning` | Bundled Python components that turn documents and session history into skills |
 | `engines/freehand` | Bundled Python program that gives client sessions their Bash tool and passes MCP calls on |
