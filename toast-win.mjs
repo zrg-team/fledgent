@@ -23,6 +23,27 @@ Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\PushNotif
 New-Item 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings' -Force | Out-Null
 Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings' NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
 Stop-Process -Name explorer -Force; Start-Sleep 5; (Get-Process explorer -ErrorAction SilentlyContinue).Id`))
+const keys = `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);'
+[W.K]::keybd_event(0x5B,0,0,[IntPtr]::Zero); [W.K]::keybd_event(0x4E,0,0,[IntPtr]::Zero); [W.K]::keybd_event(0x4E,0,2,[IntPtr]::Zero); [W.K]::keybd_event(0x5B,0,2,[IntPtr]::Zero); Start-Sleep 3`
+const escape = 'Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait("{ESC}")'
+console.log(ps(keys))
+shot('centre')
+console.log(ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$root = [Windows.Automation.AutomationElement]::RootElement
+$all = $root.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
+foreach ($w in $all) { "window: " + $w.Current.Name + " | " + $w.Current.ClassName
+  if ($w.Current.ClassName -match 'ControlCenter|CoreWindow|XamlExplorerHost|Shell' -or $w.Current.Name -match 'otification') {
+    foreach ($x in $w.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
+      if ($x.Current.Name) { "   " + $x.Current.ControlType.ProgrammaticName + " | " + $x.Current.Name }
+      if ($x.Current.Name -match 'disturb') {
+        $p = $null
+        if ($x.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { "   STATE " + $p.Current.ToggleState; if ($p.Current.ToggleState -eq 'On') { $p.Toggle(); "   TOGGLED" } }
+        elseif ($x.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); "   INVOKED" }
+      }
+    }
+  }
+}`).slice(0, 5000))
+await sleep(500); shot('undisturbed'); ps(escape)
 const file = path.resolve('work/tray.json')
 const tray = spawn(path.resolve('target/release/fledgent-tray.exe'), [], { stdio: ['pipe', 'pipe', 'inherit'] })
 tray.on('exit', (code, signal) => console.log('the icon ended', code, signal))
@@ -45,7 +66,7 @@ $b = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $x = $b.Right - 200; $y = $b.Bottom - 70
 [void][W.M]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 300
 [W.M]::mouse_event(2,0,0,0,[IntPtr]::Zero); [W.M]::mouse_event(4,0,0,0,[IntPtr]::Zero); "clicked $x $y"`))
-await sleep(2500); shot('clicked')
+await sleep(2500); shot('clicked'); ps(keys); shot('list'); ps(escape)
 console.log(ps(`$p = Get-Process -Id ${tray.pid}; '{0:n1} MB own, {1:n1} MB in RAM, {2:n2} s' -f ($p.PrivateMemorySize64/1MB), ($p.WorkingSet64/1MB), $p.CPU`))
 say({ quit: true }); await sleep(1000)
 process.exit()
