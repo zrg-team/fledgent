@@ -22,6 +22,7 @@ import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page 
 import { doneMessage } from './doneMessage'
 import { useAutoScan } from './useAutoScan'
 import { useEvaluation } from './useEvaluation'
+import { useTray } from '../features/tray/useTray'
 import { useUpdateMessages } from '../features/update/useUpdateMessages'
 
 const refreshEvery = 8000
@@ -163,6 +164,7 @@ export function useController() {
     })
   }
   const terminals = useTerminals(onTerminals, db.agents, tell, inProject ? a?.id : undefined)
+  useTray(ready && terminals.ready, terminals.list, openTerminal)
   // The sample has them on every page, because its projects have no folder to look at.
   // The project grid also shows what the agents are doing in other windows.
   const some = db.agents.length > 0,

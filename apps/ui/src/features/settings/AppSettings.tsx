@@ -4,6 +4,7 @@ import { Setting } from '../../components/Setting'
 import { useI18n } from '../../i18n/I18nProvider'
 import { LanguageSelect } from '../../i18n/LanguageSelect'
 import { ThemePicker } from '../../theme/ThemePicker'
+import { TraySetting } from '../tray/TraySetting'
 import { UpdateSettings } from '../update/UpdateSettings'
 import { VaultButton } from '../vault/VaultButton'
 
@@ -17,6 +18,7 @@ export function AppSettings({ ctx }: { ctx: Ctx }) {
         <Setting title={t('common.language')} body={t('settings.languageHint')}>
           <LanguageSelect />
         </Setting>
+        <TraySetting />
         {ctx.db.agents.length > 0 && (
           <Setting title={t('vault.title')} body={t('settings.vaultHint')}>
             <VaultButton ctx={ctx} />

@@ -7,6 +7,7 @@ import { apps } from './apps'
 import { appText } from './appText'
 import { notices } from './notices'
 import { update } from './update'
+import { tray } from './tray'
 import { agents } from './agents'
 import { activity } from './activity'
 import { settings } from './settings'
@@ -63,6 +64,7 @@ export const en = {
     appText,
     notices,
     update,
+    tray,
     agents,
     activity,
     settings,

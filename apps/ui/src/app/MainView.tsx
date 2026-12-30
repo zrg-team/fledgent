@@ -2,7 +2,6 @@ import type { ReactNode, Ref } from 'react'
 import { DetailsFrame } from '../components/details/Beside'
 import { Costs } from '../features/costs/Costs'
 import { Projects } from '../features/projects/Projects'
-import { AppSettings } from '../features/settings/AppSettings'
 import { Storage } from '../features/storage/Storage'
 import { Terminals } from '../features/terminals/Terminals'
 import { part } from '../lib/part'
@@ -12,6 +11,7 @@ import { Welcome } from './Welcome'
 
 /** Its pictures alone are as large as all other pages. */
 const Apps = part(() => import('../features/apps/Apps').then((m) => m.Apps))
+const AppSettings = part(() => import('../features/settings/AppSettings').then((m) => m.AppSettings))
 const MachineMemory = part(() => import('../features/memory/MachineMemory').then((m) => m.MachineMemory))
 
 /** A page of the main menu. */

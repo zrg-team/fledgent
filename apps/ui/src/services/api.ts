@@ -58,6 +58,7 @@ import type {
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
 import type * as Sample from '../demo'
+import type { TrayNews } from '../features/tray/model'
 import type { AppNews } from '../features/update/model'
 import { namesWith } from '../lib/namesWith'
 import { Latest } from '../lib/news'
@@ -112,6 +113,13 @@ export const updates = {
   load: () => invoke<AppNews>('update_load'),
   /** Does not come back when it works: the app opens again. */
   place: () => invoke<AppNews>('update_place'),
+}
+
+/** The icon beside the clock. It belongs to the window of the app. */
+export const trays = {
+  able: native && !demo,
+  tell: (news: TrayNews) => invoke<void>('tray_tell', { news }),
+  end: () => invoke<void>('tray_end'),
 }
 
 async function desktop(message: Request | Ask) {

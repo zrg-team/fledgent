@@ -1,5 +1,5 @@
-; The programs in `runtime` go on when the window is closed: terminals keep their sessions, and
-; others wait for work. Windows does not let anybody overwrite a program that is running, but it can
+; The programs in `runtime` go on when the window is closed: terminals keep their sessions, others wait
+; for work, and one shows the icon beside the clock. Windows does not let anybody overwrite a program that is running, but it can
 ; get another name. So the old one steps aside, like `scripts/place.mjs` does it for every build.
 ; Without this, a silent update says that all went well and leaves the old programs where they are.
 
@@ -74,6 +74,10 @@ Function un.SweepOld
 FunctionEnd
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; The icon beside the clock is useless without the app, and a running program would stay.
+  nsis_tauri_utils::KillProcessCurrentUser "fledgent-tray.exe"
+  Pop $AsideTick
+  Sleep 300
   Push "$INSTDIR\runtime"
   Call un.SweepOld
 !macroend

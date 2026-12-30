@@ -33,6 +33,7 @@ jobs:
       - run: cargo test --locked --manifest-path engines/live/Cargo.toml
       - run: cargo test --locked --manifest-path engines/term/Cargo.toml
       - run: cargo test --locked --manifest-path engines/wait/Cargo.toml
+      - run: cargo test --locked --manifest-path engines/tray/Cargo.toml
       - run: cargo test --locked --manifest-path engines/disk/Cargo.toml
       - run: cargo test --locked --manifest-path engines/memory/Cargo.toml
       - run: cargo test --locked --manifest-path engines/tools/Cargo.toml

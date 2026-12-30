@@ -22,6 +22,7 @@ const engines = [
   'live',
   'term',
   'wait',
+  'tray',
   'disk',
   'memory',
   'tools',

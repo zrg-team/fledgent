@@ -44,7 +44,7 @@ Installed apps find the new version the next time they are opened. A mistake in 
 
 - **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub, and the owner of the project has a copy of it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
 - **The trial.** `.github/workflows/try-update.yml` installs one version and updates it to the next, on Windows, macOS and Linux, while sessions are running. It starts by itself when something about updates changes. `scripts/try-update.mjs` installs and removes the app, so it runs only on the machines of GitHub.
-- **Programs that keep running.** `fledgent-term` and `fledgent-wait` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
+- **Programs that keep running.** `fledgent-term`, `fledgent-wait` and `fledgent-tray` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
 
 How it works and why is in [APP-UPDATE.md](docs/plans/APP-UPDATE.md).
 

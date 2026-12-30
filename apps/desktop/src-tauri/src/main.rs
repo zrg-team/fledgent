@@ -17,6 +17,7 @@ use std::sync::atomic::AtomicBool;
 use tauri::Manager;
 #[cfg(windows)]
 mod sight;
+mod tray;
 mod update;
 
 #[tauri::command]
@@ -86,13 +87,13 @@ fn plain(dir: PathBuf) -> PathBuf {
     }
 }
 
-/// The background program. A development window reloads its screen after every build, so it
-/// takes this program from the same build. An older one would reject new requests.
-fn program(runtime: &Path) -> PathBuf {
-    let name = if cfg!(windows) { "fledgent-app.exe" } else { "fledgent-app" };
+/// A program of ours. A development window reloads its screen after every build, so it takes the
+/// programs from the same build. An older one would reject new requests.
+fn program(runtime: &Path, name: &str) -> PathBuf {
+    let name = format!("fledgent-{name}{}", std::env::consts::EXE_SUFFIX);
     if cfg!(debug_assertions) {
         if let Some(root) = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3) {
-            let file = root.join("dist").join(name);
+            let file = root.join("dist").join(&name);
             if file.is_file() {
                 return file;
             }
@@ -111,7 +112,7 @@ impl Session {
         if !cfg!(debug_assertions) {
             return false;
         }
-        let now = runtime(app).ok().and_then(|dir| built(&program(&dir)));
+        let now = runtime(app).ok().and_then(|dir| built(&program(&dir, "app")));
         now.is_some_and(|at| {
             self.built != Some(at) && at.elapsed().is_ok_and(|age| age.as_secs() >= 2)
         })
@@ -119,7 +120,7 @@ impl Session {
 
     fn start(app: &tauri::AppHandle) -> Result<Self, String> {
         let dir = runtime(app)?;
-        let file = program(&dir);
+        let file = program(&dir, "app");
         let mut cmd = Command::new(&file);
         #[cfg(windows)]
         {
@@ -242,6 +243,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Updates::default())
+        .manage(tray::Tray::default())
         .manage(Slot::new(None));
     #[cfg(windows)]
     let app = {
@@ -270,6 +272,8 @@ fn main() {
             folder,
             documents,
             theme,
+            tray::tray_tell,
+            tray::tray_end,
             update::update_state,
             update::update_look,
             update::update_load,

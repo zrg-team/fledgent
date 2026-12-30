@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { unseen } from '../../lib/sight'
 import { demo, terminal } from '../../services/api'
 import { lookOf } from '../running/ownRuns'
+import { trayOn } from '../tray/store'
 import { type Mood, moodOf, type Spot } from './model'
 
 /** How often the sessions are asked for: on their page, while some run, and else. */
@@ -136,8 +137,11 @@ export function useTerminals(
       stopped = false
     async function next() {
       clearTimeout(timer)
-      if (!unseen()) await refresh()
-      if (!stopped) timer = window.setTimeout(next, open || watched ? near : running ? far : rare)
+      // The icon beside the clock shows how they are doing also while nobody sees the page.
+      const away = unseen()
+      if (!away || trayOn()) await refresh()
+      if (!stopped)
+        timer = window.setTimeout(next, away ? rare : open || watched ? near : running ? far : rare)
     }
     const seen = () => {
       if (!unseen()) void next()

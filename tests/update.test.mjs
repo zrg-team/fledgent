@@ -182,6 +182,7 @@ test('an update replaces programs that are running, and they go on', { skip: can
       'RequestExecutionLevel user',
       `OutFile "${base}\\setup.exe"`,
       `InstallDir "${base}\\app"`,
+      `!addplugindir "${path.dirname(makensis)}\\Plugins\\x86-unicode\\additional"`,
       `!include "${path.resolve(window, 'installer.nsh')}"`,
       'Section',
       '!insertmacro NSIS_HOOK_PREINSTALL',

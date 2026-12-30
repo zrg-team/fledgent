@@ -15,6 +15,7 @@ const programs = [
   'live',
   'term',
   'wait',
+  'tray',
   'disk',
   'memory',
   'tools',
