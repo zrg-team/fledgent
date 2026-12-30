@@ -439,7 +439,8 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
     let mut ended: Vec<(Option<String>, Past)> = Vec::new();
     for x in list {
         // Written before any running program started, so its program is gone.
-        if modified(&x.log) < oldest {
+        let written = modified(&x.log);
+        if written < oldest {
             continue;
         }
         let Some(t) = follow(w, &x.log) else { continue };
@@ -452,9 +453,10 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
             w.keep(x.log, t);
             continue;
         }
-        // The log of a loaded thread is open. If the system does not say, trust a recent one.
+        // The log of a loaded thread is open. If the system does not say, trust a recent one. Its last
+        // call would not do: a thread that only talks has none.
         let by = w.holders(&x.log, &pids);
-        if !by.as_ref().map_or(now - t.last < 1_800_000, |by| !by.is_empty()) {
+        if !by.as_ref().map_or(now - written < 1_800_000, |by| !by.is_empty()) {
             w.keep(x.log, t);
             continue;
         }
