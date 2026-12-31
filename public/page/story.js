@@ -241,8 +241,12 @@ Fl.story = (stage, { phone, calm }) => {
   const mixed = (list) => [...list].sort(() => Math.random() - 0.5)
   /** Everybody who holds up a sign, in any order. */
   const bearers = () => mixed(army.squads.filter((s) => !s.islet)).map((s) => s.bearer)
-  /** Those who may say something. In a narrow window only few signs are in the picture, so there it is everybody. */
-  const voices = () => (tall ? mixed(army.list.filter((b) => b.shown && !b.squad.islet)).slice(0, 260) : bearers())
+  /** Those who may say something. In a narrow window only few signs are in the picture, so there it is everybody one sees. */
+  const visible = (b) => {
+    const p = stage.where(stage.head(b))
+    return p && Math.abs(p[0] / innerWidth - 0.5) < 0.6 && Math.abs(p[1] / innerHeight - 0.5) < 0.6
+  }
+  const voices = () => (tall ? mixed(army.list.filter((b) => b.shown && !b.squad.islet && visible(b))) : bearers())
   const above = (b) => () => stage.head(b, 1)
   /** The same question before and after. First everybody has another answer. */
   function question(good) {
@@ -255,7 +259,7 @@ Fl.story = (stage, { phone, calm }) => {
     voices().forEach((b, i) =>
       later(0.8 + (i % 26) * 0.07, () => {
         const n = heard.size
-        if (n >= most || heard.has(b.sign) || !talk.say(above(b), good ? q.right : q.wrong[n % q.wrong.length], { sign: b.sign, ms: 3700, cls: good ? 'good' : '', close: good && tall })) return
+        if (n >= most || heard.has(b.sign) || !talk.say(above(b), good ? q.right : q.wrong[n % q.wrong.length], { sign: b.sign, ms: 3700, cls: good ? 'good' : '', close: tall })) return
         b.hop = 1
         heard.add(b.sign)
       }),
