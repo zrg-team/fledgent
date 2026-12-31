@@ -1,47 +1,63 @@
-// Writes a new version into every file that has it: `npm run release:version 0.15.0`.
+// Synchronize the version in package.json with the packages, desktop app and Rust programs.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { notesOf } from './release.mjs'
 
-const [next] = process.argv.slice(2),
-  last = JSON.parse(readFileSync('package.json', 'utf8')).version
-if (!/^\d+\.\d+\.\d+$/.test(next ?? '')) throw Error('Give the new version, such as 0.15.0.')
-// People see it in the app before they update.
-if (!notesOf(next)) throw Error(`CHANGELOG.md has no part "## ${next}" yet.`)
+export const currentVersion = () => JSON.parse(readFileSync('package.json', 'utf8')).version
+export const isReleaseVersion = (version) =>
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)
 
-const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n')
-const edit = (file, change) => {
-  const text = readFileSync(file, 'utf8'),
-    now = change(text)
-  if (now !== text) writeFileSync(file, now)
-  return now !== text
-}
-const old = last.replaceAll('.', '\\.')
-let count = 0
-for (const file of files) {
-  // Their own version, and that of the packages here that they use.
-  if (/(^|\/)package\.json$/.test(file) || file.endsWith('tauri.conf.json'))
-    count += edit(file, (text) =>
-      text.replace(RegExp(`("(?:version|@fledgent/[\\w-]+)"\\s*:\\s*)"${old}"`, 'g'), `$1"${next}"`),
-    )
-  else if (file.endsWith('Cargo.toml') && /^(engines|apps)\//.test(file))
-    count += edit(file, (text) =>
-      text.replace(RegExp(`^version = "${old}"`, 'm'), `version = "${next}"`),
-    )
-  else if (file.endsWith('Cargo.lock'))
-    edit(file, (text) =>
-      text.replace(RegExp(`(name = "fledgent[\\w-]*"\\r?\\nversion = )"${old}"`, 'g'), `$1"${next}"`),
-    )
-}
-edit('package-lock.json', (text) => {
-  const lock = JSON.parse(text)
-  lock.version = next
-  for (const [where, x] of Object.entries(lock.packages)) {
-    if (where.startsWith('node_modules/')) continue
-    if (x.version === last) x.version = next
-    for (const list of [x.dependencies, x.devDependencies])
-      for (const name in list) if (name.startsWith('@fledgent/')) list[name] = next
+export function versionChanges(version) {
+  const files = execFileSync('git', ['ls-files', '-z'], {
+    encoding: 'utf8',
+  }).split('\0')
+  const changes = new Map()
+  const edit = (file, update) => {
+    const text = readFileSync(file, 'utf8')
+    const next = update(text)
+    if (next !== text) changes.set(file, next)
   }
-  return JSON.stringify(lock, null, 2) + '\n'
-})
-console.log(`${last} → ${next} in ${count} files. Commit and push them, then: npm run release:publish`)
+  for (const file of files) {
+    if (file === 'package.json' || /^(apps|packages)\/[^/]+\/package\.json$/.test(file))
+      edit(file, (text) =>
+        text.replace(
+          /("(?:version|@fledgent\/[\w-]+)"\s*:\s*)"\d+\.\d+\.\d+"/g,
+          '$1"' + version + '"',
+        ),
+      )
+    else if (/^apps\/.+\/tauri\.conf\.json$/.test(file))
+      edit(file, (text) => text.replace(/("version"\s*:\s*)"[^"]+"/, '$1"' + version + '"'))
+    else if (/^(engines|apps)\/.+\/Cargo\.toml$/.test(file))
+      edit(file, (text) => text.replace(/^version = "[^"]+"/m, 'version = "' + version + '"'))
+    else if (file.endsWith('/Cargo.lock'))
+      edit(file, (text) =>
+        text.replace(/(name = "fledgent[\w-]*"\r?\nversion = )"[^"]+"/g, '$1"' + version + '"'),
+      )
+  }
+  edit('package-lock.json', (text) => {
+    const lock = JSON.parse(text)
+    lock.version = version
+    for (const [where, entry] of Object.entries(lock.packages)) {
+      if (where.startsWith('node_modules/')) continue
+      if (!where || entry.name?.startsWith('@fledgent/')) entry.version = version
+      for (const list of [entry.dependencies, entry.devDependencies])
+        for (const name in list) if (name.startsWith('@fledgent/')) list[name] = version
+    }
+    return JSON.stringify(lock, null, 2) + '\n'
+  })
+  return changes
+}
+
+export function writeVersions(changes) {
+  for (const [file, text] of changes) writeFileSync(file, text)
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const [version = currentVersion()] = process.argv.slice(2)
+  if (!isReleaseVersion(version)) throw Error('Give the new version, such as 0.20.0.')
+  if (!notesOf(version)) throw Error('CHANGELOG.md has no part "## ' + version + '" yet.')
+  const changes = versionChanges(version)
+  writeVersions(changes)
+  console.log('Version ' + version + ' synchronized in ' + changes.size + ' files.')
+}

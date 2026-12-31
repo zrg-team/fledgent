@@ -20,6 +20,7 @@ child.spawnSync = (program, args, options) => {
   if (program !== 'gh') return spawnSync(program, args, options)
   const json = (value) => reply(JSON.stringify(value))
   if (args[0] === 'release' && args[1] === 'list') return json([])
+  if (args.slice(0, 5).join(' ') === 'workflow run try-update.yml --ref main') return reply('')
   if (args[0] !== 'run' || args[1] !== 'list') throw Error(args.join(' '))
   if (args.includes('--workflow')) return json([check('Release')])
   if (!args.includes('--commit')) return json([])

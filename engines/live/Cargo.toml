@@ -1,6 +1,6 @@
 [package]
 name = "fledgent-live"
-version = "0.16.0"
+version = "0.20.0"
 edition = "2021"
 license = "MIT"
 description = "What the agents of every client are doing in one project folder right now"

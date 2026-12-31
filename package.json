@@ -47,6 +47,7 @@
     "release:version": "node scripts/version.mjs",
     "release:build": "node scripts/publish.mjs build",
     "release:publish": "node scripts/publish.mjs publish",
+    "release:try": "node scripts/publish.mjs try",
     "release:status": "node scripts/publish.mjs status",
     "engine": "node scripts/engine.mjs"
   },

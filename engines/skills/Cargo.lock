@@ -266,14 +266,14 @@ dependencies = [
 
 [[package]]
 name = "fledgent-clients"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "fledgent-scan"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "aho-corasick",
  "fledgent-clients",
@@ -289,7 +289,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-skills"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "aho-corasick",
  "fledgent-clients",

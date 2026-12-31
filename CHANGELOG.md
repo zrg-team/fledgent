@@ -2,7 +2,7 @@
 
 The part of a version is shown in the app before people update to it, so it is a short list for users.
 
-## 0.17.0
+## 0.20.0
 
 - **A team for your project.** Open **Team** from the project tabs and add members, each with a role, instructions, skills, memories and a look of its own. Click on a text to change it. Instructions, rules and notes speak Markdown, like the descriptions of tasks. Each member shows its latest sessions, and one click leads to all of them, also when there are hundreds. Give them tasks, or ask several at once and compare their answers. **Add files** gives them parts of the project to read for a question.
 - **Hand off a task.** Choose **Hand off** in a task, then pick a summary from the handoff store or let a run write one. The next session starts with both the task and the summary.

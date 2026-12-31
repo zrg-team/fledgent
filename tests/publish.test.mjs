@@ -29,7 +29,6 @@ function project(t) {
         pathToFileURL('tests/publish-github.mjs').href,
         path.resolve('scripts/publish.mjs'),
         'publish',
-        '1.1.0',
         ...args,
       ],
       { cwd, encoding: 'utf8', env: { ...env, TRIAL: trial }, timeout: 30000 },
@@ -58,6 +57,9 @@ function project(t) {
   git('commit', '-qm', 'First')
   git('push', '--quiet', '-u', 'origin', 'main')
   put('CHANGELOG.md', '## 1.1.0\n\nSecond\n\n## 1.0.0\n\nFirst\n')
+  put('package.json', '{"version":"1.1.0"}\n')
+  git('add', 'package.json', 'CHANGELOG.md')
+  git('commit', '-qm', 'Choose the release version')
   return { git, put, publish }
 }
 
@@ -69,7 +71,7 @@ test('preview and publish only the release notes and versions, then tag the chec
   const before = git('status', '--short')
   assert.match(publish('ok', '--look'), /Nothing was changed or pushed/)
   assert.equal(git('status', '--short'), before)
-  assert.equal(git('rev-list', '--count', 'HEAD'), '1')
+  assert.equal(git('rev-list', '--count', 'HEAD'), '2')
   assert.match(publish('ok'), /Try an update/)
   const commit = git('rev-parse', 'HEAD')
   assert.equal(git('rev-parse', 'origin/main'), commit)
@@ -95,7 +97,10 @@ test('a failed or missing check prevents the tag and the same command can resume
   assert.match(publish('fail'), /ended with failure/)
   const commit = git('rev-parse', 'HEAD')
   assert.equal(git('tag'), '')
-  assert.match(publish('missing'), /Waiting for Try an update/)
+  assert.match(
+    publish('missing'),
+    /Try an update was queued on main[\s\S]*Waiting for Try an update/,
+  )
   assert.equal(git('ls-remote', '--tags', 'origin'), '')
   publish('ok')
   assert.equal(git('rev-parse', 'v1.1.0'), commit)
@@ -105,10 +110,10 @@ test('no version changes on bad input or dirty manifests, no tag when main moves
   const { git, put, publish } = project(t)
   const first = git('rev-parse', 'HEAD')
   assert.match(publish('invalid', '--anyway'), /Usage/)
-  put('package.json', '{"version":"1.0.0","local":"keep"}\n')
+  put('package.json', '{"version":"1.1.0","local":"keep"}\n')
   assert.match(publish('dirty'), /changes to version files/)
   assert.equal(git('rev-parse', 'HEAD'), first)
-  put('package.json', '{"version":"1.0.0"}\n')
+  put('package.json', '{"version":"1.1.0"}\n')
   assert.match(publish('moved'), /main changed/)
   assert.equal(git('ls-remote', '--tags', 'origin'), '')
 })

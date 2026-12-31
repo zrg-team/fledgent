@@ -10,13 +10,15 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { partsOf } from './release.mjs'
 import { atLogin, tryIcon } from './try-icon.mjs'
+import { currentVersion } from './version.mjs'
 
 if (process.env.GITHUB_ACTIONS !== 'true')
   throw Error('This installs an app, so it only runs on GitHub.')
 const { platform } = process,
   windows = platform === 'win32',
   mac = platform === 'darwin'
-const [old, next] = ['0.90.0', '0.90.1'],
+const old = '0.0.0',
+  next = currentVersion(),
   desk = 'apps/desktop/src-tauri',
   out = path.resolve('trial'),
   port = { page: 9345, release: 9346 }

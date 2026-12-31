@@ -146,14 +146,14 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fledgent-clients"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "fledgent-find"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "fledgent-js",
  "fledgent-scan",
@@ -168,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-js"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "regex",
  "ryu-js",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-scan"
-version = "0.16.0"
+version = "0.20.0"
 dependencies = [
  "aho-corasick",
  "fledgent-clients",
