@@ -1,8 +1,9 @@
 /**
- * From the simulated window into the village: the project folder flies to the plot, the Bits come running and build
- * it, and afterwards one can ask all of them the same thing.
+ * From the simulated window into the village: the project folder flies to the plot, and from there order runs over the
+ * island. Everybody knows the same, the places of the project rise, and then all of them build it. Afterwards one can
+ * ask any of them the same thing.
  */
-Fl.builder = ({ stage, story, phone, calm }) => {
+Fl.builder = ({ stage, story, lead, phone, calm }) => {
   const { h, folder, number, beat } = Fl.ui
   const $ = (s) => document.querySelector(s)
   const root = document.documentElement,
@@ -13,7 +14,9 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     dialog = $('#try')
   const goal = { dim: 0, blur: 0 }
   /** Without a village the page goes the same way, only straight to the result. */
-  const lives = () => !!stage && !stage.state.tired
+  const lives = () => !!stage && !stage.state.tired,
+    /** Somebody has stopped it, or does not want any movement. Then there is only the result. */
+    stands = () => calm || !stage?.state.running
   let setup = null,
     plan = null,
     flying = false
@@ -34,12 +37,16 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     goal.dim = goal.blur = 0
     if (stage) stage.state.lazy = 0
   }
+  /** The whole island, so that one sees how far the news goes. */
+  const wide = phone
+    ? { at: [2, 0, 1], yaw: -0.42, pitch: 0.46, far: 116, fov: 30, shift: [0, 0.02], blur: 1.2 }
+    : { at: [2, 0, 1], yaw: -0.42, pitch: 0.42, far: 94, fov: 30, shift: [0, 0], blur: 1.4 }
   /** The best place to watch: close enough for the jokes, far enough for the cranes. */
-  function view(p) {
+  function view(p, yaw = 0.12) {
     const high = p?.work.high ?? 11
     return phone
-      ? { at: [10.5, 6.2, -6], far: 74, yaw: -0.36, pitch: 0.27, fov: 30, shift: [0, 0.06], blur: 3 }
-      : { at: [10.5, 4.2 + Math.min(3.4, high * 0.17), -6], far: 54, yaw: -0.36, pitch: 0.23, fov: 30, shift: [0, -0.04], blur: 3.6 }
+      ? { at: [9.5, 6.2, -5], far: 78, yaw, pitch: 0.27, fov: 30, shift: [0, 0.06], blur: 3 }
+      : { at: [9.5, 4 + Math.min(3.4, high * 0.17), -5], far: 57, yaw, pitch: 0.24, fov: 30, shift: [0, -0.03], blur: 3.4 }
   }
   const ends = (el) => new Promise((ok) => el.finished.then(ok, ok))
 
@@ -51,13 +58,14 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     if (story) story.held = true
     scrollTo({ top: 0, behavior: 'instant' })
     const kind = Fl.works.choose(p.name, p.idea)
-    if (!lives() || calm) {
+    if (!lives() || stands()) {
       await beat(300)
       end()
       village()
       flying = false
       if (lives()) {
-        const project = stage.build({ name: p.name, idea: p.idea, rules: p.rules, now: true })
+        stage.unite(true)
+        const project = stage.build({ name: p.name, idea: p.idea, rules: p.rules, now: true, own: true })
         stage.look(view(project), { cut: true })
         stage.state.time = stage.state.timeGoal = 1.7
       }
@@ -77,15 +85,21 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     end()
     fold.cancel()
     village()
-    stage.look(view(), { seconds: 1.9 })
-    stage.state.timeGoal = Math.max(0.35, stage.state.time)
-    await beat(260)
+    // The first project always begins in the field, also when somebody has scrolled past it already.
+    if (!stage.state.project?.own) {
+      if (stage.state.project) stage.clear()
+      stage.reset()
+    }
+    stage.look(stage.wave.far < 90 ? wide : view(), { seconds: 1.7 })
+    stage.state.timeGoal = 1
+    stage.state.timeSpeed = 3
+    await beat(200)
     // … and the folder flies to its plot.
     const { site } = stage
     const shadow = it.firstChild
     await new Promise((ok) => {
       const began = performance.now(),
-        takes = 1050
+        takes = 1000
       requestAnimationFrame(function step(now_) {
         const t = Math.min(1, Math.max(0, now_ - began) / takes),
           e = t * t * (3 - 2 * t),
@@ -124,43 +138,84 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     [2, 'left the campsite cleaner than it was.'],
   ]
   let turn = 0,
-    ticker = 0
+    ticker = 0,
+    phase = '', // 'news' runs over the island, 'work' is after it
+    hasty = false
+  const title = hud.querySelector('b'),
+    figures = hud.querySelector('.bar span'),
+    chips = hud.querySelector('ul'),
+    remark = hud.querySelector('p')
   /** On a phone the name of the project needs the room. */
   const laid = (placed, total) => `${number(placed)} of ${number(total)}${phone ? '' : ' bricks'}`
   function begin(p) {
     if (!lives()) return show(Fl.works.choose(p.name, p.idea))
-    const project = stage.build({ name: p.name, idea: p.idea, rules: p.rules, seconds: 15 })
-    stage.sparks.burst(stage.site.x, 1.4, stage.site.z, ['#79e2c1', '#d1fe69', '#ffffff'], { count: 90, speed: 13, life: 1, glow: 0.7, size: 0.24 })
-    stage.look(view(project), { speed: 1.6 })
-    stage.state.timeGoal = 1.95
-    stage.state.timeSpeed = 0.17
-    sound.play('work')
-    const [b, count] = hud.querySelectorAll('b, .bar span')
-    b.textContent = `Building ${p.name}`
-    count.textContent = laid(0, project.total)
+    const { site, sparks, state } = stage
+    sparks.burst(site.x, 1.4, site.z, ['#79e2c1', '#d1fe69', '#ffffff'], { count: 110, speed: 15, life: 1.1, glow: 0.7, size: 0.26 })
+    state.flash = 0.8
+    hasty = false
     hud.style.setProperty('--done', 0)
     hud.hidden = false
+    // In the middle of it all: the visitor, right in front of their project.
+    stage.pointer.at = null
+    stage.pointer.place = [site.x - 1, site.z + 18]
+    if (stage.wave.far > 90) return work(p)
+    // The news runs from the plot to everybody.
+    phase = 'news'
+    sound.play('done')
+    title.textContent = 'One project. Everybody knows'
+    figures.textContent = `0 of ${number(stage.army.size)}`
+    chips.replaceChildren(...Fl.places.at.map((place) => h('li', { 'data-id': place.id }, place.name)))
+    chips.hidden = false
+    remark.replaceChildren(h('span', 'The same rules, tasks and memory for all of them.'))
+    stage.unite()
+  }
+  function work(p) {
+    phase = 'work'
+    chips.hidden = true
+    const project = stage.build({ name: p.name, idea: p.idea, rules: p.rules, own: true })
+    const { state } = stage
+    stage.look(view(project, -0.34), { seconds: hasty ? 0.6 : 2 })
+    setTimeout(() => state.project === project && !project.done && story.held && stage.look(view(project), { seconds: 7.4 }), 2050)
+    sound.play('work')
+    title.textContent = `Building ${p.name}`
+    figures.textContent = laid(0, project.total)
+    hud.style.setProperty('--done', 0)
     const say = () => {
-      const [sign, text] = log[turn++ % log.length],
-        line = hud.querySelector('p')
-      line.replaceChildren(Fl.signs.canvasOf(S[sign], 40), h('span', h('b', S[sign].name), ' ' + text))
+      const [sign, text] = log[turn++ % log.length]
+      remark.replaceChildren(Fl.signs.canvasOf(S[sign], 40), h('span', h('b', S[sign].name), ' ' + text))
     }
     say()
     clearInterval(ticker)
-    ticker = setInterval(say, 2300)
+    ticker = setInterval(say, 1900)
+    if (hasty) setTimeout(() => stage.finish(), 700)
   }
-  hud.querySelector('button').onclick = () => stage.finish()
-  let bricks = 0
+  hud.querySelector('button').onclick = () => {
+    if (phase === 'work') return stage.finish()
+    hasty = true
+    stage.unite(true)
+  }
+  stage?.on('united', () => {
+    if (phase !== 'news') return
+    const mine = plan
+    setTimeout(() => {
+      if (phase !== 'news' || plan !== mine || hud.hidden) return
+      for (const place of Fl.places.at) stage.talk.drop('place-' + place.id)
+      work(plan)
+    }, hasty ? 0 : 900)
+  })
+  let bricks = 0,
+    told = 0
   stage?.on('progress', ({ part, placed, total, project }) => {
     if (project.name !== plan?.name || hud.hidden) return
     hud.style.setProperty('--done', Math.round(part * 100))
-    hud.querySelector('.bar span').textContent = laid(placed, total)
+    figures.textContent = laid(placed, total)
     if (placed > bricks) sound.brick()
     bricks = placed
   })
   stage?.on('done', (project) => {
     clearInterval(ticker)
     if (!plan || project.name !== plan.name || hud.hidden) return
+    phase = ''
     hud.hidden = true
     bricks = 0
     sound.play('done')
@@ -175,6 +230,21 @@ Fl.builder = ({ stage, story, phone, calm }) => {
   stage?.on('frame', ({ dt }) => {
     const s = stage.state
     for (const k of ['dim', 'blur']) s[k] = Math.abs(goal[k] - s[k]) < 0.004 ? goal[k] : Fl.math.ease(s[k], goal[k], 5, dt)
+    if (phase !== 'news' || hud.hidden) return
+    // How many know it by now, and which places are there.
+    let know = 0
+    for (const b of stage.army.list) if (b.knows) know++
+    hud.style.setProperty('--done', Math.round((know / stage.army.size) * 100))
+    if (know !== told) figures.textContent = `${number(Math.min(know, stage.army.size))} of ${number(stage.army.size)}`
+    if (know > told) sound.brick()
+    told = know
+    for (const place of Fl.places.at) {
+      const chip = chips.querySelector(`[data-id="${place.id}"]`)
+      if (place.up < 0.55 || chip.dataset.on) continue
+      chip.dataset.on = '1'
+      sound.play('hop')
+      stage.talk.label('place-' + place.id, [place.x, place.high + 0.6, place.z], place.name, { cls: 'place' })
+    }
   })
 
   // ---- When it stands ----------------------------------------------------------------------------------------------
@@ -215,28 +285,31 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     acts.replaceChildren(
       ...[
         play && h('button.main', { type: 'button', onclick: () => attempt(play) }, 'Try it'),
-        kind.id === 'rocket' && lives() && !calm && h('button.main', { type: 'button', onclick: launch }, 'Launch it'),
+        kind.id === 'rocket' && lives() && !stands() && h('button.main', { type: 'button', onclick: launch }, 'Launch it'),
         h('button', { type: 'button', class: play || kind.id === 'rocket' ? null : 'main', onclick: tour }, 'Show me around'),
         h('button', { type: 'button', onclick: () => create() }, 'Build another'),
       ].filter(Boolean),
     )
     ready.hidden = false
+    // The project moves aside, so that the card does not cover it.
+    if (lives()) stage.look({ ...view(stage.state.project), shift: phone ? [0, 0.34] : [-0.27, 0] }, { seconds: 1.4 })
   }
   /** Bits of many harnesses, one answer. */
   function ask(text) {
     if (!lives()) return
-    const { talk, crowd } = stage
+    const { talk, army, flag, state } = stage
     talk.hush()
-    const free = crowd.bits.filter((b) => b.shown && !b.act).sort(() => Math.random() - 0.5),
-      signs = [...S.keys()].sort((a, b) => (a < 3 ? -1 : b < 3 ? 1 : Math.random() - 0.5))
+    const free = army.squads.filter((s) => !s.islet).sort(() => Math.random() - 0.5),
+      said = new Set()
     let n = 0
-    for (const b of free) {
+    for (const { bearer: b } of free) {
       if (n >= (phone ? 4 : 9)) break
-      const sign = signs[n]
-      if (!talk.say(() => stage.head(b), text, { sign, cls: 'good', ms: 4200 })) continue
+      if (said.has(b.sign) || !talk.say(() => stage.head(b, 1), text, { sign: b.sign, cls: 'good', ms: 4200 })) continue
+      said.add(b.sign)
       b.hop = 1
       n++
     }
+    army.cheer(flag.x, flag.z, state.seconds)
     sound.play('good')
   }
   function launch() {
@@ -244,11 +317,11 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     if (!p) return
     p.lift = stage.state.seconds + 0.2
     ready.hidden = true
-    stage.look({ ...view(p), at: [10.5, 11, -6], far: phone ? 96 : 74 }, { seconds: 1.6 })
+    stage.look({ ...view(p), at: [9.5, 11, -5], far: phone ? 98 : 76 }, { seconds: 1.6 })
     sound.play('work')
     setTimeout(() => {
       if (!story.held) return
-      stage.look(view(p), { seconds: 2 })
+      stage.look({ ...view(p), shift: phone ? [0, 0.34] : [-0.27, 0] }, { seconds: 2 })
       ready.hidden = false
     }, 7400)
   }
@@ -273,7 +346,9 @@ Fl.builder = ({ stage, story, phone, calm }) => {
   function hide() {
     ready.hidden = true
     hud.hidden = true
+    phase = ''
     clearInterval(ticker)
+    for (const place of Fl.places.at) stage?.talk.drop('place-' + place.id)
   }
   /** The visitor goes on. The project stays, and if it is not done yet the Bits go on alone. */
   function release() {
@@ -281,10 +356,19 @@ Fl.builder = ({ stage, story, phone, calm }) => {
     hide()
     root.classList.remove('busy')
     if (story) story.held = false
+    if (!plan || !lives()) return
+    // Whoever does not wait gets the project all the same.
+    if (stage.state.project?.name !== plan.name) {
+      stage.unite(true)
+      stage.build({ name: plan.name, idea: plan.idea, rules: plan.rules, own: true, seconds: 5 })
+    }
+    lead.done(plan.name)
+    Fl.page.panel.call(plan.name)
   }
   function tour() {
     release()
-    $('#apart').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+    story?.pass(2600)
+    $('#see').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
   }
   ready.querySelector('.x').onclick = release
   addEventListener(

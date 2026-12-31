@@ -242,7 +242,7 @@ Fl.boxes = (() => {
   }
 
   /** Boxes that stay as they are. They lie in tiles, so that only the ones in the picture are drawn. */
-  function batch(kit, list, { tile = 13, arc = 5, turns = 1 } = {}) {
+  function batch(kit, list, { tile = 13, arc = 5, turns = 1, waits = false } = {}) {
     const { gl } = kit
     const tiles = new Map()
     for (const b of list) {
@@ -263,8 +263,10 @@ Fl.boxes = (() => {
         const r = b.turn ? Math.hypot(b.w, b.h, b.d) / 2 : 0
         ;[b.x, b.y, b.z].forEach((v, i) => {
           const half = r || [b.w, b.h, b.d][i] / 2
-          lo[i] = Math.min(lo[i], v - half)
-          hi[i] = Math.max(hi[i], v + half)
+          // Where it waits belongs to the picture as well.
+          const other = waits && b.needs > 0 ? b.from[i] : v
+          lo[i] = Math.min(lo[i], v - half, other - half)
+          hi[i] = Math.max(hi[i], v + half, other + half)
         })
       }
       parts.push({
@@ -290,6 +292,7 @@ Fl.boxes = (() => {
       clock: 1e6,
       arc,
       turns,
+      waits,
       shown: true,
       free() {
         gl.deleteBuffer(buffer)

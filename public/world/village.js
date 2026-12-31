@@ -31,16 +31,12 @@ Fl.village = (() => {
 
   /** What stands where: a house, its size and which way its door looks. */
   const homes = [
-    { x: -6.5, z: -9.2, s: 0.98, roof: 'blue' },
     { x: -12.2, z: -14.6, s: 0.86, roof: 'purple' },
     { x: -14.6, z: -3.4, s: 0.8, roof: 'red', angle: -PI / 2 },
-    { x: -4.6, z: 7.6, s: 0.98, roof: 'red', shop: true },
     { x: -10.3, z: 15.6, s: 0.74, roof: 'pink', angle: PI },
     { x: -15.2, z: 17.4, s: 0.86, roof: 'purple' },
     { x: -8.4, z: 21.6, s: 0.86, roof: 'blue', angle: -PI / 2 },
-    { x: 8.6, z: 17.5, s: 0.86, roof: 'lime', angle: PI / 2 },
     { x: 15.6, z: 21, s: 0.9, roof: 'red', angle: -PI / 2 },
-    { x: 22.6, z: -9.4, s: 0.86, roof: 'green', angle: -PI / 2 },
     { x: -26.6, z: 7.6, s: 0.92, roof: 'red', angle: PI / 2 },
     { x: 4.8, z: -29, s: 0.9, roof: 'pink' },
     { x: -10.6, z: -29.6, s: 0.78, roof: 'green' },
@@ -52,9 +48,17 @@ Fl.village = (() => {
       r = land.r,
       lamps = [],
       smoke = [],
-      water = []
+      water = [],
+      things = []
     const { tile, near, site } = land,
-      spot = spots(23)
+      spot = spots(23),
+      height = (x, z) => tile(x, z)?.y ?? 0
+    /** Remembers which boxes are one thing, so that all of it can be somewhere else at first. */
+    const thing = (kind, x, z, draw, more) => {
+      const from = m.list.length
+      draw()
+      things.push({ kind, x, z, y: height(x, z), from, to: m.list.length, ...more })
+    }
     /** The color of a place out of a list: neighbors look alike. */
     const tone = (list, x, z, far = 6, loose = 0) => list[Math.round(clamp(spot(x, z, far) + (r() - 0.5) * loose) * (list.length - 1))]
     const grounds = (c) => (c.site ? slabs : c.road ? paving : c.part === 'limb' ? mint : c.part === 'sprout' ? fresh : meadow)
@@ -120,6 +124,7 @@ Fl.village = (() => {
     }
 
     // Bridges with a rail on both sides.
+    const bridge = m.list.length
     for (const c of land.all) {
       if (!c.bridge) continue
       const x = c.x + 0.5,
@@ -136,11 +141,14 @@ Fl.village = (() => {
         m.box(px, 0.76, pz, along ? 1.02 : 0.16, 0.12, along ? 0.16 : 1.02, H.colors.wood)
       }
     }
+    things.push({ kind: 'bridge', from: bridge, to: m.list.length })
     // The stream leaves the lake, runs below a bridge and falls over the edge.
     const ends = land.all.filter((c) => c.stream && !tile(c.x, c.z + 1))
     for (const c of ends) {
-      m.box(c.x + 0.5, -26, c.z + 1.18, 1.02, 25.6, 0.4, '#58c8de', 'fall', { air: true })
-      m.box(c.x + 0.5, -0.86, c.z + 1.05, 1.02, 0.46, 0.34, '#8fe3ee', 'fall', { air: true })
+      thing('fall', c.x + 0.5, c.z + 1.1, () => {
+        m.box(c.x + 0.5, -26, c.z + 1.18, 1.02, 25.6, 0.4, '#58c8de', 'fall', { air: true })
+        m.box(c.x + 0.5, -0.86, c.z + 1.05, 1.02, 0.46, 0.34, '#8fe3ee', 'fall', { air: true })
+      })
     }
 
     const taken = (x, z, w, d) => {
@@ -150,11 +158,21 @@ Fl.village = (() => {
           if (c) c.taken = true
         }
     }
-    const height = (x, z) => tile(x, z)?.y ?? 0
     const put = (x, z, more, draw) => m.at({ x, z, y: height(x, z), ...more }, draw)
+    // The places that come with a project.
+    for (const p of Fl.places.at) {
+      p.y = height(p.x, p.z)
+      thing('place', p.x, p.z, () => put(p.x, p.z, { angle: p.angle }, () => p.draw(m)), { place: p })
+      taken(p.x, p.z, p.w, p.d)
+      // Nothing high grows in front of them.
+      for (let i = -4; i <= 4; i++) for (let k = 1; k < 7; k++) {
+        const c = tile(p.x + i - k * 0.4, p.z + p.d + k)
+        if (c) c.low = true
+      }
+    }
     const doors = []
     for (const h of homes) {
-      put(h.x, h.z, { s: h.s, angle: h.angle ?? 0 }, () => H.cottage(m, h))
+      thing('house', h.x, h.z, () => put(h.x, h.z, { s: h.s, angle: h.angle ?? 0 }, () => H.cottage(m, h)), { s: h.s })
       const side = Math.round((h.angle ?? 0) / (PI / 2)) & 1
       taken(h.x, h.z, (side ? 2.1 : 2.5) * h.s, (side ? 2.5 : 2.1) * h.s)
       const c = Math.cos(h.angle ?? 0),
@@ -165,14 +183,16 @@ Fl.village = (() => {
     }
     let sails
     const hill = [-18.5, -15]
-    put(...hill, { s: 1.02 }, () => {
-      sails = H.windmill(m, 1)
-    })
+    thing('mill', ...hill, () =>
+      put(...hill, { s: 1.02 }, () => {
+        sails = H.windmill(m, 1)
+      }),
+    )
     taken(hill[0], hill[1], 2.5, 2.5)
     sails = [hill[0] + sails[0] * 1.02, height(...hill) + sails[1] * 1.02, hill[1] + sails[2] * 1.02]
 
     // The place where airships land, with a tall post and a crane.
-    put(27.4, 6.6, {}, () => {
+    thing('mast', 27.4, 6.6, () => put(27.4, 6.6, {}, () => {
       m.box(0, 0, 0, 3.4, 0.5, 3.4, H.colors.stone, 'stone')
       for (const a of [-1.2, 1.2]) for (const b of [-1.2, 1.2]) m.box(a, 0.5, b, 0.3, 6.2, 0.3, H.colors.beam, 'planks')
       for (const y of [2.4, 4.6, 6.6]) m.box(0, y, 0, 3, 0.2, 3, H.colors.plank, 'planks')
@@ -184,7 +204,7 @@ Fl.village = (() => {
       for (let i = 0; i < 4; i++) m.box(0, 8.4 + i * 0.36, 0, 2.6 - i * 0.62, 0.38, 2.6 - i * 0.62, H.colors.roofs.blue[1 + (i & 1)], 'tiles')
       m.box(0, 9.8, 0, 0.12, 1.3, 0.12, H.colors.ink)
       m.box(3, 6.6, 0, 3.4, 0.2, 1.2, H.colors.plank, 'planks')
-    })
+    }))
     taken(27.4, 6.6, 1.7, 1.7)
     lamps.push({ x: 27.4, y: 6.3, z: 9, color: H.lamp, reach: 8, power: 1.1 })
 
@@ -194,9 +214,11 @@ Fl.village = (() => {
         const c = tile(x, z)
         if (!c || c.road || c.taken) continue
         c.taken = true
-        m.box(x + 0.5, c.y, z + 0.5, 0.96, 0.08, 0.62, '#8a5a38')
-        for (let i = 0; i < 3; i++)
-          m.box(x + 0.2 + i * 0.3, c.y, z + 0.5 + (r() - 0.5) * 0.2, 0.2, 0.5 + r() * 0.4, 0.4, r.pick(['#f2b84a', '#ffd061', '#e8a53c']), 'leaves', { wind: 0.4 })
+        thing('plant', x + 0.5, z + 0.5, () => {
+          m.box(x + 0.5, c.y, z + 0.5, 0.96, 0.08, 0.62, '#8a5a38')
+          for (let i = 0; i < 3; i++)
+            m.box(x + 0.2 + i * 0.3, c.y, z + 0.5 + (r() - 0.5) * 0.2, 0.2, 0.5 + r() * 0.4, 0.4, r.pick(['#f2b84a', '#ffd061', '#e8a53c']), 'leaves', { wind: 0.4 })
+        })
       }
     // The market in front of the shop.
     for (const [x, z, a, color, goods] of [
@@ -204,7 +226,7 @@ Fl.village = (() => {
       [8.4, 14.6 - 0.4, PI / 2, '#4594d8', ['#cda0ff', '#86cbf0', '#fff1cf', '#cda0ff', '#86cbf0']],
       [15.2, 15.2, -PI / 2, '#ec76a4', ['#ffb3c4', '#fff1cf', '#ff8aa6', '#ffb3c4', '#fff1cf']],
     ]) {
-      put(x, z, { angle: a }, () => H.stall(m, color, goods))
+      thing('loose', x, z, () => put(x, z, { angle: a }, () => H.stall(m, color, goods)))
       taken(x, z, 1.2, 1.2)
     }
 
@@ -217,7 +239,7 @@ Fl.village = (() => {
     for (const [x, z] of posts) {
       const c = tile(x, z)
       if (!c || c.wet || c.taken) continue
-      put(x, z, {}, () => H.lantern(m))
+      thing('plant', x, z, () => put(x, z, {}, () => H.lantern(m)))
       c.taken = true
       lamps.push({ x, y: c.y + 1.9, z, color: H.lamp, reach: 6.5, power: 1.15 })
     }
@@ -225,14 +247,14 @@ Fl.village = (() => {
       [-23.4, -9.4, 4, 0], [-9.4, -6.6, 3, 0], [-7.8, 5.2, 5, 0], [22.6, -6.2, 3, 0], [-29.6, -2.6, 5, 0], [6.4, 26.4, 4, 0],
       [-17.4, 24.6, 3, 0], [6.6, -21.6, 5, 0], [-15.4, -24, 4, 0],
     ])
-      put(x, z, { angle: a }, () => H.fence(m, n))
+      thing('loose', x, z, () => put(x, z, { angle: a }, () => H.fence(m, n)))
 
     // Things that people left standing around.
     for (const [x, z, s] of [
       [-8, 7.4, 1], [-8.2, 8.5, 0.8], [23.6, 5.6, 1.1], [24.8, 8.2, 0.9], [23.8, 7, 1], [-1, 6.2, 0.9], [18, 16.6, 1], [-16.8, -12, 0.9],
     ])
-      put(x, z, {}, () => H.crate(m, s))
-    for (const [x, z] of [[-7.3, 9.6], [25.2, 9.4], [-21.4, -14.4], [6.5, 20.4], [-25, 9.8]]) put(x, z, {}, () => H.barrel(m))
+      thing('loose', x, z, () => put(x, z, {}, () => H.crate(m, s)))
+    for (const [x, z] of [[-7.3, 9.6], [25.2, 9.4], [-21.4, -14.4], [6.5, 20.4], [-25, 9.8]]) thing('loose', x, z, () => put(x, z, {}, () => H.barrel(m)))
 
     // Trees where nobody walks: many at the coast, few in front, where they would hide the village.
     const trees = []
@@ -245,28 +267,31 @@ Fl.village = (() => {
       const front = c.z > 4 && c.part === 'body' && c.x > -12
       const far = trees.every((t) => Math.hypot(t[0] - x, t[1] - z) > (c.part === 'sprout' ? 2.9 : 2.5))
       const chance = roadside || wall ? 0 : (c.part === 'sprout' ? 0.55 : c.coast < 3 ? 0.36 : 0.12) * (front ? 0.35 : 1)
-      if (far && c.coast > 0 && r() < chance) {
+      if (far && c.coast > 0 && !c.low && r() < chance) {
         const s = 0.66 + r() * 0.42
         trees.push([x, z])
         c.taken = true
         const pick = r()
-        put(x, z, { s, angle: Math.floor(r() * 4) * (PI / 2) }, () => {
-          if (c.part === 'sprout') H.tree(m, r, { color: pick < 0.72 ? 'pink' : 'green' })
-          else if (c.part === 'limb') pick < 0.55 ? H.pine(m, { color: 'mint' }) : H.tree(m, r, { color: pick < 0.7 ? 'gold' : 'mint' })
-          else if (pick < 0.46) H.pine(m)
-          else H.tree(m, r, { color: pick < 0.86 ? 'green' : pick < 0.94 ? 'pink' : 'gold' })
-        })
+        thing('plant', x, z, () =>
+          put(x, z, { s, angle: Math.floor(r() * 4) * (PI / 2) }, () => {
+            if (c.part === 'sprout') H.tree(m, r, { color: pick < 0.72 ? 'pink' : 'green' })
+            else if (c.part === 'limb') pick < 0.55 ? H.pine(m, { color: 'mint' }) : H.tree(m, r, { color: pick < 0.7 ? 'gold' : 'mint' })
+            else if (pick < 0.46) H.pine(m)
+            else H.tree(m, r, { color: pick < 0.86 ? 'green' : pick < 0.94 ? 'pink' : 'gold' })
+          }),
+        )
       } else if (r() < 0.05) {
         c.taken = true
-        put(x, z, {}, () => H.bush(m, r, c.part === 'limb' ? 'mint' : r() < 0.2 ? 'pink' : 'green'))
-      } else if (r() < 0.3) put(x, z, {}, () => H.flowers(m, r, 2 + Math.floor(r() * 3)))
+        thing('plant', x, z, () => put(x, z, {}, () => H.bush(m, r, c.part === 'limb' ? 'mint' : r() < 0.2 ? 'pink' : 'green')))
+      } else if (r() < 0.3) thing('plant', x, z, () => put(x, z, {}, () => H.flowers(m, r, 2 + Math.floor(r() * 3))))
       else if (r() < 0.35)
-        for (let i = 0; i < 3; i++) {
-          m.box(x + (r() - 0.5) * 0.8, c.y, z + (r() - 0.5) * 0.8, 0.07, 0.16 + r() * 0.22, 0.07, r.pick(['#5fa53f', '#78b945', '#b9e06a']), 'flat', { wind: 0.6 })
-        }
+        thing('plant', x, z, () => {
+          for (let i = 0; i < 3; i++)
+            m.box(x + (r() - 0.5) * 0.8, c.y, z + (r() - 0.5) * 0.8, 0.07, 0.16 + r() * 0.22, 0.07, r.pick(['#5fa53f', '#78b945', '#b9e06a']), 'flat', { wind: 0.6 })
+        })
     }
     for (const c of land.all) c.free = (!c.wet || c.bridge) && !c.taken && !c.site
-    return { model: m, lamps, smoke, water, doors, sails, site, height: clamp && height }
+    return { model: m, things, lamps, smoke, water, doors, sails, site, height }
   }
   return { make, homes }
 })()

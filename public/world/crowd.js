@@ -6,7 +6,7 @@ Fl.crowd = (kit, land, sheet, team) => {
   const { random, mix, clamp, TAU } = Fl.math
   const { gl } = kit
   const r = random(41)
-  const SIZE = 0.066 // of one pixel of a Bit
+  const SIZE = 0.041 // of one pixel of a Bit
   const open = land.all.filter((c) => c.free),
     roads = open.filter((c) => c.road)
   const height = (c) => (c.bridge ? 0.14 : c.y)
@@ -229,7 +229,7 @@ Fl.crowd = (kit, land, sheet, team) => {
 
   // ---- Pictures ----------------------------------------------------------------------------------------------------
   const { pose, POSES } = Fl.bits,
-    MOST = 2400,
+    MOST = 4000,
     EACH = 12
   const data = new Float32Array(MOST * EACH),
     buffer = kit.buffer(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW),
@@ -253,7 +253,7 @@ Fl.crowd = (kit, land, sheet, team) => {
     if (b.stride > 0.3) return front ? (step ? pose.frontA : pose.frontB) : step ? pose.sideA : pose.sideB
     if (b.mode === 'hammer') return b.right > 0.15 ? pose.hit : pose.up
     if (up) return b.mode === 'cheer' ? pose.happy : pose.up
-    const eyes = (seconds * 0.31 + b.i * 0.37) % 1
+    const eyes = (seconds * 0.31 + (b.luck ?? b.i * 0.37)) % 1
     return eyes > 0.965 ? pose.blink : eyes > 0.3 && eyes < 0.42 ? pose.look : pose.stand
   }
   /** Writes down everybody who can be seen. `yaw` is where the camera stands, `eye` its exact place. */

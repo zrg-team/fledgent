@@ -31,7 +31,7 @@ Fl.volume = (kit, { min, size, cell }) => {
     full.fill(0)
     for (const list of lists)
       for (const b of list) {
-        if (b.air || b.group) continue
+        if (b.air || (b.group && !b.rigid)) continue
         const lo = [b.x - b.w / 2, b.y - b.h / 2, b.z - b.d / 2],
           hi = [b.x + b.w / 2, b.y + b.h / 2, b.z + b.d / 2]
         const a = lo.map((v, i) => Math.max(0, Math.floor((v - min[i]) / cell))),

@@ -4,26 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1530" />
-    <title>Fledgent · You lead. Bits build.</title>
+    <title>Fledgent · You lead. Not the harness.</title>
     <meta
       name="description"
-      content="Tell your project its rules once, and every coding client you use works by them. Create a project on this page and watch an army of Bits build it. Free, open source, on your own computer."
+      content="One project for Claude Code, Codex, OpenCode and every harness after them: your rules, your tasks, one memory. See all of it in one place, and lead it. Free, open source, on your own computer."
     />
     <link rel="canonical" href="https://zrg-team.github.io/fledgent/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Fledgent" />
     <meta property="og:url" content="https://zrg-team.github.io/fledgent/" />
-    <meta property="og:title" content="You lead. Bits build." />
+    <meta property="og:title" content="You lead. Not the harness." />
     <meta
       property="og:description"
-      content="Create a project and watch more than a thousand Bits build it, whatever harness they come from. Free and open source."
+      content="A field full of harnesses, and nobody agrees. Create a project, and all of them build the same thing. Free and open source."
     />
     <meta property="og:image" content="https://zrg-team.github.io/fledgent/cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="A voxel village at dusk. An army of pixel characters stands in front of a giant globe on a sign that says your-project, next to the words: You lead. Bits build."
+      content="A voxel island. On one side it is gray, houses lie on their roofs and small pixel figures work against each other. On the other side the same bricks are a colorful village. Next to it: You lead. Not the harness."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="bit.svg" type="image/svg+xml" />
@@ -42,9 +42,13 @@
     <script defer src="engine/render.js"></script>
     <script defer src="world/houses.js"></script>
     <script defer src="world/land.js"></script>
-    <script defer src="world/village.js"></script>
-    <script defer src="world/day.js"></script>
     <script defer src="world/letters.js"></script>
+    <script defer src="world/places.js"></script>
+    <script defer src="world/village.js"></script>
+    <script defer src="world/ground.js"></script>
+    <script defer src="world/mess.js"></script>
+    <script defer src="world/flag.js"></script>
+    <script defer src="world/day.js"></script>
     <script defer src="world/works.js"></script>
     <script defer src="world/team.js"></script>
     <script defer src="world/bits.js"></script>
@@ -57,6 +61,7 @@
     <script defer src="world/desk.js"></script>
     <script defer src="world/meet.js"></script>
     <script defer src="world/talk.js"></script>
+    <script defer src="world/trouble.js"></script>
     <script defer src="world/stage.js"></script>
     <script defer src="window/icons.js"></script>
     <script defer src="window/parts.js"></script>
@@ -69,6 +74,8 @@
     <script defer src="page/title.js"></script>
     <script defer src="page/sound.js"></script>
     <script defer src="page/play.js"></script>
+    <script defer src="page/lead.js"></script>
+    <script defer src="page/panel.js"></script>
     <script defer src="page/build.js"></script>
     <script defer src="page/story.js"></script>
     <script defer src="page/main.js"></script>
@@ -82,6 +89,7 @@
       <a class="brand" href="#top"><img src="bit.svg" width="36" height="36" alt="" />Fledgent</a>
       <nav aria-label="Main">
         <a href="#apart">Why</a>
+        <a href="#see">How</a>
         <a href="#film">Film</a>
         <a href="#faq">Questions</a>
         <a href="https://github.com/zrg-team/fledgent/blob/main/docs/GUIDE.md">Guide</a>
@@ -101,9 +109,10 @@
     <main>
       <section id="top" class="hero" aria-label="Fledgent">
         <div class="words">
-          <h1 aria-label="You lead. Bits build."><span>You lead.</span> <span class="pixel">Bits build.</span></h1>
+          <h1 aria-label="You lead. Not the harness."><span>You lead.</span> <span class="pixel">Not the harness.</span></h1>
           <p>
-            Tell your project its rules once. Every coding client you use works by them, on your own computer.
+            Claude Code, Codex, OpenCode and whatever comes next all work on one project: yours. You see everything in
+            one place, and you decide.
           </p>
           <div class="acts">
             <button class="cta" type="button" data-create>
@@ -112,35 +121,35 @@
             </button>
             <a class="cta glass" href="#film">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /></svg>
-              Watch the film <small>1:00</small>
+              <span><span class="more">Watch the film</span><span class="less">Film</span></span> <small>1:00</small>
             </a>
           </div>
         </div>
-        <div class="crew">
+        <div class="crew" id="crew" aria-hidden="true">
           <span id="marks"></span>
-          <p>Every sign is a harness. Three work today, and the list stays open.</p>
+          <p class="count">You lead <b id="count">0</b> of <span id="all">2,400</span></p>
+          <p class="hint" id="hint">Every sign is a harness, and each one works its own way. <b>Move your mouse.</b></p>
         </div>
-        <p class="hint"><span class="fine">Drag to look around. Click a Bit. </span>Scroll to fly on.</p>
       </section>
 
       <section id="apart" class="chapter" data-side="left">
         <div class="words">
-          <p class="eyebrow">The problem</p>
-          <h2>Every harness keeps a piece of your project.</h2>
+          <p class="eyebrow">Today</p>
+          <h2><span>Everybody builds.</span> <span>Nobody agrees.</span></h2>
           <p>
-            One knows your rules, one has the skill, and one remembers why Friday releases are a bad idea. Switch
-            today, and you explain it all again.
+            Each harness has its own rules, its own memory and its own idea of done. You run from one to the next and
+            explain it all again. Then a new one comes out.
           </p>
         </div>
       </section>
 
       <section id="together" class="chapter" data-side="right">
         <div class="words">
-          <p class="eyebrow">The idea</p>
-          <h2>One project.<br />The same answer from all of them.</h2>
+          <p class="eyebrow">One project</p>
+          <h2>Create it once. Now everybody knows.</h2>
           <p>
-            Fledgent compares what your clients know in less than a second, without a model. From then on every
-            session starts with the same rules, skills and MCP servers. Your own files stay as they are.
+            Your rules, skills and memory belong to the project, and every harness works by them. Switch today, add
+            another one tomorrow. Nothing starts from zero.
           </p>
           <div class="tool open">
             <div id="today"></div>
@@ -152,13 +161,25 @@
         </div>
       </section>
 
-      <section id="once" class="chapter" data-side="left">
+      <section id="see" class="chapter" data-side="left">
         <div class="words">
-          <p class="eyebrow">Say it once</p>
-          <h2>Correct it once.<br />All of them remember.</h2>
+          <p class="eyebrow">One place</p>
+          <h2>See all of it.<br />Run all of it.</h2>
           <p>
-            You see where a rule came from, and what it changes. New skills are tested before they count, and
-            you decide what stays.
+            <span class="more">Who works on what, what waits for you, and what everybody knows.</span> Whichever harness
+            does the work, you look in one window. <span class="more">Go on, run the village.</span>
+          </p>
+          <div class="tool panel" id="panel"></div>
+        </div>
+      </section>
+
+      <section id="grow" class="chapter" data-side="right">
+        <div class="words">
+          <p class="eyebrow">It grows</p>
+          <h2><span>Your project grows.</span> <span>Not a harness.</span></h2>
+          <p>
+            Correct something once and it becomes a rule, with a note where it came from. New skills are tested before
+            they count, and you decide what stays.
           </p>
           <form class="tool tell" id="tell">
             <label for="rule">Try it. What should always count?</label>
@@ -171,7 +192,7 @@
         </div>
       </section>
 
-      <section id="team" class="chapter" data-side="right">
+      <section id="team" class="chapter" data-side="left">
         <div class="words">
           <p class="eyebrow">Your team</p>
           <h2>Everybody gets a job. And a hat.</h2>
@@ -183,7 +204,7 @@
         </div>
       </section>
 
-      <section id="look" class="chapter" data-side="left">
+      <section id="look" class="chapter" data-side="right">
         <div class="words">
           <p class="eyebrow">The result</p>
           <h2>Point at it.<br />They change it.</h2>
@@ -239,9 +260,10 @@
             </article>
             <article data-bit="Lingo">
               <div>
-                <h3>Which clients does it work with?</h3>
+                <h3>What is a harness?</h3>
                 <p>
-                  Today with <span id="names">Claude Code, Codex and OpenCode</span>, and one is enough.
+                  The program an agent works through. Fledgent works with
+                  <span id="names">Claude Code, Codex and OpenCode</span> today, and one is enough.
                   <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Adding another one</a>
                   takes a few new files. The other signs in the village are invented. They keep the place free.
                 </p>
@@ -278,7 +300,7 @@
               <div>
                 <h3>Was the village on this page real?</h3>
                 <p>
-                  It is drawn live in your browser, brick by brick. The setup you clicked through is a simulation. No
+                  It is drawn live in your browser, brick by brick. The windows you clicked through are a simulation. No
                   session ran, and nothing on your computer was read.
                 </p>
               </div>
@@ -312,6 +334,7 @@
     <div class="hud" id="hud" hidden>
       <div class="bar"><b role="status"></b><span></span><button type="button">Skip</button></div>
       <i aria-hidden="true"></i>
+      <ul aria-hidden="true"></ul>
       <p></p>
     </div>
     <section class="ready" id="ready" aria-labelledby="ready-name" hidden>

@@ -265,6 +265,45 @@ main *,
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.tag.you > span {
+  padding: 3px 10px 4px;
+  border-radius: 7px;
+  background: var(--lime);
+  box-shadow:
+    0 2px 0 var(--lime-deep),
+    0 6px 18px #0006;
+  color: #14240a;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.tag.place > span {
+  padding: 6px 14px 7px;
+  border-radius: 9px;
+  background: #0a1426f0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--lime),
+    0 10px 30px #0007;
+  color: #eaffc0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.tag.you > span::after,
+.tag.ask > span::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 7px;
+  background: var(--lime-deep);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+/* A question takes the place of the name. */
+#air:has(.tag.ask) .tag.you {
+  opacity: 0;
+}
 .tag.point::before {
   content: '';
   position: absolute;
@@ -414,7 +453,7 @@ main :is(a, button, input, summary, video, .tool, label) {
   flex-direction: column;
   align-items: center;
   min-height: 100svh;
-  padding: clamp(84px, 13.4svh, 150px) var(--edge) 26px;
+  padding: clamp(80px, 11.6svh, 140px) var(--edge) 22px;
   text-align: center;
 }
 .hero .words {
@@ -425,8 +464,7 @@ main :is(a, button, input, summary, video, .tool, label) {
     transform 0.6s var(--ease);
 }
 .busy .hero .words,
-.busy .hero .crew,
-.busy .hero .hint {
+.busy .hero .crew {
   opacity: 0;
   pointer-events: none;
   transform: translateY(-26px);
@@ -440,14 +478,18 @@ h1 {
   align-items: baseline;
   justify-content: center;
   gap: 0.06em 0.26em;
-  font-size: clamp(50px, min(8.6vw, 15.4svh), 142px);
+  font-size: clamp(44px, min(6.15vw, 12svh), 116px);
   font-weight: 760;
   line-height: 0.98;
-  letter-spacing: -0.068em;
+  letter-spacing: -0.062em;
+  word-spacing: 0.07em;
   text-shadow: 0 0.03em 0.36em #0a1230a8;
 }
 .pixel {
-  display: inline-block;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2em 0.3em;
   color: var(--lime);
 }
 .pixel svg {
@@ -476,10 +518,10 @@ h1 {
   }
 }
 .hero .words > p {
-  max-width: 600px;
-  margin-top: clamp(12px, 2.2svh, 24px);
+  max-width: min(760px, 100%);
+  margin-top: clamp(12px, 2svh, 22px);
   color: #eef4ff;
-  font-size: clamp(17px, 1.45vw, 21px);
+  font-size: clamp(17px, 1.35vw, 21px);
   line-height: 1.45;
   text-shadow: 0 1px 14px #0a1230;
   text-wrap: balance;
@@ -492,20 +534,14 @@ h1 {
   gap: 14px;
 }
 .hero .acts {
-  margin-top: clamp(18px, 3.2svh, 32px);
+  margin-top: clamp(16px, 2.6svh, 28px);
 }
 .crew {
   display: grid;
   justify-items: center;
-  gap: 8px;
   margin-top: auto;
+  text-shadow: 0 1px 12px #0a1230;
   transition: opacity 0.4s;
-}
-.crew p,
-.hint {
-  color: #e6eefc;
-  font-size: 13.5px;
-  text-shadow: 0 1px 10px #0a1230;
 }
 #marks,
 #today {
@@ -515,8 +551,8 @@ h1 {
   gap: 5px;
 }
 #marks canvas {
-  width: 34px;
-  height: 34px;
+  width: 27px;
+  height: 27px;
   animation: hopIn 0.5s var(--ease) calc(1.6s + var(--i) * 70ms) backwards;
 }
 @keyframes hopIn {
@@ -525,10 +561,46 @@ h1 {
     transform: translateY(14px) scale(0.6);
   }
 }
+.count {
+  margin-top: 9px !important;
+  font-size: clamp(19px, 1.7vw, 25px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.count b {
+  display: inline-block;
+  min-width: 1.6em;
+  color: var(--lime);
+  font-size: 1.42em;
+  font-weight: 780;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 .hint {
-  margin-top: 6px !important;
-  opacity: 0.82;
-  transition: opacity 0.4s;
+  margin-top: 1px !important;
+  color: #e6eefc;
+  font-size: 15px;
+}
+.hint b {
+  color: #fff;
+  font-weight: 700;
+}
+/* The field has shown what it can. Now it is about this button. */
+.ask .hero [data-create] {
+  animation: call 1.5s 3 var(--ease);
+}
+@keyframes call {
+  30% {
+    transform: translateY(-5px) scale(1.035);
+    box-shadow:
+      0 10px 0 var(--lime-deep),
+      0 0 0 9px #d1fe692e,
+      0 22px 44px -8px #000a;
+  }
+  60% {
+    transform: none;
+  }
 }
 
 /* ---------- The story ---------- */
@@ -542,7 +614,7 @@ h1 {
 }
 .chapter .words {
   position: relative;
-  max-width: 540px;
+  max-width: clamp(540px, 42.5vw, 690px);
 }
 .chapter[data-side='right'] {
   justify-content: flex-end;
@@ -554,14 +626,19 @@ h1 {
   font-weight: 650;
 }
 h2 {
-  font-size: clamp(37px, 4.5vw, 70px);
+  font-size: clamp(37px, min(4.5vw, 8svh), 70px);
   font-weight: 740;
   line-height: 1;
   letter-spacing: -0.056em;
   text-wrap: balance;
   text-shadow: 0 2px 28px #060d1ecc;
 }
+/* Two sentences, two lines. */
+h2 > span {
+  display: inline-block;
+}
 .chapter .words > p:not(.eyebrow) {
+  max-width: 560px;
   margin-top: 20px;
   color: var(--soft);
   font-size: clamp(16.5px, 1.3vw, 19px);
@@ -727,6 +804,319 @@ main p a:hover {
 .chapter[data-side='top'] .words > p:not(.eyebrow) {
   max-width: min(600px, 68svh);
   margin-inline: auto;
+}
+
+.less {
+  display: none;
+}
+
+/* ---------- The small window that runs the village ---------- */
+.panel {
+  --accent: #79e2c1;
+  --hair: #ffffff1f;
+  width: min(540px, 100%);
+  padding: 0;
+  overflow: hidden;
+  background: #101213f5;
+  box-shadow:
+    inset 0 0 0 1px #ffffff29,
+    0 30px 70px -20px #000;
+  color: #f3f6f6;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.panel .bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 9px;
+  border-bottom: 1px solid var(--hair);
+  background: #ffffff08;
+}
+.panel .bar b {
+  overflow: hidden;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel .bar span {
+  margin-left: auto;
+  color: #a5b0b2;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 7px 8px 0;
+}
+.tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 10px;
+  color: #a5b0b2;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.tabs button:hover {
+  color: #fff;
+}
+.tabs button[aria-pressed='true'] {
+  color: #fff;
+}
+.tabs button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  bottom: 3px;
+  left: 12px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.tabs small {
+  min-width: 17px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: #ff9c42;
+  color: #2a1503;
+  font-size: 11px;
+  font-weight: 750;
+  text-align: center;
+}
+/* All four have the same room, so that nothing jumps. */
+.views {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 10px 11px;
+}
+.view {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.view.on {
+  visibility: visible;
+}
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.lane {
+  min-height: 224px;
+  padding: 8px 6px 6px;
+  border-radius: 11px;
+  background: #ffffff0a;
+}
+.lane h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 7px;
+  color: #a5b0b2;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.lane small {
+  color: #7d898b;
+  font-size: 12px;
+  font-weight: 500;
+}
+.card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 6px;
+  padding: 9px 9px 10px 10px !important;
+  border-radius: 9px;
+  background: #24282a !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff14,
+    0 2px 5px #0005;
+  font-size: 13.5px !important;
+  font-weight: 550 !important;
+  line-height: 1.25 !important;
+  text-align: left;
+}
+button.card:enabled {
+  box-shadow:
+    inset 3px 0 0 var(--accent),
+    inset 0 1px 0 #ffffff14,
+    0 2px 5px #0005;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+button.card:enabled:hover {
+  background: #2f3638 !important;
+  transform: translateY(-1px);
+}
+/* The window keeps its size, however much is done. */
+.lane:last-child .card:nth-of-type(n + 4) {
+  display: none;
+}
+.card canvas {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+.card[data-lane='1'] canvas {
+  animation: hopping 0.7s infinite;
+}
+@keyframes hopping {
+  40% {
+    transform: translateY(-4px) rotate(-6deg);
+  }
+}
+.card:disabled {
+  cursor: default;
+}
+.card[data-lane='2'] span {
+  color: #a5b0b2;
+}
+.rows {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding-top: 3px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 51px;
+  padding: 6px 11px !important;
+  border-radius: 10px;
+  background: #ffffff0a !important;
+  font-size: 14px !important;
+  line-height: 1.3 !important;
+  text-align: left;
+}
+.row:focus {
+  outline: 0;
+}
+button.row:hover {
+  background: #ffffff17 !important;
+}
+.row canvas {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.row p {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+}
+.row p b {
+  font-size: 14px;
+  font-weight: 620;
+}
+.row p span {
+  color: #a5b0b2;
+  font-size: 13px;
+}
+.row time {
+  color: #a5b0b2;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.row em {
+  color: var(--accent);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.row em.good {
+  color: #c9f55c;
+}
+/* What waits for the visitor stands out. */
+.row.asks {
+  flex-wrap: wrap;
+  background: #2d251c !important;
+  box-shadow: inset 0 0 0 1px #775c38;
+}
+.row.asks p span {
+  color: #f0c490;
+}
+.choices {
+  display: flex;
+  gap: 6px;
+}
+.choices button,
+.row .go {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 33px;
+  padding: 0 11px !important;
+  border-radius: 8px;
+  background: #ffffff17 !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+.choices button:hover {
+  background: #ffffff2b !important;
+}
+.choices i {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px #ffffff40;
+}
+.row .go {
+  background: var(--accent) !important;
+  color: #0b2a22 !important;
+}
+.row .go:hover {
+  background: #a0f0d6 !important;
+}
+.fruit {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 4px;
+  border: 2px dashed #6c787a;
+  border-radius: 6px;
+}
+.row[data-stage='1'] .fruit {
+  border-color: #ffb65c;
+}
+.row[data-stage='2'] .fruit {
+  border: 0;
+  background: #c9f55c;
+  box-shadow: 0 0 14px #c9f55c80;
+}
+.row u {
+  position: relative;
+  overflow: hidden;
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: #ffffff1f;
+}
+.row u::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ffb65c;
+  animation: fill 1.9s linear both;
+}
+@keyframes fill {
+  from {
+    transform: translateX(-100%);
+  }
 }
 
 /* ---------- The film, on the monitor ---------- */
@@ -1032,6 +1422,37 @@ main p a:hover {
     linear-gradient(90deg, transparent calc(100% - 3px), #0a1426 0) 0 0 / calc(100% / 32) 100%,
     linear-gradient(90deg, var(--lime) calc(var(--done, 0) * 1%), #ffffff1f 0);
   border-radius: 3px;
+}
+.hud ul {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.hud li {
+  flex: 1;
+  padding: 5px 4px 6px;
+  border-radius: 8px;
+  background: #ffffff0f;
+  color: #8496b3;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+.hud li[data-on] {
+  background: #d1fe6926;
+  box-shadow: inset 0 0 0 1px #d1fe6980;
+  color: #e6ffb0;
+  animation: pop 0.45s var(--ease);
+}
+@keyframes pop {
+  35% {
+    transform: translateY(-5px) scale(1.07);
+  }
 }
 .hud p {
   display: flex;
@@ -1392,7 +1813,7 @@ main p a:hover {
 .still #air,
 .still .corner,
 .still .paint,
-.still .hint .fine {
+.still .crew {
   display: none;
 }
 .still .screen {
@@ -1412,6 +1833,74 @@ main p a:hover {
   }
   .quiet {
     margin-left: auto;
+  }
+}
+/* In an upright window the picture is above, and the words are below it. */
+@media (max-width: 700px), (max-width: 1100px) and (max-aspect-ratio: 1/1) {
+  .chapter,
+  .chapter[data-side='right'] {
+    align-items: flex-end;
+    justify-content: center;
+    min-height: 168svh;
+    padding-bottom: 32svh;
+    scroll-margin-top: -53svh;
+  }
+  .chapter .words {
+    width: 100%;
+    max-width: 600px;
+  }
+  .chapter .panel {
+    width: 100%;
+  }
+  .chapter[data-side='top'] {
+    align-items: flex-start;
+    padding-top: 16svh;
+  }
+  .chapter[data-side='film'] {
+    align-items: center;
+    padding-bottom: 0;
+  }
+  .plain,
+  .plain[data-side] {
+    align-items: center;
+    padding-block: 14svh;
+    scroll-margin-top: 0;
+  }
+  .last,
+  .last[data-side] {
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 0;
+  }
+}
+/* A low screen, like on many laptops: the small window is lower, too. */
+@media (max-height: 790px) and (min-width: 701px) {
+  .eyebrow {
+    margin-bottom: 9px !important;
+  }
+  .chapter .words > p:not(.eyebrow) {
+    margin-top: 14px;
+  }
+  .tool {
+    margin-top: 18px;
+  }
+  .lane {
+    min-height: 186px;
+  }
+  .row {
+    min-height: 44px;
+    padding-block: 4px !important;
+  }
+  .running .row:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-height: 690px) and (min-width: 701px) {
+  #see .more {
+    display: none;
+  }
+  #see .less {
+    display: inline;
   }
 }
 @media (max-width: 700px) {
@@ -1438,41 +1927,82 @@ main p a:hover {
   h1 {
     flex-direction: column;
     align-items: center;
-    font-size: clamp(52px, min(17.4vw, 11.4svh), 92px);
+    font-size: clamp(46px, min(16.6vw, 9.4svh), 88px);
+  }
+  .pixel {
+    gap: 0.17em 0.3em;
+  }
+  .more {
+    display: none;
+  }
+  .less {
+    display: inline;
   }
   .hero .words > p {
-    font-size: 16.5px;
+    margin-top: 17px;
+    font-size: 15.5px;
   }
   .hero .acts {
-    gap: 12px;
+    flex-wrap: nowrap;
+    gap: 11px;
   }
   .cta {
     height: 50px;
     padding: 0 19px !important;
     font-size: 16px !important;
   }
-  .hint .fine {
+  /* Above the buttons for sound and pause. */
+  .crew {
+    margin-bottom: 52px;
+  }
+  .hint {
+    max-width: 320px;
+    min-height: 3em;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  #marks {
     display: none;
   }
-  .crew p {
-    max-width: 300px;
-    font-size: 12.5px;
+  .panel .views {
+    padding-inline: 7px;
   }
-  #marks canvas {
-    width: 28px;
-    height: 28px;
+  .tabs button {
+    padding-inline: 9px;
   }
-  /* The picture is above, and the words are below it. */
-  .chapter,
-  .chapter[data-side='right'] {
-    align-items: flex-end;
-    justify-content: flex-start;
-    min-height: 168svh;
-    padding-bottom: 32svh;
-    scroll-margin-top: -53svh;
+  .tabs button[aria-pressed='true']::after {
+    right: 9px;
+    left: 9px;
   }
-  .chapter .words {
-    max-width: 100%;
+  .lane {
+    min-height: 196px;
+    padding-inline: 4px;
+  }
+  .row {
+    min-height: 47px;
+    gap: 9px;
+  }
+  .row p span {
+    line-height: 1.25;
+  }
+  .row.asks p {
+    flex-basis: calc(100% - 40px);
+  }
+  .row.asks .choices {
+    margin: 1px 0 3px 37px;
+  }
+  .running .row:nth-child(n + 4) {
+    display: none;
+  }
+  .chapter .words > p:not(.eyebrow) + .panel {
+    margin-top: 14px;
+  }
+  .card {
+    padding: 8px 7px 9px 9px !important;
+    font-size: 13px !important;
+  }
+  .lane:last-child .card:nth-of-type(n + 3) {
+    display: none;
   }
   .chapter .words > p:not(.eyebrow) {
     margin-top: 13px;
@@ -1484,13 +2014,8 @@ main p a:hover {
     margin-top: 18px;
     padding: 13px 14px;
   }
-  .chapter[data-side='top'] {
-    align-items: flex-start;
-    padding-top: 16svh;
-  }
-  .chapter[data-side='film'] {
-    align-items: center;
-    padding-bottom: 0;
+  .tool.panel {
+    padding: 0;
   }
   .play svg {
     width: 62px;
@@ -1504,12 +2029,6 @@ main p a:hover {
       0 0 0 1px #ffffff2e,
       0 0 0 6px #171d2c,
       0 30px 80px -10px #000;
-  }
-  .plain,
-  .plain[data-side] {
-    align-items: center;
-    padding-block: 14svh;
-    scroll-margin-top: 0;
   }
   .answers {
     gap: 14px;
@@ -1546,12 +2065,6 @@ main p a:hover {
     height: 84px;
     margin: -14px -13px 0;
   }
-  .last,
-  .last[data-side] {
-    align-items: center;
-    justify-content: flex-end;
-    padding-bottom: 0;
-  }
   .faces canvas {
     width: 64px;
     height: 64px;
@@ -1581,6 +2094,36 @@ main p a:hover {
     padding-bottom: 74px;
   }
 }
+/* The narrowest phones. */
+@media (max-width: 350px) {
+  .hero .acts {
+    gap: 8px;
+  }
+  .hero .cta {
+    gap: 7px;
+    padding: 0 13px !important;
+    font-size: 15px !important;
+  }
+  .hero .cta small {
+    display: none;
+  }
+  .tabs {
+    gap: 0;
+    padding-inline: 5px;
+  }
+  .tabs button {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 13.5px;
+  }
+  .tabs button[aria-pressed='true']::after {
+    right: 6px;
+    left: 6px;
+  }
+  .tell .cta {
+    padding: 0 13px !important;
+  }
+}
 /* A short phone: the island stays visible above the last words. */
 @media (max-width: 700px) and (max-height: 720px) {
   .last h2 {
@@ -1599,8 +2142,7 @@ main p a:hover {
   .hero {
     padding-top: 66px;
   }
-  .hero .crew,
-  .hint {
+  .hero .crew {
     display: none;
   }
   .hero .words > p {

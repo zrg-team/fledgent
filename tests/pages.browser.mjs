@@ -120,7 +120,29 @@ describe('The landing page', { concurrency: 3 }, () => {
         assert.equal(lost, false, `the camera got lost at ${y}, near ${id}`)
         assert.ok(light > 60, `it is dark at ${y}, near ${id}`)
       }
-      assert.deepEqual([...seen], ['top', 'apart', 'together', 'once', 'team', 'look', 'home', 'film', 'faq', 'get'])
+      assert.deepEqual([...seen], ['top', 'apart', 'together', 'see', 'grow', 'team', 'look', 'home', 'film', 'faq', 'get'])
+    }))
+
+  test('leads the army with the mouse', (t) =>
+    visit(t, async (page) => {
+      const led = () => page.evaluate(() => Fl.page.stage.flag.crowd)
+      const before = await led()
+      await page.mouse.move(420, 560, { steps: 8 })
+      await page.waitForFunction((before) => window.eval('Fl.page.stage.flag.crowd') > before + 100, before)
+      // Behind words the flag waits. One cannot see it there.
+      const button = await page.locator('.hero [data-create]').boundingBox()
+      await page.mouse.move(button.x + 20, button.y + 20, { steps: 8 })
+      assert.equal(await page.evaluate(() => Fl.page.stage.pointer.at), null)
+    }))
+
+  test('brings order when one scrolls down, and takes it back on the way up', (t) =>
+    visit(t, async (page) => {
+      const field = () => page.waitForFunction(() => window.eval('Fl.page.stage.wave.far < 12 && !Fl.page.stage.state.project'))
+      await field()
+      await to(page, 'together')
+      await page.waitForFunction(() => window.eval('Fl.page.stage.wave.far > 90 && Fl.page.stage.state.project'))
+      await to(page, 'apart')
+      await field()
     }))
 
   test('opens a folder, settles what does not fit and builds it', (t) =>
@@ -136,7 +158,26 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.locator('#ready .chips button').last().click()
       assert.match(await page.locator('#ready .said').textContent(), /^(\d+) of \1: You are\.$/)
       await button(page, 'Show me around', '#ready').click()
-      await at(page, 'apart')
+      await at(page, 'see')
+      assert.equal(await page.locator('#panel .bar b').textContent(), 'support-bot')
+      // Everybody works for it now, also in the first picture.
+      await to(page, 'top')
+      await page.waitForFunction(() => document.querySelector('#count').textContent === document.querySelector('#all').textContent)
+    }))
+
+  test('runs the village from the small window', (t) =>
+    visit(t, async (page) => {
+      await to(page, 'see')
+      await page.waitForFunction(() => window.eval('Fl.page.stage.state.project?.done'))
+      const color = () => page.evaluate(() => Fl.page.stage.state.project.work.list[0].hex),
+        before = await color()
+      await button(page, 'Build it in gold', '#panel').click()
+      await page.waitForFunction((before) => window.eval('Fl.page.stage.state.project.work.list[0].hex') !== before, before)
+      await page.locator('#panel .lane:last-child .card', { hasText: 'Build it in gold' }).waitFor()
+      await button(page, 'Skills', '#panel').click()
+      await button(page, 'Test it', '#panel').click()
+      await button(page, 'Publish', '#panel').click()
+      assert.equal(await page.locator('#panel .row em.good').count(), 2)
     }))
 
   test('starts a new project, and its result can be used', (t) =>
@@ -162,7 +203,7 @@ describe('The landing page', { concurrency: 3 }, () => {
 
   test('answers in every chapter', (t) =>
     visit(t, async (page) => {
-      await to(page, 'once')
+      await to(page, 'grow')
       await page.locator('#rule').fill('Tests come first')
       await page.locator('#tell button').click()
       assert.match(await page.locator('#told').textContent(), /“Tests come first\.”$/)

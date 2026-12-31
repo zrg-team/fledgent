@@ -19,7 +19,19 @@ layout(std140) uniform Frame {
   vec4 uVolumeSize;
   vec4 uPoint[4];    // lights that move, w: how far they reach
   vec4 uPointColor[4];
+  vec4 uWave;        // where order spreads from, x and z. z: how far it has come, w: how thick the fog around it is
+  vec4 uLead;        // where the visitor is, x and z. z: how far one sees from there, w: how well
+  vec4 uRing;        // how bright the edge of the wave is, and the circle around the visitor
+  vec4 uRoof;        // the new color of the roofs, below 0 their own one. w: how far it has come, 0 is not at all
+  vec4 uRoofWas;     // the color before, w: 0 is their own one
 };
+/** 1 where everything has its place already. */
+float ordered(vec2 at) { return 1. - smoothstep(uWave.z - 1.5, uWave.z + .5, length(at - uWave.xy)); }
+/** 0 in the fog, 1 where somebody knows what to do: behind the wave, and around the visitor, but not far below. */
+float clear(vec3 at) {
+  float near = uLead.w * (1. - smoothstep(uLead.z * .7, uLead.z, length(at.xz - uLead.xy))) * smoothstep(-3.4, -.9, at.y);
+  return max(1. - uWave.w, max(ordered(at.xz) * smoothstep(-26., -14., at.y), near));
+}
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
@@ -52,7 +64,7 @@ vec3 sky(vec3 d) {
 
   const light = `
 uniform sampler2DShadow uShadow;
-uniform sampler3D uLight;
+uniform sampler3D uLight, uMess;     // the light when everything has its place, and before
 const vec2 around[12] = vec2[](
   vec2(-.326, -.406), vec2(-.840, -.074), vec2(-.696, .457), vec2(-.203, .621),
   vec2(.962, -.195), vec2(.473, -.480), vec2(.519, .767), vec2(.185, -.893),
@@ -84,6 +96,7 @@ vec3 lit(vec3 at, vec3 n, vec3 side, vec3 base, float shine, vec3 glow) {
   vec3 inside = smoothstep(vec3(0.), vec3(.04), uvw) * smoothstep(vec3(1.), vec3(.96), uvw);
   float in3 = inside.x * inside.y * inside.z;
   vec4 around3 = texture(uLight, clamp(uvw, 0., 1.));
+  if (uWave.w > 0.) around3 = mix(texture(uMess, clamp(uvw, 0., 1.)), around3, ordered(at.xz));
   float open = mix(1., around3.a, in3);
   vec3 lamps = around3.rgb * around3.rgb * 5. * uSun.w * in3;
   vec3 soft = mix(uBelow.rgb, uAbove.rgb, n.y * .5 + .5) * open;
@@ -113,8 +126,8 @@ layout(location = 2) in vec4 aColor;
 layout(location = 3) in vec4 aKind;  // glow, pattern, shine, wind
 layout(location = 4) in vec4 aTurn;
 layout(location = 5) in vec4 aFrom;  // where it comes from, w: how long it needs
-layout(std140) uniform Groups { vec4 uGroup[144]; };
-uniform vec4 uClock;                 // x: time of this batch, y: height of the flight, z: turns, w: it leaves
+layout(std140) uniform Groups { vec4 uGroup[288]; };
+uniform vec4 uClock;                 // x: time of this batch, y: height of the flight, z: turns, w: 1 it leaves, 2 it waits
 #ifndef DEPTH
 out vec3 vAt, vIn, vHome;
 flat out vec3 vHalf;
@@ -128,11 +141,30 @@ void main() {
   vec3 at = aAt.xyz, h = aHalf.xyz;
   vec4 q = aTurn;
   float flash = 0., t = uClock.x - aAt.w;
-  if (uClock.w > .5) {
+  if (uClock.w > .5 && uClock.w < 1.5) {
     // An old brick stays until the new one is there.
     float gone = clamp((t - aFrom.w * .4) * 9., 0., 1.);
     if (gone >= 1.) return;
     h *= 1. - gone;
+  } else if (uClock.w > 1.5) {
+    // Before there is a project, everything lies around somewhere. Its time is how far the wave has come. What needs
+    // less than nothing is not there yet, and grows.
+    float p = aFrom.w == 0. ? 1. : clamp(t / abs(aFrom.w), 0., 1.);
+    if (aFrom.w < 0.) {
+      if (p <= 0.) return;
+      float u = p - 1., e = 1. + 2.4 * u * u * u + 1.4 * u * u;
+      at = mix(aFrom.xyz, at, e);
+      h *= e;
+    } else if (p < 1.) {
+      float e = p * p * (3. - 2. * p), far = length(aAt.xz - aFrom.xz);
+      at = mix(aFrom.xyz, at, e);
+      at.y += (uClock.y + far * .11) * 4. * p * (1. - p);
+      if (far > .1) {
+        float a = (hash(aAt.xz + aAt.y) - .5) * 5.;
+        q = joined(vec4(0., sin(a * (1. - e)), 0., cos(a * (1. - e))), q);
+      }
+    }
+    if (aFrom.w != 0. && p >= 1.) flash = exp((abs(aFrom.w) - t) * .55) * .34;
   } else if (aFrom.w > 0.) {
     if (t <= 0.) return;
     float p = clamp(t / aFrom.w, 0., 1.);
@@ -183,7 +215,7 @@ void main() {
   vColor = vec4(pow(aColor.rgb, vec3(2.2)), aColor.a * 255.);
   vKind = aKind;
   // Windows and lamps with more than half of the scale glow only when it is dark.
-  vKind.x = (aKind.x > .5 ? (aKind.x - .5) * 2. * (.12 + 1.5 * uSun.w) : aKind.x * 2.) * pivot.w;
+  vKind.x = (aKind.x > .5 ? (aKind.x - .5) * 2. * (.12 + 1.5 * uSun.w) * mix(1., ordered(at.xz), uWave.w) : aKind.x * 2.) * pivot.w;
   vTurn = q;
   vSide = vec4(n, flash);
 #endif
@@ -238,6 +270,12 @@ void main() {
     return;
   }
 
+  if (uWave.w > 0. && (kind == 1 || kind == 4 || kind == 3)) {
+    // In the fog nothing grows: trampled soil, dry leaves and dust on the roads.
+    float soil = noise(vAt.xz * .33) * .6 + noise(vAt.xz * 1.1 + 7.) * .4;
+    vec3 dry = kind == 1 ? mix(vec3(.13, .078, .045), vec3(.27, .19, .10), soil) : kind == 4 ? mix(base, vec3(.23, .15, .07), .8) : base * .74;
+    base = mix(base, dry, uWave.w * (1. - clear(vAt)));
+  }
   if (kind == 1) {
     // Grass on top, with an edge that hangs over the soil.
     float h = hash(floor(uv * 7.));
@@ -264,7 +302,11 @@ void main() {
     float h = hash(floor(uv * 6.) + floor(vHome.y * 2.));
     base *= 1. + near * ((h - .5) * .09 + step(.94, h) * .12);
   } else if (kind == 5) {
-    // Roof tiles.
+    // Roof tiles. The visitor may want another color, and it runs over the island as well.
+    float l = .45 + dot(base, vec3(.4, .5, .3)) * 2.2, d = length(vAt.xz - uWave.xy) - uRoof.w;
+    vec3 was = mix(base, uRoofWas.rgb * l, uRoofWas.w), next = uRoof.r < 0. ? base : uRoof.rgb * l;
+    base = mix(next, was, uRoof.w > 0. ? smoothstep(-1.4, 0., d) : 1.);
+    if (uRoof.w > 0.) glow += vec3(.7, 1., .5) * exp(-d * d * .7) * .9;
     vec2 s = uv * vec2(2.7, 3.);
     s.x += .5 * mod(floor(s.y), 2.);
     base *= 1. + near * ((hash(floor(s)) - .5) * .1 - smoothstep(.36, .5, abs(fract(s.x) - .5)) * .1);
@@ -345,6 +387,7 @@ void main() {
   vec3 in3 = smoothstep(vec3(0.), vec3(.04), uvw) * smoothstep(vec3(1.), vec3(.96), uvw);
   float inside = in3.x * in3.y * in3.z;
   vec4 around3 = textureLod(uLight, clamp(uvw, 0., 1.), 0.);
+  if (uWave.w > 0.) around3 = mix(textureLod(uMess, clamp(uvw, 0., 1.), 0.), around3, ordered(at.xz));
   float open = mix(1., around3.a, inside);
   float facing = dot(normalize(v.xz + .0001), normalize(uSun.xz + .0001));
   vec3 sum = mix(uBelow.rgb, uAbove.rgb, .8) * (.3 + .85 * open)
@@ -621,6 +664,7 @@ void main() {
 
   /** Brings all steps together and turns light into colors for the screen. */
   const lastFragment = `
+${frame}
 ${depthTools}
 uniform sampler2D uImage, uAo, uBloom, uSoft, uRays;
 uniform vec4 uFocus, uGrade, uFade;  // grade: exposure, color, glow, dark corners. fade: color and how much
@@ -651,6 +695,23 @@ void main() {
   float grey = dot(c, vec3(.2126, .7152, .0722));
   c = max(mix(vec3(grey), c, uGrade.y), 0.);
   c = pow(c, vec3(1. / 2.2));
+  if (uWave.w + uRing.x + uRing.y > 0.) {
+    // Fog lies over everything that nobody leads. The edge of the wave and the circle around the visitor are drawn on
+    // whatever is there: the ground, roofs and hats.
+    float d = texture(uDepth, uv).r;
+    vec4 a = uBack * vec4(vec3(uv, d) * 2. - 1., 1.);
+    vec3 all = a.xyz / a.w;
+    vec2 at = all.xz;
+    float air = step(.99999, d), k = mix(clear(all), 1. - uWave.w, air);
+    float g = dot(c, vec3(.2126, .7152, .0722));
+    c = mix(mix(vec3(g), c, .3) * vec3(.7, .73, .92) + vec3(.012, .018, .05), c, k);
+    float r = length(at - uWave.xy) - uWave.z;
+    float edge = exp(-r * r * .9) + exp(-r * r * .09) * .3 + (r < 0. ? exp(r * .3) * .22 : 0.);
+    c += vec3(.62, 1., .3) * edge * uRing.x * (1. - air);
+    vec2 to = at - uLead.xy;
+    float l = length(to) - uLead.z * .8, dash = smoothstep(.12, .2, abs(fract(atan(to.y, to.x) * 2.546 + uEye.w * .22) - .5));
+    c += vec3(.62, 1., .3) * (smoothstep(.17, .05, abs(l)) * dash * .75 + exp(-l * l * 1.6) * .1) * uRing.y * (1. - air) * smoothstep(-3.4, -.9, all.y);
+  }
   vec2 q = uv - .5;
   c *= 1. - dot(q, q) * uGrade.w;
   // A little night behind the words, on the side where they are. It is dark enough where they begin.

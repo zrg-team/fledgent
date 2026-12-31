@@ -2,11 +2,11 @@
  * The team comes together at the lake, in front of the project, and looks at the visitor. The army stops behind it.
  * Nobody jumps there, they run.
  */
-Fl.meet = ({ crowd, army, land, site, camera, state, calm }) => {
+Fl.meet = ({ crowd, land, site, camera, state, calm }) => {
   const { clamp, ease } = Fl.math
   // Whoever has a role in the team, as numbers in `Fl.team`.
   const team = [11, 0, 3, 1, 2, 4, 6, 7]
-  const front = team.map((i, k) => ({ i, x: site.x - 5.1 + k * 1.46, z: 8.45 + site.z }))
+  const front = team.map((i, k) => ({ i, x: site.x - 3.5 + k * 1.0, z: 8.6 + site.z }))
   let here = [],
     chosen = null
   const height = (x, z) => {
@@ -83,9 +83,8 @@ Fl.meet = ({ crowd, army, land, site, camera, state, calm }) => {
     team,
     /** The place of somebody from the team. */
     seat: (k) => front[k],
-    /** The team, and the ones who stand behind it. */
     get here() {
-      return here.length ? [...here, ...army.list.filter((b) => b.squad.first && b.z > -0.4 && b.shown === 1)] : []
+      return here
     },
     who: (k) => here.find((b) => b.i === team[k]),
     set chosen(b) {

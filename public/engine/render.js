@@ -32,10 +32,11 @@ Fl.renderer = (canvas) => {
     rays: kit.program(S.cover, S.raysFragment),
     last: kit.program(S.cover, S.lastFragment),
   }
-  const frame = kit.block(0, 124),
-    groups = kit.block(1, 144 * 4)
+  const GROUPS = 96
+  const frame = kit.block(0, 144),
+    groups = kit.block(1, GROUPS * 12)
   const G = groups.data
-  for (let g = 0; g < 48; g++) {
+  for (let g = 0; g < GROUPS; g++) {
     G[g * 12 + 3] = 1
     G[g * 12 + 7] = 1
     G[g * 12 + 11] = 1
@@ -210,6 +211,11 @@ Fl.renderer = (canvas) => {
       F.set(p ? [...p.at, p.reach] : [0, 0, 0, 0], 92 + i * 4)
       F.set(p ? [...p.color, 0] : [0, 0, 0, 0], 108 + i * 4)
     }
+    F.set(scene.wave ?? [0, 0, 1e6, 0], 124)
+    F.set(scene.lead ?? [0, 0, 1, 0], 128)
+    F.set(scene.ring ?? [0, 0, 0, 0], 132)
+    F.set(scene.roof ?? [0, 0, 0, 0], 136)
+    F.set(scene.roofWas ?? [0, 0, 0, 0], 140)
     frame.send()
     groups.send()
 
@@ -244,7 +250,7 @@ Fl.renderer = (canvas) => {
       let now = null
       for (const { b, p, m, r } of order) {
         if (!check(m, r)) continue
-        if (b !== now) program.set({ uClock: [b.clock, b.arc, b.turns, b.leaves ? 1 : 0] })
+        if (b !== now) program.set({ uClock: [b.clock, b.arc, b.turns, b.leaves ? 1 : b.waits ? 2 : 0] })
         now = b
         gl.bindVertexArray(p.vao)
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, p.count)
@@ -270,7 +276,7 @@ Fl.renderer = (canvas) => {
     gl.viewport(0, 0, made.world.w, made.world.h)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     const lamps = (p) =>
-      p.bind('uShadow', 0, shadow.z).bind('uLight', 1, v.tex, gl.TEXTURE_3D)
+      p.bind('uShadow', 0, shadow.z).bind('uLight', 1, v.tex, gl.TEXTURE_3D).bind('uMess', 3, (scene.mess ?? v).tex, gl.TEXTURE_3D)
     boxes(lamps(programs.box.use()), seen)
     for (const t of scene.things) t.draw({ program: programs.sprite, lamps, camera, soft: q.samples > 0 })
     if (scene.clouds?.much > 0.01) {

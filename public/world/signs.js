@@ -30,6 +30,13 @@ Fl.signs = (() => {
     ['Only online at night', '#ffd766', '....##..|...##...|..##....|.######.|....##..|...##...|..##....|.#......', 'I only work at night. Leave the lamp on.'],
   ].map(([name, color, map, say], i) => ({ id: 'free' + i, name, color, map: map.split('|'), say }))
   const all = [...real, ...free]
+  // What somebody thinks: these are in the same picture as the signs, after them.
+  const marks = [
+    ['#ffb65c', '..####..|.##..##.|.....##.|....##..|...##...|...##...|........|...##...'],
+    ['#ffe27a', '..####..|.######.|.######.|.######.|..####..|..o##o..|...oo...|...oo...'],
+    ['#c9f55c', '........|......##|.....###|##..###.|######..|.####...|..##....|........'],
+  ]
+  const mark = { ask: all.length, idea: all.length + 1, yes: all.length + 2 }
   const COLS = 5,
     ROWS = 4,
     PX = 128
@@ -65,6 +72,18 @@ Fl.signs = (() => {
       )
     g.restore()
   }
+  /** A mark without a plate, with a dark line around it. */
+  function sketch(g, [color, map], x, y) {
+    const rows = map.split('|')
+    for (const [dark, wide] of [[true, 6], [false, 0]])
+      rows.forEach((row, j) =>
+        [...row].forEach((c, i) => {
+          if (c === '.') return
+          g.fillStyle = dark ? '#151b2b' : c === 'o' ? '#9aa6bd' : color
+          g.fillRect(x + 12 + i * 13 - wide, y + 12 + j * 13 - wide, 13.4 + wide * 2, 13.4 + wide * 2)
+        }),
+      )
+  }
   /** The mark alone, in the color of the text around it. */
   function svg(s) {
     if (s.path) return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${s.path}"/></svg>`
@@ -79,13 +98,14 @@ Fl.signs = (() => {
   }
 
   /** All plates of the world in one picture, drawn with one call. */
-  function plates(kit, most = 320) {
+  function plates(kit, most = 1600) {
     const { gl } = kit
     const c = document.createElement('canvas')
     c.width = COLS * PX
     c.height = ROWS * PX
     const g = c.getContext('2d')
     all.forEach((s, i) => paint(g, s, (i % COLS) * PX, Math.floor(i / COLS) * PX, PX))
+    marks.forEach((s, k) => sketch(g, s, ((all.length + k) % COLS) * PX, Math.floor((all.length + k) / COLS) * PX))
     const tex = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
@@ -123,5 +143,5 @@ Fl.signs = (() => {
       },
     }
   }
-  return { real, free, all, paint, svg, canvasOf, plates, light }
+  return { real, free, all, mark, paint, svg, canvasOf, plates, light }
 })()

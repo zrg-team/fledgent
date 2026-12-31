@@ -21,7 +21,8 @@
     console.warn('The village stays a picture:', e)
   }
   const story = stage && Fl.story(stage, { phone, calm }),
-    builder = Fl.builder({ stage, story, phone, calm })
+    lead = stage && Fl.lead(stage, { phone, calm }),
+    builder = Fl.builder({ stage, story, lead, phone, calm })
   if (!stage) root.classList.add('still', 'go')
   root.dataset.side = 'top'
 
@@ -107,13 +108,14 @@
   let paint = null,
     scale = 1,
     said = 0
-  function wish(w, at) {
+  /** What the visitor wants. Returns where in the project they point, or nothing if there is no project. */
+  function want(w, at) {
     const project = stage?.state.project
     if (!project?.done) return
-    if (project !== wish.of) {
+    if (project !== want.of) {
       paint = null
       scale = 1
-      wish.of = project
+      want.of = project
     }
     const { site } = stage
     if (w.bigger) scale = scale > 1.3 ? 1 : scale * 1.2
@@ -121,7 +123,11 @@
       paint = w.paint ?? null
       if (!w.paint) scale = 1
     }
-    const spot = at ?? [site.x - 1.6, project.work.high * 0.58, site.z + 3.4]
+    return at ?? [site.x - 1.6, project.work.high * 0.58, site.z + 3.4]
+  }
+  function wish(w, at) {
+    const spot = want(w, at)
+    if (!spot) return
     // Whoever changes their mind in the middle gets the new wish at once.
     const mine = (wish.last = (wish.last ?? 0) + 1),
       later = (fn, ms) => setTimeout(() => mine === wish.last && fn(), ms)
@@ -131,11 +137,12 @@
     later(() => {
       stage.change(spot, paint, { scale })
       sound.play('work')
-      const near = stage.crowd.bits.filter((b) => b.shown && !b.act).sort((a, b) => Math.hypot(a.x - site.x, a.z - site.z) - Math.hypot(b.x - site.x, b.z - site.z)).slice(0, 26)
+      stage.army.cheer(spot[0], spot[2], stage.state.seconds)
+      const { site, flag } = stage
       let n = 0
-      for (const b of near) {
-        b.hop = 1
-        if (n < 2 && stage.talk.say(() => stage.head(b), w.says[(said + n) % w.says.length], { sign: (said * 5 + n * 7) % S.all.length, ms: 3200 })) n++
+      for (const { bearer: b } of [...stage.army.squads].filter((s) => !s.islet).sort((a, b) => Math.hypot(a.bearer.x - flag.x, a.bearer.z - flag.z) - Math.hypot(b.bearer.x - flag.x, b.bearer.z - flag.z))) {
+        if (n > 1) break
+        if (Math.abs(b.x - site.x) > 6 && stage.talk.say(() => stage.head(b, 1), w.says[(said + n) % w.says.length], { sign: b.sign, ms: 3200 })) n++
       }
       said++
     }, 820)
@@ -144,6 +151,17 @@
   $('#paint div').append(
     ...wishes.map((w) => h('button', { type: 'button', style: `--c:${w.color}`, onclick: () => wish(w) }, h('i', { 'aria-hidden': 'true' }), w.name)),
   )
+
+  // ---- The small window that runs the village --------------------------------------------------------------------------
+  const panel = Fl.panel({
+    stage,
+    story,
+    phone,
+    paint(name) {
+      const spot = want(wishes.find((w) => w.name === name))
+      if (spot) stage.change(spot, paint, { scale })
+    },
+  })
 
   // ---- The film ------------------------------------------------------------------------------------------------------
   const video = $('#video'),
@@ -196,19 +214,32 @@
 
   // ---- Scrolling and size --------------------------------------------------------------------------------------------
   const top = () => root.classList.toggle('moved', scrollY > 30)
-  let still = 0
-  /** A paused village still follows the page, one picture at a time. */
-  const once = () => {
-    if (!stage || stage.state.running || stage.state.tired || still) return
-    still = requestAnimationFrame(() => {
-      still = 0
+  let still = 0,
+    wait = 0, // how much happens before the next picture, in seconds
+    seen = null,
+    ending = 0
+  /** A village that stands still follows the page all the same, one picture at a time. */
+  const once = (seconds = 0) => {
+    if (!stage || stage.state.running || stage.state.tired) return
+    wait = Math.max(wait, seconds)
+    still ||= requestAnimationFrame(() => {
       story.follow()
-      stage.camera.now = { ...stage.camera.goal }
-      stage.camera.tween = null
-      stage.state.time = stage.state.timeGoal
-      stage.frame(0)
+      stage.still(story.now === seen ? wait : 2.6)
+      seen = story.now
+      still = wait = 0
+      hush()
     })
   }
+  /** What somebody said there goes away in the end. */
+  const hush = () => {
+    clearTimeout(ending)
+    if (stage.talk.count && !stage.state.running) ending = setTimeout(() => (stage.talk.frame(), hush()), 300)
+  }
+  // Whatever a click starts, there is a picture of its beginning, its middle and its end.
+  addEventListener('click', () => {
+    if (stage?.state.running) return
+    for (const [ms, seconds] of [[30, 2.4], [1300, 1], [3200, 1], [5600, 1]]) setTimeout(() => once(seconds), ms)
+  })
   addEventListener('scroll', () => (top(), once()), { passive: true })
   let sizes = 0
   const resize = () => {
@@ -229,41 +260,76 @@
   // ---- Words are never covered -----------------------------------------------------------------------------------------
   let solid = [],
     checked = 0
-  stage.where.busy = (x, y, w) => {
+  /** Everything on top of the village that is there right now. */
+  function covers() {
     const now = performance.now()
     if (now - checked > 220) {
       checked = now
-      solid = [$('.top'), $('#hud'), $('#ready'), ...(root.classList.contains('busy') ? [] : [$('#top .words'), $('#top .crew')]), story.now?.id !== 'top' && story.now?.words]
+      const at = story.now,
+        busy = root.classList.contains('busy')
+      solid = [$('.top'), $('#hud'), $('#ready'), ...(busy ? [] : [$('#top .words'), $('#crew')]), at?.id !== 'top' && at?.words]
         .filter((el) => el && !el.hidden)
-        .map((el) => el.getBoundingClientRect())
+        .map((el) => {
+          const b = el.getBoundingClientRect()
+          // Words at the side have this side for themselves, all the way up and down.
+          if (busy || el !== at?.words || (at.side !== 'left' && at.side !== 'right')) return b
+          // Or everything below, where they are under the picture.
+          if (story.tall) return { left: 0, right: innerWidth, top: b.top, bottom: innerHeight, width: b.width }
+          return { left: at.side === 'left' ? 0 : b.left, right: at.side === 'left' ? b.right : innerWidth, top: 0, bottom: innerHeight, width: b.width }
+        })
         .filter((b) => b.width && b.bottom > 0 && b.top < innerHeight)
     }
-    return solid.some((b) => x + w / 2 > b.left - 6 && x - w / 2 < b.right + 6 && y + 26 > b.top && y - 30 < b.bottom)
+    return solid
   }
+  stage.where.busy = (x, y, w) => covers().some((b) => x + w / 2 > b.left - 6 && x - w / 2 < b.right + 6 && y + 26 > b.top && y - 30 < b.bottom)
 
   // ---- The pointer ---------------------------------------------------------------------------------------------------
-  const cam = stage.camera
+  const cam = stage.camera,
+    { pointer } = stage
   let hold = null,
     looked = 0
   const inRoom = () => story.desk.near(cam.now)
+  let mouse = null
+  /**
+   * The flag goes where the pointer is. Behind words nobody would see it, and in front of the team it would hide
+   * everybody, so there it waits in its place.
+   */
+  function follow(e) {
+    mouse = [e.clientX, e.clientY]
+    aim()
+  }
+  function aim() {
+    if (!mouse || inRoom() || document.querySelector('dialog[open]')) return
+    const [x, y] = mouse
+    if (story.now?.id === 'team' || covers().some((b) => x > b.left - 20 && x < b.right + 20 && y > b.top - 12 && y < b.bottom + 12)) lead.stay(story.now?.at)
+    else lead.to(x, y)
+  }
   addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return
     const flat = inRoom() || calm
     cam.lookGoal = flat ? [0, 0] : [(e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1]
+    if (stage.state.running) follow(e)
+  })
+  document.addEventListener('pointerleave', () => {
+    mouse = null
+    lead.stay()
   })
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button) return
     hold = { x: e.clientX, y: e.clientY, turn: [...cam.turnGoal], far: 0 }
     canvas.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch' || !stage.state.running) follow(e)
   })
   canvas.addEventListener('pointermove', (e) => {
     if (hold) {
       const dx = e.clientX - hold.x,
         dy = e.clientY - hold.y
       hold.far = Math.max(hold.far, Math.hypot(dx, dy))
+      // A finger leads, and the mouse turns the island.
+      if (e.pointerType === 'touch') return follow(e)
       if (hold.far < 5 || inRoom()) return
       canvas.classList.add('held')
-      cam.turnGoal = [hold.turn[0] - dx * 0.0046, e.pointerType === 'touch' ? 0 : Math.max(-0.2, Math.min(0.6, hold.turn[1] + dy * 0.003))]
+      cam.turnGoal = [hold.turn[0] - dx * 0.0046, Math.max(-0.2, Math.min(0.6, hold.turn[1] + dy * 0.003))]
       once()
       return
     }
@@ -272,19 +338,25 @@
     looked = now
     const it = inRoom() ? {} : stage.under(e.clientX, e.clientY)
     stage.state.plusHover = !!it.plus
-    canvas.classList.toggle('over', !!(it.bit || it.plus || (it.project && story.now?.id === 'look')))
+    canvas.classList.toggle('over', !!(it.plus || (it.project && story.now?.id === 'look')))
   })
   const drop = (e) => {
     canvas.classList.remove('held')
     const h_ = hold
     hold = null
+    // Where the finger was last, the flag stays.
+    if (e.pointerType === 'touch') {
+      mouse = null
+      lead.stay()
+    }
     if (!h_ || h_.far > 6 || e.type === 'pointercancel' || inRoom()) return
     const it = stage.under(e.clientX, e.clientY)
-    if (it.bit) {
-      stage.touch(it.bit)
-      sound.play('hop')
-    } else if (it.plus) builder.create()
-    else if (it.project && story.now?.id === 'look') wish(wishes[(said + 1) % 3], it.at)
+    if (it.plus) return builder.create()
+    if (it.project && story.now?.id === 'look') return wish(wishes[(said + 1) % 3], it.at)
+    // A finger has something to say to them only now and then, because it is there to lead.
+    if (it.bit && (e.pointerType !== 'touch' || Math.random() < 0.3)) stage.touch(it.bit)
+    lead.cheer()
+    sound.play('hop')
     once()
   }
   canvas.addEventListener('pointerup', drop)
@@ -294,11 +366,22 @@
     canvas.classList.remove('over')
   })
   // In the next chapter the camera looks straight again.
-  let place = null
+  let chapter = null,
+    place = null
   stage.on('frame', () => {
-    if (story.now === place) return
-    place = story.now
+    const { now } = story
+    // Each chapter has a place where everybody stands until the visitor leads them away.
+    if (now?.at !== place) {
+      place = now?.at
+      if (place) pointer.place = place
+    }
+    if (now === chapter) return
+    chapter = now
     cam.turnGoal = [0, 0]
+    checked = 0
+    // The words are somewhere else now, and the mouse is still where it was.
+    if (stage.state.running) aim()
+    else lead.stay(now?.at)
   })
 
   // The browser stops for a moment when it has to draw something of a new kind. So everything that comes further below
@@ -329,10 +412,8 @@
   if (calm) {
     // Without movement: everything is in its place, and a new picture comes only when something changes.
     stage.state.clock = 60
-    for (let i = 0; i < 40; i++) stage.frame(0.05)
     paused = true
     $('#pause').hidden = true
-    addEventListener('click', () => setTimeout(once, 30))
     once()
   } else run()
   // The village appears as soon as the graphics card is ready for it, and the headline is built with it.
@@ -342,5 +423,5 @@
     stage.on('awake', show)
     setTimeout(() => root.classList.add('go'), 1400)
   }
-  Object.assign(Fl, { page: { stage, story, builder } })
+  Object.assign(Fl, { page: { stage, story, builder, lead, panel } })
 })()
