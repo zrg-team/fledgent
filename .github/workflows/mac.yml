@@ -1,0 +1,35 @@
+name: Everything on an Intel Mac
+on: push
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pages, rust, desktop]
+    name: ${{ matrix.part }}
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - if: matrix.part == 'pages'
+        run: npm run check
+      - if: matrix.part == 'rust'
+        run: |
+          npm run build
+          cargo build --locked --examples --manifest-path engines/app/Cargo.toml
+          bad=0
+          for x in js clients sync app scan meter skills live term wait tray disk memory tools find; do
+            cargo test --locked --manifest-path engines/$x/Cargo.toml > out.txt 2>&1 && echo "GOOD $x" || { echo "BAD $x"; bad=1; grep -E "FAILED|panicked|^error" -A6 out.txt | head -60; }
+          done
+          exit $bad
+      - if: matrix.part == 'desktop'
+        run: |
+          npm run desktop:prepare
+          cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
