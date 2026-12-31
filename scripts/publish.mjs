@@ -1,6 +1,6 @@
 // Everything around a new version, see "Publishing a version" in CONTRIBUTING.md.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -49,18 +49,26 @@ function key() {
   const { TAURI_SIGNING_PRIVATE_KEY: given } = process.env
   const file = path.join(homedir(), '.tauri', 'fledgent-update.key')
   if (given) return given
-  if (existsSync(file)) return readFileSync(file, 'utf8')
+  if (existsSync(file)) return file
   throw Error(`An installed app takes only what is signed, and the key is missing. Put it into ${file}.`)
 }
-function build() {
-  if (!process.env.npm_execpath) throw Error('Start this with: npm run release:build')
+function desktopRelease({ clean = false } = {}) {
+  if (!process.env.npm_execpath) throw Error('Start this with npm run desktop:release.')
   const env = {
     ...process.env,
     TAURI_SIGNING_PRIVATE_KEY: key(),
-    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '',
   }
-  rmSync('release', { recursive: true, force: true })
-  npm(['run', 'desktop:release'], env)
+  if (clean) rmSync('release', { recursive: true, force: true })
+  npm(['run', 'desktop:prepare'])
+  npm(
+    ['run', 'tauri', '-w', '@fledgent/desktop', '--', 'build', '--config', 'bundle.json', '--config', 'release.json'],
+    env,
+  )
+  show(process.execPath, ['scripts/mac-window.mjs'])
+}
+function build() {
+  desktopRelease({ clean: true })
   show(process.execPath, ['scripts/release.mjs', 'gather'])
   console.log(`\nVersion ${version} for this computer is in the folder release. Nothing is online yet.`)
 }
@@ -235,9 +243,9 @@ function status() {
   for (const x of busy) console.log(`Running: ${x.workflowName} for ${x.headBranch}, ${x.url}`)
 }
 
-const work = { build, publish, status, try: tryUpdate }[what]
+const work = { build, desktop: desktopRelease, publish, status, try: tryUpdate }[what]
 try {
-  if (!work) throw Error('build, publish, status or try')
+  if (!work) throw Error('build, desktop, publish, status or try')
   await work()
 } catch (error) {
   console.error('\n' + error.message)
