@@ -21,14 +21,14 @@ function project(t) {
     writeFileSync(path.join(cwd, file), text)
   }
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env }).trim()
-  const publish = (trial, ...args) => {
+  const release = (command, trial, ...args) => {
     const result = spawnSync(
       process.execPath,
       [
         '--import',
         pathToFileURL('tests/publish-github.mjs').href,
         path.resolve('scripts/publish.mjs'),
-        'publish',
+        command,
         ...args,
       ],
       { cwd, encoding: 'utf8', env: { ...env, TRIAL: trial }, timeout: 30000 },
@@ -60,7 +60,9 @@ function project(t) {
   put('package.json', '{"version":"1.1.0"}\n')
   git('add', 'package.json', 'CHANGELOG.md')
   git('commit', '-qm', 'Choose the release version')
-  return { git, put, publish }
+  const publish = (trial, ...args) => release('publish', trial, ...args)
+  const tryUpdate = () => release('try', 'ok')
+  return { git, put, publish, tryUpdate }
 }
 
 test('preview and publish only the release notes and versions, then tag the checked commit', (t) => {
@@ -115,5 +117,15 @@ test('no version changes on bad input or dirty manifests, no tag when main moves
   assert.equal(git('rev-parse', 'HEAD'), first)
   put('package.json', '{"version":"1.1.0"}\n')
   assert.match(publish('moved'), /main changed/)
+  assert.equal(git('ls-remote', '--tags', 'origin'), '')
+})
+
+test('the update-only command watches its trial without pushing or tagging', (t) => {
+  const { git, tryUpdate } = project(t)
+  const local = git('rev-parse', 'HEAD')
+  const remote = git('rev-parse', 'origin/main')
+  assert.match(tryUpdate(), /Try an update was queued on main[\s\S]*Try an update/)
+  assert.equal(git('rev-parse', 'HEAD'), local)
+  assert.equal(git('rev-parse', 'origin/main'), remote)
   assert.equal(git('ls-remote', '--tags', 'origin'), '')
 })

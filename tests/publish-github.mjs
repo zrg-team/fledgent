@@ -13,15 +13,21 @@ const check = (workflowName, conclusion = 'success') => ({
   url: workflowName,
 })
 let seen = false,
-  watched = false
+  watched = false,
+  dispatched = false
 child.spawnSync = (program, args, options) => {
   if (program === 'git' && args[0] === 'remote' && args[1] === 'get-url')
     return reply('https://github.com/zrg-team/fledgent.git')
   if (program !== 'gh') return spawnSync(program, args, options)
   const json = (value) => reply(JSON.stringify(value))
   if (args[0] === 'release' && args[1] === 'list') return json([])
-  if (args.slice(0, 5).join(' ') === 'workflow run try-update.yml --ref main') return reply('')
+  if (args.slice(0, 5).join(' ') === 'workflow run try-update.yml --ref main') {
+    dispatched = true
+    return reply('')
+  }
   if (args[0] !== 'run' || args[1] !== 'list') throw Error(args.join(' '))
+  if (args.includes('try-update.yml'))
+    return json(dispatched ? [{ ...check('Try an update'), databaseId: 24 }] : [])
   if (args.includes('--workflow')) return json([check('Release')])
   if (!args.includes('--commit')) return json([])
   const head = execFileSync('git', ['rev-parse', 'origin/main'], { encoding: 'utf8' }).trim()

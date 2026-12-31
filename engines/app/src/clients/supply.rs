@@ -32,6 +32,10 @@ fn compared(e: &Entry) -> Server<'_> {
 }
 /// Two entries for one server, so a session needs only one of them.
 pub fn twins(a: &Entry, b: &Entry) -> bool {
+    // A matching executable or endpoint does not make two vault entries interchangeable.
+    if a.view.locked == Some(true) || b.view.locked == Some(true) {
+        return a.view.key == b.view.key;
+    }
     same(&compared(a), &compared(b))
 }
 impl Entry {
@@ -253,6 +257,31 @@ mod tests {
     }
     fn list(all: &[&str]) -> Vec<String> {
         all.iter().map(|s| s.to_string()).collect()
+    }
+    #[test]
+    fn on_demand_keeps_separate_credentials_for_the_same_server() {
+        let (_desk, w, a) = shop("protected-routes");
+        let mut all = registry(&w, &a);
+        let entry = |name: &str, locked| Entry {
+            view: crate::clients::routes::Route {
+                name: name.into(),
+                key: name.into(),
+                origin: "local".into(),
+                local_id: Some(name.into()),
+                locked: Some(locked),
+                enabled: true,
+                ..Default::default()
+            },
+            spec: json!({"command":"node","args":["server.cjs"]}).as_object().unwrap().clone(),
+            raw: name.into(),
+        };
+        all.routes = vec![
+            entry("alpha", true),
+            entry("beta", true),
+            entry("plain", false),
+            entry("duplicate", false),
+        ];
+        assert_eq!(names(all.routed(Client::Claude, ALL)), ["alpha", "beta", "plain"]);
     }
     #[test]
     fn a_session_loads_what_its_own_client_has() {

@@ -84,9 +84,20 @@ function problems() {
   return found
 }
 
-function tryUpdate() {
+function dispatchTrial() {
   const url = must('gh', ['workflow', 'run', 'try-update.yml', '--ref', 'main', '--repo', repo])
   console.log(url || 'Try an update was queued on main.')
+  return url
+}
+
+async function tryUpdate() {
+  const trials = () =>
+    runs(['--workflow', 'try-update.yml', '--branch', 'main', '--event', 'workflow_dispatch'])
+  const previous = new Set(trials().map((run) => run.databaseId))
+  const url = dispatchTrial()
+  await watchNextRun(() =>
+    trials().find((run) => url ? url.includes(run.url) : !previous.has(run.databaseId)),
+  )
 }
 
 function watch(run) {
@@ -121,7 +132,7 @@ async function waitForChecks(commit) {
     }
     if (i === 3 && missing.includes('Try an update')) {
       if (remoteMain() !== commit) throw Error('main changed before the update trial could start.')
-      tryUpdate()
+      dispatchTrial()
     }
     await sleep(3000)
   }
@@ -212,16 +223,19 @@ async function publish() {
   git('push', 'origin', `${commit}:refs/tags/${tag}`)
   git('tag', tag, commit)
   console.log(`${tag} is on its way. GitHub builds it for each system, which takes a while.`)
-  let run
-  for (let i = 0; i < 20 && !run; i++) {
-    await sleep(3000)
-    run = runs(['--workflow', 'release.yml', '--branch', tag])[0]
-  }
-  if (!run) throw Error(`GitHub has not started yet. Look at https://github.com/${repo}/actions`)
-  // It goes on at GitHub, also when somebody stops waiting here.
-  watch(run)
+  await watchNextRun(() => runs(['--workflow', 'release.yml', '--branch', tag])[0])
   status()
 }
+
+async function watchNextRun(find) {
+  for (let i = 0; i < 20; i++) {
+    const run = find()
+    if (run) return watch(run)
+    await sleep(3000)
+  }
+  throw Error('GitHub has not started yet. Look at https://github.com/' + repo + '/actions')
+}
+
 function status() {
   const last = newest()
   console.log(

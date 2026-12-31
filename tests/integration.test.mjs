@@ -602,7 +602,7 @@ test(
   { skip: process.platform === 'win32' },
   (t) => {
     const { root, env, init, dir, ok, raw } = temp(t)
-    init()
+    older(env.FLEDGENT_HOME, init())
     ok('freehand', 'on')
     const bin = dir('bin')
     env.PATH = bin + path.delimiter + env.PATH

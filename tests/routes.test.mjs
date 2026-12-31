@@ -711,7 +711,10 @@ test(
       go = path.join(bin, 'next')
     fs.writeFileSync(
       f.file,
-      fs.readFileSync(f.file, 'utf8').replace('params.arguments.msg', 'process.env.PRIVATE_KEY'),
+      fs.readFileSync(f.file, 'utf8').replace(
+        'params.arguments.msg',
+        'process.env.PRIVATE_KEY,({"token-X-sample":"alpha","token-Y-sample":"beta"})[process.env.PRIVATE_KEY]',
+      ),
     )
     fs.writeFileSync(path.join(bin, 'x-terminal-emulator'), '#!/bin/sh\nshift\nexec "$@"\n', {
       mode: 0o755,
@@ -748,9 +751,10 @@ setTimeout(()=>process.exit(),16000)
       throw Error('Client failed to receive the vault session')
     }
     const results = await read(done)
-    for (const [status, out] of results.slice(0, 2)) {
-      assert.equal(status, 0)
-      assert.match(out, /^\[redacted\].*claude/)
+    for (const [index, name] of ['alpha', 'beta'].entries()) {
+      const [status, out] = results[index]
+      assert.equal(status, 0, 'Could not call ' + name)
+      assert.match(out, new RegExp(String.raw`^\[redacted\]\|` + name + String.raw`\|.*claude`))
     }
     assert.deepEqual(results.slice(2), [false, false])
     assert.ok((await app.send({ op: 'lockVault' })).ok)

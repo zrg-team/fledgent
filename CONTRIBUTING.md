@@ -41,7 +41,7 @@ Set the version in the root `package.json` and write its notes under a matching 
 | Command | What it does |
 | --- | --- |
 | `npm run release:publish` | Synchronizes and commits the version files, pushes `main`, and waits for **Check Fledgent** and **Try an update**. After they pass, GitHub builds and signs the Windows, macOS (Apple silicon and Intel), and Linux installers and publishes them with `latest.json`. |
-| `npm run release:try` | Starts **Try an update** on GitHub's `main` branch. |
+| `npm run release:try` | Builds and tests updating the Windows, Linux, and both Mac installers from GitHub's `main` branch. |
 | `npm run release:publish -- --look` | Previews the version sync, release notes and commits that would be pushed. |
 | `npm run release:build` | Builds a signed installer for this computer in `release`. |
 | `npm run release:status` | Shows the latest release and runs in progress. |

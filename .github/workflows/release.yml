@@ -15,16 +15,37 @@ jobs:
         # The oldest Linux that has what the window needs, so that the package also works on newer ones.
         os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/cache@v4
+      # Reuse the native programs already built on main for the update trial.
+      - uses: actions/cache/restore@v4
         with:
-          path: engines/*/target/downloads
-          key: parts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engines/python/parts.json', 'engines/bash/parts.json') }}
+          path: |
+            engines/*/target/downloads
+            engines/scan/target/release
+          key: programs-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('engines/**/*.rs', 'engines/**/Cargo.toml', 'engines/**/Cargo.lock', 'engines/*/parts.json', 'packages/contracts/**', 'packages/i18n/**', 'scripts/contracts.mjs') }}
+          restore-keys: |
+            programs-${{ matrix.os }}-${{ runner.arch }}-
+            try-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            apps/desktop/src-tauri/target/release/.fingerprint
+            apps/desktop/src-tauri/target/release/build
+            apps/desktop/src-tauri/target/release/deps
+            !apps/desktop/src-tauri/target/release/.fingerprint/fledgent-*
+            !apps/desktop/src-tauri/target/release/build/fledgent-*
+            !apps/desktop/src-tauri/target/release/deps/fledgent-*
+          key: tauri-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: tauri-${{ matrix.os }}-${{ runner.arch }}-
       - if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
@@ -45,6 +66,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

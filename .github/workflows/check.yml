@@ -5,6 +5,9 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -14,19 +17,22 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # Without it a test that hangs would take six hours.
-    timeout-minutes: 120
+    timeout-minutes: 65
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/engines/scan/target
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-      # The app brings its own Python and Bash. These files only change with their versions.
       - uses: actions/cache@v4
         with:
-          path: engines/*/target/downloads
-          key: parts-${{ runner.os }}-${{ hashFiles('engines/python/parts.json', 'engines/bash/parts.json') }}
+          path: |
+            engines/*/target/downloads
+            engines/scan/target/release
+          key: programs-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('engines/**/*.rs', 'engines/**/Cargo.toml', 'engines/**/Cargo.lock', 'engines/*/parts.json', 'packages/contracts/**', 'packages/i18n/**', 'scripts/contracts.mjs') }}
+          restore-keys: programs-${{ matrix.os }}-${{ runner.arch }}-
       - run: npm ci
       # On Windows the usual folder has a short name (RUNNER~1), which is not its real path.
       - run: npm run check
