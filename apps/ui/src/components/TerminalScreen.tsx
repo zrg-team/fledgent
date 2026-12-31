@@ -76,7 +76,8 @@ export function TerminalScreen<Hit>({
     const place = box.current!
     const { screen, room, used, close } = openScreen(place, client ? 'client' : 'log')
     shown.current = screen
-    if (used) setReady(true)
+    // A reused screen still has to replay this session before onData can accept input.
+    setReady(false)
     const links = linkNames(
       screen,
       (name) => names.current?.find(name),
