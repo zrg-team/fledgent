@@ -1330,6 +1330,70 @@ button.row:hover {
     transform: scale(1.05, 0.93);
   }
 }
+
+/* ---------- A word in the sky ---------- */
+.chapter[data-side='foot'] {
+  justify-content: center;
+  text-align: center;
+}
+.chapter[data-side='foot'] .words {
+  max-width: 720px;
+}
+.chapter[data-side='foot'] .words > p {
+  max-width: none;
+  margin: 14px auto 0;
+}
+#sky h2 {
+  font-size: min(11vw, clamp(37px, min(4.5vw, 8svh), 70px));
+}
+#sky .words > p {
+  font-size: min(5vw, clamp(16.5px, 1.3vw, 19px));
+}
+/* Nobody can fly there without a mouse, or without movement. */
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  #sky .words > p .more {
+    display: none;
+  }
+}
+#write > span {
+  width: min(430px, 100%);
+  margin: 20px auto 0;
+}
+#write input {
+  height: 48px;
+  background: #050b17b8;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+#write .cta {
+  height: 48px;
+}
+#write > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 12px;
+  min-height: 30px;
+  margin-top: 9px;
+  color: #dcff8e;
+  font-size: 14.5px;
+}
+#share {
+  padding: 4px 2px;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--lime);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+#share:hover {
+  color: var(--lime);
+}
+
+/* ---------- The last words ---------- */
 .last {
   position: relative;
   flex-direction: column;
@@ -1813,7 +1877,8 @@ button.row:hover {
 .still #air,
 .still .corner,
 .still .paint,
-.still .crew {
+.still .crew,
+.still #sky {
   display: none;
 }
 .still .screen {

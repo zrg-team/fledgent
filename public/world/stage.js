@@ -30,7 +30,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     plates = Fl.signs.plates(kit),
     harness = Fl.harness.make(),
     cranes = Fl.cranes(kit),
-    army = Fl.army({ land, ground, mess, phone, team: Fl.team, size: crowd.SIZE, islets: harness.islets })
+    army = Fl.army({ land, ground, mess, phone, team: Fl.team, size: crowd.SIZE, islets: harness.islets }),
+    air = Fl.air({ army, ground, phone, tall: crowd.tall })
 
   const village = Fl.boxes.batch(kit, town.model.list, { turns: 0, arc: 0.12, waits: true }),
     others = Fl.boxes.batch(kit, harness.list, { turns: 0 })
@@ -194,7 +195,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   }
 
   // ---- The flag of the visitor ---------------------------------------------------------------------------------
-  const pointer = { at: null, place: null }
+  // `at` leads the flag, and `air` is the hand in the sky.
+  const pointer = { at: null, place: null, air: null }
   /** Where a line from the eye through this point of the screen goes. */
   function ray(x, y) {
     if (!back) return null
@@ -210,6 +212,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     const far = d[1] < -0.01 ? Math.min((0.5 - lastEye[1]) / d[1], 260) : 260
     return [lastEye[0] + d[0] * far, lastEye[2] + d[2] * far]
   }
+  /** Whether this point of the screen is on the word in the sky. */
+  const overAir = (x, y) => air.over(lastEye, ray(x, y))
   function leads(dt) {
     const t = state.seconds
     if (state.gather) flag.to(...state.gather)
@@ -544,11 +548,12 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       flat = { look: 0 }
     for (const people of [crowd.bits, army.list])
       for (const b of people) {
-        if (!b.load || !b.shown || b.near < 0.5) continue
+        if (!b.load || b.air || !b.shown || b.near < 0.5) continue
         const y = head(b, 0.18)[1]
         sparks.box(b.x, y, b.z, 0.38, 0.32, 0.36, b.load, flat)
       }
     army.signs(sparks, plates, t, dt, !!state.project)
+    air.draw(sparks, t)
     flag.draw(sparks, t)
     Fl.places.move(R, t, dt, wave.far, sparks, plates)
     if (s) for (const b of army.thrown) sparks.toss(head(b, 0.3), [site.x + (r() - 0.5) * 7, 1.4 + r() * s.project.work.high * 0.4, site.z + (r() - 0.5) * 6], s.colors[Math.floor(r() * s.colors.length)])
@@ -729,6 +734,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       far: wave.far, flag, work: !!s, party: state.seconds < state.glad || (!!p?.done && !p.quiet && state.seconds - p.since < 6.5 && p.since > p.start),
       stay: !!state.gather, colors: s?.colors, yaw, calm,
     })
+    air.update(Math.min(dt, 0.05), state.seconds, { eye: lastEye, way: pointer.air && ray(...pointer.air), yaw, now: calm || !state.running })
     state.plus = ease(state.plus, p ? 0 : 1, 6, dt)
     // It calls for the visitor when there is nothing else left to try.
     const calls = state.plusCall ? Math.max(0, Math.sin(state.seconds * 4.4)) : 0
@@ -966,9 +972,9 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     awake = true
   }
   return {
-    wave, flag, pointer, ground, mess,
+    wave, flag, pointer, ground, mess, air,
     R, state, camera, crowd, army, harness, sparks, plates, talk, land, town, site, extra, volume, center, sheet,
-    on, unite, reset, order, roofs, party, look, build, clear, finish, change, start, stop, tire, resize, frame, still, where, under, touch, lines, head, relight, speak, blendShot, floor,
+    on, unite, reset, order, roofs, party, look, build, clear, finish, change, start, stop, tire, resize, frame, still, where, under, overAir, touch, lines, head, relight, speak, blendShot, floor,
     get box() {
       return box
     },

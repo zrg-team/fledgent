@@ -120,7 +120,7 @@ describe('The landing page', { concurrency: 3 }, () => {
         assert.equal(lost, false, `the camera got lost at ${y}, near ${id}`)
         assert.ok(light > 60, `it is dark at ${y}, near ${id}`)
       }
-      assert.deepEqual([...seen], ['top', 'apart', 'together', 'see', 'grow', 'team', 'look', 'home', 'film', 'faq', 'get'])
+      assert.deepEqual([...seen], ['top', 'apart', 'together', 'see', 'grow', 'team', 'look', 'home', 'film', 'faq', 'sky', 'get'])
     }))
 
   test('leads the army with the mouse', (t) =>
@@ -226,6 +226,39 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.waitForFunction(() => document.querySelector('#video').paused)
     }))
 
+  test('writes a word in the sky', (t) =>
+    visit(t, async (page) => {
+      const there = (word) => page.waitForFunction((word) => window.eval('Fl.page.stage.air.word') === word && window.eval('Fl.page.stage.air.part') > 0.98, word)
+      /** How far somebody is away from their place in a letter. */
+      const apart = () => page.evaluate(() => Math.max(...Fl.page.stage.air.up.map((b) => Math.hypot(...b.fly.off))))
+      await to(page, 'sky')
+      await there('YOU')
+      await page.locator('#word').fill('hello')
+      await there('hello')
+      assert.match(await page.locator('#wrote').textContent(), /^\d+ Bits wrote “HELLO”\./)
+      // The mouse makes room, and a click scatters them.
+      await page.mouse.move(520, 120)
+      await page.mouse.move(640, 190, { steps: 12 })
+      const pushed = await apart()
+      assert.ok(pushed > 1, `nobody makes room: ${pushed}`)
+      await page.mouse.down()
+      await page.mouse.up()
+      await page.waitForTimeout(200)
+      const flown = await apart()
+      assert.ok(flown > pushed * 2, `nobody flies away: ${pushed}, ${flown}`)
+      // Later they come down again, all of them, and stand on the ground.
+      await to(page, 'get')
+      await page.waitForFunction(() => window.eval('Fl.page.stage.army.list').every((b) => !b.fly && !b.air))
+      const low = await page.evaluate(() => Math.min(...Fl.page.stage.army.list.filter((b) => !b.squad.islet).map((b) => b.y)))
+      assert.ok(low > -3, `somebody has fallen from the island: ${low}`)
+      // A link brings its word with it.
+      await page.evaluate(() => (location.hash = '#say=ahoy'))
+      await there('ahoy')
+      await page.reload()
+      await there('ahoy')
+      await at(page, 'sky')
+    }))
+
   test('works without movement', (t) =>
     visit(
       t,
@@ -247,7 +280,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       t,
       async (page) => {
         assert.ok(await page.locator('h1').isVisible())
-        assert.equal(await page.locator('[data-create]:visible, .tool:visible, .corner:visible').count(), 0)
+        assert.equal(await page.locator('[data-create]:visible, .tool:visible, #sky:visible, .corner:visible').count(), 0)
         assert.match(await page.locator('#names').textContent(), /\w+ and \w+/)
       },
       { javaScriptEnabled: false, live: false },

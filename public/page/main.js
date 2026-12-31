@@ -66,6 +66,53 @@
     rule.blur()
   }
 
+  const word = $('#word'),
+    share = $('#share')
+  let typing = 0
+  /** They write while one types. */
+  function write() {
+    clearTimeout(typing)
+    const text = word.value.trim(),
+      n = story?.write(text)
+    $('#wrote').replaceChildren(...(n && text ? [`${n} Bits wrote “${text.toUpperCase()}”.`, h('span.more', ' Nobody asked why.')] : []))
+    share.hidden = !n || !text
+  }
+  /** A link that brings the word with it. It stays in the address of the page and is sent to nobody. */
+  share.onclick = async () => {
+    const link = location.href.split('#')[0] + '#say=' + encodeURIComponent(word.value.trim())
+    let done = 'The link is copied. Send it to somebody who looks up.'
+    try {
+      await navigator.clipboard.writeText(link)
+    } catch {
+      history.replaceState(null, '', link)
+      done = 'The link is in the address bar now.'
+    }
+    $('#wrote').textContent = done
+    share.hidden = true
+  }
+  /** Whoever comes with such a link sees the word first. */
+  function arrive() {
+    const text = [...(new URLSearchParams(location.hash.slice(1)).get('say') ?? '')].slice(0, 14).join('').trim()
+    if (!text || !stage) return
+    const to = () => scrollTo({ top: story.chapters.find((c) => c.id === 'sky').middle, behavior: 'instant' })
+    to()
+    // With the right letters the page is a little longer or shorter.
+    document.fonts?.ready.then(() => setTimeout(to, 60))
+    story.write(text)
+    $('#wrote').textContent = 'Somebody had this written in the sky for you.'
+  }
+  word.oninput = () => {
+    clearTimeout(typing)
+    typing = setTimeout(write, 420)
+  }
+  $('#write').onsubmit = (e) => {
+    e.preventDefault()
+    word.value ||= word.placeholder
+    write()
+    sound.play('work')
+    word.blur()
+  }
+
   const jobs = ['Planner', 'Builder', 'Designer', 'Reviewer', 'Tester', 'Guard', 'Writer', 'Researcher']
   const team = story?.meet.team ?? [11, 0, 3, 1, 2, 4, 6, 7]
   $('#faces').append(
@@ -301,7 +348,8 @@
   function aim() {
     if (!mouse || inRoom() || document.querySelector('dialog[open]')) return
     const [x, y] = mouse
-    if (story.now?.id === 'team' || covers().some((b) => x > b.left - 20 && x < b.right + 20 && y > b.top - 12 && y < b.bottom + 12)) lead.stay(story.now?.at)
+    pointer.air = mouse
+    if (story.now?.id === 'team' || stage.overAir(x, y) || covers().some((b) => x > b.left - 20 && x < b.right + 20 && y > b.top - 12 && y < b.bottom + 12)) lead.stay(story.now?.at)
     else lead.to(x, y)
   }
   addEventListener('pointermove', (e) => {
@@ -311,7 +359,7 @@
     if (stage.state.running) follow(e)
   })
   document.addEventListener('pointerleave', () => {
-    mouse = null
+    mouse = pointer.air = null
     lead.stay()
   })
   canvas.addEventListener('pointerdown', (e) => {
@@ -344,10 +392,15 @@
     canvas.classList.remove('held')
     const h_ = hold
     hold = null
+    const flies = !!h_ && h_.far < 7 && e.type !== 'pointercancel' && stage.overAir(e.clientX, e.clientY) && stage.air.scatter()
     // Where the finger was last, the flag stays.
     if (e.pointerType === 'touch') {
-      mouse = null
+      mouse = pointer.air = null
       lead.stay()
+    }
+    if (flies) {
+      sound.play('hop')
+      return once()
     }
     if (!h_ || h_.far > 6 || e.type === 'pointercancel' || inRoom()) return
     const it = stage.under(e.clientX, e.clientY)
@@ -398,6 +451,9 @@
   early.append(...builder.copies())
   document.body.append(early)
   setTimeout(() => early.remove(), 1600)
+
+  addEventListener('hashchange', arrive)
+  arrive()
 
   // ---- Off we go -------------------------------------------------------------------------------------------------------
   canvas.addEventListener('webglcontextlost', (e) => {

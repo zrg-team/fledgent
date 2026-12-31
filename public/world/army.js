@@ -329,7 +329,8 @@ Fl.army = ({ land, team, ground, mess, size, islets, phone }) => {
     flag.crowd = led.length
     flag.reach = ease(flag.reach, crowd + 2.2, 4, dt)
     for (const s of squads) if (!s.islet) {
-      s.follows = far > 40 && !work && (stay || flag.idle < 9 + s.rank * 0.22 || s.rank < 14)
+      // Whoever flies needs no place on the ground.
+      s.follows = far > 40 && !work && !(s.away > 12) && (stay || flag.idle < 9 + s.rank * 0.22 || s.rank < 14)
       if (!s.follows) leave(s)
     }
     if (far > 40 && !work) arrange(flag)
@@ -357,6 +358,7 @@ Fl.army = ({ land, team, ground, mess, size, islets, phone }) => {
           b.shown = clock > b.born + 0.4 ? 1 : clock > b.born ? back((clock - b.born) / 0.4) : 0
           if (!b.shown) continue
         }
+        if (b.air) continue
         const ax = b.x - site.x,
           az = b.z - site.z,
           away = Math.sqrt(ax * ax + az * az)

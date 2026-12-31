@@ -54,6 +54,7 @@
     <script defer src="world/bits.js"></script>
     <script defer src="world/crowd.js"></script>
     <script defer src="world/army.js"></script>
+    <script defer src="world/air.js"></script>
     <script defer src="world/signs.js"></script>
     <script defer src="world/harness.js"></script>
     <script defer src="world/sparks.js"></script>
@@ -306,6 +307,23 @@
               </div>
             </article>
           </div>
+        </div>
+      </section>
+
+      <section id="sky" class="chapter" data-side="foot">
+        <div class="words">
+          <h2>Your word counts.</h2>
+          <p>Type one and they write it in the sky. <span class="more">Then fly through it with your mouse.</span></p>
+          <form class="tell" id="write">
+            <span>
+              <input id="word" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="HELLO" aria-label="Your word" />
+              <button class="cta small" type="submit">Write it</button>
+            </span>
+            <div>
+              <p id="wrote" role="status"></p>
+              <button type="button" id="share" hidden>Copy a link to it</button>
+            </div>
+          </form>
         </div>
       </section>
 

@@ -32,6 +32,7 @@ body::before {
 }
 /* What only works with a script. */
 .crew,
+#sky,
 .hint,
 .tool,
 .cuts,

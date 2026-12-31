@@ -5,7 +5,7 @@
  */
 Fl.story = (stage, { phone, calm }) => {
   const { clamp, smooth, mix, ease } = Fl.math
-  const { talk, harness, site, state, extra, army, flag, wave } = stage
+  const { talk, harness, site, state, extra, army, air, flag, wave } = stage
   const $ = (s) => document.querySelector(s)
   const root = document.documentElement
   const S = Fl.signs.all
@@ -41,6 +41,8 @@ Fl.story = (stage, { phone, calm }) => {
       home: { ...desk.shot, far: big(249, 262), shift: [0, tall ? -0.08 : -0.31] },
       // What one does in the small window can be seen from here.
       wide: { at: [site.x - 5, 3.4, site.z + 6], yaw: 0.06, pitch: 0.25, far: big(66, 88), fov: 30, shift: raised(0.4), blur: 2.4 },
+      // Low over the island, so that the word stands in front of the stars.
+      sky: { at: [1, 9, 6], yaw: -0.12, pitch: 0.16, far: big(112, 128), fov: 30, shift: [0, tall ? 0.1 : -0.12], blur: 1 },
       sun: { at: [1, 0, 3], yaw: -0.16, pitch: 0.64, far: big(112, 126), fov: 30, shift: [0, tall ? 0.44 : 0.4], blur: 1 },
     }
     // The chapters keep the same pictures when the window gets another shape.
@@ -61,6 +63,7 @@ Fl.story = (stage, { phone, calm }) => {
     { id: 'home', shot: shots.home, from: shots.door, time: 3.7, join: 1, wires: 0, order: 1 },
     { id: 'film', shot: shots.home, time: 4, join: 1, wires: 0, order: 1 },
     { id: 'faq', shot: shots.home, to: shots.door, time: 4.1, join: 1, wires: 0, order: 1 },
+    { id: 'sky', shot: shots.sky, time: 4.3, join: 1, wires: 0, order: 1, at: [1, 10] },
     { id: 'get', shot: shots.sun, time: 5, join: 1, wires: 0, order: 1, at: [2, 7] },
   ]
   for (const c of chapters) {
@@ -87,7 +90,7 @@ Fl.story = (stage, { phone, calm }) => {
     shots.top.shift[1] = Math.max(-0.45, Math.min(tall ? -0.3 : -0.27, 1 - plus - (foot / high) * 2))
     for (const c of chapters) {
       const w = c.words.getBoundingClientRect()
-      const middle = w.top + top + w.height / 2 - high * (c.side === 'top' ? (tall ? 0.27 : 0.285) : tall && c.side !== 'film' && c.side !== 'dark' ? 0.66 : 0.5)
+      const middle = w.top + top + w.height / 2 - high * (c.side === 'top' ? (tall ? 0.27 : 0.285) : c.side === 'foot' ? (tall ? 0.72 : 0.8) : tall && c.side !== 'film' && c.side !== 'dark' ? 0.66 : 0.5)
       // Below the picture the end of the words is always above the buttons for sound and pause.
       const lowest = tall && (c.side === 'left' || c.side === 'right') ? w.bottom + top - high + 78 : 0
       c.middle = c.id === 'top' ? 0 : Math.max(0, middle, lowest)
@@ -100,6 +103,10 @@ Fl.story = (stage, { phone, calm }) => {
     const end = document.documentElement.scrollHeight - high,
       last = chapters.at(-1)
     last.middle = Math.min(last.middle, end)
+    // A word in the sky is never wider than the window.
+    const { far, fov } = shots.sky,
+      a = innerWidth / high
+    air.fit(Math.min(56, (far - 4) * 2 * lens(fov, a) * a * 0.86), tall ? 19 : 17.5, state.seconds)
     if (now && !held) state.veilGoal = shade(now)
   }
   // How dark it is behind the words: left, right, top, bottom, everywhere, and where the top and the bottom end.
@@ -109,6 +116,7 @@ Fl.story = (stage, { phone, calm }) => {
     right: (c) => (tall ? below(c) : [0, 0.93, 0.5, 0, 0, 0.6, 0.5, c.edge]),
     film: () => [0, 0, 0.6, 0, 0, 0.6, 0.5, 0.5],
     dark: () => [0, 0, 0, 0, 0.74, 0.5, 0.5, 0.5],
+    foot: () => [0, 0, 0.3, 0.82, 0, 0.14, tall ? 0.7 : 0.44, 0.5],
     bottom: () => [0, 0, 0.5, 0.72, 0, 0.76, tall ? 0.66 : 0.52, 0.5],
   }
   const below = (c) => [0, 0, 0.5, 0.96, 0, 0.6, Math.max(0.78, Math.min(1.12, c.rise + 0.2)), 0.5]
@@ -262,6 +270,10 @@ Fl.story = (stage, { phone, calm }) => {
       else choose(picked ?? 0)
     }
     if (c.id === 'grow') later(1.4, () => told || chorus('Never deploy on Fridays.', phone ? 3 : 6))
+    if (c.id === 'sky') {
+      turn = 0
+      fly(typed ?? sayings()[0])
+    } else air.write('', state.seconds)
     if (c === see && !own() && state.project?.name !== 'your-project') example(1)
   }
   function leave(c) {
@@ -300,6 +312,37 @@ Fl.story = (stage, { phone, calm }) => {
     })
   }
 
+  // ---- A word in the sky -------------------------------------------------------------------------------------------
+  let typed = null,
+    turn = 0,
+    change = 0
+  /** What they write as long as nobody has said anything. */
+  const sayings = () => [...(own() && state.project.name.length < 15 ? [state.project.name] : []), 'YOU', 'LEAD', 'THEY', 'BUILD']
+  function fly(text) {
+    air.write(text, state.seconds)
+    change = state.seconds + 6.4
+  }
+  // Everybody who stays on the ground has an opinion.
+  const cries = [
+    'Left! No, the other left.', 'Who holds the sign? Me. Always me.', 'I can read it from here!', 'Is this in the docs?', 'Do not look down!', 'I would join, but heights…',
+    'One of them is asleep.', 'I wanted to be the dot.', 'No meeting. They just went.', 'Can somebody merge the O?', 'It compiles! It even flies.',
+  ]
+  let cried = 0
+  function cry() {
+    next = state.seconds + 2.3
+    const text = cries[cried % cries.length]
+    for (const b of bearers()) {
+      // Not right beside the flag, where the name of the visitor is.
+      if (Math.abs(b.x - flag.x) > 8 && talk.say(above(b), text, { sign: b.sign, ms: 3200 })) return cried++
+    }
+  }
+  /** The word of the visitor. Without one they go on with their own. */
+  function write(text) {
+    typed = text || null
+    fly(typed ?? sayings()[turn % sayings().length])
+    return air.up.length
+  }
+
   // ---- One place ---------------------------------------------------------------------------------------------------
   const spots = { tasks: [tasks.x + 1, tasks.z + 7], running: [running.x - 3, running.z + 6.6], memory: [memory.x - 2, memory.z - 6], skills: [skills.x + 5, skills.z + 7] }
   /** The small window shows another part of the project, and the camera goes there. */
@@ -329,7 +372,8 @@ Fl.story = (stage, { phone, calm }) => {
     'I write it down, so you never explain it twice.',
     'I read all the docs. Even the boring ones.',
   ]
-  const spot = Fl.math.light('#fff0d0', 1.5)
+  const spot = Fl.math.light('#fff0d0', 1.5),
+    shine = Fl.math.light('#d1fe69', 0.9)
   let picked = null,
     focus = null
   function choose(k) {
@@ -355,13 +399,19 @@ Fl.story = (stage, { phone, calm }) => {
     }
     const open = desk.near(stage.camera.now)
     desk.batch.shown = open
-    extra.points = open ? desk.points : focus != null && meet.seat(focus) ? [{ at: [meet.seat(focus).x - 1.2, 2.8, meet.seat(focus).z + 3], reach: 7, color: spot }] : null
+    // The letters shine on the roofs.
+    const glow = air.part * (1 - state.dim)
+    extra.points = open ? desk.points : glow > 0.05 ? [{ at: [air.sky.at[0], 17, air.sky.at[2]], reach: 38, color: shine.map((v) => v * glow) }] : focus != null && meet.seat(focus) ? [{ at: [meet.seat(focus).x - 1.2, 2.8, meet.seat(focus).z + 3], reach: 7, color: spot }] : null
     extra.clouds = open ? 0 : 1
     for (let i = queue.length - 1; i >= 0; i--)
       if (state.seconds >= queue[i].at) {
         const [q] = queue.splice(i, 1)
         q.fn()
       }
+    if (now?.id === 'sky') {
+      if (!typed && !calm && state.seconds > change) fly(sayings()[++turn % sayings().length])
+      if (rest > 0.6 && state.seconds > next) cry()
+    }
     if (!held && rest > 0.55 && state.seconds > next && (now?.id === 'apart' ? wave.far < 20 : now?.id === 'together' && wave.far > 72)) question(now.id === 'together')
   })
   measure()
@@ -371,6 +421,7 @@ Fl.story = (stage, { phone, calm }) => {
     chorus,
     tell,
     choose,
+    write,
     see: look,
     peek,
     meet,
