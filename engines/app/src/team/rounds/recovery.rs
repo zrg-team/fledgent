@@ -1,6 +1,7 @@
 //! Older builds could save an assistant progress report during a tool call.
 //! Repair only a proven prefix of the same member's same tagged turn.
-use super::{documents, Chat, Client, Res, Service, Store};
+use super::{documents, Chat, Res, Service, Store};
+use crate::clients::own;
 use rusqlite::params;
 use serde_json::{json, Value};
 
@@ -45,7 +46,7 @@ pub(super) fn repair(app: &Service, s: &Store, agent: &str, root: &str) -> Res<b
     let mut changes = Vec::new();
     for person in &chat.participants {
         let Some(key) = person.session_id.as_deref() else { continue };
-        if person.client != Client::Claude || !s.db.query_row(
+        if !own(person.client).recovers_partial_team_answers() || !s.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM member_sessions WHERE agent=? AND client=? AND session=? AND member=?)",
             params![agent, person.client.name(), key, person.agent_id], |r| r.get::<_, bool>(0),
         )? {

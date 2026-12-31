@@ -42,15 +42,12 @@ Set the version in the root `package.json` and write its notes under a matching 
 | --- | --- |
 | `npm run release:publish` | Synchronizes and commits the version files, pushes `main`, and waits for **Check Fledgent** and **Try an update**. After they pass, GitHub builds and signs the Windows, macOS (Apple silicon and Intel), and Linux installers and publishes them with `latest.json`. |
 | `npm run release:try` | Builds and tests updating the Windows, Linux, and both Mac installers from GitHub's `main` branch. |
-| `npm run release:publish -- --look` | Previews the version sync, release notes and commits that would be pushed. |
-| `npm run release:build` | Builds a signed installer for this computer in `release`. |
-| `npm run release:status` | Shows the latest release and runs in progress. |
 
 If you stop waiting before the tag goes out, run the publish command again to resume. If a check fails, resolve it on GitHub first. After the tag goes out, GitHub continues on its own.
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
 
-- **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub. The owner of the project has a copy of it in `~/.tauri/fledgent-update.key`, where `release:build` finds it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
+- **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub. The owner of the project has a copy of it in `~/.tauri/fledgent-update.key`, where `desktop:release` finds it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
 - **The trial.** `.github/workflows/try-update.yml` installs one version and updates it to the next, on Windows, macOS and Linux, while sessions are running. It starts by itself when something about updates changes. `scripts/try-update.mjs` installs and removes the app, so it runs only on the machines of GitHub.
 - **Programs that keep running.** `fledgent-term`, `fledgent-wait` and `fledgent-tray` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
 

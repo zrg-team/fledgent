@@ -122,6 +122,10 @@ pub trait Own: Sync {
     fn screen_reply(&self) -> Option<fn(&str, &str, usize) -> Option<String>> {
         None
     }
+    /// Whether older Team builds saved unfinished tool-turn replies for this client.
+    fn recovers_partial_team_answers(&self) -> bool {
+        false
+    }
     /// Whether a session has surely read its instructions. `task`: it began with a request.
     fn has_read(&self, _task: bool) -> bool {
         true

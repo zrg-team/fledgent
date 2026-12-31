@@ -16,6 +16,9 @@ on:
       - 'tests/session.mjs'
       - 'scripts/try-update.mjs'
       - '.github/workflows/try-update.yml'
+concurrency:
+  group: try-update-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 permissions:
   contents: read
 jobs:
