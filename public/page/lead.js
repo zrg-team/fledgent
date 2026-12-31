@@ -48,8 +48,8 @@ Fl.lead = (stage, { phone, calm }) => {
   const label = () => (flag.on > 0.4 ? [flag.x, flag.y + 4.25, flag.z] : null)
   let tag = false
   stage.on('frame', ({ dt }) => {
-    // The name on it: this is the visitor, and nobody else.
-    const wanted = !root.classList.contains('indoors')
+    // The name on it: this is the visitor, and nobody else. Below a word in the sky a narrow window has no room for it.
+    const wanted = !root.classList.contains('indoors') && !(root.dataset.at === 'sky' && innerWidth < 700)
     if (wanted !== tag) {
       tag = wanted
       if (wanted) talk.label('you', label, 'You', { cls: 'you', shy: true })

@@ -151,6 +151,17 @@ describe('The landing page', { concurrency: 3 }, () => {
       await voices('(said) => new Set(said).size > 1')
       await to(page, 'together')
       await voices('(said) => said.length > 1 && new Set(said).size === 1')
+      // At the end they talk about the word in the sky, and not in front of it.
+      await to(page, 'sky')
+      await page.waitForFunction(() => window.eval('Fl.page.stage.air.part') > 0.98 && document.querySelector('#air .say:not(.gone)'))
+      const { word, said } = await page.evaluate(() => {
+        const { air, where, head } = Fl.page.stage
+        return {
+          word: Math.max(...air.up.map((b) => where(head(b))[1])),
+          said: Math.min(...[...document.querySelectorAll('#air .say:not(.gone) span')].map((s) => s.getBoundingClientRect().top)),
+        }
+      })
+      assert.ok(said > word - 6, `somebody talks in front of the word: ${said}, ${word}`)
     }
     await visit(t, listen)
     await visit(t, listen, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
