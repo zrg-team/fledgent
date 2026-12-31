@@ -250,17 +250,38 @@ test('a session that breaks off leaves nothing to repair', { timeout: 120000 }, 
   const w = await world(t)
   w.set(true, true)
   const before = files(w)
+  const windows = process.platform === 'win32'
   for (const name of clients) {
     const open = spawn(program, ['run', '--client', name], {
-      ...{ cwd: w.root, env: { ...w.env, WAIT: '1' }, stdio: ['ignore', 'pipe', 'ignore'] },
+      cwd: w.root,
+      env: { ...w.env, WAIT: '1' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+      detached: !windows,
     })
-    const [said] = await once(open.stdout, 'data')
+    const closed = once(open, 'close')
+    let stopped = false
+    const stop = () => {
+      if (stopped || !open.pid) return
+      stopped = true
+      if (windows) {
+        spawnSync('taskkill', ['/PID', String(open.pid), '/T', '/F'], { stdio: 'ignore' })
+      } else {
+        // The client inherits stdout. Killing only its launcher leaves the pipe open.
+        try {
+          process.kill(-open.pid, 'SIGKILL')
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error
+        }
+      }
+    }
+    t.after(stop)
+    const output = once(open.stdout, 'data')
+    const [said] = await Promise.race([output, closed.then(() => [])])
     assert.match(String(said), /args/)
     // As when the computer loses its power. The setting changes while it is still open, too.
     w.run('on-demand', name === 'codex' ? 'on' : 'off')
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(open.pid), '/T', '/F'])
-    else open.kill('SIGKILL')
-    await once(open, 'exit')
+    stop()
+    await closed
     assert.deepEqual(files(w), before)
   }
   w.run('on-demand', 'on')
