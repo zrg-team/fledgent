@@ -1,109 +1,9 @@
-// Prepared browser examples. They never read files or start an AI session.
-const Projects = (() => {
-  const templates = [
-    {
-      title: 'Harbor Bakery',
-      type: 'Bakery site',
-      rules: ['Offer the olive loaf on Fridays only', 'Offer the olive loaf on Saturdays only'],
-      steps: [
-        'Planning a menu around the pickup date.',
-        'Building a date picker and a shopping bag.',
-        'Checking the olive loaf on both days.',
-      ],
-      hint: 'Change the pickup day. Does the olive loaf follow your rule?',
-      render: bakery,
-    },
-    {
-      title: 'Star Catcher',
-      type: 'Arcade game',
-      rules: ['Gold stars score double', 'Blue stars score double'],
-      steps: [
-        'Sketching a sky full of falling stars.',
-        'Adding motion, controls and a score counter.',
-        'Checking which stars earn double points.',
-      ],
-      hint: 'Move the Bit with your finger, mouse or arrow keys. Catch 15 points before time runs out.',
-      render: arcade,
-    },
-    {
-      title: 'Bit Beats',
-      type: 'Beat maker',
-      rules: ['Use a bright major scale', 'Use a dreamy minor scale'],
-      steps: [
-        'Choosing four notes for your scale.',
-        'Connecting eight steps to a little synthesizer.',
-        'Checking the melody and the loop timing.',
-      ],
-      hint: 'Turn steps on or off, then press Play to hear the loop.',
-      render: beats,
-    },
-  ]
-  let audio
-  function enableAudio() {
-    if (!window.AudioContext) return
-    audio ??= new AudioContext()
-    if (audio.state === 'suspended') audio.resume().catch(() => {})
-  }
-  function note(n, length = 0.15, delay = 0, type = 'triangle') {
-    if (!audio) return
-    const now = audio.currentTime + delay
-    const wave = audio.createOscillator(),
-      gain = audio.createGain()
-    wave.frequency.value = 440 * 2 ** ((n - 69) / 12)
-    wave.type = type
-    gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.exponentialRampToValueAtTime(0.095, now + 0.012)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + length)
-    wave.connect(gain).connect(audio.destination)
-    wave.start(now)
-    wave.stop(now + length + 0.01)
-  }
-  function picture(canvas, kind) {
-    const c = canvas.getContext('2d')
-    const block = (x, y, w, h, color) => {
-      c.fillStyle = color
-      c.fillRect(x, y, w, h)
-    }
-    const cream = '#fff5bd',
-      coral = '#fc8057',
-      sky = '#8bc3ff'
-    if (kind === 0) {
-      block(6, 11, 20, 17, '#bf6349')
-      block(8, 13, 16, 14, '#ffb361')
-      block(17, 17, 5, 10, '#66304a')
-      block(9, 18, 6, 5, '#724536')
-      block(10, 19, 4, 3, cream)
-      block(8, 5, 16, 5, coral)
-      block(6, 7, 20, 4, coral)
-      for (let i = 0; i < 6; i++) {
-        block(4 + i * 4, 10, 4, 5, i % 2 ? coral : cream)
-        block(5 + i * 4, 15, 2, 1, i % 2 ? coral : cream)
-      }
-      block(4, 27, 24, 2, '#805552')
-    } else if (kind === 1) {
-      block(5, 3, 22, 13, '#c3a0ff')
-      block(7, 5, 18, 10, '#48315c')
-      block(10, 8, 3, 3, sky)
-      block(18, 10, 4, 2, cream)
-      block(3, 16, 26, 5, '#b478fa')
-      block(3, 20, 26, 2, '#7952ae')
-      block(5, 22, 22, 7, '#563e8e')
-      block(9, 14, 2, 5, cream)
-      block(8, 13, 4, 3, coral)
-      block(20, 17, 3, 2, cream)
-      block(24, 17, 2, 2, coral)
-      block(13, 24, 6, 2, '#181d38')
-    } else {
-      block(3, 8, 26, 18, '#289c99')
-      block(4, 10, 24, 13, '#96fff2')
-      block(7, 6, 2, 3, cream)
-      block(12, 6, 2, 3, coral)
-      block(6, 11, 20, 3, '#143954')
-      for (let i = 0; i < 7; i++) block(6 + i * 3, 15, 2, 7, cream)
-      for (const i of [1, 2, 4, 5, 6]) block(5 + i * 3, 15, 2, 4, '#163441')
-      block(24, 4, 2, 5, cream)
-      block(22, 7, 3, 2, cream)
-    }
+/** Results that work right in the page. They are prepared examples: no session runs and no file is read. */
+Fl.play = (() => {
+  const list = {
+    bakery: { title: 'The bakery is open', hint: 'The olive loaf is for Fridays only. Change the pickup day and see for yourself.', rule: 0, render: bakery },
+    arcade: { title: 'Star Catcher', hint: 'Catch 15 points with your finger, mouse or arrow keys. Gold counts double.', rule: 0, render: arcade },
+    boombox: { title: 'Bit Beats', hint: 'Turn steps on or off, then press Play. This one has sound.', rule: 0, render: beats },
   }
   function bakery(out, rule) {
     out.innerHTML =
@@ -275,10 +175,10 @@ const Projects = (() => {
         b.setAttribute('aria-pressed', r === [3, 2, 1, 2, 0, 1, 2, 1][i])
         b.style.setProperty('--tone', ['#c1a8ff', '#ffb85e', '#6ee7db', '#cefa75'][r])
         b.onclick = () => {
-          enableAudio()
+          Fl.sound.start()
           const on = b.getAttribute('aria-pressed') !== 'true'
           b.setAttribute('aria-pressed', on)
-          if (on && !timer) note(notes[r], 0.38)
+          if (on && !timer) Fl.sound.note(notes[r], 0.38)
         }
         cells.push(b)
         pad.append(b)
@@ -288,7 +188,7 @@ const Projects = (() => {
       cells.forEach((b, i) => {
         const active = i % 8 === index
         b.classList.toggle('beat', active)
-        if (active && b.getAttribute('aria-pressed') === 'true') note(notes[Math.floor(i / 8)], 0.45)
+        if (active && b.getAttribute('aria-pressed') === 'true') Fl.sound.note(notes[Math.floor(i / 8)], 0.45)
       })
       index = (index + 1) % 8
       timer = setTimeout(tick, 30000 / Number(bpm.value))
@@ -306,12 +206,12 @@ const Projects = (() => {
         stop()
         return
       }
-      enableAudio()
+      Fl.sound.start()
       play.textContent = 'Stop'
       tick()
     }
     clear.onclick = () => cells.forEach((b) => b.setAttribute('aria-pressed', false))
     return stop
   }
-  return { templates, picture, enableAudio, note }
+  return list
 })()

@@ -1,174 +1,214 @@
-// Optional end-to-end coverage. With Playwright and Chromium available, run
+// Optional end-to-end coverage of the landing page. With Playwright and Chromium available, run
 // node scripts/pages.mjs and then node --test tests/pages.browser.mjs.
+// PAGES_CHANNEL=chrome takes the Chrome that is installed.
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { test } from 'node:test'
-import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { extname } from 'node:path'
+import { after, before, describe, test } from 'node:test'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const root = new URL('../public/', import.meta.url)
 const types = {
+  '.css': 'text/css',
   '.html': 'text/html',
   '.js': 'text/javascript',
-  '.woff2': 'font/woff2',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.css': 'text/css',
   '.mp4': 'video/mp4',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
 }
 
-test('GitHub Pages project path, simulated handoffs and playable results', async (t) => {
-  const errors = []
-  const server = createServer(async (req, res) => {
-    const file =
-      req.url === '/fledgent/'
-        ? 'index.html'
-        : req.url.match(/^\/fledgent\/((?:media\/)?[\w-]+\.[a-z0-9]+)$/)?.[1]
-    if (req.url === '/favicon.ico') {
-      res.writeHead(204).end()
-      return
-    }
-    if (file && types[extname(file)]) {
+describe('The landing page', { concurrency: 3 }, () => {
+  let server, browser, home
+  before(async () => {
+    // Like GitHub Pages: below the name of the repository.
+    server = createServer(async (req, res) => {
+      const path = new URL(req.url, 'http://x').pathname
+      const file = path === '/fledgent/' ? 'index.html' : path.match(/^\/fledgent\/((?:\w+\/)?[\w.-]+)$/)?.[1]
       try {
-        const data = await readFile(new URL(file, root))
-        res
-          .writeHead(200, { 'Content-Type': types[extname(file)], 'Content-Length': data.length })
-          .end(data)
-        return
-      } catch {}
-    }
-    errors.push(req.url)
-    res.writeHead(404).end()
+        const data = await readFile(new URL(file ?? 'missing', root)),
+          type = { 'Content-Type': types[extname(file)] ?? 'text/plain', 'Accept-Ranges': 'bytes' }
+        // One can only jump to a chapter of the film when the server gives out parts of it.
+        const part = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/)
+        if (part) {
+          const from = +part[1],
+            to = part[2] ? +part[2] : data.length - 1
+          res.writeHead(206, { ...type, 'Content-Range': `bytes ${from}-${to}/${data.length}`, 'Content-Length': to - from + 1 })
+          res.end(data.subarray(from, to + 1))
+        } else res.writeHead(200, { ...type, 'Content-Length': data.length }).end(data)
+      } catch {
+        res.writeHead(404).end()
+      }
+    })
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+    home = `http://127.0.0.1:${server.address().port}/fledgent/`
+    browser = await chromium.launch({ channel: process.env.PAGES_CHANNEL })
   })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => server.close())
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
-  const page = await browser.newPage()
-  page.setDefaultTimeout(4500)
-  page.on('pageerror', (err) => errors.push(err.message))
-  const url = 'http://127.0.0.1:' + server.address().port + '/fledgent/'
-  const el = (s) => page.locator(s).first()
-  const click = (s) => el(s).click()
-  const content = (s) => el(s).textContent()
-  const build = async () => {
-    await click('#skip')
-    await click('#show')
+  after(async () => {
+    await browser?.close()
+    server?.close()
+  })
+
+  /**
+   * The page in a window of its own. Every mistake and every missing file counts at the end. Without a graphics card
+   * there is a still picture instead of the village, and nothing to check in it.
+   */
+  async function visit(t, use, { live = true, ...options } = {}) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, ...options }),
+      page = await context.newPage(),
+      errors = []
+    page.setDefaultTimeout(20_000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`))
+    try {
+      await page.goto(home)
+      if (live) await page.locator('html:is(.live, .still)').waitFor()
+      if (live && (await page.locator('html.still').count())) return t.skip('needs a graphics card')
+      await use(page)
+    } finally {
+      await context.close()
+    }
+    assert.deepEqual(errors, [])
   }
-  await page.goto(url)
-  assert.equal(await el('#world').getAttribute('data-bits'), '216')
-  assert.equal(await page.locator('#world input,dialog input').count(), 0)
-  await page.evaluate(() => document.fonts.ready)
-  for (const [width, height] of [
-    [320, 640],
-    [390, 844],
-    [768, 1024],
-    [1366, 768],
-  ]) {
-    await page.setViewportSize({ width, height })
-    await page.waitForFunction(
-      () =>
-        document.querySelector('#actors').width === innerWidth &&
-        document.querySelector('.agent').getBoundingClientRect().right < innerWidth,
-    )
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
-    const buttons = await page
-      .locator('.agent')
-      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
-    assert.ok(buttons[0].left >= -1 && buttons[2].right <= width + 1, JSON.stringify(buttons))
-    assert.ok(
-      buttons[0].right < buttons[1].left && buttons[1].right < buttons[2].left,
-      JSON.stringify(buttons),
-    )
+  const button = (page, name, inside = 'dialog.win') => page.locator(`${inside} button`, { hasText: name }).first()
+  const to = (page, id) => page.evaluate((id) => scrollTo({ top: Fl.page.story.chapters.find((c) => c.id === id).middle, behavior: 'instant' }), id)
+  const at = (page, id) => page.locator(`html[data-at="${id}"]`).waitFor()
+  /** From the last step of the window to the card with the questions, without waiting for every brick. */
+  async function built(page, name) {
+    await page.locator('#hud button').click()
+    await page.locator('#ready').waitFor()
+    assert.equal(await page.locator('#ready h2').textContent(), `${name} is ready`)
   }
-  const view = () => el('#world').getAttribute('data-yaw')
-  const initial = await view()
-  await page.mouse.move(665, 387)
-  await page.mouse.down()
-  await page.mouse.move(787, 393, { steps: 5 })
-  await page.mouse.up()
-  assert.notEqual(await view(), initial)
-  await click('#in')
-  assert.equal(await el('#world').getAttribute('data-zoom'), '1.20')
-  await click('#reset')
-  assert.equal(await view(), initial)
-  await click('#roster')
-  assert.equal(await page.locator('#members button').count(), 216)
-  await click('#members button:nth-child(65)')
-  assert.ok((await content('#bio')).length > 0)
-  await click('#find')
-  assert.equal(await el('#world').getAttribute('data-zoom'), '1.45')
-  await click('#reset')
-  await el('.agent:nth-child(3)').press('Enter')
-  assert.match(await content('#role'), /OpenCode/)
-  await click('#assign')
-  assert.match(await content('#step'), /OpenCode/)
-  await click('#cancel')
-  await click('#intro [data-add]')
-  assert.equal(await content('#project-title'), 'Harbor Bakery')
-  assert.match(await content('#step'), /Claude Code/)
-  await click('#rule')
-  assert.match(await content('#rule'), /Saturdays/)
-  await click('#motion')
-  const paused = await content('.meter span')
-  await page.waitForTimeout(180)
-  assert.equal(await content('.meter span'), paused)
-  await click('#motion')
-  await click('#next')
-  assert.equal(await content('#place'), 'Ember Hills')
-  await click('#intro [data-add]')
-  await build()
-  await click('.arcade button')
-  await page.keyboard.press('ArrowLeft')
-  await page.waitForFunction(() => document.querySelector('.score span:last-child').textContent !== '20s')
-  await click('#back')
-  await click('#next')
-  await click('#intro [data-add]')
-  await click('#rule')
-  await build()
-  assert.match(await content('.keys'), /E♭4/)
-  await click('.transport button')
-  await el('.beat').waitFor()
-  await click('.transport button')
-  await click('.transport button:nth-child(2)')
-  assert.equal(await page.locator('.keys [aria-pressed=true]').count(), 0)
-  await click('.keys button')
-  assert.equal(await page.locator('.keys [aria-pressed=true]').count(), 1)
-  await click('#back')
-  await click('#next')
-  assert.equal(await content('#project-title'), 'Harbor Bakery')
-  await el('#show').waitFor({ timeout: 18000 })
-  await click('#show')
-  assert.equal(await page.locator('.loaves button').count(), 2)
-  await click('.dates button:last-child')
-  assert.equal(await page.locator('.loaves button').count(), 3)
-  await click('.loaves button:last-child')
-  assert.match(await content('.bakery p'), /1 loaf/)
-  await click('#remember')
-  await click('#result [data-pick]')
-  await click('#samples button')
-  assert.match(await content('#rule'), /Saturdays/)
-  await click('#roster')
-  await click('#members button:nth-child(115)')
-  const assistant = await content('#bitname')
-  await click('#assign')
-  assert.ok((await content('#step')).includes(assistant))
-  await click('#cancel')
-  assert.equal(await content('#project-title'), 'Harbor Bakery')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await click('#menu-btn')
-  await click('nav a')
-  for (const tab of await page.locator('#chapters button').all()) {
-    await tab.click()
-    await page.waitForFunction(() => document.querySelector('#feature').naturalWidth === 1000)
-  }
-  await click('.screen [data-film]')
-  await page.waitForFunction(() => document.querySelector('video').currentTime > 0)
-  await page.keyboard.press('Escape')
-  await page.waitForFunction(() => document.querySelector('video').paused)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await el('#still').waitFor()
-  assert.deepEqual(errors, [])
+
+  test('fits every window', (t) =>
+    visit(t, async (page) => {
+      for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1366, 768], [1920, 1080]]) {
+        await page.setViewportSize({ width, height })
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width} wide`)
+        await page.evaluate(() => scrollTo({ top: 1e6, behavior: 'instant' }))
+        const last = await page.locator('#get .cta').first().boundingBox()
+        assert.ok(last.y > 0 && last.y + last.height < height, `the download is there at the very end, ${width} wide`)
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+        assert.ok(await page.locator('.hero [data-create]').isVisible())
+      }
+    }))
+
+  test('keeps the village on the screen while one scrolls', (t) =>
+    visit(t, async (page) => {
+      const seen = new Set()
+      const high = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+      await page.mouse.move(900, 400)
+      for (let y = 0; y < high; y += 260) {
+        await page.mouse.wheel(0, 260)
+        await page.waitForTimeout(50)
+        // Between two chapters, too: the camera knows where it is, and the picture is not black.
+        const { id, light, lost } = await page.evaluate(() => {
+          const { stage, story } = Fl.page,
+            { gl } = stage.R.kit,
+            pixel = new Uint8Array(4)
+          stage.frame(0.001)
+          let light = 0
+          for (let i = 1; i < 6; i++) {
+            gl.readPixels((gl.drawingBufferWidth * i) / 6, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+            light += pixel[0] + pixel[1] + pixel[2]
+          }
+          return { id: story.now.id, light, lost: Object.values(stage.camera.now).flat().some((v) => !Number.isFinite(v)) }
+        })
+        seen.add(id)
+        assert.equal(lost, false, `the camera got lost at ${y}, near ${id}`)
+        assert.ok(light > 60, `it is dark at ${y}, near ${id}`)
+      }
+      assert.deepEqual([...seen], ['top', 'apart', 'together', 'once', 'team', 'look', 'home', 'film', 'faq', 'get'])
+    }))
+
+  test('opens a folder, settles what does not fit and builds it', (t) =>
+    visit(t, async (page) => {
+      await page.locator('.hero [data-create]').click()
+      await button(page, 'Choose folder').click()
+      await page.locator('dialog.win .osItem', { hasText: 'support-bot' }).click()
+      await button(page, 'Select Folder').click()
+      await button(page, /^Fix/).click()
+      await button(page, 'Continue').click()
+      await button(page, 'Finish setup').click()
+      await built(page, 'support-bot')
+      await page.locator('#ready .chips button').last().click()
+      assert.match(await page.locator('#ready .said').textContent(), /^(\d+) of \1: You are\.$/)
+      await button(page, 'Show me around', '#ready').click()
+      await at(page, 'apart')
+    }))
+
+  test('starts a new project, and its result can be used', (t) =>
+    visit(t, async (page) => {
+      await page.locator('.hero [data-create]').click()
+      await button(page, 'Start a new one').click()
+      await page.locator('dialog.win .obBig').fill('corner-bakery')
+      await button(page, 'Continue').click()
+      await page.locator('dialog.win .obTell textarea').fill('A bakery that takes orders for Fridays.')
+      await button(page, 'Tell them').click()
+      await page.locator('dialog.win .obChip').first().click()
+      await button(page, 'Continue').click()
+      await button(page, 'Finish setup').click()
+      await built(page, 'corner-bakery')
+      await button(page, 'Try it', '#ready').click()
+      await page.locator('.dates button', { hasText: 'Saturday' }).click()
+      await page.locator('.loaves button').first().click()
+      assert.equal(await page.locator('.bakery p').textContent(), 'Saturday pickup · 1 loaf')
+      await page.keyboard.press('Escape')
+      await page.locator('#try').waitFor({ state: 'hidden' })
+      assert.ok(await page.locator('#ready').isVisible())
+    }))
+
+  test('answers in every chapter', (t) =>
+    visit(t, async (page) => {
+      await to(page, 'once')
+      await page.locator('#rule').fill('Tests come first')
+      await page.locator('#tell button').click()
+      assert.match(await page.locator('#told').textContent(), /“Tests come first\.”$/)
+      await to(page, 'team')
+      await page.locator('#faces button').nth(5).click()
+      assert.equal(await page.locator('#faces [aria-pressed="true"]').count(), 1)
+      await to(page, 'look')
+      await page.waitForFunction(() => window.eval('Fl.page.stage.state.project?.done'))
+      const color = () => page.evaluate(() => Fl.page.stage.state.project.work.list[0].hex)
+      const before = await color()
+      await button(page, 'Pink', '#paint').click()
+      await page.waitForFunction((before) => window.eval('Fl.page.stage.state.project.work.list[0].hex') !== before, before)
+      // A second wish does not have to wait for the first one.
+      await button(page, 'As it was', '#paint').click()
+      await page.waitForFunction((before) => window.eval('Fl.page.stage.state.project.work.list[0].hex') === before, before)
+      await to(page, 'film')
+      await page.locator('#cuts button', { hasText: 'Results' }).click()
+      await page.waitForFunction(() => document.querySelector('#video').currentTime > 42)
+      await to(page, 'faq')
+      await page.waitForFunction(() => document.querySelector('#video').paused)
+    }))
+
+  test('works without movement', (t) =>
+    visit(
+      t,
+      async (page) => {
+        await page.locator('.hero [data-create]').click()
+        await button(page, 'Start a new one').click()
+        await page.locator('dialog.win .obBig').fill('quiet-clock')
+        await button(page, 'Continue').click()
+        await button(page, 'Skip').click()
+        await button(page, 'Continue').click()
+        await button(page, 'Finish setup').click()
+        await page.locator('#ready').waitFor()
+      },
+      { reducedMotion: 'reduce' },
+    ))
+
+  test('can be read without a script', (t) =>
+    visit(
+      t,
+      async (page) => {
+        assert.ok(await page.locator('h1').isVisible())
+        assert.equal(await page.locator('[data-create]:visible, .tool:visible, .corner:visible').count(), 0)
+        assert.match(await page.locator('#names').textContent(), /\w+ and \w+/)
+      },
+      { javaScriptEnabled: false, live: false },
+    ))
 })

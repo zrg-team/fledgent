@@ -1,11 +1,13 @@
-// Regenerate the site's self-contained Team atlas with "node scripts/pages-team.mjs".
-// Use the app's painter, including the order of clothing, eyes, hats and held tools.
+// Regenerate the figures of the page with "node scripts/pages-team.mjs" when the Team wardrobe has changed.
+// The app's own painter draws every Bit, once for each part, so that the page can move them on their own:
+// a hat sits on the head, a tool is in the hand, and a backpack is behind the back.
 import { build } from 'esbuild'
 import { writeFileSync } from 'node:fs'
+
 const { outputFiles } = await build({
   stdin: {
     contents:
-      "export {figure} from './figure'; export {sprites,dyes} from './art'; export {roles} from './catalog'",
+      "export {figure} from './figure'; export {sprites, dyes, PARTS} from './art'; export {roles} from './catalog'",
     resolveDir: 'apps/ui/src/features/team',
   },
   bundle: true,
@@ -13,12 +15,62 @@ const { outputFiles } = await build({
   format: 'esm',
   write: false,
 })
-const { figure, roles, sprites, dyes } = await import(
+const { figure, roles, sprites, dyes, PARTS } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 )
+const COUNT = 216,
+  SIZE = 28
 const palette = ['#ff9471', '#ffda71', '#8ee68a', '#69e0c8', '#8fcdff', '#cc9bff', '#f8a8ce', '#f3c584']
 const shapes = Object.keys(sprites)
-const roster = Array.from({ length: 216 }, (_, i) => {
+
+/** The pixels of a drawing: place to color. What one can see through is left out. */
+function pixels(paths) {
+  const grid = new Map()
+  for (const [color, d] of paths) {
+    if (color.length > 7 && parseInt(color.slice(7), 16) < 160) continue
+    for (const m of d.matchAll(/M(-?\d+) (-?\d+)h(\d+)v1h-\d+z/g)) {
+      const x = Number(m[1]),
+        y = Number(m[2]),
+        n = Number(m[3])
+      if (y < 0 || y >= SIZE) continue
+      for (let u = Math.max(0, x); u < Math.min(x + n, SIZE); u++) grid.set(SIZE * y + u, color.slice(0, 7))
+    }
+  }
+  return grid
+}
+/** All of what is on the back, also behind the body. The visible pixels tell how high it hangs. */
+function behind(look, picture, base) {
+  const seen = new Map([...pixels(figure({ ...look }, picture, false).under)].filter(([k, c]) => base.get(k) !== c))
+  const rows = PARTS.back[look.back][1].split('/')
+  let best = 0,
+    top = 0
+  for (let y = -8; y < SIZE; y++) {
+    let hits = 0
+    for (const k of seen.keys()) {
+      const c = rows[Math.floor(k / SIZE) - y]?.[(k % SIZE) - 2]
+      if (c && c !== '.') hits++
+    }
+    if (hits > best) {
+      best = hits
+      top = y
+    }
+  }
+  const main = [...seen.values()].sort()[Math.floor(seen.size / 2)] ?? '#888888',
+    all = new Map()
+  rows.forEach((row, j) =>
+    [...row].forEach((c, i) => {
+      const k = SIZE * (top + j) + i + 2
+      if (c === '.' || top + j < 0 || top + j >= SIZE) return
+      let color = seen.get(k)
+      if (!color) for (const [q, v] of seen) if (rows[Math.floor(q / SIZE) - top]?.[(q % SIZE) - 2] === c) color = v
+      all.set(k, color ?? main)
+    }),
+  )
+  return all
+}
+
+let bytes = 0
+const roster = Array.from({ length: COUNT }, (_, i) => {
   const preset = roles[i % roles.length]
   const { name, title, role, about } = preset
   const variant = Math.floor(i / roles.length)
@@ -33,34 +85,56 @@ const roster = Array.from({ length: 216 }, (_, i) => {
         eyes: ['classic', 'wink', 'focus', 'happy', 'sparkle'][i % 5],
       }
     : preset.look
-  const color = palette[(i * 3 + 1) % palette.length]
-  const { under, eyes, front } = figure(look, { shape, color }, false)
-  const pal = [''],
-    pixels = Buffer.alloc(28 * 28)
-  for (const [c, d] of [...under, ...eyes, ...front]) {
-    if (!pal.includes(c)) pal.push(c)
-    for (const m of d.matchAll(/M(-?\d+) (-?\d+)h(\d+)v1h-\d+z/g)) {
-      const x = Number(m[1]),
-        y = Number(m[2]),
-        n = Number(m[3])
-      if (y < 0 || y >= 28) continue
-      for (let u = Math.max(0, x); u < Math.min(x + n, 28); u++) pixels[28 * y + u] = pal.indexOf(c)
-    }
+  const color = palette[(i * 3 + 1) % palette.length],
+    picture = { shape, color }
+  const { hat, glasses, face, left, right, back, ...bare } = look
+  const draw = (part) => figure({ ...bare, ...part }, picture, false)
+  const seen = draw({ glasses }),
+    base = pixels(seen.under)
+  const parts = {
+    base,
+    eyes: pixels(seen.eyes),
+    glasses: pixels(seen.front),
+    face: face && pixels(draw({ face }).front),
+    hat: hat && pixels(draw({ hat }).front),
+    left: left && pixels(draw({ left }).front),
+    right: right && pixels(draw({ right }).front),
+    back: back && behind({ ...bare, back }, picture, pixels(draw({}).under)),
   }
-  if (!pixels.some(Boolean)) throw Error('Missing sprite ' + name)
-  return { name, title, shape, role, about, pal, data: pixels.toString('base64') }
+  if (!base.size) throw Error('Missing sprite ' + name)
+  const pal = [],
+    data = {}
+  for (const [key, grid] of Object.entries(parts)) {
+    if (!grid?.size) continue
+    // Pairs of a color and how often it follows. 0 is nothing.
+    const out = []
+    for (let k = 0; k < SIZE * SIZE; ) {
+      const c = grid.get(k)
+      if (c && !pal.includes(c)) pal.push(c)
+      let n = 1
+      while (n < 255 && k + n < SIZE * SIZE && grid.get(k + n) === c) n++
+      out.push(c ? pal.indexOf(c) + 1 : 0, n)
+      k += n
+    }
+    if (out.at(-2) === 0) out.length -= 2
+    data[key] = Buffer.from(out).toString('base64')
+    bytes += out.length
+  }
+  return { name, title, shape, role, about, color, pal: pal.map((c) => c.slice(1)).join(''), ...data }
 })
 console.log(
   roster.length,
-  'Team members,',
+  'Bits,',
   new Set(roster.map((s) => s.shape)).size,
   'shapes,',
-  new Set(roster.map((s) => s.data + JSON.stringify(s.pal))).size,
-  'unique looks',
+  new Set(roster.map((s) => s.base + s.pal + s.hat)).size,
+  'unique looks,',
+  bytes,
+  'bytes of pixels',
 )
 writeFileSync(
-  new URL('../public/team.js', import.meta.url),
-  '// Generated by scripts/pages-team.mjs from the Team wardrobe.\nconst Team = [\n' +
+  new URL('../public/world/team.js', import.meta.url),
+  '// Generated by scripts/pages-team.mjs from the Team wardrobe.\nFl.team = [\n' +
     roster.map((p) => '  ' + JSON.stringify(p) + ',').join('\n') +
     '\n]\n',
 )

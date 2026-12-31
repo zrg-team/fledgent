@@ -2,345 +2,344 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#080f20" />
-    <title>Fledgent — You lead. Bits build.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1530" />
+    <title>Fledgent · You lead. Bits build.</title>
     <meta
       name="description"
-      content="Bring Claude Code, Codex and OpenCode into one local workspace. Give your project rules, choose what it learns and check the result. Try the interactive Bit world."
+      content="Tell your project its rules once, and every coding client you use works by them. Create a project on this page and watch an army of Bits build it. Free, open source, on your own computer."
     />
-    <meta property="og:title" content="Fledgent — You lead. Bits build." />
+    <link rel="canonical" href="https://zrg-team.github.io/fledgent/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Fledgent" />
+    <meta property="og:url" content="https://zrg-team.github.io/fledgent/" />
+    <meta property="og:title" content="You lead. Bits build." />
     <meta
       property="og:description"
-      content="Choose a project, give the Bits a rule and try what they build. Explore Fledgent’s local workspace for Claude Code, Codex and OpenCode."
+      content="Create a project and watch more than a thousand Bits build it, whatever harness they come from. Free and open source."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://zrg-team.github.io/fledgent/cover.png" />
+    <meta property="og:image" content="https://zrg-team.github.io/fledgent/cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Fledgent’s pixel-art Bits working together in a 3D voxel village with Claude Code, Codex and OpenCode."
+      content="A voxel village at dusk. An army of pixel characters stands in front of a giant globe on a sign that says your-project, next to the words: You lead. Bits build."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="bit.svg" type="image/svg+xml" />
-
-    <link rel="stylesheet" href="world.css" />
-    <script defer src="team.js"></script>
-    <script defer src="islands.js"></script>
-    <script defer src="voxel.js"></script>
-    <script defer src="valley.js"></script>
-    <script defer src="projects.js"></script>
-    <script defer src="main.js"></script>
+    <link rel="preload" href="inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="page/page.css" />
+    <link rel="stylesheet" href="window/app.css" />
+    <link rel="stylesheet" href="window/setup.css" />
+    <noscript><link rel="stylesheet" href="page/plain.css" /></noscript>
+    <!-- Plain scripts in this order, without a build step. engine: graphics. world: the village. window: the
+         simulated app. page: everything around them. -->
+    <script defer src="engine/math.js"></script>
+    <script defer src="engine/gl.js"></script>
+    <script defer src="engine/shaders.js"></script>
+    <script defer src="engine/boxes.js"></script>
+    <script defer src="engine/volume.js"></script>
+    <script defer src="engine/render.js"></script>
+    <script defer src="world/houses.js"></script>
+    <script defer src="world/land.js"></script>
+    <script defer src="world/village.js"></script>
+    <script defer src="world/day.js"></script>
+    <script defer src="world/letters.js"></script>
+    <script defer src="world/works.js"></script>
+    <script defer src="world/team.js"></script>
+    <script defer src="world/bits.js"></script>
+    <script defer src="world/crowd.js"></script>
+    <script defer src="world/army.js"></script>
+    <script defer src="world/signs.js"></script>
+    <script defer src="world/harness.js"></script>
+    <script defer src="world/sparks.js"></script>
+    <script defer src="world/cranes.js"></script>
+    <script defer src="world/desk.js"></script>
+    <script defer src="world/meet.js"></script>
+    <script defer src="world/talk.js"></script>
+    <script defer src="world/stage.js"></script>
+    <script defer src="window/icons.js"></script>
+    <script defer src="window/parts.js"></script>
+    <script defer src="window/data.js"></script>
+    <script defer src="window/sky.js"></script>
+    <script defer src="window/cast.js"></script>
+    <script defer src="window/powers.js"></script>
+    <script defer src="window/picker.js"></script>
+    <script defer src="window/flow.js"></script>
+    <script defer src="page/title.js"></script>
+    <script defer src="page/sound.js"></script>
+    <script defer src="page/play.js"></script>
+    <script defer src="page/build.js"></script>
+    <script defer src="page/story.js"></script>
+    <script defer src="page/main.js"></script>
   </head>
   <body>
-    <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
-      <symbol id="go" viewBox="0 0 24 24"><path d="M5 19 18 6m-11 0h11v11" /></symbol>
-      <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
-      <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
-      <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
-      <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.8v14.4L19 12Z" fill="currentColor" /></symbol>
-      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></symbol>
-      <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5" /></symbol>
-      <symbol id="sound" viewBox="0 0 24 24">
-        <path d="M3 9h4l5-4v14l-5-4H3zm13-1q3 4 0 8m3-11q5 7 0 14" />
-      </symbol>
-      <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></symbol>
-      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16" /></symbol>
-      <symbol id="github" viewBox="0 0 24 24">
-        <path
-          stroke="none"
-          fill="currentColor"
-          d="M12 0a12 12 0 0 0-3.79 23.38c.6.11.82-.26.82-.58l-.01-2.23c-3.34.72-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1a2.54 2.54 0 0 1 .76-1.61c-2.66-.31-5.47-1.34-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.53.11-3.18 0 0 1.01-.32 3.3 1.23a11.49 11.49 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.88.12 3.18a4.6 4.6 0 0 1 1.23 3.22c0 4.61-2.81 5.63-5.49 5.93.43.37.82 1.11.82 2.24l-.01 3.29c0 .32.21.7.83.58A12 12 0 0 0 12 0Z"
-        />
-      </symbol>
-    </svg>
-    <a href="#how" class="skip">Skip the interactive demo</a>
-    <main>
-      <section id="world" aria-label="Fledgent interactive demo">
-        <canvas id="terrain" aria-hidden="true"></canvas>
-        <canvas id="actors" aria-hidden="true"></canvas>
-        <div class="horizon" aria-hidden="true"></div>
-        <header>
-          <a class="brand" href="#world"><img src="bit.svg" width="39" height="39" alt="" /> Fledgent</a>
-          <nav id="nav" aria-label="Main">
-            <a href="#how">How it works</a>
-            <a href="#faq">FAQ</a>
-            <a href="https://github.com/zrg-team/fledgent/blob/main/docs/GUIDE.md"
-              >Docs <svg class="ico"><use href="#go" /></svg
-            ></a>
-          </nav>
-          <div class="nav-actions">
-            <a href="https://github.com/zrg-team/fledgent" class="git" aria-label="Fledgent on GitHub"
-              ><svg class="ico"><use href="#github" /></svg><span>GitHub</span></a
-            >
-            <a class="btn small" href="https://github.com/zrg-team/fledgent/releases/latest"
-              ><svg class="ico"><use href="#download" /></svg>Download</a
-            >
-            <button
-              id="menu-btn"
-              class="icon"
-              aria-label="Navigation"
-              aria-expanded="false"
-              aria-controls="nav"
-            >
-              <svg class="ico"><use href="#menu" /></svg>
-            </button>
-          </div>
-        </header>
-        <div class="intro" id="intro">
-          <h1 aria-label="You lead. Bits build.">You lead. <span class="pixel">Bits build.</span></h1>
-          <p>Your project sets the rules for Claude Code, Codex and OpenCode.</p>
-          <div class="actions">
-            <div class="launch">
-              <button
-                class="btn"
-                data-add
-                title="Start a demo project without signing in or adding a key"
-              >
-                <svg class="ico"><use href="#plus" /></svg>Add project</button
-              ><button
-                class="options"
-                data-pick
-                aria-label="Choose a demo project"
-                title="Choose a demo project"
-              >
-                <svg class="ico"><use href="#right" /></svg>
-              </button>
-            </div>
-            <button class="btn ghost" data-film>
-              <svg class="ico"><use href="#play" /></svg>Watch demo <span>1:00</span>
-            </button>
-          </div>
-        </div>
-        <section class="intro status" aria-label="Project progress" hidden>
-          <div class="eyebrow"><i></i><span id="phase"></span></div>
-          <h2 id="project-title"></h2>
-          <p id="step" role="status"></p>
-          <button id="rule" title="Switch the project rule"></button>
-          <div class="meter">
-            <progress max="100" value="0" aria-label="Project progress"></progress><span></span>
-          </div>
-          <div class="actions" id="running">
-            <button class="text" id="skip">
-              Skip to result <svg class="ico"><use href="#right" /></svg>
-            </button>
-            <button class="text" id="cancel">Cancel</button>
-          </div>
-          <div class="actions" id="finished" hidden>
-            <button class="btn" id="show">
-              <svg class="ico"><use href="#play" /></svg>Try result
-            </button>
-            <button class="btn ghost" data-pick>
-              <svg class="ico"><use href="#plus" /></svg>New project
-            </button>
-          </div>
-        </section>
-        <div id="tip" class="tip" hidden></div>
-        <div class="crew" role="group" aria-label="Meet the Bits">
-          <button class="agent" style="--ink: #ff9a72"><span>Claude Code</span></button>
-          <button class="agent" style="--ink: #d2ff68"><span>Codex</span></button>
-          <button class="agent" style="--ink: #c6a7ff"><span>OpenCode</span></button>
-        </div>
-        <div class="controls">
-          <div class="choose" role="group" aria-label="Change world">
-            <button id="prev" class="icon" aria-label="Previous world">
-              <svg class="ico reverse"><use href="#right" /></svg>
-            </button>
-            <output id="place">Sprout Valley</output>
-            <button id="next" class="icon" aria-label="Next world">
-              <svg class="ico"><use href="#right" /></svg>
-            </button>
-          </div>
+    <a class="skip" href="#apart">Skip to the content</a>
+    <canvas id="world" aria-hidden="true"></canvas>
+    <div id="air" aria-hidden="true"></div>
 
-          <button id="roster" aria-haspopup="dialog">
-            <canvas width="32" height="32"></canvas><span>216 Bits</span>
-          </button>
-          <span class="orbit-help"
-            ><svg class="ico" viewBox="0 0 24 24">
-              <path d="M5 8c4-3 17-2 17 4S4 19 2 13m2-9 1 4 4 1" /></svg
-            >Drag to orbit</span
-          >
-          <div class="settings">
-            <div class="zoom">
-              <button class="icon" id="out" aria-label="Zoom out" title="Zoom out">−</button>
-              <button class="icon" id="reset" aria-label="Reset view" title="Reset view">
-                <svg class="ico" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7" /></svg>
-              </button>
-              <button class="icon" id="in" aria-label="Zoom in" title="Zoom in">+</button>
-            </div>
-            <button class="icon" id="audio" aria-label="Turn sound on" title="Turn sound on">
-              <svg class="ico"><use href="#mute" /></svg>
+    <header class="top">
+      <a class="brand" href="#top"><img src="bit.svg" width="36" height="36" alt="" />Fledgent</a>
+      <nav aria-label="Main">
+        <a href="#apart">Why</a>
+        <a href="#film">Film</a>
+        <a href="#faq">Questions</a>
+        <a href="https://github.com/zrg-team/fledgent/blob/main/docs/GUIDE.md">Guide</a>
+      </nav>
+      <a class="quiet" href="https://github.com/zrg-team/fledgent" aria-label="Fledgent on GitHub">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 0a12 12 0 0 0-3.79 23.38c.6.11.82-.26.82-.58l-.01-2.23c-3.34.72-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1a2.54 2.54 0 0 1 .76-1.61c-2.66-.31-5.47-1.34-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.53.11-3.18 0 0 1.01-.32 3.3 1.23a11.49 11.49 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.88.12 3.18a4.6 4.6 0 0 1 1.23 3.22c0 4.61-2.81 5.63-5.49 5.93.43.37.82 1.11.82 2.24l-.01 3.29c0 .32.21.7.83.58A12 12 0 0 0 12 0Z"
+          />
+        </svg>
+        <span>GitHub</span>
+      </a>
+      <a class="cta small" data-get href="https://github.com/zrg-team/fledgent/releases/latest">Download</a>
+    </header>
+
+    <main>
+      <section id="top" class="hero" aria-label="Fledgent">
+        <div class="words">
+          <h1 aria-label="You lead. Bits build."><span>You lead.</span> <span class="pixel">Bits build.</span></h1>
+          <p>
+            Tell your project its rules once. Every coding client you use works by them, on your own computer.
+          </p>
+          <div class="acts">
+            <button class="cta" type="button" data-create>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16" /></svg>
+              Create a project
             </button>
-            <button class="icon" id="motion" aria-label="Pause animation" title="Pause animation">
-              <svg class="ico"><use href="#pause" /></svg>
-            </button>
-            <button class="icon" id="expand" aria-label="Full screen" title="Full screen">
-              <svg class="ico"><use href="#full" /></svg>
-            </button>
+            <a class="cta glass" href="#film">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /></svg>
+              Watch the film <small>1:00</small>
+            </a>
           </div>
         </div>
-        <noscript>Enable JavaScript to try the Bit world. You can still explore Fledgent below.</noscript>
+        <div class="crew">
+          <span id="marks"></span>
+          <p>Every sign is a harness. Three work today, and the list stays open.</p>
+        </div>
+        <p class="hint"><span class="fine">Drag to look around. Click a Bit. </span>Scroll to fly on.</p>
       </section>
-      <section class="content" id="how">
-        <div class="eyebrow">Inside Fledgent</div>
-        <h2>One project. <em>Your way of working.</em></h2>
-        <p>
-          The village simulates 216 Bits using Fledgent’s Team artwork. Here’s the real app, running
-          locally with a sample bakery project.
-        </p>
-        <div class="tour">
-          <div id="chapters" aria-label="Product tour" role="group">
-            <button aria-pressed="true">
-              <b>Set your rules</b
-              ><span
-                >Ask for a failing test before every checkout fix. New sessions start with that
-                instruction across all three clients.</span
-              >
-            </button>
-            <button aria-pressed="false">
-              <b>Choose what sticks</b
-              ><span
-                >Correct a mistake once. In Grown, see where a proposed rule came from and decide whether
-                to publish it.</span
-              >
-            </button>
-            <button aria-pressed="false">
-              <b>Put your team to work</b
-              ><span
-                >Give each member a role and skills. Ask Fizz to test Friday pickup while Rivet works on
-                the menu.</span
-              >
-            </button>
-            <button aria-pressed="false">
-              <b>Try the result</b
-              ><span
-                >Open the page, point at a button and say what to change. Try both pickup dates
-                yourself.</span
-              >
-            </button>
-          </div>
-          <div class="screen">
-            <button data-film aria-label="Watch the one-minute Harbor Bakery demo">
-              <canvas id="still" width="1000" height="562" hidden></canvas>
-              <img id="feature" alt="" width="1000" height="562" loading="lazy" />
-              <span
-                ><svg class="ico"><use href="#play" /></svg>Play full demo</span
-              >
-            </button>
+
+      <section id="apart" class="chapter" data-side="left">
+        <div class="words">
+          <p class="eyebrow">The problem</p>
+          <h2>Every harness keeps a piece of your project.</h2>
+          <p>
+            One knows your rules, one has the skill, and one remembers why Friday releases are a bad idea. Switch
+            today, and you explain it all again.
+          </p>
+        </div>
+      </section>
+
+      <section id="together" class="chapter" data-side="right">
+        <div class="words">
+          <p class="eyebrow">The idea</p>
+          <h2>One project.<br />The same answer from all of them.</h2>
+          <p>
+            Fledgent compares what your clients know in less than a second, without a model. From then on every
+            session starts with the same rules, skills and MCP servers. Your own files stay as they are.
+          </p>
+          <div class="tool open">
+            <div id="today"></div>
+            <p>
+              Works with these today. <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Add yours</a>:
+              a new client is a few new files and two new lines.
+            </p>
           </div>
         </div>
-        <div class="caption">
-          Recorded with simulated sessions and a prewritten site edit.
-          <a href="https://github.com/zrg-team/fledgent/blob/main/docs/GUIDE.md"
-            >Read the guide <svg class="ico"><use href="#go" /></svg
-          ></a>
+      </section>
+
+      <section id="once" class="chapter" data-side="left">
+        <div class="words">
+          <p class="eyebrow">Say it once</p>
+          <h2>Correct it once.<br />All of them remember.</h2>
+          <p>
+            You see where a rule came from, and what it changes. New skills are tested before they count, and
+            you decide what stays.
+          </p>
+          <form class="tool tell" id="tell">
+            <label for="rule">Try it. What should always count?</label>
+            <span>
+              <input id="rule" type="text" maxlength="60" autocomplete="off" placeholder="Never deploy on Fridays" />
+              <button class="cta small" type="submit">Tell them</button>
+            </span>
+            <p class="told" id="told" role="status"></p>
+          </form>
         </div>
       </section>
-      <section id="faq" class="content">
-        <h2>Before you start</h2>
-        <div>
-          <details>
-            <summary>What’s a Bit?</summary>
-            <p>
-              Bits are Fledgent’s pixel characters. In this playground, each one represents an agent
-              working through Claude Code, Codex or OpenCode. You choose how the team works. The
-              playground uses prepared examples and runs in your browser.
-            </p>
-          </details>
-          <details>
-            <summary>Do I need all three clients?</summary>
-            <p>
-              One is enough. Install and sign in to Claude Code, Codex or OpenCode, open your project in
-              Fledgent, then start a session. You can add the others later and keep the same project
-              instructions.
-            </p>
-          </details>
-          <details>
-            <summary>Where does my project live?</summary>
-            <p>
-              Fledgent runs on your computer. You choose the project folder. Your coding client still
-              connects to its provider and uses its normal permissions and account.
-              <a href="https://github.com/zrg-team/fledgent/blob/main/docs/PRIVACY.md"
-                >See what leaves your computer.</a
-              >
-            </p>
-          </details>
-          <details>
-            <summary>What does it cost?</summary>
-            <p>
-              Fledgent is free and open source under the MIT license. It needs no API key of its own.
-              Running agents uses your existing client plans or credits.
-            </p>
-          </details>
+
+      <section id="team" class="chapter" data-side="right">
+        <div class="words">
+          <p class="eyebrow">Your team</p>
+          <h2>Everybody gets a job. And a hat.</h2>
+          <p>
+            Choose who writes, who builds and who tries to break it. Every member has a role, skills and
+            sessions of its own.
+          </p>
+          <div class="tool faces" id="faces" role="group" aria-label="Meet the team"></div>
         </div>
       </section>
-      <section class="last content">
-        <img src="bit.svg" alt="" width="68" height="68" />
-        <h2>Bring your own project.</h2>
-        <div class="actions">
-          <a class="btn" href="https://github.com/zrg-team/fledgent/releases/latest"
-            ><svg class="ico"><use href="#download" /></svg>Download Fledgent</a
-          >
-          <a class="btn ghost" id="again" href="#world"
-            >Play again <svg class="ico"><use href="#right" /></svg
-          ></a>
+
+      <section id="look" class="chapter" data-side="left">
+        <div class="words">
+          <p class="eyebrow">The result</p>
+          <h2>Point at it.<br />They change it.</h2>
+          <p>
+            Open what your clients made, click the spot that bothers you and say what should be different. You
+            do not have to read code for that.
+          </p>
+          <div class="tool paint" id="paint">
+            <span id="paint-label">Point at the project and make it …</span>
+            <div role="group" aria-labelledby="paint-label"></div>
+          </div>
         </div>
-        <p>Windows · macOS · Linux</p>
+      </section>
+
+      <section id="home" class="chapter" data-side="top">
+        <div class="words">
+          <p class="eyebrow">Where it lives</p>
+          <h2>The whole village fits on your desk.</h2>
+          <p>
+            Fledgent runs on your computer. No account, no telemetry, no API key of its own. Your clients talk to
+            their providers with the plan you already have.
+            <a href="https://github.com/zrg-team/fledgent/blob/main/docs/PRIVACY.md">What leaves your computer</a>
+          </p>
+        </div>
+      </section>
+
+      <section id="film" class="chapter" data-side="film" aria-label="The real app in one minute">
+        <div class="player">
+          <div class="screen" id="screen">
+            <video id="video" src="media/fledgent.mp4" playsinline preload="none" aria-label="Fledgent in one minute, with captions on the screen and music"></video>
+            <button class="play" type="button" id="play">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /></svg>
+              <span>The real app, one minute</span>
+            </button>
+          </div>
+          <div class="cuts" id="cuts" role="group" aria-label="Chapters of the film"></div>
+          <p class="fineprint">Recorded in the app with simulated sessions and a prepared edit.</p>
+        </div>
+      </section>
+
+      <section id="faq" class="chapter plain" data-side="dark">
+        <div class="words">
+          <h2>Good questions</h2>
+          <div class="answers">
+            <article data-bit="Echo">
+              <div>
+                <h3>What is a Bit?</h3>
+                <p>
+                  The figure you see everywhere here, and in the app. Each one stands for an agent that works for
+                  your project. There are 216 looks, and none of them has asked for a raise.
+                </p>
+              </div>
+            </article>
+            <article data-bit="Lingo">
+              <div>
+                <h3>Which clients does it work with?</h3>
+                <p>
+                  Today with <span id="names">Claude Code, Codex and OpenCode</span>, and one is enough.
+                  <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Adding another one</a>
+                  takes a few new files. The other signs in the village are invented. They keep the place free.
+                </p>
+              </div>
+            </article>
+            <article data-bit="Anchor">
+              <div>
+                <h3>Does it change my files?</h3>
+                <p>
+                  No. Your instructions and the settings of your clients stay as they are. Fledgent adds one small file
+                  for each client to the folder, and every session you start in it goes by what counts in the project.
+                </p>
+              </div>
+            </article>
+            <article data-bit="Penny">
+              <div>
+                <h3>What does it cost?</h3>
+                <p>
+                  Nothing. It is open source under the MIT license, and it needs no API key of its own. Sessions use the
+                  plans or credits your clients have already.
+                </p>
+              </div>
+            </article>
+            <article data-bit="Bastion">
+              <div>
+                <h3>Is anything sent to you?</h3>
+                <p>
+                  No account, no telemetry. Your clients still send what they always send to their providers.
+                  <a href="https://github.com/zrg-team/fledgent/blob/main/docs/PRIVACY.md">Read exactly what leaves your computer.</a>
+                </p>
+              </div>
+            </article>
+            <article data-bit="Voxel">
+              <div>
+                <h3>Was the village on this page real?</h3>
+                <p>
+                  It is drawn live in your browser, brick by brick. The setup you clicked through is a simulation. No
+                  session ran, and nothing on your computer was read.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="get" class="chapter last" data-side="bottom">
+        <div class="words">
+          <h2>Now bring your own project.</h2>
+          <div class="acts">
+            <a class="cta" data-get href="https://github.com/zrg-team/fledgent/releases/latest">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+              <span>Download Fledgent</span>
+            </a>
+            <button class="cta glass" type="button" data-create>Build one more here</button>
+          </div>
+          <p>Free and open source · Windows, macOS and Linux</p>
+        </div>
+        <footer>
+          <a href="https://github.com/zrg-team/fledgent">GitHub</a>
+          <a href="https://github.com/zrg-team/fledgent/blob/main/docs/VISION.md">Vision</a>
+          <a href="https://github.com/zrg-team/fledgent/blob/main/docs/GUIDE.md">Guide</a>
+          <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md">Contribute</a>
+          <a href="https://github.com/zrg-team/fledgent/blob/main/LICENSE">MIT license</a>
+        </footer>
       </section>
     </main>
-    <footer>
-      <a class="brand" href="#world"><img src="bit.svg" width="32" height="32" alt="" />Fledgent</a>
-      <a href="https://github.com/zrg-team/fledgent">GitHub</a>
-      <a href="https://github.com/zrg-team/fledgent/blob/main/docs/VISION.md">Vision</a>
-      <a href="https://github.com/zrg-team/fledgent/blob/main/LICENSE">MIT license</a>
-    </footer>
-    <dialog id="start" aria-labelledby="new-heading">
-      <div class="eyebrow">Interactive demo</div>
-      <h2 id="new-heading">Pick a project</h2>
-      <p>One click starts a simulated team. No sign-in, files or API keys needed.</p>
-      <div id="samples"></div>
+
+    <div class="hud" id="hud" hidden>
+      <div class="bar"><b role="status"></b><span></span><button type="button">Skip</button></div>
+      <i aria-hidden="true"></i>
+      <p></p>
+    </div>
+    <section class="ready" id="ready" aria-labelledby="ready-name" hidden>
+      <button class="x" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+      </button>
+      <h2 id="ready-name"></h2>
+      <p>Ask any of them. The answer is the same.</p>
+      <div class="chips" role="group" aria-label="Ask all of them"></div>
+      <p class="said" role="status"></p>
+      <div class="acts"></div>
+    </section>
+    <dialog class="try" id="try" aria-labelledby="try-name">
+      <button class="x" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+      </button>
+      <h2 id="try-name"></h2>
+      <p></p>
+      <div class="out"></div>
     </dialog>
-    <dialog id="directory" aria-labelledby="directory-heading">
-      <div class="eyebrow">Fledgent Team</div>
-      <h2 id="directory-heading">Meet the 216 Bits</h2>
-      <p>Choose a teammate to find them in the world or put them on your project.</p>
-      <div id="members"></div>
-    </dialog>
-    <dialog id="profile" aria-labelledby="bitname">
-      <canvas width="32" height="32"></canvas>
-      <div class="eyebrow" id="role"></div>
-      <h2 id="bitname"></h2>
-      <p id="bio"></p>
-      <button class="btn" id="assign">Add project with this Bit</button
-      ><button id="find" class="text">Find in world</button>
-    </dialog>
-    <dialog id="result" aria-labelledby="result-name">
-      <div class="eyebrow">Project ready</div>
-      <h2 id="result-name"></h2>
-      <p id="result-rule"></p>
-      <p id="hint"></p>
-      <div id="output"></div>
-      <div class="grow">
-        <span id="remember-info"></span
-        ><button id="remember" type="button" class="rotate">Remember rule</button>
-      </div>
-      <div class="actions">
-        <button class="text" id="back">Back to world</button>
-        <button class="btn small" data-pick>
-          <svg class="ico"><use href="#plus" /></svg>New project
-        </button>
-      </div>
-    </dialog>
-    <dialog id="cinema" aria-label="Fledgent product film">
-      <video
-        playsinline
-        controls
-        preload="none"
-        aria-label="Can I order Friday’s loaf? A one-minute tour with on-screen captions and music"
-      ></video>
-      <p>Harbor Bakery · Simulated sessions and a prewritten edit</p>
-    </dialog>
+    <div class="corner">
+      <button type="button" id="sound" aria-pressed="false" aria-label="Sound" title="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" /><path class="on" d="M16 8q3 4 0 8m3-11q5 7 0 14" /><path class="off" d="m16 10 5 5m0-5-5 5" /></svg>
+      </button>
+      <button type="button" id="pause" aria-pressed="false" aria-label="Pause the animation" title="Pause the animation">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /><path class="off" d="M8 5v14m8-14v14" stroke-width="3.5" /></svg>
+      </button>
+    </div>
+    <noscript><p class="noscript">This village needs JavaScript. Everything about Fledgent is here to read without it.</p></noscript>
   </body>
 </html>

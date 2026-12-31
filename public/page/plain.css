@@ -1,0 +1,42 @@
+/* Only for browsers without JavaScript: the same words in front of a picture of the village. */
+body {
+  background: #101a3a url(../village.webp) center / cover fixed;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: #0a1230b3;
+}
+.hero {
+  min-height: 92svh;
+}
+.chapter[data-side] {
+  min-height: 0;
+  padding-block: 13svh;
+  scroll-margin-top: 0;
+}
+.last[data-side] {
+  padding-block: 13svh 90px;
+}
+.screen {
+  background: #0b1220 url(../village.webp) center / cover;
+}
+.screen video {
+  background: none;
+}
+/* Nobody stands beside the answers here. */
+.answers article > div::before,
+.answers article > div::after {
+  content: none;
+}
+/* What only works with a script. */
+.crew,
+.hint,
+.tool,
+.cuts,
+.play,
+.corner,
+[data-create] {
+  display: none !important;
+}

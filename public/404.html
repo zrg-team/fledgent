@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1530" />
+    <meta name="robots" content="noindex" />
+    <title>Not built yet · Fledgent</title>
+    <!-- GitHub shows this page for every wrong address, also for one with more folders in it. -->
+    <base href="/fledgent/" />
+    <link rel="icon" href="bit.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="page/page.css" />
+    <style>
+      body {
+        display: grid;
+        min-height: 100svh;
+        align-content: center;
+        justify-items: center;
+        padding: 32px 22px;
+        background: #101a3a url(village.webp) center / cover fixed;
+        text-align: center;
+      }
+      body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        background: #0a1230a6;
+      }
+      body > * {
+        position: relative;
+      }
+      h1 {
+        margin: 18px 0 0;
+        font-size: clamp(40px, 8vw, 92px);
+      }
+      p {
+        max-width: 480px;
+        margin: 20px 0 30px;
+        font-size: 19px;
+        line-height: 1.5;
+      }
+      img {
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="bit.svg" width="96" height="96" alt="" />
+    <h1>Nobody has built this page.</h1>
+    <p>More than a thousand Bits, and not one of them knows this address. The village is one click away.</p>
+    <a class="cta" href="./">Back to the village</a>
+  </body>
+</html>
