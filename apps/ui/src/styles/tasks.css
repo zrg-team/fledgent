@@ -1873,3 +1873,221 @@ input.ftAdd:focus {
     opacity: 1 !important;
   }
 }
+
+/* Task hierarchy */
+.ftParent,
+.ftParentId,
+.ftChildCount,
+.ftChild {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.ftParent {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.ftParent .ftText {
+  min-width: 0;
+  white-space: nowrap;
+}
+.ftParent .cut {
+  color: var(--body);
+  font-weight: 450;
+}
+.ftChildCount {
+  flex: none;
+  margin-left: 4px;
+}
+.ftCardFoot .ftQuickChild {
+  flex: none;
+  margin-left: auto;
+  border-radius: 6px;
+  color: var(--muted);
+  padding: 4px;
+  margin-block: -4px;
+}
+.ftCardFoot .ftQuickChild:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+@media (hover: hover) {
+  :is(.ftCard, .ftEntry):not(:hover, :focus-within) .ftQuickChild {
+    opacity: 0;
+  }
+}
+.ftChildren .ftText[hidden] {
+  display: none;
+}
+.ftSection.ftChildren {
+  gap: 4px;
+}
+.ftChildren > .ftBetween {
+  flex-wrap: wrap;
+}
+.ftChildren .ftChildEntry {
+  margin: 5px 0;
+  padding: 4px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  flex-wrap: nowrap;
+}
+.ftChildEntry:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.ftChildEntry .ftProperty {
+  max-width: 30%;
+  min-width: 0;
+}
+.ftChildEntry input.ftAdd {
+  font-size: 13px;
+  flex: 1;
+  padding-inline: 3px;
+}
+.ftChildEntry .ftSaveChild:not(:disabled) {
+  color: var(--accent);
+}
+.ftChild {
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--body);
+  padding: 7px 6px;
+  border-radius: 6px;
+}
+.ftChild:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.ftChild > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.ftChild > svg:first-child,
+.ftLinkPicker [role='option'] > svg:first-child {
+  color: var(--muted);
+}
+.ftChild[data-stage='done'] > svg:first-child,
+.ftLinkPicker [data-stage='done'] > svg:first-child {
+  color: var(--accent);
+}
+.ftChild[data-stage='in-progress'] > svg:first-child,
+.ftLinkPicker [data-stage='in-progress'] > svg:first-child {
+  color: var(--term-blue, var(--accent));
+}
+
+/* Project task picker, matching the search palette. */
+.ftLinkPicker .dialogTop {
+  padding: 16px 17px 12px 20px;
+  gap: 10px;
+}
+.ftLinkPicker h2 {
+  flex: none;
+}
+.ftLinkPicker .dialogTop .cut {
+  color: var(--muted);
+  font-size: 13px;
+  margin-right: auto;
+}
+.ftLinkPicker .seg {
+  margin: 0 17px;
+}
+.ftLinkPicker .seg button {
+  flex: 1 1 auto;
+  padding-inline: 5px;
+}
+.ftLinkPicker .foundBar {
+  height: 49px;
+  margin-top: 4px;
+  padding-inline: 20px;
+}
+.ftLinkPicker .foundBar input {
+  min-width: 0;
+  font-size: 14px;
+}
+.ftLinkPicker .found {
+  padding: 7px 9px;
+  scroll-padding: 7px;
+}
+.ftLinkPicker .found [role='option'] {
+  gap: 10px;
+}
+.ftLinkId {
+  color: var(--muted);
+  font: 12px var(--mono);
+  min-width: 3ch;
+}
+.ftLinkPicker [role='option'] > svg {
+  width: 16px;
+  height: 16px;
+}
+.ftLinkPicker .found [aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ftLinkPicker [role='option'] > svg:last-child {
+  color: var(--accent);
+  visibility: hidden;
+}
+.ftLinkPicker [aria-selected='true'] > svg:last-child {
+  visibility: visible;
+}
+@media (max-width: 590px) {
+  .ftLinkPicker .seg {
+    margin-inline: 8px;
+  }
+  .ftLinkPicker .seg button {
+    white-space: normal;
+    line-height: 1.1;
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  .ftLinkPicker .seg svg,
+  .ftLinkPicker [aria-disabled='false'] small {
+    display: none;
+  }
+  .ftLinkPicker [role='option'] > svg:last-child {
+    margin-left: auto;
+  }
+}
+
+/* Parent and children run vertically through the selected task. Independent
+   side columns keep their own heights as users expand groups. */
+.ftFamilySide,
+.ftFamilyCenter {
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-columns: 100%;
+}
+.ftFamilySide:not(:empty) {
+  width: var(--branchWidth);
+  gap: 18px;
+}
+.ftFamilyCenter {
+  width: var(--taskWidth);
+  row-gap: 36px;
+}
+.ftFamilyLeft:not(:empty) {
+  margin-right: var(--wireGap);
+}
+.ftFamilyCenter + .ftFamilySide:not(:empty) {
+  margin-left: var(--wireGap);
+}
+
+@container taskRoom (max-height: 705px) {
+  .ftFamilyCenter {
+    row-gap: 18px;
+  }
+  .ftFamilyCenter .ftMapTitle {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .ftFamilyCenter .ftMapMeta {
+    padding-top: 8px;
+  }
+  .ftFamilyCenter .ftMapActions {
+    padding: 7px 12px;
+  }
+}

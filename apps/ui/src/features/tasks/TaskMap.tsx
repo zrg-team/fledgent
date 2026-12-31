@@ -2,10 +2,12 @@ import { useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowLeftToLine,
   ArrowRightFromLine,
+  ArrowUpToLine,
   ChevronRight,
   FileQuestion,
   Link2,
   ListChecks,
+  ListTree,
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react'
@@ -13,12 +15,23 @@ import { Canvas } from '../../components/canvas/Canvas'
 import { useBoard, usePorts } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { statusIcon, statusName } from './Columns'
-import { ClientIcon, LinkTaskButton, owner, TaskRunRow, type Actions } from './Editor'
+import { ClientIcon, owner, TaskRunRow, type Actions } from './Editor'
+import { LinkTaskButton } from './LinkTask'
 import { PriorityIcon, tagTint } from './Labels'
-import { columnOf, numberedRuns, taskId, taskLinks, type Relation, type Task } from './model'
+import {
+  childTasks,
+  columnOf,
+  numberedRuns,
+  taskId,
+  taskLinks,
+  type Relation,
+  type Task,
+} from './model'
 import { dialog, resolve, status, type Work } from './work'
 
 const groups = {
+  parent: ['tasks.parentTask', ArrowUpToLine],
+  children: ['tasks.childTasks', ListTree],
   needs: ['tasks.prerequisites', ArrowLeftToLine],
   blocks: ['tasks.upNext', ArrowRightFromLine],
   related: ['tasks.related', Link2],
@@ -81,12 +94,18 @@ export function TaskMap({
     for (const { kind, x } of edges) groups[kind].push(x)
     const needed = new Set(task.needs)
     for (const name of missing) groups[needed.has(name) ? 'needs' : 'related'].push(name)
-    return { edges, ...groups }
+    return {
+      ...groups,
+      parent: task.parent ? [tasks.get(task.parent) ?? task.parent] : [],
+      children: childTasks(tasks.items, task.name),
+    }
   }, [task, tasks.items])
   // Only a change in the connected groups needs rewiring. The shared canvas observes card sizes.
   const port = usePorts(
     board,
     details ? 'task' : '',
+    !!links.parent.length,
+    !!links.children.length,
     !!links.needs.length,
     !!links.blocks.length,
     !!links.related.length,
@@ -97,13 +116,14 @@ export function TaskMap({
   const Icon = statusIcon(column)
   const assignees = task.owners.map((id) => owner(id, t)).join(', ')
   const completed = task.checks.filter((x) => x.ok).length
-  const connections = (kind: Relation) => {
+  const connections = (kind: keyof typeof groups) => {
     const rows = links[kind]
     const count = rows.length
     if (!count) return null
     const [label, icon] = groups[kind]
+    const incoming = kind === 'needs' || kind === 'parent'
     return (
-      <section className="node" data-move={kind} {...port(kind, kind === 'needs' ? 'task' : '')}>
+      <section className="node" data-move={kind} {...port(kind, incoming ? 'task' : '')}>
         <Branch
           icon={icon}
           label={t(label)}
@@ -146,95 +166,123 @@ export function TaskMap({
       </section>
     )
   }
-  const related = connections('related'),
+  const parent = connections('parent'),
+    children = connections('children'),
+    needs = connections('needs'),
+    related = connections('related'),
     next = connections('blocks')
-  const out = [related && 'related', next && 'blocks', runs.length > 0 && 'runs']
+  const out = [
+    children && 'children',
+    related && 'related',
+    next && 'blocks',
+    runs.length > 0 && 'runs',
+  ]
     .filter(Boolean)
     .join(' ')
   const working = useMemo(
     () => runs.some(({ r }) => status(resolve(w.sources, r)) === 'working'),
     [runs, w.sources],
   )
+  const taskCard = (
+    <div className="node main ftMapFocus" data-move="task" {...port('task', out)}>
+      <button
+        className="ftMapTitle"
+        aria-expanded={details}
+        onClick={() => actions.pick(details ? '' : task.name)}
+      >
+        <span className="ftBetween">
+          <span className="ftMapStatus" data-stage={column.stage}>
+            <Icon />
+            <span className="cut">{statusName(column, t)}</span>
+          </span>
+          <small>
+            #{taskId(task.name)} <PriorityIcon value={task.priority} />
+          </small>
+        </span>
+        <b title={task.title}>{task.title}</b>
+        {task.tags.length > 0 && (
+          <span className="ftTags">
+            {task.tags.slice(0, 3).map((tag) => (
+              <span className="ftTag" key={tag} {...tagTint(w, tag)}>
+                {tag}
+              </span>
+            ))}
+            {task.tags.length > 3 && <small>+{task.tags.length - 3}</small>}
+          </span>
+        )}
+        <span className="ftBetween ftMapMeta">
+          <span className="ftAssigned" title={assignees}>
+            <ClientIcon id={task.owners[0] ?? 'Unassigned'} />
+            <span className="cut">{assignees || t('tasks.unassigned')}</span>
+          </span>
+          {task.checks.length > 0 && (
+            <span>
+              <ListChecks /> {completed}/{task.checks.length}
+              <progress aria-label={t('tasks.checklist')} value={completed} max={task.checks.length} />
+            </span>
+          )}
+        </span>
+      </button>
+      {!details && (
+        <div className="ftBetween ftMapActions">
+          <LinkTaskButton w={w} t={task} />
+          <button
+            className="ftText"
+            onClick={() => dialog({ id: w.id, view: 'link', task: task.name })}
+          >
+            <Link2 />
+            {t('tasks.linkRun')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+  const runCard = runs.length > 0 && (
+    <section className="node" data-move="runs" {...port('runs')}>
+      <Branch
+        label={t('tasks.runs')}
+        icon={SquareTerminal}
+        count={runs.length}
+        row={(i) => {
+          const { r, number } = runs[i]
+          return <TaskRunRow key={r.id} w={w} t={task} r={r} number={number} actions={actions} map />
+        }}
+      />
+    </section>
+  )
+  const family = !!(parent || children)
+  const dense = family || (!!related && runs.length > 0) || runs.length > 1
   return (
     <Canvas
       board={board}
-      name={(related && runs.length) || runs.length > 1 ? 'ftGraph ftDenseMap' : 'ftGraph'}
+      name={dense ? 'ftGraph ftDenseMap' : 'ftGraph'}
       label={t('tasks.Map')}
       flow={(link) => (working && link.target === 'runs' ? 'on' : undefined)}
     >
-      {connections('needs')}
-      <div className="node main ftMapFocus" data-move="task" {...port('task', out)}>
-        <button
-          className="ftMapTitle"
-          aria-expanded={details}
-          onClick={() => actions.pick(details ? '' : task.name)}
-        >
-          <span className="ftBetween">
-            <span className="ftMapStatus" data-stage={column.stage}>
-              <Icon />
-              <span className="cut">{statusName(column, t)}</span>
-            </span>
-            <small>
-              #{taskId(task.name)} <PriorityIcon value={task.priority} />
-            </small>
-          </span>
-          <b title={task.title}>{task.title}</b>
-          {task.tags.length > 0 && (
-            <span className="ftTags">
-              {task.tags.slice(0, 3).map((tag) => (
-                <span className="ftTag" key={tag} {...tagTint(w, tag)}>
-                  {tag}
-                </span>
-              ))}
-              {task.tags.length > 3 && <small>+{task.tags.length - 3}</small>}
-            </span>
-          )}
-          <span className="ftBetween ftMapMeta">
-            <span className="ftAssigned" title={assignees}>
-              <ClientIcon id={task.owners[0] ?? 'Unassigned'} />
-              <span className="cut">{assignees || t('tasks.unassigned')}</span>
-            </span>
-            {task.checks.length > 0 && (
-              <span>
-                <ListChecks /> {completed}/{task.checks.length}
-                <progress
-                  aria-label={t('tasks.checklist')}
-                  value={completed}
-                  max={task.checks.length}
-                />
-              </span>
-            )}
-          </span>
-        </button>
-        {!details && (
-          <div className="ftBetween ftMapActions">
-            <LinkTaskButton w={w} t={task} edges={links.edges} />
-            <button
-              className="ftText"
-              onClick={() => dialog({ id: w.id, view: 'link', task: task.name })}
-            >
-              <Link2 />
-              {t('tasks.linkRun')}
-            </button>
+      {family ? (
+        <>
+          <div className="ftFamilySide ftFamilyLeft">
+            {needs}
+            {related}
           </div>
-        )}
-      </div>
-      {next}
-      {related}
-      {runs.length > 0 && (
-        <section className="node" data-move="runs" {...port('runs')}>
-          <Branch
-            label={t('tasks.runs')}
-            icon={SquareTerminal}
-            count={runs.length}
-            row={(i) => {
-              const { r, number } = runs[i]
-              return (
-                <TaskRunRow key={r.id} w={w} t={task} r={r} number={number} actions={actions} map />
-              )
-            }}
-          />
-        </section>
+          <div className="ftFamilyCenter">
+            {parent}
+            {taskCard}
+            {children}
+          </div>
+          <div className="ftFamilySide">
+            {next}
+            {runCard}
+          </div>
+        </>
+      ) : (
+        <>
+          {needs}
+          {taskCard}
+          {next}
+          {related}
+          {runCard}
+        </>
       )}
     </Canvas>
   )

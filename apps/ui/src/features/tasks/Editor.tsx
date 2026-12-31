@@ -19,11 +19,12 @@ import { names } from '../../lib/clients'
 import { Popover } from '../../components/Popover'
 import { Tags, PriorityPicker } from './Labels'
 import { StatusPicker, statusIcon } from './Columns'
-import { columnOf, people, cycles, taskId, taskLinks, numberedRuns, stepSession, type Task, type Run } from './model'
+import { columnOf, people, taskId, taskLinks, numberedRuns, stepSession, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
 import type { EditorView } from 'prosemirror-view'
 import { Description } from './Description'
+import { LinkTaskButton } from './LinkTask'
 import { LinkSteps, sessionRuns, StepSession } from './StepSessions'
 
 export type Change = (patch: Partial<Task>, group?: object) => void
@@ -435,7 +436,7 @@ export function Connections({
           <h3>
             <Link2 /> {tr('tasks.linkedTasks')} <small>{edges.length + missing.length}</small>
           </h3>
-          <LinkTaskButton w={w} t={t} edges={edges} />
+          <LinkTaskButton w={w} t={t} />
         </div>
         {missing.map((name) => (
           <div className="ftEdge" key={name}>
@@ -539,78 +540,6 @@ export function TaskRunRow({
             : tr(`terminals.mood_${mood === 'unknown' ? 'open' : mood}`)}
       </em>
     </button>
-  )
-}
-export function LinkTaskButton({
-  w,
-  t,
-  edges,
-}: {
-  w: Work
-  t: Task
-  edges: ReturnType<typeof taskLinks>['edges']
-}) {
-  const { t: tr } = useI18n()
-  const { tasks } = w
-  const [link, set] = useState(false),
-    [type, choose] = useState('needs'),
-    [q, search] = useState('')
-  const linked = link ? new Set(edges.map((e) => e.x.name)) : undefined
-  const all = linked
-    ? tasks.items.filter(
-        (x) =>
-          x.name !== t.name &&
-          !linked.has(x.name) &&
-          ('#' + taskId(x.name) + ' ' + x.title).toLowerCase().includes(q.toLowerCase()),
-      )
-    : []
-  function connect(x: Task) {
-    if (type === 'blocks') tasks.put({ ...x, needs: [...x.needs, t.name] })
-    else if (type === 'needs') tasks.put({ ...t, needs: [...t.needs, x.name] })
-    else tasks.put({ ...t, related: [...t.related, x.name] })
-    set(false)
-  }
-  return (
-    <>
-      <button className="ftText" onClick={() => set(true)}>
-        <Plus /> {tr('tasks.linkTask')}
-      </button>
-      {link && (
-        <Modal title={tr('tasks.linkTask')} close={() => set(false)} name="ftModal">
-          <div className="ftActions">
-            <select
-              value={type}
-              aria-label={tr('tasks.relationship')}
-              onChange={(e) => choose(e.target.value)}
-            >
-              <option value="needs">{tr('tasks.needs')}</option>
-              <option value="blocks">{tr('tasks.blocks')}</option>
-              <option value="related">{tr('tasks.relatedTo')}</option>
-            </select>
-            <input
-              type="search"
-              value={q}
-              placeholder={tr('tasks.searchTasks')}
-              onChange={(e) => search(e.target.value)}
-            />
-          </div>
-          {all.map((x) => {
-            const invalid =
-              type !== 'related' &&
-              (type === 'needs'
-                ? cycles(tasks.items, t.name, x.name)
-                : cycles(tasks.items, x.name, t.name))
-            return (
-              <button key={x.name} disabled={invalid} className="ftPick" onClick={() => connect(x)}>
-                #{taskId(x.name)} {x.title}
-                {invalid && ' · ' + tr('tasks.circularDependency')}
-              </button>
-            )
-          })}
-          {!all.length && <p>{tr('tasks.noOtherMatchingTasks')}</p>}
-        </Modal>
-      )}
-    </>
   )
 }
 export function NewTask({

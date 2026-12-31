@@ -7,6 +7,8 @@ import {
   boardFile,
   boardMarkdown,
   initialColumns,
+  filename,
+  taskId,
   orderedCards,
   readBoard,
   unplaced,
@@ -258,6 +260,10 @@ export function useFiles<A extends Area>(id: string, area: A, active = true) {
     }
   }, [files, on])
   return files
+}
+export function nextTaskName(tasks: Folder<'tasks'>) {
+  const names = [...tasks.versions.keys(), ...tasks.items.map((t) => t.name)]
+  return filename(names.reduce((max, x) => Math.max(max, taskId(x) || 0), 0) + 1)
 }
 export function taskPath(files: Folder<'tasks'>, task: Task) {
   return files.path.replaceAll('\\', '/').replace(/\/$/, '') + '/' + task.name

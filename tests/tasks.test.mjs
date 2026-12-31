@@ -62,7 +62,7 @@ test('tasks round-trip Markdown with distinct runs, unknown metadata and additio
   assert.throws(() =>
     model.readTask({ name: task.name, text: model.taskMarkdown({ ...task, needs: ['../x.md'] }) }),
   )
-  assert.equal(model.cycles([{ ...task, needs: ['t-044.md'] }], 't-044.md', task.name), true)
+  assert.equal(model.linkConflicts([{ ...task, needs: ['t-044.md'] }], 't-044.md', 'needs').has(task.name), true)
 })
 
 test('headings and code samples stay in the description before the actual checklist', () => {
@@ -456,4 +456,24 @@ test('a client publishing its session key upgrades every link to its pending ter
   const ready = model.withSessionKeys(parsed, [{ ...pending, key: 'demo-1' }])
   assert.ok(ready.checks.every((c) => c.session === model.stepSession(source)))
   assert.doesNotMatch(model.taskMarkdown(ready), /fledgent:session codex:run:/)
+})
+
+test('child files reference their immediate parent without creating dependencies', () => {
+  const child = { ...model.blank('t-044.md'), title: 'Quick child', parent: task.name }
+  const text = model.taskMarkdown(child)
+  assert.match(text, /x-fledgent-parent: t-043\.md/)
+  const parsed = model.readTask({ name: child.name, text })
+  const last = { ...child, name: 't-045.md', parent: child.name }
+  const all = [task, parsed, last]
+  assert.deepEqual(model.childTasks(all, task.name), [parsed])
+  assert.deepEqual(model.childTasks(all, child.name), [last])
+  assert.deepEqual(model.blocked(parsed, all), [])
+  assert.equal(model.linkConflicts(all, last.name, 'child').has(task.name), true)
+  assert.equal(model.linkConflicts(all, task.name, 'parent').has(last.name), true)
+  assert.equal(model.linkConflicts(all, last.name, 'parent').has(task.name), false)
+  assert.equal(model.linkConflicts(all, last.name, 'needs').has(task.name), false)
+  assert.doesNotMatch(model.taskMarkdown({ ...parsed, parent: undefined }), /x-fledgent-parent/)
+  for (const invalid of [child.name, '../t-001.md', '[]']) {
+    assert.throws(() => model.readTask({ name: child.name, text: text.replace(task.name, invalid) }))
+  }
 })

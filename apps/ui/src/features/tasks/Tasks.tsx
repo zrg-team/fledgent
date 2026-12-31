@@ -11,6 +11,9 @@ import {
   List,
   ListChecks,
   ListFilter,
+  ListPlus,
+  ListTree,
+  CornerDownRight,
   LockKeyhole,
   Network,
   Play,
@@ -31,11 +34,11 @@ import {
   blank,
   boardFile,
   cardOrder,
+  childTasks,
   moveColumn,
   completed,
   columnOf,
   unplaced,
-  filename,
   taskId,
   taskMarkdown,
   type Source,
@@ -57,6 +60,8 @@ import {
 } from './Editor'
 import { FileProblem } from './Handoffs'
 import { TaskMap } from './TaskMap'
+import { ChildTasks, ParentTask } from './TaskFamily'
+import { nextTaskName } from './store'
 
 const views = [
   ['Board', Columns3],
@@ -98,12 +103,14 @@ function TaskCard({
   t,
   w,
   pick,
+  addChild,
   selected,
   list = false,
 }: {
   t: Task
   w: Work
   pick: () => void
+  addChild: () => void
   selected: boolean
   list?: boolean
 }) {
@@ -118,10 +125,23 @@ function TaskCard({
     active = working(w, t)
   const run = active.find((r) => status(resolve(w.sources, r)) === 'waiting') || active[0] || t.runs[0]
   const mood = run && status(resolve(w.sources, run))
+  const children = childTasks(w.tasks.items, t.name)
   const mark = (
     <small className="ftMark">
-      <FileText />
+      {t.parent ? (
+        <span className="ftParentId" data-tip={tr('tasks.parentTask') + ' #' + taskId(t.parent)}>
+          #{taskId(t.parent)} <CornerDownRight />
+        </span>
+      ) : (
+        <FileText />
+      )}
       {t.name}
+      {!!children.length && (
+        <span className="ftChildCount" data-tip={tr('tasks.childTasks')}>
+          <ListTree />
+          {children.filter((child) => completed(child, w.tasks.columns)).length}/{children.length}
+        </span>
+      )}
     </small>
   )
   const tag = (
@@ -202,6 +222,14 @@ function TaskCard({
             {assigned.length > 2 ? tr('tasks.assignedCount', { count: assigned.length }) : labels}
           </span>
         </span>
+        <button
+          className="ftQuickChild"
+          aria-label={tr('tasks.addChildTask') + ' · ' + t.title}
+          data-tip={tr('tasks.addChildTask')}
+          onClick={addChild}
+        >
+          <ListPlus />
+        </button>
         <button disabled={!run && !waiting.length && finished} onClick={choose} data-mood={mood}>
           {run ? (
             <SquareTerminal />
@@ -240,6 +268,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     [q, search] = useState(''),
     [filter, filterBy] = useState<string>(filters[0]),
     [newTask, create] = useState<Task>(),
+    [addingChild, showChild] = useState(false),
     [problem, alert] = useState(''),
     [undo, remember] = useState<{
       before: Task
@@ -278,6 +307,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
   const source = r && resolve(w.sources, r)
   const pick = (name: string) => {
     trail([])
+    showChild(false)
     select(name)
     if (name) focusOn(name)
     tab('Details')
@@ -330,7 +360,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     }
   }, [ctx.tab])
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = 0
+    if (scroll.current && !addingChild) scroll.current.scrollTop = 0
   }, [selected, pane])
   useEffect(() => {
     if (!undo && !problem) return
@@ -396,12 +426,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
   const change: Change = (patch, g) => {
     if (current) update(current, patch, g)
   }
-  function nextName() {
-    const names = [...tasks.versions.keys(), ...all.map((t) => t.name)]
-    return filename(names.reduce((max, x) => Math.max(max, taskId(x) || 0), 0) + 1)
-  }
   function add(state = unplaced.id) {
-    create(blank(nextName(), state))
+    create(blank(nextTaskName(tasks), state))
   }
   const changed = (t: Task) => tasks.pending.has(t.name) || tasks.original.get(t.name) !== t.raw
   const rows = all.filter((t) => {
@@ -503,6 +529,14 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         </button>
       </Empty>
     )
+  const fields = current && (
+    <>
+      <ParentTask w={w} task={current} pick={pick} change={change} />
+      <TextFields w={w} t={current} change={change} pick={actions.pick} />
+      <Properties w={w} t={current} change={change} />
+      <ChildTasks w={w} task={current} pick={pick} adding={addingChild} show={showChild} />
+    </>
+  )
   const launch = () => current && dialog({ id, view: 'launch', task: current.name })
   return (
     <div ref={page} className="ftPage" data-manage={manage} data-panel={!!current}>
@@ -614,8 +648,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               </code>
               {feedback}
             </div>
-            <TextFields w={w} t={current} change={change} pick={actions.pick} />
-            <Properties w={w} t={current} change={change} />
+            {fields}
             <Connections w={w} selected={r?.id} t={current} actions={actions} manage />
             <Checklist w={w} t={current} change={change} actions={actions} selected={r} />
           </div>
@@ -676,6 +709,10 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                         selected={t === current}
                         list={view === 'List'}
                         pick={() => pick(t.name)}
+                        addChild={() => {
+                          pick(t.name)
+                          showChild(true)
+                        }}
                       />
                     ))}
                     {view === 'Board' && !group.length && (
@@ -777,8 +814,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                       ← {tr('tasks.backToTask')} #{taskId(history.at(-1)!)}
                     </button>
                   )}
-                  <TextFields w={w} t={current} change={change} pick={actions.pick} />
-                  <Properties w={w} t={current} change={change} />
+                  {fields}
                   <Connections w={w} t={current} actions={actions} onMap={map} />
                   <Checklist w={w} t={current} change={change} actions={actions} />
                   <TaskFile
@@ -837,7 +873,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           task={newTask}
           close={() => create(undefined)}
           save={(t) => {
-            if (tasks.versions.has(t.name) || tasks.get(t.name)) t = { ...t, name: nextName() }
+            if (tasks.versions.has(t.name) || tasks.get(t.name)) t = { ...t, name: nextTaskName(tasks) }
             tasks.put(t, true)
             create(undefined)
             pick(t.name)

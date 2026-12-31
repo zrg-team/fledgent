@@ -88,6 +88,7 @@ export type Task = {
   owners: string[]
   tags: string[]
   checks: { text: string; ok: boolean; session?: string }[]
+  parent?: string
   needs: string[]
   related: string[]
   runs: Run[]
@@ -123,6 +124,24 @@ export const blank = (name: string, state = unplaced.id): Task => ({
   runs: [],
   suffix: '',
 })
+// Only the child records a link. Index each immutable folder snapshot once so
+// rendering the board doesn't scan every other card for each parent.
+const families = new WeakMap<readonly Task[], Map<string, Task[]>>()
+export function childTasks(items: readonly Task[], parent: string): readonly Task[] {
+  let index = families.get(items)
+  if (!index) {
+    index = new Map()
+    for (const item of items) {
+      if (!item.parent) continue
+      const siblings = index.get(item.parent)
+      if (siblings) siblings.push(item)
+      else index.set(item.parent, [item])
+    }
+    families.set(items, index)
+  }
+  return index.get(parent) ?? []
+}
+
 export const stable = (r: Run) => (r.key ? r.client + '-' + r.key + '.md' : '')
 export const reference = (r: Run): Run => ({
   id: r.id,
@@ -219,11 +238,34 @@ export function blocked(t: Task, tasks: Task[], columns = initialColumns) {
     return !other || !completed(other, columns)
   })
 }
-export function cycles(tasks: Task[], from: string, to: string, seen = new Set<string>()): boolean {
-  if (from === to) return true
-  if (seen.has(to)) return false
-  seen.add(to)
-  return !!tasks.find((t) => t.name === to)?.needs.some((n) => cycles(tasks, from, n, seen))
+// Find all disabled targets in one traversal, even if hand-edited files already form a cycle.
+export type LinkKind = Relation | 'child' | 'parent'
+export function linkConflicts(tasks: Task[], from: string, kind: LinkKind) {
+  const paths = new Map<string, string[]>()
+  const seen = new Set([from])
+  if (kind === 'related') return seen
+  if (kind === 'parent') {
+    for (const name of seen) {
+      for (const child of childTasks(tasks, name)) seen.add(child.name)
+    }
+    return seen
+  }
+  for (const task of tasks) {
+    if (kind === 'child') {
+      if (task.parent) paths.set(task.name, [task.parent])
+    } else if (kind === 'blocks') paths.set(task.name, task.needs)
+    else {
+      for (const need of task.needs) {
+        const dependents = paths.get(need)
+        if (dependents) dependents.push(task.name)
+        else paths.set(need, [task.name])
+      }
+    }
+  }
+  for (const name of seen) {
+    for (const next of paths.get(name) ?? []) seen.add(next)
+  }
+  return seen
 }
 const parts = (text: string) => {
   const result = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
@@ -391,7 +433,14 @@ export function readTask({ name, text }: WorkFile): Task {
   )
   const needs = strings(value('needs')),
     related = strings(value('related'))
-  if ([...needs, ...related].some((s) => !/^t-\d{1,12}\.md$/.test(s))) throw Error('Invalid reference')
+  const parent = value('parent')
+  const validReference = (s: unknown) => typeof s === 'string' && /^t-\d{1,12}\.md$/.test(s)
+  if (
+    (parent != null && (!validReference(parent) || parent === name)) ||
+    !needs.every(validReference) ||
+    !related.every(validReference)
+  )
+    throw Error('Invalid reference')
   if (typeof state !== 'string' || !state.trim() || !priority) throw Error('Invalid properties')
   return {
     ...t,
@@ -403,6 +452,7 @@ export function readTask({ name, text }: WorkFile): Task {
     title: meta.title,
     description: start < 0 ? body : lines.slice(0, start).join('\n').trim(),
     suffix: start < 0 ? '' : lines.slice(end).join('\n').trim(),
+    parent: parent ?? undefined,
     needs,
     related,
     runs: (value('run-details') ?? []).map(run),
@@ -420,6 +470,7 @@ export function taskMarkdown(t: Task) {
   const set = (k: string, v: unknown) => (meta[prop(k)] = v)
   set('status', t.state === unplaced.id ? undefined : t.state)
   set('priority', t.priority.toLowerCase())
+  set('parent', t.parent)
   set('owner', owners.length === 1 ? owners[0] : undefined)
   set('assignees', owners.length > 1 ? owners : undefined)
   for (const k of ['needs', 'related'] as const) set(k, t[k].length ? t[k] : undefined)
