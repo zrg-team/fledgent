@@ -56,7 +56,7 @@
   stroke-width: 2.1;
 }
 
-/* The space left after the name, vault and actions determines which labels fit. */
+/* Keep related tabs together when the space between picker and actions narrows. */
 .tabSpace {
   container: tabs / inline-size;
   position: relative;
@@ -66,7 +66,8 @@
   padding-left: 17px;
 }
 .tabSpace::before,
-.tabGroup + .tabGroup::before {
+.agentTabs > .tabGroup::after,
+.tabGroup:not(:empty) ~ .tabGroup::before {
   content: '';
   position: absolute;
   top: 50%;
@@ -80,34 +81,47 @@
   height: 24px;
 }
 .agentTabs {
-  --between: 24px;
-  --gap: 4px;
-  --inset: 11px;
-  --size: 40px;
+  --between: 20px;
+  --gap: 3px;
+  --inset: 10px;
+  --icon-inset: 10px;
   display: flex;
   align-items: center;
-  gap: 6px var(--between);
+  gap: var(--between);
+}
+.tabGroup,
+.tabShortcuts {
+  display: flex;
+  align-items: center;
+}
+.tabGroup {
+  position: relative;
+  flex: none;
+  gap: var(--gap);
+}
+.tabGroup:empty {
+  display: none;
+}
+.agentTabs > .tabGroup::after {
+  right: calc(var(--between) / -2 - 2px);
+  height: 18px;
+}
+.tabGroup:not(:empty) ~ .tabGroup::before {
+  left: calc(var(--between) / -2);
+  height: 18px;
+}
+.tabShortcuts {
+  gap: var(--between);
+  min-width: 0;
+  flex: 1;
   padding: 5px 4px;
-  margin: 0 -4px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
 }
-.tabGroup {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--gap);
-}
-.tabGroup + .tabGroup::before {
-  left: calc(var(--between) / -2);
-  height: 18px;
-}
 .agentTabs button {
   flex: none;
   position: relative;
-  min-width: var(--size);
   height: 36px;
   gap: 7px;
   padding-inline: var(--inset);
@@ -118,6 +132,34 @@
   line-height: 1;
   letter-spacing: -0.012em;
   white-space: nowrap;
+}
+/* Grow the button to the right, keeping its icon under the pointer. */
+.agentTabs .tabShortcuts button {
+  padding-inline: var(--icon-inset);
+  gap: 0;
+}
+.tabShortcuts .tabWord {
+  max-width: 0;
+  overflow: hidden;
+  line-height: 1.35;
+  opacity: 0;
+  transition:
+    max-width var(--fast) var(--ease),
+    margin-inline-start var(--fast) var(--ease),
+    opacity var(--fast);
+}
+/* A similar width for long and short labels keeps Skills under the pointer
+   when leaving Freehand. */
+.tabShortcuts .tabWord > span {
+  display: block;
+  min-width: 4em;
+  text-align: center;
+}
+.tabShortcuts[data-keyboard='false'] button:hover .tabWord,
+.tabShortcuts[data-keyboard='true'] button:focus-visible .tabWord {
+  max-width: 5.5em;
+  margin-inline-start: 6px;
+  opacity: 1;
 }
 .agentTabs button > svg {
   width: 17px;
@@ -148,66 +190,102 @@
   color: var(--accent);
   background: var(--selected);
 }
-.agentTabs .tabWord {
-  display: none;
+.tabShortcuts .count {
+  position: absolute;
+  left: calc(var(--icon-inset) + 12px);
+  top: -3px;
+  height: 15px;
+  min-width: 15px;
+  padding: 0 3px;
+  line-height: 15px;
+  font-size: 10px;
+  box-shadow: 0 0 0 1.5px var(--bg);
 }
-.agentTabs [aria-selected='true'] .tabWord {
-  display: inline;
-}
-@container tabs (min-width: 775px) {
-  .tabGroup[data-section='page_running'] .tabWord {
-    display: inline;
-  }
-}
-@container tabs (min-width: 835px) {
-  .tabGroup[data-section='page_home'] .tabWord {
-    display: inline;
-  }
-}
-@container tabs (max-width: 1020px) {
+/* Leave enough room for an expanded name without pushing off the last icon. */
+@container tabs (max-width: 1010px) {
   .agentTabs {
     --between: 16px;
     --gap: 2px;
-    --inset: 8px;
-    --size: 35px;
-  }
-}
-@container tabs (max-width: 900px) {
-  .agentTabs {
-    --between: 13px;
-    --gap: 2px;
-    --inset: 6px;
-    --size: 33px;
+    --inset: 7px;
+    --icon-inset: 8px;
   }
   .agentTabs button {
     gap: 5px;
   }
 }
-@container tabs (max-width: 675px) {
+@container tabs (max-width: 905px) {
   .agentTabs {
     --between: 12px;
     --gap: 1px;
-    --size: 32px;
-    padding-block: 8px;
+    --inset: 5px;
+    --icon-inset: 7px;
   }
-  .agentTabs .count {
-    position: absolute;
-    right: -2px;
-    top: -4px;
-    height: 15px;
-    min-width: 15px;
-    padding: 0 3px;
-    line-height: 15px;
-    font-size: 10px;
-    box-shadow: 0 0 0 1.5px var(--bg);
+}
+@container tabs (max-width: 830px) {
+  .agentTabs {
+    --between: 10px;
+    --gap: 0px;
+    --inset: 4px;
+    --icon-inset: 6px;
   }
-  .agentTabs [aria-selected='true'] {
-    padding-inline: 10px;
+}
+@container tabs (max-width: 785px) {
+  .agentTabs {
+    --inset: 3px;
+    --icon-inset: 5px;
+  }
+  .agentTabs button {
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@container tabs (max-width: 725px) {
+  .agentTabs {
+    --between: 16px;
+    --gap: 2px;
+    --icon-inset: 9px;
+    --inset: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .agentTabs button {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .agentTabs > .tabGroup::after {
+    display: none;
+  }
+  .tabShortcuts {
+    flex: none;
+    margin-inline: -4px;
   }
 }
 @container tabs (max-width: 565px) {
   .agentTabs {
-    flex-wrap: wrap;
+    --between: 12px;
+    --gap: 1px;
+    --inset: 5px;
+    --icon-inset: 7px;
+  }
+}
+@container tabs (max-width: 380px) {
+  .agentTabs button {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .agentTabs .count {
+    padding-inline: 3px;
+    min-width: 15px;
+    font-size: 10px;
+  }
+  .agentTabs > .tabGroup {
+    justify-content: space-between;
+  }
+}
+@container tabs (max-width: 310px) {
+  .agentTabs > .tabGroup button > svg {
+    display: none;
   }
 }
 
@@ -222,7 +300,7 @@
     padding-left: 12px;
   }
 }
-@container stage (min-width: 1081px) and (max-width: 1190px) {
+@container stage (min-width: 1201px) and (max-width: 1370px) {
   .agentHead .autoButton > :is(span, em) {
     display: none;
   }
@@ -231,7 +309,7 @@
     gap: 4px;
   }
 }
-@container stage (max-width: 1080px) {
+@container stage (max-width: 1200px) {
   .agentHead {
     flex-wrap: wrap;
     padding-block: 10px 5px;

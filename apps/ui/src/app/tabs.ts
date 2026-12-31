@@ -21,13 +21,25 @@ import type { AgentPage } from './context'
 
 /** One keyboard sequence, divided visually into related pages. Search uses the same order. */
 export const tabGroups = [
-  { name: 'page_home', tabs: [['home', LayoutDashboard]] },
   {
-    name: 'page_running',
+    name: 'projectActivity',
     tabs: [
-      ['agentTerminals', SquareTerminal],
+      ['home', LayoutDashboard],
       ['running', Activity],
+      ['agentTerminals', SquareTerminal],
+    ],
+  },
+  {
+    name: 'collaboration',
+    tabs: [
       ['tasks', ListChecks],
+    ],
+  },
+  {
+    name: 'resources',
+    tabs: [
+      ['results', FileCheck],
+      ['files', FolderTree],
     ],
   },
   {
@@ -39,10 +51,8 @@ export const tabGroups = [
     ],
   },
   {
-    name: 'resources',
+    name: 'integrations',
     tabs: [
-      ['results', FileCheck],
-      ['files', FolderTree],
       ['skills', GraduationCap],
       ['mcp', Cable],
       ['agentApps', Blocks],

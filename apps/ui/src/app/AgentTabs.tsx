@@ -1,5 +1,5 @@
 import { useTaskLocation } from '../features/tasks/location'
-import { type KeyboardEvent, useEffect, useRef } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import type { Live, View } from '@fledgent/contracts'
 import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
@@ -27,13 +27,14 @@ export function AgentTabs({
   choose: (tab: AgentTab) => void
 }) {
   const { t } = useI18n()
-  // On a narrow page not all of them can be seen, and a page also opens from other places.
-  const strip = useRef<HTMLDivElement>(null)
+  const shortcuts = useRef<HTMLDivElement>(null)
+  // Arrow keys can change the target while the pointer stays over a different tab.
+  const [keyboard, setKeyboard] = useState(false)
   useEffect(() => {
-    strip.current!.querySelector('[aria-selected="true"]')?.scrollIntoView({
-      block: 'nearest',
-      inline: 'center',
-    })
+    const rail = shortcuts.current!
+    if (rail.scrollWidth > rail.clientWidth) {
+      rail.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
   }, [chosen])
   const inState = (state: string) => live?.sessions.filter((s) => s.state === state).length ?? 0
   const waiting = inState('waiting'),
@@ -64,7 +65,7 @@ export function AgentTabs({
     e.preventDefault()
     tabs[(to + tabs.length) % tabs.length].focus()
   }
-  function tab([id, Icon]: (typeof agentTabs)[number], group: string) {
+  function tab([id, Icon]: (typeof agentTabs)[number], section: (typeof tabGroups)[number]['name']) {
     if (id === 'tasks' && (!location || location.mode === 'off')) return null
     if (id === 'agentApps' && !hasApps) return null
     const name = t(`app.page_${id}`)
@@ -75,11 +76,8 @@ export function AgentTabs({
         key={id}
         id={tabId(id)}
         role="tab"
-        data-tip={name}
-        data-tip-group={group === name ? undefined : group}
-        data-tip-detail={says || detail}
         aria-label={count ? name + ' · ' + (says || count) : name}
-        aria-description={group === name ? detail : group + ' · ' + detail}
+        aria-description={t(`app.${section}`) + ' · ' + detail}
         aria-selected={id === chosen}
         aria-controls={panelId}
         tabIndex={id === entry ? 0 : -1}
@@ -87,7 +85,9 @@ export function AgentTabs({
         onClick={() => choose(id)}
       >
         <Icon />
-        <span className="tabWord">{name}</span>
+        <span className="tabWord">
+          <span>{name}</span>
+        </span>
         {!!count && (
           <span className="count" data-tone={tone} aria-hidden="true">
             {count}
@@ -96,22 +96,39 @@ export function AgentTabs({
       </button>
     )
   }
+  function group({ name, tabs }: (typeof tabGroups)[number]) {
+    return (
+      <div key={name} className="tabGroup" role="presentation" data-section={name}>
+        {tabs.map((item) => tab(item, name))}
+      </div>
+    )
+  }
   return (
     <div
       className="agentTabs"
-      ref={strip}
       role="tablist"
       aria-label={t('app.toolsOf', { name: a.name })}
       onKeyDown={move}
     >
-      {tabGroups.map(({ name, tabs }) => {
-        const label = t(`app.${name}`)
-        return (
-          <div key={name} className="tabGroup" role="presentation" data-section={name}>
-            {tabs.map((item) => tab(item, label))}
-          </div>
-        )
-      })}
+      {group(tabGroups[0])}
+      <div
+        ref={shortcuts}
+        className="tabShortcuts"
+        role="presentation"
+        data-keyboard={keyboard}
+        onFocus={(e) => setKeyboard(e.target.matches(':focus-visible'))}
+        onPointerMove={keyboard ? () => setKeyboard(false) : undefined}
+        onTransitionEnd={(e) => {
+          // A keyboard or pointer target at the end of a narrow row can grow past its edge.
+          if (e.propertyName !== 'max-width') return
+          const label = e.target as HTMLElement
+          if (label.offsetWidth && e.currentTarget.scrollWidth > e.currentTarget.clientWidth) {
+            label.closest('button')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          }
+        }}
+      >
+        {tabGroups.slice(1).map(group)}
+      </div>
     </div>
   )
 }
