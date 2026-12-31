@@ -269,7 +269,11 @@ fn search_words_go_along_to_another_place() {
 fn a_page_says_which_ones_only_come_close() {
     let mut d = shared("close");
     let dir = d.notes("shop");
-    d.put(dir.join("friday.md"), &note("friday", "feedback", "Never release on a Friday."));
+    let friday =
+        d.put(dir.join("friday.md"), &note("friday", "feedback", "Never release on a Friday."));
+    // These close matches have the same score. Give Friday an older timestamp for the tie.
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    fs::File::options().write(true).open(friday).unwrap().set_modified(earlier).unwrap();
     d.put(dir.join("tests.md"), &note("tests", "project", "Run them before each release."));
     d.put(dir.join("colors.md"), &note("colors", "project", "Every one is a variable."));
     d.look();

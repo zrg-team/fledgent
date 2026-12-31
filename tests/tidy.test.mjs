@@ -147,7 +147,9 @@ test(
     }, 'the second try')
     assert.equal(again, 1)
     assert.deepEqual(await first, { id: null, token: null, found: 1 })
-    assert.equal(w.asked().length, 3)
+    const firstAsked = w.asked()
+    assert.equal(firstAsked.filter((prompt) => prompt.includes('Only alpha')).length, 2)
+    assert.ok(firstAsked.some((prompt) => !prompt.includes('Only alpha')))
     assert.deepEqual([(await room()).missed, (await room()).fresh], [0, 0])
 
     // Without an answer to one of them, what the other one has found is there.
@@ -159,8 +161,10 @@ test(
     const { found, missed } = await w.look()
     assert.deepEqual([found, missed], [0, (await room()).missed])
     assert.ok(missed >= 2 && missed < 6, String(missed))
+    const againAsked = w.asked().slice(firstAsked.length)
+    assert.equal(againAsked.filter((prompt) => prompt.includes('Only alpha')).length, 3)
+    assert.ok(againAsked.some((prompt) => !prompt.includes('Only alpha')))
     const asked = w.asked().length
-    assert.equal(asked, 3 + 1 + 3)
 
     // Asked again, it is only about these.
     refuse({})
