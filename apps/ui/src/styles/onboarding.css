@@ -38,14 +38,14 @@ body:has(.ob) .toast {
   }
 }
 /* Here much is below the picture, so it is a little smaller. */
-.ob:is([data-step="basics"], [data-step="ready"]) {
+.ob:is([data-step='basics'], [data-step='ready']) {
   --plate: clamp(40px, 7.2cqh, 70px);
   --core: clamp(76px, 15.4cqh, 142px);
 }
 /* Two lights: one for how it should be, and one for how it is while they disagree. */
 .ob::before,
 .ob::after {
-  content: "";
+  content: '';
   position: absolute;
   z-index: -1;
   inset: 0;
@@ -64,10 +64,10 @@ body:has(.ob) .toast {
   );
   opacity: 0;
 }
-.ob:has(.obClient[data-link="ask"])::after {
+.ob:has(.obClient[data-link='ask'])::after {
   opacity: 1;
 }
-.ob:has(.obClient[data-link="ask"])::before {
+.ob:has(.obClient[data-link='ask'])::before {
   opacity: 0;
 }
 .obSky {
@@ -129,7 +129,7 @@ body:has(.ob) .toast {
 /* From the middle of the first point to the middle of the last one. */
 .obTrack::before,
 .obTrack::after {
-  content: "";
+  content: '';
   position: absolute;
   top: 8px;
   right: 39px;
@@ -163,7 +163,7 @@ body:has(.ob) .toast {
   color: var(--ink);
 }
 .obTrack button::before {
-  content: "";
+  content: '';
   width: 11px;
   height: 11px;
   border-radius: 3px;
@@ -173,11 +173,11 @@ body:has(.ob) .toast {
     0 0 0 4px var(--bg);
   transition: all 0.5s var(--ease);
 }
-.obTrack [data-s="done"] button::before {
+.obTrack [data-s='done'] button::before {
   background: var(--accent);
   box-shadow: 0 0 0 4px var(--bg);
 }
-.obTrack [data-s="now"] button::before {
+.obTrack [data-s='now'] button::before {
   width: 17px;
   height: 17px;
   border-radius: 4px;
@@ -402,13 +402,13 @@ p.obQuiet {
   width: calc(var(--plate) * 0.46);
   height: calc(var(--plate) * 0.46);
 }
-.obClient[data-link="good"] .obPlate {
+.obClient[data-link='good'] .obPlate {
   background: var(--soft);
   box-shadow:
     inset 0 0 0 2px var(--accent),
     0 0 44px -8px color-mix(in oklab, var(--accent) 55%, transparent);
 }
-.obClient[data-link="ask"] .obPlate {
+.obClient[data-link='ask'] .obPlate {
   box-shadow:
     inset 0 0 0 2px var(--caution),
     0 0 44px -10px color-mix(in oklab, var(--caution) 55%, transparent);
@@ -443,7 +443,7 @@ p.obQuiet {
   animation: obPop 0.42s var(--ease);
 }
 .obBubble::after {
-  content: "";
+  content: '';
   position: absolute;
   bottom: -7px;
   left: 50%;
@@ -456,21 +456,21 @@ p.obQuiet {
   rotate: 45deg;
   transition: box-shadow 0.35s;
 }
-.obBubble[data-tone="ask"] {
+.obBubble[data-tone='ask'] {
   --edge-of: var(--caution-edge);
   background: var(--caution-soft);
   box-shadow:
     inset 0 0 0 1.5px var(--edge-of),
     var(--float);
 }
-.obBubble[data-tone="good"] {
+.obBubble[data-tone='good'] {
   --edge-of: var(--accent-edge);
   background: var(--selected);
   box-shadow:
     inset 0 0 0 1.5px var(--edge-of),
     var(--float);
 }
-.obBubble[data-tone="none"] {
+.obBubble[data-tone='none'] {
   opacity: 0.62;
 }
 .obSay {
@@ -486,7 +486,7 @@ p.obQuiet {
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-[data-tone="none"] .obSay {
+[data-tone='none'] .obSay {
   color: var(--muted);
   font-weight: 450;
 }
@@ -589,7 +589,7 @@ p.obQuiet {
   animation: obPop 0.6s var(--ease);
 }
 .obCore::before {
-  content: "";
+  content: '';
   position: absolute;
   inset: 9%;
   border-radius: 50%;
@@ -713,7 +713,7 @@ p.obQuiet {
   background: color-mix(in oklab, var(--folder) 58%, black);
 }
 .obBack::before {
-  content: "";
+  content: '';
   position: absolute;
   top: -11%;
   left: 0;
@@ -1041,7 +1041,7 @@ button:hover > .obFolder .obInside {
   translate: 0 -3px;
   box-shadow: inset 0 0 0 1.5px var(--accent-edge);
 }
-.obChip[aria-pressed="true"] {
+.obChip[aria-pressed='true'] {
   background: var(--selected);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
@@ -1079,12 +1079,12 @@ button:hover > .obFolder .obInside {
   justify-content: center;
   gap: clamp(18px, 3.6cqh, 42px);
   width: 100%;
-  max-width: 1180px;
+  max-width: 1360px;
 }
 .obCards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
   width: 100%;
 }
 .obPower {
@@ -1114,10 +1114,13 @@ button:hover > .obFolder .obInside {
 .obPower:nth-child(4) {
   animation-delay: 0.27s;
 }
+.obPower:nth-child(5) {
+  animation-delay: 0.36s;
+}
 .obPower:hover {
   translate: 0 -6px;
 }
-.obPower[aria-checked="true"] {
+.obPower[aria-checked='true'] {
   background: var(--soft);
   box-shadow:
     inset 0 0 0 2px var(--accent),
@@ -1167,7 +1170,7 @@ button:hover > .obFolder .obInside {
     filter 0.5s,
     opacity 0.5s;
 }
-[aria-checked="true"] > .obArt {
+[aria-checked='true'] > .obArt {
   filter: none;
   opacity: 1;
 }
@@ -1175,7 +1178,7 @@ button:hover > .obFolder .obInside {
 .obArt * {
   animation-play-state: paused !important;
 }
-[aria-checked="true"] > .obArt * {
+[aria-checked='true'] > .obArt * {
   animation-play-state: running !important;
 }
 .artSync {
@@ -1276,7 +1279,7 @@ button:hover > .obFolder .obInside {
 .artGrow g:last-of-type {
   opacity: 1;
 }
-[aria-checked="true"] .artGrow g:last-of-type {
+[aria-checked='true'] .artGrow g:last-of-type {
   opacity: 0;
 }
 @keyframes artStage {
@@ -1289,16 +1292,16 @@ button:hover > .obFolder .obInside {
     opacity: 0;
   }
 }
-.artGrow [data-p="l"] {
+.artGrow [data-p='l'] {
   fill: var(--accent);
 }
-.artGrow [data-p="s"] {
+.artGrow [data-p='s'] {
   fill: color-mix(in oklab, var(--accent) 66%, black);
 }
-.artGrow [data-p="y"] {
+.artGrow [data-p='y'] {
   fill: var(--bit-face);
 }
-.artGrow [data-p="p"] {
+.artGrow [data-p='p'] {
   fill: #b5794f;
 }
 .artGrow > i {
@@ -1448,7 +1451,7 @@ button:hover > .obFolder .obInside {
 
 /* ---------- What each kind of thing has ---------- */
 /* Here is more around the picture, so it is a little smaller. */
-.ob[data-step="look"] {
+.ob[data-step='look'] {
   --plate: clamp(40px, 7.4cqh, 84px);
   --core: clamp(80px, 15.4cqh, 178px);
   --apart: clamp(12px, 4.6cqh, 56px);
@@ -1499,7 +1502,7 @@ button:hover > .obFolder .obInside {
   display: inline;
 }
 .obTiles small span + span::before {
-  content: " · ";
+  content: ' · ';
 }
 .obTiles em {
   margin-left: 3px;
@@ -1611,7 +1614,7 @@ button:hover > .obFolder .obInside {
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
 }
-.mmOnly > [aria-pressed="true"]:not(.link) {
+.mmOnly > [aria-pressed='true']:not(.link) {
   background: var(--selected);
   box-shadow: inset 0 0 0 1px var(--accent-edge);
   color: var(--ink);
@@ -1763,18 +1766,18 @@ button:hover > .obFolder .obInside {
   width: 14px;
   height: 14px;
 }
-.mmCell[data-is="has"] > svg {
+.mmCell[data-is='has'] > svg {
   color: var(--accent);
 }
 /* What does not fit is orange: the wrong answer is crossed out, and what is missing has a gap. */
-.mmCell[data-is="wrong"] {
+.mmCell[data-is='wrong'] {
   color: var(--caution);
 }
-.mmCell[data-is="wrong"] > .cut {
+.mmCell[data-is='wrong'] > .cut {
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }
-.mmCell[data-is="none"] {
+.mmCell[data-is='none'] {
   justify-self: start;
   max-width: 100%;
   height: 26px;
@@ -1794,11 +1797,11 @@ button:hover > .obFolder .obInside {
 .mmCell[data-pick]:hover {
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-.mmCell[data-pick][aria-pressed="true"] {
+.mmCell[data-pick][aria-pressed='true'] {
   background: var(--selected);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-.mmCell[data-pick]:not([aria-pressed="true"], :hover) {
+.mmCell[data-pick]:not([aria-pressed='true'], :hover) {
   color: var(--muted);
 }
 .mmEnd {
@@ -1818,7 +1821,7 @@ button:hover > .obFolder .obInside {
 .mmEnd b {
   font-weight: 550;
 }
-.mmEnd[data-s="drop"] {
+.mmEnd[data-s='drop'] {
   color: var(--muted);
 }
 .mmPicks {
@@ -1841,11 +1844,11 @@ button:hover > .obFolder .obInside {
 .mmPicks button:hover {
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-.mmPicks button[aria-pressed="true"] {
+.mmPicks button[aria-pressed='true'] {
   background: var(--selected);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-.mmPicks[data-picked] button:not([aria-pressed="true"], :hover) {
+.mmPicks[data-picked] button:not([aria-pressed='true'], :hover) {
   opacity: 0.55;
 }
 .mmNone {
@@ -1868,8 +1871,8 @@ button:hover > .obFolder .obInside {
   opacity: 1;
   scale: 1;
 }
-[data-fixing] .mmRow > .mmCell[data-is="none"],
-[data-fixing] .mmRow > .mmCell[data-is="wrong"] {
+[data-fixing] .mmRow > .mmCell[data-is='none'],
+[data-fixing] .mmRow > .mmCell[data-is='wrong'] {
   border-color: var(--hair2);
   color: var(--muted);
 }
@@ -2132,7 +2135,7 @@ button:hover > .obFolder .obInside {
   .obTrack button {
     width: 24px;
   }
-  .obTrack li:not([data-s="now"]) span {
+  .obTrack li:not([data-s='now']) span {
     visibility: hidden;
   }
   .obTrack button span {
@@ -2164,7 +2167,7 @@ button:hover > .obFolder .obInside {
 }
 @container ob (max-width: 560px) {
   /* The way on can always be seen. */
-  [data-step="look"] .obFoot {
+  [data-step='look'] .obFoot {
     position: sticky;
     bottom: -18px;
     padding: 14px 0 18px;
@@ -2258,11 +2261,11 @@ button:hover > .obFolder .obInside {
     --apart: clamp(14px, 4.6cqh, 34px);
     padding: 6px 0 18px;
   }
-  [data-step="look"] .obWorld {
+  [data-step='look'] .obWorld {
     --apart: 15px;
     padding: 4px 0 15px;
   }
-  [data-step="look"] .obFoot {
+  [data-step='look'] .obFoot {
     gap: 6px;
   }
   .obAsk[data-on] {
@@ -2301,5 +2304,27 @@ button:hover > .obFolder .obInside {
   }
   .obFoot {
     gap: 7px;
+  }
+}
+
+/* Only the book that is needed comes out of the shelf. */
+.obArt .artShelf i {
+  background: color-mix(in oklab, var(--accent) 38%, var(--shade));
+  translate: calc(var(--x) * 21px) 0;
+}
+.obArt .artShelf i:nth-of-type(5) {
+  background: var(--accent);
+  animation: artBook 4.4s var(--ease) infinite;
+}
+@keyframes artBook {
+  0%,
+  20%,
+  85%,
+  100% {
+    translate: 21px 0;
+  }
+  40%,
+  70% {
+    translate: 21px -30px;
   }
 }

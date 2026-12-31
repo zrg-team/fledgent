@@ -1,4 +1,5 @@
 import type { View } from '@fledgent/contracts'
+import { PanelsTopLeft, Workflow } from 'lucide-react'
 import { memo, useCallback, useEffect, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { useBoard } from '../../components/canvas/useBoard'
@@ -13,20 +14,21 @@ import { useShared, useSteady } from '../../lib/useSteady'
 import { useTests } from '../grown/useTests'
 import { useGuides } from '../guides/useGuides'
 import { apartOf } from '../memory/apart'
-import { Dock } from '../map/Dock'
+import { Dock, ProjectActions } from '../map/Dock'
 import { useOptimize } from '../optimize/useOptimize'
 import { useSetups } from '../setup/store'
 import { TestSkills } from '../skills/TestSkills'
 import { driftOf } from '../sync/model'
 import { useSync } from '../sync/useSync'
 import { Board } from './Board'
-import { useFolds } from './folds'
-import { bytesOf, connected, tokensOf, type Reveal } from './model'
+import { useFolds, useMapView } from './folds'
+import { connected, type Reveal } from './model'
 import { useAlone } from './useAlone'
 import { useWhole } from './useWhole'
 
 const OptimizePanel = part(() => import('../optimize/OptimizePanel').then((m) => m.OptimizePanel))
 const SkillMap = part(() => import('../map/SkillMap').then((m) => m.SkillMap))
+const Summary = part(() => import('./Summary').then((m) => m.Summary), 'summary')
 
 /** The first page of a project: everything about it at one look, and the way to all other pages. */
 export const Overview = memo(function Overview({
@@ -51,7 +53,9 @@ export const Overview = memo(function Overview({
 
 /** Where nothing grows yet, the first step has to be in view. Otherwise the map starts closed. */
 const firstSteps = (a: View) =>
-  a.policy.skills?.length || a.documents?.drafts.length || a.trial || learnsAlone(a) ? [] : ['documents']
+  a.policy.skills?.length || a.documents?.drafts.length || a.trial || learnsAlone(a)
+    ? []
+    : ['documents']
 
 /** So long the node that a click has led to stands out. */
 const standsOut = 2600
@@ -61,6 +65,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
   const alone = useAlone(given),
     { ctx } = alone,
     { a } = ctx
+  const [map, switchView] = useMapView(a.id)
   const whole = useWhole(ctx, now.live, alone.on.memories),
     guides = useGuides(a.id, a.version),
     look = useSync(a.id, a.version, guides),
@@ -78,6 +83,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
   const { reveal } = useSteady({
     reveal: ((ids, port) => {
       folds.show(ids)
+      if (!map) switchView(true)
       see(port)
     }) satisfies Reveal as Reveal,
   })
@@ -101,12 +107,36 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
     folds.only(nodes)
     board.home()
   }
-  const tokens = tokensOf(whole.usage, a.id),
-    bytes = bytesOf(whole.storage, a.id)
+  const { week, bytes } = whole
   return (
     <>
       <PageBar
         lead={
+          <Choices
+            name="overviewSwitch"
+            label={t('overview.view')}
+            items={[
+              { id: false, name: t('overview.summary'), icon: PanelsTopLeft },
+              { id: true, name: t('overview.map'), icon: Workflow },
+            ]}
+            chosen={map}
+            choose={switchView}
+          />
+        }
+        facts={
+          map && (
+            <>
+              {week && (
+                <Fact>{t('overview.tokensWeek', { tokens: fmt.compact(week.tokens) })}</Fact>
+              )}
+              {bytes !== undefined && (
+                <Fact>{t('overview.onDisk', { size: fmt.bytes(bytes) })}</Fact>
+              )}
+            </>
+          )
+        }
+      >
+        {map && (
           <Choices
             label={t('map.detailLevel')}
             items={[
@@ -116,20 +146,14 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
             chosen={folds.mode}
             choose={mode}
           />
-        }
-        facts={
-          <>
-            {tokens && <Fact>{t('overview.tokensWeek', { tokens: fmt.compact(tokens.week) })}</Fact>}
-            {bytes !== undefined && <Fact>{t('overview.onDisk', { size: fmt.bytes(bytes) })}</Fact>}
-          </>
-        }
-      >
+        )}
         {unfinished && (
           <button className="btn small whAsk" onClick={() => ctx.finishSetup(a.id)}>
             {t('setup.goOn')}
           </button>
         )}
-        {waiting.count > 0 && (
+        {!map && <ProjectActions ctx={ctx} optimize={optimize} />}
+        {map && waiting.count > 0 && (
           <button
             className="btn small whAsk"
             aria-expanded={deciding}
@@ -140,12 +164,32 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
           </button>
         )}
       </PageBar>
-      <Board
-        {...{ ctx, board, whole, alone, guides, look, apart, drift, folds, reveal, seen, tests, test }}
-        dock={<Dock ctx={ctx} optimize={optimize} />}
-      />
+      {map ? (
+        <Board
+          {...{
+            ctx,
+            board,
+            whole,
+            alone,
+            guides,
+            look,
+            apart,
+            drift,
+            folds,
+            reveal,
+            seen,
+            tests,
+            test,
+          }}
+          dock={<Dock ctx={ctx} optimize={optimize} />}
+        />
+      ) : (
+        <Summary {...{ ctx, whole, now, guides, look, reveal }} autoSync={alone.on.sync} />
+      )}
       {optimize.open && <OptimizePanel ctx={ctx} now={optimize} />}
-      {testing && <TestSkills ctx={ctx} kit={kitOf(a)} ids={testing} close={() => test(undefined)} />}
+      {testing && (
+        <TestSkills ctx={ctx} kit={kitOf(a)} ids={testing} close={() => test(undefined)} />
+      )}
     </>
   )
 }

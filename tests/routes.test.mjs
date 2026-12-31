@@ -42,6 +42,8 @@ function fixture(t) {
     return JSON.parse(child.stdout)
   }
   const id = run('init', '--name', 'demo', '--client', 'claude')
+  // These tests are about sessions with Bash that load the servers of the project on demand.
+  assert.equal(run('freehand', 'on').settings.freehand, true)
   const file = path.join(base, 'echo.cjs')
   fs.writeFileSync(
     file,
@@ -658,13 +660,16 @@ test('single vault covers every opted-in server and agent, explicit lock and res
   assert.equal(fs.readFileSync(filename).includes(secondPass), false)
   await app.close()
 })
-test('the app lists the tools of an enabled server on request, without calling one', async (t) => {
+test('the app lists the tools of a server in use on request, without calling one', async (t) => {
   const f = fixture(t)
   const app = await appSession(f, t)
   const log = f.file + '.log'
   const find = (reply, name) => reply.data.agents[0].freehand.routes.find((x) => x.name === name)
   const { key } = find(await app.list(), 'tools_local')
+  // Codex starts it by itself, as long as this project does not go without it.
+  await app.send({ op: 'serverUse', key, used: false })
   assert.equal((await app.send({ op: 'routeTools', key })).message.code, 'mcpNotEnabled')
+  await app.send({ op: 'serverUse', key, used: true })
   assert.equal(find(await app.send({ op: 'route', key, enabled: true }), 'tools_local').tools, undefined)
   assert.ok(!fs.existsSync(log))
 

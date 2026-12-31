@@ -1,4 +1,4 @@
-import type { Client, StepRow, TerminalPage, ViewRow } from '@fledgent/contracts'
+import type { Client, LiveRun, StepRow, TerminalPage, ViewRow } from '@fledgent/contracts'
 import { isQuiet } from './look'
 
 export type Source = { client: Client; key: string; agent?: string; task?: string }
@@ -10,6 +10,15 @@ export type Item =
 /** The conversation or part of it that a search is about. */
 export const nameOfSource = ({ client, key, task }: Omit<Source, 'agent'>) =>
   [client, key, ...(task ? [task] : [])].join(':')
+
+/** The question on the page: the chosen one, or else the newest that goes on, or the last one. */
+export const questionIn = ({ asked }: LiveRun, id?: string) =>
+  asked.find((q) => q.id === id) ?? asked.findLast((q) => !q.ended) ?? asked.at(-1)
+/** The part of a run that the page shows, for its text and for a search in it. */
+export function sourceOfRun(run: LiveRun, id?: string) {
+  const q = questionIn(run, id)
+  return q && { client: run.client, key: run.id, task: q.id }
+}
 
 /** More rows than this are not kept. Those far away from the reader are read again when needed. */
 const most = 12000

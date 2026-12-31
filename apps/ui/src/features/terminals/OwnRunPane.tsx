@@ -14,18 +14,11 @@ import { Doing } from './Doing'
 import { useFind } from './find'
 import { FindButton } from './FindButton'
 import { Mark } from './Mark'
+import { MemberMark } from './MemberMark'
 import { moodOf, nameOf } from './model'
 import { PaneTitle } from './Picker'
+import { questionIn, sourceOfRun } from './source'
 import { useAct } from './useAct'
-
-/** The question on the page: the chosen one, or else the newest that goes on, or the last one. */
-const questionIn = ({ asked }: LiveRun, id?: string) =>
-  asked.find((q) => q.id === id) ?? asked.findLast((q) => !q.ended) ?? asked.at(-1)
-/** The part of a run that the page shows, for its text and for a search in it. */
-export function sourceOfRun(run: LiveRun, id?: string) {
-  const q = questionIn(run, id)
-  return q && { client: run.client, key: run.id, task: q.id }
-}
 
 const ends = {
   done: 'terminals.runDone',
@@ -69,7 +62,8 @@ export function OwnRunPane({
   const mood = moodOf(x),
     title = nameOf(x),
     client = names[x.client],
-    project = ctx.db.agents.find((a) => a.id === x.agent)?.name
+    view = ctx.db.agents.find((a) => a.id === x.agent),
+    project = view?.name
   const stop = () => void act(() => terminal.stop(x.id))
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -85,10 +79,15 @@ export function OwnRunPane({
     >
       <header>
         <PaneTitle
-          mark={<Mark x={x} mood={mood} />}
+          mark={
+            <Mark x={x} mood={mood}>
+              {x.member ? <MemberMark session={x} icon={view?.icon} /> : undefined}
+            </Mark>
+          }
           title={title}
           about={[
             !agent && (project ?? t(x.agent ? 'terminals.otherProject' : 'notices.computer')),
+            x.memberName,
             client,
             t('terminals.byFledgent'),
             run.auto && t('notices.background'),

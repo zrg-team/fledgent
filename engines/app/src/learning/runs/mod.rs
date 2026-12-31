@@ -137,6 +137,7 @@ struct Own {
 }
 pub struct Run {
     pub id: String,
+    team: bool,
     world: Arc<World>,
     client: Client,
     agent: String,
@@ -183,6 +184,7 @@ impl Run {
         };
         let stops: Vec<&Stop> = [&self.record.stop].into_iter().chain(q.stop).collect();
         let bounds = Bounds {
+            team: self.team,
             most: q.most,
             wait: q.wait,
             stops: &stops,
@@ -208,7 +210,10 @@ impl Run {
     }
     pub fn end(&self, how: How) {
         self.record.end(how);
-        self.own.lock().all.remove(&self.id);
+        let mut own = self.own.lock();
+        if own.all.get(&self.id).is_some_and(|r| Arc::ptr_eq(r, &self.record)) {
+            own.all.remove(&self.id);
+        }
     }
 }
 impl Drop for Run {
@@ -227,6 +232,7 @@ fn sort_out(all: Vec<Ran>, now: f64) -> (Vec<Ran>, Vec<Ran>) {
     let kind = |run: &Ran| (run.op.clone(), run.agent.clone(), run.client);
     let last: HashMap<_, _> = all.iter().map(|run| (kind(run), run.id.clone())).collect();
     all.into_iter().partition(|run| match &run.ended {
+        Some(_) if run.op == "teamAsk" => true,
         Some(ended) => last.get(&kind(run)) == Some(&run.id) && now - ended.at < SHELF,
         None => true,
     })
@@ -252,6 +258,9 @@ impl Runs {
     }
     /// The same for work that does not fit into one function. It says itself how it ended.
     pub fn begin(&self, about: About) -> Res<Run> {
+        self.begin_with(about, None)
+    }
+    pub fn begin_with(&self, about: About, team: Option<Value>) -> Res<Run> {
         let About { op, client, who, auto, stop, report } = about;
         self.sweep();
         let (id, dir) = (random(8), asked(&self.world));
@@ -261,11 +270,15 @@ impl Runs {
         // Without this line nobody would see the run. So it does not begin when that is impossible.
         let mut size = 0;
         let agent = Some(who.id).filter(|id| !id.is_empty());
-        let first = json!({
+        let mut first = json!({
             "kind": "run", "id": id, "op": op, "agent": agent, "root": who.root,
             "client": client, "auto": auto, "pid": std::process::id()
         });
+        if let Some(team) = team {
+            first["team"] = team;
+        }
         record.write(&mut size, first, true)?;
+        *self.known.lock() = None;
         private(&record.file, 0o600)?;
         *record.size.lock() = Some(size);
         let (looks, ended) = channel();
@@ -287,6 +300,7 @@ impl Runs {
         }
         Ok(Run {
             id,
+            team: op == "teamAsk",
             world: self.world.clone(),
             client,
             agent: who.id.to_owned(),
@@ -392,6 +406,16 @@ impl Runs {
             let changed = fs::metadata(self.at(&id)).and_then(|found| found.modified());
             let age = changed.ok().and_then(|at| SystemTime::now().duration_since(at).ok());
             if age.is_some_and(|age| age.as_millis() as f64 > SHELF) {
+                // A Team answer stays linked to its question until it is explicitly deleted.
+                let first = fs::File::open(self.at(&id))
+                    .ok()
+                    .and_then(|f| BufReader::new(f).lines().next()?.ok());
+                if first
+                    .and_then(|line| js::parse(&line).ok())
+                    .is_some_and(|r| r["op"] == "teamAsk")
+                {
+                    continue;
+                }
                 let _ = self.forget(&id);
             }
         }

@@ -5,7 +5,7 @@ use crate::{
     clients::routes::{registry, Entry},
     home::World,
     note,
-    types::{Agent, Area, Client},
+    types::{Agent, Area, Client, OnDemand},
 };
 use fledgent_sync::{
     pair::State,
@@ -14,7 +14,9 @@ use fledgent_sync::{
 
 /// These, and how many servers all clients have or reach.
 pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> (Vec<Mismatch>, usize) {
-    let free = a.uses_freehand();
+    // On demand all of them can be reached. Otherwise each client starts them itself, as far as it can.
+    let free = a.on_demand() != OnDemand::Off;
+    let reaches = |e: &Entry| free || e.view.bound.is_none();
     let routes = registry(world, a).routes;
     // Whatever Fledgent brings along or has saved is for all clients, so nobody can miss it.
     let rows = routes.iter().filter_map(|e| {
@@ -33,7 +35,7 @@ pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> (Vec<Mismatch>, usi
             preset: e.view.preset.as_deref(),
             key: &e.view.key,
             on: !off(e),
-            shared: free && e.view.enabled,
+            shared: e.view.enabled && reaches(e),
             spec: &e.spec,
         })
         .collect();
@@ -44,10 +46,12 @@ pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> (Vec<Mismatch>, usi
         let best = |list: &[usize]| list.iter().map(of).find(|e| e.view.issue.is_none());
         let from_repo = |e: &Entry| e.view.scope == "repo";
         let mut usable = false;
+        let mut reached = false;
         let mut chosen_by_others = false;
         for s in g.sides {
             let entry = best(&s.servers);
             usable |= entry.is_some();
+            reached |= entry.is_some_and(reaches);
             let entry = entry.unwrap_or_else(|| of(&s.servers[0]));
             chosen_by_others |= from_repo(entry);
             let files = s.servers.iter().filter_map(|i| of(i).view.project_file.clone());
@@ -67,9 +71,9 @@ pub fn gaps(world: &World, a: &Agent, clients: &[Client]) -> (Vec<Mismatch>, usi
         out.scope = if chosen_by_others { "project" } else { "user" };
         (out.without, out.parts) = (g.without, g.parts);
         if usable {
-            out.how = free.then_some(How::Route);
-            out.why = match (free, chosen_by_others) {
-                (false, _) => Some(note!("syncNeedsFreehand")),
+            out.how = reached.then_some(How::Route);
+            out.why = match (reached, chosen_by_others) {
+                (false, _) => Some(note!("syncOnDemand")),
                 (true, true) => Some(note!("syncFromProject")),
                 _ => None,
             };

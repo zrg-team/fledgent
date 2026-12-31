@@ -1,14 +1,12 @@
 import type { Translated } from '../../types'
 
 export const freehand: Translated<'freehand'> = {
-  region: 'Bản đồ Freehand',
-  off: 'Freehand đang tắt nên phiên mới giữ mọi công cụ của {client}. Bản đồ này cho thấy điều gì thay đổi khi bật.',
-  turnOn: 'Bật Freehand',
+  region: 'Bản đồ tối ưu công cụ',
   tools: 'công cụ',
-  chooseClient: 'Chọn client',
   becomes: '{before} công cụ còn lại {after}',
-  beforeParts: '{builtin} của {client} + {mcp} từ máy chủ MCP',
-  countHint: 'Khởi động máy chủ để lấy danh sách công cụ. Không công cụ nào được gọi.',
+  each: '{count} công cụ trong mỗi phiên',
+  from: '{own} từ {client} + {servers} từ máy chủ MCP',
+  fromSome: '{own} từ {client} + thêm từ máy chủ MCP',
 
   builtin: 'Công cụ có sẵn',
   builtinCount: '{count} được thay',
@@ -16,25 +14,37 @@ export const freehand: Translated<'freehand'> = {
   task_find: 'Tìm tệp và nội dung',
   task_commands: 'Chạy lệnh',
   task_web: 'Mở trang web',
-  task_skills: 'Dùng skill',
   task_worktrees: 'Chuyển worktree',
 
-  serverTools: '{count} công cụ',
-  serverUnknown: 'Đang bật, chưa đếm công cụ',
-  serverCounting: 'Đang hỏi danh sách công cụ…',
-  serverFailed: 'Không lấy được danh sách công cụ',
-  serverLocked: 'Mở kho khóa để xem công cụ',
-  noServers: 'Dự án này chưa dùng máy chủ MCP nào.',
-  manageServers: 'Quản lý máy chủ MCP',
+  supplies: 'MCP & Skill',
+  atStart: 'Từ đầu phiên',
+  noTools: 'Không có công cụ nào',
+  sharedOnly: 'Chỉ gồm máy chủ đã bật cho mọi client',
+  unused: '{count} skill chưa dùng trong dự án này',
+  moreServers: 'Còn {count} máy chủ',
+  noSupplies: 'Chưa có máy chủ MCP hay skill',
 
-  pointHint: 'Rê chuột vào công cụ hoặc máy chủ để xem lệnh',
-  moreCommands: 'Còn {count} lệnh. Bấm để xem hết.',
-  viaBash: '{count} công cụ MCP dùng qua Bash',
+  pointHint: 'Rê chuột vào từng mục để xem phiên dùng nó thế nào',
+  ownTool: 'công cụ riêng của {client}',
+  moreTools: 'Còn {count}',
+  way_demand: 'Nạp khi cần',
+  way_client: '{client} nạp ngay từ đầu',
+  way_given: 'Fledgent đưa cho {client} lúc bắt đầu',
+  way_off: 'Đang tắt trong dự án này',
 
   oneTool: 'Một công cụ: Bash',
+  twoTools: 'Hai công cụ: find, call',
+  allTools: 'Bash, find và call',
+
+  own: 'Ở lại {client}',
+  ownTools: 'Công cụ riêng của client làm việc này',
+  ownReplaced: 'Bash làm thay',
+  ownNone: 'Không có. Chỉ nạp khi cần',
 
   kept: 'Không gỡ được',
   keptCount: '{count} giữ lại',
+  kept_skills: 'Đọc skill',
+  kept_skillsWhy: '{client} dùng nó để đọc các skill mà nó tự giữ.',
   kept_websearch: 'Tìm kiếm web',
   kept_websearchWhy: 'Bash mở được địa chỉ đã biết nhưng không có máy tìm kiếm.',
   kept_agents: 'Agent khác',
@@ -58,7 +68,13 @@ export const freehand: Translated<'freehand'> = {
   kept_helpers: 'Công cụ phụ của {client}',
   kept_helpersWhy: 'Thuộc về {client}: kết hợp công cụ, chờ và nói chuyện với bạn.',
 
-  bashAndKept: '1 Bash + {kept} giữ lại',
+  partBash: '1 Bash',
+  partLook: '{count} để tìm và gọi',
+  partOwn: '{count} có sẵn',
+  partDirect: '{count} từ MCP',
+  partSome: 'thêm từ MCP',
+  later: '{count} công cụ MCP khi cần',
+  noneLater: 'Có đủ ngay từ đầu',
   runWith: 'Chạy với {client}',
   options: 'Tùy chọn khởi động',
   guide: 'Hướng dẫn cho agent',
@@ -66,34 +82,38 @@ export const freehand: Translated<'freehand'> = {
   replacedBy: '{count} công cụ được Bash thay',
   staysIn: '{count} công cụ ở lại {client}',
   whyKept: 'Vì sao giữ lại',
+  wouldBe: 'Khi bật Tối ưu công cụ có sẵn, Bash sẽ làm thay:',
   note_files: 'Hướng dẫn yêu cầu agent chỉ sửa tệp qua Bash.',
   note_commands:
     'Lệnh dừng sau 2 phút, hoặc tối đa 1 giờ nếu agent yêu cầu. Không thể nhập thêm khi lệnh đang chạy.',
   note_web: 'Bash nhận mã nguồn trang, không phải bản tóm tắt.',
-  note_skills:
-    'freehand skills liệt kê skill của dự án này. Skill chỉ cài trong {client} không có trong danh sách đó.',
   note_worktrees: 'Phiên vẫn ở thư mục này, nên lệnh dùng cd để sang worktree.',
   keptNote_websearch: 'Bạn cũng có thể bật một máy chủ MCP có tìm kiếm web.',
   keptNote_agents: 'Chúng có cùng giới hạn. Lệnh Bash của nhiều agent chạy lần lượt từng lệnh.',
   keptNote_patch: 'Hướng dẫn yêu cầu {client} sửa tệp qua Bash.',
 
-  serverAsk: 'Xem công cụ',
-  noTools: 'Máy chủ này không có công cụ nào.',
-  lookUp: 'Agent tìm công cụ thế nào',
-  lookUpServers: 'Liệt kê các máy chủ của dự án này.',
-  lookUpTools: 'Liệt kê công cụ của máy chủ này, chỉ khi cần.',
-  callTools: 'Mỗi công cụ thành một lệnh Bash',
-
-  shellTitle: 'Bash chạy thế nào',
+  howItWorks: 'Phiên dùng Freehand thế nào',
+  isOff: 'Hiện không có trong phiên',
+  isOffBody:
+    'Cả hai tối ưu đang tắt nên {client} dùng công cụ riêng và tự nạp máy chủ MCP, skill. Hãy bật một mục ở phía trên bản đồ để xem điều gì thay đổi.',
+  bashTitle: 'Công cụ Bash',
+  lookTitle: 'Công cụ find và call',
+  lookFind: 'find liệt kê máy chủ, công cụ của chúng và skill. Nó chỉ đọc nên không ai phải duyệt.',
+  lookCall: 'call chạy một công cụ của máy chủ. {client} hỏi bạn theo quy tắc riêng.',
+  lookAll: 'Nếu bạn luôn cho phép call thì điều đó áp dụng cho mọi máy chủ đi theo đường này.',
   shellFolder: 'Lệnh chạy trong thư mục thật với quyền của bạn, ngoài sandbox của {client}.',
   shellApproval:
     '{client} xin bạn chấp thuận theo quy tắc riêng. Fledgent không bao giờ duyệt thay bạn.',
   shellOrder: 'Mỗi lúc chạy một lệnh. Giới hạn là 2 phút, hoặc tối đa 1 giờ nếu agent yêu cầu.',
-  shellServers: '{client} chỉ nạp máy chủ MCP Freehand. Các máy chủ bạn bật được gọi qua Bash.',
   programs: 'Chương trình tìm thấy trên máy',
 
   optionsBody:
-    'Fledgent thêm các tùy chọn này khi khởi động {client}. Tệp cài đặt của bạn không thay đổi.',
+    'Fledgent thêm những tùy chọn này khi khởi động {client}, riêng cho từng phiên. Tệp cài đặt của bạn không thay đổi.',
+  optionsNone:
+    'Không có gì bị lấy khỏi {client}. Fledgent chỉ thêm hướng dẫn và những gì bạn đã thêm trong Fledgent, riêng cho từng phiên.',
+  optionsBash: 'Bỏ các công cụ mà Bash thay',
+  optionsLook:
+    'Những gì nạp khi cần được ẩn theo tên khỏi {client}, chỉ trong phiên này. Hai công cụ find và call thay vào đó.',
   versions:
     'Danh sách ghi lại từ Claude Code 2.1, Codex 0.180 và OpenCode 2.6. Phiên bản, model và gói khác có thể khác.',
 }

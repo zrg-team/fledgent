@@ -327,6 +327,8 @@ function sessionsAt(now: number): Whole[] {
       ...session(ids.filters, 'codex', '{{demo.liveFilters}}'),
       ...looks,
       pid: 18872,
+      host: 'terminal',
+      app: 'windowsterminal',
       state: 'working',
       since: born - 13 * minute,
       started: born - 38 * minute,
@@ -389,6 +391,8 @@ function sessionsAt(now: number): Whole[] {
     {
       ...session(ids.notes, 'opencode', '{{demo.liveNotes}}'),
       pid: 9120,
+      host: 'app',
+      app: 'code',
       since: born - 34 * minute,
       started: born - 71 * minute,
       model: 'glm-5.1',
@@ -433,7 +437,7 @@ export function sampleLive(agent?: string): Live {
   const sessions = live.sessions.filter((s) => s.client === client)
   return {
     ...{ ...live, trees: [], programs: [] },
-    sessions: sessions.map((s) => ({ ...s, tree: null, terminal: terminal! })),
+    sessions: sessions.map((s) => ({ ...s, tree: null, branch: live.branch, terminal: terminal!, app: null })),
   }
 }
 function busy(agent?: string): Live {

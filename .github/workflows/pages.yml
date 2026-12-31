@@ -1,0 +1,50 @@
+name: Fledgent landing page
+on:
+  push:
+    branches: [main]
+    paths:
+      - public/**
+      - scripts/pages.mjs
+      - docs/assets/readme/bakery-*.gif
+      - docs/assets/readme/fledgent.mp4
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Prepare the playground
+        run: |
+          node --check public/team.js
+          node --check public/islands.js
+          node --check public/voxel.js
+          node --check public/valley.js
+          node --check public/projects.js
+          node --check public/main.js
+          node scripts/pages.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@v4

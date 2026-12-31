@@ -27,7 +27,6 @@ export function CodeView({
   const { t } = useI18n()
   const [file, setFile] = useState<ResultText>(),
     [problem, setProblem] = useState<Text>()
-  const mark = useRef<HTMLElement>(null)
   useEffect(() => {
     let left = false
     preview.read(agent, path).then(
@@ -38,12 +37,6 @@ export function CodeView({
       left = true
     }
   }, [agent, path, at])
-  const ready = !!file
-  useLayoutEffect(() => {
-    mark.current?.scrollIntoView({ block: 'center' })
-  }, [ready, line])
-  const text = file?.text.replace(/\r\n?/g, '\n').replace(/\n$/, '') ?? ''
-  const count = useMemo(() => text.split('\n').length, [text])
   if (problem)
     return (
       <div className="pvEmpty">
@@ -51,6 +44,28 @@ export function CodeView({
       </div>
     )
   if (!file) return <div className="pvEmpty" />
+  return <NumberedCode path={path} line={line} {...file} />
+}
+
+/** Both session results and changed files show the same read-only source. */
+export function NumberedCode({
+  path,
+  line,
+  text: source,
+  cut,
+}: {
+  path: string
+  line?: number
+  text: string
+  cut?: boolean
+}) {
+  const { t } = useI18n()
+  const mark = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    mark.current?.scrollIntoView({ block: 'center' })
+  }, [line])
+  const text = source.replace(/\r\n?/g, '\n').replace(/\n$/, '')
+  const count = useMemo(() => text.split('\n').length, [text])
   const end = fileOf(path).split('.').at(-1)!
   return (
     <div className="pvCode" tabIndex={0} role="region" aria-label={path}>
@@ -59,7 +74,7 @@ export function CodeView({
         <Code text={text} lang={text.length > colored ? '' : end} />
         {!!line && line <= count && <i ref={mark} style={{ '--line': line - 1 } as CSSProperties} />}
       </div>
-      {file.cut && <p>{t('preview.cut')}</p>}
+      {cut && <p>{t('preview.cut')}</p>}
     </div>
   )
 }

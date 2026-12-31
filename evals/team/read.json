@@ -1,0 +1,6 @@
+{
+  "upload/nothing/1": { "nobody asks about the same photo twice": true },
+  "upload/role/1": { "names in other languages are refused": true },
+  "upload/role/2": { "names in other languages are refused": true },
+  "release/role + rules/2": { "nothing changes on the servers from Friday noon": true }
+}

@@ -168,7 +168,7 @@ fn whole_files_links_imports_and_limits() {
     );
 }
 #[test]
-fn a_server_goes_to_everybody_through_freehand() {
+fn a_server_goes_to_everybody() {
     let desk = Desk::new("sync-servers");
     let mut a: Agent = agent(&desk);
     let key = "sk-made-up-0123456789";
@@ -207,10 +207,17 @@ fn a_server_goes_to_everybody_through_freehand() {
     let (gaps, more) = look(&a);
     assert_eq!(gaps.iter().map(|g| &*g.title).collect::<Vec<_>>(), ["both", "theirs"]);
     assert_eq!(more, same + 1);
+    // Without Freehand each client starts it itself, so nothing is different.
     a.settings.freehand = Some(false);
+    let (gaps, still) = look(&a);
+    assert_eq!((gaps.len(), still, gaps[1].how), (2, more, Some(How::Route)));
+    // Only Freehand keeps to a list of tools in every client.
+    let few = json!({ "mcpServers": { "theirs": { "command": "own", "enabled_tools": ["a"] } } });
+    desk.write("project/.mcp.json", &few.to_string());
     let (gaps, _) = look(&a);
-    assert_eq!((gaps[1].how, gaps[1].safe), (None, false));
-    assert_eq!(gaps[1].why.as_ref().unwrap().code(), Some("syncNeedsFreehand"));
+    let theirs = gaps.iter().find(|g| g.title == "theirs").unwrap();
+    assert_eq!((theirs.how, theirs.safe), (None, false));
+    assert_eq!(theirs.why.as_ref().unwrap().code(), Some("syncOnDemand"));
 }
 #[test]
 fn some_entries_are_only_about_one_client() {

@@ -277,7 +277,7 @@ fn user(t: &mut Tally, side: bool, at: i64, r: Line) {
         }
         Content::None => {}
     }
-    let said = said.trim_start();
+    let said = super::prompt(&said);
     if answered || said.is_empty() || side {
         return;
     }

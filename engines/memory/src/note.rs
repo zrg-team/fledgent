@@ -88,7 +88,12 @@ impl Note {
         };
         all.into_iter().filter(|v| !v.is_empty()).collect()
     }
-    /// Changes a key where it is. A new one goes below `parent`, or to the end.
+    /// The place for a new key: before the first one that holds others.
+    fn end(&self) -> usize {
+        let holds = |l: &String| depth(l) == 0 && pair(l).is_some_and(|(_, v)| v.is_empty());
+        self.head.iter().position(holds).unwrap_or(self.head.len())
+    }
+    /// Changes a key where it is. A new one goes below `parent`, or before the first key that holds others.
     pub fn set(&mut self, key: &str, value: &str, parent: Option<&str>) {
         if let Some((from, to)) = self.place(key) {
             let space = " ".repeat(depth(&self.head[from]));
@@ -96,7 +101,7 @@ impl Note {
             return;
         }
         match parent {
-            None => self.head.push(format!("{key}: {value}")),
+            None => self.head.insert(self.end(), format!("{key}: {value}")),
             Some(name) => {
                 if self.place(name).is_none() {
                     self.head.push(format!("{name}:"));
@@ -105,6 +110,25 @@ impl Note {
                 self.head.insert(end, format!("  {key}: {value}"));
             }
         }
+    }
+    /// Takes a key away with its value.
+    pub fn drop(&mut self, key: &str) {
+        if let Some((from, to)) = self.place(key) {
+            self.head.drain(from..to);
+        }
+    }
+    /// `text` is this note as its file has it. Only the line of this key changes there, and every other
+    /// sign stays, so whoever takes the value back has the same file again.
+    pub fn only(&self, text: &str, key: &str, value: Option<&str>) -> String {
+        let place = self.place(key);
+        let (from, to) = place.unwrap_or_else(|| (self.end(), self.end()));
+        let space = " ".repeat(place.map_or(0, |(from, _)| depth(&self.head[from])));
+        let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+        let end = if lines[0].ends_with("\r\n") { "\r\n" } else { "\n" };
+        let new = value.map(|v| format!("{space}{key}: {v}{end}"));
+        // The first line only begins the head.
+        lines.splice(from + 1..to + 1, new.as_deref());
+        lines.concat()
     }
     pub fn kind(&self) -> Option<Kind> {
         self.get("type").map(|k| Kind::of(&k))
@@ -119,6 +143,14 @@ impl Note {
 /// A text in double quotes, the way a client writes it.
 pub fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
+}
+/// The same without quotes, as long as no sign in it means something else there.
+pub fn simple(text: &str) -> String {
+    let is_fine = |c: char| c.is_alphanumeric() || " ,-_./+'".contains(c);
+    match text.starts_with(char::is_alphanumeric) && text.chars().all(is_fine) {
+        true => text.to_owned(),
+        false => quoted(text),
+    }
 }
 
 #[cfg(test)]
@@ -141,6 +173,19 @@ mod tests {
         assert!(text.contains("  originSessionId: abc\n  modified: 2026-12-29\n---"), "{text}");
         assert!(text.contains("\n  type: user\n"), "{text}");
         assert_eq!(Note::read(&text).get("description").as_deref(), Some("a: \"b\""));
+    }
+    #[test]
+    fn a_key_comes_and_goes_without_the_others() {
+        let mut n = Note::read(FULL);
+        n.set("search", &simple("yarn, âm thanh"), None);
+        let text = n.write();
+        assert!(text.contains("never npm\"\nsearch: yarn, âm thanh\nmetadata:\n"), "{text}");
+        n.set("search", &simple("a: b, #c"), None);
+        assert!(n.write().contains("\nsearch: \"a: b, #c\"\nmetadata:\n"));
+        assert_eq!(n.list("search"), ["a: b, #c"]);
+        n.drop("search");
+        n.drop("nothing");
+        assert_eq!(n.write(), FULL);
     }
     #[test]
     fn other_heads_and_none_at_all() {

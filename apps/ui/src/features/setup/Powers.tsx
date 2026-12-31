@@ -1,20 +1,13 @@
-import { clientFacts, ownTestLimit, type Client } from '@fledgent/contracts'
+import { ownTestLimit, type Client } from '@fledgent/contracts'
 import { ArrowRight } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { countTools } from '../freehand/counts'
 import { burst } from './effects'
-import { answerOf, asksADay, looksFor, type Autos, type Plan } from './model'
-import { CleanArt, FreeArt, GrowArt, SyncArt } from './PowerArt'
+import { asksADay, looksFor, type Autos, type Plan } from './model'
+import { CleanArt, DemandArt, FreeArt, GrowArt, SyncArt } from './PowerArt'
 import type { Show } from './World'
-
-/** The tools that a session would have on its own, and with Freehand. */
-function toolsOf(c: Client) {
-  const { replaced, kept } = clientFacts[c].freehand
-  const sum = (list: readonly { names: readonly string[] }[]) =>
-    list.reduce((n, x) => n + x.names.length, 0)
-  return { before: sum(replaced) + sum(kept), after: 1 + sum(kept) }
-}
 
 /** What happens without a click. Each card shows what it does, and only moves while it is on. */
 export function Powers({
@@ -42,10 +35,7 @@ export function Powers({
   const { autos, from, rule } = plan
   useEffect(() => setShow({ away: true }), [])
   const sum = asksADay(autos, from),
-    apart = !autos.sync && from.memories > 0,
-    // The others reach a server through Freehand, and in no other way.
-    servers = from.list.filter((x) => x.how === 'route' && answerOf(plan, x) !== 'leave').length,
-    cut = !autos.freehand && servers > 0
+    apart = !autos.sync && from.memories > 0
   const later =
     rule === 'newer' || rule === 'most'
       ? t(`setup.later_${rule}`)
@@ -113,12 +103,18 @@ export function Powers({
           <GrowArt />,
         )}
         {card(
+          'onDemand',
+          t('setup.auto_demand'),
+          t('setup.demandAbout'),
+          t('setup.noPlan'),
+          <DemandArt />,
+        )}
+        {card(
           'freehand',
           t('setup.auto_free'),
-          t('setup.freeAbout', toolsOf(client)),
-          cut ? t('setup.cut', { count: servers }) : t('setup.noPlan'),
+          t('setup.freeAbout', { client: names[client], ...countTools(client) }),
+          t('setup.noPlan'),
           <FreeArt />,
-          cut,
         )}
       </div>
       <footer className="obFoot">

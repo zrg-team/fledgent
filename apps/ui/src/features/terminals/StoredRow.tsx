@@ -1,6 +1,7 @@
 import type { Hit, SearchedSession, StoredSession } from '@fledgent/contracts'
 import { memo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { names } from '../../lib/clients'
 import { ProjectName } from './Facts'
 import { Snippet } from './Snippet'
 
@@ -21,7 +22,7 @@ export const StoredRow = memo(function StoredRow({
 }) {
   const { t, fmt } = useI18n()
   const title = s.title ?? s.prompt ?? t('running.untitled')
-  const about = [s.runs ? t('terminals.mood_open') : fmt.moment(s.used), s.branch]
+  const about = [s.memberName && s.memberName + ' · ' + names[s.client], s.runs ? t('terminals.mood_open') : fmt.moment(s.used), s.branch]
   return (
     <button
       className="tmRow"

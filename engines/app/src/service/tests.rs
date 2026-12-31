@@ -172,6 +172,10 @@ fn instructions_can_be_taken_back() {
     assert_eq!(h.agent().policy.instructions, None);
     h.ask("rollback", json!({})).unwrap();
     assert_eq!(h.agent().policy.instructions.as_deref(), Some("Use tabs."));
+    // An optional feature is off at first.
+    assert!(!h.agent().uses_freehand());
+    h.ask("freehand", json!({ "enabled": true })).unwrap();
+    assert_eq!((h.agent().uses_freehand(), h.last().0.as_str()), (true, "freehandOn"));
     h.ask("freehand", json!({ "enabled": false })).unwrap();
     assert_eq!((h.agent().uses_freehand(), h.last().0.as_str()), (false, "freehandOff"));
 }

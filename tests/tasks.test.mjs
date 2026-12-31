@@ -7,16 +7,18 @@ import { zstdCompressSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { home } from './home.mjs'
 
-const { outputFiles } = await build({
-  entryPoints: ['apps/ui/src/features/tasks/model.ts'],
-  bundle: true,
-  platform: 'browser',
-  format: 'esm',
-  write: false,
-})
-const model = await import(
-  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
-)
+async function load(name) {
+  const { outputFiles } = await build({
+    entryPoints: ['apps/ui/src/features/tasks/' + name],
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    write: false,
+  })
+  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+}
+const model = await load('model.ts')
+const { mapTasks } = await load('mapLayout.ts')
 const source = {
   client: 'codex',
   key: 'demo-1',
@@ -100,6 +102,22 @@ test('one stable file per client session, readable compacts only, links survive 
   assert.equal(model.replaceSummary(parsed, { ...source, key: 'other' }, rows, 3000), undefined)
   assert.match(model.draft(rows), /Latest correction/)
   assert.doesNotMatch(model.draft(rows), /payload/)
+})
+test('a draft has the last messages and always the request they answer', () => {
+  const says = (place) => ({ kind: 'say', text: 'Answer ' + place, place })
+  const asks = (place) => ({ kind: 'ask', text: 'Question ' + place, place })
+  const long = [asks(1), asks(2), ...[3, 4, 5, 6, 7, 8].map(says)]
+  const places = (rows) => model.recent(rows).map((r) => r.place)
+  assert.deepEqual(places(long), [2, 5, 6, 7, 8])
+  // The older half of a conversation arrives after the newer one.
+  assert.deepEqual(places([...long.slice(0, 4), ...model.recent(long.slice(4))]), [2, 5, 6, 7, 8])
+  assert.deepEqual(places([...long, asks(9)]), [6, 7, 8, 9])
+  assert.deepEqual(places([says(1), { kind: 'step', place: 2 }]), [1])
+  const summary = { kind: 'compact', place: 4, summary: '## State\n\nThe list works.' }
+  assert.equal(
+    model.draft([...long.slice(0, 3), summary, says(5)]),
+    '## State\n\nThe list works.\n\n## Response\n\nAnswer 5',
+  )
 })
 test('task folders opt in, preserve conflicts and isolate local handoffs across storage changes', async (t) => {
   const w = await home(t),
@@ -211,6 +229,32 @@ test('a compact preview is scoped to the source session and contains only summar
   assert(model.belongsToTask(model.toggleTask(read, task, file), task, file))
 })
 
+test('handoff previews skip client framing and keep quoted examples intact', () => {
+  const request = '## Next steps\n\n> Check **one** `task`.'
+  const reminder = '<system-reminder>\nUse the available tools.\n</system-reminder>'
+  const claude = [
+    'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.',
+    reminder,
+    'Summary:',
+    request,
+    'If you need specific details from before compaction, read the full transcript at: transcript.jsonl',
+    'Continue the conversation from where it left off without asking the user any further questions.',
+  ].join('\n')
+  const codex =
+    'Another language model started to solve this problem and produced a summary of its thinking process. You also have access to the state of the tools used by that language model. Use this to build on the work that has already been done and avoid duplicating work. Here is the summary produced by the other language model, use the information in this summary to assist with your own analysis:'
+  assert.equal(model.handoffText(claude), request)
+  assert.equal(model.handoffText(codex + '\n' + request), request)
+  assert.equal(model.handoffExcerpt(claude), 'Next steps ·\n\nCheck one task.')
+  const list = '## Requests\n\n- Fix [the list](fledgent:file/docs/list.md)\n- Keep *it* small\n\n## Results\n\n- Done'
+  assert.equal(
+    model.handoffExcerpt(list),
+    'Requests · Fix the list\n· Keep *it* small\n\nResults · Done',
+  )
+  assert.equal(model.handoffExcerpt('- One\n- [ ] Two - three'), 'One\n· [ ] Two - three')
+  for (const text of [request, reminder, 'Summary: ' + request, '```\n' + claude + '\n```'])
+    assert.equal(model.handoffText(text), text)
+})
+
 test('all clients return only their latest readable compact, with incremental cursors', async (t) => {
   const w = await home(t)
   w.init('project')
@@ -244,6 +288,27 @@ test('all clients return only their latest readable compact, with incremental cu
     'codex/archived_sessions/rollout-2026-12-30-' + archived + '.jsonl',
     line({ type: 'compacted', payload: { message: '已完成测试。' } }),
   )
+  // The summary is encrypted, but what was said stands beside it.
+  const encrypted = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a003'
+  w.put(
+    'codex/archived_sessions/rollout-2026-12-31-' + encrypted + '.jsonl',
+    line({
+      type: 'compacted',
+      payload: {
+        message: '',
+        replacement_history: [{ encrypted_content: 'opaque state' }],
+        retained_context: {
+          user_messages: [
+            { text: '<image name=[Image #1] path="a.png">\n</image>\n[Image #1] Why is it gray?' },
+          ],
+          assistant_messages: [
+            { text: 'It is blue, token=secret123', phase: 'final_answer' },
+            { text: 'I check the dark theme.', phase: 'commentary' },
+          ],
+        },
+      },
+    }),
+  )
   db.exec('CREATE TABLE threads(id TEXT,rollout_path TEXT)')
   db.prepare('INSERT INTO threads VALUES(?,?)').run(key, log)
   db.close()
@@ -276,6 +341,7 @@ test('all clients return only their latest readable compact, with incremental cu
     { client: 'opencode', key: 'new' },
     { client: 'claude', key: 'gone' },
     { client: 'codex', key: archived },
+    { client: 'codex', key: encrypted },
   ]
   const check = (last = []) =>
     w.ask({
@@ -292,6 +358,9 @@ test('all clients return only their latest readable compact, with incremental cu
       'Try the new format.',
       undefined,
       '已完成测试。',
+      '## Requests\n\n- [Image #1] Why is it gray?\n\n' +
+        '## Results\n\n- It is blue, token=•••\n\n' +
+        '## In progress\n\n- I check the dark theme.',
     ],
   )
   assert.equal(pages[2].row.place, 1)
@@ -476,4 +545,51 @@ test('child files reference their immediate parent without creating dependencies
   for (const invalid of [child.name, '../t-001.md', '[]']) {
     assert.throws(() => model.readTask({ name: child.name, text: text.replace(task.name, invalid) }))
   }
+})
+
+test('the map of all tasks puts what comes first on the left and keeps every task', () => {
+  const task = (id, links = {}) => ({ ...model.blank(model.filename(id)), ...links })
+  const name = model.filename
+  const names = ({ groups, alone }) => ({
+    groups: groups.map((g) => g.map((column) => column.map((t) => model.taskId(t.name)))),
+    alone: alone.map((t) => model.taskId(t.name)),
+  })
+  const board = [
+    task(1),
+    task(2, { parent: name(1), needs: [name(4)] }),
+    task(3, { parent: name(1), related: [name(99)] }),
+    task(4),
+    task(5, { related: [name(6)] }),
+    task(6, { related: [name(5)] }),
+    task(7),
+    task(8, { needs: [name(2)] }),
+  ]
+  const map = mapTasks(board)
+  assert.deepEqual(names(map), { groups: [[[1, 4], [3, 2], [8]], [[5], [6]]], alone: [7] })
+  // A link that both files have is one line, and one to a file that is gone is none.
+  assert.equal(map.edges.length, 5)
+
+  // Somebody can write a circle, or link a task with itself.
+  const circle = [task(1, { needs: [name(3)] }), task(2, { needs: [name(1)] }), task(3, { needs: [name(2)] })]
+  const { groups, edges } = mapTasks([...circle, task(4, { needs: [name(4)] })])
+  assert.equal(groups.flat(2).length, 3)
+  assert.equal(edges.length, 3)
+  // A prerequisite of a late task stands right before it.
+  const late = [task(1), task(2, { needs: [name(1)] }), task(3, { needs: [name(2), name(4)] }), task(4)]
+  assert.deepEqual(names(mapTasks(late)).groups, [[[1], [2, 4], [3]]])
+})
+
+test('two tasks let go of each other in both files, and a parent stays apart from the rest', () => {
+  const task = (id, links = {}) => ({ ...model.blank(model.filename(id)), ...links })
+  const name = model.filename
+  const a = task(1, { needs: [name(2), name(3)], parent: name(2) })
+  const b = task(2, { related: [name(1)] })
+  assert.deepEqual(model.unlinkTasks(a, b.name, b), [
+    { before: a, after: { needs: [name(3)], related: [] } },
+    { before: b, after: { needs: [], related: [] } },
+  ])
+  assert.deepEqual(model.unlinkTasks(a, b.name, b, true), [{ before: a, after: { parent: undefined } }])
+  // The file of the other one can be gone.
+  assert.deepEqual(model.unlinkTasks(a, name(3)), [{ before: a, after: { needs: [name(2)], related: [] } }])
+  assert.deepEqual(model.unlinkTasks(b, name(9), task(9)), [])
 })

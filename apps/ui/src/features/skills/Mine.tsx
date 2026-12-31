@@ -200,12 +200,6 @@ export function Mine({
           )}
         </div>
       )}
-      {!!kit.skills.length && (
-        <p className="shelfNote">
-          {!!kit.at && t('skills.checkedAt', { time: fmt.time(kit.at) }) + '. '}
-          {t('skills.checkUsageBody')}
-        </p>
-      )}
       {!!kit.removed.length && (
         <section className="shelfPart">
           <h2>{t('skills.removedTitle')}</h2>
@@ -232,6 +226,7 @@ export function Mine({
       )}
       {detail && (
         <SkillPanel
+          key={detail.id}
           ctx={ctx}
           s={detail}
           kit={kit}

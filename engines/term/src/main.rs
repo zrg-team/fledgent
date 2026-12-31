@@ -148,7 +148,7 @@ fn run() -> Result<(), String> {
                 screen.resized(Size { cols, rows });
                 let _ = desk.screen.resize(size(cols, rows));
             }
-            Act::Look(_) => {}
+            Act::Look(_) | Act::Preview => {}
             Act::Stop => {
                 if let Ok(mut killer) = killer.lock() {
                     let _ = killer.kill();

@@ -11,3 +11,6 @@ apps/desktop/src-tauri/gen/
 release/
 release-notes.md
 trial/
+# Evals: own questions about own notes, and what Rust builds there
+evals/**/private/
+evals/**/target/

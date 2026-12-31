@@ -38,6 +38,7 @@ What the [vision](../VISION.md) calls a *harness* is a *client* here, as in the 
 
 ### UI/UX
 
+- [Overview shows the whole project at a glance](UI-UX.md#overview-shows-the-whole-project-at-a-glance)
 - [Each thing has one place](UI-UX.md#each-thing-has-one-place)
 - [The same thing looks the same everywhere](UI-UX.md#the-same-thing-looks-the-same-everywhere)
 - [It works the same with every client](UI-UX.md#it-works-the-same-with-every-client)

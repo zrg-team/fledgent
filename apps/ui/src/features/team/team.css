@@ -1,0 +1,1233 @@
+.teamPage {
+  .teamBody {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .teamWork {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    container: work / inline-size;
+  }
+  .agentSprite {
+    overflow: visible;
+  }
+  .member {
+    display: block;
+    flex: none;
+    overflow: visible;
+  }
+  .bust {
+    width: 30px;
+    height: 30px;
+    overflow: hidden;
+  }
+  [data-scheme='light'] & .member {
+    filter: drop-shadow(0 0 0.6px #0007);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 14px 22px;
+    flex: none;
+    flex-wrap: wrap;
+  }
+  .bar .field {
+    width: 190px;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 2px 22px 22px;
+  }
+  .soon {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    flex: 1;
+    text-align: center;
+    padding: 30px;
+  }
+  .soon p {
+    max-width: 430px;
+    font-size: 14px;
+  }
+
+  /* Members */
+  .members {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+    gap: 14px;
+  }
+  .person {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--hair2);
+    overflow: hidden;
+    transition:
+      box-shadow var(--fast),
+      background-color var(--fast);
+  }
+  .person[hidden] {
+    display: none;
+  }
+  .person:hover {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .person.selected {
+    box-shadow: inset 0 0 0 1.5px var(--accent-edge);
+    background: var(--soft);
+  }
+  .person > .open {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    text-align: left;
+    justify-content: flex-start;
+    flex: 1;
+    font-weight: 400;
+  }
+  .person > .open:focus-visible {
+    outline-offset: -3px;
+    border-radius: 14px;
+  }
+  .memberStage {
+    position: relative;
+    display: grid;
+    place-items: end center;
+    height: 152px;
+    padding-bottom: 12px;
+    background:
+      radial-gradient(
+        ellipse at 50% 88%,
+        color-mix(in oklab, var(--dye) 30%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(circle, rgb(var(--veil) / 9%) 1px, transparent 1px) 0 0/12px 12px;
+  }
+  .memberStage::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 9px;
+    width: 74px;
+    height: 7px;
+    translate: -50%;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 28%);
+    filter: blur(2px);
+  }
+  .memberStage .member {
+    position: relative;
+    z-index: 1;
+    width: 140px;
+    height: 140px;
+  }
+  .about {
+    display: grid;
+    gap: 3px;
+    padding: 11px 14px 12px;
+  }
+  .about b {
+    font-size: 15px;
+    letter-spacing: -0.015em;
+  }
+  .about .job {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .now {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--hair);
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .now .cut {
+    flex: 1;
+  }
+  .now[data-s='working'] {
+    color: var(--body);
+  }
+  .now[data-s='working'] > svg:not(.member) {
+    color: var(--accent);
+  }
+  .now[data-s='waiting'] {
+    color: var(--caution);
+    background: var(--caution-soft);
+  }
+  /* Its latest sessions, in line with what stands above them. */
+  .lately {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 6px 7px;
+  }
+  .lately[data-first='true'] {
+    padding-top: 5px;
+    border-top: 1px solid var(--hair);
+  }
+  .lately > button {
+    display: flex;
+    justify-content: flex-start;
+    gap: 7px;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: var(--body);
+    font-size: 12.5px;
+    font-weight: 400;
+    text-align: left;
+  }
+  .lately > button:hover {
+    background: var(--hov);
+  }
+  .lately > button:not(.rest) > :first-child {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--muted);
+  }
+  .lately .cut {
+    flex: 1;
+  }
+  .lately time {
+    flex: none;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .lately > [data-s='working'] > svg {
+    color: var(--accent);
+  }
+  .lately > [data-s='waiting'],
+  .lately > [data-s='waiting'] > :is(svg, time) {
+    color: var(--caution);
+  }
+  .lately > .rest {
+    padding-left: 30px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .quick {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity var(--fast);
+  }
+  .person:is(:hover, :focus-within) .quick {
+    opacity: 1;
+  }
+  .quick .iconBtn {
+    width: 32px;
+    height: 32px;
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--hair2),
+      var(--lift);
+  }
+  .quick .iconBtn:hover {
+    background: var(--hov);
+  }
+  .mark {
+    position: absolute;
+    z-index: 2;
+    left: 11px;
+    top: 11px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .mark svg:not(.member) {
+    width: 14px;
+    height: 14px;
+  }
+  .adding {
+    min-height: 238px;
+    border-radius: 14px;
+    border: 1px dashed var(--line);
+    color: var(--muted);
+    flex-direction: column;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .adding:hover {
+    color: var(--ink);
+    background: var(--rest);
+    border-color: var(--accent-edge);
+  }
+  .adding svg:not(.member) {
+    width: 22px;
+    height: 22px;
+    color: var(--accent);
+  }
+  /* Many of them: smaller cards without a stage. */
+  .members.many {
+    grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+    gap: 9px;
+  }
+  .many .person > .open {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-content: start;
+    align-items: center;
+    padding: 10px 12px;
+    column-gap: 11px;
+  }
+  .many .bust {
+    width: 44px;
+    height: 44px;
+  }
+  .many .about {
+    padding: 0;
+    gap: 0;
+  }
+  .many .about b {
+    font-size: 13.5px;
+  }
+  .many .now {
+    grid-column: 1/-1;
+    border: 0;
+    padding: 6px 0 0;
+    min-height: 0;
+    background: none;
+    font-size: 12px;
+  }
+  .many .now[data-s='free'] {
+    display: none;
+  }
+  .many .lately {
+    padding: 0 4px 5px;
+    border: 0;
+  }
+  .many .lately i {
+    display: none;
+  }
+  .many .adding {
+    min-height: 64px;
+    flex-direction: row;
+  }
+  .many .adding svg:not(.member) {
+    width: 17px;
+    height: 17px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .member .spriteEyes {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: agentBlink 4.6s var(--late, 0s) infinite;
+    }
+    .person[data-s='working'] .open > .member,
+    .memberStage[data-s='working'] .member,
+    .asked[data-s='working'] .bust {
+      --amount: 1;
+      animation: projectType 2.6s var(--late, 0s) ease-in-out infinite;
+    }
+    .memberStage[data-s='waiting'] .member {
+      --amount: 1;
+      animation: agent-tilt 3.2s var(--late, 0s) ease-in-out infinite;
+      transform-origin: 50% 90%;
+    }
+    .person:hover .memberStage .member,
+    .role:hover .member {
+      animation: agent-hop 1s var(--ease);
+    }
+    .wear .member.whole {
+      animation: agent-hop 0.5s var(--ease);
+    }
+  }
+  /* Recipient and file pickers */
+  .pickList {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    max-height: min(340px, 46vh);
+    overflow: auto;
+  }
+  #pop.people {
+    width: 290px;
+    max-height: min(calc(100dvh - 16px), 520px);
+  }
+  #pop .who {
+    padding: 6px 9px;
+    gap: 10px;
+  }
+  #pop .who small {
+    margin-left: auto;
+  }
+  #pop .who .chosen {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--accent);
+  }
+  #pop .who > .tickBox {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1.5px var(--line);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  #pop .who[aria-checked='true'] > .tickBox {
+    background: var(--accent);
+    box-shadow: none;
+  }
+  #pop .who > .tickBox svg:not(.member) {
+    width: 12px;
+    height: 12px;
+    color: var(--on-accent);
+    stroke-width: 3;
+    opacity: 0;
+  }
+  #pop .who[aria-checked='true'] > .tickBox svg:not(.member) {
+    opacity: 1;
+  }
+  #pop .fast {
+    display: flex;
+    gap: 4px;
+    padding: 3px 3px 6px;
+  }
+  #pop .fast button {
+    width: auto;
+    flex: 1;
+    justify-content: center;
+    min-height: 30px;
+    padding: 4px 6px;
+    font-size: 12px;
+    background: var(--rest);
+  }
+
+  /* What a role or a team comes with, and a row that leads to more */
+  .brings {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .brings span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .brings svg:not(.member) {
+    width: 13px;
+    height: 13px;
+  }
+  .rowLink {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--hair2);
+    text-align: left;
+    justify-content: flex-start;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .rowLink:hover {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .rowLink .col {
+    flex: 1;
+    gap: 1px;
+  }
+  .rowLink > svg:not(.member):last-child {
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  /* Adding and dressing */
+  &.wide {
+    width: min(1010px, 95vw);
+    max-height: min(90dvh, 860px);
+  }
+  &.wear {
+    width: min(960px, 95vw);
+  }
+  & > header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  & > header h2 {
+    flex: 1;
+    font-size: 16px;
+  }
+  .body > .seg {
+    justify-self: start;
+  }
+  .body {
+    padding: 16px 20px 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .group {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    margin-top: 5px;
+  }
+  .roles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+    gap: 9px;
+  }
+  .role {
+    position: relative;
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 11px;
+    padding: 9px 12px 9px 8px;
+    border-radius: 12px;
+    background: var(--rest);
+    box-shadow: inset 0 0 0 1px var(--hair);
+    text-align: left;
+    font-weight: 400;
+  }
+  button.role:hover {
+    background: var(--hov);
+    box-shadow: inset 0 0 0 1px var(--accent-edge);
+  }
+  .role .member {
+    width: 56px;
+    height: 56px;
+  }
+  .role .col {
+    gap: 1px;
+  }
+  .role b {
+    font-size: 13.5px;
+  }
+  .role small {
+    line-height: 1.4;
+  }
+  .role .here {
+    position: absolute;
+    right: 10px;
+    top: 9px;
+    color: var(--accent);
+    width: 14px;
+    height: 14px;
+  }
+  .role.blank {
+    min-height: 0;
+    color: inherit;
+  }
+  .role.blank svg:not(.member) {
+    width: 22px;
+    height: 22px;
+    justify-self: center;
+    color: var(--accent);
+  }
+  .adds .seg button {
+    flex-grow: 1;
+  }
+  .adds .seg .aiSetup {
+    color: var(--accent);
+    background: var(--soft);
+    font-weight: 650;
+  }
+  .adds .seg .aiSetup:hover {
+    background: var(--selected);
+  }
+  .adds .seg .aiSetup:active {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .adds .seg .aiSetup svg {
+    color: inherit;
+    width: 16px;
+    height: 16px;
+  }
+  .describe {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+  .mixedCharacters {
+    flex-direction: row;
+    cursor: pointer;
+  }
+  .sets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 11px;
+  }
+  .set {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 14px 16px;
+    border-radius: 13px;
+    background: var(--rest);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .row0 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 9px;
+  }
+  .lineup {
+    display: flex;
+    align-items: flex-end;
+    height: 50px;
+  }
+  .lineup .member {
+    width: 56px;
+    height: 56px;
+    margin: 0 -4px;
+  }
+  .row0 > small {
+    white-space: nowrap;
+  }
+  .row0 > .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .ofProject {
+    flex: none;
+    display: grid;
+    width: 30px;
+    height: 30px;
+  }
+  .ofProject .agentSprite {
+    width: 100%;
+    height: 100%;
+  }
+  .dress {
+    display: grid;
+    grid-template-columns: 260px 148px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .dress > * {
+    padding: 18px;
+  }
+  .mirror {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    align-content: start;
+    gap: 13px;
+    border-right: 1px solid var(--hair2);
+  }
+  .mirror .memberStage {
+    height: 236px;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .mirror .memberStage .member {
+    width: 224px;
+    height: 224px;
+  }
+  .mirror .memberStage::after {
+    width: 120px;
+    height: 10px;
+  }
+  .sample {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: var(--inset);
+    font-size: 12.5px;
+    color: var(--body);
+  }
+  .sample .bust {
+    width: 20px;
+    height: 20px;
+  }
+  .mirror .btn {
+    width: 100%;
+    white-space: normal;
+    min-width: 0;
+    height: auto;
+    min-height: 36px;
+  }
+  .mirror .sample {
+    min-width: 0;
+  }
+  .mirror .sample .cut {
+    white-space: normal;
+  }
+  .parts {
+    height: auto;
+    overflow: visible;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: 12px 8px;
+    border-right: 1px solid var(--hair2);
+  }
+  .parts button {
+    display: grid;
+    justify-content: start;
+    justify-items: start;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 9px;
+    gap: 0;
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .parts button small {
+    max-width: 100%;
+  }
+  .parts button:hover {
+    background: var(--hov);
+  }
+  .parts button[aria-pressed='true'] {
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--accent-edge);
+  }
+  .closet {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 15px;
+    min-width: 0;
+  }
+  .pieces {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+    gap: 7px;
+    align-content: start;
+    height: min(412px, 46vh);
+    overflow: auto;
+    margin: -3px;
+    padding: 3px;
+  }
+  .pieces button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 3px 6px;
+    border-radius: 10px;
+    background: var(--rest);
+    box-shadow: inset 0 0 0 1px var(--hair);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--body);
+    line-height: 1.25;
+  }
+  .pieces button:hover {
+    background: var(--hov);
+  }
+  .pieces button[aria-pressed='true'] {
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    color: var(--ink);
+  }
+  .pieces .member {
+    width: 56px;
+    height: 56px;
+  }
+  .pieces .agentSprite {
+    width: 48px;
+    height: 48px;
+    margin: 4px 0;
+  }
+  .pieces .spriteEyes {
+    animation: none !important;
+  }
+  .dyes {
+    display: grid;
+    gap: 9px;
+  }
+  .dye {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr);
+    align-items: center;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .dye > div {
+    display: grid;
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .dye button {
+    height: 22px;
+    border-radius: 6px;
+    background: var(--c);
+    box-shadow: inset 0 0 0 1px rgb(var(--veil) / 16%);
+  }
+  .dye button[aria-pressed='true'] {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .end {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--hair2);
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+  }
+  .end small {
+    flex: 1;
+  }
+  .told {
+    display: grid;
+    gap: 10px;
+  }
+  .toldPart {
+    border-radius: 11px;
+    background: var(--inset);
+    box-shadow: inset 3px 0 0 var(--hair2);
+    padding: 11px 14px 12px 17px;
+    display: grid;
+    gap: 5px;
+  }
+  .toldPart.own {
+    box-shadow: inset 3px 0 0 var(--accent);
+    background: var(--soft);
+  }
+  .toldPart pre {
+    white-space: pre-wrap;
+    color: var(--body);
+  }
+  .toldPart .between b {
+    font-size: 12.5px;
+  }
+  .toldPart .between b small {
+    font-weight: 400;
+    margin-left: 6px;
+  }
+  .toldPart {
+    box-shadow: inset 3px 0 0 var(--hair2);
+    background: var(--inset);
+  }
+  .toldPart.own {
+    background: var(--inset);
+    box-shadow: inset 3px 0 0 var(--accent-edge);
+  }
+  .toldPart[data-force='must'] {
+    background: var(--soft);
+    box-shadow:
+      inset 3px 0 0 var(--accent),
+      inset 0 0 0 1px var(--accent-edge);
+  }
+  .toldPart pre {
+    max-height: 340px;
+    overflow: auto;
+  }
+  .force {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .force svg:not(.member) {
+    width: 12px;
+    height: 12px;
+  }
+  [data-force='must'] .force {
+    color: var(--accent);
+    font-weight: 620;
+  }
+  .edge {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 9px 14px 9px 17px;
+    border-radius: 10px;
+    border: 1px dashed var(--line);
+  }
+  .edge b {
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+  .edge.ours {
+    border: 0;
+    padding-block: 4px 0;
+  }
+  .wins {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12.5px;
+  }
+  .wins li {
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: var(--rest);
+    box-shadow: inset 0 0 0 1px var(--hair2);
+    color: var(--body);
+  }
+  .wins li[data-force='must'] {
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--accent-edge);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .wins li:not(:last-child) {
+    margin-right: 14px;
+    position: relative;
+  }
+  .wins li:not(:last-child)::after {
+    content: '›';
+    position: absolute;
+    right: -15px;
+    top: 3px;
+    color: var(--muted);
+  }
+  .deal {
+    display: grid;
+    gap: 7px;
+  }
+  .dealRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 210px;
+    gap: 5px 14px;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--rest);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .dealRow b {
+    font-weight: 550;
+    font-size: 13.5px;
+  }
+  .pick .bust {
+    width: 24px;
+    height: 24px;
+  }
+  .pick > svg:not(.member):not(:last-child) {
+    color: var(--muted);
+  }
+
+  /* No team yet */
+  .first {
+    flex: 1;
+    overflow: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: safe center;
+    justify-items: center;
+    gap: 20px;
+    padding: 30px 22px;
+  }
+  .first > .lineup {
+    height: 118px;
+    gap: 0;
+    justify-content: center;
+  }
+  .first > .lineup {
+    max-width: 100%;
+  }
+  .first > .lineup .member {
+    margin-inline: 0;
+    flex: 0 1 112px;
+    width: 112px;
+    min-width: 0;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .first .buttonRow {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .first > .lineup .member:nth-child(even) {
+    margin-bottom: 8px;
+  }
+  .first h1 {
+    font-size: 28px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .first > p {
+    max-width: 520px;
+    text-align: center;
+    font-size: 14.5px;
+    margin-top: -10px;
+  }
+  .first .sets {
+    width: min(960px, 100%);
+    min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+  }
+  .first .set {
+    background: var(--surface);
+    text-align: left;
+    font-weight: 400;
+    justify-content: stretch;
+  }
+  .first .set:hover {
+    box-shadow: inset 0 0 0 1px var(--accent-edge);
+  }
+
+  @container work (max-width:640px) {
+    .bar,
+    .scroll {
+      padding-inline: 14px;
+    }
+    .dealRow {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container work (max-width:760px) {
+    .bar .long {
+      display: none;
+    }
+    .bar .field {
+      flex: 1;
+      width: auto;
+      min-width: 120px;
+    }
+  }
+  @media (max-width: 860px) {
+    .dress {
+      grid-template-columns: 190px minmax(0, 1fr);
+    }
+    .mirror {
+      padding: 10px;
+    }
+    .mirror .memberStage {
+      height: 180px;
+    }
+    .mirror .memberStage .member {
+      width: 168px;
+      height: 168px;
+    }
+    .parts {
+      grid-column: 1/-1;
+      grid-row: 1;
+      display: flex;
+      flex-wrap: wrap;
+      border: 0;
+      border-bottom: 1px solid var(--hair2);
+    }
+    .parts button small {
+      display: none;
+    }
+  }
+  @media (max-width: 560px) {
+    .describe {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .adds > .seg:first-child {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+    }
+    .adds > .seg button {
+      white-space: normal;
+      height: auto;
+      min-height: 32px;
+      padding: 6px;
+    }
+    .adds > .seg button:last-child {
+      grid-column: 1 / -1;
+    }
+    .dress {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mirror {
+      border: 0;
+      padding-bottom: 0;
+    }
+    .mirror .memberStage {
+      height: 150px;
+    }
+    .mirror .memberStage .member {
+      width: 140px;
+      height: 140px;
+    }
+    .dye > div {
+      grid-template-columns: repeat(8, 1fr);
+    }
+    .body {
+      padding-inline: 14px;
+    }
+  }
+}
+
+.teamPage {
+  .memberStage {
+    flex: none;
+  }
+  .memberStage .member {
+    max-width: none;
+  }
+  .members:not(.many) .person button.open {
+    display: flex;
+    width: 100%;
+    padding: 0;
+  }
+  .quick {
+    z-index: 3;
+  }
+  .bar .field {
+    margin-left: auto;
+  }
+  .flex {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+  }
+  .wrap {
+    flex-wrap: wrap;
+  }
+  .cut {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .toldPart pre {
+    overflow-wrap: anywhere;
+  }
+  .seg {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .seg button {
+    min-width: 0;
+  }
+  .seg .count {
+    margin-left: 4px;
+  }
+  .teamMessage {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 18px;
+    flex-wrap: wrap;
+    flex: none;
+    background: var(--soft);
+  }
+  .teamMessage.bad {
+    background: var(--caution-soft);
+    color: var(--caution);
+  }
+  .memberStage .member {
+    pointer-events: none;
+  }
+  .teamLink {
+    margin-left: auto;
+  }
+  .role {
+    justify-content: stretch;
+  }
+  .role .col {
+    text-align: left;
+  }
+  .pieces button {
+    overflow-wrap: anywhere;
+  }
+  .parts button {
+    text-align: left;
+  }
+  .teamSource {
+    max-height: 160px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .teamPanel {
+    width: 100%;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .teamTaskName {
+    justify-self: start;
+  }
+  .teamMessage button {
+    margin-left: auto;
+  }
+  .teamWork {
+    position: relative;
+  }
+}
+.teamPage.teamMain {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  container: teamLayout / inline-size;
+}
+dialog.teamPage.wide {
+  width: min(1010px, 95vw);
+}
+dialog.teamPage.wear {
+  width: min(960px, 95vw);
+}
+dialog.teamPage .dialogBody {
+  display: block;
+  overflow: auto;
+}
+dialog.teamPage.wear .dialogBody {
+  padding: 0;
+}
+dialog.teamPage .body {
+  padding: 10px 0 0;
+}
+dialog.teamPage .end {
+  bottom: 0;
+  margin: 0;
+}
+@container teamLayout (max-width: 735px) {
+  .teamPage .teamBody.panelOpen .teamWork {
+    display: none;
+  }
+}
+@container teamLayout (max-width: 430px) {
+  .teamPage .members {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .teamPage .first > .sets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .teamPage .bar {
+    gap: 6px;
+  }
+}
+@media (hover: none) {
+  .teamPage .quick {
+    opacity: 1;
+  }
+}

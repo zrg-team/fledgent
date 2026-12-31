@@ -1,29 +1,29 @@
-import { usesFreehand, type Guides } from '@fledgent/contracts'
+import type { Guides } from '@fledgent/contracts'
 import {
   Blocks,
   Cable,
   Copy,
   FolderOpen,
   GraduationCap,
-  Hand,
   PencilLine,
   Plus,
   RefreshCw,
   ScrollText,
   Sparkles,
+  ToggleRight,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { memo, type ReactNode } from 'react'
-import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { byUse, folderSkills, kitOf, suggested } from '../../lib/kit'
 import { preview } from '../../services/api'
+import { inUse } from '../../lib/ways'
 import { appName, isProblem, repair, standing } from '../apps/model'
-import { countTools } from '../freehand/counts'
+import { useFeatures } from '../features/useFeatures'
 import { shortName } from '../guides/model'
 import type { Shared } from './Board'
-import { AppRows, CliRows, FreehandBody, GuideRows, KitRows, PlaceRows, ServerRows } from './Given'
+import { AppRows, CliRows, FeatureRows, GuideRows, KitRows, PlaceRows, ServerRows } from './Given'
 import { to } from './shown'
 import { connected, inLine, supplies, type Supply } from './model'
 import { Quick, Row, Warn } from './parts'
@@ -34,7 +34,7 @@ const icons: Record<Supply, LucideIcon> = {
   kit: GraduationCap,
   apps: Blocks,
   cli: Wrench,
-  free: Hand,
+  features: ToggleRight,
   workspace: FolderOpen,
 }
 const titles = {
@@ -43,7 +43,7 @@ const titles = {
   kit: 'map.kitTitle',
   apps: 'app.page_agentApps',
   cli: 'map.cliTools',
-  free: 'app.page_free',
+  features: 'app.page_features',
   workspace: 'map.folder',
 } as const satisfies Record<Supply, string>
 const inside = {
@@ -52,7 +52,7 @@ const inside = {
   kit: KitRows,
   apps: AppRows,
   cli: CliRows,
-  free: FreehandBody,
+  features: FeatureRows,
   workspace: PlaceRows,
 }
 
@@ -72,20 +72,19 @@ type Says = {
 export const Supplies = memo(function Supplies(shared: Shared & { guides?: Guides }) {
   const { t, fmt } = useI18n()
   const { ctx, whole, alone, drift, guides, folds, port, reveal } = shared
-  const { a, send } = ctx
+  const { a } = ctx
   const kit = kitOf(a),
     skills = folderSkills(kit).sort(byUse),
     waste = suggested(kit).length
   const routes = a.freehand?.routes ?? [],
-    servers = routes.filter((r) => r.enabled),
+    servers = routes.filter((r) => inUse(a, r)),
     commands = a.freehand?.commands ?? []
   const apps = a.policy.apps ?? [],
     broken = apps.filter((use) => standing(a, use).some(isProblem))
   const files = guides?.files ?? [],
     own = a.policy.instructions ? [t('overview.yourOwn')] : []
   const branches = whole.branches?.map((x) => x.branch).filter((x) => !!x) as string[] | undefined
-  const free = usesFreehand(a),
-    { after, before } = countTools(a, ctx.client)
+  const features = useFeatures(ctx).filter((f) => f.on)
   const some = (n: number) => (n ? fmt.number(n) : undefined)
   /** The list of what is not the same is in the node of the clients. */
   const showDrift = () => reveal(['alike'], 'dest-' + connected(a).at(-1))
@@ -176,16 +175,10 @@ export const Supplies = memo(function Supplies(shared: Shared & { guides?: Guide
         />
       ),
     },
-    free: {
-      text: free ? t('overview.freehand', { after, before }) : t('app.auto_off'),
-      none: !free,
-      quick: (
-        <Toggle
-          label={t('overview.freehandUse')}
-          on={free}
-          flip={() => void send({ op: 'freehand', enabled: !free })}
-        />
-      ),
+    features: {
+      text: inLine(features.map((f) => f.name)) || t('features.none'),
+      count: some(features.length),
+      none: !features.length,
     },
     workspace: {
       text: inLine(branches ?? [], 2) || a.root.split(/[\\/]/).findLast(Boolean)!,

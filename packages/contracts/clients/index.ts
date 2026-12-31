@@ -26,7 +26,7 @@ const usual = {
   toolName: (server, tool) => `mcp__${server}__${tool}`,
   guide: { names: [] },
   memory: {},
-  freehand: { bash: 'bash', replaced: [], kept: [], off: { args: [] } },
+  freehand: { bash: 'bash', replaced: [], kept: [], off: { tools: {}, strict: {} } },
   look: {
     signs: { ask: '›', say: '•', step: '•', result: '' },
     head: ({ tool }) => ({ name: tool }),

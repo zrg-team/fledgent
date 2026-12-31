@@ -1,19 +1,29 @@
-import type { Ctx } from '../../app/context'
+import type { Client, View } from '@fledgent/contracts'
 import { Fact } from '../../components/PageBar'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { countTools } from './counts'
+import { amount, nativeSession, unknown, type Session } from './counts'
 
-/** The point of the page in one line: this many tools become that many. */
-export function Totals({ ctx }: { ctx: Ctx }) {
+/** The point of the page in one line: this many tools become that many, and where they come from. */
+export function Totals({ a, client, now }: { a: View; client: Client; now: Session }) {
   const { t, fmt } = useI18n()
-  const { before, after, unknown, builtin, mcp } = countTools(ctx.a, ctx.client)
+  const all = nativeSession(a, client),
+    before = amount(fmt, all.total)
+  const same = !now.bash && now.mode === 'off'
   return (
     <>
       <Fact>
-        {t('freehand.becomes', { before: fmt.number(before) + (unknown.length ? '+' : ''), after })}
+        {same
+          ? t('freehand.each', { count: before })
+          : t('freehand.becomes', { before, after: amount(fmt, now.total) })}
       </Fact>
-      <Fact>{t('freehand.beforeParts', { builtin, client: names[ctx.client], mcp })}</Fact>
+      <Fact>
+        {t(unknown(all.direct) ? 'freehand.fromSome' : 'freehand.from', {
+          client: names[client],
+          own: all.own,
+          servers: amount(fmt, all.direct),
+        })}
+      </Fact>
     </>
   )
 }

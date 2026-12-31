@@ -1,6 +1,8 @@
 import { meta } from './meta'
 import { common } from './common'
 import { tasks } from './tasks'
+import { questions } from './questions'
+import { team } from './team'
 import { app } from './app'
 import { projects } from './projects'
 import { search } from './search'
@@ -20,6 +22,7 @@ import { way } from './way'
 import { terminals } from './terminals'
 import { preview } from './preview'
 import { running } from './running'
+import { features } from './features'
 import { freehand } from './freehand'
 import { studio } from './studio'
 import { command } from './command'
@@ -46,6 +49,7 @@ import { memoryText } from './memoryText'
 import { tidy } from './tidy'
 import { tidyText } from './tidyText'
 import { errors } from './errors'
+import { demand } from './demand'
 import { demo } from './demo'
 import { toolGroup } from './toolGroup'
 import { toolName } from './toolName'
@@ -60,6 +64,8 @@ export const vi = {
     common,
     app,
     tasks,
+    questions,
+    team,
     projects,
     search,
     apps,
@@ -78,6 +84,7 @@ export const vi = {
     terminals,
     preview,
     running,
+    features,
     freehand,
     studio,
     command,
@@ -104,6 +111,7 @@ export const vi = {
     tidy,
     tidyText,
     errors,
+    demand,
     demo,
     toolGroup,
     toolName,

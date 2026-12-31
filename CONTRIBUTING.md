@@ -101,16 +101,17 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `engines/term` | Rust program that runs a command in a terminal and keeps what it shows. Each terminal has its own process, so an agent goes on while the app is closed |
 | `engines/wait` | Rust program that waits in place of the larger `fledgent-app`, for work in the background and for open sessions |
 | `engines/tray` | Rust program for the icon beside the clock. It stays when the window has closed, and shows when a session needs somebody |
-| `engines/tools` | Rust program with the 91 built-in MCP servers. Each only reads the project it is started in |
+| `engines/tools` | Rust program with the 91 built-in MCP servers, which only read the project they are started in, and with the server that loads other servers and skills on demand |
 | `engines/learning` | Bundled Python components that turn documents and session history into skills |
-| `engines/freehand` | Bundled Python program that gives client sessions their Bash tool and passes MCP calls on |
+| `engines/freehand` | Bundled Python program that gives client sessions their Bash tool |
+| `evals` | Measures how well something works, such as the search in the memory. See [evals](evals/README.md) |
 
 Inside `apps/ui/src`:
 
 | Folder | Contents |
 | --- | --- |
 | `app/` | Window bar, main menu, header and tabs of a project, navigation and shared state |
-| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `documents`, `freehand`, `grow`, `grown`, `guides`, `inbox`, `library`, `map` (how one skill was made), `mcp`, `memory`, `notices`, `optimize`, `overview` (the **Overview** tab), `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `setup` (adding a project), `skills`, `storage`, `studio`, `sync` (what the clients do not have in common), `terminals`, `vault` |
+| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `demand` (the servers and skills beside the tool map), `documents`, `features`, `freehand` (**Tool Optimization**, the map of both optimizations), `grow`, `grown`, `guides`, `inbox`, `library`, `map` (how one skill was made), `mcp`, `memory`, `notices`, `optimize`, `overview` (the **Overview** tab), `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `setup` (adding a project), `skills`, `storage`, `studio`, `sync` (what the clients do not have in common), `terminals`, `vault` |
 | `components/` | Small parts used by several screens, such as dialogs and notices, see [Pages](#pages). `components/shelf/` has the parts that the Skills and MCP pages share, `components/details/` the panel on the right, `components/report/` the charts, `components/canvas/` the map that all diagrams are drawn on, and `components/graph/` the map of dots that moves like real things |
 | `lib/`, `services/` | Shared helpers, and requests to the local server or desktop shell |
 | `i18n/` | Current language, language menu and saved choice |
@@ -127,6 +128,8 @@ All pages are put together from the same parts, so a better part makes every pag
 - **The panel at the right** is as high as the page and the row above it together, and has a border all around. Nothing of the page may run into it, neither a line nor a row. `DetailsFrame` makes the room, and what is open goes into a `DetailsPanel`, which begins with a `DetailsTitle`. A panel that is always there, such as the list of the memories, is a `Beside`. Below 700 pixels it stands below the page, and `useBelow` says so.
 - **A new skill** that waits for the user is always a `ReviewCard`, whether it comes from sessions or from a document.
 - **A choice** is `Choices` (a few, side by side), `Pick` (many, with pictures or words) or `Popover` (anything else below a button). A dialog is `Modal`, and the question before something that cannot be undone is `Confirm`.
+- **Text that people read more often than they change** is an `EditText`. It never gets a box around it: while somebody writes there is only the caret. A pencil at its top right appears when somebody points at the text, and its tooltip says how it works. With `styled`, the text is Markdown and gets the same editor as the description of a task, `components/writing`. Leaving it saves, and Escape brings the old text back. A dialog that is filled in once keeps its fields.
+- **Nothing moves away from below a click.** A field is left as soon as the button goes down, and the click is lost when the page gets shorter then. `afterClick` and `useStill` in `lib/afterClick.ts` wait until it is over.
 - **A button with only an icon** needs `aria-label` and `data-tip`. With `data-when="icon"` the tooltip comes only while the name has no room.
 - **Buttons at the foot of a page** get `data-foot`. Messages then appear above them, not on them.
 - **Another page opens a memory,** or the field for a new one, with `askFor` in `features/memory/store.ts`.
@@ -135,7 +138,7 @@ All pages are put together from the same parts, so a better part makes every pag
 
 ### Diagrams
 
-The Overview, the way of a skill, Freehand, Grown and Running are drawn on the same map, `components/canvas`. A page calls `useBoard` with a name for the arrangement and `usePorts` for its wires, and puts its nodes into `Canvas`:
+The project map, the way of a skill, Freehand, Grown and Running are drawn on the same map, `components/canvas`. A page calls `useBoard` with a name for the arrangement and `usePorts` for its wires, and puts its nodes into `Canvas`:
 
 - `{...port('hub', 'client other~')}` names a node and says where its wires go. A `~` means that a connection is not in use yet.
 - `data-move="hub"` makes a node movable. Without it, it stays with the node or column it is in. `data-loose` is for an element that only holds others together, such as a session with what it runs.
@@ -148,7 +151,7 @@ The styles of the page say where the nodes are at first. Below a width of 1180 p
 
 **When something comes, goes or grows**, `motion.ts` compares where all nodes were with where they are: those that are still there glide, new ones come out of what they belong to, and a picture of the others fades. This works for every map, as long as `usePorts` is told about each change. `data-glide="name"` does the same for something that is neither a node nor movable, such as a line of text. Do not animate the place of a node in the stylesheets, and keep the height of a card the same while only its text changes.
 
-**Grown** shows the way of every skill: from its source to a draft, its test and the project. `features/grown/ways.ts` makes one list out of the drafts, the tests and what the project has, and `growing.ts` adds the rules and the check commands, because for its user everything that grows is a skill. The Grown page, the **Grown** card of the Overview and the number on the tab all read that list, so a new state belongs there first. A skill keeps its key from the first draft on, so its row stays in its place while its state changes. `tests/ways.test.mjs` and `tests/overview.test.mjs` check this.
+**Grown** shows the way of every skill: from its source to a draft, its test and the project. `features/grown/ways.ts` makes one list out of the drafts, the tests and what the project has, and `growing.ts` adds the rules and the check commands, because for its user everything that grows is a skill. The Grown page, the **Grown** card on the project map and the number on the tab all read that list, so a new state belongs there first. A skill keeps its key from the first draft on, so its row stays in its place while its state changes. `tests/ways.test.mjs` and `tests/overview.test.mjs` check this.
 
 **Running** is a `live` map (third argument of `useBoard`), because its nodes come and go by themselves. There a node that is dragged along its column changes its turn (`order.ts`), and one that is put elsewhere is free: its column closes up, and it steps aside while something else needs its place (`dodge.ts`). So cards never lie on each other and leave no holes. `ownRuns.ts` makes a session out of what Fledgent itself asks a client, so the map, its details and the list in **Sessions** show it like every other one.
 
@@ -204,6 +207,7 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 
 `engines/memory` knows where each client keeps what it remembers. In `src/clients` there, `claude.rs` has the folders of notes, rules and sub-agents, and `codex.rs` the notebook. `claude/folder.rs` finds the project that a folder of notes belongs to, because Claude Code only keeps a shortened name of it. `notes.rs` has the form of a note, and `block.rs` the part that Fledgent writes in an `AGENTS.md` or `CLAUDE.md` for all projects. The file of a client in `engines/app/src/clients` says where the folders are and what is turned on. When a client changes its memory, change it in these two files, and check it with the documentation and with the real client.
 
+- **The texts of notes do not stay in memory,** because there can be many thousands. With more than `FEW` in `state.rs`, `texts.rs` has a copy of them in one small SQLite file for each folder, and `gist.rs` works out what lists, links and comparisons need. Ask `Index::said` for a text, or `Index::each` for many. Take the old text before you change a file, and call `moved` after a change that keeps the time of a file. The files of the clients are what counts: every copy can be deleted and is made again.
 - **What a client writes by itself is never changed** when it says so, as with the notebook of Codex. A correction goes there as a note.
 - **Nothing in a repo is written**, and no `AGENTS.md` is made that would hide the `CLAUDE.md` of another client.
 - **Every change can be taken back** (`kept.rs`), unless something else has changed the same file since then.
@@ -227,7 +231,7 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 
 ### Overview and instructions
 
-`features/overview` draws the **Overview** tab. `Board.tsx` has the four columns, `useWhole.ts` gets what they show, and each node has a file. Keep to these rules:
+`features/overview` draws the two views of the **Overview** tab. `Summary.tsx` displays the project summary and `Board.tsx` draws the four columns of the map. Both share project data from `useWhole.ts`. Each map node has its own file. Keep to these rules:
 
 - **One flow from left to right.** Nothing goes below the map or around it, and no wire goes back.
 - **A node opens in its place.** `folds.ts` knows what is open. Nothing opens a panel or another page, except for a link that has the name of that page.
@@ -268,7 +272,7 @@ The **Files** tab lives in `apps/ui/src/features/files`. It loads TanStack Virtu
 
 The app is open all day beside working agents, so what a page costs while nobody touches it counts most. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the limits, how to measure, what each part costs and what to do next.
 
-- **Endless animations** in the stylesheets are taken over by one slow clock, `lib/calm.ts`. The browser would draw the whole window for them up to 120 times a second. Write them as usual, and pass an animation made in code to `calm()`. One that ends is not touched.
+- **Endless animations** in the stylesheets are taken over by one slow clock, `lib/calm.ts`. The browser would draw the whole window for them up to 120 times a second. Write them as usual, and pass an animation made in code to `calm()`. One that ends is not touched. Figures that are out of view stand still by themselves.
 - **A rule with `:has()`** ends with a class or an attribute, never with `> *` or `> button`. One wrong rule slows down every page, so `tests/interface.test.mjs` refuses it. The same goes for a rule below `[data-narrow]`: give what can go on a narrow map the class `onlyWide`.
 - **Answers that repeat** go through `share()` from `lib/share.ts`, so that nothing is drawn again for the same news. Put functions and values that go to a `memo` part through `useSteady()`.
 - **Parts of the page:** `scripts/ui.mjs` builds one file for the first picture and others for what is needed later: the terminal, the Apps page, the demo and each language. `part()` in `lib/part.ts` makes such a part. `tests/page.test.mjs` fails when the first files get too large, or when a large part slips into them.

@@ -79,7 +79,7 @@ export const usePlace = (id: string | undefined, pace = again) =>
     () => pace,
   )
 
-/** What has all of these words, the best first. Nothing while nothing is looked for. */
+/** Matches for any word, ranked by relevance. The last word can still be incomplete. */
 export function useFound(text: string, place?: string, count = all): MemoryHits | undefined {
   const wanted = text.trim(),
     now = useTurn()

@@ -16,8 +16,10 @@ export type ResultKind =
   | 'code'
   | 'file'
 export type Result = {
-  /** Below the project, with `/` on every system. */
+  /** Project-relative, or absolute for a generated picture. Always uses `/`. */
   path: string
+  /** The session that owns this picture in the client's image folder. */
+  generated?: ResultSession
   kind: ResultKind
   size: number
   at: number
@@ -73,14 +75,15 @@ const locale = z.string().max(12).optional()
 /** A session of a client, by the ID that the client gave it. */
 const ResultSession = z.object({ client: Client, key: Resume }).strict()
 export type ResultSession = z.infer<typeof ResultSession>
+const optionalSession = ResultSession.optional()
 /** Questions about the results of an agent. They change nothing in the project. */
 export const PreviewAsk = z.discriminatedUnion('op', [
   /** All of the project, or with `session` only what this one has made and changed. */
-  z.object({ op: z.literal('previewList'), id, session: ResultSession.optional() }).strict(),
+  z.object({ op: z.literal('previewList'), id, session: optionalSession }).strict(),
   /** Answers with the text of a file. */
   z.object({ op: z.literal('previewRead'), id, path }).strict(),
   /** Answers with the address of a file, on a server that only this computer reaches. */
-  z.object({ op: z.literal('previewOpen'), id, path, locale }).strict(),
+  z.object({ op: z.literal('previewOpen'), id, path, locale, generated: optionalSession }).strict(),
   /** Answers with the address of a small picture of a file, or null when there is nothing to draw. */
   z.object({ op: z.literal('previewStill'), id, path }).strict(),
   /** Starts the website of the project. With `install` its packages are installed first. */
@@ -97,6 +100,7 @@ export const PreviewAsk = z.discriminatedUnion('op', [
       path,
       where: z.enum(['browser', 'folder', 'program']),
       locale,
+      generated: optionalSession,
     })
     .strict(),
 ])

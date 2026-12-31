@@ -17,8 +17,11 @@ pub struct Map<'a> {
 /// The folders of the projects. The deepest one is asked first, because one project can be inside
 /// another.
 pub fn repos(at: &Where) -> Vec<Repo> {
-    let mut all: Vec<Repo> =
-        at.projects.iter().map(|p| Repo { id: p.id.clone(), root: p.root.clone() }).collect();
+    let mut all: Vec<Repo> = if at.focused() {
+        at.roots.iter().map(|(id, root)| Repo { id: id.clone(), root: root.clone() }).collect()
+    } else {
+        at.projects.iter().map(|p| Repo { id: p.id.clone(), root: p.root.clone() }).collect()
+    };
     all.sort_by_key(|r| Reverse(r.root.len()));
     all
 }
@@ -34,11 +37,15 @@ impl<'a> Map<'a> {
         }
         Map { finder: Places::new(repos, &at.neutral, &at.home), all }
     }
+    /// The same places as before.
+    pub fn again(at: &'a Where, repos: &'a [Repo], all: BTreeMap<String, Place>) -> Self {
+        Map { finder: Places::new(repos, &at.neutral, &at.home), all }
+    }
     /// The place of a folder. One that has none yet gets one. Without a folder it is the one for all.
     pub fn of(&mut self, dir: Option<&str>) -> String {
         let (agent, folder) = self.finder.of(dir);
         if let Some(agent) = agent {
-            return agent;
+            return if self.all.contains_key(&agent) { agent } else { ALL.to_owned() };
         }
         let Some(folder) = folder else { return ALL.into() };
         let plain = if cfg!(windows) { folder.to_lowercase() } else { folder.clone() };

@@ -4,12 +4,29 @@ The part of a version is shown in the app before people update to it, so it is a
 
 ## 0.17.0
 
+- **A team for your project.** Open **Team** from the project tabs and add members, each with a role, instructions, skills, memories and a look of its own. Click on a text to change it. Instructions, rules and notes speak Markdown, like the descriptions of tasks. Each member shows its latest sessions, and one click leads to all of them, also when there are hundreds. Give them tasks, or ask several at once and compare their answers. **Add files** gives them parts of the project to read for a question.
+- **Hand off a task.** Choose **Hand off** in a task, then pick a summary from the handoff store or let a run write one. The next session starts with both the task and the summary.
+- **A session shows its handoff.** Choose **Handoff** in a session and read it at once when the conversation was compacted, now also with Codex. Right below the text, regenerate it, hand it off, add the handoff of another session or link the session to a task.
+- **Take anything off a task again.** Runs, child tasks and handoffs now have a button for it right in the task, and so has every link on the map. **Link run** lists the sessions that are working first.
+- **Descriptions of tasks speak Markdown.** Headings, lists, checklists and tables work on every line, typed or pasted, and editing a task no longer changes the Markdown that was there. Select text and its styles appear above it.
+- **Tasks is easier to find.** Its icon is always in the header of a project. If it is dimmed, click it to choose a folder and turn it on.
+- **Features** is a new tab for the optional parts of a project. Turn each on or off there, or in **Auto learn**, and open its page. Freehand has moved there and is now two features, and you can use one without the other. Projects that you already have keep what they did.
+- **MCP & Skills Optimization** loads your MCP servers and skills when a session needs them. It is on for new projects.
+- **Built-in Tool Optimization (Freehand)** lets one Bash tool do the work of many tools. It is off for new projects.
+- **One map shows both.** See what you have, how it is handled and how many tools the next session of each client starts with. Turn a switch, and the map follows at once. Your servers and skills are listed right beside it, each with its own switch.
+- **Your clients stay as they are.** Both features only count for sessions from Fledgent. No settings, skills, servers or permissions of a client change, whatever you turn on or off.
+- **What you add in Fledgent works in every client,** also without the optimization: every new session gets it, and no key is on its command line. The **MCP** page then shows how many tool descriptions this adds to every request, so you can turn off what this project does not need. A server can also be installed in a client for good, if you ask for it.
+- **All tasks on one map.** **Map** shows how the tasks of your project belong together. Select one to see only what it is linked with.
+- **Memories are found by other words, too.** One word that fits is enough, and the best memory comes first, for you and for your agents. A memory can have **search words** that only a search sees, also in another language. Your agents write them for new memories, and **Optimize** adds them to those you have.
 - **A new list of sessions.** What needs you comes first, then what works, then what is ready. Below that is what is over, day by day, and the same request sent several times is one line.
+- **Filter your sessions.** The new button beside the search shows only those of a project, a team member, a client, a status or a time, also several of them together. It is on the page of all sessions and in each project.
 - **Sessions in other windows have a tab of their own,** right above the list, so you find them at once.
 - **All projects at a glance.** The page of all sessions shows only what goes on. One line at the end opens the finished ones.
 - **Changing between sessions is more than twice as fast,** also with very long ones. A list of thousands of sessions stays just as smooth.
 - **Running stays smooth with many sessions.** Lights, rings and cursors move evenly, also while agents work, and the map follows your hand when you drag, scroll or zoom. Many lines to one place are now one clear line, and nothing is dimmed any more only because the map moved below the pointer.
-- **Working sessions need less of your computer,** alone, side by side and in large numbers. The list stands still, and finished sessions show the name of their project in its color instead of an icon.
+- **Working projects move in the main menu.** In the session list, only the first 10 working sessions animate. Finished sessions show the project name in its color.
+- **Handoff** and **Open in Sessions** stay together at the bottom of the session panel in **Running**.
+- **Many projects are no problem.** With a hundred of them, the page of all projects and the search need a fraction of your processor, and all memories are there much sooner and need less memory.
 
 ## 0.16.0
 

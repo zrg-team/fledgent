@@ -79,13 +79,18 @@ export function useAttachments() {
     files,
     reading: reading > 0,
     problem,
+    fits,
     add,
     remove(key: number) {
       setProblem(undefined)
       keep(kept.current.filter((f) => f.key !== key))
     },
     /** What the request carries. */
-    sent: () => files.map(({ name, url }) => ({ name, data: url.split(',')[1] ?? '' })),
+    async sent(extra?: File) {
+      const all = files.map(({ name, url }) => ({ name, data: url.split(',')[1] ?? '' }))
+      if (extra) all.push({ name: extra.name, data: (await read(extra)).split(',')[1] ?? '' })
+      return all
+    },
   }
 }
 export type Attachments = ReturnType<typeof useAttachments>

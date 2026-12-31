@@ -7,19 +7,18 @@ import { localizeSample } from '../../../demo/localize'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { running } from '../../../services/api'
-import { Conversation } from '../../terminals/Conversation'
-import { useFind } from '../../terminals/find'
 import { Output } from '../../terminals/Output'
-import type { DetailsProps } from '../Details'
+import type { DetailsProps, TalkProps } from '../Details'
 import { Elapsed } from '../Elapsed'
 import { iconOf } from '../icons'
-import type { Session, Task } from '../model'
+import { endLabel, type Session, type Task } from '../model'
 import { Phases } from '../Phases'
 import { groupsOf } from '../resources'
 import { SiteLink } from '../SiteLink'
 import { NowLine } from '../StepLine'
 import { canStop, StopTask } from '../StopTask'
-import { LeadRow, OfSession, Part, Programs, Steps } from './parts'
+import { Aggregate, LeadRow, OfSession, Part, Programs, Steps } from './parts'
+import { SessionTalk } from './SessionTalk'
 
 /** Something that a session runs. What can be done with it depends on what it is. */
 export function TaskPane({
@@ -28,8 +27,9 @@ export function TaskPane({
   s,
   task,
   talk,
+  match,
   open,
-}: DetailsProps & { s: Session; task: Task; talk: boolean }) {
+}: DetailsProps & TalkProps & { s: Session; task: Task }) {
   const { t, fmt } = useI18n()
   const Icon = iconOf(task)
   const title = task.title || t(`running.one_${task.kind}`)
@@ -37,10 +37,9 @@ export function TaskPane({
     writes = task.kind === 'command' || task.kind === 'monitor'
   // A question of Fledgent itself is in the run that has asked it.
   const from = { client: s.client, key: s.key ?? s.id, agent: ctx.a.id, task: task.id }
-  const find = useFind(says ? from : undefined)
-  const kids = s.tasks.filter((x) => x.parent === task.id && x.id !== task.id)
+  const kids = s.tasks.filter((x) => !x.ended && x.parent === task.id && x.id !== task.id)
   const group = groupsOf(s).find((g) => g.id === task.id)
-  const inside = !canStop(task) && !task.ended
+  const inside = !canStop(task) && !task.ended && !task.load && task.kind !== 'question'
   const tree = live.trees.find((x) => x.id === task.tree)
   return (
     <>
@@ -56,7 +55,7 @@ export function TaskPane({
               {t(task.port ? 'running.one_site' : `running.one_${task.kind}`)}
               {' · '}
               {task.ended ? (
-                t('running.ended')
+                t(endLabel(task))
               ) : (
                 <Elapsed since={task.since} until={task.kind === 'timer' ? task.until : null} />
               )}
@@ -83,19 +82,17 @@ export function TaskPane({
         )}
       </header>
       {says && talk ? (
-        <div className="rnTalk">
-          <Conversation from={from} ended={!!task.ended} find={find} />
-        </div>
+        <SessionTalk from={from} ended={!!task.ended} match={match} />
       ) : (
         <>
           {task.port && !task.ended && <Site id={ctx.a.id} port={task.port} />}
-          {task.kind === 'program' && <p>{t('running.leftBody')}</p>}
+          {!task.ended && task.kind === 'program' && <p>{t('running.leftBody')}</p>}
           {task.phases.length > 0 && (
             <Part name={t('running.phases')} value={task.of > 0 && t('running.agentsDone', task)}>
               <Phases list={task.phases} />
             </Part>
           )}
-          {task.kind === 'agent' && (
+          {!task.ended && task.kind === 'agent' && (
             <Part name={t('running.now')}>
               <div className="rnCard rnNowBox" data-state="working">
                 <NowLine doing={task.doing} steps={task.steps} />
@@ -129,7 +126,8 @@ export function TaskPane({
           {!writes && task.detail && task.kind !== 'agent' && (
             <CopyLine text={task.detail} copy={ctx.copy} />
           )}
-          {group && (
+          {!task.ended && !group && task.load && <Aggregate sum={task.load} />}
+          {!task.ended && group && (
             <Part
               name={t('running.computer')}
               value={t('running.loadShort', {
@@ -144,8 +142,8 @@ export function TaskPane({
             rows={[
               [t('running.model'), task.model],
               [t('running.context'), task.context > 0 && fmt.compact(task.context)],
-              [t('running.worktree'), tree && (tree.branch ?? tree.id)],
-              [t('running.started'), fmt.time(task.since)],
+              [t('running.worktree'), tree?.branch ?? task.tree],
+              [t('running.started'), !!task.since && fmt.time(task.since)],
             ]}
           />
           {inside && (

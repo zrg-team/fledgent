@@ -2,16 +2,19 @@
 //! learn.chatgpt.com/docs/customization/memories with the source of version 0.180.0. Its rules were
 //! also checked with that version itself.
 use super::{
+    direct::SECONDS,
     guides::{is_file, place, project_of, says, size_of, texts, upward, Found, Kind::*, Scope::*},
+    held::Held,
+    install::Plain,
     own,
     question::{Asking, Question},
     routes::Collector,
     settings::{object, settings, Dict},
-    start::{asked, words, Made, Making},
+    start::{asked, words, Made, Making, ON_DEMAND},
     Own,
 };
 use crate::{
-    contracts::{facts, FREEHAND},
+    contracts::{facts, FREEHAND, LOADER, OWN_SERVERS},
     fault,
     fault::Res,
     helpers::fields,
@@ -64,6 +67,9 @@ impl Own for Codex {
     }
     fn logs(&self, world: &World) -> Vec<String> {
         ["sessions", "archived_sessions"].map(|name| join(&[&self.home(world), name])).to_vec()
+    }
+    fn generated_images(&self) -> Option<&'static str> {
+        Some("generated_images")
     }
     fn sessions(&self, world: &World) -> Dict {
         fields(json!({ "codex": self.home(world) }))
@@ -130,12 +136,48 @@ impl Own for Codex {
         let servers = c.read(&file);
         c.add("codex", &file, servers.get("mcp_servers"), scope, &[]);
     }
+    fn held(&self, c: &mut Collector) -> Held {
+        let mut held = Held::default();
+        for dir in [self.home(c.world), join(&[c.root, ".codex"])] {
+            let set = c.read(&join(&[&dir, "config.toml"]));
+            let skills = object(set.get("skills"));
+            for x in skills.get("config").and_then(Value::as_array).into_iter().flatten() {
+                let path = x["path"].as_str().map(|p| p.replace('\\', "/"));
+                let path = path.map(|p| p.trim_end_matches("/SKILL.md").to_owned());
+                let folder = path.as_deref().and_then(|p| p.rsplit('/').next());
+                held.skills.extend(x["name"].as_str().or(folder).map(str::to_owned));
+            }
+            let hooks = c.read(&join(&[&dir, "hooks.json"]));
+            [set.get("hooks").map(js::text), Some(js::text(&*hooks))]
+                .iter()
+                .flatten()
+                .for_each(|text| held.mentions(text));
+        }
+        held
+    }
     /// It has no profiles, so an agent is a skill there.
     fn profile(&self, name: &str) -> (String, String) {
         (format!(".agents/skills/{name}/SKILL.md"), format!("name: {name}"))
     }
     fn package(&self) -> Option<&'static str> {
         Some("@openai/codex")
+    }
+    /// It only has one list, for all projects. The value of a variable would stand in its file.
+    fn takes_server(&self, s: &Plain) -> Option<Vec<String>> {
+        let mut args = words(&["mcp", "add", &s.name]);
+        match &s.url {
+            Some(url) => {
+                args.extend(words(&["--url", url]));
+                let key = s.bearer.iter().flat_map(|name| words(&["--bearer-token-env-var", name]));
+                args.extend(key);
+            }
+            None if !s.env.is_empty() => return None,
+            None => {
+                args.push("--".into());
+                args.extend(s.command.iter().cloned());
+            }
+        }
+        Some(args)
     }
     fn start(&self, s: &mut Making) -> Res<Made> {
         let resume = s.going.resume.as_deref();
@@ -145,51 +187,113 @@ impl Own for Codex {
         } else if resume.is_some() {
             args.push(if s.going.fork { "fork" } else { "resume" }.into());
         }
-        if let Some(bridge) = &s.bridge {
+        let (off, supply) = (&facts(Client::Codex).off, &s.supply);
+        if supply.strict {
+            args.extend(isolation(&s.line, &s.cwd)?);
+        }
+        let bash = js::text(&[&facts(Client::Codex).bash]);
+        // The user answers for a call. Looking something up needs no answer.
+        let find = r#",tools={find={approval_mode="approve"}}"#;
+        for (name, bridge, tools, more, keys) in [
+            (FREEHAND, &s.bash, bash, "", vec![]),
+            (LOADER, &s.loader, js::text(&ON_DEMAND), find, supply.variables()),
+        ] {
+            let Some(bridge) = bridge else { continue };
             let (command, list) = (js::text(&bridge.command), js::text(&bridge.args));
             let cwd = js::text(&s.cwd);
             let moved = Client::ALL.iter().flat_map(|c| own(*c).variables());
-            let passed = js::text(&FOR_FREEHAND.iter().chain(moved).collect::<Vec<_>>());
-            args.extend(isolation(&s.line, &s.cwd)?);
+            let passed = FOR_FREEHAND.iter().chain(moved).copied();
+            let passed = js::text(&passed.chain(keys.iter().map(|k| &**k)).collect::<Vec<_>>());
             args.extend(["-c".into(), format!(
-                r#"mcp_servers.{FREEHAND}={{command={command},args={list},cwd={cwd},required=true,enabled_tools=["{}"],default_tools_approval_mode="prompt",tool_timeout_sec=3610,env_vars={passed}}}"#,
-                facts(Client::Codex).bash
+                r#"mcp_servers.{name}={{command={command},args={list},cwd={cwd},required=true,enabled_tools={tools},default_tools_approval_mode="prompt",tool_timeout_sec=3610,env_vars={passed}{more}}}"#
             )]);
-            args.extend(facts(Client::Codex).off.args.iter().cloned());
         }
-        if !s.interactive {
-            args.push("-".into());
-            let (guidance, task) = (&s.instructions, s.going.task.as_deref().unwrap_or_default());
-            let input = format!("[Fledgent project guidance]\n{guidance}\n[/Fledgent]\n{task}");
-            return Ok((args, Some(input)));
+        if supply.ways.bash {
+            args.extend(off.tools.args.iter().cloned());
+        }
+        if supply.strict {
+            args.extend(off.strict.args.iter().cloned());
+        }
+        // These count for this session only, in addition to what the user has set.
+        for name in &supply.hidden {
+            args.extend(["-c".into(), format!("mcp_servers.{name}.enabled=false")]);
+        }
+        let mut skills = supply.hidden_skills.iter().chain(&supply.unused_skills).peekable();
+        if skills.peek().is_some() {
+            let of = |name: &String| format!("{{name={},enabled=false}}", js::text(name));
+            let all: Vec<String> = skills.map(of).collect();
+            args.extend(["-c".into(), format!("skills.config=[{}]", all.join(","))]);
+        }
+        for d in &supply.direct {
+            let (command, list) = (js::text(&d.command), js::text(&d.args));
+            let passed = js::text(&d.variables);
+            args.extend(["-c".into(), format!(
+                "mcp_servers.{}={{command={command},args={list},env_vars={passed},startup_timeout_sec={SECONDS}}}",
+                d.name
+            )]);
+        }
+        if s.going.member.is_some() {
+            args.extend(words(&["-c", "features.memories=false"]));
         }
         let told = format!("developer_instructions={}", js::text(&s.instructions));
         args.extend(["-c".into(), told]);
+        if !s.interactive {
+            args.push("-".into());
+            return Ok((args, s.going.task.clone()));
+        }
         args.extend(resume.map(|id| if id == "last" { "--last" } else { id }.to_owned()));
         if let Some(task) = &s.going.task {
             args.extend(words(&["--", task]));
         }
         Ok((args, None))
     }
+    fn can_answer(&self, line: &[String], dir: &str) -> bool {
+        super::question::advertises(
+            line,
+            dir,
+            &["exec", "--help"],
+            &[
+                "--sandbox",
+                "read-only",
+                "--disable",
+                "--ephemeral",
+                "--ignore-user-config",
+                "--ignore-rules",
+            ],
+        )
+    }
     fn ask(&self, q: Question) -> Res<Asking> {
-        Ok(q.with(&ASK))
+        if !q.team {
+            return Ok(q.with(&ASK));
+        }
+        let mut options = ASK[..ASK.len() - 1].to_vec();
+        options.extend([
+            "--disable",
+            "unified_exec",
+            "-c",
+            "features.plugins=false",
+            "-c",
+            "features.memories=false",
+            "-",
+        ]);
+        Ok(q.with(&options))
     }
 }
-
 /// It merges the servers of all its settings. The others are turned off for this session only, and
 /// nobody gets their arguments or keys. The list is asked for with the options of the session. A
 /// server of a plugin would be in it otherwise, and turning off a server that the session does not
 /// have stops Codex at its start.
 fn isolation(line: &[String], cwd: &str) -> Res<Vec<String>> {
     let options = ["mcp", "list", "--json"].into_iter();
-    let off = &facts(Client::Codex).off.args;
-    let options: Vec<&str> = options.chain(off.iter().map(|o| &**o)).collect();
+    let off = &facts(Client::Codex).off;
+    let more = off.tools.args.iter().chain(&off.strict.args);
+    let options: Vec<&str> = options.chain(more.map(|o| &**o)).collect();
     let list = || -> Option<Vec<String>> {
         let rows = js::parse(&asked(line, &options, cwd)?).ok()?;
         let mut off = vec![];
         for row in rows.as_array()? {
             let name = row["name"].as_str()?;
-            if !js::pattern!("^[a-zA-Z0-9_-]+$").is_match(name) || name == FREEHAND {
+            if !js::pattern!("^[a-zA-Z0-9_-]+$").is_match(name) || OWN_SERVERS.contains(&name) {
                 return None;
             }
             if row["enabled"] != false {
@@ -227,7 +331,8 @@ mod tests {
         assert!(
             all.contains(r#""FREEHAND_HOME","CLAUDE_CONFIG_DIR","CODEX_HOME","XDG_CONFIG_HOME""#)
         );
-        assert!(p.input.unwrap().ends_with("[/Fledgent]\nDo it"));
+        assert_eq!(p.input.as_deref(), Some("Do it"));
+        assert!(all.contains("developer_instructions="));
         let going = Going { resume: Some("abc-1".into()), ..Going::default() };
         let p = plan(&s.w, &s.a, Client::Codex, &going, true).unwrap();
         assert_eq!((&*p.run[1], &**p.run.last().unwrap()), ("resume", "abc-1"));

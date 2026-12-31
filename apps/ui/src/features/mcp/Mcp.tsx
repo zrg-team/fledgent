@@ -7,13 +7,16 @@ import type { ShelfPart } from '../../components/shelf/ShelfHead'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useAsk } from '../../lib/useAsk'
 import { useWanted } from '../../lib/wanted'
-import { FreehandOff } from '../freehand/FreehandOff'
+import { inUse } from '../../lib/ways'
+import { WithoutDemand } from '../demand/WithoutDemand'
 import type { Dialog } from './catalog'
 import { Discover } from './Discover'
 import { ForgetKey } from './ForgetKey'
 import { Installed } from './Installed'
 import { RemoveServer } from './RemoveServer'
 import { ServerForm } from './ServerForm'
+import { ServerMenu, type ServerChoice } from './ServerMenu'
+import { isOwn } from './standing'
 
 /** Look after the MCP servers of this agent, and find and add more. The Skills page works the same way. */
 export function Mcp({ ctx }: { ctx: Ctx }) {
@@ -25,7 +28,14 @@ export function Mcp({ ctx }: { ctx: Ctx }) {
     [opened, open] = useState<string>(),
     /** A question about one server. */
     [asked, askFor] = useState<{ dialog: Dialog; key?: string }>(),
-    [added, mark] = useState('')
+    [menu, chooseServer] = useState<ServerChoice>(),
+    [added, mark] = useState<{ id: string; reveal: boolean }>(),
+    [receipt, confirmInstall] = useState('')
+  useEffect(() => {
+    if (!receipt) return
+    const timer = setTimeout(() => confirmInstall(''), 5000)
+    return () => clearTimeout(timer)
+  }, [receipt])
   const { lists, ask, askAll } = useAsk(ctx)
   const chosen = rows.find((r) => r.key === asked?.key)
 
@@ -38,22 +48,33 @@ export function Mcp({ ctx }: { ctx: Ctx }) {
   useWanted('server', reveal)
   // A server from the list is started right after it is added, to download and check it.
   useEffect(() => {
-    const r = rows.find((x) => x.preset === added && x.localId && x.enabled)
+    if (!added) return
+    const r = rows.find((x) => x.preset === added.id && x.localId && x.enabled)
     if (!r) return
-    mark('')
-    reveal(r.key)
+    mark(undefined)
+    if (added.reveal) reveal(r.key)
     void ask(r.key)
   }, [added, rows])
 
-  async function toggle(r: Route, confirmed = false) {
-    // A file of the repo can start any program, so it has to be read first.
-    if (r.projectFile && !r.enabled && !confirmed) return reveal(r.key)
-    await ctx.send({ op: 'route', key: r.key, enabled: !r.enabled })
+  function install(choice: ServerChoice) {
+    chooseServer((now) => (now?.button === choice.button ? undefined : choice))
+  }
+  async function toggle(r: Route) {
+    // Its client keeps it. Only the sessions of this project go without it.
+    if (isOwn(a, r)) return void (await ctx.send({ op: 'serverUse', key: r.key, used: !inUse(a, r) }))
+    // A repo file can run an arbitrary command. Only the review panel can approve it.
+    if (!r.enabled) return reveal(r.key)
+    await ctx.send({ op: 'route', key: r.key, enabled: false })
   }
   const addOwn = () => askFor({ dialog: 'add' })
   return (
     <div className="page">
-      <FreehandOff ctx={ctx}>{t('mcp.freehandOff')}</FreehandOff>
+      <WithoutDemand ctx={ctx} />
+      {receipt && (
+        <div role="status">
+          <Notice>{receipt}</Notice>
+        </div>
+      )}
       {a.freehand?.warnings?.map((x, i) => (
         <Notice kind="warn" key={i}>
           {translateText(x, t)}
@@ -67,7 +88,8 @@ export function Mcp({ ctx }: { ctx: Ctx }) {
           toggle={toggle}
           addOwn={addOwn}
           reveal={reveal}
-          added={mark}
+          install={install}
+          added={(id) => mark({ id, reveal: true })}
         />
       ) : (
         <Installed
@@ -80,10 +102,19 @@ export function Mcp({ ctx }: { ctx: Ctx }) {
           open={open}
           toggle={toggle}
           addOwn={addOwn}
+          install={install}
           choose={(dialog, key) => askFor({ dialog, key })}
         />
       )}
-      {asked?.dialog === 'add' && <ServerForm ctx={ctx} close={close} />}
+      {menu && (
+        <ServerMenu
+          ctx={ctx}
+          choice={menu}
+          close={() => chooseServer((now) => (now === menu ? undefined : now))}
+          added={(id) => mark({ id, reveal: false })}
+        />
+      )}
+      {asked?.dialog === 'add' && <ServerForm ctx={ctx} close={close} installed={confirmInstall} />}
       {asked?.dialog === 'edit' && chosen && <ServerForm ctx={ctx} close={close} edit={chosen} />}
       {asked?.dialog === 'forget' && chosen?.localId && chosen.locked && (
         <ForgetKey ctx={ctx} chosen={chosen} close={close} />

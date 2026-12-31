@@ -83,7 +83,7 @@ export function Programs({ list }: { list: { p: LiveProcess; depth: number }[] }
       <UseHead />
       {list.map(({ p, depth }) => (
         <div role="row" key={p.pid} title={p.command}>
-          <span role="cell" style={{ paddingLeft: 12 + depth * 14 }}>
+          <span role="cell" style={{ paddingLeft: 12 + Math.min(depth, 4) * 14 }}>
             <code className="cut">{p.command}</code>
             <small>{p.pid}</small>
           </span>
@@ -99,6 +99,29 @@ export function Programs({ list }: { list: { p: LiveProcess; depth: number }[] }
     </div>
   )
 }
+/** Fledgent runs and their questions report a total without listing individual programs. */
+export function Aggregate({ sum }: { sum: LiveLoad }) {
+  const { t, fmt } = useI18n()
+  if (!sum.count) return null
+  return (
+    <Part
+      name={t('running.computer')}
+      value={t('running.loadShort', {
+        cpu: fmt.percent(sum.cpu / 100),
+        memory: fmt.bytes(sum.memory),
+      })}
+    >
+      <div className="rnUse" role="table">
+        <UseHead />
+        <div role="row" data-sum>
+          <span role="cell">{t('running.processes', { count: sum.count })}</span>
+          <Figures sum={sum} />
+        </div>
+      </div>
+    </Part>
+  )
+}
+
 export function UseHead() {
   const { t } = useI18n()
   return (
@@ -114,9 +137,9 @@ export function Figures({ sum }: { sum: LiveLoad }) {
   const { fmt } = useI18n()
   return (
     <>
-      <span role="cell">{fmt.number(sum.threads)}</span>
-      <span role="cell">{fmt.percent(sum.cpu / 100)}</span>
-      <span role="cell">{fmt.bytes(sum.memory)}</span>
+      <span role="cell">{sum.count ? fmt.number(sum.threads) : '–'}</span>
+      <span role="cell">{sum.count ? fmt.percent(sum.cpu / 100) : '–'}</span>
+      <span role="cell">{sum.count ? fmt.bytes(sum.memory) : '–'}</span>
     </>
   )
 }

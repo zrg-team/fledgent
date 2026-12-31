@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { Heading } from '../../components/Heading'
 import { Setting } from '../../components/Setting'
@@ -7,6 +8,8 @@ import { ThemePicker } from '../../theme/ThemePicker'
 import { TraySetting } from '../tray/TraySetting'
 import { UpdateSettings } from '../update/UpdateSettings'
 import { VaultButton } from '../vault/VaultButton'
+
+const author = 'zrg-team'
 
 /** Settings of the whole app. Those of one agent are in its own tab. */
 export function AppSettings({ ctx }: { ctx: Ctx }) {
@@ -25,7 +28,15 @@ export function AppSettings({ ctx }: { ctx: Ctx }) {
           </Setting>
         )}
       </section>
-      <UpdateSettings />
+      <section className="card pad">
+        <UpdateSettings />
+        <Setting title={t('settings.aboutMe')} body={t('settings.creator', { author })}>
+          <a className="btn flex" href={`https://github.com/${author}`} target="_blank" rel="noreferrer">
+            {t('settings.githubProfile')}
+            <ExternalLink />
+          </a>
+        </Setting>
+      </section>
       <ThemePicker />
     </div>
   )

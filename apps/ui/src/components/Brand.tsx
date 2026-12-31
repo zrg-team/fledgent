@@ -1,5 +1,5 @@
 import type { AgentIcon } from '@fledgent/contracts'
-import { type CSSProperties, memo } from 'react'
+import { type CSSProperties, memo, type ReactNode } from 'react'
 import type { BitScene } from '../app/bitScene'
 import { contrast } from '../theme/color'
 import { AgentSprite } from './AgentSprite'
@@ -43,10 +43,15 @@ export const Bot = memo(function Bot({
   n,
   icon = defaultIcon(n),
   scene,
+  working,
+  children,
 }: {
   n: number
   icon?: AgentIcon
   scene?: BitScene
+  working?: boolean
+  /** A member can use the project motion and activity props with its own artwork. */
+  children?: ReactNode
 }) {
   const { color, motion, speed, hover, effect = 'none' } = icon
   const move =
@@ -57,6 +62,7 @@ export const Bot = memo(function Bot({
   return (
     <span
       className="avatar"
+      data-working={working || undefined}
       data-motion={motion}
       data-scene={scene}
       data-speed={speed}
@@ -75,7 +81,7 @@ export const Bot = memo(function Bot({
       }
       aria-hidden="true"
     >
-      {icon.pixels ? <PixelSprite icon={icon} /> : <AgentSprite {...icon} />}
+      {children ?? (icon.pixels ? <PixelSprite icon={icon} /> : <AgentSprite {...icon} />)}
       {scene && scene !== 'idle' && scene !== 'weekend' && scene !== 'wave' && (
         <svg className="bit agentCue" viewBox="-16 -16 128 128" data-scene={scene} aria-hidden="true">
           <BitProp scene={scene} />

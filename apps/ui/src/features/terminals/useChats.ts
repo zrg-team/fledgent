@@ -2,6 +2,7 @@ import type { SearchedSession } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { terminal } from '../../services/api'
+import { nameOfWhich, type Which } from './useEarlier'
 
 /** The next letter mostly comes sooner than this. */
 const settle = 250
@@ -19,8 +20,8 @@ type Chats = {
 /** One letter would be everywhere. In some languages it is a word. */
 export const isWord = (text: string) => text.length > 1 || /[^\x00-\u024f]/.test(text)
 
-/** Finds words in the conversations of all sessions, or of one project, one part after the other. */
-export function useChats(text: string, agent?: string) {
+/** Finds words in the conversations of all sessions, or of some of them, one part after the other. */
+export function useChats(text: string, which: Which) {
   const wanted = isWord(text.trim()) ? text.trim() : ''
   const [chats, setChats] = useState<Chats>(),
     [asking, setAsking] = useState(false),
@@ -43,7 +44,7 @@ export function useChats(text: string, agent?: string) {
       setAsking(true)
       try {
         while (current && now.next !== null && now.list.length < least) {
-          const part = await terminal.search({ text: wanted, agent, from: now.next })
+          const part = await terminal.search({ ...which, text: wanted, from: now.next })
           if (!current) return
           now = { ...now, ...part, list: [...now.list, ...part.list] }
           setChats(now)
@@ -62,7 +63,7 @@ export function useChats(text: string, agent?: string) {
       current = false
       clearTimeout(timer)
     }
-  }, [wanted, agent])
+  }, [wanted, nameOfWhich(which)])
   return {
     chats: wanted ? chats : undefined,
     searched: !!wanted,

@@ -3,96 +3,48 @@ import { useEffect, useState } from 'react'
 import {
   ArrowRightLeft,
   ArrowUpRight,
-  Check,
-  ChevronRight,
   Copy,
   FileText,
+  Forward,
   Link2,
-  Play,
-  Plus,
   Search,
   SquareTerminal,
+  Unlink,
 } from 'lucide-react'
 import { clients } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { Modal } from '../../components/Modal'
-import { names } from '../../lib/clients'
+import { part, warm } from '../../lib/part'
 import { StartAgent } from '../terminals/StartAgent'
-import { close, dialog, openSource, resolve, transcript, useDialog, useWork, type Work } from './work'
+import { close, dialog, openSource, resolve, useDialog, useWork, type Dialog, type Work } from './work'
 import { useLatestNotes, useSessionNotes } from './compacts'
+import { FileProblem } from './FileProblem'
+import { HandoffNote, taskTitle, toggle } from './HandoffNote'
+import { selection } from './selection'
 import {
   belongsToTask,
   completed,
   columnOf,
-  draft,
-  taskMarkdown,
-  noteMarkdown,
   ref,
   reference,
   runOf,
   sameRun,
-  sameSession,
-  stable,
-  summary,
   taskId,
   toggleTask,
   type Handoff,
-  type Run,
   type Task,
 } from './model'
-import { taskPath, type Folder } from './store'
+import { taskPath } from './store'
 
-type Choice = NonNullable<ReturnType<typeof useDialog>>
+const HandoffReview = part(() => import('./HandoffReview').then((m) => m.HandoffReview), 'handoff')
+const HandoffCompose = part(
+  () => import('./HandoffCompose').then((m) => m.HandoffCompose),
+  'handoffDraft',
+)
+const RunLibrary = part(() => import('./RunLibrary').then((m) => m.RunLibrary))
+const HandoffLibrary = part(() => import('./HandoffLibrary').then((m) => m.HandoffLibrary))
+const SessionHandoffs = part(() => import('./SessionHandoffs').then((m) => m.SessionHandoffs))
 const unique = (items: string[]) => [...new Set(items)]
-const toggle = (items: string[], value: string) =>
-  items.includes(value) ? items.filter((x) => x !== value) : [...items, value]
-const title = (t: Task) => '#' + taskId(t.name) + ' · ' + t.title
-export function FileProblem({ files }: { files: Folder<'tasks'> | Folder<'handoffs'> }) {
-  const { t: tr } = useI18n()
-  return (
-    <>
-      {files.error && (
-        <div role="alert" className="ftProblem">
-          {tr(files.error)}{' '}
-          <button className="btn small" onClick={files.retry}>
-            {tr('tasks.retry')}
-          </button>
-          {files.pending.size > 0 && (
-            <>
-              <button
-                className="btn small"
-                onClick={() =>
-                  navigator.clipboard.writeText(
-                    files.items
-                      .filter((i) => files.pending.has(i.name))
-                      .map((i) => ('body' in i ? noteMarkdown(i) : taskMarkdown(i)))
-                      .join('\n\n'),
-                  )
-                }
-              >
-                {tr('tasks.copyEdits')}
-              </button>
-              <button
-                className="btn small"
-                onClick={() => {
-                  if (window.confirm(tr('tasks.discardUnsavedEditsAndRead'))) files.discard()
-                }}
-              >
-                {tr('tasks.reload')}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      {!!files.invalid.length && (
-        <p className="ftProblem">
-          {tr('tasks.couldNotParse')} {files.invalid.join(', ')}.{' '}
-          {tr('tasks.theseFilesWereLeftUntouched')}
-        </p>
-      )}
-    </>
-  )
-}
 export function Handoffs({ ctx }: { ctx: Ctx }) {
   const d = useDialog()
   const ids = new Set([ctx.a.id, ...ctx.terminals.list.filter((x) => !x.ended).map((x) => x.agent)])
@@ -110,201 +62,62 @@ function Watch({ ctx, id }: { ctx: Ctx; id: string }) {
   useLatestNotes(ctx, id)
   return null
 }
-function NoteRow({
-  w,
-  h,
-  task,
-  run,
-  library,
-}: {
-  w: Work
-  h: Handoff
-  task?: Task
-  run?: Run
-  library?: boolean
-}) {
-  const { t: tr } = useI18n()
-  const { id, ctx, sources, notes, tasks } = w
-  const source = resolve(sources, h.run)
-  const preview = notes.get(h.name) ? undefined : h
-  const choice = { id, note: h.name, task: task?.name, preview }
-  const read = (raw = false) => dialog({ ...choice, view: 'read', run, raw })
-  const path = task && taskPath(tasks, task)
-  const keep = () => notes.put({ ...h, linked: toggle(h.linked, ref(run!)) }, true)
-  return (
-    <article className="ftNote">
-      <div className="ftNoteTop">
-        <button
-          className="ftName"
-          disabled={!source}
-          title={source ? tr('tasks.openSourceSession') : tr('tasks.sourceSessionUnavailable')}
-          onClick={() => openSource(ctx, source)}
-        >
-          {source?.title || h.run.title} {source && <ArrowUpRight />}
-        </button>
-        <button className="btn small ftLaunch" onClick={() => dialog({ ...choice, view: 'launch' })}>
-          <Play />
-          {tr('tasks.newRun')}
-        </button>
-      </div>
-      <button
-        className="ftNoteFile"
-        title={preview ? tr('tasks.latestCompact') : notes.path + '/' + h.name}
-        onClick={() => read(true)}
-      >
-        {names[h.run.client]} ·{' '}
-        {preview ? (
-          tr('tasks.latestCompact')
-        ) : (
-          <code>
-            {h.run.client}-{h.run.key?.slice(0, 8)}….md
-          </code>
-        )}{' '}
-        ·{' '}
-        {new Date(h.saved).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        })}
-      </button>
-      <button className="ftExcerpt" onClick={() => read()}>
-        <span>{h.body}</span>
-        <ChevronRight />
-      </button>
-      {library &&
-        tasks.items
-          .filter((x) => belongsToTask(h, x, taskPath(tasks, x)))
-          .map((x) => (
-            <button
-              key={x.name}
-              className="ftText"
-              onClick={() => {
-                close()
-                ctx.openTasks(id, 'details/' + x.name)
-              }}
-            >
-              {title(x)} <ArrowUpRight />
-            </button>
-          ))}
-      {library && task && path && (
-        <button className="ftText ftRemove" onClick={() => notes.put(toggleTask(h, task, path), true)}>
-          {belongsToTask(h, task, path) ? tr('tasks.removeFromTask') : tr('tasks.addToTask')}
-        </button>
-      )}
-      {run && (
-        <button className="ftText" onClick={keep}>
-          <Link2 />
-          {h.linked.includes(ref(run)) ? tr('tasks.removeFromRun') : tr('tasks.keepWithThisRun')}
-        </button>
-      )}
-    </article>
-  )
-}
+
 export function TaskNotes({ w, task }: { w: Work; task: Task }) {
   const { t: tr } = useI18n()
   const { id, notes } = w
-  const all = useSessionNotes(w, task)
+  const { items: all } = useSessionNotes(w, task)
   return (
     <section className="ftSection">
       <div className="ftBetween">
         <h3>
           <ArrowRightLeft /> {tr('tasks.handoffs')} <small>{all.length}</small>
         </h3>
-        <button className="ftText" onClick={() => dialog({ id, task: task.name, view: 'generate' })}>
-          <Plus />
-          {tr('tasks.generateHandoff')}
+        <button
+          className="ftText"
+          aria-haspopup="dialog"
+          onClick={() => dialog({ id, task: task.name, view: 'library' })}
+        >
+          <Forward />
+          {tr('tasks.handOff')}
         </button>
       </div>
       <FileProblem files={notes} />
       {!all.length && <small>{tr('tasks.saveASessionSummaryHere')}</small>}
       {all.map((h) => (
-        <NoteRow key={h.name} w={w} h={h} task={task} />
+        <HandoffNote key={h.name} w={w} h={h} task={task} />
       ))}
-      <button className="ftText" onClick={() => dialog({ id, task: task.name, view: 'library' })}>
-        {tr('tasks.allProjectHandoffs')} <ChevronRight />
-      </button>
     </section>
   )
 }
-function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
+function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
   const { t: tr } = useI18n()
+  // Keep what it was opened from and its scan alive while a handoff is read or drafted.
+  const [review, inspect] = useState<Dialog>()
+  const d = review ?? initial
+  // What is opened from the list takes its place at once.
+  useEffect(() => {
+    if (initial.view === 'library') ['handoff', 'handoffDraft'].forEach(warm)
+  }, [])
   const { id, view } = d
   const w = useWork(ctx, id)
   const { tasks, notes, location, sources } = w
-  const run = view === 'run' && d.run ? (resolve(sources, d.run) ?? d.run) : d.run
+  const { run } = d
   const t = tasks.get(d.task),
     h = notes.get(d.note) ?? d.preview
-  const handoffs = useSessionNotes(w, view === 'library' ? 'library' : view === 'run' ? run : undefined)
-  const [q, search] = useState(''),
-    [body, edit] = useState(''),
-    [sequence, seq] = useState(0),
-    [loading, wait] = useState(view === 'compose'),
-    [raw, show] = useState(!!d.raw)
-  const [problem, fail] = useState('')
-  const current = run && notes.get(stable(run))
-  const [opened] = useState(current?.saved)
-  useEffect(() => {
-    if (view !== 'compose' || !run) return
-    if (d.note && h) {
-      seq(h.sequence)
-      edit(h.body)
-      wait(false)
-      return
-    }
-    let live = true
-    void transcript(run, 0, () => !live)
-      .then(
-        (rows) => {
-          if (!live) return
-          const result = summary(rows)
-          seq(result?.sequence ?? 0)
-          edit(draft(rows) || current?.body || '')
-          if (!rows.length) fail(tr('tasks.noReadableConversationWriteA'))
-        },
-        () => {
-          if (live) {
-            edit(current?.body || '')
-            fail(tr('tasks.noReadableConversationWriteA'))
-          }
-        },
-      )
-      .finally(() => {
-        if (live) wait(false)
-      })
-    return () => {
-      live = false
-    }
-  }, [])
+  const [q, search] = useState('')
   const match = (...values: string[]) => values.join(' ').toLowerCase().includes(q.toLowerCase())
-  const candidates = sources
-    .filter((s) => match(s.title, s.key || s.id, names[s.client]))
-    .sort(
-      (a, b) =>
-        Number(!!t?.runs.some((r) => sameSession(r, b))) -
-        Number(!!t?.runs.some((r) => sameSession(r, a))),
-    )
-  const available = handoffs
-    .filter(
-      (x) =>
-        !q ||
-        match(
-          x.run.title,
-          resolve(sources, x.run)?.title ?? '',
-          x.name,
-          x.body,
-          ...x.tasks,
-          ...tasks.items.filter((t) => belongsToTask(x, t, taskPath(tasks, t))).map(title),
-        ),
-    )
-    .sort((a, b) => b.saved - a.saved)
   const ready = notes.loaded && location && (location.mode === 'off' || tasks.loaded)
-  const choose = (r: Run) =>
-    dialog({ ...d, view: 'compose', run: reference(r), note: undefined, preview: undefined })
+  const back = review && (() => inspect(undefined))
+  const start = (note: Handoff) => {
+    const preview = notes.get(note.name) ? undefined : note
+    dialog({ id, task: d.task, note: note.name, preview, view: 'launch' })
+  }
   const path = t && taskPath(tasks, t)
   const linked = h && tasks.items.filter((x) => belongsToTask(h, x, taskPath(tasks, x)))
   const eligible = linked?.filter((x) => !completed(x, tasks.columns) && !tasks.blocked(x).length)
   const selected = t ?? (eligible?.length === 1 ? eligible[0] : undefined)
   const project = ctx.db.agents.find((a) => a.id === id)
-  const source = h && resolve(sources, h.run)
   if (view === 'launch' && project && (t || h) && ready) {
     const task = selected
     const needed = task && tasks.blocked(task)[0]
@@ -326,29 +139,16 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
           )}
         </Modal>
       )
-    const prompt = [
+    const prompt =
       task &&
-        [
-          task.title,
-          task.description,
-          ...task.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text),
-          location.mode === 'project' && tr('tasks.taskFile') + ': .tasks/' + task.name,
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      h &&
-        tr('tasks.handoffFrom') +
-          ' ' +
-          h.run.title +
-          ' (' +
-          names[h.run.client] +
-          ')\n' +
-          tr('tasks.useAsReferenceVerifyCurrent') +
-          '\n\n' +
-          h.body,
-    ]
-      .filter(Boolean)
-      .join('\n\n')
+      [
+        task.title,
+        task.description,
+        ...task.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text),
+        location.mode === 'project' && tr('tasks.taskFile') + ': .tasks/' + task.name,
+      ]
+        .filter(Boolean)
+        .join('\n')
     const owner = task?.owners.find((id): id is (typeof clients)[number] =>
       clients.some((c) => c === id),
     )
@@ -360,19 +160,11 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
         from={{
           id,
           client: owner,
+          owners: task?.owners,
           prompt,
-          source: [
-            project.name,
-            task && title(task),
-            h &&
-              tr('tasks.handoff') +
-                ' · ' +
-                h.run.title +
-                ' · ' +
-                (notes.get(h.name) ? h.name : tr('tasks.latestCompact')),
-          ]
-            .filter(Boolean)
-            .join('  /  '),
+          task: task?.name,
+          handoff: h && selection(w, h, task?.name),
+          source: [project.name, task && taskTitle(task)].filter(Boolean).join('  /  '),
           started(next, client) {
             const live = ctx.terminals.find(next)
             const r = live
@@ -392,12 +184,6 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
                 },
                 true,
               )
-            const note = notes.get(h?.name) ?? d.preview
-            if (note) {
-              const paths =
-                old && d.preview ? unique([...note.tasks, taskPath(tasks, old)]) : note.tasks
-              notes.put({ ...note, tasks: paths, used: unique([...note.used, ref(r)]) }, true)
-            }
             if (old) {
               ctx.terminals.choose(next)
               ctx.openTasks(id, 'manage/' + old.name + '/' + next)
@@ -410,195 +196,178 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
     )
   }
   const labels = {
-    library: tr('tasks.handoffs'),
-    generate: tr('tasks.generateHandoff'),
-    compose: current ? tr('tasks.updateHandoff') : tr('tasks.createHandoff'),
+    library: t ? tr('tasks.handOff') : tr('tasks.handoffs'),
+    compose: tr('tasks.generateHandoff'),
     read: tr('tasks.handoff'),
     link: tr('tasks.linkARun'),
-    run: tr('tasks.sessionHandoffs'),
+    run: tr('tasks.handoff'),
     connect: tr('tasks.keepWithOtherRuns'),
     assign: tr('tasks.saveWithATask'),
     launch: tr('tasks.newRun'),
   }
-  return (
-    <Modal title={labels[view]} close={close} name="ftModal">
+  const status = (
+    <>
       <FileProblem files={notes} />
       <FileProblem files={tasks} />
       {w.historyError && <small>{tr('tasks.earlierSessionsCouldNotBe')}</small>}
-      {problem && <p role="alert">{problem}</p>}
-      {t && <strong>{title(t)}</strong>}
-      {view === 'run' && run && (
-        <>
-          <strong>{run.title}</strong>
-          <p>{tr('tasks.aHandoffIsAMarkdown')}</p>
-          <div className="ftActions">
-            <button
-              className="btn primary"
-              disabled={!run.key || !notes.loaded}
-              onClick={() => choose(run)}
-            >
-              {current ? tr('tasks.updateHandoff') : tr('tasks.handOffThisRun')}
-            </button>
-            <button className="btn" onClick={() => dialog({ ...d, run, view: 'library' })}>
-              {tr('tasks.chooseAHandoff')}
-            </button>
-            {location?.mode !== 'off' && (
-              <button className="btn" onClick={() => dialog({ ...d, run, view: 'assign' })}>
-                {tr('tasks.linkTask')}
+      {t && <strong>{taskTitle(t)}</strong>}
+    </>
+  )
+  if (view === 'run' && run)
+    return <SessionHandoffs w={w} run={resolve(sources, run) ?? run} status={status} />
+  const reader = view === 'read' && h && (
+    <HandoffReview w={w} h={h} d={d} path={path} status={status} back={back}>
+      {linked?.map((x) => (
+        <button
+          key={x.name}
+          className="ftText"
+          onClick={() => {
+            close()
+            ctx.openTasks(id, 'details/' + x.name)
+          }}
+        >
+          {taskTitle(x)}
+          <ArrowUpRight />
+        </button>
+      ))}
+      <div className="ftActions">
+        <button className="btn" onClick={() => dialog({ ...d, view: 'assign' })}>
+          {tr('tasks.saveWithATask')}
+        </button>
+        <button className="btn" onClick={() => dialog({ ...d, view: 'connect' })}>
+          {tr('tasks.keepWithOtherRuns')}
+        </button>
+      </div>
+      {unique([...h.linked, ...h.used]).map((key) => {
+        const target = sources.find((s) => ref(s) === key)
+        return (
+          <div className="ftPick" key={key}>
+            <SquareTerminal />
+            <div>
+              <button className="ftText" disabled={!target} onClick={() => openSource(ctx, target)}>
+                {target?.title || key}
+              </button>
+              <small>{h.used.includes(key) ? tr('tasks.usedInRun') : tr('tasks.linkedRun')}</small>
+            </div>
+            {h.linked.includes(key) && (
+              <button
+                className="btn small"
+                onClick={() => notes.put({ ...h, linked: toggle(h.linked, key) }, true)}
+              >
+                {tr('tasks.unlink')}
               </button>
             )}
           </div>
-          {!run.key && <small>{tr('tasks.theClientHasnTReported')}</small>}
-          {tasks.items
-            .filter((x) => x.runs.some((r) => sameRun(run, r)))
-            .map((x) => (
-              <button
-                key={x.name}
-                className="ftText"
-                onClick={() => {
-                  close()
-                  ctx.openTasks(id, 'details/' + x.name)
-                }}
-              >
-                {title(x)} <ArrowUpRight />
-              </button>
-            ))}
-          {handoffs
-            .filter(
-              (x) => x.name === stable(run) || x.linked.includes(ref(run)) || x.used.includes(ref(run)),
-            )
-            .map((x) => (
-              <NoteRow key={x.name} w={w} h={x} run={run} />
-            ))}
-        </>
-      )}
-      {view === 'library' && (
-        <>
-          <p>{tr('tasks.oneCurrentMarkdownFilePer')}</p>
-          <div className="ftBetween">
-            <code className="cut" title={notes.path}>
-              {notes.path}
-            </code>
-            <button className="btn small" onClick={() => dialog({ ...d, view: 'generate' })}>
-              <Plus /> {tr('tasks.generateHandoff')}
+        )
+      })}
+    </HandoffReview>
+  )
+  const composer = view === 'compose' && run && (
+    <HandoffCompose
+      w={w}
+      run={run}
+      task={t}
+      again={!!d.preview}
+      status={status}
+      back={back}
+      saved={({ name: note }) => {
+        const next: Dialog = { id, task: d.task, note, view: 'read' }
+        if (review) inspect(next)
+        else dialog(next)
+      }}
+      use={start}
+      useLabel={tr('tasks.handOff')}
+    />
+  )
+  if (initial.view === 'library')
+    return (
+      <HandoffLibrary
+        w={w}
+        title={labels.library}
+        task={t}
+        status={status}
+        generate={(source, preview) =>
+          inspect({ id, task: d.task, view: 'compose', run: reference(source), preview })
+        }
+        use={start}
+        useLabel={tr('tasks.handOff')}
+        row={(note, library) => <HandoffNote library={library} open={inspect} w={w} h={note} task={t} />}
+      >
+        {composer || reader}
+      </HandoffLibrary>
+    )
+  if (composer) return composer
+  if (reader) return reader
+  if (view === 'link' || view === 'connect')
+    return (
+      <RunLibrary
+        w={w}
+        title={labels[view]}
+        mode={view}
+        task={t}
+        note={h}
+        actions={(s, included) => {
+          if ((view === 'link' && !t) || (view === 'connect' && !h)) return null
+          return view === 'link' && t ? (
+            <button
+              className="btn small"
+              aria-pressed={included}
+              aria-description={s.title}
+              onClick={() =>
+                tasks.put(
+                  {
+                    ...t,
+                    runs: included ? t.runs.filter((r) => !sameRun(s, r)) : [reference(s), ...t.runs],
+                  },
+                  true,
+                )
+              }
+            >
+              {included ? <Unlink /> : <Link2 />} {included ? tr('tasks.unlink') : tr('tasks.linkRun')}
             </button>
-          </div>
-        </>
-      )}
-      {view === 'generate' && <p>{tr('tasks.chooseASourceSessionGenerating')}</p>}
-      {['link', 'generate', 'library', 'connect', 'assign'].includes(view) && (
-        <label className="ftSearch">
-          <Search />
-          <input
-            type="search"
-            placeholder={
-              view === 'library'
-                ? tr('tasks.searchHandoffs')
-                : view === 'assign'
-                  ? tr('tasks.searchTasks')
-                  : tr('tasks.searchSessionsAndRuns')
-            }
-            value={q}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-      )}
-      {view === 'library' && (
-        <>
-          {available.map((x) => (
-            <NoteRow library key={x.name} w={w} h={x} task={t} run={run} />
-          ))}
-          {!available.length && (
-            <p>{q ? tr('tasks.noMatchingHandoffs') : tr('tasks.noHandoffsYetGenerateOne')}</p>
-          )}
-        </>
-      )}
-      {view === 'connect' && <p>{tr('tasks.forAnExistingSessionCopy')}</p>}
-      {['link', 'connect', 'generate'].includes(view) && (
-        <>
-          {candidates.slice(0, 100).map((s) => {
-            const existing = notes.get(stable(s)),
-              included = t?.runs.some((r) => sameRun(r, s))
-            const kept = h?.linked.includes(ref(s))
-            return (
-              <div key={ref(s)} className="ftPick">
-                <SquareTerminal />
-                <div>
-                  <b>{s.title}</b>
-                  <small>
-                    {names[s.client]} · {s.key || s.id} {included ? ' · ' + tr('tasks.linkedRun') : ''}
-                  </small>
-                </div>
-                {view === 'link' && t ? (
-                  <button
-                    className="btn small"
-                    onClick={() =>
-                      tasks.put(
-                        {
-                          ...t,
-                          runs: included
-                            ? t.runs.filter((r) => !sameRun(s, r))
-                            : [reference(s), ...t.runs],
-                        },
-                        true,
-                      )
-                    }
-                  >
-                    {included ? tr('tasks.unlink') : tr('tasks.linkRun')}
-                  </button>
-                ) : view === 'connect' && h ? (
-                  <div className="ftActions">
-                    <button
-                      className="btn small"
-                      onClick={() => notes.put({ ...h, linked: toggle(h.linked, ref(s)) }, true)}
-                    >
-                      {kept ? tr('tasks.remove') : tr('tasks.keepWithRun')}
-                    </button>
-                    {s.terminal && !s.terminal.ended && (
-                      <button
-                        className="btn small"
-                        onClick={() => {
-                          ctx.copy(h.body)
-                          openSource(ctx, s)
-                        }}
-                      >
-                        <Copy />
-                        {tr('tasks.copyAndOpen')}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="ftActions">
-                    {existing && t && path && !belongsToTask(existing, t, path) && (
-                      <button
-                        className="btn small"
-                        onClick={() => notes.put(toggleTask(existing, t, path), true)}
-                      >
-                        {tr('tasks.addToTask')}
-                      </button>
-                    )}
-                    <button
-                      className="btn small"
-                      disabled={!s.key || !notes.loaded}
-                      onClick={() => choose(s)}
-                    >
-                      {!s.key
-                        ? tr('tasks.waitingForId')
-                        : existing
-                          ? tr('tasks.update')
-                          : tr('tasks.generate')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-          {!candidates.length && <p>{tr('tasks.noMatchingSessionsStartA')}</p>}
-          {candidates.length > 100 && <small>{tr('tasks.showingSessionsSearchToNarrow')}</small>}
-        </>
-      )}
+          ) : h ? (
+            <div className="ftActions">
+              <button
+                className="btn small"
+                onClick={() => notes.put({ ...h, linked: toggle(h.linked, ref(s)) }, true)}
+              >
+                {included ? tr('tasks.remove') : tr('tasks.keepWithRun')}
+              </button>
+              {s.terminal && !s.terminal.ended && (
+                <button
+                  className="btn small"
+                  onClick={() => {
+                    ctx.copy(h.body)
+                    openSource(ctx, s)
+                  }}
+                >
+                  <Copy />
+                  {tr('tasks.copyAndOpen')}
+                </button>
+              )}
+            </div>
+          ) : null
+        }}
+      >
+        {status}
+        {view === 'connect' && <p>{tr('tasks.forAnExistingSessionCopy')}</p>}
+      </RunLibrary>
+    )
+  return (
+    <Modal title={labels[view]} close={close} name="ftModal">
+      {status}
       {view === 'assign' && (
         <>
+          <label className="ftSearch">
+            <Search />
+            <input
+              type="search"
+              placeholder={tr('tasks.searchTasks')}
+              value={q}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+
           {tasks.loaded && !tasks.items.length && (
             <button
               className="btn"
@@ -612,29 +381,17 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
           )}
           {location?.mode === 'off' && <p>{tr('tasks.enableTasksInProjectSettings')}</p>}
           {tasks.items
-            .filter((x) => match(title(x)))
+            .filter((x) => match(taskTitle(x)))
             .map((x) => {
               const p = taskPath(tasks, x),
-                kept = h ? belongsToTask(h, x, p) : run && x.runs.some((r) => sameRun(run, r))
+                kept = !!h && belongsToTask(h, x, p)
               return (
                 <div className="ftPick" key={x.name}>
                   <FileText />
-                  <div>{title(x)}</div>
+                  <div>{taskTitle(x)}</div>
                   <button
                     className="btn small"
-                    onClick={() => {
-                      if (h) notes.put(toggleTask(h, x, p), true)
-                      else if (run)
-                        tasks.put(
-                          {
-                            ...x,
-                            runs: kept
-                              ? x.runs.filter((r) => !sameRun(run, r))
-                              : [reference(run), ...x.runs],
-                          },
-                          true,
-                        )
-                    }}
+                    onClick={() => h && notes.put(toggleTask(h, x, p), true)}
                   >
                     {kept ? tr('tasks.remove') : tr('tasks.link')}
                   </button>
@@ -669,138 +426,6 @@ function Picker({ ctx, d }: { ctx: Ctx; d: Choice }) {
                 </div>
               )
             })}
-        </>
-      )}
-      {view === 'compose' && run && (
-        <>
-          <b>{run.title}</b>
-          <small>
-            {names[run.client]} · {stable(run)}
-          </small>
-          <p>{tr('tasks.checkTheSummaryForPrivate')}</p>
-          <textarea
-            aria-label={tr('tasks.handoffSummary')}
-            rows={12}
-            value={body}
-            onChange={(e) => edit(e.target.value)}
-            disabled={loading}
-            placeholder={
-              loading ? tr('tasks.readingConversation') : tr('tasks.whatShouldTheNextSession')
-            }
-          />
-          <div className="formEnd">
-            <button className="btn" onClick={close}>
-              {tr('tasks.cancel')}
-            </button>
-            <button
-              className="btn primary"
-              disabled={!ready || !body.trim() || loading}
-              onClick={() => {
-                if (current?.saved !== opened) {
-                  fail(tr('tasks.summaryChanged'))
-                  return
-                }
-                const name = stable(run)
-                const original = current ?? d.preview
-                notes.put(
-                  {
-                    ...original,
-                    name,
-                    body: body.trim(),
-                    sequence: Math.max(sequence, current?.sequence ?? 0),
-                    run: reference(run),
-                    tasks: unique([...(original?.tasks ?? []), ...(path ? [path] : [])]),
-                    saved: Date.now(),
-                    linked: original?.linked ?? [],
-                    used: original?.used ?? [],
-                  },
-                  true,
-                )
-                dialog({ ...d, view: 'read', note: name, run: undefined, preview: undefined })
-              }}
-            >
-              <Check />
-              {current ? tr('tasks.updateHandoff') : tr('tasks.saveHandoff')}
-            </button>
-          </div>
-        </>
-      )}
-      {view === 'read' && h && (
-        <>
-          <button className="ftText" disabled={!source} onClick={() => openSource(ctx, source)}>
-            {source?.title || h.run.title}
-            <ArrowUpRight />
-          </button>
-          <small>
-            {names[h.run.client]} · {notes.get(h.name) ? h.name : tr('tasks.latestCompact')} ·{' '}
-            {new Date(h.saved).toLocaleString()}
-          </small>
-          <div className="ftActions">
-            <button className="btn small" onClick={() => show(!raw)}>
-              {raw ? tr('tasks.summary') : 'Markdown'}
-            </button>
-            <button className="btn small" onClick={() => dialog({ ...d, view: 'compose', run: h.run })}>
-              {tr('tasks.edit')}
-            </button>
-            <button className="btn small" onClick={() => ctx.copy(h.body)}>
-              <Copy />
-              {tr('tasks.copySummary')}
-            </button>
-          </div>
-          <pre className="ftRaw">{raw ? noteMarkdown(h) : h.body}</pre>
-          {linked?.map((x) => (
-            <button
-              key={x.name}
-              className="ftText"
-              onClick={() => {
-                close()
-                ctx.openTasks(id, 'details/' + x.name)
-              }}
-            >
-              {title(x)}
-              <ArrowUpRight />
-            </button>
-          ))}
-          <div className="ftActions">
-            <button className="btn" onClick={() => dialog({ ...d, view: 'assign' })}>
-              {tr('tasks.saveWithATask')}
-            </button>
-            <button className="btn" onClick={() => dialog({ ...d, view: 'connect' })}>
-              {tr('tasks.keepWithOtherRuns')}
-            </button>
-          </div>
-          {unique([...h.linked, ...h.used]).map((key) => {
-            const target = sources.find((s) => ref(s) === key)
-            return (
-              <div className="ftPick" key={key}>
-                <SquareTerminal />
-                <div>
-                  <button className="ftText" disabled={!target} onClick={() => openSource(ctx, target)}>
-                    {target?.title || key}
-                  </button>
-                  <small>{h.used.includes(key) ? tr('tasks.usedInRun') : tr('tasks.linkedRun')}</small>
-                </div>
-                {h.linked.includes(key) && (
-                  <button
-                    className="btn small"
-                    onClick={() => notes.put({ ...h, linked: toggle(h.linked, key) }, true)}
-                  >
-                    {tr('tasks.unlink')}
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          {run && <p>{tr('tasks.forAnExistingSessionCopy')}</p>}
-          <div className="formEnd">
-            <button className="btn" onClick={() => dialog({ ...d, view: 'library' })}>
-              {tr('tasks.allHandoffs')}
-            </button>
-            <button className="btn primary" onClick={() => dialog({ ...d, view: 'launch' })}>
-              <Play />
-              {tr('tasks.newRun')}
-            </button>
-          </div>
         </>
       )}
     </Modal>

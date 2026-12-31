@@ -21,17 +21,22 @@ export function Pick<Id extends string>({
   label,
   items,
   chosen,
+  disabled,
   choose,
   align,
   name = '',
+  children,
 }: {
   label: string
   items: PickItem<Id>[]
   chosen: Id
+  disabled?: boolean
   choose: (id: Id) => void
   /** The side of the button that the list lines up with. */
   align?: 'left' | 'right'
   name?: string
+  /** What stands on the button, where the name of the choice alone is not enough. */
+  children?: ReactNode
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)
@@ -40,6 +45,7 @@ export function Pick<Id extends string>({
     <>
       <button
         ref={button}
+        disabled={disabled}
         type="button"
         className={'pick ' + name}
         aria-haspopup="menu"
@@ -47,8 +53,12 @@ export function Pick<Id extends string>({
         aria-label={now ? label + ': ' + now.name : label}
         onClick={() => show(!open)}
       >
-        {now?.mark}
-        <span className="cut">{now?.name ?? label}</span>
+        {children ?? (
+          <>
+            {now?.mark}
+            <span className="cut">{now?.name ?? label}</span>
+          </>
+        )}
         <ChevronDown />
       </button>
       {open && (

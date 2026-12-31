@@ -35,7 +35,15 @@ export class Pointing {
   private focused = ''
   private chosen = ''
   private named: Named[] = []
-  private ways: readonly Way[] = []
+  private pin = ''
+  private matches?: Set<string>
+  private current?: string
+  get filtered() {
+    return !!this.matches
+  }
+  private groups = new Map<string, string[]>()
+  private forward = new Map<string, string[]>()
+  private back = new Map<string, string[]>()
   private timer = 0
   private next?: string
   private paused = false
@@ -64,13 +72,51 @@ export class Pointing {
     room.addEventListener('pointerover', (e) => this.enter(by(e), e), { signal })
     room.addEventListener('pointermove', this.move, { signal, passive: true })
     room.addEventListener('pointerleave', () => this.point(''), { signal })
-    room.addEventListener('focusin', (e) => this.focus(by(e)), { signal })
+    room.addEventListener(
+      'focusin',
+      (e) => {
+        const button = e.target instanceof Element && e.target.closest('[data-pin]')
+        this.focus(button && !button.matches(':focus-visible') ? '' : by(e))
+      },
+      { signal },
+    )
+    // Pinning a trace never has to re-render or measure the sheet.
+    room.addEventListener(
+      'click',
+      (e) => {
+        const button = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-pin]') : null
+        if (!this.pin && !button) return
+        const id = button?.dataset.port ?? ''
+        this.pin = this.pin === id ? '' : id
+        this.over = this.focused = ''
+        clearTimeout(this.timer)
+        this.next = this.below = undefined
+        this.show()
+      },
+      { signal },
+    )
+    room.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || !this.pin) return
+        clearTimeout(this.timer)
+        this.next = this.below = undefined
+        this.pin = this.over = this.focused = ''
+        this.show()
+      },
+      { signal },
+    )
     room.addEventListener('focusout', () => this.focus(''), { signal })
   }
   detach() {
     clearTimeout(this.timer)
     this.room = undefined
     this.named = []
+    this.pin = ''
+    this.matches = this.current = undefined
+    this.groups.clear()
+    this.forward.clear()
+    this.back.clear()
     this.over = this.focused = ''
     this.next = this.below = this.at = undefined
     this.active = ''
@@ -110,6 +156,7 @@ export class Pointing {
     this.point(below)
   }
   private point(id: string) {
+    if (this.filtered) return
     clearTimeout(this.timer)
     this.next = id === this.over ? undefined : id
     if (this.next === undefined) return
@@ -123,34 +170,77 @@ export class Pointing {
     )
   }
   private focus(id: string) {
-    if (id === this.focused) return
+    if (this.filtered || id === this.focused) return
     this.focused = id
+    this.show()
+  }
+
+  /** Keep a search trace steady while the pointer crosses unrelated nodes. */
+  filter(ids?: string[], current?: string) {
+    if (!ids && !this.filtered) return
+    clearTimeout(this.timer)
+    this.over = this.focused = ''
+    this.next = this.below = undefined
+    this.matches = ids && new Set(ids)
+    this.current = current
     this.show()
   }
 
   /** After nodes have come or gone, or have other wires. */
   update(els: Iterable<HTMLElement>, ways: readonly Way[], chosen: string) {
     this.chosen = chosen
-    this.ways = ways
-    this.named = Array.from(els, (el) => ({ el, id: el.dataset.port!, all: around(el) }))
+    this.forward.clear()
+    this.back.clear()
+    this.groups.clear()
+    // Build each direction once when the topology changes, never on pointer movement.
+    function add(map: Map<string, string[]>, from: string, to: string) {
+      const list = map.get(from)
+      if (list) list.push(to)
+      else map.set(from, [to])
+    }
+    for (const { source, target } of ways) {
+      add(this.forward, source, target)
+      add(this.back, target, source)
+    }
+    this.named = Array.from(els, (el) => {
+      const id = el.dataset.port!
+      if (el.hasAttribute('data-group') && el.dataset.stands)
+        this.groups.set(id, el.dataset.stands.split('\n'))
+      return { el, id, all: around(el) }
+    })
+    if (this.pin && !this.named.some((item) => item.id === this.pin)) this.pin = ''
     this.show()
   }
   /** Walks in each direction separately, so that a node never lights up those beside it. */
-  private reach(from: string[], dir: keyof Way) {
-    const ids = new Set(from),
-      other = dir === 'source' ? 'target' : 'source'
-    for (const id of ids) for (const way of this.ways) if (way[dir] === id) ids.add(way[other])
+  private reach(from: string[], edges: Map<string, string[]>) {
+    const ids = new Set(from)
+    for (const id of ids) for (const next of edges.get(id) ?? []) ids.add(next)
     return ids
   }
   private show() {
     const { room, chosen } = this
     if (!room) return
-    const active = this.over || this.focused || chosen,
-      near = !!(this.over || this.focused),
-      from = active.split('\n')
-    const lit = active
-      ? new Set([...this.reach(from, 'source'), ...this.reach(from, 'target')])
-      : nothing
+    const { matches, current } = this
+    const active = matches ? (current ?? '') : this.over || this.focused || this.pin || chosen,
+      near = !!(matches || this.over || this.focused || this.pin),
+      from = matches
+        ? [...matches].flatMap((id) => this.groups.get(id) ?? [id])
+        : (this.groups.get(active) ?? active.split('\n'))
+    const lit =
+      active || matches
+        ? new Set([...this.reach(from, this.forward), ...this.reach(from, this.back)])
+        : new Set<string>()
+    for (const [id, members] of this.groups) if (members.some((member) => lit.has(member))) lit.add(id)
+    const searching = room.hasAttribute('data-filtered')
+    if (searching || matches) mark(room, 'data-filtered', !!matches)
+    for (const { id, el } of this.named) {
+      if (searching || matches) {
+        mark(el, 'data-match', !!matches?.has(id))
+        mark(el, 'data-current-match', current === id)
+      }
+      if (el.hasAttribute('data-pin') && el.getAttribute('aria-pressed') !== String(this.pin === id))
+        el.setAttribute('aria-pressed', String(this.pin === id))
+    }
     const of = (is: (id: string) => boolean) =>
       new Set(this.named.flatMap(({ id, all }) => (is(id) ? all : [])))
     const shines = of((id) => lit.has(id)),
@@ -161,7 +251,10 @@ export class Pointing {
     }
     for (const { el } of this.named) mark(el, 'data-dim', near && !shines.has(el))
     const same =
-      active === this.active && lit.size === this.lit.size && [...lit].every((x) => this.lit.has(x))
+      searching === !!matches &&
+      active === this.active &&
+      lit.size === this.lit.size &&
+      [...lit].every((x) => this.lit.has(x))
     if (same) return
     this.active = active
     this.lit = lit

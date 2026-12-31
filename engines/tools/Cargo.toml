@@ -3,7 +3,7 @@ name = "fledgent-tools"
 version = "0.16.0"
 edition = "2021"
 license = "MIT"
-description = "The built-in MCP servers: small tools that only read the project they are started in"
+description = "The built-in MCP servers: small tools that only read the project they are started in, and the way to servers on the web"
 
 [dependencies]
 fledgent-js = { path = "../js" }
@@ -20,6 +20,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 toml = { version = "1", features = ["preserve_order"] }
 unicode-normalization = "0.1"
+ureq = { version = "3", features = ["win-system-proxy"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 wasmparser = "0.264"

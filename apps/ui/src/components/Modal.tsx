@@ -10,6 +10,7 @@ export function Modal({
   busy = false,
   title,
   name,
+  instead,
   children,
 }: {
   close: () => void
@@ -18,11 +19,12 @@ export function Modal({
   title: string
   /** A class for what only this dialog has. */
   name?: string
+  instead?: boolean
   children: ReactNode
 }) {
   const { t } = useI18n()
   return (
-    <Layer label={title} name={name} close={() => !busy && close()}>
+    <Layer label={title} name={name} instead={instead} close={() => !busy && close()}>
       <div className="dialogTop">
         <h2>{title}</h2>
         <button

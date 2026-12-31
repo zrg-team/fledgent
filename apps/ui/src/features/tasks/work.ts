@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { StoredSession, ViewRow } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
-import { storage, terminal } from '../../services/api'
+import { useLocal } from '../../lib/useLocal'
+import { terminal } from '../../services/api'
+import { allStored } from '../terminals/allStored'
 import { moodOf } from '../terminals/model'
+import { useTeam } from '../team/store'
 import {
   external,
   previous,
+  recent,
   runOf,
   reference,
   resolve,
@@ -20,7 +24,7 @@ import { useTaskLocation } from './location'
 import { useFiles } from './store'
 
 import { close } from './dialog'
-export { dialog, close, useDialog } from './dialog'
+export { dialog, close, useDialog, type Dialog } from './dialog'
 export function status(s?: Source) {
   if (s?.terminal) return moodOf(s.terminal)
   return s?.outside?.state ?? (s?.stored?.runs ? 'open' : 'ended')
@@ -36,30 +40,21 @@ export function openSource(ctx: Ctx, s?: Source) {
   else if (s.stored) ctx.openStored(s.stored, s.stored.agent)
 }
 export function useWork(ctx: Ctx, id: string) {
+  const team = useTeam(id)
+  const byName = useMemo(() => new Map(team.members.map((m) => [m.name.toLowerCase(), m])), [team.members])
   const tasks = useFiles(id, 'tasks'),
     notes = useFiles(id, 'handoffs'),
     location = useTaskLocation(id)
-  const [history, set] = useState<StoredSession[]>([])
+  const [found, set] = useState<StoredSession[]>()
+  const history = useLocal(found)
   const [historyError, error] = useState(false)
   useEffect(() => {
     let cancelled = false
-    async function read() {
-      const all: StoredSession[] = []
-      for (;;) {
-        const page = await storage.sessions({
-          agent: id,
-          count: 500,
-          from: all.length,
-          own: true,
-          sort: 'new',
-        })
-        if (cancelled) return
-        all.push(...page.list)
-        if (!page.list.length || all.length >= page.total) break
-      }
-      set(all)
-    }
-    void read().catch(() => error(true))
+    void allStored({ agent: id }, () => cancelled)
+      .then((all) => {
+        if (!cancelled) set(all)
+      })
+      .catch(() => error(true))
     return () => {
       cancelled = true
     }
@@ -75,7 +70,7 @@ export function useWork(ctx: Ctx, id: string) {
         if (!seen.has(stable(run))) all.push({ ...run, outside: x })
         seen.add(stable(run))
       }
-    for (const x of history) {
+    for (const x of history ?? []) {
       const run = previous(x)
       if (!seen.has(stable(run))) all.push({ ...run, stored: x })
     }
@@ -94,12 +89,13 @@ export function useWork(ctx: Ctx, id: string) {
       if (changed) tasks.put(withSessionKeys(task, runs))
     }
   }, [sources, tasks, tasks.items])
-  return { ctx, id, tasks, notes, location, sources, historyError }
+  const historyLoading = !history && !historyError
+  return { ctx, id, tasks, notes, location, sources, historyError, historyLoading, team, byName }
 }
 export type Work = ReturnType<typeof useWork>
 export const working = (w: Work, t: Task) => t.runs.filter((r) => active(resolve(w.sources, r)))
 
-// Older pages can contain the last compact. Retain only that and the last four
+// Older pages can contain the last compact. Retain only that and the most recent
 // messages, even for sessions with many pages of tool output.
 export async function transcript(r: Run, covered = 0, stopped = () => false) {
   if (!r.key) return []
@@ -107,7 +103,7 @@ export async function transcript(r: Run, covered = 0, stopped = () => false) {
   let page = await terminal.view(query)
   let messages: ViewRow[] = []
   while (!stopped()) {
-    messages = [...page.rows.filter((x) => x.kind === 'ask' || x.kind === 'say'), ...messages].slice(-4)
+    messages = recent([...page.rows, ...messages])
     const compact = summary(page.rows)
     if (compact) {
       const row = page.rows.find(

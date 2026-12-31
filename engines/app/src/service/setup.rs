@@ -17,13 +17,15 @@ use crate::{
     paths::{basename, inside, real_or},
     places::Places,
     project::{folder_there, name_of, repo_of},
-    types::{Agent, Client, Rule},
+    types::{Agent, Client, OnDemand, Rule},
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashMap, sync::Arc, thread};
 
+/// The ID of a folder that is no project yet.
+const NEW: &str = "ra-new";
 /// More folders than anybody looks through.
 const MOST: usize = 300;
 
@@ -86,6 +88,8 @@ pub struct SetUp {
     tidy: Option<Tidy>,
     sessions: Option<bool>,
     freehand: Option<bool>,
+    #[serde(rename = "onDemand")]
+    on_demand: Option<bool>,
     instructions: Option<String>,
 }
 
@@ -97,6 +101,13 @@ fn key(path: &str) -> String {
     } else {
         path.to_owned()
     }
+}
+/// The two features, each only when it was asked for.
+fn chosen(a: &mut Agent, all: &SetUp) {
+    let set = &mut a.settings;
+    set.freehand = all.freehand.or(set.freehand);
+    let on = |on| if on { OnDemand::All } else { OnDemand::Off };
+    set.on_demand = all.on_demand.map(on).or(set.on_demand);
 }
 impl Service {
     /// Every folder that is still there, whatever it is, with who has worked in it.
@@ -202,7 +213,8 @@ impl Service {
     /// is saved.
     pub fn setup_look(&self, root: &str) -> Res<FolderLook> {
         // The same rules as for a project.
-        let a = crate::agent::create(root, &name_of(root), Client::ALL[0])?;
+        let mut a = crate::agent::create(root, &name_of(root), Client::ALL[0])?;
+        a.id = NEW.into();
         let root = a.root.clone();
         if inside(&root, &self.pool.dir) || inside(&self.pool.dir, &root) {
             return Err(fault!("folderOverlap"));
@@ -242,14 +254,27 @@ impl Service {
     }
     /// Everything that the user has chosen while the project was added. It is one change, so there is
     /// never half of it.
-    pub fn set_up(self: &Arc<Self>, a: &Agent, all: SetUp) -> Res<Done> {
+    pub fn set_up(self: &Arc<Self>, a: &Agent, mut all: SetUp) -> Res<Done> {
         let world = &*self.world;
         let mut then = a.clone();
-        // Servers only reach every client with it.
-        then.settings.freehand = all.freehand.or(then.settings.freehand);
+        // With the second one, more servers reach every client.
+        chosen(&mut then, &all);
         let look = self.sync_look(&then)?;
-        // A file can have changed since the user has seen it, and without Freehand no client reaches
-        // the server of another one. What cannot be solved now is shown as open.
+        // The user has chosen before this was a project, and its ID is a part of those of its servers.
+        let names = look.since(world, &Agent { id: NEW.into(), ..then });
+        let now = |id: &mut String| {
+            if let Some(name) = names.get(id) {
+                id.clone_from(name);
+            }
+        };
+        for p in &mut all.picks {
+            now(&mut p.gap);
+            p.side.as_mut().map(now);
+        }
+        all.left.iter_mut().for_each(now);
+        let all = all;
+        // A file can have changed since the user has seen it, and some servers only work on
+        // demand. What cannot be solved now is shown as open.
         let there = |id: &String| look.gaps.iter().any(|g| g.id == *id && g.how.is_some());
         let picks = all.picks.iter().filter(|p| there(&p.gap));
         let mut solved = picks.map(|p| look.picked(p)).collect::<Res<Vec<_>>>()?;
@@ -259,10 +284,7 @@ impl Service {
             solved.extend(look.rest(all.rest, |g| free(&g.id))?);
         }
         self.commit(&a.id, |x| {
-            if let Some(on) = all.freehand {
-                x.settings.freehand = Some(on);
-            }
-            if let Some(text) = all.instructions.filter(|text| !text.is_empty()) {
+            if let Some(text) = all.instructions.clone().filter(|text| !text.is_empty()) {
                 unaffected(x, |x| {
                     x.checkpoint();
                     x.policy.instructions = Some(text);
@@ -270,6 +292,7 @@ impl Service {
                 })?;
             }
             settle(world, x, &look, &solved, &all.left)?;
+            chosen(x, &all);
             if let Some(on) = all.alike {
                 let sync = x.sync.get_or_insert_default();
                 (sync.share, sync.rule) = (Some(on), all.rest.filter(|_| on));

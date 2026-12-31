@@ -5,6 +5,7 @@ import { Chip } from '../../../components/Chip'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { Markdown, Names } from '../../terminals/Markdown'
 import { sureOf, tidyIcons } from './model'
+import { NewWords } from './NewWords'
 import { Facts, Proof, quiet } from './TidyFacts'
 
 /** One suggestion: what is wrong, what changes, why, and what to do about it. */
@@ -37,7 +38,8 @@ export function TidyCard({
   const Icon = tidyIcons[c.kind],
     sure = sureOf(c)
   // Nobody has to write these: they are the same each time.
-  const own = c.kind === 'list' || c.kind === 'line' || c.kind === 'twice'
+  const own = c.kind === 'list' || c.kind === 'line' || c.kind === 'twice',
+    words = c.kind === 'words'
   return (
     <li className="tidyItem" data-leaving={leaving || undefined} ref={item}>
       <article className="card tidyCard" data-shown={shown || undefined}>
@@ -54,6 +56,8 @@ export function TidyCard({
         <Names value={quiet}>
           {own ? (
             <p>{t(`tidy.about_${c.kind as 'list'}`)}</p>
+          ) : words ? (
+            <p>{t('tidy.about_words', { count: c.notes.length })}</p>
           ) : (
             <div className="memText tidySays">
               <Markdown text={c.summary} />
@@ -66,6 +70,8 @@ export function TidyCard({
           )}
           {c.kind === 'conflict' ? (
             <Against of={c} busy={busy} right={apply} open={open} />
+          ) : words ? (
+            <NewWords notes={c.notes} words={c.added} open={open} />
           ) : (
             <>
               <Notes of={c.notes} open={open} />
@@ -77,7 +83,7 @@ export function TidyCard({
         </Names>
         <div className="tidyActs">
           <button className="btn small ghost" disabled={busy} onClick={leave}>
-            {t(c.kind === 'conflict' ? 'tidy.leaveBoth' : 'tidy.leave')}
+            {t(c.kind === 'conflict' ? 'tidy.leaveBoth' : words ? 'tidy.leaveWords' : 'tidy.leave')}
           </button>
           {c.kind !== 'conflict' && (
             <button className="btn small" disabled={busy} onClick={() => apply()}>

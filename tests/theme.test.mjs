@@ -45,7 +45,7 @@ function check(name, p, scheme) {
     for (const key of ['muted', 'accent']) read(color(key), place, 4.5)
   }
   for (const place of ['bg', 'nav', 'surface', 'inset', 'shade'].map(color))
-    for (const key of ['caution', 'danger']) read(color(key), place, 4.5)
+    for (const key of ['level-simple', 'level-usual', 'caution', 'danger']) read(color(key), place, 4.5)
   read(color('placeholder'), color('inset'), 4.5)
   read(color('on-accent'), color('accent'), 4.5)
   read(color('on-accent'), color('accent-hi'), 4.5)

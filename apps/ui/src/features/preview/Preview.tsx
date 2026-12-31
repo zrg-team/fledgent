@@ -72,7 +72,7 @@ function Found({
   const { files, site, run } = results
   const page = useRef<HTMLDivElement>(null),
     narrow = useNarrow(page, wide)
-  const [picked, choose] = useState<string>(),
+  const [picked, choose] = useState<string>(ctx.tab),
     [hidden, hide] = useState(false)
   const known = picked === website ? !!site : files.some((x) => x.path === picked)
   const chosen = known ? picked : firstOf(results)

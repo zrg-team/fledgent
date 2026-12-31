@@ -1,0 +1,310 @@
+use super::*;
+use crate::{
+    clients::{
+        approval,
+        broker::{ask_session, claim},
+        calls,
+        routes::registry,
+        start::{from_app, plan, tests::setup},
+        vault::{self, Vault},
+    },
+    store::Store,
+    testing::{agent, world, Desk},
+};
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use std::{fs, sync::Arc, thread, time::Duration};
+
+fn profile() -> Value {
+    json!({
+        "id":"m-lens","name":"Lens","role":"reviewer","title":"Reviewer","prompt":"Review every file.",
+        "always":["Do not modify a file."],"memory":{"project":false},
+        "skills":{"project":false,"own":["own"],"off":[],"texts":{"own":"Review details","gone":"hidden"}},
+        "servers":{"project":false,"own":["test","secret"],"off":[],"right":"ask",
+            "rights":{},"tools":{"test":{"locked":false}}}
+    })
+}
+
+fn save(w: &World, a: &Agent, m: &Value) {
+    let s = Store::open(w).unwrap();
+    s.db.execute(
+        "INSERT OR REPLACE INTO members(agent,id,position,body) VALUES (?, ?, 0, ?)",
+        rusqlite::params![a.id, m["id"].as_str().unwrap(), js::text(m)],
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_three_clients_get_the_role_while_ordinary_sessions_stay_ordinary() {
+    let mut s = setup("member-plans", &[]);
+    s.a.policy.instructions = Some("Project text".into());
+    Store::open(&s.w).unwrap().add(&s.a).unwrap();
+    save(&s.w, &s.a, &profile());
+    let m = load(&s.w, &s.a.id, "m-lens").unwrap();
+    assert_eq!(m.skills.own().collect::<Vec<_>>(), [("own", "Review details")]);
+    assert!(!m.skills.from_project("other"));
+    let going = Going { member: Some(m.id), task: Some("Check".into()), ..Going::default() };
+    for client in Client::ALL.iter().copied() {
+        let p = plan(&s.w, &s.a, client, &going, false).unwrap();
+        assert_eq!(p.env[SESSION_MEMBER].as_deref(), Some("m-lens"));
+        let text = if let Some(file) = p.guide.as_ref() {
+            fs::read_to_string(file).unwrap()
+        } else {
+            p.run.join(" ")
+        };
+        assert!(
+            text.find("Do not modify a file.").unwrap() < text.find("Review every file.").unwrap()
+        );
+        assert!(text.find("Review every file.").unwrap() < text.find("Project text").unwrap());
+        assert!(text.contains("Member skill own") && text.contains("Lens (Reviewer)"));
+        assert!(text.contains("memory own add") && !text.contains("freehand memory add"));
+        let ordinary = plan(&s.w, &s.a, client, &Going::default(), true).unwrap();
+        assert_eq!(ordinary.env[SESSION_MEMBER], None);
+        assert!(!ordinary.run.join(" ").contains("m-lens"));
+    }
+    // Without Freehand nobody could open the skills of the member, so they are told.
+    s.a.settings.freehand = Some(false);
+    let text = plan(&s.w, &s.a, Client::Claude, &going, false).unwrap().run.join(" ");
+    assert!(text.contains("[Member skill own]\nReview details\n[/Member skill]"));
+    assert!(!text.contains("freehand skill own") && !text.contains("hidden"));
+    let mut long = profile();
+    long["skills"]["texts"]["own"] = "x".repeat(4000).into();
+    long["skills"]["texts"]["more"] = "y".repeat(4000).into();
+    long["skills"]["own"] = json!(["own", "more"]);
+    save(&s.w, &s.a, &long);
+    let text = plan(&s.w, &s.a, Client::Claude, &going, false).unwrap().run.join(" ");
+    assert!(text.contains(&"y".repeat(4000)) != text.contains(&"x".repeat(4000)));
+    save(&s.w, &s.a, &profile());
+    s.a.settings.freehand = None;
+    let forbidden = Going { optimize: true, ..going.clone() };
+    assert!(plan(&s.w, &s.a, Client::Claude, &forbidden, true)
+        .unwrap_err()
+        .is("permissionChanged"));
+    let removed = Going { member: Some("deleted".into()), ..going };
+    assert!(plan(&s.w, &s.a, Client::Claude, &removed, true).unwrap_err().is("permissionChanged"));
+}
+
+#[test]
+fn an_unprotected_project_still_checks_members_and_live_locks() {
+    let desk = Desk::new("member-ticket");
+    let w = world(&desk, &[]);
+    let mut a = agent(&desk);
+    let body = json!({"mcpServers":{"test":{"command":"x"},"other":{"command":"x"}}});
+    desk.write("project/.mcp.json", &js::text(&body));
+    a.route_keys = Some(registry(&w, &a).routes.into_iter().map(|r| r.view.key).collect());
+    let store = Store::open(&w).unwrap();
+    store.add(&a).unwrap();
+    let mut value = profile();
+    save(&w, &a, &value);
+    let vault = Arc::new(Mutex::new(Vault::default()));
+    let m = load(&w, &a.id, "m-lens").unwrap();
+    let current = a.clone();
+    let ticket = from_app(
+        &w,
+        &a,
+        Client::Codex,
+        Box::new(move || Ok(current.clone())),
+        &vault,
+        (false, Some(&m)),
+        |ticket| Ok(ticket.unwrap().to_owned()),
+    )
+    .unwrap();
+    assert!(claim(&ticket, &a.id, "codex", None).is_err());
+    let s = claim(&ticket, &a.id, "codex", Some("m-lens")).unwrap();
+    let mut session = w.clone();
+    session.set("FLEDGENT_SESSION_AGENT", a.id.clone());
+    session.set("FLEDGENT_SESSION_CLIENT", "codex".into());
+    session.set("FLEDGENT_MCP_PIPE", s.capability.clone());
+    session.set(SESSION_MEMBER, "m-lens".into());
+    assert_eq!(ask_session(&session, &[]).unwrap().text, "[\"test\"]\n");
+    assert!(
+        ask_session(&session, &["call".into(), "test".into(), "locked".into()]).unwrap().failed
+    );
+    value["servers"]["off"] = json!(["test"]);
+    save(&w, &a, &value);
+    assert_eq!(ask_session(&session, &[]).unwrap().text, "[]\n");
+    let mut wrong = session.clone();
+    wrong.set(SESSION_MEMBER, "m-other".into());
+    assert!(ask_session(&wrong, &[]).unwrap().failed);
+    store.db.execute("DELETE FROM members WHERE agent=?", [&a.id]).unwrap();
+    assert!(ask_session(&session, &[]).unwrap().failed);
+}
+
+/// A real local MCP server records only actual calls. No model or network service is used.
+const SERVER: &str = r#"import sys, json
+for line in sys.stdin:
+    req = json.loads(line)
+    if 'id' not in req: continue
+    data = {}
+    if req['method'] == 'tools/list':
+        data = {'tools': [
+            {'name':'read','annotations':{'readOnlyHint':True}},
+            {'name':'write','annotations':{'readOnlyHint':False}},
+            {'name':'unknown'}, {'name':'locked'}, {'name':'bad','annotations':{'readOnlyHint':'true'}}
+        ]}
+    if req['method'] == 'tools/call':
+        name = req['params']['name']
+        with open(__file__+'.log','a') as out: print(name,file=out)
+        data = {'content':[{'type':'text','text':name}]}
+    print(json.dumps({'jsonrpc':'2.0','id':req['id'],'result':data}),flush=True)
+"#;
+
+#[test]
+fn only_approved_changes_reach_the_router_with_or_without_a_key() {
+    // Exercise the actual Python adapter where Python is installed.
+    let Some(python) = ["python3", "python"].into_iter().find_map(|p| {
+        let out = std::process::Command::new(p)
+            .args(["-ISB", "-c", "import sys; print(sys.executable)"])
+            .output()
+            .ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }) else {
+        return;
+    };
+    let desk = Desk::new("member-rights");
+    let mut w = world(&desk, &[("FLEDGENT_PYTHON", &python)]);
+    if let Ok(root) = std::env::var("SystemRoot") {
+        w.set("SystemRoot", root);
+    }
+    let mut a = agent(&desk);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../freehand");
+    desk.write(
+        "app/freehand.pyz",
+        &format!(
+            "import sys\nsys.path.insert(0, {})\nfrom router import serve\nsys.exit(serve())\n",
+            js::text(&dir)
+        ),
+    );
+    let file = desk.write("server.py", SERVER);
+    let body = json!({"mcpServers":{"test":{"command":python,"args":[file]}}});
+    desk.write("project/.mcp.json", &js::text(&body));
+    Store::open(&w).unwrap().add(&a).unwrap();
+    let secret =
+        json!({"name":"secret","transport":"stdio","command":python,"args":[file],"env":["TOKEN"]});
+    let protect =
+        json!({"consent":true,"variable":"TOKEN","secret":"example","passphrase":"a passcode"});
+    let vault = Arc::new(Mutex::new(Vault::default()));
+    vault::write(&w, Some(&secret), None, Some(&protect), Some(&mut vault.lock())).unwrap();
+    a.route_keys = Some(
+        registry(&w, &a)
+            .routes
+            .into_iter()
+            .filter(|r| matches!(r.view.name.as_str(), "test" | "secret"))
+            .map(|r| r.view.key)
+            .collect(),
+    );
+    let mut value = profile();
+    save(&w, &a, &value);
+    let m = load(&w, &a.id, "m-lens").unwrap();
+    let current = a.clone();
+    let ticket = from_app(
+        &w,
+        &a,
+        Client::Claude,
+        Box::new(move || Ok(current.clone())),
+        &vault,
+        (false, Some(&m)),
+        |ticket| Ok(ticket.unwrap().to_owned()),
+    )
+    .unwrap();
+    let s = claim(&ticket, &a.id, "claude", Some("m-lens")).unwrap();
+    let mut session = w.clone();
+    session.set("FLEDGENT_SESSION_AGENT", a.id.clone());
+    session.set("FLEDGENT_SESSION_CLIENT", "claude".into());
+    session.set("FLEDGENT_MCP_PIPE", s.capability.clone());
+    session.set(SESSION_MEMBER, "m-lens".into());
+    let invoke = |server: &str, tool: &str| {
+        let line = ["call".into(), server.into(), tool.into()];
+        calls::execute(&session, &a, &line, None, (Client::Claude, crate::types::OnDemand::Chosen))
+            .unwrap()
+    };
+    for server in ["test", "secret"] {
+        assert!(!invoke(server, "read").failed);
+        for (tool, yes) in [("unknown", false), ("bad", false), ("write", true), ("write", false)] {
+            thread::scope(|scope| {
+                let pending = scope.spawn(|| invoke(server, tool));
+                for _ in 0..500 {
+                    if let Some(row) = approval::pending().into_iter().find(|r| r["agent"] == a.id)
+                    {
+                        assert_eq!(row["tool"], tool);
+                        assert_eq!(row["server"], server);
+                        approval::resolve(row["id"].as_str().unwrap(), yes).unwrap();
+                        break;
+                    }
+                    assert!(!pending.is_finished(), "no approval for {server} {tool}");
+                    thread::sleep(Duration::from_millis(15));
+                }
+                assert_eq!(pending.join().unwrap().failed, !yes);
+            });
+        }
+    }
+    value["servers"]["right"] = json!("look");
+    save(&w, &a, &value);
+    let tools = ask_session(&session, &["tools".into(), "test".into()]).unwrap();
+    assert!(tools.text.contains("read") && !tools.text.contains("write"));
+    assert!(invoke("test", "write").failed);
+    value["servers"]["right"] = json!("all");
+    save(&w, &a, &value);
+    assert!(invoke("test", "locked").failed);
+    assert!(!invoke("test", "unknown").failed);
+    let log = fs::read_to_string(format!("{file}.log")).unwrap();
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["read", "write", "read", "write", "unknown"]);
+}
+
+#[test]
+fn a_round_requires_advertised_and_enforced_read_only_options() {
+    use crate::clients::{own, question::Question, start::executable};
+    let s = setup("team-probe", &[]);
+    let w = &s.w;
+    fs::create_dir_all(&w.data).unwrap();
+    let question = |c: Client| {
+        let line = executable(w, &s.a.root, c, &s.a.root).unwrap();
+        own(c).ask(Question {
+            world: w,
+            root: &s.a.root,
+            line,
+            room: &w.data,
+            prompt: "Check",
+            team: true,
+        })
+    };
+    for (c,help) in [
+        (Client::Claude,"--safe-mode --tools --strict-mcp-config --disable-slash-commands --no-session-persistence"),
+        (Client::Codex,"--sandbox read-only --disable --ephemeral --ignore-user-config --ignore-rules"),
+        (Client::Opencode,"--standalone --archived --agent --format")
+    ] {
+        let line=executable(w,&s.a.root,c,&s.a.root).unwrap();
+        assert!(!own(c).can_answer(&line,&w.data));
+        fs::write(format!("{}.help",&line[0]),help).unwrap();
+        assert!(can_answer(w,&s.a,c));
+        let q=question(c).unwrap();
+        assert_eq!(q.input,"Check");
+        assert!(!q.line.join(" ").contains("freehand.pyz"));
+        let has=|name:&str|q.line.iter().any(|arg|arg==name);
+        let pair=|a:&str,b:&str|q.line.windows(2).any(|part|part==[a,b]);
+        match c {
+            Client::Claude=>{
+                assert!(has("--safe-mode") && pair("--tools","") && has("--strict-mcp-config"));
+                assert!(has("--disable-slash-commands") && has("--no-session-persistence"));
+            }
+            Client::Codex=>{
+                assert!(pair("--sandbox","read-only") && pair("--disable","shell_tool"));
+                assert!(pair("--disable","unified_exec") && has("features.plugins=false"));
+                assert!(has("--ignore-user-config") && has("--ignore-rules"));
+            }
+            Client::Opencode=>{
+                assert!(has("--standalone") && pair("--agent","fledgent-ask"));
+                let vars=q.env.unwrap();
+                let cfg=vars.iter().find(|p|p.0=="OPENCODE_CONFIG_CONTENT").unwrap();
+                let config=js::parse(&cfg.1).unwrap();
+                assert_eq!(config["permission"],json!({"*":"deny"}));
+                assert_eq!(config["agent"]["fledgent-ask"]["permission"],json!({"*":"deny"}));
+                assert!(config["policies"].as_array().unwrap().iter().all(|p|p["effect"]=="deny"));
+                // Even if a legacy program advertises the options, skip it.
+                fs::write(format!("{}.version",&line[0]),"1.19.6").unwrap();
+                assert!(!own(c).can_answer(&line,&w.data));
+                assert!(question(c).is_err());
+            }
+        }
+    }
+}

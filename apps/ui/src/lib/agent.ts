@@ -1,4 +1,4 @@
-import { type Snapshot, type View, clients, usesFreehand } from '@fledgent/contracts'
+import { type Snapshot, type View, clients, loadsOnDemand } from '@fledgent/contracts'
 
 export function total(a: View) {
   return clients.reduce((t, k) => t + a.scan.totals[k], 0)
@@ -24,7 +24,7 @@ export function installed(a: View) {
 
 /** Sessions of this agent call servers with protected keys, and the vault is still locked. */
 export const needsVault = ({ vault }: Snapshot, a: View) =>
-  usesFreehand(a) && !vault?.unlocked && !!a.freehand?.routes?.some((r) => r.locked && r.enabled)
+  loadsOnDemand(a) && !vault?.unlocked && !!a.freehand?.routes?.some((r) => r.locked && r.enabled)
 
 /** Whether this agent learns by itself. It waits while its background process is not running. */
 export function learnState({ grow, awake }: Pick<View, 'grow' | 'awake'>) {

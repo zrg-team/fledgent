@@ -5,13 +5,13 @@ import type { Hit } from '../../lib/names'
 
 /** The files of the session whose conversation is shown, and the way to open one. */
 export const Files = createContext<{
-  find: (name: string) => Hit | undefined
+  find: (name: string, image?: number) => Hit | undefined
   open: (hit: Hit, external: boolean) => void
 }>({
   find: () => undefined,
   open: () => {},
 })
-/** A name in a conversation. It can be clicked when the session has made such a file. */
+/** A name or link in a conversation. */
 export function FileName({ text, children }: { text: string; children: ReactNode }) {
   const { t } = useI18n()
   const { find, open } = use(Files)

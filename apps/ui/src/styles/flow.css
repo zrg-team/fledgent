@@ -76,6 +76,32 @@
   grid-template-columns: 96px minmax(0, 1fr);
 }
 
+/* Nothing goes through it now. It keeps its place, so the map stays as it is when that changes. */
+.node.mainNode[data-idle] {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair2),
+    var(--lift);
+}
+.mainNode[data-idle] .mainTop > :is(svg, em),
+.nodeRow[data-idle] :is(b, small) {
+  color: var(--muted);
+}
+.nodeRow[data-idle] :is(b, svg) {
+  opacity: 0.75;
+}
+/* Its words change with the switches, and the buttons below it stay where they are. */
+.node.toolHub {
+  align-content: start;
+  min-height: 228px;
+}
+.toolHub > small {
+  text-wrap: balance;
+}
+[data-narrow] .toolHub {
+  min-height: 262px;
+}
+
 /* Each tool with the command that takes its place */
 .swaps {
   display: grid;

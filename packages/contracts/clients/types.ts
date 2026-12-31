@@ -7,7 +7,7 @@ import type { ViewRow } from '../terminal'
 export const freehandServer = 'fledgent'
 
 /** Work that a Bash command does just as well, so the client's own tool is removed. */
-export type ReplacedTask = 'files' | 'find' | 'commands' | 'web' | 'skills' | 'worktrees'
+export type ReplacedTask = 'files' | 'find' | 'commands' | 'web' | 'worktrees'
 /** Work that stays with the client, because Bash cannot do it or the client cannot let go of it. */
 export type KeptTask =
   | 'websearch'
@@ -21,7 +21,16 @@ export type KeptTask =
   | 'image'
   | 'patch'
   | 'helpers'
+  | 'skills'
 type Tools<T> = readonly { task: T; names: readonly string[] }[]
+/** What a session goes without: tools by their names, or by options, or by a part of its settings. */
+export type Without = {
+  names?: readonly string[]
+  /** The option of the client that takes these names. */
+  flag?: string
+  args?: readonly string[]
+  config?: Record<string, unknown>
+}
 
 /** How Freehand works in a client, checked with the version that its file names. */
 export type FreehandFacts = {
@@ -33,15 +42,20 @@ export type FreehandFacts = {
   /** The client's own tools, by the work they do. */
   replaced: Tools<ReplacedTask>
   kept: Tools<KeptTask>
+  /** Its tool that reads skills. A session that gets nothing from its settings goes without it. */
+  skill?: string
   /**
-   * What removes the replaced tools for one session: options, or a part of its configuration. The
-   * runner passes this and the Freehand page shows it, so the page cannot describe something else.
+   * What the engine passes for one session. `tools` removes the replaced ones. `strict` keeps
+   * everything out that the client would load itself: MCP servers, plugins and skills. That is for
+   * members of a team, and for projects from before these were two features.
    */
-  off: { args: readonly string[] } | { config: Record<string, unknown> }
+  off: { tools: Without; strict: Without }
 }
 
 /** The files with instructions that it looks for in a project. */
 export type GuideFacts = {
+  /** How the interactive client receives the extra instructions for a session. */
+  delivery?: 'developer' | 'append' | 'file'
   /** The first one that it finds counts. */
   names: readonly string[]
   /** It also looks in the folders above the Git repo. */
@@ -67,6 +81,8 @@ export type MemoryFacts = {
 export type StepRow = Extract<ViewRow, { kind: 'step' }>
 /** What a conversation looks like in its terminal, so that Fledgent can show one the same way. */
 export type Look = {
+  /** Some terminals preserve only this label when the client prints an image link. */
+  imageLabel?: string
   /** In front of a request, a text, a step and its result. */
   signs: { ask: string; say: string; step: string; result: string }
   /**
@@ -104,10 +120,17 @@ export type ClientFile = {
   /** What it is called in a terminal, and what comes before the ID of a session to go on with it. */
   program: string
   resume: string
+  /** Who has a server that this client saves in its own settings: this project, its folder, or all. */
+  keepsServersFor?: 'project' | 'folder' | 'all'
   /** What a terminal on Windows sends for a picture in the clipboard. Usually it is Ctrl+V. */
   picture?: string
   /** What it calls the tool of an MCP server. */
   toolName?(server: string, tool: string): string
+  /**
+   * It only names its skills when there are many, and reads one when it needs it. So Fledgent leaves them to
+   * it, and nothing would get smaller otherwise.
+   */
+  readsSkills?: true
   /** Fledgent can compress its sessions. */
   packs?: true
   guide?: GuideFacts
@@ -116,5 +139,5 @@ export type ClientFile = {
   look?: Look
 }
 /** The same with an answer to everything. */
-export type ClientFacts = Required<Omit<ClientFile, 'picture' | 'packs'>> &
-  Pick<ClientFile, 'picture' | 'packs'>
+export type ClientFacts = Required<Omit<ClientFile, Open>> & Pick<ClientFile, Open>
+type Open = 'picture' | 'packs' | 'readsSkills' | 'keepsServersFor'

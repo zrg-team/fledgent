@@ -9,17 +9,22 @@ use super::{
 };
 use crate::{
     clients::{
+        members::{self, Member},
         open::session_command,
         profile::{install, status},
         start::{from_app, Going},
+        ways::Ways,
     },
+    fault,
     fault::Res,
+    team,
     terminal::{About, Kind, Task},
     types::{Agent, Client},
 };
 use fledgent_js as js;
 use serde::Serialize;
 use serde_json::{
+    json,
     value::{to_raw_value, RawValue},
     Value,
 };
@@ -53,9 +58,76 @@ impl Service {
         open: impl FnOnce(Option<&str>) -> Res<T>,
     ) -> Res<T> {
         let (app, id) = (self.clone(), a.id.clone());
+        from_app(
+            &self.world,
+            a,
+            client,
+            Box::new(move || app.agent(&id)),
+            &self.vault,
+            (optimize, None),
+            open,
+        )
+    }
+    fn open_as(
+        self: &Arc<Self>,
+        a: &Agent,
+        client: Client,
+        optimize: bool,
+        member: Option<&Member>,
+        chat: Option<&str>,
+        open: impl FnOnce(Option<&str>) -> Res<String>,
+    ) -> Res<String> {
+        if optimize && member.is_some() {
+            return Err(fault!("permissionChanged"));
+        }
+        let (app, id) = (self.clone(), a.id.clone());
         // What a session may use can change while it runs.
         let current = Box::new(move || app.agent(&id));
-        from_app(&self.world, a, client, current, &self.vault, optimize, open)
+        crate::clients::start::with_session(
+            &self.world,
+            a,
+            client,
+            current,
+            &self.vault,
+            (optimize, member),
+            |session| {
+                let terminal = open(session.and_then(|s| s.ticket.as_deref()))?;
+                if let Some(session) = session {
+                    session.bind_terminal(&terminal);
+                    if let (Some(root), Some(member)) = (chat, member) {
+                        let app = Arc::downgrade(self);
+                        let (project, root) = (a.id.clone(), root.to_owned());
+                        let (member, id) = (member.id.clone(), terminal.clone());
+                        session.bind_chat_pass(Box::new(move |turn| {
+                            let app = app.upgrade().ok_or_else(|| fault!("wrongSession"))?;
+                            team::pass::accept(&app, &project, &root, &member, client, &id, turn)
+                        }));
+                    }
+                }
+                Ok(terminal)
+            },
+        )
+    }
+    /// A history item keeps its original member. Never fall back to an ordinary
+    /// session if the user removed the member or if the session is moved.
+    fn role(
+        &self,
+        a: &Agent,
+        client: Client,
+        resume: Option<&str>,
+        chosen: Option<&str>,
+    ) -> Res<Option<Member>> {
+        let bound = match resume {
+            None => chosen.map(str::to_owned),
+            Some(key) => {
+                let bound = team::binding(&self.world, &a.id, client, key)?.map(|(id, _)| id);
+                if chosen.is_some() && chosen != bound.as_deref() {
+                    return Err(fault!("wrongSession"));
+                }
+                bound
+            }
+        };
+        bound.as_deref().map(|id| members::load(&self.world, &a.id, id)).transpose()
     }
     /// Goes on with any session in a new terminal of the app. `before` runs when everything is
     /// ready, right before the terminal starts.
@@ -67,8 +139,10 @@ impl Service {
         before: impl FnOnce() -> Res<()>,
     ) -> Res<String> {
         let Opening { resume, folder, title, fork, size } = how;
-        self.open_client(a, client, false, |ticket| {
+        let member = self.role(a, client, Some(&resume), None)?;
+        self.open_as(a, client, false, member.as_ref(), None, |ticket| {
             let going = Going {
+                member: member.as_ref().map(|m| m.id.clone()),
                 resume: Some(resume.clone()),
                 folder: Some(folder.clone()),
                 fork,
@@ -77,6 +151,8 @@ impl Service {
             let run = session_command(&self.world, a, client, &going, ticket)?;
             before()?;
             let mut about = About::new(&a.id, client);
+            about.member = going.member;
+            about.member_name = member.as_ref().map(|m| m.name.clone());
             about.title = title.as_deref().map(first_line);
             // A copy gets an ID of its own, which the first look finds.
             if fork {
@@ -95,11 +171,54 @@ impl Service {
             })
         })
     }
+    /// A chat uses exactly the same interactive launch, member identity, broker and
+    /// project permissions as Run agent. Opening just the terminal sends no input.
+    pub(crate) fn start_chat(
+        self: &Arc<Self>,
+        a: &Agent,
+        client: Client,
+        member: Option<&str>,
+        thread: &str,
+        resume: Option<String>,
+        text: Option<String>,
+    ) -> Res<String> {
+        self.prepare(a, client)?;
+        self.start(
+            Start {
+                agent: a.id.clone(),
+                client,
+                member: member.map(str::to_owned),
+                task: text,
+                resume,
+                files: None,
+                size: None,
+                optimize: None,
+            },
+            Some(thread),
+        )
+    }
     /// Runs an agent in a new terminal.
-    fn start(self: &Arc<Self>, q: Start) -> Res<String> {
+    fn start(self: &Arc<Self>, mut q: Start, chat: Option<&str>) -> Res<String> {
         let a = self.agent(&q.agent)?;
+        if q.resume.as_deref() == Some("last") {
+            // Resolve "last" before checking the member, otherwise a native
+            // --continue could silently open a member session without its locks.
+            let links = team::bindings_for(&self.world, &a.id)?;
+            if links.keys().any(|(_, c, _)| *c == q.client.name()) {
+                let recent = self.storage.sessions(
+                    self,
+                    json!({
+                        "agent": a.id, "client": q.client, "own": true, "count": 1, "sort": "new"
+                    }),
+                )?;
+                let key =
+                    recent.list.first().and_then(|row| row.get("key")).and_then(Value::as_str);
+                q.resume = Some(key.ok_or_else(|| fault!("wrongSession"))?.to_owned());
+            }
+        }
+        let member = self.role(&a, q.client, q.resume.as_deref(), q.member.as_deref())?;
         let kept = q.files.as_deref().map(|files| keep(&self.world, files)).transpose()?;
-        let freehand = a.uses_freehand() || q.optimize == Some(true);
+        let freehand = Ways::of(&a, q.optimize == Some(true)).bash;
         let task = match &kept {
             Some(kept) => Some(task_with(q.task.as_deref(), &kept.paths, freehand)),
             None => q.task.clone(),
@@ -109,17 +228,29 @@ impl Service {
         let name = q.task.clone().or_else(|| q.files.is_some().then(names));
         // A session that goes on keeps its name until the client says it again, and its folder.
         let before = match &q.resume {
-            Some(_) => self.terminals.agents()?.into_iter().find(|x| x.resume == q.resume),
+            Some(_) => self
+                .terminals
+                .agents()?
+                .into_iter()
+                .find(|x| x.agent == a.id && x.client == q.client && x.resume == q.resume),
             None => None,
         };
         let optimize = q.optimize.or(before.as_ref().and_then(|x| x.optimize)) == Some(true);
         let folder = before.as_ref().and_then(|x| x.dir.clone());
-        let opened = self.open_client(&a, q.client, optimize, |ticket| {
+        let opened = self.open_as(&a, q.client, optimize, member.as_ref(), chat, |ticket| {
             let (resume, folder) = (q.resume.clone(), folder.clone());
-            let going =
-                Going { task, resume, folder: folder.clone(), optimize, ..Going::default() };
+            let going = Going {
+                member: member.as_ref().map(|m| m.id.clone()),
+                task,
+                resume,
+                folder: folder.clone(),
+                optimize,
+                ..Going::default()
+            };
             let run = session_command(&self.world, &a, q.client, &going, ticket)?;
             let mut about = About::new(&a.id, q.client);
+            about.member = going.member;
+            about.member_name = member.as_ref().map(|m| m.name.clone());
             about.task = name.as_deref().map(first_line);
             (about.title, about.copy_of) =
                 before.map_or((None, None), |before| (before.title, before.copy_of));
@@ -127,14 +258,14 @@ impl Service {
             about.resume = q.resume.filter(|resume| resume != "last");
             about.dir.clone_from(&folder);
             let cwd = folder.unwrap_or_else(|| a.root.clone());
-            self.terminals.start(Task {
-                about,
-                kind: Kind::Agent,
-                run,
-                cwd,
-                env: vec![],
-                size: q.size,
-            })
+            let mut env = vec![];
+            if let Some(thread) = chat {
+                env.push(("FLEDGENT_TEAM_CHAT".into(), "1".into()));
+                if about.member.is_none() {
+                    env.push((team::setup::THREAD.into(), thread.to_owned()));
+                }
+            }
+            self.terminals.start(Task { about, kind: Kind::Agent, run, cwd, env, size: q.size })
         });
         if let (Err(_), Some(kept)) = (&opened, &kept) {
             kept.drop_all();
@@ -156,8 +287,8 @@ impl Service {
             TerminalAsk::TerminalView(q) => self.sessions.view(self, &q),
             TerminalAsk::TerminalCompacts { sessions } => self.search.compacts(sessions),
             TerminalAsk::TerminalFind(q) => raw(&self.search.one(self, &q)?),
-            TerminalAsk::TerminalSearch { text, agent, from } => {
-                raw(&self.search.all(self, &text, agent.as_deref(), from as usize)?)
+            TerminalAsk::TerminalSearch { text, from, which } => {
+                raw(&self.search.all(self, &text, which.into(), from as usize)?)
             }
             TerminalAsk::TerminalElsewhere { since } => {
                 let list = self.moves.list(self)?;
@@ -170,7 +301,7 @@ impl Service {
                 self.moves.stay(client, &key);
                 nothing()
             }
-            TerminalAsk::TerminalStart(q) => Ok(to_raw_value(&self.start(q)?)?),
+            TerminalAsk::TerminalStart(q) => Ok(to_raw_value(&self.start(q, None)?)?),
             TerminalAsk::Other => {
                 let id = known["id"].as_str().unwrap_or_default();
                 if self.runs.file(id).is_none() {

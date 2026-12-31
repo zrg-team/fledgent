@@ -244,6 +244,10 @@ fn parts(a: (&Server, &Form), b: (&Server, &Form)) -> Vec<Part> {
     }
     all
 }
+/// Whether both are the same server, also with other settings.
+pub fn same(a: &Server, b: &Server) -> bool {
+    form(a).is == form(b).is || (a.preset.is_some() && a.preset == b.preset)
+}
 /// `clients` are those on this computer.
 pub fn compare(servers: &[Server], clients: &[Client]) -> Compared {
     let forms: Vec<Form> = servers.iter().map(form).collect();

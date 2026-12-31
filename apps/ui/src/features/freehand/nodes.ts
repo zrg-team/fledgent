@@ -8,8 +8,8 @@ import {
   FileText,
   GitBranch,
   Globe,
+  GraduationCap,
   Image,
-  Layers3,
   ListChecks,
   MessageCircle,
   PackageOpen,
@@ -23,19 +23,28 @@ import {
 export type Selection =
   | { pane: 'task'; key: ReplacedTask }
   | { pane: 'kept'; key: KeptTask }
-  | { pane: 'server'; key: string }
-  | { pane: 'shell' | 'options' | 'guide' }
+  /** One server or skill. `back` leads to the list that it was opened from. */
+  | { pane: 'server' | 'skill'; key: string; back?: boolean }
+  | { pane: 'supplies' | 'own' | 'shell' | 'options' | 'guide' }
 export type Open = (selection: Selection) => void
+
+/** The two halves of the map, each for one of the two features. Its card opens the map with it marked. */
+export type Half = 'builtin' | 'supplies'
+export const isHalf = (name: string): name is Half => name === 'builtin' || name === 'supplies'
+
 /** The name of a node on the map. What belongs to the client is opened from its node. */
-export const portOf = (sel: Selection) =>
-  'key' in sel ? sel.pane + '-' + sel.key : sel.pane === 'shell' ? sel.pane : 'client'
+export function portOf(sel: Selection) {
+  if (sel.pane === 'skill') return 'skills'
+  if ('key' in sel) return sel.pane + '-' + sel.key
+  if (sel.pane === 'own') return 'own-builtin'
+  return sel.pane === 'shell' || sel.pane === 'supplies' ? sel.pane : 'client'
+}
 
 export const taskIcons: Record<ReplacedTask, LucideIcon> = {
   files: FileText,
   find: Search,
   commands: SquareTerminal,
   web: Globe,
-  skills: Layers3,
   worktrees: GitBranch,
 }
 export const keptIcons: Record<KeptTask, LucideIcon> = {
@@ -50,4 +59,5 @@ export const keptIcons: Record<KeptTask, LucideIcon> = {
   image: Image,
   patch: FileDiff,
   helpers: Wrench,
+  skills: GraduationCap,
 }

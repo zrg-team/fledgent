@@ -4,14 +4,6 @@
  */
 
 /* ---------- The map ---------- */
-/* On a wide screen the names and the figures of a node stay close together. */
-.rnBoard {
-  justify-content: center;
-  grid-template-columns: 172px minmax(0, 1240px);
-}
-.rnRow {
-  grid-template-columns: minmax(340px, 43%) minmax(0, 1fr);
-}
 /* A node can hold buttons of its own, so its first one lies below everything and is as large as it. */
 .node:is(.rnCard, .rnTask) {
   position: relative;
@@ -118,9 +110,10 @@
 /* The same four figures on every card, below each other. */
 .rnTakes {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: minmax(0, max-content) repeat(3, max-content) auto;
+  justify-content: space-between;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 6px;
   padding-top: 9px;
   border-top: 1px solid var(--hair);
 }
@@ -132,7 +125,7 @@
 .rnTakes b {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   overflow: hidden;
   color: var(--ink);
   font-size: 13px;
@@ -151,6 +144,23 @@
   color: var(--body);
 }
 .rnLevel {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.rnLevel[data-level='simple'] {
+  color: var(--level-simple);
+}
+.rnLevel[data-level='usual'] {
+  color: var(--level-usual);
+}
+.rnLevel[data-level='complex'] {
+  color: var(--caution);
+}
+.rnLevel[data-level='very'] {
+  color: var(--danger);
+}
+.rnLevel > span {
   display: inline-flex;
   flex: none;
   align-items: flex-end;
@@ -212,8 +222,8 @@
 /* What does nothing by itself: the changed files, and servers that wait for their client. */
 .node.rnQuiet {
   gap: 9px;
-  min-height: 36px;
-  padding: 6px 13px 6px 15px;
+  min-height: 42px;
+  padding: 9px 12px;
 }
 .rnQuiet > svg {
   flex: none;
@@ -350,6 +360,45 @@
 }
 .rnHeadTop em[data-state='waiting'] {
   color: var(--caution);
+}
+/* Keep the session actions in the same place on both tabs, clear of the title and close button. */
+.rnPane:has(> .rnSessionActions) {
+  padding-bottom: 0;
+  scroll-padding-bottom: 66px;
+}
+.rnSessionActions {
+  container: sessionActions / inline-size;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: auto -20px 0;
+  padding: 12px 20px;
+  border-top: 1px solid var(--hair);
+  background: var(--nav);
+}
+.rnSessionActions > .btn {
+  height: 40px;
+}
+.rnSessionActions > [data-stop] {
+  margin-right: auto;
+}
+.rnTalk:has(+ .rnSessionActions) {
+  border-radius: 0;
+}
+@container sessionActions (max-width: 380px) {
+  .rnSessionActions > .btn {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+}
+@container sessionActions (max-width: 330px) {
+  .rnSessionActions > .primary svg {
+    display: none;
+  }
 }
 .rnBack {
   display: flex;
@@ -755,10 +804,13 @@
   position: relative;
   top: 0;
 }
-.rnFills > :is(.rnTalk, .rnDiff, .pvCode) {
+.rnFills > :is(.rnTalk, .rnDiff, .pvCode, .fileLarge, .pvStage, .pvEmpty) {
   flex: 1 1 0;
   min-height: 0;
   margin: 0 -20px;
+}
+.rnFills > .fileStatus {
+  margin-inline: -20px;
 }
 .rnFills > .rnNoText {
   padding-top: 16px;
@@ -773,32 +825,46 @@
   flex: 1;
 }
 .rnFileName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rnFileName > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
+  min-width: 0;
 }
 .rnFileName h2 {
   font-size: 15px;
+  text-wrap: nowrap;
 }
 .rnFileName small {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 5px;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
 }
 .rnDiff {
+  padding: 10px 0 20px;
   overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
   border-radius: 0 0 13px 13px;
   background: var(--inset);
   font: 12px/20px var(--mono);
   tab-size: 2;
 }
 .rnDiff > div {
-  width: max-content;
-  min-width: 100%;
-  padding: 10px 0 20px;
+  position: relative;
 }
 .rnDiff > div > div {
+  position: absolute;
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 8ch 1fr;
+  width: max-content;
+  min-width: 100%;
 }
 .rnDiff span {
   position: sticky;
@@ -811,6 +877,7 @@
 }
 .rnDiff code {
   padding: 0 20px 0 0;
+  border-radius: 0;
   background: none;
   color: var(--body);
   font: inherit;
@@ -818,14 +885,20 @@
 }
 .rnDiff code > i {
   display: inline-block;
-  width: 2ch;
+  width: 3ch;
   color: var(--muted);
   font-style: normal;
   text-align: center;
 }
 .rnDiff [data-sign='+'] > code {
-  background: color-mix(in srgb, var(--tk-more) 55%, transparent);
+  background: color-mix(in srgb, var(--tk-more) 40%, transparent);
   color: var(--ink);
+}
+.rnDiff [data-sign='+'] i {
+  color: var(--tk-good);
+}
+.rnDiff [data-sign='-'] i {
+  color: var(--tk-bad);
 }
 .rnDiff [data-sign='-'] > code {
   background: color-mix(in srgb, var(--tk-less) 45%, transparent);
@@ -883,48 +956,6 @@
 .rnProgram > span {
   display: grid;
   gap: 2px;
-}
-
-/* ---------- Narrow windows ---------- */
-@container stage (max-width: 1080px) {
-  .rnBoard {
-    grid-template-columns: 146px minmax(0, 1fr);
-  }
-  .rnRow {
-    grid-template-columns: minmax(300px, 48%) minmax(0, 1fr);
-  }
-  /* The conversation is the second page behind a click on the card. */
-  .rnTakes {
-    grid-template-columns: minmax(0, max-content) repeat(3, max-content) auto;
-    justify-content: space-between;
-    column-gap: 6px;
-  }
-  .rnTakes b {
-    gap: 6px;
-    font-size: 12.5px;
-  }
-  .rnTakes .iconBtn:not([data-stop]) {
-    display: none;
-  }
-  /* What can be done with a website goes below its name. */
-  .rnTask:has(.rnSite) {
-    flex-wrap: wrap;
-    row-gap: 7px;
-  }
-  .rnTask:has(.rnSite) > .rnWhat {
-    flex: 1 1 calc(100% - 50px);
-  }
-  .rnTask:has(.rnSite) > .rnActs {
-    flex: 1;
-    justify-content: space-between;
-    margin-left: 44px;
-  }
-  .rnBranch[data-kids='true'] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .rnBranch[data-kids='true'] .tile {
-    display: none;
-  }
 }
 
 /* The details go below the page. */

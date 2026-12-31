@@ -7,7 +7,6 @@ import {
   FileCheck,
   FolderTree,
   GraduationCap,
-  Hand,
   HardDrive,
   History,
   LayoutDashboard,
@@ -15,6 +14,8 @@ import {
   Settings,
   Sprout,
   SquareTerminal,
+  ToggleRight,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { AgentPage } from './context'
@@ -33,6 +34,7 @@ export const tabGroups = [
     name: 'collaboration',
     tabs: [
       ['tasks', ListChecks],
+      ['team', UsersRound],
     ],
   },
   {
@@ -49,7 +51,7 @@ export const tabGroups = [
     tabs: [
       ['memory', Brain],
       ['grown', Sprout],
-      ['free', Hand],
+      ['features', ToggleRight],
     ],
   },
   {
@@ -82,10 +84,13 @@ export const agentTools = Object.entries(tools) as [AgentTool, LucideIcon][]
 
 const tabPages = new Set<AgentPage>(agentTabs.map(([id]) => id))
 const isTab = (page: AgentPage): page is AgentTab => tabPages.has(page)
-/** Some pages only open from the map. They have no tab of their own, and a way back to it. */
+/** Some pages only open from another one. They have no tab of their own, and a way back to it. */
 export const isInner = (page: AgentPage) => !isTab(page) && !(page in tools)
+/** Where they open from, when it is not the map. */
+const parents: Partial<Record<AgentPage, AgentTab>> = { free: 'features' }
 /** The tab that a page belongs to. The pages about the agent itself have none. */
-export const tabOf = (page: AgentPage) => (isTab(page) ? page : isInner(page) ? 'home' : undefined)
+export const tabOf = (page: AgentPage): AgentTab | undefined =>
+  isTab(page) ? page : isInner(page) ? (parents[page] ?? 'home') : undefined
 
 export const panelId = 'agentPanel'
 export const tabId = (tab: AgentTab) => 'agentTab-' + tab

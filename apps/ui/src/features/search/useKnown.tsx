@@ -8,6 +8,7 @@ import {
   Code,
   FolderPlus,
   GraduationCap,
+  Hand,
   HardDrive,
   Languages,
   LayoutGrid,
@@ -145,6 +146,7 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
             ? !!location && location.mode !== 'off'
             : id !== 'agentApps' || !!inAgent.policy.apps?.length,
         ),
+        ['free', Hand] as const,
         ...agentTools,
       ].map(([id, Icon]): Known => {
         const text = t(id === 'settings' ? 'app.agentSettings' : `app.page_${id}`)

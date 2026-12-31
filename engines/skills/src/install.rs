@@ -1,4 +1,4 @@
-//! Puts a downloaded skill into the folders that the chosen clients read.
+//! Installs a checked package in client folders or one private member folder.
 use crate::{
     check::State,
     fault::{disk, Fault, Result},
@@ -26,11 +26,47 @@ pub struct Order<'a> {
     pub risk: bool,
 }
 pub fn run(store: &Store, web: &Web, homes: &Homes, agent: &Agent, order: &Order) -> Result<Done> {
-    let p = package::fetch(web, order.from)?;
-    if !order.risk && risky(store, web, &p) {
+    let p = checked(store, web, order.from, order.risk)?;
+    put(store, homes, agent, order, &p)
+}
+fn checked(store: &Store, web: &Web, from: &From, risk: bool) -> Result<Package> {
+    let p = package::fetch(web, from)?;
+    if !risk && risky(store, web, &p) {
         return Err(Fault::new("skillRisky").with("name", &p.name));
     }
-    put(store, homes, agent, order, &p)
+    Ok(p)
+}
+
+/// The app reserves a fresh directory before asking for a private installation.
+/// No project or user-scoped client targets are involved.
+pub fn member(
+    store: &Store,
+    web: &Web,
+    from: &From,
+    key: &str,
+    risk: bool,
+) -> Result<serde_json::Value> {
+    if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Fault::new("pathUnsafe"));
+    }
+    let p = checked(store, web, from, risk)?;
+    let parent = store.dir.join("member-skills");
+    let dir = parent.join(key);
+    let to = dir.join("files");
+    if !stays_inside(&store.dir, &dir)
+        || ![parent, dir.clone()]
+            .iter()
+            .all(|d| d.symlink_metadata().is_ok_and(|m| m.is_dir() && !m.is_symlink()))
+        || to.symlink_metadata().is_ok()
+    {
+        return Err(Fault::new("pathUnsafe"));
+    }
+    place(&dir, &to, &p)?;
+    Ok(serde_json::json!({
+        "name": p.name,
+        "description": p.skill.header.description.chars().take(240).collect::<String>(),
+        "manual": p.skill.header.manual,
+    }))
 }
 fn risky(store: &Store, web: &Web, p: &Package) -> bool {
     p.skill.checks.iter().any(|c| c.id == "safety" && c.state == State::Fail)
@@ -94,4 +130,29 @@ fn place(dir: &Path, to: &Path, p: &Package) -> Result<()> {
         let _ = fs::remove_dir_all(&part);
         disk(e)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{testing::Temp, web::Sites};
+
+    #[test]
+    fn private_packages_use_only_the_reserved_app_folder() {
+        let temp = Temp::new("member-install");
+        let store = Store::memory(&temp.0);
+        let web = Web::new(&Sites::default());
+        let from = From::Pick { registry: "fledgent".into(), id: "fledgent/release-notes".into() };
+        let key = "aa".repeat(16);
+        let dir = temp.0.join("member-skills").join(&key);
+        assert!(member(&store, &web, &from, "../repo", false).is_err());
+        assert!(member(&store, &web, &from, &key, false).is_err());
+        fs::create_dir_all(&dir).unwrap();
+        let installed = member(&store, &web, &from, &key, false).unwrap();
+        assert_eq!(installed["name"], "release-notes");
+        for file in crate::bundled::files("release-notes") {
+            assert_eq!(fs::read(dir.join("files").join(file.path)).unwrap(), file.data);
+        }
+        assert!(member(&store, &web, &from, &key, false).is_err());
+    }
 }

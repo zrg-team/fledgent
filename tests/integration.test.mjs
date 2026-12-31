@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { zstdCompressSync } from 'node:zlib'
+import { older } from './older.mjs'
 import { clients, program, remove } from './program.mjs'
 
 /** What a terminal starts on Linux and macOS, before the arguments for the app. */
@@ -602,6 +603,7 @@ test(
   (t) => {
     const { root, env, init, dir, ok, raw } = temp(t)
     init()
+    ok('freehand', 'on')
     const bin = dir('bin')
     env.PATH = bin + path.delimiter + env.PATH
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
@@ -662,7 +664,8 @@ console.log(JSON.stringify({cwd:process.cwd(),args,config:process.env.OPENCODE_C
 )
 test('Codex starts when one of its plugins brings an MCP server', (t) => {
   const { env, init, dir, ok } = temp(t)
-  init()
+  // Only a project from before turns off everything that its client has.
+  older(env.FLEDGENT_HOME, init())
   // Like Codex, it lists the servers of plugins unless they are off, and it does not start when
   // it has to turn off a server that is not in its settings.
   const script = `const args = process.argv.slice(2)
@@ -688,7 +691,7 @@ if (args.includes('mcp')) {
 })
 test('OpenCode 2 gets a server of its own, and OpenCode 1 the options that it knows', (t) => {
   const { env, init, dir, ok } = temp(t)
-  init()
+  older(env.FLEDGENT_HOME, init())
   env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
     mcp: { other: { type: 'local', command: ['echo', 'private-arg'] } },
     policies: [{ action: 'provider.use', resource: 'some', effect: 'deny' }],
@@ -717,7 +720,9 @@ test('OpenCode 2 gets a server of its own, and OpenCode 1 the options that it kn
     assert.deepEqual(args, ['--standalone', '--prompt', 'hello'], version)
     assert.equal(config.default_agent, key)
     // `build` answers a request that comes with the start.
-    assert.equal(config.agent.build.prompt, config.agent[key].prompt)
+    assert.equal(config.agent.build?.prompt, undefined)
+    assert.equal(config.agent[key].prompt, undefined)
+    assert.match(fs.readFileSync(config.instructions.at(-1), 'utf8'), /freehand mcp/)
     assert.deepEqual(Object.keys(config.mcp), ['fledgent'])
     assert.deepEqual(config.policies, [
       { action: 'provider.use', resource: 'some', effect: 'deny' },
@@ -746,9 +751,17 @@ test('OpenCode 2 gets a server of its own, and OpenCode 1 the options that it kn
     assert.equal(config.policies.length, 1)
   }
 })
-test('with Freehand off, clients keep their own tools and still get the instructions', (t) => {
+test('with both features off, clients keep their own tools and still get the instructions', (t) => {
   const { root, env, init, dir, ok, raw, rpc } = temp(t)
   const id = init()
+  ok('on-demand', 'off')
+  // It is off until somebody turns it on, and no session does that by itself.
+  assert.equal(ok('show').settings.freehand, false)
+  env.FLEDGENT_SESSION_AGENT = id
+  assert.equal(raw('freehand', 'on').status, 1)
+  delete env.FLEDGENT_SESSION_AGENT
+  assert.match(raw('freehand', 'maybe').stderr, /^freehand on \| off/)
+  assert.equal(ok('freehand', 'on').settings.freehand, true)
   fs.writeFileSync(path.join(root, 'HOW.md'), '# Integration tests\n\nRun pnpm test before a commit.\n')
   const doc = ok('distill', 'HOW.md', '--query', 'integration tests')
   ok('accept')
@@ -759,7 +772,9 @@ test('with Freehand off, clients keep their own tools and still get the instruct
     return data.agents[0]
   }
   const names = { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', opencode: 'opencode-ai' }
-  const script = `console.log(JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2),config:process.env.OPENCODE_CONFIG_CONTENT,text:require('fs').readFileSync(0,'utf8')}))`
+  const script = `const config=process.env.OPENCODE_CONFIG_CONTENT
+const file=config && JSON.parse(config).instructions?.at(-1)
+console.log(JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2),config,guide:file&&require('fs').readFileSync(file,'utf8'),text:require('fs').readFileSync(0,'utf8')}))`
   const bin = dir('bin')
   for (const [name, pkg] of Object.entries(names)) {
     const folder = dir('bin', 'node_modules', ...pkg.split('/'))
@@ -791,11 +806,13 @@ test('with Freehand off, clients keep their own tools and still get the instruct
     assert.equal(data.cwd, root)
     const said = JSON.stringify(data)
     assert.match(said, /Work in this project with your own tools/)
-    assert.ok(said.includes(doc.name))
+    // Its client loads the skill from a folder for this session, or the instructions name it.
+    assert.ok(said.includes('session-skills') || said.includes(doc.name), said)
     assert.doesNotMatch(said, /freehand\.pyz|disallowedTools|strict-mcp-config|shell_tool|plugins=false/)
     if (name !== 'opencode') continue
     const config = JSON.parse(data.config)
     assert.deepEqual(config.mcp, { other })
+    assert.equal(fs.existsSync(config.instructions.at(-1)), false)
     assert.equal(config.permission, undefined)
     assert.equal(config.agent['fledgent-my-agent'].permission, undefined)
   }
@@ -1063,6 +1080,7 @@ test(
 test('desktop exposes Freehand as a shared executor, never a client', (t) => {
   const f = temp(t)
   f.init()
+  f.ok('freehand', 'on')
   f.claude('one')
   f.claude('two')
   f.ok('learn')
@@ -1080,6 +1098,7 @@ test(
   async (t) => {
     const f = temp(t)
     f.init()
+    f.ok('freehand', 'on')
     const bin = f.dir('tools'),
       log = path.join(f.base, 'terminal-test.json')
     fs.writeFileSync(path.join(bin, 'opencode'), '#!/bin/sh\nexit 1', { mode: 0o755 })

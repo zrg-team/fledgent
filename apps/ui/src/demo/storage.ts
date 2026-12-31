@@ -11,7 +11,9 @@ import {
   type StoredIds,
   type StoredPage,
   type StoredSession,
+  type TeamSessions,
 } from '@fledgent/contracts'
+import { teamOf } from '../features/team/store'
 
 const day = 86400000
 const now = Date.now()
@@ -78,9 +80,16 @@ function matches(q: SessionFilter & { own?: boolean }) {
       (!q.folder || s.folder === q.folder) &&
       (!q.client || s.client === q.client) &&
       (!q.before || s.used < q.before) &&
+      (!q.after || s.used >= q.after) &&
       (!q.own || !s.helper) &&
       [s.title, s.dir, s.branch].join(' ').toLowerCase().includes(words),
   )
+}
+/** Of the sessions of a project, some were with the first members of its team. */
+function withMember(s: StoredSession): StoredSession {
+  const at = list.indexOf(s)
+  const m = s.agent && at % 3 === 0 && teamOf(s.agent).members[(at / 3) % 4]
+  return m && !s.helper ? { ...s, member: m.id, memberName: m.name } : s
 }
 const bytesOf = (all: StoredSession[]) => all.reduce((n, s) => n + s.bytes, 0)
 const dayOf = (at: number) => {
@@ -120,6 +129,8 @@ export const sampleStorage = {
   },
   async sessions(q: SessionQuery): Promise<StoredPage> {
     const all = matches(q)
+      .map(withMember)
+      .filter((s) => !q.member || (s.member ?? 'main') === q.member)
     const by = q.sort === 'new' ? 'used' : q.sort === 'old' ? 'old' : 'bytes'
     all.sort((a, b) => (by === 'old' ? a.used - b.used : b[by] - a[by]))
     const from = q.from ?? 0
@@ -128,6 +139,16 @@ export const sampleStorage = {
       bytes: bytesOf(all),
       list: structuredClone(all.slice(from, from + q.count)),
     }
+  },
+  async team(agent: string, each: number): Promise<TeamSessions> {
+    const { list } = await sampleStorage.sessions({ agent, own: true, sort: 'new', count: 500 })
+    const all: TeamSessions = {}
+    for (const s of list) {
+      if (!s.member) continue
+      const of = (all[s.member] ??= { total: 0, list: [] })
+      if (of.total++ < each) of.list.push(s)
+    }
+    return all
   },
   async ids(q: SessionFilter): Promise<StoredIds> {
     const all = matches(q),

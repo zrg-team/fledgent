@@ -1,12 +1,10 @@
 export const freehand = {
-  region: 'Freehand map',
-  off: 'Freehand is off, so new sessions keep all tools of {client}. This map shows what changes when it is on.',
-  turnOn: 'Turn on Freehand',
+  region: 'Tool optimization map',
   tools: 'tools',
-  chooseClient: 'Choose a client',
   becomes: '{before} tools become {after}',
-  beforeParts: '{builtin} from {client} + {mcp} from MCP servers',
-  countHint: 'Starts the server and asks for its tool list. No tool is called.',
+  each: '{count} tools in each session',
+  from: '{own} from {client} + {servers} from MCP servers',
+  fromSome: '{own} from {client} + more from MCP servers',
 
   builtin: 'Built-in tools',
   builtinCount: '{count} replaced',
@@ -14,28 +12,40 @@ export const freehand = {
   task_find: 'Find files and text',
   task_commands: 'Run commands',
   task_web: 'Open web pages',
-  task_skills: 'Use skills',
   task_worktrees: 'Switch worktrees',
 
-  serverTools: { one: '{count} tool', other: '{count} tools' },
-  serverUnknown: 'On, tools not counted yet',
-  serverCounting: 'Asking for its tools…',
-  serverFailed: 'Could not get its tools',
-  serverLocked: 'Unlock the key vault to see its tools',
-  noServers: 'This project uses no MCP server yet.',
-  manageServers: 'Manage MCP servers',
-
-  pointHint: 'Point at a tool or server to see its commands',
-  moreCommands: { one: '{count} more. Click to see it.', other: '{count} more. Click to see all.' },
-  viaBash: {
-    one: '{count} MCP tool, used through Bash',
-    other: '{count} MCP tools, used through Bash',
+  supplies: 'MCP & Skills',
+  atStart: 'From the start',
+  noTools: 'It has no tools',
+  sharedOnly: 'Only servers that are on for all clients',
+  unused: {
+    one: '{count} skill is not used in this project',
+    other: '{count} skills are not used in this project',
   },
+  moreServers: { one: '{count} more server', other: '{count} more servers' },
+  noSupplies: 'No MCP servers or skills yet',
+
+  pointHint: 'Point at something to see how a session uses it',
+  ownTool: 'its own tool in {client}',
+  moreTools: '{count} more',
+  way_demand: 'Loaded when needed',
+  way_client: '{client} loads it at the start',
+  way_given: 'Fledgent gives it to {client} at the start',
+  way_off: 'Off in this project',
 
   oneTool: 'One tool: Bash',
+  twoTools: 'Two tools: find, call',
+  allTools: 'Bash, find and call',
+
+  own: 'Stays in {client}',
+  ownTools: 'The client’s own tools do this',
+  ownReplaced: 'Bash does their work',
+  ownNone: 'Nothing. They come when needed',
 
   kept: 'Cannot be removed',
   keptCount: '{count} stay',
+  kept_skills: 'Skill reader',
+  kept_skillsWhy: '{client} reads the skills with it that it keeps for itself.',
   kept_websearch: 'Web search',
   kept_websearchWhy: 'Bash opens addresses it knows, but has no search engine.',
   kept_agents: 'Other agents',
@@ -59,7 +69,13 @@ export const freehand = {
   kept_helpers: '{client} helpers',
   kept_helpersWhy: 'Part of {client} itself: combine tools, wait and talk to you.',
 
-  bashAndKept: '1 Bash + {kept} kept',
+  partBash: '1 Bash',
+  partLook: '{count} to look up and call',
+  partOwn: '{count} of its own',
+  partDirect: '{count} from MCP',
+  partSome: 'more from MCP',
+  later: '{count} from MCP when needed',
+  noneLater: 'All there from the start',
   runWith: 'Run with {client}',
   options: 'Launch options',
   guide: 'Instructions for the agent',
@@ -67,34 +83,38 @@ export const freehand = {
   replacedBy: { one: '{count} tool replaced by Bash', other: '{count} tools replaced by Bash' },
   staysIn: { one: '{count} tool stays in {client}', other: '{count} tools stay in {client}' },
   whyKept: 'Why it stays',
+  wouldBe: 'With Built-in Tool Optimization, Bash does this instead:',
   note_files: 'The instructions tell the agent to edit files only through Bash.',
   note_commands:
     'A command stops after 2 minutes, or up to 1 hour if the agent asks. Nothing can be typed into it while it runs.',
   note_web: 'Bash gets the page source, not a summary of the page.',
-  note_skills:
-    'freehand skills lists the skills of this project. Skills installed only in {client} are not in that list.',
   note_worktrees: 'The session stays in this folder, so commands go to the worktree with cd.',
   keptNote_websearch: 'You can also turn on an MCP server that searches the web.',
   keptNote_agents: 'They get the same limits. Bash commands from several agents run one after another.',
   keptNote_patch: 'The instructions tell {client} to edit files through Bash instead.',
 
-  serverAsk: 'Show tools',
-  noTools: 'This server offers no tools.',
-  lookUp: 'How the agent finds them',
-  lookUpServers: 'Lists the servers of this project.',
-  lookUpTools: 'Lists the tools of this server, only when they are needed.',
-  callTools: 'Each tool as a Bash command',
-
-  shellTitle: 'How Bash runs here',
+  howItWorks: 'How a session works with it',
+  isOff: 'Not part of a session now',
+  isOffBody:
+    'Both optimizations are off, so {client} uses its own tools and loads its MCP servers and skills itself. Turn one on above the map to see what changes.',
+  bashTitle: 'The Bash tool',
+  lookTitle: 'The tools find and call',
+  lookFind: 'find lists servers, their tools and skills. It only reads, so nobody has to approve it.',
+  lookCall: 'call runs one tool of a server. {client} asks you by its own rules.',
+  lookAll: 'If you always allow call, that counts for all servers that come this way.',
   shellFolder: 'Commands run in the real folder with your permissions, outside the sandbox of {client}.',
   shellApproval: '{client} asks for your approval by its own rules. Fledgent never approves for you.',
   shellOrder:
     'One command runs at a time. The time limit is 2 minutes, or up to 1 hour if the agent asks.',
-  shellServers:
-    '{client} loads no MCP server except Freehand. The ones you turn on are called through Bash.',
   programs: 'Programs found on this machine',
 
-  optionsBody: 'Fledgent adds these when it starts {client}. Your own settings files do not change.',
+  optionsBody:
+    'Fledgent adds this when it starts {client}, for one session at a time. Your own settings files do not change.',
+  optionsNone:
+    'Nothing is taken away from {client}. Fledgent only adds its instructions and what you have added in Fledgent, for one session at a time.',
+  optionsBash: 'Without the tools that Bash replaces',
+  optionsLook:
+    'What comes when needed is hidden from {client} by its name, only in this session. The two tools find and call take its place.',
   versions:
     'Tool lists recorded with Claude Code 2.1, Codex 0.180 and OpenCode 2.6. Other versions, models and plans can differ.',
 } as const

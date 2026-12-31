@@ -1,13 +1,16 @@
 //! What each client remembers, and how something new gets there. What is special about one of them is
 //! in its own file, which says it with the trait `Own`. All other code asks there.
 use crate::{
-    files::{Files, Stamp},
+    files::{File, Files, Stamp},
     model::{Item, Kind, Place, Way, Where},
     places::Map,
     state::Index,
 };
 use fledgent_clients::Client;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// Whatever the file of a client leaves out is something that it does not have or cannot do. It is then
 /// told by Fledgent what the user adds.
@@ -56,7 +59,7 @@ pub struct Guide {
 }
 
 /// It stays between two looks at the disk, and remembers what it has found out.
-pub trait Look {
+pub trait Look: Sync {
     /// Everything that can say something. Nobody has read it yet.
     fn find(&mut self, at: &Where, places: &mut Map) -> Found;
     /// What it says, apart from the notes. Those are read in the same way for every client.
@@ -72,7 +75,7 @@ pub struct Found {
 /// A folder with notes and the list of them.
 pub struct Notes {
     pub dir: PathBuf,
-    pub files: Vec<(PathBuf, Stamp)>,
+    pub files: Arc<[File]>,
     /// The place that they are about.
     pub place: String,
     /// The sub-agent that keeps them.

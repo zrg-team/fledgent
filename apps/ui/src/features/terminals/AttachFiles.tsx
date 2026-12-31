@@ -1,13 +1,21 @@
 import { maxFileBytes, maxFiles } from '@fledgent/contracts'
 import { File as FileIcon, Paperclip, X } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
 import { sizeOf } from '../storage/model'
 import type { Attachments } from './useAttachments'
 
 /** The files that go with the first task, and the button for those that are not pasted. */
-export function AttachFiles({ attached, done }: { attached: Attachments; done: () => void }) {
+export function AttachFiles({
+  attached,
+  done,
+  children,
+}: {
+  attached: Attachments
+  done: () => void
+  children?: ReactNode
+}) {
   const { t, fmt } = useI18n()
   const picker = useRef<HTMLInputElement>(null)
   const { files, problem, add, remove } = attached
@@ -52,6 +60,7 @@ export function AttachFiles({ attached, done }: { attached: Attachments; done: (
           <Paperclip />
           {t('terminals.attach')}
         </button>
+        {children}
         <small>{t('terminals.attachHint')}</small>
       </div>
       <input

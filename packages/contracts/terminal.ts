@@ -52,6 +52,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
       op: z.literal('terminalStart'),
       agent: z.string().min(1).max(100),
       client: Client,
+      member: z.string().regex(/^[a-z][a-z0-9-]{1,63}$/).optional(),
       task: z.string().trim().min(1).max(maxTask).optional(),
       files: z
         .array(TaskFile)
@@ -122,6 +123,12 @@ export const TerminalAsk = z.discriminatedUnion('op', [
       text: z.string().trim().min(1).max(200),
       /** Only those of one project. */
       agent: z.string().min(1).max(100).optional(),
+      /** Only those of one member of its team, see `storageSessions`. */
+      member: z.string().min(1).max(100).optional(),
+      client: Client.optional(),
+      /** Last used before this moment, and at this one or later. */
+      before: z.number().int().nonnegative().optional(),
+      after: z.number().int().nonnegative().optional(),
       from: z.number().int().min(0),
     })
     .strict(),
@@ -261,6 +268,8 @@ export type PatchLine = [number | null, string]
 export type AgentTerminal = TerminalState & {
   /** The ID of the agent in Fledgent. */
   agent: string
+  member?: string
+  memberName?: string
   /** Where it runs, when that is not the folder of the agent itself. */
   dir?: string
   /** The first line of the task it was started with. */

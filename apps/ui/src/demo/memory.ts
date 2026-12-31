@@ -2,7 +2,6 @@ import {
   clientFacts,
   clients,
   each,
-  hasWords,
   marksIn,
   wordsOf,
   type Client,
@@ -10,6 +9,7 @@ import {
   type MemoryDone,
   type MemoryFull,
   type MemoryGone,
+  type MemoryHit,
   type MemoryHits,
   type MemoryHome,
   type MemoryHow,
@@ -36,6 +36,8 @@ export type Note = {
   /** Missing when it is only the start of the text. */
   title?: string
   text: string
+  /** Other words that it is found by. */
+  search?: string
   clients: Client[]
   at: number
   /** Codex has written it by itself. */
@@ -85,7 +87,7 @@ let notes: Note[] = [
   note('demo-0', 'small', 'feedback', 120, { text: '{{memoryText.small}} {{tidyText.smallSays}}' }),
   note('demo-0', 'checks', 'feedback', 150, { text: '{{memoryText.checks}} {{tidyText.links}}' }),
   note('demo-0', 'contract', 'project', 170, { clients: ['claude', 'codex'] }),
-  note('demo-0', 'release', 'feedback', 214, { clients: everybody }),
+  note('demo-0', 'release', 'feedback', 214, { clients: everybody, search: 'ship, rollout, phát hành' }),
   note('demo-0', 'board', 'reference', 260),
   note('demo-0', 'search', 'project', 300),
   note('demo-0', 'slow', 'project', 350, { reach: 'linked' }),
@@ -165,6 +167,18 @@ export function swap(old: Note[], next: Note) {
   })
   rev++
   notes = [...notes.filter((n) => !old.includes(n)), next]
+  return token
+}
+
+/** Gives these notes words that a search also finds them by. */
+export function giveWords(words: ReadonlyMap<string, string>) {
+  const token = 'kept-' + ++made
+  const set = (search?: string) => {
+    notes = notes.map((n) => (words.has(n.id) ? { ...n, search: search ?? words.get(n.id) } : n))
+  }
+  kept.set(token, { back: () => (set(''), null) })
+  rev++
+  set()
   return token
 }
 
@@ -306,20 +320,36 @@ export const sampleMemory = {
     }
   },
   async find(q: { text: string; count: number; place?: string }): Promise<MemoryHits> {
-    const words = wordsOf(q.text)
-    const found = notes.filter(
-      (n) => (!q.place || n.place === q.place) && hasWords(said(titleOf(n)) + ' ' + said(n.text), words),
-    )
-    const inTitle = (n: Note) => Number(hasWords(said(titleOf(n)), words))
-    found.sort((a, b) => inTitle(b) - inTitle(a) || b.at - a.at)
-    const part = (n: Note) => {
+    // Short words say little, so they only count when there is nothing else.
+    const typed = wordsOf(q.text),
+      long = typed.filter((w) => w.length > 3),
+      words = long.length ? long : typed
+    // Where a word begins like one of them.
+    const starts = (text: string, words: string[]) =>
+      marksIn(text, words).filter(([from]) => !/[\p{L}\p{N}]$/u.test(text.slice(0, from)))
+    // One word is enough, and the title counts twice.
+    const points = (n: Note, word: string) =>
+      [said(titleOf(n)), said(titleOf(n)), said(n.text), said(n.search ?? '')].filter(
+        (text) => starts(text, [word]).length,
+      ).length
+    const score = (n: Note) => words.reduce((sum, word) => sum + points(n, word), 0)
+    const all = (n: Note) => words.every((word) => points(n, word))
+    const found = notes
+      .filter((n) => (!q.place || n.place === q.place) && score(n))
+      .sort((a, b) => score(b) - score(a) || b.at - a.at)
+    const full = found.filter(all),
+      // When only a few have all of the words, the others that come close are there, too.
+      close = found.filter((n) => !all(n)).slice(0, Math.max(0, 10 - full.length))
+    const hit = (n: Note, near: boolean): MemoryHit => {
       const { text } = card(n),
-        first = marksIn(text, words)[0]?.[0] ?? 0
-      return first > 90 ? '…' + text.slice(text.indexOf(' ', first - 50) + 1) : text
+        first = starts(text, words)[0]?.[0] ?? 0,
+        part = first > 90 ? '…' + text.slice(text.indexOf(' ', first - 50) + 1) : text
+      const [marks, partMarks] = [said(titleOf(n)), part].map((x) => starts(x, words))
+      return { ...card(n), part, marks: marks!, partMarks: partMarks!, ...(near && { near }) }
     }
     return {
-      total: found.length,
-      list: found.slice(0, q.count).map((n) => ({ ...card(n), part: part(n) })),
+      total: full.length,
+      list: [...full.map((n) => hit(n, false)), ...close.map((n) => hit(n, true))].slice(0, q.count),
     }
   },
   async read(id: string): Promise<MemoryFull> {
@@ -331,7 +361,8 @@ export const sampleMemory = {
       const text = guide?.text ?? lists.get(id) ?? ['# Memory', '', ...place(at).map(line)].join('\n')
       const file = guide?.file ?? waysTo(at).claude.file + '/MEMORY.md'
       const start = guide ? null : startOf(at)
-      return { card: null, place: null, ways: {}, file, start, text, seen: said(text), ...none }
+      const seen = said(text)
+      return { card: null, place: null, ways: {}, file, start, text, search: null, seen, ...none }
     }
     const n = notes.find((x) => x.id === id)
     if (!n) throw new AppError('memoryGone')
@@ -345,6 +376,7 @@ export const sampleMemory = {
       ways,
       ...{ file: null, start: null, whole: null },
       text: n.text,
+      search: hows.has('note') ? (n.search ?? '') : null,
       seen: String(n.at),
       copies: [...hows].map(([how, own]) => ({
         ...{ how, clients: own, at: n.at, waits: !!n.waits },
@@ -426,6 +458,7 @@ export function changeMemory(r: Change): MemoryDone {
     ...{ place: r.place, kind: r.kind, text: same ? old.text : r.text.trim() },
     title: old && r.title === said(titleOf(old)) ? old.title : r.title,
     clients: clients.filter((c) => able.includes(c)),
+    search: r.search ?? old?.search,
     at: same && r.place === old.place ? old.at : Date.now(),
     reach: undefined,
     waits: able.some((c) => ways[c].how === 'later' && !old?.clients.includes(c)),

@@ -1,6 +1,6 @@
 /*
  * The list of sessions: first what needs the user, then what goes on, then what is over, day by day.
- * What goes on is large and has a light. What is over is small and quiet, but easy to read.
+ * The title and time share the first line. The project and session details go below.
  */
 .slHead {
   display: flex;
@@ -14,6 +14,9 @@
   width: auto;
   min-width: 0;
 }
+.slHead input {
+  text-overflow: ellipsis;
+}
 .slHead > .iconBtn {
   width: 34px;
   height: 34px;
@@ -24,6 +27,33 @@
 }
 .slHead > .slNew:hover {
   background: var(--selected);
+}
+/* What the list is narrowed to. One alone takes the whole line. */
+.tmList > .filtered {
+  flex: none;
+  margin: 0 10px 8px;
+}
+.tmList > .filtered > button {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  height: 32px;
+  box-shadow: none;
+  font-weight: 600;
+}
+.tmList > .filtered .cut {
+  flex: 1;
+  text-align: left;
+}
+.slHead > .iconBtn.line {
+  position: relative;
+  box-shadow: none;
+}
+.slHead > .iconBtn.line:has(> em) {
+  background: var(--soft);
+  color: var(--accent);
+}
+.slHead > .iconBtn.line > em {
+  display: none;
 }
 /* Where the sessions run. Only there when some run in other windows. */
 .slTabs {
@@ -193,6 +223,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  font-size: 12px;
 }
 .slBelow > .slSays,
 .slBelow > .tmDoing {
@@ -206,7 +237,6 @@
   min-width: 0;
   max-width: 55%;
   color: var(--body);
-  font-size: 12px;
 }
 .slProject > .slIn {
   flex: 0 1 auto;
@@ -281,6 +311,13 @@
   width: 24px;
   height: 24px;
 }
+/* The list for one project and sessions without a project show the client instead. */
+@media (prefers-reduced-motion: no-preference) {
+  .slWho[data-moving='true'] > .clientLogo {
+    --amount: 1;
+    animation: projectType 3.2s ease-in-out infinite;
+  }
+}
 .slWho > .slLight {
   position: absolute;
   right: -3px;
@@ -341,40 +378,23 @@
   visibility: visible;
 }
 
-/* One that is over. */
-.slOver {
-  padding: 6px 10px 7px;
-}
-.slOver > span:last-child {
-  gap: 1px;
-}
-/* One line without the way that breaks a title into two. Thousands of rows are laid out like this. */
+/* Avoid the cost of two-line clamping when scrolling through thousands of finished sessions. */
 .slOver .slTop > b {
   display: block;
-  color: var(--body);
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
-  font-weight: 500;
 }
-.slOver :is(.slSaid, .slIn, time) {
-  font-size: 11.5px;
+/* Leave room for both actions even when the time is short. */
+.slOver .slTop > time {
+  min-width: 48px;
+  text-align: right;
 }
 .slSaid {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
   color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .slSaid[data-mood='failed'] {
   color: var(--light);
-}
-.slOver .slBelow > time {
-  flex: none;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 /* The hue is the one of the project, and how light it is fits the theme, so it can always be read. */
 .slIn {
@@ -386,9 +406,6 @@
   font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.slOver:is(:hover, [aria-current]) b {
-  color: var(--ink);
 }
 
 /* The buttons of a row take the place of its time. */
@@ -402,7 +419,7 @@
   opacity: 0;
 }
 .slOver + .slActs {
-  top: 2px;
+  top: 1px;
 }
 .slLine:is(:hover, :focus-within) > .slActs {
   background: color-mix(in srgb, rgb(var(--veil)) 6%, var(--bg));
@@ -430,8 +447,8 @@
 }
 .slSame {
   position: absolute;
-  top: 5px;
   right: 8px;
+  bottom: 6px;
   gap: 1px;
   height: 20px;
   padding: 0 3px 0 7px;
@@ -441,12 +458,13 @@
   font-weight: 560;
   font-variant-numeric: tabular-nums;
 }
-.slTop[data-same='true'] {
-  padding-right: 38px;
-}
-.slLine:has(> .slSame) > .slActs {
-  top: auto;
-  bottom: 2px;
+/* Reserve the width of the count and chevron without putting a button inside the row button. */
+.slBelow[data-same]::after {
+  content: attr(data-same);
+  flex: none;
+  padding-right: 21px;
+  visibility: hidden;
+  font-variant-numeric: tabular-nums;
 }
 :is(.slSame, .slMore) > svg {
   width: 12px;
@@ -479,7 +497,7 @@
 /* Always in sight below the list, however much goes on. */
 .slFinished {
   flex: none;
-  padding: 5px 8px;
+  padding-inline: 8px;
   border-top: 1px solid var(--hair);
 }
 .slAll,

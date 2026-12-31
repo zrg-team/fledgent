@@ -8,8 +8,66 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
 const { chromium } = createRequire(import.meta.url)('playwright')
-async function project(t, rich = false) {
+
+async function openTasks(page) {
+  // Until the switch is saved, a click would open the setup.
+  await page.locator('#agentTab-tasks:not([data-off])').click()
+  await page.locator('#agentTab-tasks[aria-selected=true]').waitFor()
+}
+
+/** The tab is always there. While Tasks is off, it is dimmed and opens the setup. */
+async function checkTasksItem(page, enabled) {
+  const state = enabled ? ':not([data-off])' : '[data-off][aria-haspopup=dialog]'
+  await page.locator('#agentTab-tasks' + state).waitFor()
+}
+
+/** A Codex session that has compacted. Only what was said beside its summary can be read. */
+function encryptedThread(w, key, title) {
+  const cwd = w.dir('atlas-demo'),
+    timestamp = new Date().toISOString()
+  const picture = '<image name=[Image #1] path="C:\\shots\\one.png">\n</image>\n[Image #1] '
+  const message = (role, text) => ({
+    type: 'response_item',
+    payload: { type: 'message', role, content: [{ type: 'input_text', text }] },
+  })
+  const log = w.put(
+    `codex/sessions/2026/12/31/rollout-2026-12-31T10-00-00-${key}.jsonl`,
+    [
+      { type: 'session_meta', payload: { id: key, cwd, timestamp } },
+      { type: 'event_msg', payload: { type: 'user_message', message: title } },
+      message('user', title),
+      message('assistant', 'The names are there.'),
+      message('user', picture + 'The name is missing here'),
+      {
+        type: 'compacted',
+        payload: {
+          message: '',
+          replacement_history: [{ type: 'compaction', encrypted_content: 'opaque' }],
+          retained_context: {
+            user_messages: [{ text: title }, { text: picture + 'The name is missing here' }],
+            assistant_messages: [{ text: 'The names are there.', phase: 'final_answer' }],
+          },
+        },
+      },
+    ]
+      .map((x) => JSON.stringify({ timestamp, ...x }) + '\n')
+      .join(''),
+  )
+  const db = new DatabaseSync(path.join(w.base, 'codex/state_5.sqlite'))
+  db.exec(
+    'CREATE TABLE threads(id TEXT,rollout_path TEXT,created_at INT,updated_at INT,source TEXT,cwd TEXT,title TEXT,archived INT)',
+  )
+  const now = Math.floor(Date.now() / 1000)
+  db.prepare('INSERT INTO threads VALUES(?,?,?,?,?,?,?,0)').run(key, log, now, now, 'cli', cwd, title)
+  db.close()
+}
+
+async function project(
+  t,
+  { rich = false, history = 0, anotherProject = false, icon, prepare } = {},
+) {
   // After hooks run in registration order. Stop browser polling before home closes the RPC pipe.
   const browser = await chromium.launch({ headless: true })
   t.after(() => browser.close())
@@ -40,7 +98,18 @@ setInterval(()=>{},2000)
   const id = w.init('atlas-demo'),
     key = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001'
   const session = w.talk(key, w.dir('atlas-demo'), ['Review search results'])
+  if (anotherProject) w.init('second-project')
+  for (let i = 1; i <= history; i++) {
+    const sessionId = i.toString(16).padStart(8, '0') + key.slice(8)
+    w.talk(sessionId, w.dir('atlas-demo'), ['Review keyboard navigation ' + i], i + 1)
+  }
+  prepare?.(w)
   w.start()
+  if (icon) {
+    const { agents } = await w.ask({ op: 'list' })
+    const { version } = agents.find((a) => a.id === id)
+    await w.ask({ op: 'setIcon', id, version, icon })
+  }
   if (rich)
     await w.ask({
       op: 'memorySave',
@@ -72,28 +141,28 @@ setInterval(()=>{},2000)
     await route.fulfill({ path: 'dist/ui' + name })
   })
   await p.goto('http://localhost/')
-  await l('.projectOpen').first().click()
+  await l('.projectOpen[aria-label*="atlas-demo"]').click()
   await l('.agentHead').waitFor()
-  return { w, id, session, key, p, l, b, errors }
+  const compact = (content) =>
+    fs.appendFileSync(
+      session,
+      JSON.stringify({
+        sessionId: key,
+        cwd: w.dir('atlas-demo'),
+        timestamp: new Date().toISOString(),
+        type: 'user',
+        isCompactSummary: true,
+        message: { role: 'user', content },
+      }) + '\n',
+    )
+  return { w, id, session, key, compact, p, l, b, errors }
 }
 test(
   'session compacts are readable everywhere and become a file only when used',
   { timeout: 55000 },
   async (t) => {
-    const { w, id, session, key, p, l, b, errors } = await project(t)
+    const { w, id, key, compact, p, l, b, errors } = await project(t)
     const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
-    const compact = (content) =>
-      fs.appendFileSync(
-        session,
-        JSON.stringify({
-          sessionId: key,
-          cwd: w.dir('atlas-demo'),
-          timestamp: new Date().toISOString(),
-          type: 'user',
-          isCompactSummary: true,
-          message: { role: 'user', content },
-        }) + '\n',
-      )
     const newest = 'Keep the selected search result on reload.'
     compact('Old search summary.')
     compact(newest)
@@ -108,15 +177,16 @@ test(
     const marker = l('.tmPane .tkLooked').filter({ hasText: 'Conversation compacted' }).last()
     await marker.locator('summary').click()
     await marker.getByText(newest).waitFor()
+    // The text is there at once, without another click.
     await b('Handoff', '.tmPane').click()
-    await card.locator('.ftExcerpt').click()
-    assert.equal(await l('dialog .ftRaw').innerText(), newest)
+    assert.equal(await l('dialog .ftProse').innerText(), newest)
     await b('Close', 'dialog').click()
+    await l('dialog').waitFor({ state: 'detached' })
     assert.equal((await files()).length, 0)
 
     await b('Project settings').click()
     await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await b('New task').click()
     await l('dialog [aria-label="Task title"]').fill('Keep selection')
     await b('Create task').click()
@@ -128,12 +198,12 @@ test(
     compact(later)
     await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await l('.ftPanel .ftNote').getByText(later).waitFor()
-    await b('New run', '.ftNote').click()
+    await b('Hand off', '.ftNote').click()
     assert((await l('.startDialog textarea').inputValue()).includes(later))
     await p.keyboard.press('Escape')
     await l('.startDialog').waitFor({ state: 'detached' })
     assert.equal((await files()).length, 0)
-    await b('New run', '.ftNote').click()
+    await b('Hand off', '.ftNote').click()
     await l('dialog').getByText('Codex', { exact: true }).click()
     await l('dialog button.primary').click()
     await until(async () => (await files()).length === 1, 'automatic copy after starting a run', 15000)
@@ -147,43 +217,802 @@ test(
   },
 )
 test(
+  'the dialog of a session shows its handoff, those of others and its tasks',
+  { timeout: 60000 },
+  async (t) => {
+    const thread = '019d1f55-4bfe-7900-8000-000000000004'
+    const { w, id, compact, p, l, b, errors } = await project(t, {
+      prepare(w) {
+        encryptedThread(w, thread, 'Name the apps on the map')
+        w.talk('7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a009', w.dir('atlas-demo'), ['Check the key order'], 1)
+      },
+    })
+    const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+    const saved = async (name) => (await files()).find((f) => f.name === name)?.text ?? ''
+    const own = 'codex-' + thread + '.md'
+    const other = 'claude-7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001.md'
+    compact('Search every session from one field.')
+    const task = path.join(w.base, 'atlas-demo/.tasks/t-009.md')
+    for (const [n, title, status] of [
+      ['009', 'Improve the map', 'in-progress'],
+      ['010', 'Ship the update', 'done'],
+    ])
+      w.put(
+        `atlas-demo/.tasks/t-${n}.md`,
+        `---\ntype: task\ntitle: ${title}\nx-fledgent-status: ${status}\n---\n\nText\n`,
+      )
+    await l('#agentTab-agentTerminals').click()
+    const show = async (title) => {
+      await l('.tmList .slRow').filter({ hasText: title }).click()
+      await b('Handoff', '.tmPane').click()
+    }
+    const text = l('.ftReview .ftProse')
+    const draft = l('.ftReview [aria-label="Handoff summary"]')
+    const save = b('Save handoff', '.ftReview')
+    const place = () =>
+      l('.ftReview').evaluate((e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join())
+    // Nothing that is done here opens a second dialog on top of this one.
+    const alone = async () => assert.equal(await l('dialog').count(), 1)
+
+    // Codex encrypts its summary. What was said beside it is the handoff, and no file is needed.
+    await show('Name the apps on the map')
+    await text.waitFor()
+    assert.match(await text.innerText(), /\[Image #1\] The name is missing/)
+    assert.match(
+      await l('.ftReviewSource').innerText(),
+      /Name the apps on the map[^]*Codex[^]*Latest compact/,
+    )
+    assert.equal(await b('Generate handoff', '.ftReview').count(), 0)
+    assert.equal((await files()).length, 0)
+    const where = await place()
+
+    // A new text comes into the same place. It is kept only when it gets saved.
+    await b('Regenerate', '.ftReview').click()
+    await until(() => save.isEnabled(), 'the draft', 5000)
+    await p.keyboard.press('Escape')
+    await draft.waitFor({ state: 'detached' })
+    assert.equal((await files()).length, 0)
+    await b('Regenerate', '.ftReview').click()
+    await until(() => save.isEnabled(), 'the draft', 5000)
+    await alone()
+    await b('Summary', '.ftReview').click()
+    assert.match(await draft.inputValue(), /## Requests/)
+    await draft.fill('## State\n\nThe names come from the scan.')
+    await save.click()
+    await text.getByText('The names come from the scan.').waitFor()
+    await until(async () => (await saved(own)).includes('from the scan'), 'the saved handoff', 5000)
+
+    // The list to add from takes the place of the text. It leaves out the session itself.
+    await b('Add handoff to this run', '.ftReview').click()
+    const library = l('.ftLibrary')
+    await library.getByText('Search every session').waitFor()
+    await alone()
+    assert.equal(await library.locator('.ftNote').count(), 1)
+    await b('Generate from a run', '.ftLibrary').click()
+    assert.equal(await library.locator('.ftRunOption').count(), 2)
+    assert.equal(await library.locator('.ftRunOption').filter({ hasText: 'Name the apps' }).count(), 0)
+    await b('Handoff store', '.ftLibrary').click()
+    await library.locator('.ftExcerpt').click()
+    await b('Add to this run', '.ftReview').click()
+
+    // The added one is open to read, beside that of the session.
+    const tabs = l('.ftReview .ftLibraryKinds button')
+    await text.getByText('Search every session from one field.').waitFor()
+    await alone()
+    assert.equal(await tabs.count(), 2)
+    assert.equal(await tabs.nth(1).getAttribute('aria-pressed'), 'true')
+    assert(
+      await b('Add handoff to this run', '.ftReview').evaluate((e) => document.activeElement === e),
+    )
+    await until(async () => /linked_runs:\s+- codex\//.test(await saved(other)), 'the link', 5000)
+    await b('Add handoff to this run', '.ftReview').click()
+    assert.equal(await b('Added', '.ftLibrary').getAttribute('aria-pressed'), 'true')
+    await p.keyboard.press('Escape')
+    await b('This session', '.ftReview').click()
+    await text.getByText('The names come from the scan.').waitFor()
+    await tabs.nth(1).click()
+    await b('Remove from run', '.ftReview').click()
+    await tabs.first().waitFor({ state: 'detached' })
+    await text.getByText('The names come from the scan.').waitFor()
+    await until(async () => /linked_runs: \[\]/.test(await saved(other)), 'no link', 5000)
+
+    // Tasks is off, so it gets set up on the way. What is worked on comes first.
+    await b('Link to task', '.ftReview').click()
+    await b('Turn on Tasks', '.ftSetup').click()
+    const options = l('.ftLinkPicker [role=option]')
+    await options.first().waitFor()
+    await alone()
+    assert.match(await options.first().innerText(), /Improve the map/)
+    assert.equal(await options.count(), 2)
+    await p.keyboard.press('Enter')
+    const row = l('.ftReviewSource .ftChild')
+    await row.getByText('Improve the map').waitFor()
+    await until(() => fs.readFileSync(task, 'utf8').includes(thread), 'the run in the task', 5000)
+    await b('Link to task', '.ftReview').click()
+    assert.equal(await options.count(), 1)
+    await p.keyboard.press('Escape')
+    await options.first().waitFor({ state: 'detached' })
+    await b('Remove link', '.ftReview').click()
+    await row.waitFor({ state: 'detached' })
+    await until(() => !fs.readFileSync(task, 'utf8').includes(thread), 'no run in the task', 5000)
+    await b('Link to task', '.ftReview').click()
+    await options.first().click()
+    assert.equal(await place(), where)
+    await row.click()
+    await l('.ftPanel .ftNote').getByText('The names come from the scan').waitFor()
+    assert.equal(await l('dialog').count(), 0)
+
+    // A session without a handoff has the same dialog, and gets its first one in there.
+    await l('#agentTab-agentTerminals').click()
+    await show('About Check the key order')
+    await l('.ftReviewSource').getByText('No handoff yet').waitFor()
+    assert.equal(await place(), where)
+    assert.equal(await b('Regenerate', '.ftReview').count(), 0)
+    await b('Generate handoff', '.ftReview').click()
+    await until(() => save.isEnabled(), 'the draft', 5000)
+    assert.match(await text.innerText(), /Check the key order/)
+    await save.click()
+    await b('Regenerate', '.ftReview').waitFor()
+    await until(async () => (await files()).length === 3, 'the first handoff', 5000)
+    assert.deepEqual(errors, [])
+  },
+)
+test(
+  'choose a compact from New session and keep Main as the default agent',
+  { timeout: 45000 },
+  async (t) => {
+    const { w, id, compact, p, l, b, errors } = await project(t, {
+      icon: { shape: 'fox', color: '#ff964c', motion: 'blink', speed: 'normal', effect: 'hearts' },
+    })
+    const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+    const content = 'Keep the selection visible after switching projects.'
+    compact(content)
+    await l('#agentTab-team').click()
+    await l('.first .set').first().click()
+    await l('.person').first().waitFor()
+    await l('#agentTab-agentTerminals').click()
+    await b('New session', '.tmList').click()
+    await b('Who: Main', '.startDialog').click()
+    const menu = p.getByRole('menu', { name: 'Who' })
+    await menu.locator('.member').first().waitFor()
+    await menu.locator('.avatar[data-effect=hearts]').waitFor()
+    const rows = await menu.getByRole('menuitemradio').evaluateAll((buttons) =>
+      buttons.map((row) => {
+        const icon = getComputedStyle(row.querySelector('.avatar, .member'))
+        return [icon.width, icon.height, row.querySelector('.pickName').offsetLeft, row.offsetHeight]
+      }),
+    )
+    assert(rows.length > 1 && rows[0][0] === rows[0][1] && parseFloat(rows[0][0]) > 0)
+    for (const row of rows) assert.deepEqual(row, rows[0])
+    await menu.getByRole('menuitemradio', { name: 'Main Project default' }).click()
+    const field = l('.startDialog textarea')
+    const request = 'Check the selection.'
+    await field.fill(request)
+    await b('Choose a handoff', '.startDialog').click()
+    await l('.ftLibrary .ftExcerpt').click()
+    await l('.ftReview .ftProse').getByText(content).waitFor()
+    // The form makes room meanwhile, so there is only one dialog to see.
+    assert.equal(await l('.startDialog').isVisible(), false)
+    await b('Use handoff', '.ftReview').click()
+    assert(await l('.startDialog').isVisible())
+    assert((await field.inputValue()).startsWith(request))
+    assert((await field.inputValue()).endsWith(content))
+    const updated = 'Also test shortcuts. ' + request
+    await field.fill((await field.inputValue()).replace(request, updated))
+    await b('Remove handoff', '.startDialog').click()
+    assert.equal(await field.inputValue(), updated)
+    assert.deepEqual(await files(), [])
+    await b('Choose a handoff', '.startDialog').click()
+    await b('Use handoff', '.ftLibrary').click()
+    const draft = await field.inputValue()
+    assert.equal(draft.split(content).length, 2)
+    assert.deepEqual(await files(), [])
+    await l('.startDialog').getByText('Codex', { exact: true }).click()
+    await l('.startDialog button.primary').click()
+    const received = path.join(w.base, 'atlas-demo', 'received.json')
+    await until(() => fs.existsSync(received), 'client received first task', 15000)
+    assert(JSON.parse(fs.readFileSync(received, 'utf8')).some((arg) => arg.includes(draft)))
+    await until(async () => (await files())[0]?.text.includes('codex/'), 'handoff saved on start', 15000)
+    assert.deepEqual(errors, [])
+  },
+)
+
+test('switching projects drops the private handoff and keeps the request', async (t) => {
+  const { w, id, compact, l, b, errors } = await project(t, { anotherProject: true })
+  compact('For the first project only.')
+  await l('#agentTab-agentTerminals').click()
+  await b('New session', '.tmList').click()
+  const field = l('.startDialog textarea')
+  await field.fill('Review the checklist.')
+  await b('Choose a handoff', '.startDialog').click()
+  await b('Use handoff', '.ftLibrary').click()
+  assert((await field.inputValue()).endsWith('For the first project only.'))
+  await l('.startDialog .formPair select').selectOption({ label: 'second-project' })
+  assert.equal(await field.inputValue(), 'Review the checklist.')
+  await b('Choose a handoff', '.startDialog').click()
+  await l('.ftLibrary').getByText('0 handoffs', { exact: true }).waitFor()
+  assert.deepEqual((await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files, [])
+  assert.deepEqual(errors, [])
+})
+
+test(
+  'a long handoff travels as editable Markdown alongside the first task',
+  { timeout: 45000 },
+  async (t) => {
+    const { w, id, compact, p, l, b, errors } = await project(t)
+    const content = 'Résumé of the previous work.\n'.repeat(400) + 'Keep these final steps.'
+    compact(content)
+    await l('#agentTab-agentTerminals').click()
+    await b('New session', '.tmList').click()
+    const field = l('.startDialog textarea')
+    await field.fill('Check the last step.')
+    await b('Choose a handoff', '.startDialog').click()
+    await b('Use handoff', '.ftLibrary').click()
+    const draft = await field.inputValue()
+    assert(draft.endsWith(content))
+    await field.fill(draft.replace('previous work', 'earlier work'))
+    await l('.startDialog .notice')
+      .getByText(/handoff\.md/)
+      .waitFor()
+    await l('.startDialog').getByText('Codex', { exact: true }).click()
+    await l('.startDialog button.primary').click()
+    const received = path.join(w.base, 'atlas-demo', 'received.json')
+    await until(() => fs.existsSync(received), 'client received handoff file', 15000)
+    const message = JSON.parse(fs.readFileSync(received, 'utf8')).find((arg) =>
+      arg.includes('Check the last step.'),
+    )
+    assert(message && message.length < 8000)
+    const file = message.match(/^- (.+-handoff\.md)$/m)?.[1]
+    assert(file && path.resolve(file).startsWith(path.join(w.base, 'temp') + path.sep))
+    assert(fs.readFileSync(file, 'utf8').endsWith(content.replace('previous work', 'earlier work')))
+    const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+    await until(async () => (await files())[0]?.text.includes(content), 'original summary retained')
+    assert.deepEqual(errors, [])
+  },
+)
+
+test('New task links a private handoff and New run can select it', { timeout: 35000 }, async (t) => {
+  const { w, id, compact, p, l, b, errors } = await project(t)
+  const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+  const content = 'Private notes on restoring selected items.'
+  compact(content)
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await b('New task').click()
+  await l('.ftCreate [aria-label="Task title"]').fill('Restore selected items')
+  await b('Choose a handoff', '.ftCreate').click()
+  await b('Use handoff', '.ftLibrary').click()
+  assert.deepEqual(await files(), [])
+  await b('Create task').click()
+  await l('.ftPanel .ftNote').getByText(content).waitFor()
+  await until(async () => (await files())[0]?.text.includes('t-001.md'), 'private link to new task')
+  const task = path.join(w.base, 'atlas-demo', '.tasks', 't-001.md')
+  await until(() => fs.existsSync(task), 'new task')
+  assert(!fs.readFileSync(task, 'utf8').includes(content))
+  await b('New run', '.ftPanel footer').click()
+  await b('Choose a handoff', '.startDialog').click()
+  await l('.ftLibrary select[aria-label="Linked tasks"]').selectOption('current')
+  await b('Use handoff', '.ftLibrary').click()
+  const text = await l('.startDialog textarea').inputValue()
+  assert(text.startsWith('Restore selected items'))
+  assert(text.endsWith(content))
+  await p.keyboard.press('Escape')
+  assert.deepEqual(errors, [])
+})
+
+test(
+  'Link a run filters the entire project history and keeps link counts current',
+  { timeout: 45000 },
+  async (t) => {
+    const { p, l, b, errors } = await project(t, { history: 126 })
+    await b('Project settings').click()
+    await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+    await openTasks(p)
+    await b('New task').click()
+    await l('.ftCreate [aria-label="Task title"]').fill('Improve keyboard navigation')
+    await b('Create task').click()
+    await b('Link run').click()
+    const dialog = l('dialog.ftRunLibrary')
+    const count = (n) =>
+      dialog.getByText(n + (n === 1 ? ' session' : ' sessions'), { exact: true }).waitFor()
+    await count(127)
+    assert((await l('.ftRunOption').count()) < 30)
+    await dialog.locator('.ftLibraryList').evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await dialog.getByText(/navigation 126$/).waitFor()
+    await dialog.locator('select[aria-label="Sort runs"]').selectOption('old')
+    await l('.ftRunOption')
+      .first()
+      .getByText(/navigation 126$/)
+      .waitFor()
+    await dialog.locator('select[aria-label="Run status"]').selectOption('active')
+    await count(0)
+    await dialog.locator('select[aria-label="Run status"]').selectOption('finished')
+    await dialog.locator('select[aria-label="Run date"]').selectOption('1')
+    await count(1)
+    await dialog.locator('select[aria-label="Client"]').selectOption('codex')
+    await count(0)
+    await b('Clear filters', 'dialog').click()
+    await count(127)
+    const search = dialog.locator('input[type=search]')
+    await search.fill('0000007e-31d4-4b0e')
+    await count(1)
+    await b('Link run', 'dialog').click()
+    await b('Unlink', 'dialog').waitFor()
+    await search.fill('')
+    await b('Unlinked', 'dialog').click()
+    await count(126)
+    await b('Linked', 'dialog').click()
+    await count(1)
+    await dialog.getByText(/navigation 126$/).waitFor()
+    await b('Unlink', 'dialog').click()
+    await count(0)
+    await b('Clear filters', 'dialog').click()
+    await count(127)
+    assert.deepEqual(errors, [])
+  },
+)
+
+test('the list of runs starts with what works, then with what waits', { timeout: 45000 }, async (t) => {
+  const { w, id, key, p, l, b, errors } = await project(t, { history: 40 })
+  const { reply } = w
+  const old = (n) => n.toString(16).padStart(8, '0') + key.slice(8)
+  const session = (n, state) => ({
+    client: 'claude',
+    key: old(n),
+    name: '',
+    title: 'About Review keyboard navigation ' + n,
+    prompt: null,
+    state,
+    since: Date.now() - (n + 1) * 86400000,
+    started: Date.now() - (n + 1) * 86400000,
+    dir: w.dir('atlas-demo'),
+    agent: id,
+    host: 'terminal',
+    app: null,
+  })
+  const list = [session(20, 'idle'), session(25, 'waiting'), session(30, 'working'), session(35, 'working')]
+  w.reply = (message) =>
+    message.op === 'terminalElsewhere'
+      ? { ok: true, data: { at: 1, ids: list.map((x) => x.client + ':' + x.key), list } }
+      : reply(message)
+  w.put('atlas-demo/.tasks/t-001.md', '---\ntype: task\ntitle: Team feature\n---\n')
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await l('[data-card="t-001.md"] .ftCardBody').click()
+  await b('Link run', '.ftPanel').click()
+  const rows = l('.ftRunLibrary .ftRunOption')
+  const first = async () => (await rows.locator('b').allTextContents()).slice(0, 5).map((x) => x.replace(/.* /, ''))
+  await l('.ftRunOption [data-mood="working"]').first().waitFor()
+  await until(async () => (await first())[4] === '1', 'the history of the project')
+  // A session that is ready for more is not at work, so it stays in order of time.
+  assert.deepEqual(await first(), ['30', '35', '25', 'results', '1'])
+  const sort = l('.ftRunLibrary select[aria-label="Sort runs"]')
+  assert.equal(await sort.inputValue(), 'working')
+  await sort.selectOption('new')
+  assert.deepEqual((await first()).slice(0, 2), ['results', '1'])
+  await b('Clear filters', '.ftRunLibrary').click()
+  assert.equal((await first())[0], '30')
+  await b('Close', '.ftRunLibrary').click()
+
+  // The same order where a handoff is made from a run.
+  await b('Hand off', '.ftPanel').click()
+  await b('Generate from a run', '.ftLibrary').click()
+  await l('.ftLibrary .ftRunOption').first().waitFor()
+  await l('.ftLibrary select[aria-label="Sort runs"]').selectOption('working')
+  assert.match(await l('.ftLibrary .ftRunOption b').first().textContent(), /navigation 30$/)
+  assert.deepEqual(errors, [])
+})
+
+test('everything that was added to a task can be taken off again', { timeout: 60000 }, async (t) => {
+  const { w, id, key, compact, p, l, b, errors } = await project(t)
+  const dir = 'atlas-demo/.tasks/'
+  const runs = [
+    { id: 'claude:' + key, client: 'claude', title: 'Review search results', key, at: 3 },
+    { id: 'job2', client: 'codex', title: 'Build the roster', key: 'roster', at: 2 },
+    { id: 'job1', client: 'codex', title: 'Build the roster', key: 'roster', at: 1 },
+  ]
+  const seed = (n, title, extra = '', body = '') =>
+    w.put(dir + 't-00' + n + '.md', '---\ntype: task\ntitle: ' + title + '\n' + extra + '---\n\n' + body)
+  const links = 'x-fledgent-parent: t-002.md\nx-fledgent-needs: [t-003.md, t-099.md]\nx-fledgent-related: [t-004.md]\n'
+  const details = 'x-fledgent-run-details: ' + JSON.stringify(runs) + '\n'
+  const body = 'Read [@team.ts](fledgent:file/src/team.ts) first.\n\n## Checklist\n- [ ] Draw it <!-- fledgent:session codex:roster -->\n'
+  const file = seed(1, 'Team feature', links + details + 'tags: [planned]\nx-fledgent-owner: codex\n', body)
+  seed(2, 'Release plan')
+  seed(3, 'Collect the roles')
+  // Both files have this link. One click has to be enough.
+  const related = seed(4, 'Team page', 'x-fledgent-related: [t-001.md]\n')
+  const next = seed(5, 'Announce the team', 'x-fledgent-needs: [t-001.md]\n')
+  const child = seed(6, 'Draw the icons', 'x-fledgent-parent: t-001.md\n')
+  compact('Current state. The search works.')
+  const text = (path) => fs.readFileSync(path, 'utf8')
+  const gone = (path, pattern) => until(() => !pattern.test(text(path)), 'without ' + pattern, 5000)
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await l('[data-card="t-001.md"] .ftCardBody').click()
+  const panel = l('.ftPanel')
+  const off = (name, within = '.ftPanel') => b(name, within).click()
+
+  // A handoff that came by itself with its session stays away once it was removed.
+  const notes = panel.locator('.ftNote')
+  await notes.waitFor()
+  await off('Remove from task')
+  await notes.waitFor({ state: 'detached' })
+
+  // One run of a session. The other one stays, and so does the session itself.
+  const rows = panel.locator('.ftRun')
+  assert.equal(await rows.count(), 3)
+  await panel.locator('.ftLinked:has(.ftRun)').nth(1).getByRole('button', { name: 'Unlink run' }).click()
+  await gone(file, /job2/)
+  assert.match(text(file), /job1/)
+  // A wrong click is no problem.
+  const back = (path, pattern) => until(() => pattern.test(text(path)), 'again ' + pattern, 5000)
+  await off('Undo last edit')
+  await back(file, /job2/)
+  await panel.locator('.ftLinked:has(.ftRun)').nth(1).getByRole('button', { name: 'Unlink run' }).click()
+  await gone(file, /job2/)
+  await off('Unlink run')
+  await gone(file, new RegExp(key))
+  assert.equal(await rows.count(), 1)
+  await notes.waitFor({ state: 'detached' })
+  await off('Unlink run')
+  await gone(file, /job1/)
+  assert.equal(await rows.count(), 0)
+  // Its step keeps the session, which has a button of its own.
+  assert.match(text(file), /fledgent:session codex:roster/)
+  await panel.locator('.ftStepLink [aria-haspopup="dialog"]').click()
+  await off('Unlink session', '.ftStepPicker')
+  await gone(file, /fledgent:session/)
+
+  await off('Unlink child task')
+  await gone(child, /t-001/)
+  assert.match(text(child), /Draw the icons/)
+  await off('Remove parent link')
+  await gone(file, /t-002/)
+  const edge = (name) => panel.locator('.ftEdge').filter({ hasText: name }).getByRole('button', { name: 'Remove link' })
+  // The link that both files have comes back in both.
+  await edge('Team page').click()
+  await gone(related, /t-001/)
+  await off('Undo last edit')
+  await back(related, /t-001/)
+  await back(file, /t-004/)
+  for (const name of ['t-099.md', 'Collect the roles', 'Team page', 'Announce the team']) {
+    await edge(name).click()
+    await edge(name).waitFor({ state: 'detached' })
+  }
+  await gone(file, /t-0(99|03|04)/)
+  await gone(related, /t-001/)
+  await gone(next, /t-001/)
+  // A mention goes with one key, like a letter.
+  await panel.locator('.ftDescription p').click({ position: { x: 2, y: 5 } })
+  await p.keyboard.press('Home')
+  for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight')
+  await p.keyboard.press('Backspace')
+  await gone(file, /team\.ts/)
+  assert.match(text(file), /Read\s+first/)
+  assert.deepEqual(errors, [])
+})
+
+test('a link can be taken off on the map', { timeout: 45000 }, async (t) => {
+  const { w, key, p, l, b, errors } = await project(t)
+  const dir = 'atlas-demo/.tasks/'
+  const run = [{ id: 'claude:' + key, client: 'claude', title: 'Review search results', key, at: 3 }]
+  const seed = (n, title, extra = '') =>
+    w.put(dir + 't-00' + n + '.md', '---\ntype: task\ntitle: ' + title + '\n' + extra + '---\n')
+  const file = seed(
+    1,
+    'Team feature',
+    'x-fledgent-parent: t-002.md\nx-fledgent-needs: [t-099.md]\nx-fledgent-run-details: ' + JSON.stringify(run) + '\n',
+  )
+  seed(2, 'Release plan')
+  const next = seed(3, 'Announce the team', 'x-fledgent-needs: [t-001.md]\n')
+  const child = seed(4, 'Draw the icons', 'x-fledgent-parent: t-001.md\n')
+  const gone = (path, pattern) => until(() => !pattern.test(fs.readFileSync(path, 'utf8')), 'without ' + pattern, 5000)
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await l('.ftToolbar').getByRole('button', { name: 'Map' }).click()
+  await l('.ftWhole [data-move="t-001.md"] button').click()
+  for (const [card, label, path, pattern] of [
+    ['runs', 'Unlink run', file, new RegExp(key)],
+    ['children', 'Unlink child task', child, /t-001/],
+    ['blocks', 'Remove link', next, /t-001/],
+    ['needs', 'Remove link', file, /t-099/],
+    ['parent', 'Remove parent link', file, /t-002/],
+  ]) {
+    const node = l(`.ftGraph [data-move="${card}"]`)
+    const button = node.getByRole('button', { name: label })
+    await node.waitFor()
+    await p.mouse.move(5, 5)
+    await until(async () => (await button.evaluate((e) => getComputedStyle(e).opacity)) === '0', 'a quiet row')
+    await node.locator('.ftLinked').hover()
+    await button.click()
+    await gone(path, pattern)
+    await node.waitFor({ state: 'detached' })
+    if (card !== 'children') continue
+    await b('Undo last edit').click()
+    await until(() => pattern.test(fs.readFileSync(path, 'utf8')), 'the child is back', 5000)
+    await node.locator('.ftLinked').hover()
+    await button.click()
+    await gone(path, pattern)
+  }
+  await l('.ftGraph [data-move="task"]').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('filter and revisit a large handoff library', { timeout: 45000 }, async (t) => {
+  const { w, id, session, key, p, l, b, errors } = await project(t)
+  const { handoffs } = await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })
+  assert(path.resolve(handoffs).startsWith(path.resolve(w.base) + path.sep))
+  fs.mkdirSync(handoffs, { recursive: true })
+  w.put(
+    'atlas-demo/.tasks/t-001.md',
+    '---\ntype: task\ntitle: Team feature\n---\n\nReview the team roster.\n',
+  )
+  const task = path.join(w.base, 'atlas-demo', '.tasks', 't-001.md').replaceAll('\\', '/')
+  const titles = [
+    'Review workspace permissions',
+    'Improve project search',
+    'Remember team members',
+    'Keyboard navigation',
+  ]
+  for (let i = 0; i < 240; i++) {
+    const client = ['claude', 'codex', 'opencode'][i % 3]
+    const name = client + '-work-' + i + '.md'
+    const saved = new Date(Date.now() - (i + 1) * 3600000).toISOString()
+    const text = [
+      '---',
+      'type: handoff',
+      'client: ' + client,
+      'session: work-' + i,
+      'source: run-' + i,
+      'session_name: ' + titles[i % 4] + ' ' + i,
+      'started: 10',
+      'sequence: 0',
+      'saved: ' + saved,
+      'tasks: ' + JSON.stringify(i % 4 === 0 ? [task] : []),
+      '---',
+      '',
+      'Continue reviewing open changes. Run the checks before handing off to the next session.',
+      i === 178 ? 'Background details. '.repeat(100) + 'Restore the [pinned] results.' : '',
+    ].join('\n')
+    fs.writeFileSync(path.join(handoffs, name), text)
+  }
+  fs.appendFileSync(
+    session,
+    JSON.stringify({
+      sessionId: key,
+      cwd: w.dir('atlas-demo'),
+      timestamp: new Date().toISOString(),
+      type: 'user',
+      isCompactSummary: true,
+      message: { role: 'user', content: 'Track changes to project search.' },
+    }) + '\n',
+  )
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await l('#agentTab-agentTerminals').click()
+  await b('Handoffs', '.tmList').click()
+  const count = (n) =>
+    l('dialog .ftLibraryFoot')
+      .getByText(n + ' handoff' + (n === 1 ? '' : 's'), { exact: true })
+      .waitFor()
+  await count(241)
+  const list = l('dialog .ftLibraryList')
+  const rows = list.locator('.ftNote')
+  await rows.first().waitFor()
+  assert((await rows.count()) < 30)
+  await b('Automatic', 'dialog').click()
+  await count(1)
+  assert.match(await rows.first().innerText(), /Track changes/)
+  await b('Saved', 'dialog').click()
+  await count(240)
+  await l('dialog select[aria-label="Client"]').selectOption('codex')
+  await count(80)
+  await l('dialog select[aria-label="Linked tasks"]').selectOption('linked')
+  await count(20)
+  await l('dialog select[aria-label="Handoff date"]').selectOption('1')
+  await count(2)
+  await b('Clear filters', 'dialog').click()
+  await count(241)
+  const search = l('dialog input[type="search"]')
+  await search.fill('[pinned]')
+  await count(1)
+  assert.equal(await list.locator('mark').innerText(), '[pinned]')
+  await search.fill('missing-phrase')
+  await l('dialog').getByText('No matching handoffs.').waitFor()
+  await b('Clear filters', 'dialog').click()
+  await l('dialog select[aria-label="Sort handoffs"]').selectOption('old')
+  await count(241)
+  await list.getByText('Keyboard navigation 239').waitFor()
+  await list.evaluate((el) => {
+    el.scrollTop = 9000
+  })
+  const middle = list.locator('[data-index="76"] .ftExcerpt')
+  await middle.scrollIntoViewIfNeeded()
+  await middle.click()
+  await b('All handoffs', 'dialog').click()
+  assert.equal(await l('dialog select[aria-label="Sort handoffs"]').inputValue(), 'old')
+  await middle.waitFor()
+  assert((await list.evaluate((el) => el.scrollTop)) > 6000)
+  assert.deepEqual(errors, [])
+})
+test('review a compact and edit its summary in place', { timeout: 40000 }, async (t) => {
+  const { w, id, session, key, p, l, b, errors } = await project(t)
+  const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+  const body = [
+    'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.',
+    '<system-reminder>\n<tools-used-before-summary>Read, Bash</tools-used-before-summary>\n</system-reminder>\nSummary:',
+    '## 1. Primary Request and Intent',
+    '**Latest request**\n> Keep the selected search result when I reopen the project.',
+    'Remember the last selection in `search.ts` and restore it when the results are ready.',
+    '## 2. Current work',
+    '- Restore selection by **file path**.\n- Keep keyboard focus in the results.',
+    '| Check | Status |\n| --- | --- |\n| Keyboard | Passed |\n| Reload | Pending |',
+    '```ts\nconst selected = findByPath(results, path)\n```',
+    '![external image](https://example.invalid/pixel) <img src="https://example.invalid/pixel">',
+    '## 3. Next steps',
+    'Run the reload test with a missing file.',
+  ].join('\n\n')
+  fs.appendFileSync(
+    session,
+    JSON.stringify({
+      sessionId: key,
+      cwd: w.dir('atlas-demo'),
+      timestamp: new Date().toISOString(),
+      type: 'user',
+      isCompactSummary: true,
+      message: { role: 'user', content: body },
+    }) + '\n',
+  )
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await b('New task').click()
+  await l('dialog [aria-label="Task title"]').fill('Keep selection')
+  await b('Create task').click()
+  await b('Link run').click()
+  await b('Link run', 'dialog').click()
+  await b('Close', 'dialog').click()
+  const card = l('.ftPanel .ftNote')
+  await card.locator('.ftExcerpt').click()
+  assert.doesNotMatch(await card.innerText(), /system-reminder|previous conversation/)
+  const dialog = await l('dialog.ftReview').elementHandle()
+  const preview = l('dialog .ftProse')
+  assert.equal(await b('Preview', 'dialog').getAttribute('aria-pressed'), 'true')
+  assert.doesNotMatch(await preview.innerText(), /system-reminder|previous conversation|^##/)
+  assert.equal(await preview.locator('h2').count(), 3)
+  assert.equal(
+    await preview.locator('blockquote').innerText(),
+    'Keep the selected search result when I reopen the project.',
+  )
+  assert.equal(await preview.locator('table tbody tr').count(), 2)
+  assert.equal(await preview.locator('img').count(), 0)
+  await l('dialog select').selectOption({ label: '3. Next steps' })
+  assert.equal(await l('dialog h2:focus').innerText(), '3. Next steps')
+  const position = () => l('dialog .ftReadArea').evaluate((el) => el.scrollTop)
+  const at = await position()
+  assert(at > 0)
+  await b('Summary', 'dialog').click()
+  assert.equal(await l('dialog .ftRaw').textContent(), body)
+  await b('Preview', 'dialog').click()
+  assert.equal(await position(), at)
+  await b('Markdown', 'dialog').click()
+  assert.match(await l('dialog .ftRaw').innerText(), /^---\s+type: handoff/)
+  await b('Copy Markdown', 'dialog').waitFor()
+  await b('Edit', 'dialog').click()
+  const field = l('dialog [aria-label="Handoff summary"]')
+  assert.equal(await field.inputValue(), body)
+  await field.fill('Discard this.')
+  await b('Cancel', 'dialog').click()
+  assert.equal(await b('Markdown', 'dialog').getAttribute('aria-pressed'), 'true')
+  assert.equal((await files()).length, 0)
+  await b('Preview', 'dialog').click()
+  await b('Edit', 'dialog').click()
+  const revised = '## Next steps\n\nRun the keyboard test with **two projects**.'
+  await field.fill(revised)
+  await b('Preview', 'dialog').click()
+  assert.equal(await preview.locator('strong').innerText(), 'two projects')
+  await b('Summary', 'dialog').click()
+  assert.equal(await field.inputValue(), revised)
+  assert.equal((await files()).length, 0)
+  await b('Save', 'dialog').click()
+  await preview.waitFor()
+  assert(
+    await dialog.evaluate((el) => el.isConnected && document.querySelector('dialog.ftReview') === el),
+  )
+  await until(async () => (await files())[0]?.text.includes(revised), 'inline edit of task handoff')
+  const [copy] = await files()
+  assert.equal(copy.name, 'claude-' + key + '.md')
+  assert.match(copy.text, /t-001\.md/)
+  await b('Close', 'dialog').click()
+  await card.locator('.ftNoteFile').click()
+  assert.equal((await l('dialog .ftRaw').textContent()).trim(), copy.text.trim())
+  await b('Edit', 'dialog').click()
+  await field.fill('Updated text')
+  await field.press('Control+s')
+  await until(async () => (await files())[0]?.text.includes('Updated text'), 'update handoff')
+  assert.equal((await files()).length, 1)
+  assert.match((await files())[0].text, /t-001\.md/)
+  await b('Edit', 'dialog').click()
+  await field.fill('My local draft')
+  fs.appendFileSync(
+    session,
+    JSON.stringify({
+      sessionId: key,
+      cwd: w.dir('atlas-demo'),
+      timestamp: new Date().toISOString(),
+      type: 'user',
+      isCompactSummary: true,
+      message: { role: 'user', content: 'Newer summary' },
+    }) + '\n',
+  )
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await l('dialog [role="alert"]')
+    .filter({ hasText: /newer summary/i })
+    .waitFor()
+  assert.equal(await field.inputValue(), 'My local draft')
+  assert(await b('Save', 'dialog').isDisabled())
+  await b('Cancel', 'dialog').click()
+  assert.equal(await preview.innerText(), 'Newer summary')
+  assert.deepEqual(errors, [])
+})
+test(
   'a task takes the latest session handoff into one terminal shared by Manage and Sessions',
   { timeout: 55000 },
   async (t) => {
     const { w, id, session, key, p, l, b, errors } = await project(t)
-    assert.equal(await l('#agentTab-tasks').count(), 0)
+    await checkTasksItem(p, false)
     assert.equal(await l('.agentHead [aria-label="Handoffs"]').count(), 0)
     await l('#agentTab-agentTerminals').click()
     await b('Handoffs', '.tmList').click()
-    await b('Generate handoff', 'dialog').waitFor()
+    await b('Generate from a run', 'dialog').waitFor()
     await p.keyboard.press('Escape')
     const settings = b('Project settings')
     const toggle = p.getByRole('switch', { name: 'Tasks', exact: true })
     const folder = p.getByRole('combobox', { name: 'Task folder' })
-    const tab = l('#agentTab-tasks')
-    await settings.click()
-    await toggle.click()
-    await tab.waitFor()
+    const mode = async () =>
+      (await w.ask({ op: 'filesWorkspace', area: 'settings', id })).location.mode
+    await l('#agentTab-tasks').click()
+    assert.equal(await folder.inputValue(), 'project')
+    await folder.selectOption('private')
+    await b('Cancel', 'dialog').click()
+    await l('dialog').waitFor({ state: 'detached' })
+    await checkTasksItem(p, false)
+    assert.equal(await l('#agentTab-tasks').getAttribute('aria-selected'), 'false')
+    assert.equal(await mode(), 'off')
+    // It starts with the saved folder again, not with the one that was cancelled.
+    await l('#agentTab-tasks').press('Enter')
+    assert.equal(await folder.inputValue(), 'project')
+    await b('Turn on Tasks', 'dialog').click()
+    await l('#agentTab-tasks[aria-selected=true]').waitFor()
+    await checkTasksItem(p, true)
+    await b('New task').waitFor()
     assert.equal(await l('dialog').count(), 0)
+    assert.equal(await mode(), 'project')
+    await settings.click()
     assert.equal(await folder.inputValue(), 'project')
     await folder.selectOption('private')
     await toggle.click()
-    await tab.waitFor({ state: 'detached' })
+    await l('.ftSetting[aria-busy=false]').waitFor()
+    await checkTasksItem(p, false)
     assert.equal(await folder.count(), 0)
     await p.reload()
     await l('.projectOpen').first().click()
     await settings.click()
     await toggle.click()
-    await tab.waitFor()
+    await checkTasksItem(p, true)
     assert.equal(await folder.inputValue(), 'private')
     await folder.selectOption('project')
     await l('.ftSetting[aria-busy=false]').waitFor()
-    await tab.click()
+    await openTasks(p)
     await l('.ftLocation').click()
     await toggle.waitFor()
     assert.equal(await toggle.getAttribute('aria-checked'), 'true')
     assert.equal(await folder.inputValue(), 'project')
-    await tab.click()
+    await openTasks(p)
     await b('New task').click()
     await l('dialog [aria-label="Task title"]').fill('Search across projects')
     await b('Create task').click()
@@ -202,7 +1031,8 @@ test(
     await l('[aria-label="New step"]').press('Enter')
     await until(() => fs.readFileSync(file, 'utf8').includes('Try switching twice'), 'save edits', 5000)
     assert.match(fs.readFileSync(file, 'utf8'), /x-fledgent-priority: high/)
-    await b('Generate handoff').click()
+    await b('Hand off', '.ftPanel').click()
+    await b('Generate from a run', 'dialog').click()
     await b('Generate', 'dialog').click()
     const field = l('dialog [aria-label="Handoff summary"]')
     await until(async () => !!(await field.inputValue()), 'conversation', 5000)
@@ -230,7 +1060,7 @@ test(
     )
     await p.reload()
     await l('.projectOpen').first().click()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await l('.ftCardBody').first().click()
     assert.equal(await title.inputValue(), 'Keep highlighted matches between projects')
     await l('.ftNote').waitFor()
@@ -252,7 +1082,7 @@ test(
     assert(notes[0].text.includes(content))
     assert(!notes[0].text.includes('Done with Review search results'))
 
-    await b('New run', '.ftNote').click()
+    await b('Hand off', '.ftNote').click()
     await l('.startDialog textarea').waitFor()
     assert((await l('.startDialog textarea').inputValue()).includes(content))
     await l('dialog').getByText('Codex', { exact: true }).click()
@@ -283,7 +1113,7 @@ test(
     assert.equal(after.length, 1)
     assert.equal(after[0].id, started.id)
 
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await l('.ftCardBody').first().click()
     await l('.ftNote .ftName').click()
     await l('.tmPane').first().waitFor()
@@ -296,13 +1126,13 @@ test(
   'inline formatting and six types of project mentions survive a reload',
   { timeout: 45000 },
   async (t) => {
-    const { w, p, l, b, errors } = await project(t, true)
+    const { w, p, l, b, errors } = await project(t, { rich: true })
     const press = (key) => p.keyboard.press(key)
     const type = (text) => p.keyboard.type(text)
     const d = l('[aria-label="Task description"]')
     await b('Project settings').click()
     await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await b('New task').click()
     const title = l('dialog [aria-label="Task title"]')
     await title.fill('Implement team agents')
@@ -363,7 +1193,7 @@ test(
     for (const [kind] of choices) assert(md.includes('](fledgent:' + kind + '/'))
     await p.reload()
     await l('.projectOpen').first().click()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await l('.ftCardBody').filter({ hasText: 'Implement team agents' }).click()
     await d.waitFor()
     assert.equal(await d.locator('h2').innerText(), 'Plan')
@@ -385,7 +1215,7 @@ test(
     await search.press('Enter')
     await l('.fileTree [title="docs/Team Notes"][aria-expanded=true]').waitFor()
     await l('.fileTree [title="docs/Team Notes/roles.md"]').waitFor()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await press('Control+k')
     await l('.foundBar input').fill('src/Team Notes')
     await l('.found [role=option]')
@@ -394,7 +1224,7 @@ test(
       .first()
       .click()
     await l('.fileTree [title="src/Team Notes"][aria-expanded=true]').waitFor()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await l('.ftCardBody').filter({ hasText: 'Implement team agents' }).click()
     await d.locator('[data-kind=task]').click()
     await until(
@@ -406,6 +1236,123 @@ test(
     assert.deepEqual(errors, [])
   },
 )
+
+test('Markdown in a description is shown, typed, styled and saved as Markdown', { timeout: 60000 }, async (t) => {
+  const { w, p, l, b, errors } = await project(t)
+  const body = '- It should be hand off\n- Also map feature must support view all\\\n  ## hello\n'
+  const table = '| Page | State |\n| --- | --- |\n| Map | open |'
+  const file = w.put('atlas-demo/.tasks/t-001.md', '---\ntype: task\ntitle: Fix the page\n---\n\n' + body)
+  const saved = () => fs.readFileSync(file, 'utf8').split('---\n').slice(2).join('---\n').trim()
+  const written = (text) => until(() => saved() === text, 'saved ' + JSON.stringify(text), 5000).catch((e) => {
+    assert.equal(saved(), text)
+    throw e
+  })
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await l('[data-card="t-001.md"] .ftCardBody').click()
+  const d = l('.ftPanel [aria-label="Task description"]')
+  const bar = p.getByRole('toolbar', { name: 'Text styles' })
+  const style = (name) => bar.getByRole('button', { name, exact: true })
+  const press = (key) => p.keyboard.press(key)
+  assert.equal(await d.locator('li h2').innerText(), 'hello')
+  assert.doesNotMatch(await d.innerText(), /##|\\/)
+
+  // The styles come with the end of a selection and leave with it.
+  assert.equal(await bar.count(), 0)
+  const first = d.locator('li').first().locator('p')
+  const box = await first.boundingBox()
+  await p.mouse.move(box.x + 2, box.y + box.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 5 })
+  assert.equal(await bar.count(), 0)
+  await p.mouse.up()
+  await bar.waitFor()
+  const place = await bar.boundingBox()
+  assert(place.y + place.height <= box.y, 'the styles are above the text')
+  await d.locator('h2').click()
+  await bar.waitFor({ state: 'detached' })
+
+  await d.locator('h2').dblclick()
+  await style('Bold').click()
+  assert.equal(await style('Bold').getAttribute('aria-pressed'), 'true')
+  assert.equal(await style('Heading 2').getAttribute('aria-pressed'), 'true')
+  await style('Bold').click()
+  await style('Heading 3').click()
+  await written('- It should be hand off\n- Also map feature must support view all\n  ### hello')
+  // Escape closes the styles and keeps what was written.
+  await press('Escape')
+  await bar.waitFor({ state: 'detached' })
+  assert.equal(await d.locator('h3').innerText(), 'hello')
+  assert(await l('.ftPanel').isVisible())
+
+  // With the keyboard alone.
+  await d.locator('h3').click()
+  await press('End')
+  await press('Shift+Home')
+  await bar.waitFor()
+  await press('Alt+F10')
+  await press('ArrowRight')
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Italic')
+  await press('Enter')
+  await press('Escape')
+  await bar.waitFor({ state: 'detached' })
+  await until(() => saved().endsWith('### *hello*'), 'italic', 5000)
+  assert(await d.evaluate((el) => document.activeElement === el))
+
+  // Text from a code editor has colors but no format. It is Markdown.
+  const put = (text, html) =>
+    d.evaluate(
+      (el, [text, html]) => {
+        const data = new DataTransfer()
+        data.setData('text/plain', text)
+        if (html) data.setData('text/html', html)
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+      },
+      [text, html],
+    )
+  await press('Control+a')
+  await bar.waitFor()
+  const text = '## Plan\n\n- [ ] **Map**\n- [x] Store\n\n' + table
+  await put(text, '<div style="color:#ccc"><div><span>' + text.replaceAll('\n', '</span></div><div><span>') + '</span></div></div>')
+  await written(text)
+  const boxes = d.getByRole('checkbox')
+  assert.deepEqual(await boxes.evaluateAll((all) => all.map((x) => x.checked)), [false, true])
+  await boxes.first().click()
+  await written(text.replace('[ ]', '[x]'))
+  assert.equal(await d.locator('th').count(), 2)
+
+  // Cells of a table have only styles for text.
+  await d.locator('td').last().dblclick()
+  await bar.waitFor()
+  assert.equal(await style('Heading 1').count(), 0)
+  await style('Strikethrough').click()
+  await d.locator('td').last().click()
+  await press('End')
+  await press('Tab')
+  await p.keyboard.type('Store')
+  await until(() => saved().endsWith('| Map | ~~open~~ |\n| Store |  |'), 'a new row', 5000)
+
+  // A new task has the same editor.
+  await b('Close details').click()
+  await b('New task').click()
+  await l('.ftCreate [aria-label="Task title"]').fill('Second')
+  const text2 = l('.ftCreate [aria-label="Task description"]')
+  await text2.click()
+  await p.keyboard.type('one')
+  await press('Shift+Enter')
+  await p.keyboard.type('two words')
+  await press('Shift+Home')
+  await style('Numbered list').click()
+  await style('Link').click()
+  await l('.ftLinkEntry input').fill('https://example.org')
+  await press('Enter')
+  await b('Create task').click()
+  const second = path.join(w.base, 'atlas-demo/.tasks/t-002.md')
+  await until(() => fs.existsSync(second), 'the second task', 5000)
+  assert.match(fs.readFileSync(second, 'utf8'), /\none\n\n1\. \[two words\]\(https:\/\/example\.org\)\n/)
+  assert.deepEqual(errors, [])
+})
 
 test('board columns, assignees and tags persist in the task folder', { timeout: 55000 }, async (t) => {
   const { w, p, l, b, errors } = await project(t)
@@ -419,12 +1366,12 @@ test('board columns, assignees and tags persist in the task folder', { timeout: 
   const reload = async () => {
     await p.reload()
     await l('.projectOpen').first().click()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await first.waitFor()
   }
   await b('Project settings').click()
   await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-  await l('#agentTab-tasks').click()
+  await openTasks(p)
   await first.waitFor()
   assert.match(await first.innerText(), /No status/)
   assert.equal(await first.locator('[aria-label^="Edit column"]').count(), 0)
@@ -555,7 +1502,7 @@ test('board drag follows the grab point and saves the previewed gap', { timeout:
   const original = fs.readFileSync(file, 'utf8')
   await b('Project settings').click()
   await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-  await l('#agentTab-tasks').click()
+  await openTasks(p)
   const lane = l('.ftLane[data-column="in-progress"]')
   const card = (id) => l(`[data-card="t-00${id}.md"]`)
   const check = async (ids) =>
@@ -589,7 +1536,7 @@ test('board drag follows the grab point and saves the previewed gap', { timeout:
   )
   await p.reload()
   await l('.projectOpen').first().click()
-  await l('#agentTab-tasks').click()
+  await openTasks(p)
   await card(4).waitFor()
   await check([3, 4, 2, 1])
   await move(card(1), card(3), 4)
@@ -689,7 +1636,7 @@ test(
     )
     await b('Project settings').click()
     await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-    await l('#agentTab-tasks').click()
+    await openTasks(p)
     await l('[data-card="t-001.md"] .ftCardBody').click()
     const pathRow = l('.ftTaskFile')
     assert.equal(await pathRow.textContent(), '.tasks/t-001.md')
@@ -701,11 +1648,46 @@ test(
     await l('.ftRaw').waitFor()
     assert.match(await l('.ftBody .ftTaskPath').getAttribute('title'), /[\\/]t-001\.md$/)
     await b('Details', '.ftPanel').click()
-    await b('Show on map').click()
+    // Without a selected task the map shows all of them, and one with links has a card of its own.
+    await b('Close details').click()
+    await b('Map', '.ftTabs').click()
+    const card = (id) => l(`.ftWhole [data-move="t-00${id}.md"]`)
+    await card(2).waitFor()
+    assert.equal(await l('.ftWholeColumn .node').count(), 6)
+    assert.equal(await l('.ftWhole .wires:first-child path[data-wire]').count(), 5)
+    const left = async (id) => (await card(id).boundingBox()).x
+    assert.ok((await left(3)) < (await left(2)) && (await left(2)) < (await left(5)))
+    assert.deepEqual(await l('.ftWholeRest .ftMapTask b').allInnerTexts(), [
+      'Compare runs',
+      'Write a migration guide',
+      'Team feature',
+    ])
+    const find = p.getByPlaceholder('Search tasks')
+    await find.fill('filters')
+    await until(async () => (await l('.ftWhole .ftMapTitle').count()) === 2, 'only what was searched')
+    await find.fill('no such task')
+    await b('Clear filters').click()
+    await card(2).getByRole('button').click()
     const chooser = p.getByRole('combobox', { name: 'Choose task' })
     const choose = (id) => chooser.selectOption(`t-00${id}.md`)
     const node = (name) => l(`.ftGraph [data-move="${name}"]`)
     const wires = l('.ftGraph .wires:first-child path[data-wire]')
+    await node('needs').waitFor()
+    assert.equal(await chooser.inputValue(), 't-002.md')
+    await b('All tasks', '.ftToolbar').click()
+    await card(2).getByRole('button').click()
+    await node('needs').waitFor()
+    // Escape goes back one step at a time, and stays on this page.
+    await node('task').locator('.ftMapTitle').click()
+    await l('.ftPanel').waitFor()
+    await p.keyboard.press('Escape')
+    await l('.ftPanel').waitFor({ state: 'detached' })
+    await node('needs').waitFor()
+    await p.keyboard.press('Escape')
+    await card(2).waitFor()
+    await b('Board', '.ftTabs').click()
+    await l('[data-card="t-001.md"] .ftCardBody').click()
+    await b('Show on map').click()
     await node('runs').waitFor()
     assert.equal(await wires.count(), 1)
     assert.equal(await l('.ftGraph [data-move]').count(), 2)
@@ -773,6 +1755,61 @@ test(
   },
 )
 
+test('hand off a task with a note from the store or a run', { timeout: 60000 }, async (t) => {
+  const { w, id, key, compact, p, l, b, errors } = await project(t, { history: 1 })
+  const files = async () => (await w.ask({ op: 'filesWorkspace', id, area: 'handoffs' })).files
+  const text = 'Current state. The filter works.'
+  compact(text)
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await b('New task').click()
+  await l('dialog [aria-label="Task title"]').fill('Finish the filter')
+  // The form that creates a task offers both ways too, and comes back as it was.
+  await b('Choose a handoff', '.ftCreate').click()
+  await b('Generate from a run', '.ftLibrary').click()
+  await b('Generate', '.ftLibrary').click()
+  const draft = l('dialog [aria-label="Handoff summary"]')
+  await until(async () => !!(await draft.inputValue()), 'draft')
+  await b('Cancel', 'dialog:has([aria-label="Handoff summary"])').click()
+  assert.equal(await b('Generate from a run', '.ftLibrary').getAttribute('aria-pressed'), 'true')
+  await b('Close', '.ftLibrary').click()
+  await b('Create task').click()
+  assert.deepEqual(await files(), [])
+
+  // From the store. Its button leads straight to the new run.
+  await b('Hand off', '.ftPanel').click()
+  await l('.ftLibrary .ftNote').waitFor()
+  await b('Hand off', '.ftLibrary .ftNote').click()
+  const message = l('.startDialog textarea')
+  await message.waitFor()
+  assert.match(await message.inputValue(), /Finish the filter[^]*The filter works/)
+  await b('Cancel', '.startDialog').click()
+  assert.deepEqual(await files(), [])
+
+  // From a run without a compact. The draft becomes a file of this task and goes along at once.
+  await b('Hand off', '.ftPanel').click()
+  await b('Generate from a run', '.ftLibrary').click()
+  const rows = l('.ftLibrary .ftRunOption')
+  await rows.nth(1).waitFor()
+  assert.equal(await rows.first().getByRole('button', { name: 'Hand off' }).count(), 1)
+  const other = rows.filter({ hasText: 'keyboard navigation' })
+  assert.equal(await other.getByRole('button', { name: 'Hand off' }).count(), 0)
+  await other.getByRole('button', { name: 'Generate' }).click()
+  await until(async () => !!(await draft.inputValue()), 'draft of the run')
+  await draft.fill('Test the keyboard next.')
+  await b('Hand off', 'dialog').click()
+  await message.waitFor()
+  assert.match(await message.inputValue(), /Finish the filter[^]*Test the keyboard next/)
+  await until(async () => (await files()).length === 1, 'the handoff is a file')
+  const [note] = await files()
+  assert.match(note.text, /t-001\.md/)
+  assert(!note.name.includes(key))
+  await l('.startDialog button.primary').click()
+  await until(async () => (await files())[0].text.includes('codex/'), 'the run is noted', 15000)
+  assert.deepEqual(errors, [])
+})
+
 test('step sessions link many checklist items without changing completion', { timeout: 45000 }, async (t) => {
   const { p, l, b, errors, w } = await project(t)
   const runs = [
@@ -788,7 +1825,7 @@ test('step sessions link many checklist items without changing completion', { ti
   )
   await b('Project settings').click()
   await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-  await l('#agentTab-tasks').click()
+  await openTasks(p)
   const card = l('[data-card="t-001.md"] .ftCardBody')
   await card.click()
   const rows = l('.ftStep')
@@ -826,7 +1863,7 @@ test('step sessions link many checklist items without changing completion', { ti
   )
   await p.reload()
   await l('.projectOpen').first().click()
-  await l('#agentTab-tasks').click()
+  await openTasks(p)
   await card.click()
   await rows.nth(2).locator('.ftStepTarget').click()
   assert.match(await manager.locator('.ftRun[aria-pressed="true"]').innerText(), /Research team memory/)
@@ -854,7 +1891,7 @@ test('quick child tasks and the link picker keep the parent open', { timeout: 45
   seed(4, 'Choose the signed-in trial for Team', 'done')
   await b('Project settings').click()
   await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
-  await l('#agentTab-tasks').click()
+  await openTasks(p)
   const card = l('[data-card="t-001.md"]')
   await card.locator('.ftCardBody').click()
   const linkChild = b('Link child task', '.ftPanel')
@@ -883,6 +1920,13 @@ test('quick child tasks and the link picker keep the parent open', { timeout: 45
   const options = picker.getByRole('option')
   await linkChild.click()
   assert.equal(await b('Parent of', '.ftLinkPicker').getAttribute('aria-pressed'), 'true')
+  assert.equal(await options.count(), 3)
+  await b('Status: All statuses', '.ftLinkPicker').click()
+  await p.getByRole('menuitemradio', { name: /^Done\s*1$/ }).click()
+  assert.equal(await options.count(), 1)
+  assert.match(await options.first().innerText(), /signed-in trial/)
+  await b('Status: Done', '.ftLinkPicker').click()
+  await p.getByRole('menuitemradio', { name: /^All statuses\s*3$/ }).click()
   assert.equal(await options.count(), 3)
   await picker.getByRole('combobox').press('Escape')
   await field.press('Escape')

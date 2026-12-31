@@ -1,32 +1,48 @@
 import type { AgentIcon, Client, TerminalLook } from '@fledgent/contracts'
 import { Bot, GitBranch, SquareTerminal } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { clients } from '@fledgent/contracts'
-import { StillBot } from '../../components/Brand'
+import { sessionScene } from '../../app/bitScene'
+import { Bot as ProjectIcon, StillBot } from '../../components/Brand'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { projectPose } from '../agents/projectPose'
+import { MemberMark } from './MemberMark'
 import { sortOf, worksOf, type Mood } from './model'
 
-/**
- * Who works: the client on the page of one project, and the project where there are several. Nothing in
- * the list moves, because there can be very many of them.
- */
+/** Each session shows its own activity, even when another session of the same project waits. */
 export function Who({
-  client,
+  x,
   mood,
   icon,
+  motionIndex,
   fresh,
 }: {
-  client: Client
+  x: { client: Client; look?: TerminalLook; agent?: string | null; member?: string }
   mood: Mood
   /** The figure of its project. */
   icon?: AgentIcon
+  motionIndex?: number
   fresh?: boolean
 }) {
+  const { client, look } = x
+  const moving = motionIndex !== undefined
+  const scene = moving && icon && look && sessionScene(look)
+  const pose = useMemo(
+    () => moving && icon && projectPose(icon, scene || 'working'),
+    [moving, icon, scene],
+  )
+  const member = x.member ? <MemberMark session={x} icon={icon} /> : undefined
   return (
-    <span className="slWho" data-mood={mood} data-fresh={fresh} aria-hidden="true">
-      {icon ? <StillBot icon={icon} /> : <Logo index={clients.indexOf(client)} />}
+    <span className="slWho" data-mood={mood} data-fresh={fresh} data-moving={moving} aria-hidden="true">
+      {moving && pose ? (
+        <ProjectIcon n={motionIndex} {...pose}>
+          {member}
+        </ProjectIcon>
+      ) : (
+        (member ?? (icon ? <StillBot icon={icon} /> : <Logo index={clients.indexOf(client)} />))
+      )}
       <i className="slLight" />
     </span>
   )

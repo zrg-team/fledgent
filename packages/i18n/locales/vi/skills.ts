@@ -11,7 +11,6 @@ export const skills: Translated<'skills'> = {
   view_fits: 'Hợp với repo này',
   view_official: 'Chính chủ',
   view_reviewed: 'Đã xác minh',
-  viewNote_popular: 'Những skill có nhiều lượt cài nhất trên skills.sh.',
   viewNote_rising: 'Lượt cài của tuần trọn vẹn gần nhất, so với tuần trước đó.',
   viewNote_fits:
     'Khớp với những gì repo này dùng: {stack}. Việc dò này chạy trên máy bạn và không gửi đi đâu.',
@@ -21,7 +20,6 @@ export const skills: Translated<'skills'> = {
   viewNote_search: 'Kết quả từ skills.sh và SkillMD cho “{query}”.',
   search: 'Tìm skill hoặc dán link',
   searchPlaceholder: 'Tìm, hoặc dán link',
-  searchNote: 'Từ bạn tìm được gửi tới skills.sh và SkillMD. Không có gì về repo của bạn được gửi đi.',
   refresh: 'Tải lại danh sách',
   factListed: '{count} skill trên skills.sh',
   factWeek: '{installs} lượt cài tuần qua',
@@ -175,9 +173,6 @@ export const skills: Translated<'skills'> = {
 
   checkUsage: 'Kiểm tra mức dùng',
   checking: 'Đang kiểm tra…',
-  checkUsageBody:
-    'Đọc phiên của các client trên máy này để biết skill nào đã được dùng. Không gọi model nào.',
-  checkedAt: 'Kiểm tra lúc {time}',
   filterAll: 'Tất cả',
   filterUsed: 'Có dùng ở đây',
   filterClean: 'Cần dọn',
@@ -199,6 +194,7 @@ export const skills: Translated<'skills'> = {
   linked: 'Thư mục liên kết',
   placesTitle: 'Thư mục',
   from: 'Từ {registry}',
+  useNote: 'Cho phiên mới của dự án này. Skill vẫn ở nguyên chỗ cũ và trong các dự án khác.',
   keep: 'Luôn giữ',
   keepNote: 'Skill này sẽ không bị đề nghị gỡ.',
   testTitle: 'Thử bằng gói đăng ký của bạn',

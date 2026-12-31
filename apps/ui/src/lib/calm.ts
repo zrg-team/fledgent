@@ -4,7 +4,7 @@ import { unseen } from './sight'
  * every picture of the screen, up to 120 times a second, and the whole window with it, for as long
  * as one agent works. Moved on from here, a fading dot costs about a tenth and looks the same.
  */
-type Held = { from: number; base: number; pace: number; last: number }
+type Held = { from: number; base: number; pace: number; last: number; within?: Element }
 
 /**
  * Fading looks smooth with few pictures, and a movement needs those of a film. Twelve a second are
@@ -57,14 +57,35 @@ function paceNamed(run: Animation) {
   return pace
 }
 
-const awake = () => [...held].filter(([, at]) => !resting || at.pace !== figure)
+/** The figures that are out of view, for example further down in a long list. */
+const hidden = new Set<Element>()
+const awake = () =>
+  [...held].filter(([, at]) => !(resting && at.pace === figure) && !(at.within && hidden.has(at.within)))
 /** On a map, but far outside of the view, see canvas/away.ts. */
 const isAway = ({ effect }: Animation) => !!(effect as KeyframeEffect).target?.closest('[data-away]')
+/**
+ * An element that is gone or a class that was taken off ends it. Setting the time would revive it. All
+ * are asked before the first one is moved, or the browser would work out the styles for each.
+ */
+function sweep() {
+  let left = false
+  for (const [run, { within }] of [...held])
+    if (run.playState !== 'paused') {
+      held.delete(run)
+      left ||= !!within
+    }
+  if (!left) return
+  const used = new Set([...held.values()].map((at) => at.within))
+  for (const el of watching)
+    if (!used.has(el)) {
+      watcher!.unobserve(el)
+      watching.delete(el)
+      hidden.delete(el)
+    }
+}
 function tick() {
   const now = performance.now()
-  // An element that is gone or a class that was taken off ends it. Setting the time would revive it.
-  // All are asked before the first one is moved, or the browser would work out the styles for each.
-  for (const run of [...held.keys()]) if (run.playState !== 'paused') held.delete(run)
+  sweep()
   for (const [run, at] of awake())
     if (count(now, at.pace) !== count(at.last, at.pace)) {
       at.last = now
@@ -79,12 +100,40 @@ function plan() {
   const all = unseen() || hushed ? [] : awake()
   if (all.length) timer = window.setTimeout(tick, untilNext(Math.min(...all.map(([, at]) => at.pace))))
 }
-function hold(run: Animation, pace: number) {
+/**
+ * A page with a hundred projects has hundreds of figures, and only some of them can be seen. The others
+ * stand still. One that comes into view is at once where it would be by now, so nobody notices it.
+ */
+let watcher: IntersectionObserver | undefined
+const watching = new Set<Element>()
+function look(all: IntersectionObserverEntry[]) {
+  const seen = new Set<Element>()
+  for (const { target, isIntersecting } of all)
+    if (!isIntersecting) hidden.add(target)
+    else if (hidden.delete(target)) seen.add(target)
+  sweep()
+  const now = performance.now()
+  if (seen.size && !resting && !hushed)
+    for (const [run, at] of held)
+      if (at.within && seen.has(at.within)) run.currentTime = at.base + now - at.from
+  plan()
+}
+/** On a map a node that is far away rests with everything on it, so its figures are not looked at. */
+function watchOver(run: Animation) {
+  const { target } = run.effect as KeyframeEffect
+  if (!target || target.closest('.canvas')) return
+  const within = target.closest('.avatar, .bit') ?? target
+  watcher ??= new IntersectionObserver(look)
+  if (!watching.has(within)) watcher.observe(within)
+  watching.add(within)
+  return within
+}
+function hold(run: Animation, pace: number, within?: Element) {
   if (held.has(run) || run.playState !== 'running') return
   const base = Number(run.currentTime ?? 0),
     now = performance.now()
   run.pause()
-  held.set(run, { base, from: now, last: now, pace })
+  held.set(run, { base, from: now, last: now, pace, within })
   plan()
 }
 /** What has stood still goes on from there. It must not jump to where it would be by now. */
@@ -161,7 +210,7 @@ const isEndless = (run: Animation) => run.effect?.getTiming().iterations === Inf
 export function calm(run: Animation, among?: 'crowd' | 'figures') {
   if (!(run.effect instanceof KeyframeEffect) || !isEndless(run)) return
   if (among === 'crowd') return join(run)
-  if (among) return hold(run, figure)
+  if (among) return hold(run, figure, watchOver(run))
   const pace = paceNamed(run)
   if (pace === fading) hold(run, pace)
   else window.setTimeout(() => hold(run, pace), patience)

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { built } from '../evals/home.mjs'
+import { madeUp } from '../evals/memory-search/run.mjs'
 import { home } from './home.mjs'
 import { clients as known, program } from './program.mjs'
 
@@ -143,3 +145,18 @@ test(
     assert.equal((await page()).ways.codex.how, 'told')
   },
 )
+
+test('a search finds the right memory at least as often as before', { timeout: 60000 }, async () => {
+  const before = JSON.parse(fs.readFileSync('evals/memory-search/results.json', 'utf8'))
+  const now = await madeUp(built('memory'))
+  const worse = []
+  for (const [notes, all] of Object.entries(before))
+    for (const [who, numbers] of Object.entries(all))
+      for (const [kind, was] of Object.entries(numbers)) {
+        const found = now[notes][who][kind]
+        // Of questions without an answer, less is better.
+        const fine = kind === 'none' ? found <= was : was.every((count, i) => found[i] >= count)
+        if (!fine) worse.push(`${notes}, ${who}, ${kind}: ${was} → ${found}`)
+      }
+  assert.deepEqual(worse, [], 'see evals/README.md')
+})

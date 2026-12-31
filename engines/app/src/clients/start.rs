@@ -2,10 +2,15 @@
 use super::{
     broker,
     broker::{ask_passcode, claim, ForApp},
-    calls, own,
-    profile::{freehand_file, guide, python, through_freehand, Known, Told},
-    routes::{servers, Route, Seen},
+    calls,
+    members::{self, Member, SESSION_MEMBER},
+    own,
+    profile::{compose, freehand_file, python, Known, Told},
+    routes::Route,
+    shelf,
+    supply::{routed, supply, Supply},
     vault::Vault,
+    ways::Ways,
 };
 use crate::{
     contracts::{app_of, facts},
@@ -18,7 +23,7 @@ use crate::{
     say::Say,
     schema,
     skills::{find_programs, notes},
-    types::{Agent, Client},
+    types::{Agent, Client, OnDemand},
 };
 use fledgent_js as js;
 use parking_lot::Mutex;
@@ -35,6 +40,8 @@ use std::{
 /// The first request of a session, and everything else that the user has chosen for it.
 #[derive(Clone, Default, Debug)]
 pub struct Going {
+    /// A stable project-scoped member ID, never a display name.
+    pub member: Option<String>,
     pub task: Option<String>,
     /// `last`, or the client's own ID.
     pub resume: Option<String>,
@@ -91,14 +98,27 @@ pub fn executable(world: &World, root: &str, client: Client, folder: &str) -> Re
     found.ok_or_else(|| fault!("clientNotFound", client = client.name()))
 }
 
-/// The MCP server that is the only one of a session.
+/// An MCP server of Fledgent in a session: Bash, or the two tools of `ON_DEMAND`.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Bridge {
     pub command: String,
     pub args: Vec<String>,
 }
-/// Makes sure that it can start: the client only says that a server is missing.
-pub fn bridge(world: &World, a: &Agent, client: Client, cwd: &str, optimize: bool) -> Res<Bridge> {
+/// A session looks something up with the first one and calls a server with the second.
+pub const ON_DEMAND: [&str; 2] = ["find", "call"];
+/// How the servers and skills get into a session, for the programs that it starts.
+fn way(set: OnDemand) -> String {
+    format!("--on-demand={}", set.name())
+}
+/// Makes sure that Bash can start: the client only says that a server is missing.
+pub fn bridge(
+    world: &World,
+    a: &Agent,
+    client: Client,
+    cwd: &str,
+    optimize: bool,
+    set: OnDemand,
+) -> Res<Bridge> {
     check_root_or(&a.root, || fault!("agentFolderChanged"))?;
     let (command, file) = (python(world, &a.root)?, freehand_file(world));
     if !there(&file) {
@@ -109,6 +129,7 @@ pub fn bridge(world: &World, a: &Agent, client: Client, cwd: &str, optimize: boo
     let mut args = args.map(str::to_owned).to_vec();
     args.extend((cwd != a.root).then(|| cwd.to_owned()));
     args.extend(optimize.then(|| "--optimize".to_owned()));
+    args.push(way(set));
     let checked = [&args[..], &["--check".to_owned()]].concat();
     // It takes half a second, but much longer on a busy computer.
     let mut job = Job::new(&command, &checked, Duration::from_secs(30));
@@ -116,6 +137,11 @@ pub fn bridge(world: &World, a: &Agent, client: Client, cwd: &str, optimize: boo
     let said = run_program(job).ok().filter(|said| said.ok() && said.out.trim() == "0.2.0");
     said.ok_or_else(|| fault!("freehandRequirements"))?;
     Ok(Bridge { command, args })
+}
+fn loader(world: &World, a: &Agent, client: Client, set: OnDemand) -> Res<Bridge> {
+    check_root_or(&a.root, || fault!("agentFolderChanged"))?;
+    let args = ["_demand", &world.app, &a.root, &a.id, client.name(), &way(set)];
+    Ok(Bridge { command: world.sibling("tools"), args: args.map(str::to_owned).to_vec() })
 }
 /// Folders with programs of the agent's apps that a terminal does not find by their name.
 fn app_folders(world: &World, a: &Agent) -> Vec<String> {
@@ -170,6 +196,9 @@ pub struct Plan {
     pub input: Option<String>,
     /// To be run when the client has ended well.
     pub after: Option<Vec<String>>,
+    /// A temporary instruction file kept until this client exits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guide: Option<String>,
 }
 /// What a client makes its options of.
 pub struct Making<'a> {
@@ -178,9 +207,11 @@ pub struct Making<'a> {
     pub going: &'a Going,
     pub line: Vec<String>,
     pub cwd: String,
-    /// Without it the client keeps its own tools.
-    pub bridge: Option<Bridge>,
+    pub bash: Option<Bridge>,
+    pub loader: Option<Bridge>,
+    pub supply: &'a Supply,
     pub instructions: String,
+    pub guide: Option<String>,
     /// The user sits in front of it, or it only answers one request.
     pub interactive: bool,
     pub env: BTreeMap<String, Option<String>>,
@@ -192,7 +223,44 @@ pub fn words(all: &[&str]) -> Vec<String> {
 }
 /// With more than this, a session is only told where to read what other clients know. Windows allows
 /// 32,767 characters for a whole command line.
-const FULL: usize = 24_000;
+pub(super) const FULL: usize = 24_000;
+pub(super) fn instructions(
+    world: &World,
+    a: &Agent,
+    client: Client,
+    going: &Going,
+    member: Option<&Member>,
+    supply: &Supply,
+) -> Res<String> {
+    let known = going.known.as_ref();
+    let mut text = compose(world, a, going.optimize, supply.ways, Some(client), known, member);
+    if let Some(m) = member {
+        text += "\n";
+        text += &m.team(world, &a.id)?;
+    }
+    let names: Vec<&str> = supply.routed.iter().map(|e| &*e.view.name).collect();
+    if !names.is_empty() {
+        let how = match supply.ways.looks_up() {
+            true => "MCP servers on demand",
+            false => "MCP via Freehand",
+        };
+        text += &format!("\n{how}: {}", names.join(", "));
+    }
+    text += &notes(supply);
+    let short = js::length(&text) + js::length(&going.told.whole) > FULL;
+    text += if short { &going.told.short } else { &going.told.whole };
+    if member.is_some() {
+        let limit = FULL.saturating_sub(going.task.as_deref().map(js::length).unwrap_or(0));
+        if js::length(&text) > limit {
+            let more = match supply.ways.bash {
+                true => "[See freehand profile for more.]",
+                false => "[The rest is too long.]",
+            };
+            text = format!("{}\n{more}", js::cut(&text, limit.saturating_sub(40)));
+        }
+    }
+    Ok(text)
+}
 /// How the client is started. `terminal` says whether the user sits in front of it.
 pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: bool) -> Res<Plan> {
     let fine = |task: &String| {
@@ -204,22 +272,42 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
     }
     let cwd = work_folder(a, going.folder.as_deref())?;
     let line = executable(world, &a.root, client, &cwd)?;
-    // Without Freehand the client keeps its own tools, MCP servers and skills.
-    let free = through_freehand(a, going.optimize);
-    let bridge = free.then(|| bridge(world, a, client, &cwd, going.optimize)).transpose()?;
-    let mut instructions = guide(world, a, going.optimize, Some(client), going.known.as_ref());
-    if free {
-        let routes = servers(world, a, &mut Seen::default()).routes;
-        let names: Vec<_> = routes.into_iter().filter(|r| r.enabled).map(|r| r.name).collect();
-        if !names.is_empty() {
-            instructions += &format!("\nMCP via Freehand: {}", names.join(", "));
-        }
-        instructions += &notes(world, a, client);
+    let member = going.member.as_deref().map(|id| members::load(world, &a.id, id)).transpose()?;
+    if member.is_some() && going.optimize {
+        return Err(fault!("permissionChanged"));
     }
-    let short = js::length(&instructions) + js::length(&going.told.whole) > FULL;
-    instructions += if short { &going.told.short } else { &going.told.whole };
+    let mut supply = supply(world, a, client, going.optimize, member.as_ref())?;
+    // Without these files a session is told how to read a skill.
+    supply.ways.shelf = supply.ways.shelf && shelf::write(world, a).is_ok();
+    let set = supply.ways.on_demand;
+    let ways = supply.ways;
+    let bash = ways.bash.then(|| bridge(world, a, client, &cwd, going.optimize, set));
+    let loader = ways.looks_up().then(|| loader(world, a, client, set));
+    let (mut bash, mut loader) = (bash.transpose()?, loader.transpose()?);
+    if let Some(member) = &member {
+        for bridge in [&mut bash, &mut loader].into_iter().flatten() {
+            bridge.args.push(format!("--member={}", member.id));
+        }
+    }
+    let mut instructions = instructions(world, a, client, going, member.as_ref(), &supply)?;
+    if terminal && member.is_some() && !going.fork && world.is("FLEDGENT_TEAM_CHAT", "1") {
+        crate::team::pass::configure(world, &mut supply);
+    }
+    if terminal && member.is_none() && !going.optimize && !going.fork {
+        crate::team::setup::configure(
+            world,
+            a,
+            client,
+            going.resume.as_deref(),
+            &mut supply,
+            &mut instructions,
+        )?;
+    }
     let mut env = BTreeMap::from([
         ("FLEDGENT_MCP_PIPE".to_owned(), None),
+        ("FLEDGENT_TEAM_CHAT".to_owned(), None),
+        (crate::team::setup::THREAD.to_owned(), None),
+        (SESSION_MEMBER.to_owned(), going.member.clone()),
         ("FLEDGENT_SESSION_AGENT".to_owned(), Some(a.id.clone())),
         ("FLEDGENT_SESSION_CLIENT".to_owned(), Some(client.name().to_owned())),
     ]);
@@ -231,24 +319,45 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
     }
     // A client asks for a first request in its own window whenever there is a terminal.
     let interactive = going.task.is_none() || terminal;
-    let mut making = Making { world, a, going, line, cwd, bridge, instructions, interactive, env };
+    let mut making = Making {
+        world,
+        a,
+        going,
+        line,
+        cwd,
+        bash,
+        loader,
+        supply: &supply,
+        instructions,
+        interactive,
+        env,
+        guide: None,
+    };
     let (args, input) = own(client).start(&mut making)?;
-    let Making { mut line, cwd, env, .. } = making;
+    let Making { mut line, cwd, env, guide, .. } = making;
     line.extend(args);
-    Ok(Plan { run: line, cwd, env, input, after: None })
+    Ok(Plan { run: line, cwd, env, input, after: None, guide })
 }
 
-/// The protected servers that a session of this agent can use.
-fn sealed(world: &World, a: &Agent, optimize: bool) -> Vec<Route> {
-    if !through_freehand(a, optimize) {
-        return vec![];
-    }
-    let routes = servers(world, a, &mut Seen::default()).routes;
-    routes.into_iter().filter(|r| r.sealed().is_some()).collect()
+/// The protected servers that a session can use.
+fn sealed(
+    world: &World,
+    a: &Agent,
+    client: Client,
+    optimize: bool,
+    member: Option<&Member>,
+) -> Res<Vec<Route>> {
+    let set = Ways::of(a, optimize).on_demand;
+    let all = match member {
+        Some(_) if set == OnDemand::Off => vec![],
+        Some(m) => m.routes(world, a)?,
+        None => routed(world, a, client, set),
+    };
+    Ok(all.into_iter().map(|e| e.view).filter(|r| r.sealed().is_some()).collect())
 }
 /// This program has to stay with a session that has protected servers, and passes on their calls.
-pub fn needs_keys(world: &World, a: &Agent, optimize: bool) -> bool {
-    !sealed(world, a, optimize).is_empty()
+pub fn needs_keys(world: &World, a: &Agent, client: Client, optimize: bool) -> bool {
+    sealed(world, a, client, optimize, None).is_ok_and(|all| !all.is_empty())
 }
 fn hold_keys(
     world: &World,
@@ -257,22 +366,42 @@ fn hold_keys(
     current: Current,
     rows: &[Route],
     with: Result<String, Arc<Mutex<Vault>>>,
+    (optimize, member): (bool, Option<&Member>),
 ) -> Res<broker::Session> {
+    let of = (client, Ways::of(a, optimize).on_demand);
     let (passcode, vault) = match with {
         Ok(passcode) => (Some(passcode), None),
         Err(vault) => (None, Some(vault)),
     };
     let (outer, root, same) = (world.clone(), a.root.clone(), vault.clone());
-    let call = move |params: &[String], keys: &broker::Keys| {
-        let agent = current()?;
-        let locked = same.as_ref().is_some_and(|vault| !vault.lock().is_open());
-        if agent.root != root || locked {
-            return Err(fault!("permissionChanged"));
+    let member_id = member.map(|m| m.id.clone());
+    let call = move |params: &[String], keys: &broker::Keys, live: &dyn Fn() -> bool| {
+        let check = || {
+            let agent = current()?;
+            let locked =
+                !keys.is_empty() && same.as_ref().is_some_and(|vault| !vault.lock().is_open());
+            if agent.root != root || locked {
+                return Err(fault!("permissionChanged"));
+            }
+            Ok(agent)
+        };
+        let agent = check()?;
+        if let Some(id) = &member_id {
+            let member = members::load(&outer, &agent.id, id)?;
+            if of.1 == OnDemand::Off {
+                return Err(fault!("mcpNative"));
+            }
+            let access = calls::Access { member: &member, live, current: &check };
+            return calls::as_member(&outer, &agent, params, keys, client.name(), access);
         }
-        calls::execute(&outer, &agent, params, Some((keys, client.name())))
+        calls::execute(&outer, &agent, params, Some((keys, client.name())), of)
     };
-    let app =
-        vault.map(|vault| ForApp { vault, agent: a.id.clone(), client: client.name().to_owned() });
+    let app = vault.map(|vault| ForApp {
+        vault,
+        agent: a.id.clone(),
+        client: client.name().to_owned(),
+        member: member.map(|m| m.id.clone()),
+    });
     broker::start(world, rows, passcode.as_deref(), app, Box::new(call))
 }
 /// Opens a client with a ticket for the keys of the open vault, if the agent uses any.
@@ -282,15 +411,29 @@ pub fn from_app<T>(
     client: Client,
     current: Current,
     vault: &Arc<Mutex<Vault>>,
-    optimize: bool,
+    (optimize, member): (bool, Option<&Member>),
     open: impl FnOnce(Option<&str>) -> Res<T>,
 ) -> Res<T> {
-    let rows = sealed(world, a, optimize);
-    if rows.is_empty() {
+    with_session(world, a, client, current, vault, (optimize, member), |session| {
+        open(session.and_then(|s| s.ticket.as_deref()))
+    })
+}
+pub(crate) fn with_session<T>(
+    world: &World,
+    a: &Agent,
+    client: Client,
+    current: Current,
+    vault: &Arc<Mutex<Vault>>,
+    (optimize, member): (bool, Option<&Member>),
+    open: impl FnOnce(Option<&broker::Session>) -> Res<T>,
+) -> Res<T> {
+    let rows = sealed(world, a, client, optimize, member)?;
+    if rows.is_empty() && member.is_none() {
         return open(None);
     }
-    let session = hold_keys(world, a, client, current, &rows, Err(vault.clone()))?;
-    open(session.ticket.as_deref()).inspect_err(|_| session.close())
+    let who = (optimize, member);
+    let session = hold_keys(world, a, client, current, &rows, Err(vault.clone()), who)?;
+    open(Some(&session)).inspect_err(|_| session.close())
 }
 /// Ctrl+C is for the client. Every program in the terminal hears it, and this one has to stay.
 fn leave_interrupts() {
@@ -340,21 +483,29 @@ pub fn run(
     // The app says so before it starts a session.
     if stderr().is_terminal() && world.var("FLEDGENT_TERMINAL").is_none() {
         let note = || Say::new(world).say("terminals.bash", Value::Null);
-        let (through, note) = match through_freehand(a, going.optimize) {
+        let ways = Ways::of(a, going.optimize);
+        let (through, note) = match ways.bash {
             true => (" → Freehand Bash", format!("\n{}", note())),
             false => ("", String::new()),
         };
         eprintln!("Fledgent · {client}{through} · {}{note}", plan.cwd);
     }
     let Asked::Here { from_pipe, ticket } = asked else { return Ok(Done::Plan(Box::new(plan))) };
-    let rows = sealed(world, a, going.optimize);
+    let _guide = Temporary(plan.guide.take());
+    let rows = sealed(world, a, client, going.optimize, None)?;
     let (mut held, mut claimed) = (None, None);
-    if !rows.is_empty() {
+    if !rows.is_empty() || going.member.is_some() || ticket.is_some() {
         let capability = match ticket {
-            Some(ticket) => &claimed.insert(claim(&ticket, &a.id, client.name())?).capability,
+            Some(ticket) => {
+                &claimed
+                    .insert(claim(&ticket, &a.id, client.name(), going.member.as_deref())?)
+                    .capability
+            }
+            None if going.member.is_some() => return Err(fault!("wrongSession")),
             None => {
                 let passcode = ask_passcode(world, from_pipe)?;
-                let session = hold_keys(world, a, client, current, &rows, Ok(passcode))?;
+                let who = (going.optimize, None);
+                let session = hold_keys(world, a, client, current, &rows, Ok(passcode), who)?;
                 &held.insert(session).capability
             }
         };
@@ -366,6 +517,15 @@ pub fn run(
     }
     drop(claimed);
     Ok(Done::Code(code?))
+}
+/// Also owned by fledgent-wait when it runs the client from a plan.
+struct Temporary(Option<String>);
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        if let Some(file) = &self.0 {
+            let _ = std::fs::remove_file(file);
+        }
+    }
 }
 fn wait_for(plan: Plan) -> Res<i32> {
     leave_interrupts();
@@ -393,6 +553,7 @@ pub(super) mod tests {
     use super::*;
     use crate::{
         agent::create,
+        clients::routes::switch,
         testing::{stand_in, Desk},
     };
     pub struct Setup {
@@ -424,12 +585,58 @@ pub(super) mod tests {
         plan.run.windows(words.len()).any(|part| part == words)
     }
     #[test]
+    fn each_feature_works_without_the_other() {
+        let mut s = setup("ways", &[]);
+        on(&mut s, "repo-files");
+        for client in Client::ALL.iter().copied() {
+            for (bash, set) in [
+                (false, OnDemand::Off),
+                (true, OnDemand::Off),
+                (false, OnDemand::All),
+                (true, OnDemand::All),
+                (true, OnDemand::Chosen),
+            ] {
+                s.a.settings.freehand = Some(bash);
+                s.a.settings.on_demand = Some(set);
+                let p = plan(&s.w, &s.a, client, &Going::default(), true).unwrap();
+                let settings = p.env.values().flatten().cloned().collect::<String>();
+                let all = p.run.join(" ") + &settings;
+                let has = |text: &str| all.contains(text);
+                let (loads, about) =
+                    (set != OnDemand::Off, format!("{client} {bash} {set:?}: {all}"));
+                assert_eq!(has("freehand.pyz"), bash, "{about}");
+                // Beside Bash, too: with it alone, a server would start again for each call.
+                assert_eq!(has("_demand"), set == OnDemand::All, "{about}");
+                // The client starts the server of the project itself, or reaches it through Fledgent.
+                assert_eq!(has("\"_server\""), !loads, "{about}");
+                assert_eq!(has(&format!("--on-demand={}", set.name())), bash || loads, "{about}");
+                // Only a project from before keeps out what the client has.
+                let strict = facts(client).off.strict.args.first();
+                if let Some(option) = strict.filter(|o| o.len() > 2) {
+                    assert_eq!(has(option), set == OnDemand::Chosen, "{about}");
+                }
+            }
+        }
+    }
+    fn on(s: &mut Setup, name: &str) -> String {
+        let all = crate::clients::routes::registry(&s.w, &s.a).routes;
+        let key = all.into_iter().find(|e| e.view.name == name).unwrap().view.key;
+        switch(&s.w, &mut s.a, &key, true).unwrap();
+        key
+    }
+    #[test]
     fn a_client_without_freehand_keeps_its_tools() {
         let mut s = setup("own", &[]);
         s.a.settings.freehand = Some(false);
+        let key = on(&mut s, "repo-files");
         for client in Client::ALL.iter().copied() {
             let p = plan(&s.w, &s.a, client, &Going::default(), true).unwrap();
-            assert!(!p.run.join(" ").contains("freehand.pyz"));
+            let settings = p.env.values().flatten().cloned().collect::<String>();
+            let all = p.run.join(" ") + &settings;
+            assert!(!all.contains("freehand.pyz") && !all.contains("strict-mcp"), "{all}");
+            // The client starts the server of the project itself.
+            assert!(all.contains("repo-files") && all.contains("_server"), "{all}");
+            assert!(all.contains(&key), "{all}");
         }
         let going = Going { optimize: true, ..Going::default() };
         let p = plan(&s.w, &s.a, Client::Claude, &going, true).unwrap();

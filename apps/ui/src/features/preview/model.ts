@@ -6,7 +6,7 @@ import {
   type Results,
   type Site,
 } from '@fledgent/contracts'
-import type { Translator } from '@fledgent/i18n'
+import type { Format, Translator } from '@fledgent/i18n'
 import {
   AppWindow,
   Box,
@@ -54,12 +54,16 @@ export const website = ':site'
 /** Fledgent can show these. The computer has a program for the others. */
 export const canShow = (x: Result) =>
   x.kind === 'model' ? !demo && modelEnds.includes(endOf(x.path)) : x.kind !== 'file'
+/** A rendered view is available in addition to any source. */
+export const canPreview = (x: Result) => x.kind !== 'code' && canShow(x)
 
 const endOf = (path: string) => path.split('.').at(-1)!.toLowerCase()
 export const fileOf = (path: string) => path.split('/').at(-1) ?? path
+export const fileSize = (fmt: Format, bytes: number) =>
+  bytes < 1000 ? fmt.number(bytes) + ' B' : bytes < 1e6 ? fmt.kilobytes(bytes) : fmt.bytes(bytes)
 export const folderOf = (path: string) => path.split('/').slice(0, -1).join('/')
 export const nameOf = (x: Result, t: Translator) =>
-  x.title || fileOf(x.path) || t('preview.projectFolder')
+  x.generated ? t('preview.generated') : x.title || fileOf(x.path) || t('preview.projectFolder')
 export const commandOf = (site: Site) => `${site.manager} run ${site.script}`
 
 /** What is worth to be seen first: the website, then the newest page, then what is new. */

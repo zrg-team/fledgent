@@ -6,6 +6,7 @@ mod block;
 mod change;
 mod clients;
 mod files;
+mod gist;
 mod index;
 mod kept;
 mod known;
@@ -13,10 +14,13 @@ mod model;
 mod note;
 mod notes;
 mod places;
+mod search;
 mod state;
+mod team;
 #[cfg(test)]
 mod tests;
 mod text;
+mod texts;
 mod tidy;
 
 use fledgent_clients::Client;
@@ -61,17 +65,30 @@ enum Question {
         #[serde(default)]
         client: Option<Client>,
         room: usize,
+        #[serde(default)]
+        scope: Option<team::Scope>,
     },
     /// The same for the notes with these words.
     Search {
         place: String,
         text: String,
         count: usize,
+        #[serde(default)]
+        scope: Option<team::Scope>,
     },
     /// One note by the name that a session knows it by.
     Note {
         place: String,
         name: String,
+        #[serde(default)]
+        scope: Option<team::Scope>,
+    },
+    Team {
+        place: String,
+        member: String,
+        request: team::Action,
+        #[serde(default)]
+        panel: bool,
     },
     Save(Save),
     Remove {
@@ -93,12 +110,15 @@ enum Question {
         #[serde(default)]
         rev: Option<String>,
     },
-    /// What has to be asked to find more, or only about what the last look has left out.
+    /// What has to be asked to find more, or only about what the last look has left out, or only for
+    /// words that a search can find a memory by.
     Look {
         #[serde(default)]
         place: Option<String>,
         #[serde(default)]
         missed: bool,
+        #[serde(default)]
+        words: bool,
     },
     /// The questions about it, and with all answers what came of them.
     Think(tidy::Think),
@@ -157,10 +177,48 @@ pub fn now() -> i64 {
 fn text(v: impl Serialize) -> Result<String, String> {
     serde_json::to_string(&v).map_err(|e| e.to_string())
 }
-pub fn answer(index: &mut Index, line: &str) -> Result<String, String> {
+/// A session asking about one project should not evict the Memory page's cache.
+#[derive(Default)]
+struct Windows {
+    all: Index,
+    project: Index,
+}
+fn answer(cache: &mut Windows, line: &str) -> Result<String, String> {
     let q: Ask = serde_json::from_str(line).map_err(|_| "bad request".to_owned())?;
+    let index = if q.at.focused() {
+        if matches!(&q.question, Question::Known { .. }) {
+            // A fresh session sees notes just saved by another client's process.
+            cache.project.forget();
+        }
+        &mut cache.project
+    } else {
+        &mut cache.all
+    };
     index.expect(q.changes);
-    index.read(&q.at);
+    // Concurrent clients can choose the same filename or update the same MEMORY.md.
+    // Serialize just the file mutations and refresh from disk after obtaining the lock.
+    let _guard = match &q.question {
+        Question::Team { request: team::Action::List, .. } => None,
+        Question::Team { .. }
+        | Question::Save(_)
+        | Question::Remove { .. }
+        | Question::Restore { .. }
+        | Question::Adopt { .. }
+        | Question::Apply { .. } => {
+            let lock = files::change_lock(&q.at.kept)?;
+            index.forget();
+            Some(lock)
+        }
+        _ => None,
+    };
+    use Question::{Home, Place, Tidy};
+    // Somebody only wants to know whether there is anything new.
+    match &q.question {
+        Home { rev: Some(_) } | Place { rev: Some(_), .. } | Tidy { rev: Some(_), .. } => {
+            index.glance(&q.at)
+        }
+        _ => index.read(&q.at),
+    }
     reply(index, q.question)
 }
 fn reply(index: &mut Index, question: Question) -> Result<String, String> {
@@ -168,6 +226,18 @@ fn reply(index: &mut Index, question: Question) -> Result<String, String> {
     match question {
         Question::Home { rev } if same(&rev, &index.rev) => text(()),
         Question::Place { rev, .. } if same(&rev, &index.rev) => text(()),
+        Question::Tidy { place, rev } if index.is_tidy(place.as_deref(), rev.as_deref()) => {
+            text(())
+        }
+        question => {
+            index.wake();
+            about(index, question)
+        }
+    }
+}
+/// The answer, when everything is there that it needs.
+fn about(index: &mut Index, question: Question) -> Result<String, String> {
+    match question {
         Question::Home { .. } => text(index.home()),
         Question::Place { id: None, .. } => text(index.every()),
         Question::Place { id: Some(id), .. } => text(index.page(&id).ok_or(change::GONE)?),
@@ -175,15 +245,26 @@ fn reply(index: &mut Index, question: Question) -> Result<String, String> {
             text(index.find(&words, count, place.as_deref()))
         }
         Question::Read { id } => text(index.full(&id).ok_or(change::GONE)?),
-        Question::Known { place, client, room } => text(index.known(&place, client, room)),
-        Question::Search { place, text: words, count } => text(index.search(&place, &words, count)),
-        Question::Note { place, name } => text(index.noted(&place, &name).ok_or(change::GONE)?),
+        Question::Known { place, client, room, scope } => {
+            text(index.known_for(&place, client, room, scope.as_ref()))
+        }
+        Question::Search { place, text: words, count, scope } => {
+            text(index.search_for(&place, &words, count, scope.as_ref()))
+        }
+        Question::Note { place, name, scope } => {
+            text(index.noted_for(&place, &name, scope.as_ref()).ok_or(change::GONE)?)
+        }
+        Question::Team { place, member, request, panel } => {
+            text(index.team(&place, &member, request, panel)?)
+        }
         Question::Save(q) => text(index.save(&q)?),
         Question::Remove { id, seen } => text(index.remove(&id, seen.as_deref())?),
         Question::Adopt { place } => text(index.adopt(&place)?),
         Question::Restore { token } => text(index.undo(&token)?),
         Question::Tidy { place, rev } => text(index.tidy(place.as_deref(), rev.as_deref())?),
-        Question::Look { place, missed } => text(index.look_at(place.as_deref(), missed)),
+        Question::Look { place, missed, words } => {
+            text(index.look_at(place.as_deref(), missed, words))
+        }
         Question::Think(q) => text(index.think(&q)?),
         Question::Missed => text(index.missed()?),
         Question::Due { place } => text(index.due(place.as_deref())?),
@@ -197,14 +278,14 @@ fn reply(index: &mut Index, question: Question) -> Result<String, String> {
     }
 }
 fn serve() {
-    let mut index = Index::default();
+    let mut index = Windows::default();
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let reply = match catch_unwind(AssertUnwindSafe(|| answer(&mut index, &line))) {
             Ok(Ok(data)) => format!("{{\"data\":{data}}}"),
             Ok(Err(error)) => serde_json::json!({ "error": error }).to_string(),
             Err(_) => {
-                index = Index::default();
+                index = Windows::default();
                 "{\"error\":\"unexpected data\"}".to_owned()
             }
         };

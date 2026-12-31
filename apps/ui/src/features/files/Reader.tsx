@@ -9,7 +9,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { keyName, mac } from '../../lib/keys'
 import { part } from '../../lib/part'
 import { preview } from '../../services/api'
-import { fileOf, folderOf, listeners } from '../preview/model'
+import { canPreview, fileOf, fileSize, folderOf, listeners } from '../preview/model'
 import { Tool, Toolbar, type Others } from '../preview/Toolbar'
 import { Viewer } from '../preview/Viewer'
 import type { EditorActions } from './Editor'
@@ -42,18 +42,12 @@ export function Reader({ ctx, file, line, previewHash, others, edits, save, reve
   const [discard, confirm] = useState(false)
   const [wrap, wrapLines] = useState(false)
   const [gallery, group] = useState(false)
-  const [code, showCode] = useState(
-    !!draft ||
-      !!line ||
-      file.kind === 'code' ||
-      (file.kind === 'text' && previewHash === undefined) ||
-      file.kind === 'page' ||
-      (!!source && 'paged' in source),
-  )
+  const previewable = canPreview(file)
+  const [code, showCode] = useState(!!draft || !!line || !previewable)
   useEffect(() => {
     if (line) showCode(true)
   }, [line])
-  const modes = source && file.kind !== 'code' && (
+  const modes = source && previewable && (
     <Choices
       label={t('terminals.view')}
       chosen={code}
@@ -98,12 +92,7 @@ export function Reader({ ctx, file, line, previewHash, others, edits, save, reve
     if (edits.get(path)) confirm(true)
     else reload()
   }
-  const size =
-    file.size < 1000
-      ? fmt.number(file.size) + ' B'
-      : file.size < 1e6
-        ? fmt.kilobytes(file.size)
-        : fmt.bytes(file.size)
+  const size = fileSize(fmt, file.size)
   const about = path + ' · ' + size
   const folders = path.split('/').slice(0, -1)
   const toggleWrap = () => wrapLines((on) => !on)

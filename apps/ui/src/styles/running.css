@@ -1,31 +1,176 @@
-/* Running. Left: where. Middle: the sessions. Right: what each of them runs. */
+/* Project, host applications, then one group per checkout. The sheet follows the space
+   left beside the inspector. There is no viewport measurement on a live refresh. */
 .rnBoard {
+  container: running / inline-size;
   display: grid;
-  grid-template-columns: 158px minmax(0, 1fr);
-  column-gap: 60px;
+  grid-template-columns: clamp(124px, 11.3%, 164px) 3.3% clamp(126px, 11.7%, 174px) 4.8% minmax(0, 1fr);
   align-items: center;
-  padding: 0 24px;
-  animation: rnFade 0.25s ease-out;
+  padding: 0 22px;
+  animation: rnFade 0.22s ease-out;
 }
-/* What comes and goes on the board is moved by components/canvas/motion.ts. */
 .rnPlaces,
+.rnHosts,
+.rnGroups,
 .rnRows,
 .rnBranches,
 .rnKids {
   display: grid;
-  grid-template-columns: 100%;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 .rnPlaces,
-.rnRows {
-  gap: 12px;
-}
-/* In the middle of the first screen, also when the sessions need many of them. */
-.rnPlaces {
+.rnHosts {
   --fold: inherit;
   align-self: start;
   align-content: center;
+  gap: 16px;
   min-height: min(100%, var(--fold, 100%));
+}
+.rnPlaces {
+  grid-column: 1;
+}
+.rnHosts {
+  grid-column: 3;
+  align-content: space-evenly;
+}
+.rnGroups {
+  grid-column: 5;
+  gap: 16px;
+}
+.rnRows {
+  gap: 12px;
+  margin: 0 14px 14px;
+}
+.rnGroup {
+  position: relative;
+  min-width: 0;
+}
+.rnGroup::before {
+  position: absolute;
+  inset: 18px 0 0;
+  border: 2px dotted color-mix(in srgb, var(--wire) 84%, transparent);
+  border-radius: 17px;
+  pointer-events: none;
+  content: '';
+}
+.rnPlaceHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  margin: 0 18px 6px;
+}
+.rnPath,
+.rnDevice,
+.rnBranchName {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+}
+.rnPath,
+.rnDevice {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.rnPath {
+  text-align: left;
+  font-size: 14px;
+}
+.rnPath b {
+  font-weight: 590;
+  letter-spacing: -0.02em;
+}
+.rnPath > svg {
+  width: 17px;
+  height: 17px;
+}
+.rnPath[data-lit],
+.rnPath:hover {
+  color: var(--accent);
+}
+.rnPath[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.rnDevice,
+.rnBranchName {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rnBranchName {
+  flex: 0 1 auto;
+  gap: 4px;
+  margin-left: 4px;
+}
+.rnDevice svg,
+.rnBranchName svg {
+  width: 14px;
+  height: 14px;
+}
+.rnProject {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+}
+.node.rnHost {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 11px;
+  gap: 8px;
+  font-size: 13px;
+}
+.rnHost > svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  color: var(--series2);
+}
+.rnHost[data-port='host:agent'] > svg {
+  color: var(--caution);
+}
+.rnHost b {
+  font-weight: 570;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rnHost > span,
+.rnAmount {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  background: var(--rest);
+  color: var(--body);
+}
+.rnHost > span {
+  margin-left: auto;
+}
+.rnHost[data-working='true'] > span {
+  background: var(--soft);
+  color: var(--accent);
+}
+.rnHost[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    var(--lift);
+}
+.rnVia {
+  display: none;
+}
+.rnVia[data-app='true'] {
+  display: inline;
+}
+.rnCard[data-lit] .rnVia {
+  display: inline;
+  color: var(--accent);
 }
 .rnBranches,
 .rnKids {
@@ -33,18 +178,42 @@
 }
 .rnRow {
   display: grid;
-  grid-template-columns: minmax(300px, 40%) minmax(0, 1fr);
-  column-gap: 60px;
+  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+  column-gap: 5.2%;
   align-items: center;
 }
 .rnBranch {
   display: grid;
-  grid-template-columns: 100%;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
 }
 .rnBranch[data-kids='true'] {
-  grid-template-columns: minmax(0, 43%) minmax(0, 1fr);
-  column-gap: 44px;
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+  column-gap: 32px;
+}
+.rnMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.rnMore:hover,
+.rnMore[data-lit] {
+  color: var(--accent);
+}
+.rnMore svg {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.18s var(--ease);
+}
+.rnMore[aria-expanded='true'] svg {
+  rotate: 180deg;
 }
 .rnBoard time,
 .inspector time {
@@ -103,14 +272,8 @@
   align-content: center;
   gap: 1px;
   width: 100%;
-  padding: 17px 14px 15px;
+  padding: 15px 10px 13px;
   text-align: center;
-}
-.rnPlace > svg {
-  width: 22px;
-  height: 22px;
-  margin-bottom: 7px;
-  color: var(--accent);
 }
 /* Three times the size it is drawn in, so that its pixels stay sharp. */
 .rnPlace > .avatar,
@@ -141,22 +304,6 @@
   width: 100%;
   transition: translate 0.4s var(--ease);
 }
-.node.rnPlace.isTree {
-  padding: 12px;
-  background: none;
-  box-shadow: none;
-  outline: 1.5px dashed var(--hair2);
-  outline-offset: -1.5px;
-}
-.rnPlace.isTree > svg {
-  width: 17px;
-  height: 17px;
-  margin-bottom: 4px;
-}
-.rnPlace.isTree b {
-  font-size: 13px;
-}
-
 /* ---------- A session ---------- */
 .node.rnCard {
   display: grid;
@@ -392,7 +539,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 11px;
-  width: 100%;
+  width: auto;
   min-height: 48px;
   padding: 7px 13px 7px 8px;
 }
@@ -404,7 +551,10 @@
 [data-kind='program'] > .tile {
   color: var(--caution);
 }
-.rnTask[data-ended='true'] > .tile {
+.rnTask[data-failed='true'] > .tile {
+  color: var(--danger);
+}
+.rnTask[data-failed='false'] > .tile {
   color: var(--accent);
 }
 .rnWhat {
@@ -556,7 +706,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  max-width: 290px;
+  max-width: min(290px, 100%);
   height: 25px;
   padding: 0 9px;
   border-radius: 7px;
@@ -587,10 +737,6 @@
 .rnBlank .rnOrb svg {
   width: 28px;
   height: 28px;
-}
-.rnBlank + .canvas {
-  flex: none;
-  height: 200px;
 }
 /* A quick answer needs no message, so this one appears late. */
 .rnBlank.isLoading {
@@ -691,18 +837,5 @@
 @keyframes rnBlink {
   50% {
     opacity: 0;
-  }
-}
-@container stage (max-width: 1080px) {
-  .rnBoard {
-    grid-template-columns: 132px minmax(0, 1fr);
-    column-gap: 38px;
-  }
-  .rnRow {
-    grid-template-columns: minmax(250px, 42%) minmax(0, 1fr);
-    column-gap: 38px;
-  }
-  .rnBranch[data-kids='true'] {
-    column-gap: 26px;
   }
 }

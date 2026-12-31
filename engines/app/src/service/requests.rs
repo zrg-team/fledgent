@@ -10,8 +10,8 @@ use crate::{
     clients::{
         calls::list_tools,
         open::launch,
-        profile::{install, refresh},
-        routes::{routing, switch, Seen},
+        profile::{auto_refresh, install, refresh},
+        routes::{routing, switch, use_own, Seen},
         start::executable,
         vault,
     },
@@ -33,7 +33,7 @@ use crate::{
     project::{check_root, member},
     skills,
     terminal::{About, Kind, Task},
-    types::{now, Agent, Client, Note, Skill, SkillTest, TrialState},
+    types::{now, Agent, Client, Note, OnDemand, Skill, SkillTest, TrialState},
 };
 use fledgent_js as js;
 use serde::Deserialize;
@@ -185,6 +185,15 @@ impl Service {
             Request::ForgetMcpKey { local_id } => vault::forget_key(world, &local_id)?,
             Request::DeleteMcp { local_id } => {
                 vault::write(world, None, Some(&local_id), None, None)?;
+            }
+            Request::InstallServer { key, client } => {
+                check_root(&a.root)?;
+                let name = crate::clients::install::install(world, &a, &key, client)?;
+                let said = format!("{name} · {}", client.name());
+                self.commit(&a.id, |x| {
+                    x.event("serverInstalled", &said);
+                    Ok(())
+                })?;
             }
             Request::SaveMcp(spec) => self.save_mcp(&a, &spec)?,
             Request::RouteTools { key } => {
@@ -375,6 +384,11 @@ impl Service {
                 install(world, x, client)?;
                 x.event("install", client.name());
             }
+            Request::AutoProfiles { enabled } => {
+                x.settings.auto_profiles = Some(enabled);
+                x.event("autoProfiles", if enabled { "on" } else { "off" });
+                auto_refresh(world, x);
+            }
             Request::SetIcon { icon } => x.icon = icon.filter(|icon| !icon.is_null()),
             Request::Instructions { text } => {
                 if text == x.policy.instructions.as_deref().unwrap_or_default() {
@@ -390,9 +404,31 @@ impl Service {
                 x.event("instructions", kind);
             }
             Request::Freehand { enabled } => {
+                // The other feature stays as it is, also when it has followed this one until now.
+                x.settings.on_demand = Some(x.on_demand());
                 x.settings.freehand = Some(enabled);
                 refresh(world, x)?;
                 x.event(if enabled { "freehandOn" } else { "freehandOff" }, "");
+            }
+            Request::OnDemand { enabled } => {
+                x.settings.freehand = Some(x.uses_freehand());
+                x.settings.on_demand = Some(if enabled { OnDemand::All } else { OnDemand::Off });
+                refresh(world, x)?;
+                x.event(if enabled { "onDemandOn" } else { "onDemandOff" }, "");
+            }
+            Request::ServerUse { key, used } => {
+                let name = use_own(world, x, &key, used)?;
+                refresh(world, x)?;
+                x.event(if used { "serverUsed" } else { "serverUnused" }, &name);
+            }
+            Request::SkillUse { skills, used } => {
+                let mut all = x.unused_skills.take().unwrap_or_default();
+                all.retain(|known| !skills.contains(known));
+                if !used {
+                    all.extend(skills.iter().cloned());
+                }
+                x.unused_skills = Some(all).filter(|all| !all.is_empty());
+                x.event(if used { "skillsUsed" } else { "skillsUnused" }, &skills.join(", "));
             }
             Request::Rollback => {
                 let before = x.policy.skills().to_vec();

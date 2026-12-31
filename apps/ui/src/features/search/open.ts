@@ -13,7 +13,7 @@ export function openFile(app: App, { project, path, kind }: FoundFile | MatchedF
 }
 
 /** Shows a session wherever it is now, and with `hit` what was said there. */
-export function openSession({ ctx }: App, s: StoredSession, text = '', hit?: Hit) {
+export function openSession({ ctx }: Pick<App, 'ctx'>, s: StoredSession, text = '', hit?: Hit) {
   const { terminals, outside } = ctx,
     here = terminals.list.find((x) => x.client === s.client && x.resume === s.key)?.id,
     other = outside.list.find((x) => keyOf(x) === keyOf(s)),

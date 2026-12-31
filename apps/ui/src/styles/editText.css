@@ -1,0 +1,122 @@
+/*
+ * Text that is changed where it stands, see components/EditText.tsx. There is no box around it, only the
+ * caret while somebody writes. A plain text lies on a copy of itself, which nobody sees and which gives it
+ * its height. So it needs no script to grow, and nothing moves when somebody begins to write.
+ */
+.editText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+/* A little larger than its text, so that it is easy to hit. */
+.editTextBox {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: calc(100% + 16px);
+  margin: -4px -8px;
+}
+/* At the right there is room for the pencil, so that it hides nothing. */
+.editTextCopy,
+.editTextBox > textarea,
+.editTextBox > textarea:focus,
+.editTextBox .ftDescription {
+  grid-area: 1 / 1;
+  padding: 4px 32px 4px 8px;
+  overflow-wrap: anywhere;
+}
+.editTextCopy {
+  white-space: pre-wrap;
+  visibility: hidden;
+}
+/* The last character has no width. It gives an empty last line its height. */
+.editTextCopy::before {
+  content: attr(data-text) '\200b';
+}
+/* It takes the size of the copy and adds none of its own. */
+.editTextBox > textarea,
+.editTextBox > textarea:focus {
+  width: 0;
+  min-width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  caret-color: var(--accent);
+}
+.editTextBox .ftDescription .ProseMirror {
+  min-height: 1lh;
+  color: inherit;
+}
+.editTextBox .ftDescription::before {
+  inset: 4px auto auto 8px;
+}
+.short > .editTextBox {
+  width: fit-content;
+  min-width: 72px;
+  max-width: calc(100% + 16px);
+}
+/* In the middle of the first line. */
+.editPen {
+  position: absolute;
+  top: calc(4px + (1lh - 24px) / 2);
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--muted);
+  font: inherit;
+  opacity: 0;
+  transition:
+    background-color var(--fast),
+    opacity var(--fast);
+}
+.editPen > svg {
+  width: 14px;
+  height: 14px;
+}
+.editTextBox:hover > .editPen {
+  opacity: 1;
+}
+.editPen:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.editTextBox > :is(textarea:focus, .ftWriting:focus-within) ~ .editPen {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: none) {
+  .editPen {
+    opacity: 1;
+  }
+}
+.editTextBox[data-wrong],
+.editText > small[role='alert'] {
+  color: var(--caution);
+}
+/* A long text ends softly until somebody opens it. */
+.editTextBox[data-folded] {
+  grid-template-rows: fit-content(calc(var(--most) * 1lh + 8px));
+}
+.editTextBox[data-folded] > .editTextCopy {
+  min-height: 0;
+  overflow: hidden;
+}
+.editTextBox[data-folded] .ProseMirror {
+  max-height: calc(var(--most) * 1lh);
+  overflow: hidden;
+}
+.editTextBox[data-long] :is(textarea, .ProseMirror) {
+  mask-image: linear-gradient(#000 calc((var(--most) - 2) * 1lh), transparent calc(var(--most) * 1lh));
+}

@@ -1,4 +1,4 @@
-import { wordsOf, type Client, type Guides } from '@fledgent/contracts'
+import type { Client, Guides } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { Globe, List, LoaderCircle, SearchX, TriangleAlert, Waypoints } from 'lucide-react'
 import {
@@ -24,8 +24,9 @@ import { Gone } from './Gone'
 import { Keepers } from './Keepers'
 import { MemoryFilters } from './MemoryFilters'
 import { PlaceMark, useBoard, usePicture, type By, type Group } from './MemoryGraph'
-import { MemoryList, type Part, type Shown } from './MemoryList'
+import { MemoryList, type Part } from './MemoryList'
 import { MemoryPanel } from './MemoryPanel'
+import type { Shown } from './MemoryRow'
 import { MemorySwitches } from './MemorySwitches'
 import { MemoryStage } from './MemoryStage'
 import {
@@ -107,7 +108,6 @@ export function MemoryPage({
   /* What is shown */
 
   const found = useFound(text, own?.id ?? (place || undefined)),
-    words = useMemo(() => wordsOf(text), [text]),
     list: readonly Shown[] = found?.list ?? page?.list ?? none
   const { kind, client } = picked,
     // After the last one is on the list again, nothing is left to check.
@@ -130,15 +130,23 @@ export function MemoryPage({
       ...{ id, name, list },
       count: fmt.number(list.length),
     })
+    // Those with only some of the words, or other forms of them, have a part of their own.
+    const near = new Set(found?.list.filter((m) => m.near).map((m) => m.id)),
+      full = shown.filter((m) => !near.has(m.id))
     const all = found
       ? [
           {
-            ...part('found', t('memory.partFound'), shown),
+            ...part('found', t('memory.partFound'), full),
             // More were found than are worth reading.
             ...(found.total > found.list.length && {
-              count: t('memory.firstOf', { count: shown.length, total: fmt.number(found.total) }),
+              count: t('memory.firstOf', { count: full.length, total: fmt.number(found.total) }),
             }),
           },
+          part(
+            'near',
+            t('memory.partNear'),
+            shown.filter((m) => near.has(m.id)),
+          ),
         ]
       : [
           part('week', t('memory.partWeek'), shown.filter(isNew)),
@@ -396,9 +404,9 @@ export function MemoryPage({
               <ChosenPlace ctx={ctx} place={chosenPlace} leave={() => change({ place: '' })} />
             )}
             <MemoryList
+              projects={db.agents}
               parts={parts}
               nameOf={own || place ? undefined : nameOf}
-              words={words}
               chosen={chosen}
               added={added}
               board={board}

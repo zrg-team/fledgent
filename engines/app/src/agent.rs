@@ -27,6 +27,8 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
         rev: 0.0,
         version: 0.0,
         route_keys: None,
+        unused: None,
+        unused_skills: None,
         settings: Settings {
             enabled: false,
             source: "all".into(),
@@ -34,6 +36,8 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
             poll: 0.0,
             error: Default::default(),
             freehand: None,
+            on_demand: None,
+            auto_profiles: None,
         },
         profiles: Default::default(),
         grow: None,

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -5 106 106" role="img" aria-label="Fledgent">
+  <g stroke="#102B22" stroke-width="5" stroke-linejoin="round">
+    <path fill="#D5FF67" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z" />
+    <path fill="#7CD7A3" d="M2 45H18V65H2Z M78 45H94V65H78Z M21 71H38V91H21Z M58 71H75V91H58Z" />
+    <path fill="#D5FF67" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z" />
+  </g>
+  <path fill="#D5FF67" d="M43 30V21H31V16H24V5H40V10H48V6H55V1H72V13H66V19H53V30Z" />
+  <path fill="#7CD7A3" d="M2 45H18V65H2Z M78 45H94V65H78Z M21 71H38V91H21Z M58 71H75V91H58Z" />
+  <path fill="#D5FF67" d="M19 26H77V33H84V68H77V76H19V68H12V33H19Z" />
+  <g transform="translate(48 50) scale(1.04)">
+    <path fill="#102B22" d="M-19 -16 -1 0 -19 16 -26 8 -16 0 -26 -8Z M4 4H26V14H4Z" />
+  </g>
+</svg>

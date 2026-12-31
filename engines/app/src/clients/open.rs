@@ -1,8 +1,9 @@
 //! Opens a session in a terminal: the command for it, and a window outside of the app.
 use super::{
-    profile::{status, through_freehand},
+    profile::status,
     start::{bridge, executable, work_folder, Going},
     task::keep,
+    ways::Ways,
 };
 use crate::{
     fault,
@@ -30,8 +31,9 @@ pub fn session_command(
     }
     let cwd = work_folder(a, going.folder.as_deref())?;
     executable(world, &a.root, client, &cwd)?;
-    if through_freehand(a, going.optimize) {
-        bridge(world, a, client, &cwd, going.optimize)?;
+    let ways = Ways::of(a, going.optimize);
+    if ways.bash {
+        bridge(world, a, client, &cwd, going.optimize, ways.on_demand)?;
     }
     let mut args = vec![];
     let wait = world.sibling("wait");
@@ -46,6 +48,7 @@ pub fn session_command(
     let with = |name: &str, value: &Option<String>| {
         value.as_ref().filter(|v| !v.is_empty()).map(|v| format!("--{name}={v}"))
     };
+    args.extend(with("member", &going.member));
     args.extend(with("resume", &going.resume));
     args.extend(with("folder", &going.folder.as_ref().map(|_| cwd)));
     args.extend(going.fork.then(|| "--fork".into()));

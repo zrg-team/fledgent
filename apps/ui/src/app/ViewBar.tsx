@@ -6,7 +6,7 @@ import { isInner, tabOf } from './tabs'
 
 /**
  * The row below the tabs: what the open page has to say and to offer, see PageBar.tsx. A page without
- * a tab has its name here, and a page that opens from the map also the way back.
+ * a tab has its name here, and a page that opens from another one also the way back.
  */
 export function ViewBar({
   page,
@@ -14,7 +14,7 @@ export function ViewBar({
   place,
 }: {
   page: AgentPage
-  /** Opens the map. */
+  /** Opens the page that it belongs to. */
   back: () => void
   place: Ref<HTMLDivElement>
 }) {
@@ -26,7 +26,7 @@ export function ViewBar({
         <h1 className="bread">
           <button onClick={back}>
             <ArrowLeft />
-            {t('app.page_home')}
+            {t(`app.page_${tabOf(page) ?? 'home'}`)}
           </button>
           <ChevronRight />
           {name}

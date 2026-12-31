@@ -4,14 +4,17 @@ use super::{
         below_home, is_file, markdown, place, read, says, upward, without_code, Found, Kind::*,
         Scope::*,
     },
+    held::{tool_of, Held},
+    install::{named, Plain},
     question::{Asking, Question},
     routes::Collector,
     settings::{object, settings, strings, Dict},
+    shelf,
     start::{words, Made, Making},
     Own,
 };
 use crate::{
-    contracts::{facts, FREEHAND},
+    contracts::{facts, FREEHAND, LOADER},
     fault::Res,
     helpers::fields,
     home::World,
@@ -103,7 +106,10 @@ impl Own for Claude {
         };
         let file = state(w);
         let own = c.read(&file);
-        let project = object(own.get("projects").and_then(|all| all.get(&root)));
+        // On Windows it writes the folder with slashes.
+        let named =
+            |all: &Value| all.get(&root).or_else(|| all.get(root.replace('\\', "/"))).cloned();
+        let project = object(own.get("projects").and_then(named).as_ref());
         let mut denied = list(own.get("disabledMcpServers"));
         denied.extend(list(project.get("disabledMcpServers")));
         if !of_project {
@@ -122,22 +128,131 @@ impl Own for Claude {
         let servers = c.read(&file);
         c.add("claude", &file, servers.get("mcpServers"), "repo", &denied);
     }
+    fn held(&self, c: &mut Collector) -> Held {
+        let mut held = Held::default();
+        for file in rule_files(c.world, c.root) {
+            let set = c.read(&file);
+            // Only the servers in this list may start, and that of Fledgent is not one of them.
+            held.all |= set.get("allowedMcpServers").is_some_and(Value::is_array)
+                || js::truthy(set.get("allowManagedMcpServersOnly"));
+            held.skills.extend(object(set.get("skillOverrides")).keys().cloned());
+            let denied = set.get("deniedMcpServers").and_then(Value::as_array);
+            for x in denied.into_iter().flatten() {
+                // One that names a command or an address can mean any of them.
+                held.tools.push(x["serverName"].as_str().map_or("*".into(), tool_of));
+            }
+            let rules = object(set.get("permissions"));
+            for kind in ["allow", "ask", "deny"] {
+                for rule in strings(rules.get(kind)).into_iter().flatten() {
+                    if let Some(name) = rule.strip_prefix("mcp__") {
+                        match kind {
+                            "deny" => held.forbid(tool_of(name)),
+                            _ => held.tools.push(tool_of(name)),
+                        }
+                    } else if let Some(name) = rule.strip_prefix("Skill") {
+                        let name = name.trim_matches(['(', ')']).split([' ', ':']).next();
+                        let name = name.filter(|n| !n.is_empty());
+                        held.skills.push(name.unwrap_or("*").to_owned());
+                    }
+                }
+            }
+            if let Some(hooks) = set.get("hooks").map(js::text) {
+                held.mentions(&hooks);
+                held.skills.extend(hooks.contains("Skill").then(|| "*".to_owned()));
+            }
+        }
+        for dir in [self.home(c.world), join(&[c.root, ".claude"])] {
+            c.heads(&join(&[&dir, "agents"])).iter().for_each(|head| held.agent(head));
+        }
+        held
+    }
     fn profile(&self, name: &str) -> (String, String) {
         (format!(".claude/agents/{name}.md"), format!("name: {name}"))
     }
     fn package(&self) -> Option<&'static str> {
         Some("@anthropic-ai/claude-code")
     }
+    fn takes_skills(&self) -> bool {
+        true
+    }
+    /// For it the folder is a plugin.
+    fn skill_pack(&self, name: &str, about: &str) -> Option<([&'static str; 2], String)> {
+        let about = json!({ "name": name, "version": "1.0.0", "description": about });
+        Some(([".claude-plugin", "plugin.json"], js::text(&about)))
+    }
+    /// It counts for this user in this project, and no file of the project changes.
+    fn takes_server(&self, s: &Plain) -> Option<Vec<String>> {
+        let held = |name: &String| named(name, "${");
+        let spec = match &s.url {
+            Some(url) => {
+                let key = s.bearer.as_ref().map(|name| format!("Bearer {}", held(name)));
+                let headers = key.map(|key| json!({ "Authorization": key }));
+                json!({ "type": "http", "url": url, "headers": headers.unwrap_or(json!({})) })
+            }
+            None => {
+                let env: Dict = s.env.iter().map(|n| (n.clone(), held(n).into())).collect();
+                json!({ "type": "stdio", "command": s.command[0], "args": s.command[1..], "env": env })
+            }
+        };
+        let mut args = words(&["mcp", "add-json", "--scope", "local", &s.name]);
+        args.push(js::text(&spec));
+        Some(args)
+    }
     fn start(&self, s: &mut Making) -> Res<Made> {
         let (mut args, mut input) = (vec![], None);
-        if let Some(bridge) = &s.bridge {
-            args.extend(facts(Client::Claude).off.args.iter().cloned());
+        let (off, supply) = (&facts(Client::Claude).off, &s.supply);
+        let mut gone: Vec<&str> = vec![];
+        gone.extend(
+            supply.ways.bash.then_some(&off.tools.names).into_iter().flatten().map(|n| &**n),
+        );
+        if supply.strict {
+            gone.extend(off.strict.names.iter().map(|n| &**n));
+            args.extend(off.strict.args.iter().cloned());
+        }
+        if !gone.is_empty() {
+            args.extend(["--disallowedTools".into(), gone.join(",")]);
+        }
+        // These count for this session only, in addition to what the user has set.
+        let mut set = Dict::new();
+        if !supply.hidden.is_empty() {
+            let of = |name: &String| json!({ "serverName": name });
+            set.insert("deniedMcpServers".into(), supply.hidden.iter().map(of).collect());
+        }
+        // The user can still call one that is read on demand by its name.
+        let of = |all: &[String], how: &str| -> Dict {
+            all.iter().map(|name| (name.clone(), how.into())).collect()
+        };
+        let mut skills = of(&supply.hidden_skills, "user-invocable-only");
+        skills.extend(of(&supply.unused_skills, "off"));
+        if !skills.is_empty() {
+            set.insert("skillOverrides".into(), skills.into());
+        }
+        if !set.is_empty() {
+            args.extend(["--settings".into(), js::text(&set)]);
+        }
+        let mut servers = Dict::new();
+        for (name, bridge) in [(FREEHAND, &s.bash), (LOADER, &s.loader)] {
+            let Some(bridge) = bridge else { continue };
             // It hides MCP tools behind its tool search unless a server asks otherwise.
             let own = json!({ "command": bridge.command, "args": bridge.args, "alwaysLoad": true });
-            args.extend([
-                "--mcp-config".into(),
-                js::text(&json!({ "mcpServers": { FREEHAND: own } })),
-            ]);
+            servers.insert(name.into(), own);
+        }
+        // They come to those in its own settings.
+        for d in &supply.direct {
+            let mut server = json!({ "command": d.command, "args": d.args });
+            if d.args == [crate::team::pass::START] {
+                server["alwaysLoad"] = json!(true);
+            }
+            servers.insert(d.name.clone(), server);
+        }
+        if !servers.is_empty() {
+            args.extend(["--mcp-config".into(), js::text(&json!({ "mcpServers": servers }))]);
+        }
+        if supply.ways.shelf {
+            args.extend(["--plugin-dir".into(), shelf::folder(s.world, &s.a.id)]);
+        }
+        if s.going.member.is_some() {
+            s.env.insert("CLAUDE_CODE_DISABLE_AUTO_MEMORY".into(), Some("1".into()));
         }
         args.extend(["--append-system-prompt".into(), s.instructions.clone()]);
         match s.going.resume.as_deref() {
@@ -158,14 +273,43 @@ impl Own for Claude {
         }
         Ok((args, input))
     }
+    fn can_answer(&self, line: &[String], dir: &str) -> bool {
+        super::question::advertises(
+            line,
+            dir,
+            &["--help"],
+            &[
+                "--safe-mode",
+                "--tools",
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+                "--no-session-persistence",
+            ],
+        )
+    }
     fn ask(&self, q: Question) -> Res<Asking> {
         Ok(q.with(&ASK))
     }
 }
-
 /// What it knows about each project, with the MCP servers of the user.
 fn state(world: &World) -> String {
     join(&[world.var("CLAUDE_CONFIG_DIR").unwrap_or(&world.home), ".claude.json"])
+}
+/// Its settings with rules, those of the user before those of the project. The first ones are of the
+/// company that has set up this computer.
+fn rule_files(world: &World, root: &str) -> [String; 4] {
+    let company = match std::env::consts::OS {
+        "windows" => r"C:\Program Files\ClaudeCode",
+        "macos" => "/Library/Application Support/ClaudeCode",
+        _ => "/etc/claude-code",
+    };
+    let of_project = |name| join(&[root, ".claude", name]);
+    [
+        join(&[company, "managed-settings.json"]),
+        join(&[&Claude.home(world), "settings.json"]),
+        of_project("settings.json"),
+        of_project("settings.local.json"),
+    ]
 }
 /// Where it puts what its programs in the background write.
 fn scratch(world: &World) -> String {
@@ -347,7 +491,8 @@ mod tests {
         let at = p.run.iter().position(|w| w == "--mcp-config").unwrap();
         let config = js::parse(&p.run[at + 1]).unwrap();
         let args = config["mcpServers"][FREEHAND]["args"].as_array().unwrap();
-        assert_eq!(args[args.len() - 2..], [json!(s.w.app), json!("--tool=Bash")]);
+        let own = [json!(s.w.app), json!("--tool=Bash"), json!("--on-demand=chosen")];
+        assert_eq!(args[args.len() - 3..], own);
         assert_eq!(p.env["FLEDGENT_SESSION_AGENT"].as_deref(), Some(&*s.a.id));
         assert_eq!(p.env["FLEDGENT_MCP_PIPE"], None);
         let mut going = task("Go on");

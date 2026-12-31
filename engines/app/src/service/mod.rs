@@ -4,7 +4,7 @@ mod apps;
 pub mod asks;
 mod attachments;
 mod changes;
-mod files;
+pub mod files;
 mod find;
 pub mod learn;
 mod memory;
@@ -30,6 +30,7 @@ use crate::{
         guides::guides,
         profile::{freehand, guide, status, uninstall, Freehand, Status},
         routes::{servers, Route, Seen},
+        shelf,
         start::executable,
         vault::{Vault, VaultState},
     },
@@ -44,7 +45,7 @@ use crate::{
     skills::{market, Kits},
     store::{Pool, SkillUse},
     terminal::{State, Terminals},
-    types::{now, Agent, Client},
+    types::{now, Agent, Client, OnDemand},
 };
 pub use storage::with as joined;
 
@@ -67,7 +68,7 @@ use serde_json::{
 use serde_with::skip_serializing_none;
 use sessions::Sessions;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         mpsc::{channel, Receiver},
         Arc,
@@ -114,6 +115,9 @@ struct ShownFreehand<'a> {
     commands: &'a [&'static str],
     runners: &'a [&'static str],
     warnings: Vec<Text>,
+    refusing: Option<Vec<Client>>,
+    #[serde(rename = "ownSkills")]
+    own_skills: Option<BTreeMap<Client, Vec<String>>>,
 }
 #[skip_serializing_none]
 #[derive(Serialize)]
@@ -172,6 +176,7 @@ pub struct Service {
     watcher: Watcher,
     /// Whatever this program asks a client goes through here.
     pub runs: Runs,
+    pub(crate) team: crate::team::Queue,
     pub terminals: Terminals,
     sessions: Sessions,
     storage: Storage,
@@ -204,6 +209,7 @@ impl Service {
             works: Works::default(),
             watcher: Watcher::new(&world),
             runs: Runs::new(&world),
+            team: Default::default(),
             terminals: Terminals::new(&world),
             sessions: Sessions::default(),
             storage: Storage::new(&world),
@@ -227,6 +233,7 @@ impl Service {
     /// Nobody waits for the answers of clients any more. Everything else can still end by itself.
     pub fn hush(&self) {
         self.memory.tidy.close();
+        self.team.close();
         self.runs.close();
     }
     pub fn close(&self) {
@@ -308,12 +315,14 @@ impl Service {
                     .iter()
                     .map(|r| ShownRoute {
                         route: r,
-                        tools: tools.get(&r.key).filter(|_| r.enabled),
+                        tools: tools.get(&r.key).filter(|_| r.enabled || r.used == Some(true)),
                     })
                     .collect(),
                 commands: &around.freehand.routing.commands,
                 runners: &around.freehand.routing.runners,
                 warnings: shown.warnings,
+                refusing: Some(shown.refusing).filter(|all| !all.is_empty()),
+                own_skills: Some(shown.own_skills).filter(|all| !all.is_empty()),
             },
             can_undo: !a.undo.is_empty(),
             against: against(a),
@@ -373,6 +382,10 @@ impl Service {
     fn add(&self, root: &str, name: &str, client: Client, icon: Option<Value>) -> Res<Agent> {
         let mut a = crate::agent::create(root, name, client)?;
         a.icon = icon;
+        // Bash instead of the tools of a client waits until somebody wants it. A project from before
+        // that has no values here and goes on as it did, see `uses_freehand` and `on_demand`.
+        a.settings.freehand = Some(false);
+        a.settings.on_demand = Some(OnDemand::All);
         a.event("create", client.name());
         self.pool.get()?.add(&a)?;
         Ok(a)
@@ -389,6 +402,7 @@ impl Service {
         self.runs.forget_all(&a.id);
         uninstall(&self.world, a);
         sync::forget(&self.world, a);
+        shelf::forget(&self.world, &a.id);
         self.looked.lock().remove(&a.id);
         self.kits.expire();
         Ok(())
@@ -503,6 +517,10 @@ impl Service {
             }
             _ => {}
         }
+        if op.starts_with("team") {
+            let q = crate::schema::check("TeamAsk", raw)?;
+            return told(&crate::team::request(self, &q)?);
+        }
         if op.starts_with("files") {
             let (q, _): (files::FilesAsk, _) = asks::read("FilesAsk", raw)?;
             return self.files.ask(&self.world.data, &id, &self.agent(&id)?.root, q);
@@ -530,7 +548,10 @@ impl Service {
             let agent = agent.map(|id| self.agent(id)).transpose()?;
             return told(&market(&self.world, &q, agent.as_ref())?);
         }
-        if matches!(&*op, "storageTotals" | "storageIds" | "storageParts" | "storageSessions") {
+        if matches!(
+            &*op,
+            "storageTotals" | "storageIds" | "storageParts" | "storageSessions" | "storageTeam"
+        ) {
             let q = crate::schema::check("StorageAsk", raw)?;
             return told(&self.storage.ask(self, q)?);
         }

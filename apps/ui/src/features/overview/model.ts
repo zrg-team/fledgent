@@ -1,6 +1,6 @@
 import {
   clients,
-  tokenSum,
+  totals,
   type AgentTerminal,
   type Client,
   type Live,
@@ -12,7 +12,7 @@ import {
 } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { connected } from '../../lib/agent'
-import { dayOf, daysAgo } from '../../lib/dates'
+import { dayOf, daysAgo, recent } from '../../lib/dates'
 import { isLost } from '../memory/model'
 import { moodOf, nameOf as titleOf, type Mood } from '../terminals/model'
 import { originOf, type Skill } from '../grown/growing'
@@ -24,7 +24,7 @@ export function inLine(names: string[], most = 3) {
 }
 
 /** What the project was given, in the order of the map. */
-export const supplies = ['instructions', 'mcp', 'kit', 'apps', 'cli', 'free', 'workspace'] as const
+export const supplies = ['instructions', 'mcp', 'kit', 'apps', 'cli', 'features', 'workspace'] as const
 export type Supply = (typeof supplies)[number]
 
 /** Opens these nodes and things, and brings the node of `port` into view. */
@@ -86,6 +86,11 @@ export { connected }
 /** The others that could be added: this computer has them, or they have worked here. */
 export const addable = (a: View) =>
   clients.filter((c) => a.profiles[c].state === 'absent' && (a.available ? a.available[c] : true))
+export const hurdles = {
+  missing: 'common.cliMissing',
+  edited: 'common.state_modified',
+  older: 'overview.older',
+} as const
 /** What keeps this client from starting with what the project knows by now. */
 export function hurdle(a: View, c: Client) {
   const { state } = a.profiles[c]
@@ -151,14 +156,11 @@ export function waitingOf(skills: Skill[], runs: Run[], memory?: MemoryPage) {
 }
 export type Waiting = ReturnType<typeof waitingOf>
 
-/** Tokens of this project today and in the last seven days. */
-export function tokensOf(usage: Usage | undefined, id: string) {
-  if (!usage) return undefined
-  const from = dayOf(daysAgo(week - 1) + 43200000),
-    today = dayOf(Date.now())
-  const own = usage.rows.filter((r) => r.agent === id && r.day >= from)
-  const sum = (rows: typeof own) => rows.reduce((n, r) => n + tokenSum(r), 0)
-  return { week: sum(own), today: sum(own.filter((r) => r.day === today)) }
+/** The same seven local days and prices for both views of the project. */
+export function weeklyUsage(usage: Usage | undefined, id: string) {
+  if (usage?.at == null) return undefined
+  const days = new Set(recent(week))
+  return totals(usage.rows.filter((r) => r.agent === id && days.has(r.day)))
 }
 /** The room that the sessions of this project take. */
 export const bytesOf = (totals: StorageTotals | undefined, id: string) =>

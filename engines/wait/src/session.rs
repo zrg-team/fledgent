@@ -19,6 +19,17 @@ struct Plan {
     input: Option<String>,
     /// To be run when the client has ended well.
     after: Option<Vec<String>>,
+    guide: Option<PathBuf>,
+}
+
+/// An instruction file private to this client, including when it ends with an error.
+struct Temporary(Option<PathBuf>);
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        if let Some(file) = &self.0 {
+            let _ = std::fs::remove_file(file);
+        }
+    }
 }
 
 fn command<S: AsRef<std::ffi::OsStr>>(line: &[S]) -> Result<Command, String> {
@@ -70,6 +81,7 @@ pub fn run(app: Vec<OsString>) -> Result<i32, String> {
     let Ok(plan) = serde_json::from_slice::<Plan>(&planned.stdout) else {
         return Ok(code(command(&app)?.status().map_err(failed)?));
     };
+    let _guide = Temporary(plan.guide);
     let mut client = command(&plan.run)?;
     client.current_dir(plan.cwd);
     for (name, value) in plan.env {

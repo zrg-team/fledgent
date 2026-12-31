@@ -3,7 +3,7 @@ mod folder;
 
 use super::{Found, Guide, Look, Notes, Own};
 use crate::{
-    files::{folders, markdown, Files},
+    files::{folders, listing, markdown, File, Files},
     model::{Item, Place, Way, Where},
     notes,
     places::{Map, ALL},
@@ -12,8 +12,12 @@ use crate::{
 };
 use fledgent_clients::Client;
 use folder::{name_of, Folders};
+use rayon::prelude::*;
 use serde::Deserialize;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// Longer names of folders are cut, and get an ending that only the client knows.
 const NAME: usize = 200;
@@ -81,29 +85,49 @@ impl Look for Known {
         let Some(own) = at.read::<Set>() else { return Found::default() };
         self.0.look(&own.state);
         let mut out = Found::default();
-        for dir in folders(&own.projects(), true) {
-            let notes = dir.join("memory");
-            if !notes.is_dir() {
-                continue;
-            }
-            let files = markdown(&notes, true, 2);
+        let look = |dir: PathBuf| {
+            let notes = Some(dir.join("memory")).filter(|notes| notes.is_dir())?;
+            let files: Arc<[File]> = listing(&notes, true, 2).into();
+            Some((dir, notes, files))
+        };
+        let named: Vec<Named> =
+            at.projects.iter().map(|p| (&*p.id, name_of(&p.base), name_of(&p.root))).collect();
+        // In a session, only open folders that might belong to this repo or its
+        // project. The usual owner check resolves a subfolder or ambiguous prefix.
+        let relevant = |dir: &PathBuf| {
+            if !at.focused() {return true;}
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
+            let matches = |root:&String| {
+                let n = root.len().min(NAME);
+                name.get(..n).is_some_and(|head| alike(&root[..n],head))
+                    && (name.len()==n || n == NAME || name.as_bytes().get(n)==Some(&b'-'))
+            };
+            matches(&named[0].1) || matches(&named[0].2)
+        };
+        let all: Vec<_> = folders(&own.projects(), true).into_par_iter().filter(relevant).filter_map(look).collect();
+        for (dir, notes, files) in all {
             // A repo can hold several projects.
-            for place in self.owners(at, places, &dir) {
-                out.notes.push(Notes { dir: notes.clone(), files: files.clone(), place, by: None });
+            for place in self.owners(&named, places, &dir) {
+                if !at.focused() || place == named[0].0 {
+                    out.notes.push(Notes { dir: notes.clone(), files: files.clone(), place, by: None });
+                }
             }
         }
+        if at.focused() {
+            return out;
+        }
         if let Some(dir) = own.dir.clone() {
-            let files = markdown(&dir, true, 2);
+            let files = listing(&dir, true, 2).into();
             out.notes.push(Notes { dir, files, place: ALL.into(), by: None });
         }
         out.notes.extend(helpers(&own.home, true, ALL));
-        for p in places.all.values().filter(|p| p.there) {
+        let there: Vec<&Place> = places.all.values().filter(|p| p.there).collect();
+        let more = there.into_par_iter().map(|p| {
             // What is linked in a project can lead anywhere, so it is left out.
             let dir = p.folder.as_ref().map(|f| Path::new(f).join(".claude"));
-            if let Some(dir) = dir.filter(|dir| *dir != own.home) {
-                out.notes.extend(helpers(&dir, false, &p.id));
-            }
-        }
+            dir.filter(|dir| *dir != own.home).map_or(vec![], |dir| helpers(&dir, false, &p.id))
+        });
+        out.notes.extend(more.collect::<Vec<_>>().into_iter().flatten());
         out.files = markdown(&own.home.join("rules"), true, 4);
         out.files.push((own.guide(), None));
         out
@@ -112,16 +136,21 @@ impl Look for Known {
         let Some(own) = at.read::<Set>() else { return vec![] };
         let dir = own.home.join("rules");
         let rules = found.files.iter().filter(|(path, _)| path.starts_with(&dir));
-        rules.filter_map(|(path, _)| notes::rule(files, Client::Claude, path, &dir)).collect()
+        let rule = |path: &PathBuf| {
+            let file = files.get(path)?;
+            notes::rule(&file.text, file.at, Client::Claude, path, &dir)
+        };
+        rules.filter_map(|(path, _)| rule(path)).collect()
     }
 }
+/// A project, with the names that the folders of its repo and of itself have here.
+type Named<'a> = (&'a str, String, String);
 impl Known {
     /// The projects that this folder is about, or else the folder that it is named after.
-    fn owners(&mut self, at: &Where, places: &mut Map, dir: &Path) -> Vec<String> {
+    fn owners(&mut self, projects: &[Named], places: &mut Map, dir: &Path) -> Vec<String> {
         let name = dir.file_name().unwrap_or_default().to_string_lossy();
-        let fits = |path: &str| alike(&name_of(path), &name);
-        let all = at.projects.iter().filter(|p| fits(&p.base) || fits(&p.root));
-        let own: Vec<String> = all.map(|p| p.id.clone()).collect();
+        let all = projects.iter().filter(|(_, base, root)| alike(base, &name) || alike(root, &name));
+        let own: Vec<String> = all.map(|(id, ..)| (*id).to_owned()).collect();
         if !own.is_empty() {
             return own;
         }
@@ -154,7 +183,7 @@ fn helpers(dir: &Path, links: bool, place: &str) -> Vec<Notes> {
     let all = ["agent-memory", "agent-memory-local"].into_iter();
     let notes = |dir: PathBuf| {
         let by = Some(dir.file_name()?.to_string_lossy().into_owned());
-        Some(Notes { files: markdown(&dir, links, 2), dir, place: place.to_owned(), by })
+        Some(Notes { files: listing(&dir, links, 2).into(), dir, place: place.to_owned(), by })
     };
     all.flat_map(|name| folders(&dir.join(name), links)).filter_map(notes).collect()
 }

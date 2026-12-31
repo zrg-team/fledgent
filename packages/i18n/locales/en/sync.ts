@@ -41,7 +41,7 @@ export const sync = {
   tell: 'Tell {clients}',
   tellAbout: 'New sessions that you start here know it too. No file changes.',
   route: 'Use in all clients',
-  routeAbout: 'Turns it on for this project. Then every client reaches it through Freehand.',
+  routeAbout: 'Turns it on for this project. Then every client has it.',
   leave: 'Leave it',
   leaveAbout: 'It stays as it is, and no longer counts as a difference.',
 
@@ -55,7 +55,7 @@ export const sync = {
   auto: 'Sync instructions and skills',
   autoOn:
     'Differences are settled by themselves, and you can take each of them back. You are only asked where this rule would have to guess:',
-  autoOff: 'It waits for you on the Overview.',
+  autoOff: 'Review differences in the Map view of Overview.',
 
   picked: 'Everybody gets the version of {clients}',
   inUse: 'In use',

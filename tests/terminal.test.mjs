@@ -478,6 +478,10 @@ test('a terminal from before an update goes on', { timeout: 60000 }, async (t) =
 
 test('a first task can bring files along', { timeout: 60000 }, async (t) => {
   const w = await world(t, 0, true)
+  const off = await w.agent()
+  // Only the Bash of Freehand can show a picture, so only then does the task say how.
+  const turnOn = { op: 'freehand', enabled: true, id: off.id, version: off.version }
+  assert.equal((await w.ask(turnOn)).ok, true)
   const a = await w.agent()
   const begin = (more) => w.ask({ op: 'terminalStart', agent: a.id, client: 'claude', ...more })
   const kept = () => fs.readdirSync(tmpdir()).filter((name) => name.startsWith('fledgent-files-'))

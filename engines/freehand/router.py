@@ -22,6 +22,14 @@ def trust_the_system():
             os.environ["SSL_CERT_FILE"] = file
 
 
+def read_only(tool):
+    hints = tool.get("annotations")
+    if not isinstance(hints, dict):
+        return None
+    hint = hints.get("readOnlyHint")
+    return hint if isinstance(hint, bool) else None
+
+
 def outline(tool):
     """Reduce a tool to its name, purpose and arguments."""
     schema = tool.get("inputSchema") or {}
@@ -35,7 +43,11 @@ def outline(tool):
             dict(name=name[:128], type=str(kind or "any")[:32], required=name in required)
         )
     text = tool.get("description") or ""
-    return dict(name=tool["name"], description=text[:300], args=args)
+    shown = dict(name=tool["name"], description=text[:300], args=args)
+    hint = read_only(tool)
+    if hint is not None:
+        shown["readOnlyHint"] = hint
+    return shown
 
 
 def serve():
@@ -45,7 +57,7 @@ def serve():
     name = request.get("tool")
 
     def enabled(tool):
-        return (allow is None or tool in allow) and tool not in deny
+        return (allow is None or tool in allow) and tool not in deny and tool not in request.get("locked", [])
 
     with mcp.Client(
         request["name"], request["spec"], timeout=request.get("timeout", 45)
@@ -54,8 +66,10 @@ def serve():
             tools = [outline(t) for t in client.tools() if enabled(t["name"])]
             print(json.dumps(tools[:300], ensure_ascii=False))
             return 0
-        if request["action"] == "tools":
+        if request["action"] in ("tools", "memberTools"):
             tools = [t for t in client.tools() if enabled(t["name"])]
+            if request.get("onlyRead"):
+                tools = [t for t in tools if read_only(t) is True]
             if name:
                 tools = [t for t in tools if t["name"] == name]
             else:
@@ -65,8 +79,13 @@ def serve():
                 ]
             print(json.dumps(tools, ensure_ascii=False))
             return 0
-        if request["action"] != "call" or not name or not enabled(name):
+        if request["action"] not in ("call", "read") or not name or not enabled(name):
             return 1
+        if request["action"] == "read":
+            # Only one explicit read-only declaration permits an unapproved call.
+            matched = [t for t in client.tools() if t["name"] == name]
+            if len(matched) != 1 or read_only(matched[0]) is not True:
+                return 3
         result = client.call(name, request["arguments"])
         print(mcp.result_text(result))
         return 2 if result.get("isError") else 0

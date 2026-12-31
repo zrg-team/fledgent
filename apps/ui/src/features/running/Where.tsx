@@ -22,10 +22,11 @@ export function Where({ s, root, trees, act }: Props) {
     <small className="rnWhere">
       <span data-tree={spot.tree} data-tip={kind + ' · ' + spot.path} onClick={act}>
         <Icon aria-label={kind} />
-        <span className="cut">{spot.name}</span>
+        <span className="cut rnLocalName">{spot.name}</span>
+        <span className="cut rnFullName">{spot.path}</span>
       </span>
       {s.branch && (
-        <span data-tip={t('running.branch') + ' · ' + s.branch} onClick={act}>
+        <span className="rnLocalBranch" data-tip={t('running.branch') + ' · ' + s.branch} onClick={act}>
           <GitBranch aria-label={t('running.branch')} />
           <span className="cut">{s.branch}</span>
         </span>

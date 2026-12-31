@@ -43,6 +43,7 @@ export const sampleMemory: typeof own = {
 export function setUpSample(a: View, r: Extract<Request, { op: 'setUp' }>) {
   for (const c of r.clients) a.profiles[c].state = 'ready'
   if (r.freehand !== undefined) a.settings = { ...a.settings, freehand: r.freehand }
+  if (r.onDemand !== undefined) a.settings = { ...a.settings, onDemand: r.onDemand ? 'all' : 'off' }
   if (r.instructions) a.policy.instructions = r.instructions
   if (r.sessions !== undefined) a.grow = { ...a.grow, sessions: r.sessions }
   settleSample(a, r)

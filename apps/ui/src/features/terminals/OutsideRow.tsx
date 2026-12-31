@@ -27,6 +27,7 @@ export const OutsideRow = memo(function OutsideRow({
   problem,
   project,
   icon,
+  motionIndex,
   open,
   toggle,
   acts,
@@ -41,6 +42,7 @@ export const OutsideRow = memo(function OutsideRow({
   /** Named only where the list has several projects. */
   project?: string
   icon?: AgentIcon
+  motionIndex?: number
   open: boolean
   toggle: (name: string) => void
   acts: Acts
@@ -63,7 +65,7 @@ export const OutsideRow = memo(function OutsideRow({
           aria-current={(on && !task) || undefined}
           onClick={() => acts.look({ kind: 'outside', name })}
         >
-          <Who client={x.client} mood={mood} icon={icon} />
+          <Who {...{ x, mood, icon, motionIndex }} />
           <span>
             <span className="slTop">
               <b title={title}>{title}</b>

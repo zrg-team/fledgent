@@ -8,6 +8,7 @@ export const preview = {
   source: 'Source',
   rendered: 'Preview',
   gallery: 'Show pictures in this folder',
+  generated: 'Generated image',
   editorActions: 'Editor actions',
   saveAll: 'Save all files',
   utf8: 'UTF-8',

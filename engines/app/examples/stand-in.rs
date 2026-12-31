@@ -166,6 +166,11 @@ fn main() -> io::Result<()> {
         }
         return Ok(());
     }
+    if args.last().is_some_and(|last| last == "--help") {
+        let mut file = std::env::current_exe()?.into_os_string();
+        file.push(".help");
+        return writeln!(out, "{}", std::fs::read_to_string(file).unwrap_or_default());
+    }
     if args.last().is_some_and(|last| last == "--check") {
         return writeln!(out, "0.2.0");
     }

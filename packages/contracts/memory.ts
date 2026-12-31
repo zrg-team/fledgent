@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Client, clients } from './clients'
+import type { Marks } from './find'
 import type { StoredSession } from './storage'
 import { TidyAsk, tidyRequests, type MemoryTidy } from './tidy'
 
@@ -14,6 +15,8 @@ export type MemoryKind = z.infer<typeof MemoryKind>
 
 /** One fact. Sessions start with many of them, so a long one costs every time. */
 export const maxMemory = 8000
+/** Other words that a note is found by. */
+export const maxSearchWords = 600
 /** A whole file with instructions. */
 export const maxMemoryFile = 100000
 /** Each session of a project starts with all of these, and a command line has an end. */
@@ -73,6 +76,8 @@ export const memoryRequests = [
       /** Made from the text when there is none. */
       title: z.string().trim().max(200).optional(),
       text: z.string().max(maxMemoryFile),
+      /** Other words that it is found by, with commas between them. Without it they stay as they are. */
+      search: z.string().max(maxSearchWords).optional(),
       /** Everyone who has to know it afterwards. */
       clients: z.array(Client).max(clients.length),
     })
@@ -129,6 +134,8 @@ export type Memory = {
   reach?: 'start' | 'linked' | 'lost'
   /** It only counts for files like these. */
   paths?: string[]
+  /** Only sessions of this project member receive the note. */
+  member?: string
   /** The sub-agent that it belongs to. */
   by?: string
   /** The user has added it here. */
@@ -237,6 +244,8 @@ export type MemoryFull = {
   /** The file in which the text stands among others, so it is changed as a whole. */
   whole: string | null
   text: string
+  /** Other words that it is found by. Null where there is no place for them. */
+  search: string | null
   seen: string
   copies: { how: MemoryHow; clients: Client[]; file: string; at: number; waits: boolean }[]
   links: MemoryNear[]
@@ -245,10 +254,19 @@ export type MemoryFull = {
   missing: string[]
   session: [Client, string] | null
 }
+export type MemoryHit = Memory & {
+  /** What of it says most about the words. */
+  part: string
+  /** Where the words are in its title and in this part. */
+  marks: Marks
+  partMarks: Marks
+  /** It has only some of the words, or other forms of them. */
+  near?: true
+}
 export type MemoryHits = {
+  /** So many have all of the words. */
   total: number
-  /** `part` is the text around the first word that was found. */
-  list: (Memory & { part: string })[]
+  list: MemoryHit[]
 }
 export type MemoryReply =
   | MemoryHome

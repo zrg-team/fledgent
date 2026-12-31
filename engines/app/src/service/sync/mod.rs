@@ -3,6 +3,7 @@
 //! rules and the reasons.
 mod agreed;
 mod guides;
+pub use guides::is_about;
 mod memory;
 mod proof;
 mod servers;
@@ -22,7 +23,7 @@ pub use agreed::forget;
 pub use fledgent_sync::pair::State;
 use fledgent_sync::servers::Part;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A file, and the line in it.
 #[serde_with::skip_serializing_none]
@@ -399,6 +400,14 @@ impl Service {
     /// What a session of this client is told, because its own files do not have it. A session also
     /// starts when something cannot be read.
     pub fn told(&self, a: &Agent, client: Client) -> Told {
+        self.told_for(a, client, None)
+    }
+    pub fn told_for(
+        &self,
+        a: &Agent,
+        client: Client,
+        selection: Option<&crate::clients::members::Skills>,
+    ) -> Told {
         let Some(sync) = &a.sync else { return Told::default() };
         let solved = sync.solved.as_deref().unwrap_or_default();
         let has = |area: Area| solved.iter().any(|s| s.area == area);
@@ -415,7 +424,7 @@ impl Service {
         }
         if has(Area::Skills) {
             let all = skills::look(&self.world, a, &clients).unwrap_or_default();
-            let text = skills::told(all.gaps, client, solved);
+            let text = skills::told(all.gaps, client, solved, selection);
             told.whole += &text;
             told.short += &text;
         }
@@ -445,6 +454,18 @@ impl Look {
             }
         }
         Ok(all)
+    }
+    /// The IDs of servers in this look by those that they have in one of `other`.
+    pub fn since(&self, world: &World, other: &Agent) -> HashMap<String, String> {
+        let ids = |g: &Mismatch| {
+            let sides = g.sides.iter().map(|s| s.key.clone());
+            sides.chain([g.id.clone()]).collect::<Vec<_>>()
+        };
+        let now = self.gaps.iter().filter(|g| g.area == Area::Servers);
+        let then = servers::gaps(world, other, &self.clients).0;
+        // Both have the same servers in the same order.
+        let both = then.iter().zip(now).filter(|(a, b)| a.title == b.title);
+        both.flat_map(|(a, b)| ids(a).into_iter().zip(ids(b))).collect()
     }
     pub fn picked(&self, pick: &Pick) -> Res<Solved> {
         let gap = self.gaps.iter().find(|g| g.id == pick.gap);

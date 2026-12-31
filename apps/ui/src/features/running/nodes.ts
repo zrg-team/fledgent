@@ -1,7 +1,12 @@
+import type { Hit } from '@fledgent/contracts'
+
+/** The words and the row to show when opening a conversation from Running search. */
+export type MessageMatch = { text: string; hit: Hit }
+
 /** The node whose details are open. A session and a sub-agent have two pages: what it does, and what was said. */
 export type Selection =
-  | { pane: 'session'; id: string; talk?: boolean }
-  | { pane: 'task'; session: string; id: string; talk?: boolean }
+  | { pane: 'session'; id: string; talk?: boolean; match?: MessageMatch }
+  | { pane: 'task'; session: string; id: string; talk?: boolean; match?: MessageMatch }
   | { pane: 'files'; session: string }
   | { pane: 'file'; session: string; path: string }
   | { pane: 'servers'; session: string }

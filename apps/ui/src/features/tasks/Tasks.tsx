@@ -41,6 +41,7 @@ import {
   unplaced,
   taskId,
   taskMarkdown,
+  type Edit,
   type Source,
   type Task,
 } from './model'
@@ -58,10 +59,11 @@ import {
   type Actions,
   type Change,
 } from './Editor'
-import { FileProblem } from './Handoffs'
+import { FileProblem } from './FileProblem'
 import { TaskMap } from './TaskMap'
+import { WholeMap } from './WholeMap'
 import { ChildTasks, ParentTask } from './TaskFamily'
-import { nextTaskName } from './store'
+import { nextTaskName, taskPath } from './store'
 
 const views = [
   ['Board', Columns3],
@@ -216,7 +218,7 @@ function TaskCard({
       <div className="ftCardFoot">
         <span title={labels} className="ftAssigned">
           {assigned.slice(0, 3).map((id) => (
-            <ClientIcon key={id} id={id} />
+            <ClientIcon key={id} w={w} id={id} />
           ))}
           <span className="cut">
             {assigned.length > 2 ? tr('tasks.assignedCount', { count: assigned.length }) : labels}
@@ -271,8 +273,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     [addingChild, showChild] = useState(false),
     [problem, alert] = useState(''),
     [undo, remember] = useState<{
-      before: Task
-      after: Partial<Task>
+      edits: Edit[]
       order?: string[]
       group?: object
     }>()
@@ -294,7 +295,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     manage = view === 'Manage',
     map = view === 'Map'
   const current = tasks.get(selected) ?? (manage ? all[0] : undefined)
-  const focused = current ?? (map ? tasks.get(focus) : undefined) ?? all[0]
+  // On the map without one, all tasks are in view.
+  const focused = current ?? (map ? tasks.get(focus) : undefined)
   const page = useRef<HTMLDivElement>(null)
   const live = current && working(w, current)
   const isDone = current && completed(current, cols)
@@ -320,9 +322,9 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     if (next !== 'Manage') last.current = next
     mode(next)
     if (next === 'Manage' || next === 'Map') {
-      if (next === 'Manage') select(focused?.name || '')
+      if (next === 'Manage') select((focused ?? all[0])?.name || '')
       else {
-        focusOn(current?.name ?? tasks.get(focus)?.name ?? all[0]?.name ?? '')
+        focusOn(current?.name ?? '')
         // Keep the canvas accessible when Details would cover it.
         if (page.current && page.current.clientWidth <= 890) pick('')
       }
@@ -347,10 +349,19 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
       changeView('Map')
       focusOn(t.name)
     },
+    unlink(edits) {
+      if (!edits.length) return
+      alert('')
+      remember({ edits })
+      tasks.putMany(edits.map(({ before, after }) => ({ ...before, ...after })))
+    },
   }
   useEffect(() => {
     const [to, name, target] = ctx.tab.split('/')
-    if (name) {
+    if (to === 'new' && tasks.loaded) {
+      add()
+      ctx.go('tasks')
+    } else if (name) {
       mobile(to === 'manage')
       mode(to === 'manage' ? 'Manage' : 'Board')
       pick(name)
@@ -358,7 +369,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
       // Consume the deep link so choosing the same run again can reopen Manage.
       ctx.go('tasks')
     }
-  }, [ctx.tab])
+  }, [ctx.tab, tasks.loaded])
   useEffect(() => {
     if (scroll.current && !addingChild) scroll.current.scrollTop = 0
   }, [selected, pane])
@@ -370,21 +381,25 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     }, 5000)
     return () => clearTimeout(timer)
   }, [undo, problem])
+  // Escape goes back one step at a time. Only when nothing is open any more it leaves the page.
+  const inside = manage || !!selected || (map && !!focused)
   useEffect(() => {
+    if (!inside) return
     const key = (e: KeyboardEvent) => {
       if (
-        document.querySelector('dialog[open]') ||
+        e.key !== 'Escape' ||
+        document.querySelector('dialog[open], .popAt, .ftStyles, [data-dragging]') ||
         (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable],.tmMain')
       )
         return
-      if (e.key === 'Escape') {
-        if (manage) mode(last.current)
-        else pick('')
-      }
+      e.stopPropagation()
+      if (manage) mode(last.current)
+      else if (selected) pick('')
+      else focusOn('')
     }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [manage])
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [inside, manage, selected])
   const update = (t: Task, patch: Partial<Task>, group?: object, order?: string[]) => {
     const before = tasks.get(t.name)
     if (!before) return
@@ -400,13 +415,13 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     const oldOrder = order && tasks.order
     alert('')
     remember((old) => {
-      const original = group && old?.group === group ? old.before : before
+      const original = group && old?.group === group ? old.edits[0].before : before
       return !order &&
         Object.entries(patch).every(
           ([k, v]) => JSON.stringify(original[k as keyof Task]) === JSON.stringify(v),
         )
         ? undefined
-        : { before: original, after: patch, group, order: oldOrder }
+        : { edits: [{ before: original, after: patch }], group, order: oldOrder }
     })
     if (changedTask) tasks.put({ ...before, ...patch })
     if (order) tasks.setOrder(order)
@@ -484,15 +499,17 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           aria-label={tr('tasks.undoLastEdit')}
           data-tip={tr('tasks.undoLastEdit')}
           onClick={() => {
-            const latest = tasks.get(undo.before.name)
-            if (
-              latest &&
-              Object.entries(undo.after).every(
-                ([k, v]) => JSON.stringify(latest[k as keyof Task]) === JSON.stringify(v),
+            for (const { before, after } of undo.edits) {
+              const latest = tasks.get(before.name)
+              if (
+                !latest ||
+                Object.entries(after).some(
+                  ([k, v]) => JSON.stringify(latest[k as keyof Task]) !== JSON.stringify(v),
+                )
               )
-            ) {
+                continue
               const restore = Object.fromEntries(
-                Object.keys(undo.after).map((k) => [k, undo.before[k as keyof Task]]),
+                Object.keys(after).map((k) => [k, before[k as keyof Task]]),
               )
               if (Object.keys(restore).some((k) => restore[k] !== latest[k as keyof Task]))
                 tasks.put({ ...latest, ...restore })
@@ -534,7 +551,14 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
       <ParentTask w={w} task={current} pick={pick} change={change} />
       <TextFields w={w} t={current} change={change} pick={actions.pick} />
       <Properties w={w} t={current} change={change} />
-      <ChildTasks w={w} task={current} pick={pick} adding={addingChild} show={showChild} />
+      <ChildTasks
+        w={w}
+        task={current}
+        pick={pick}
+        adding={addingChild}
+        show={showChild}
+        unlink={actions.unlink}
+      />
     </>
   )
   const launch = () => current && dialog({ id, view: 'launch', task: current.name })
@@ -563,8 +587,22 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           {!manage && (
             <>
               <div className="ftSpacer" />
-              {map && focused && chooseTask}
-              {!map && (
+              {map && focused ? (
+                <>
+                  <button
+                    className="btn ftWholeButton"
+                    aria-label={tr('tasks.allTasks')}
+                    data-tip={tr('tasks.allTasks')}
+                    onClick={() => {
+                      pick('')
+                      focusOn('')
+                    }}
+                  >
+                    <Network /> <span>{tr('tasks.allTasks')}</span>
+                  </button>
+                  {chooseTask}
+                </>
+              ) : (
                 <>
                   <label className="ftSearch">
                     <Search />
@@ -674,6 +712,8 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               {tr('tasks.clearFilters')}
             </button>
           </Empty>
+        ) : map ? (
+          <WholeMap w={w} tasks={rows} asked={filter + ' ' + q} focus={focusOn} />
         ) : (
           <div className="ftCanvas">
             <div className={view === 'List' ? 'ftList' : 'ftBoard'} onPointerDown={drag}>
@@ -872,9 +912,14 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           w={w}
           task={newTask}
           close={() => create(undefined)}
-          save={(t) => {
+          save={(t, handoff) => {
             if (tasks.versions.has(t.name) || tasks.get(t.name)) t = { ...t, name: nextTaskName(tasks) }
             tasks.put(t, true)
+            if (handoff) {
+              const h = w.notes.get(handoff.note.name) ?? handoff.note
+              const path = taskPath(tasks, t)
+              if (!h.tasks.includes(path)) w.notes.put({ ...h, tasks: [...h.tasks, path] }, true)
+            }
             create(undefined)
             pick(t.name)
             if (manage) mode('Board')

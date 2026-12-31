@@ -18,14 +18,11 @@
   height: 22px;
 }
 
-/*
- * Without a movement of its own it would take the one of a button under the pointer. And in the main menu
- * only the figure under the pointer moves: each of them costs as much there as a large one, on every page.
- */
+/* Still figures ignore hover. In the main menu only working projects move without a hover. */
 .avatar[data-still] :is(.agentSprite, .spriteEyes),
-.sideItem:not(:hover) > .avatar::before,
-.sideItem:not(:hover) > .avatar::after,
-.sideItem:not(:hover) > .avatar :is(.agentSprite, .spriteEyes, .agentCue *) {
+.sideItem:not(:hover) > .avatar:not([data-working])::before,
+.sideItem:not(:hover) > .avatar:not([data-working])::after,
+.sideItem:not(:hover) > .avatar:not([data-working]) :is(.agentSprite, .spriteEyes, .agentCue *) {
   animation: none !important;
 }
 .avatar[data-motion] {

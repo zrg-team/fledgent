@@ -1,22 +1,38 @@
-import { type Client, clients, maxTask, type Request, usesFreehand } from '@fledgent/contracts'
+import {
+  type Client,
+  clients,
+  maxTask,
+  maxFiles,
+  maxFileBytes,
+  type Request,
+  loadsOnDemand,
+  usesFreehand,
+} from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { ExternalLink, Play } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Choices } from '../../components/Choices'
 import { CopyLine } from '../../components/CopyLine'
 import { Modal } from '../../components/Modal'
 import { More } from '../../components/More'
 import { Notice } from '../../components/Notice'
+import { Pick } from '../../components/Pick'
 import { Prompt } from '../../components/Prompt'
 import { useI18n } from '../../i18n/I18nProvider'
 import { needsVault } from '../../lib/agent'
 import { names } from '../../lib/clients'
 import { keyName } from '../../lib/keys'
 import { demo, terminal } from '../../services/api'
+import { AgentAvatar } from '../agents/AgentAvatars'
+import { SelectHandoff, type Selection } from '../tasks/SelectHandoff'
+import { MemberIcon } from '../team/MemberIcon'
+import { useTeam } from '../team/store'
+import { assignedMember } from './assignment'
 import { VaultButton } from '../vault/VaultButton'
 import { AttachFiles } from './AttachFiles'
 import { ChooseClient, stateOf } from './ChooseClient'
+import { editFirstTask, firstMessage, withHandoff } from './firstTask'
 import { focusTerminal } from './focus'
 import { roomFor } from './room'
 import { useAttachments } from './useAttachments'
@@ -34,7 +50,11 @@ export function StartAgent({
   from: {
     id?: string
     client?: Client
+    member?: string
+    owners?: string[]
     prompt?: string
+    task?: string
+    handoff?: Selection
     source?: string
     started?: (id: string, client: Client) => void
   }
@@ -43,11 +63,12 @@ export function StartAgent({
   /** What went wrong. */
   children: ReactNode
 }) {
-  const { t } = useI18n()
+  const { t, fmt } = useI18n()
   const { agents } = ctx.db
   const [id, setId] = useState(from.id ?? ctx.a.id),
-    [picked, choose] = useState(from.client),
-    [task, setTask] = useState(from.prompt ?? ''),
+    [picked, choose] = useState<Client>(),
+    [chosen, select] = useState(from.member),
+    [draft, setDraft] = useState(() => withHandoff({ text: from.prompt ?? '' }, from.handoff, t)),
     [last, setLast] = useState(false),
     [busy, setBusy] = useState(false)
   const lock = useRef(false),
@@ -60,8 +81,39 @@ export function StartAgent({
     return focusTerminal
   }, [])
   const a = agents.find((x) => x.id === id) ?? ctx.a
-  // Without a wish it is the client that is here and that this agent has a profile for.
-  const client = picked ?? [a.client, ...clients].find((c) => stateOf(a, c) === 'ready') ?? a.client
+  const team = useTeam(a.id)
+  // Choosing Main ('') overrides the assigned member, even on a task with several owners.
+  const member =
+    chosen === undefined
+      ? assignedMember(from.owners ?? [], team.members)
+      : team.members.find((m) => m.id === chosen)
+  const requested = !!chosen || (chosen === undefined && !!from.owners?.length)
+  const choosing = requested && !team.loaded && !team.error
+  const missing = requested && !choosing && (!!team.error || (!!chosen && !member))
+  const who = useMemo(
+    () => [
+      {
+        id: '',
+        name: t('terminals.mainAgent'),
+        about: t('terminals.projectDefault'),
+        mark: <AgentAvatar id={a.id} />,
+      },
+      ...team.members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        about: m.title || t('team.member'),
+        mark: <MemberIcon member={m} project={a} size={22} />,
+      })),
+    ],
+    [a, team.members, t],
+  )
+  // A preference on the member wins over a co-owner client. The user may change it for this run.
+  const client =
+    picked ??
+    member?.client ??
+    from.client ??
+    [a.client, ...clients].find((c) => stateOf(a, c) === 'ready') ??
+    a.client
   const profile = a.profiles[client],
     state = stateOf(a, client),
     able = state === 'ready'
@@ -74,7 +126,7 @@ export function StartAgent({
   }
   const locked = !demo && needsVault(ctx.db, a),
     freehand = usesFreehand(a),
-    waits = busy || attached.reading
+    waits = busy || attached.reading || choosing || missing
 
   /** The profile is saved first, because the client reads it when it starts. */
   const prepare = async () => profile.state === 'ready' || (await own.send({ op: 'install', client }))
@@ -91,17 +143,22 @@ export function StartAgent({
       setBusy(false)
     }
   }
-  const tooLong = task.trim().length > maxTask || (!!from.started && !task.trim())
+  const { task, file } = useMemo(() => firstMessage(draft, t), [draft, t])
+  const handoff = draft.handoff?.selection
+  const showLength = !!from.started || !!handoff || draft.text.length > maxTask
+  const full = !!file && !attached.fits(file.size)
+  const invalidTask = task.length > maxTask || (!!from.started && !task) || full
   const here = () =>
     start(async () => {
       const next = await terminal.start({
         agent: a.id,
         client,
         size: roomFor(),
-        ...(task.trim() && { task: task.trim() }),
-        ...(attached.files.length && { files: attached.sent() }),
-        ...(last && { resume: 'last' }),
+        ...(task && { task }),
+        ...((attached.files.length || file) && { files: await attached.sent(file) }),
+        ...(member ? { member: member.id } : last ? { resume: 'last' } : {}),
       })
+      handoff?.usedBy(next, client)
       await ctx.terminals.refresh()
       if (from.started) from.started(next, client)
       else ctx.openTerminal(next)
@@ -116,7 +173,7 @@ export function StartAgent({
         className="form"
         onSubmit={(e) => {
           e.preventDefault()
-          if (able && !locked && !waits && !tooLong) void here()
+          if (able && !locked && !waits && !invalidTask) void here()
         }}
       >
         <div className="formPart">
@@ -124,15 +181,16 @@ export function StartAgent({
           <label>
             <span className="between">
               {t('terminals.task')}{' '}
-              <small>{from.started ? task.length + ' / ' + maxTask : t('terminals.optional')}</small>
+              <small>{showLength ? task.length + ' / ' + maxTask : t('terminals.optional')}</small>
             </span>
             <textarea
+              key={a.id}
               ref={field}
-              rows={from.started ? 8 : 3}
-              maxLength={from.started ? undefined : maxTask}
-              value={task}
+              rows={from.started || handoff ? 8 : 3}
+              maxLength={showLength ? undefined : maxTask}
+              value={draft.text}
               placeholder={t('terminals.taskHint')}
-              onChange={(e) => setTask(e.target.value)}
+              onChange={(e) => setDraft(editFirstTask(draft, e.target.value))}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
                 e.preventDefault()
@@ -140,11 +198,59 @@ export function StartAgent({
               }}
             />
           </label>
-          {from.started && task.trim().length > maxTask && (
-            <Notice kind="warn">{t('tasks.shortenPrompt')}</Notice>
+          {task.length > maxTask && <Notice kind="warn">{t('tasks.shortenPrompt')}</Notice>}
+          {file && (
+            <Notice kind={full ? 'warn' : ''}>
+              {t('tasks.handoffAttachment')}
+              {full &&
+                ' ' + t('terminals.attachFull', { count: maxFiles, size: fmt.bytes(maxFileBytes) })}
+            </Notice>
           )}
-          <AttachFiles attached={attached} done={() => field.current?.focus()} />
+          <AttachFiles attached={attached} done={() => field.current?.focus()}>
+            <SelectHandoff
+              key={a.id}
+              ctx={own}
+              task={from.task}
+              value={handoff}
+              disabled={busy}
+              choose={(next) => {
+                const updated = withHandoff(draft, next, t)
+                setDraft(updated)
+                const at = updated.handoff?.start ?? updated.text.length
+                // The underlying form is inert until the picker has closed.
+                requestAnimationFrame(() => {
+                  field.current?.focus()
+                  field.current?.setSelectionRange(at, at)
+                })
+              }}
+            />
+          </AttachFiles>
         </div>
+        {choosing ? (
+          <small role="status">{t('common.reading')}</small>
+        ) : (
+          (team.members.length > 0 || missing) && (
+            <div className="formPart">
+              <span className="formName">{t('terminals.who')}</span>
+              <Pick
+                label={t('terminals.who')}
+                items={who}
+                chosen={missing ? '?' : (member?.id ?? '')}
+                choose={(id) => {
+                  select(id)
+                  choose(undefined)
+                  setLast(false)
+                }}
+              />
+              {missing && (
+                <Notice kind="warn">
+                  {t(team.error ? 'terminals.teamUnavailable' : 'terminals.memberGone')}
+                </Notice>
+              )}
+              {member && !loadsOnDemand(a) && <Notice kind="warn">{t('terminals.promptOnly')}</Notice>}
+            </div>
+          )
+        )}
         <div className="formPart">
           <span className="formName">{t('common.client')}</span>
           <ChooseClient a={a} chosen={client} choose={choose} />
@@ -169,7 +275,17 @@ export function StartAgent({
             {agents.length > 1 && (
               <label>
                 {t('terminals.project')}
-                <select value={a.id} onChange={(e) => setId(e.target.value)}>
+                <select
+                  value={a.id}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setDraft(withHandoff(draft, undefined, t))
+                    setId(e.target.value)
+                    select('')
+                    choose(undefined)
+                    setLast(false)
+                  }}
+                >
                   {agents.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}
@@ -186,7 +302,7 @@ export function StartAgent({
                 choose={setLast}
                 items={[
                   { id: false, name: t('terminals.beginNew') },
-                  { id: true, name: t('terminals.beginLast') },
+                  { id: true, name: t('terminals.beginLast'), disabled: !!member || missing },
                 ]}
               />
             </div>
@@ -194,7 +310,9 @@ export function StartAgent({
         )}
       </form>
       {/* These have buttons and a form of their own. */}
-      {!from.started && <Others ctx={own} able={able && !busy && !locked} outside={outside} />}
+      {!from.started && !handoff && !member && !missing && !choosing && (
+        <Others ctx={own} able={able && !busy && !locked} outside={outside} />
+      )}
       <div className="formEnd">
         <small>
           {able && profile.state !== 'ready' && (
@@ -210,9 +328,9 @@ export function StartAgent({
           {t('common.cancel')}
         </button>
         {locked && able ? (
-          <VaultButton ctx={own} launch={tooLong ? undefined : here} />
+          <VaultButton ctx={own} launch={invalidTask || waits ? undefined : here} />
         ) : (
-          <button className="btn primary" form={form} disabled={!able || waits || tooLong}>
+          <button className="btn primary" form={form} disabled={!able || waits || invalidTask}>
             <Play />
             {t(busy ? 'terminals.starting' : 'terminals.start')}
             {!busy && <kbd>{keyName('↵')}</kbd>}

@@ -22,7 +22,8 @@ export function choicesOf(plan: Plan, clients: readonly Client[], language: stri
     return typeof answer === 'number' ? [{ gap: x.id, side: x.sides[answer]!.key }] : []
   })
   return {
-    ...{ clients: [...clients], picks, left, alike: autos.sync, freehand: autos.freehand },
+    ...{ clients: [...clients], picks, left, alike: autos.sync },
+    ...{ onDemand: autos.onDemand, freehand: autos.freehand },
     // In a new project nobody has seen what differs in the settings of the user.
     ...((plan.fixed || autos.sync) && { rest: rule }),
     ...(autos.memories && { tidy: { language } }),

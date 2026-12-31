@@ -233,6 +233,39 @@ fn set(out: &mut String, place: usize, set: Option<u8>) {
 }
 
 impl Screen {
+    /// Just the recent rows, retaining styles so callers can distinguish text
+    /// from tool indicators. No cursor restoration, hidden buffers or palette.
+    pub fn preview(&self) -> String {
+        const ROWS: usize = 120;
+        const BYTES: usize = 32 * 1024;
+        let mut out = String::new();
+        let grid = if self.on_other { &self.other } else { &self.main };
+        if !self.on_other {
+            let keep = ROWS.saturating_sub(grid.lines.len());
+            for (row, place) in self.past.rows().skip(self.past.len().saturating_sub(keep)) {
+                if !row.wrapped {
+                    out.push('\n');
+                }
+                out.push_str(self.past.text(place));
+            }
+        }
+        for line in grid.lines.iter().skip(grid.lines.len().saturating_sub(ROWS)) {
+            if !line.wrapped {
+                out.push('\n');
+            }
+            row(line, &self.shelf, &mut out);
+        }
+        if out.len() > BYTES {
+            // Drop a whole partial line, never the style prefix of a bullet.
+            let start = out.len() - BYTES;
+            let Some(i) = out.as_bytes()[start..].iter().position(|b| *b == b'\n') else {
+                return String::new();
+            };
+            out.drain(..start + i + 1);
+        }
+        out
+    }
+
     /// The text that draws all of this on an empty terminal of the same size.
     pub fn picture(&self) -> String {
         let mut out = String::with_capacity(self.past.bytes() + 8192);

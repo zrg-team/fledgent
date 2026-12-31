@@ -31,6 +31,8 @@
 
   /* The rest only depends on whether the theme is dark or light. */
   color-scheme: dark;
+  --level-simple: #78dcb0;
+  --level-usual: #93c5fd;
   --caution: #f0c490;
   --caution-soft: #2d251c;
   --caution-edge: #775c38;
@@ -77,6 +79,8 @@
   --bit-head: #123d2b;
   --bit-limbs: #477632;
   --bit-face: #d5ff67;
+  --level-simple: #146747;
+  --level-usual: #1d56a1;
   --caution: #875000;
   --caution-soft: #fdf0d9;
   --caution-edge: #d9ab62;

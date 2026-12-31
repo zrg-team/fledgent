@@ -9,9 +9,9 @@ export function ToolList({ r, checking }: { r: Route; checking: boolean }) {
     tools = known ? [{ name: known.tool, description: t(`toolAbout.${known.tool}`) }] : r.tools
   return (
     <section>
-      <h3>{tools ? t('freehand.serverTools', { count: tools.length }) : t('mcp.colTools')}</h3>
+      <h3>{tools ? t('mcp.toolCount', { count: tools.length }) : t('mcp.colTools')}</h3>
       {!tools ? (
-        <small>{t(checking ? 'freehand.serverCounting' : 'mcp.toolsNever')}</small>
+        <small>{t(checking ? 'mcp.counting' : 'mcp.toolsNever')}</small>
       ) : (
         tools.length > 0 && (
           <ul className="rowList serverTools">

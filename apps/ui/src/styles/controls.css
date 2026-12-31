@@ -471,10 +471,6 @@ select option {
   height: 15px;
   color: var(--accent);
 }
-.pick .avatar {
-  width: 18px;
-  height: 18px;
-}
 .pick > svg:last-child {
   width: 14px;
   height: 14px;

@@ -113,12 +113,16 @@ pub struct Query {
     pub client: Option<Client>,
     /// Last used before this moment.
     pub before: Option<i64>,
+    /// Last used at this moment or later.
+    pub after: Option<i64>,
     pub text: Option<String>,
     pub packed: Option<bool>,
     /// Leaves out what a client made for itself.
     pub own: bool,
     /// `client:key` of single sessions.
     pub keys: Option<HashSet<String>>,
+    /// The same for those that are left out.
+    pub without: HashSet<String>,
     pub sort: Sort,
     pub from: usize,
     pub count: usize,

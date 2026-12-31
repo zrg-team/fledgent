@@ -5,9 +5,10 @@ import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import type { DetailsProps } from '../Details'
 import { Elapsed } from '../Elapsed'
+import { acrossTrees } from '../groups'
 import { titleOf } from '../model'
 import { useActs } from '../acts'
-import { outsideOf, sumOf, wholeOf } from '../resources'
+import { loadOf, outsideOf, sumOf, wholeOf } from '../resources'
 import { SiteLink } from '../SiteLink'
 import { StopButton } from '../StopButton'
 import { Figures, LeadRow, Part, UseHead } from './parts'
@@ -16,56 +17,80 @@ import { Figures, LeadRow, Part, UseHead } from './parts'
 export function FolderPane({ ctx, live, sessions, open, tree }: DetailsProps & { tree?: LiveTree }) {
   const { t, fmt } = useI18n()
   const here = sessions.filter((s) => !s.ended && (!tree || s.tree === tree.id))
+  const linked = tree ? [...acrossTrees(sessions)].filter((x) => x.tree === tree.id) : []
   const all = tree ? sumOf(here.flatMap((s) => s.processes)) : wholeOf(live, sessions)
   const outside = live.programs
+  const counts = new Map<string, number>()
+  if (!tree) for (const s of here) if (s.tree) counts.set(s.tree, (counts.get(s.tree) ?? 0) + 1)
   return (
     <>
       <div className="eyeline">{t(tree ? 'running.worktree' : 'running.folder')}</div>
       <h2>{tree?.branch ?? tree?.id ?? ctx.a.root.split(/[\\/]/).filter(Boolean).at(-1)}</h2>
       <CopyLine text={tree?.path ?? ctx.a.root} copy={ctx.copy} />
-      <Part
-        name={t('running.computer')}
-        value={t('running.loadShort', {
-          cpu: fmt.percent(all.cpu / 100),
-          memory: fmt.bytes(all.memory),
-        })}
-      >
-        <div className="rnUse" role="table">
-          <UseHead />
-          {here.map((s) => (
-            <div role="row" key={s.id}>
-              <span role="cell">
-                <button className="rnUnfold" onClick={() => open({ pane: 'session', id: s.id })}>
-                  <Logo index={clients.indexOf(s.client)} />
-                  <span className="cut">{titleOf(s) ?? names[s.client]}</span>
-                </button>
-              </span>
-              <Figures sum={sumOf(s.processes)} />
+      {linked.length > 0 && (
+        <Part name={t('running.linkedTasks', { count: linked.length })}>
+          <ul className="rowList">
+            {linked.map(({ s, task }) => (
+              <LeadRow
+                key={s.id + '/' + task.id}
+                name={task.title || t(`running.one_${task.kind}`)}
+                about={titleOf(s) ?? names[s.client]}
+                act={() => open({ pane: 'task', session: s.id, id: task.id })}
+              />
+            ))}
+          </ul>
+        </Part>
+      )}
+      {(!tree || here.length > 0 || !linked.length) && (
+        <Part
+          name={t('running.computer')}
+          value={
+            all.count > 0 &&
+            t('running.loadShort', {
+              cpu: fmt.percent(all.cpu / 100),
+              memory: fmt.bytes(all.memory),
+            })
+          }
+        >
+          <div className="rnUse" role="table">
+            <UseHead />
+            {here.map((s) => (
+              <div role="row" key={s.id}>
+                <span role="cell">
+                  <button className="rnUnfold" onClick={() => open({ pane: 'session', id: s.id })}>
+                    <Logo index={clients.indexOf(s.client)} />
+                    <span className="cut">{titleOf(s) ?? names[s.client]}</span>
+                  </button>
+                </span>
+                <Figures sum={loadOf(s)} />
+              </div>
+            ))}
+            {!tree && outside.length > 0 && (
+              <div role="row">
+                <span role="cell">
+                  <button className="rnUnfold" onClick={() => open({ pane: 'outside' })}>
+                    <span className="cut">{t('running.outside')}</span>
+                  </button>
+                </span>
+                <Figures sum={outsideOf(live)} />
+              </div>
+            )}
+            <div role="row" data-sum>
+              <span role="cell">{t('running.processes', { count: all.count })}</span>
+              <Figures sum={all} />
             </div>
-          ))}
-          {!tree && outside.length > 0 && (
-            <div role="row">
-              <span role="cell">
-                <button className="rnUnfold" onClick={() => open({ pane: 'outside' })}>
-                  <span className="cut">{t('running.outside')}</span>
-                </button>
-              </span>
-              <Figures sum={outsideOf(live)} />
-            </div>
-          )}
-          <div role="row" data-sum>
-            <span role="cell">{t('running.processes', { count: all.count })}</span>
-            <Figures sum={all} />
           </div>
-        </div>
-        <small>
-          {t('running.ofComputer', {
-            percent: fmt.percent(all.memory / live.room),
-            room: fmt.bytes(live.room),
-          })}{' '}
-          {t('running.countedOnce')}
-        </small>
-      </Part>
+          <small>
+            {all.count > 0 &&
+              live.room > 0 &&
+              t('running.ofComputer', {
+                percent: fmt.percent(all.memory / live.room),
+                room: fmt.bytes(live.room),
+              }) + ' '}
+            {t('running.countedOnce')}
+          </small>
+        </Part>
+      )}
       {!tree && live.trees.length > 0 && (
         <Part name={t('running.worktrees', { count: live.trees.length })}>
           <ul className="rowList">
@@ -74,7 +99,7 @@ export function FolderPane({ ctx, live, sessions, open, tree }: DetailsProps & {
                 key={x.id}
                 name={x.branch ?? x.id}
                 about={t('running.sessionsHere', {
-                  count: sessions.filter((s) => s.tree === x.id && !s.ended).length,
+                  count: counts.get(x.id) ?? 0,
                 })}
                 act={() => open({ pane: 'tree', id: x.id })}
               />

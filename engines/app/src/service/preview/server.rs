@@ -1,12 +1,14 @@
 //! Shows a project to this computer only: its files, or the website that its own program serves.
 use super::{
     files::{end_of, kind_of, link, name_in, type_of, within, Found, Kind, PAGE, SCRIPT},
+    generated::Image,
     still::{still, RULES},
     viewer::viewer,
 };
 use crate::{
     contracts::ALL,
     fault::Res,
+    home::random,
     http::{head, pass_on, Asked, Said, Server},
     learning::documents::places::changed_at,
     paths::{dirname, join},
@@ -111,6 +113,8 @@ impl Target {
 
 #[derive(Default)]
 struct State {
+    /// Only the images explicitly opened in the app. Pages cannot request a client path.
+    images: IndexMap<String, Image>,
     /// The folder of the page that is open. Pages often count from there and not from the project.
     home: String,
     viewers: HashMap<u64, TcpStream>,
@@ -188,6 +192,15 @@ impl PreviewServer {
     pub fn still(&self, name: &str) -> String {
         format!("{}{STILL}{}", self.url(), link(name))
     }
+    pub fn image(&self, image: Image) -> String {
+        let key = random(20);
+        let mut state = self.shop.state.lock();
+        if state.images.len() >= 64 {
+            state.images.shift_remove_index(0);
+        }
+        state.images.insert(key.clone(), image);
+        format!("{}{OWN}image/{key}", self.url())
+    }
     pub fn close(&self) {
         let mut state = self.shop.state.lock();
         state.closed = true;
@@ -238,6 +251,25 @@ impl Shop {
         }
     }
     fn part(&self, name: &str, asked: &mut Asked) -> io::Result<()> {
+        if let Some(path) = name.strip_prefix("image/").and_then(name_in) {
+            if !matches!(asked.method.as_str(), "GET" | "HEAD") {
+                return refuse(asked, 405);
+            }
+            let (key, file) =
+                path.split_once('/').map_or((path.as_str(), None), |(key, file)| (key, Some(file)));
+            let Some(image) = self.state.lock().images.get(key).cloned() else {
+                return refuse(asked, 404);
+            };
+            let Some(found) = image.found() else { return refuse(asked, 404) };
+            if let Some(file) = file {
+                let kind = type_of(&end_of(file)).filter(|_| file == image.name());
+                let Some(kind) = kind else { return refuse(asked, 404) };
+                return send(asked, &found.file, found.is.len(), kind);
+            }
+            let name = format!("__fledgent/image/{key}/{}", image.name());
+            let page = viewer(&name, &found, Say::english());
+            return asked.answer(200, &with(&[("Content-Type", PAGE)]), page.as_bytes());
+        }
         let script = |asked: &mut Asked, text: &[u8]| {
             asked.answer(200, &with(&[("Content-Type", SCRIPT)]), text)
         };

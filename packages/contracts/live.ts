@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Client } from './clients'
 import type { Request } from './index'
+import type { ProjectFile } from './files'
 import { Resume, type PatchLine } from './terminal'
 
 const id = z.string().min(1).max(100)
@@ -109,17 +110,23 @@ export type LiveSession = {
   tasks: LiveTask[]
   /** Sub-agents and background work that ended, newest first. */
   past: PastTask[]
-  /** Only in a look at all folders: where it has to go on, and what shows it. */
+  /** Only in a look at all folders, the absolute path where the session can resume. */
   dir?: string
   /** `agent` means that another session or Fledgent itself started it for a task. */
   host?: 'terminal' | 'app' | 'agent'
+  /** The host program's lowercase executable name when known. An in-app terminal has its own ID. */
   app?: string | null
 }
 /** Work that Fledgent gives to a client itself, such as comparing memories or testing a skill. */
 export type LiveRun = {
+  member?: string
+  memberName?: string
+  question?: string
+  round?: string
+  title?: string
   id: string
   /** What it is for. */
-  op: Request['op']
+  op: Request['op'] | 'teamAsk'
   /** The project. Without one it is about the whole computer. */
   agent: string | null
   client: Client
@@ -272,8 +279,12 @@ export type LiveWorks = { sessions: (LiveDone | null)[]; more: boolean }
 export type LiveUsual = { sessions: Pick<LiveDone, 'client' | 'key' | 'work' | 'changed'>[] }
 /** `patch` is null when the log only names the file, and Git does not know it either. */
 export type LiveChange = { patch: PatchLine[] | null; sinceCommit: boolean; text: string }
-/** Null for a file that is no text. */
-export type LiveChanged = { file: LiveChange | null }
+export type LiveChanged = {
+  /** Null when there is no inline text, including large or binary files. */
+  file: LiveChange | null
+  /** Only when the selected session's file is at this path in the project checkout. */
+  project?: ProjectFile
+}
 /** What it said or wrote can still be read. */
 export type PastTask = Pick<
   LiveTask,

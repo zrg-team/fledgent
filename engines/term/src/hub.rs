@@ -36,6 +36,7 @@ pub enum Act {
     Resize { cols: u16, rows: u16 },
     Stop,
     Look(bool),
+    Preview,
 }
 
 /// Other programs of this computer can reach the port too. Only the app knows both words: it
@@ -117,6 +118,7 @@ impl Hub {
         let mut s = self.state();
         s.size = size;
         s.draw(|terminal| terminal.screen.resize(size.cols.into(), size.rows.into()));
+        s.shown = Instant::now();
         for line in s.lines.iter_mut().filter(|line| line.looks) {
             line.say(&json!({ "cols": size.cols, "rows": size.rows }));
         }
@@ -180,8 +182,22 @@ impl Hub {
         let id = self.state().join(stream, old);
         let hub = self.clone();
         thread::spawn(move || hub.write(id, output));
+        let mut last_preview = None;
         for line in input.lines().map_while(Result::ok) {
             match serde_json::from_str(&line) {
+                Ok(Act::Preview) => {
+                    // Sampling a chat reply must not attach an interactive reader
+                    // or change who answers terminal queries.
+                    let mut s = self.state();
+                    if last_preview != Some(s.shown) {
+                        last_preview = Some(s.shown);
+                        let text = catch_unwind(AssertUnwindSafe(|| s.terminal.screen.preview()));
+                        if let Some(line) = s.lines.iter_mut().find(|line| line.id == id) {
+                            line.say(&json!({"preview": text.unwrap_or_default()}));
+                            self.changed();
+                        }
+                    }
+                }
                 Ok(Act::Look(looks)) => {
                     self.state().look(id, looks);
                     self.changed();

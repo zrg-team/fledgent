@@ -2,7 +2,6 @@ export const storage = {
   title: 'Storage',
   subtitle: 'Your agents use {used}',
   subtitleFree: 'Your agents use {used} · {free} free on this disk',
-  aboutAgent: 'What its sessions take on this disk',
   measuring: 'Measuring…',
   clean: 'Clean up',
   cleanSize: 'Clean up {size}',
@@ -102,7 +101,6 @@ export const storage = {
     other: '{count} left alone because they are in use',
   },
   failed: { one: '{count} could not be changed', other: '{count} could not be changed' },
-  note: 'Sizes on this computer. A session counts with its sub-agents.',
   method: 'What is counted and what happens',
   methodScope:
     'All sessions of your clients in every folder of this computer are counted, and what the clients keep besides them. Nothing leaves your computer.',

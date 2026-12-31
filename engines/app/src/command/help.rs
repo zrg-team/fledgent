@@ -63,13 +63,18 @@ const GROUPS: &[&[Line]] = &[
         ("apps remove APP [--keep]", "apps_remove"),
     ],
     &[
+        ("on-demand on|off", "on_demand"),
+        ("freehand on|off", "freehand"),
         ("mcp [list] | mcp enable NAME | mcp disable NAME", "mcp"),
+        ("mcp use NAME | mcp leave NAME", "mcp_use"),
+        ("mcp install NAME --client CLIENT", "mcp_install"),
         ("mcp add < FILE | mcp remove NAME", "mcp_add"),
     ],
     &[
         ("memory [NAME] | memory find WORDS", "memory"),
-        ("memory add KIND \"TITLE\" \"TEXT\"", "memory_add"),
-        ("memory change NAME \"TEXT\" | memory remove NAME", "memory_change"),
+        ("memory add KIND \"TITLE\" \"TEXT\" [--search \"WORDS\"]", "memory_add"),
+        ("memory change NAME [\"TEXT\"] [--search \"WORDS\"]", "memory_change"),
+        ("memory remove NAME", "memory_remove"),
     ],
     &[
         ("sync [show ID]", "sync"),

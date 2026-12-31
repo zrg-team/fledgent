@@ -141,8 +141,8 @@ export async function contractList(plugins = []) {
   const values = {
     names,
     clients: c.each((x) => {
-      const { name, guide, freehand } = c.clientFacts[x]
-      return { name, guides: guide.names, bash: freehand.bash, off: freehand.off }
+      const { name, guide, freehand, readsSkills } = c.clientFacts[x]
+      return { name, guides: guide.names, bash: freehand.bash, readsSkills, off: freehand.off }
     }),
     texts: Object.fromEntries(inEach),
     presetAbout: catalogs.en.messages.presetAbout,

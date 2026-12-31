@@ -52,6 +52,7 @@ import type {
   StorageTotals,
   StoredIds,
   StoredPage,
+  TeamSessions,
   StoredSession,
   TerminalAsk,
   CompactPage,
@@ -171,6 +172,8 @@ export async function progress(): Promise<Progress[] | undefined> {
 }
 
 /** A question that needs an answer of its own, not the snapshot. */
+export const teamRequest = <T extends import('@fledgent/contracts').TeamReply>(q: import('@fledgent/contracts').TeamAsk) => ask<T>(q)
+
 async function ask<T extends AskReply['data']>(message: Ask): Promise<T> {
   const result = native ? await desktop(message) : await web(message)
   if (!result.ok) throw new MessageError(result.message ?? result.error)
@@ -302,6 +305,7 @@ const stored = {
   parts: () => ask<StorageParts>({ op: 'storageParts' }),
   sessions: (q: SessionQuery) => ask<StoredPage>({ op: 'storageSessions', ...q }),
   ids: (q: SessionFilter) => ask<StoredIds>({ op: 'storageIds', ...q }),
+  team: (agent: string, each: number) => ask<TeamSessions>({ op: 'storageTeam', agent, each }),
 }
 export let storage: typeof stored = stored
 
@@ -327,6 +331,7 @@ const finds = {
   /** Which of these names fit, the best first. Only the page knows them in the language of the user. */
   names: (q: Find<'findNames'>) =>
     ask<FoundName[]>({ op: 'findNames', ...q }).catch(() => namesWith(q.text, q.names, q.count)),
+  running: (q: Find<'findRunning'>) => ask<number[]>({ op: 'findRunning', ...q }),
   files: (q: Find<'findFiles'>) => ask<FoundFiles>({ op: 'findFiles', ...q }),
   /** Files that have the words in their text, with the best lines of each. */
   lines: (q: Find<'findLines'>) => ask<FoundLines>({ op: 'findLines', ...q }),
@@ -372,8 +377,13 @@ const results = {
   list: (id: string, session?: ResultSession) => ask<Results>({ op: 'previewList', id, session }),
   read: (id: string, path: string) => ask<ResultText>({ op: 'previewRead', id, path }),
   /** The address of a result. The sample has the page itself instead. */
-  open: async (id: string, path: string, locale?: string): Promise<{ url: string; page?: string }> => ({
-    url: await ask<string>({ op: 'previewOpen', id, path, locale }),
+  open: async (
+    id: string,
+    path: string,
+    locale?: string,
+    generated?: ResultSession,
+  ): Promise<{ url: string; page?: string }> => ({
+    url: await ask<string>({ op: 'previewOpen', id, path, locale, generated }),
   }),
   /** The address of a small picture, or null when there is nothing to draw. */
   still: async (id: string, path: string): Promise<{ url: string | null; page?: string }> => ({
@@ -381,7 +391,12 @@ const results = {
   }),
   run: (id: string, install: boolean) => ask<null>({ op: 'previewRun', id, install }),
   stop: (id: string) => ask<null>({ op: 'previewStop', id }),
-  show: (id: string, path: string, where: 'browser' | 'folder' | 'program', locale?: string) =>
-    ask<null>({ op: 'previewShow', id, path, where, locale }),
+  show: (
+    id: string,
+    path: string,
+    where: 'browser' | 'folder' | 'program',
+    locale?: string,
+    generated?: ResultSession,
+  ) => ask<null>({ op: 'previewShow', id, path, where, locale, generated }),
 }
 export let preview: typeof results = results

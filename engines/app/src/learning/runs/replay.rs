@@ -1,5 +1,4 @@
-//! One question to a signed-in client, on the user's own subscription. No API key is involved. Only
-//! after the user agreed: one fresh context for each prompt, never a live session of a project.
+//! An isolated one-off request. Interactive Team chats never enter this runner.
 use crate::{
     clients::{own, question::Question, start::executable},
     fault,
@@ -41,8 +40,11 @@ fn excuse(said: &Said) -> String {
 struct Room(String);
 impl Room {
     fn new(world: &World) -> Res<Self> {
-        let dir = join(&[&world.temp(), &format!("ra-replay-{}", random(6))]);
-        fs::create_dir_all(&dir)?;
+        let key = random(6);
+        let dir = join(&[&world.temp(), &format!("ra-replay-{key}")]);
+        fs::create_dir_all(world.temp())?;
+        fs::create_dir(&dir)?;
+        crate::home::private(&dir, 0o700)?;
         Ok(Room(real(&dir)?))
     }
 }
@@ -69,6 +71,7 @@ impl<'a> From<&'a Agent> for Who<'a> {
     }
 }
 pub struct Bounds<'a> {
+    pub team: bool,
     /// The longest answer that is fine.
     pub most: usize,
     /// How long it may take.
@@ -84,7 +87,16 @@ pub struct Bounds<'a> {
 pub fn replay(world: &World, a: Who, client: Client, prompt: &str, bounds: &Bounds) -> Res<String> {
     let line = executable(world, a.root, client, a.root)?;
     let room = Room::new(world)?;
-    let asking = own(client).ask(Question { world, root: a.root, line, room: &room.0, prompt })?;
+    let team = bounds.team;
+    if team && !crate::clients::question::supported(client, &line, &room.0) {
+        return Err(fault!("permissionChanged"));
+    }
+    let q = Question { world, root: a.root, line, room: &room.0, prompt, team };
+    let mut asking = own(client).ask(q)?;
+    if team {
+        let vars = asking.env.get_or_insert_with(|| crate::terminal::clean(world));
+        vars.retain(|(key, _)| !key.starts_with("FLEDGENT_SESSION_") && key != "FLEDGENT_MCP_PIPE");
+    }
     let mut job = Job::new(&asking.line[0], &asking.line[1..], bounds.wait);
     (job.dir, job.env, job.input) = (Some(&*room.0), asking.env, asking.input.as_bytes());
     (job.most, job.stops, job.started) = (1 << 21, bounds.stops, Some(bounds.started));
@@ -95,7 +107,7 @@ pub fn replay(world: &World, a: Who, client: Client, prompt: &str, bounds: &Boun
     }
     let text = match asking.answer {
         Some(answer) => answer(&said.out),
-        None => receipt(world, &world.data, a.id, client, &said.out)?
+        None => receipt(world, &world.data, a.id, client, &said.out, false)?
             .map(|text| js::trim(&text).to_owned()),
     };
     let text = text.filter(|text| !js::trim(text).is_empty());
@@ -118,7 +130,7 @@ mod tests {
     use serde_json::{json, Value};
     fn bounds(most: usize) -> Bounds<'static> {
         let wait = Duration::from_secs(60);
-        Bounds { most, wait, stops: &[], started: &|_| (), refused: &|_| () }
+        Bounds { team: false, most, wait, stops: &[], started: &|_| (), refused: &|_| () }
     }
     #[test]
     fn a_client_says_itself_why_there_is_no_answer() {

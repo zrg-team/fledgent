@@ -174,6 +174,76 @@ test(
   },
 )
 
+test('memories without words for the search get some', { timeout: 120000 }, async (t) => {
+  const given = {
+    'run.md': ['unit test', 'quality check', 'pnpm test'],
+    'again.md': ['regression'],
+    'port.md': ['localhost', 'Sommer-2026!', 'địa chỉ'],
+  }
+  /** What becomes of these: without what the note says anyway, and without a password. */
+  const words = {
+    'run.md': 'unit test, quality check',
+    'again.md': 'regression',
+    'port.md': 'localhost, địa chỉ',
+  }
+  const start = async () => {
+    const w = await shop(t, '')
+    const notes = Object.entries(given).map(([id, words]) => ({ id, words }))
+    w.put('words.txt', JSON.stringify({ notes }))
+    const room = async () => (await w.tidy()).places[0]
+    const named = (text, name) => text.replace('\nmetadata:', `\nsearch: ${words[name]}\nmetadata:`)
+    return { ...w, room, named }
+  }
+  const w = await start()
+  w.says(merge)
+  const before = (await w.room()).words
+  assert.deepEqual([before.notes, before.questions, before.tokens > 0], [3, 1, true])
+  const find = async (text) =>
+    (await w.ask({ op: 'memoryFind', text, count: 5, place: w.id })).list.map((hit) => hit.title)
+  assert.deepEqual(await find('localhost'), [])
+
+  // One look asks both, and all memories wait as one change.
+  assert.equal((await w.look()).found, 2)
+  assert.equal(w.asked().length, 2)
+  assert.ok(!w.asked().join().includes('Sommer-2026'), 'a password stays here')
+  const { changes, words: rest } = await w.room()
+  assert.deepEqual([changes.map((c) => c.kind), rest.notes], [['merge', 'words'], 0])
+  const change = changes[1]
+  assert.deepEqual([change.safe, change.fate, change.notes.length], [true, 'make', 3])
+  assert.deepEqual(change.added.map((f) => f.text).sort(), Object.values(words).sort())
+  assert.deepEqual(w.files(), w.notes, 'nothing was changed yet')
+
+  // Only the line with the words is new, and it can be taken back.
+  const { token } = (await w.ask({ op: 'memoryApply', place: w.id, change: change.id })).memory
+  const now = Object.entries(w.notes).map(([name, text]) => [
+    name,
+    words[name] ? w.named(text, name) : text,
+  ])
+  assert.deepEqual(w.files(), Object.fromEntries(now))
+  assert.deepEqual(await find('localhost'), ['Dev server'])
+  const [done] = (await w.room()).done
+  assert.deepEqual([done.kind, done.count, done.id, done.auto], ['words', 3, null, false])
+  await w.ask({ op: 'memoryRestore', token })
+  assert.deepEqual(w.files(), w.notes)
+
+  // The user did not want them, so nobody is asked about these again.
+  const only = { op: 'memoryLook', place: w.id, language: 'English', words: true }
+  assert.deepEqual((await w.ask(only)).memory, { id: null, token: null, found: 0 })
+  assert.equal(w.asked().length, 2)
+
+  // By itself, the words come before the merge, so the memory that stays is found by those of both.
+  const other = await start()
+  other.says(merge)
+  await other.ask({ op: 'memoryAuto', on: true, language: 'English' })
+  const { tidied } = await until(async () => {
+    const all = await other.ask({ op: 'list' })
+    return all.tidied && all
+  }, 'the changes')
+  assert.deepEqual([tidied.place, tidied.count], [other.id, 4])
+  assert.match(other.files()['run.md'], /\nsearch: unit test, quality check, regression\n/)
+  assert.deepEqual((await other.room()).changes, [])
+})
+
 test('it works by itself only after the user has turned it on', { timeout: 120000 }, async (t) => {
   const w = await shop(t)
   w.says(merge)

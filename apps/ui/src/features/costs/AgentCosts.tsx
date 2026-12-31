@@ -12,7 +12,7 @@ import { useUsage } from './useUsage'
 
 /** What one agent used, and nothing else. Plans and prices are on the page for the computer. */
 export function AgentCosts({ ctx }: { ctx: Ctx }) {
-  const { t, fmt } = useI18n()
+  const { t } = useI18n()
   const { a } = ctx
   const { data, problem, loading, updating } = useUsage(ctx)
   const [period, range] = useState(14)
@@ -20,14 +20,7 @@ export function AgentCosts({ ctx }: { ctx: Ctx }) {
     <div className="page">
       <PageBar
         facts={
-          <>
-            <span>
-              {data?.at
-                ? t('costs.updated', { time: fmt.time(data.at) })
-                : t('costs.subtitleAgentEmpty', { name: a.name })}
-            </span>
-            <span>USD</span>
-          </>
+          data?.at === null && <span>{t('costs.subtitleAgentEmpty', { name: a.name })}</span>
         }
       >
         <Period chosen={period} choose={range} />
@@ -49,7 +42,6 @@ export function AgentCosts({ ctx }: { ctx: Ctx }) {
         placeName={() => a.name}
         copy={ctx.copy}
         setPrice={() => ctx.go('machineCosts')}
-        note={t('costs.agentNote')}
       />
     </div>
   )

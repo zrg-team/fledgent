@@ -1,9 +1,12 @@
 //! Whole questions and answers, with made-up homes.
+mod search;
 mod share;
+mod team;
+mod texts;
 mod tidy;
 
 use crate::{
-    model::{Card, Done, How, Item, Kind, Project, Reach, Save, Told, Way, Where},
+    model::{Card, Done, How, Kind, Project, Reach, Save, Told, Way, Where},
     places::ALL,
     state::Index,
 };
@@ -135,6 +138,7 @@ fn new(place: &str, text: &str, clients: &[Client]) -> Save {
         clients: clients.to_vec(),
         by: None,
         session: None,
+        search: None,
     }
 }
 /// Every file below a folder with its text, to see that nothing is left of a change.
@@ -201,10 +205,15 @@ fn notes_belong_to_projects_and_folders() {
     assert_eq!(full.place.as_ref().map(|p| &*p.id), Some("shop"));
     assert_eq!(full.ways[&Client::Claude].how, Way::Note);
 
+    // Those with all of the words come first, and a missing word does not hide a close one.
     let hits = d.index.find("ngòai other", 9, None);
-    assert_eq!(hits.total, 0);
+    assert_eq!((hits.total, &*hits.list[0].part, hits.list[0].near), (0, "Of the other one", true));
     let hits = d.index.find("OTHER one", 9, None);
-    assert_eq!((hits.total, &*hits.list[0].part), (1, "Of the other one"));
+    assert_eq!(
+        (hits.total, &*hits.list[0].part, hits.list[0].near),
+        (1, "Of the other one", false)
+    );
+    assert_eq!((&*hits.list[1].part, hits.list[1].near), ("Of one that is gone", true));
     assert_eq!(d.index.find("OTHER one", 9, Some("shop")).total, 0);
     assert_eq!(d.index.find("text of", 9, Some("shop")).total, 2);
 
@@ -616,10 +625,9 @@ fn nothing_is_made_again_when_nothing_has_changed() {
     let mut d = Desk::new("idle");
     let a = d.put(d.notes("shop").join("a.md"), &note("a", "project", "x"));
     d.look();
-    // While a look makes its list, the old one is still there, so a new one is at another place.
-    fn made(d: &mut Desk) -> (*const Item, String) {
+    fn made(d: &mut Desk) -> (usize, String) {
         d.look();
-        (d.index.items.as_ptr(), d.index.rev.clone())
+        (d.index.made, d.index.rev.clone())
     }
     let mut last = made(&mut d);
     assert_eq!(made(&mut d), last);

@@ -46,6 +46,9 @@ pub struct State {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct About {
+    /// Identity and label at launch stay on the terminal even if the member leaves.
+    pub member: Option<String>,
+    pub member_name: Option<String>,
     /// The ID of the agent in Fledgent.
     pub agent: String,
     pub client: Client,
@@ -69,6 +72,8 @@ impl About {
     pub fn new(agent: &str, client: Client) -> Self {
         About {
             agent: agent.to_owned(),
+            member: None,
+            member_name: None,
             client,
             task: None,
             title: None,

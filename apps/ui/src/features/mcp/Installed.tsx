@@ -1,4 +1,4 @@
-import { type Route, usesFreehand } from '@fledgent/contracts'
+import { loadsOnDemand, type Route } from '@fledgent/contracts'
 import { Cable, CirclePlus, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../../app/context'
@@ -11,22 +11,24 @@ import { ShelfTable } from '../../components/shelf/ShelfTable'
 import { ToolButton, ToolRow } from '../../components/shelf/ToolRow'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
-import { originLabel } from '../../lib/clients'
+import { clientOf, originLabel } from '../../lib/clients'
 import { matches } from '../../lib/matches'
 import { describe, serverTitle } from '../../lib/servers'
 import { toolCount } from '../../lib/toolCount'
 import type { ListState } from '../../lib/useAsk'
+import { inUse } from '../../lib/ways'
 import { VaultButton } from '../vault/VaultButton'
 import type { Dialog } from './catalog'
 import { installedOf } from './items'
 import { ServerMark } from './ServerMark'
+import type { ServerChoice } from './ServerMenu'
 import { ServerPanel } from './ServerPanel'
-import { canAsk, needsLook, standingOf, toneOf, type Standing } from './standing'
+import { canAsk, isOwn, needsLook, standingOf, toneOf, type Standing } from './standing'
 
 const filters = {
   filterAll: () => true,
-  filterOn: (r: Route) => r.enabled,
-  filterOff: (r: Route) => !r.enabled,
+  filterOn: (_: Route, __: Standing, on: boolean) => on,
+  filterOff: (_: Route, __: Standing, on: boolean) => !on,
   filterOnline: (r: Route) => r.transport === 'http',
   filterLook: (_: Route, s: Standing) => needsLook(s),
 }
@@ -42,6 +44,7 @@ export function Installed({
   opened,
   open,
   toggle,
+  install,
   addOwn,
   choose,
 }: {
@@ -53,7 +56,8 @@ export function Installed({
   /** The server whose details are open. */
   opened?: string
   open: (key?: string) => void
-  toggle: (r: Route, confirmed?: boolean) => void
+  toggle: (r: Route) => void
+  install: (choice: ServerChoice) => void
   addOwn: () => void
   choose: (dialog: Dialog, key: string) => void
 }) {
@@ -61,13 +65,16 @@ export function Installed({
   const [filter, select] = useState<Filter>('filterAll'),
     [query, search] = useState('')
   const all = installedOf(ctx.a.freehand?.routes ?? [])
-    .map((r) => ({ r, title: serverTitle(r, t), standing: standingOf(r, lists[r.key], ctx) }))
-    .sort((x, y) => +y.r.enabled - +x.r.enabled || x.title.localeCompare(y.title))
-  const fits = ({ r, title, standing }: (typeof all)[number]) =>
-    filters[filter](r, standing) &&
+    .map((r) => ({
+      ...{ r, title: serverTitle(r, t), standing: standingOf(r, lists[r.key], ctx) },
+      used: inUse(ctx.a, r),
+    }))
+    .sort((x, y) => +y.used - +x.used || x.title.localeCompare(y.title))
+  const fits = ({ r, title, standing, used }: (typeof all)[number]) =>
+    filters[filter](r, standing, used) &&
     matches(query, r.name, title, describe(r, t), originLabel(t, r.origin), r.tool)
   const list = all.filter(fits)
-  const on = all.filter((x) => x.r.enabled),
+  const on = all.filter((x) => x.used),
     tools = on.reduce((n, x) => n + (toolCount(x.r) ?? 0), 0),
     unknown = on.filter((x) => toolCount(x.r) === undefined && !needsLook(x.standing)).length,
     broken = on.filter((x) => needsLook(x.standing)).length,
@@ -99,10 +106,10 @@ export function Installed({
         facts={
           !!all.length && (
             <>
-              {(!unknown || !!tools) && <Fact>{t('freehand.serverTools', { count: tools })}</Fact>}
+              {(!unknown || !!tools) && <Fact>{t('mcp.toolCount', { count: tools })}</Fact>}
               {unknown > 0 && <Fact>{t('mcp.factUnknown', { count: unknown })}</Fact>}
               {broken > 0 && <Fact>{t('mcp.factBroken', { count: broken })}</Fact>}
-              {usesFreehand(ctx.a) && <span>{t('mcp.factLoaded')}</span>}
+              <span>{t(loadsOnDemand(ctx.a) ? 'mcp.factLoaded' : 'mcp.factDirect')}</span>
             </>
           )
         }
@@ -131,7 +138,7 @@ export function Installed({
             items={(Object.keys(filters) as Filter[]).map((id) => ({
               id,
               name: t(`mcp.${id}`),
-              count: all.filter((x) => filters[id](x.r, x.standing)).length,
+              count: all.filter((x) => filters[id](x.r, x.standing, x.used)).length,
             }))}
           />
           <SearchBox
@@ -180,19 +187,25 @@ export function Installed({
             {
               name: t('mcp.colResult'),
               side: 'left',
-              value: ({ standing }) => (
-                <Chip tone={toneOf(standing)}>{t(`mcp.result_${standing}`)}</Chip>
+              value: ({ r, standing }) => (
+                <Chip tone={toneOf(standing)}>
+                  {t(`mcp.result_${standing}`, { client: clientOf(r) })}
+                </Chip>
               ),
             },
             {
               name: t('mcp.filterOn'),
               quiet: true,
-              value: ({ r, title }) =>
-                (!r.issue || r.enabled) && (
+              value: ({ r, title, used }) =>
+                (!r.issue || used) && (
                   <Toggle
-                    on={r.enabled}
-                    flip={() => toggle(r)}
-                    label={t(r.enabled ? 'mcp.turnOffNamed' : 'mcp.turnOnNamed', { name: title })}
+                    on={used}
+                    flip={(e) =>
+                      used || r.projectFile || isOwn(ctx.a, r)
+                        ? toggle(r)
+                        : install({ button: e.currentTarget, server: r })
+                    }
+                    label={t(used ? 'mcp.turnOffNamed' : 'mcp.turnOnNamed', { name: title })}
                   />
                 ),
             },
@@ -221,13 +234,13 @@ export function Installed({
       {!!all.length && <p className="shelfNote">{t('mcp.checkBody')}</p>}
       {detail && (
         <ServerPanel
+          key={detail.r.key}
           ctx={ctx}
           r={detail.r}
           standing={detail.standing}
           state={lists[detail.r.key]}
           close={() => open(undefined)}
           ask={() => ask(detail.r.key)}
-          toggle={(confirmed) => toggle(detail.r, confirmed)}
           choose={(dialog) => choose(dialog, detail.r.key)}
         />
       )}

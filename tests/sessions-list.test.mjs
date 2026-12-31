@@ -68,7 +68,10 @@ const names = new Map([['shop', { name: 'Corner shop' }]])
 const live = (more) =>
   liveRows({ ...{ list: [], outside: [], names, closed: none, opened: none, fresh: none }, words: [], tab: 'here', only: 'shop', ...more }) // prettier-ignore
 const past = (days, more) =>
-  dayRows(days, { closed: none, opened: none, searched: false, whole: true, follows: false, ...more })
+  dayRows(days, {
+    closed: none, openDays: none, limits: new Map(), opened: none,
+    searched: false, whole: true, follows: false, ...more,
+  })
 /** A list in short words: the parts with their number, and the sessions below them. */
 const short = (rows) =>
   rows.map((r) =>
@@ -102,6 +105,31 @@ test('what needs the user comes first, and what works keeps its place', () => {
 test('the keys go from session to session in the order of the list', () => {
   const order = inOrder(mixed).map((x) => x.id)
   assert.deepEqual(order, ['asked', 'asks', 'before', 'works', 'new', 'idle', 'gone'])
+})
+
+test('only the first ten working sessions in list order move, without hiding any rows', () => {
+  const jobs = Array.from({ length: 12 }, (_, i) => here('job' + i, 'working', 1, { since: now + i }))
+  const list = [here('ask', 'waiting', 1), ...jobs.toReversed(), here('ready', 'idle', 1)]
+  const rows = live({ list }).filter((r) => r.kind === 'here')
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ['ask', ...jobs.map((x) => x.id), 'ready'],
+  )
+  assert.deepEqual(
+    rows.map((r) => r.motionIndex),
+    [undefined, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, undefined, undefined, undefined],
+  )
+  const filtered = live({ list, words: wordsOf('job11') })
+  assert.equal(filtered.find((r) => r.key === 'job11').motionIndex, 0)
+})
+
+test('the other windows tab has ten animations and shares that limit during search', () => {
+  const outside = Array.from({ length: 11 }, (_, i) => away('job' + i, 'working'))
+  const list = [here('job', 'working', 2)]
+  const moving = (rows) => rows.filter((r) => r.motionIndex !== undefined).map((r) => r.key)
+  const keys = outside.map((x) => 'codex:' + x.key)
+  assert.deepEqual(moving(live({ list, outside, tab: 'outside' })), keys.slice(0, 10))
+  assert.deepEqual(moving(live({ list, outside, words: wordsOf('job') })), ['job', ...keys.slice(0, 9)])
 })
 
 test('sessions in other windows are in a tab of their own, and a search finds them in both', () => {
@@ -147,10 +175,61 @@ test('what is over is put into days, and what is older than a month into months'
   const days = daysOf(doneOf([], list, [], names), true, now)
   assert.deepEqual(short(past(days)), [
     ...['# day 2', 'noon', 'early', '# day 1', 'night'],
+    '# month 2', '# month 1',
+  ])
+  const openDays = new Set(days.map((d) => d.id))
+  assert.deepEqual(short(past(days, { openDays })).slice(5), [
     ...['# month 2', 'april', 'spring', '# month 1', 'last year'],
   ])
   // The end of what was read can be in the middle of a day.
-  assert.equal(short(past(days, { whole: false })).at(-2), '# month ?')
+  assert.equal(short(past(days, { whole: false })).at(-1), '# month ?')
+})
+
+test('only the newest three nonempty days start open and manual choices take priority', () => {
+  const list = [0, 1, 4, 5, 8].map((n) => stored('day' + n, now - n * day))
+  const days = daysOf(doneOf([], list, [], names), true, now)
+  const empty = { ...days[0], id: 'empty', stacks: [], count: 0 }
+  const rows = past([empty, ...days, empty], { whole: false })
+  assert.deepEqual(short(rows), [
+    '# day 1', 'day0', '# day 1', 'day1', '# day 1', 'day4', '# day 1', '# day ?',
+  ])
+  assert.ok(rows[0].first)
+  assert.deepEqual(past([empty]), [])
+  const closed = new Set([days[0].id])
+  const openDays = new Set([days[3].id])
+  const changed = past(days, { closed, openDays, current: 'earlier:day0' })
+  assert.equal(changed[0].holds, true)
+  assert.deepEqual(short(changed).filter((s) => !s.startsWith('#')), ['day1', 'day4', 'day5'])
+})
+
+test('Show more reveals ten rows at a time, independently for each day and without splitting stacks', () => {
+  const list = [
+    ...Array.from({ length: 23 }, (_, i) => stored('a' + i, now - i * minute)),
+    stored('duplicate', now - 25 * minute, 'Stored a0'),
+    ...Array.from({ length: 11 }, (_, i) => stored('b' + i, now - day - i * minute)),
+    ...Array.from({ length: 10 }, (_, i) => stored('c' + i, now - 2 * day - i * minute)),
+  ]
+  const days = daysOf(doneOf([], list, [], names), true, now)
+  const limits = new Map()
+  const more = (rows) => rows.filter((r) => r.kind === 'moreDay')
+  const rows = past(days)
+  assert.equal(rows[0].count, 24)
+  assert.equal(rows[1].same, 1)
+  assert.equal(rows.filter((r) => r.kind === 'over').length, 30)
+  assert.deepEqual(more(rows).map((r) => r.remaining), [13, 1])
+  const first = more(rows)[0]
+  limits.set(first.id, first.next)
+  const next = past(days, { limits })
+  assert.deepEqual(more(next).map((r) => r.remaining), [3, 1])
+  assert.ok(short(next).includes('a19') && !short(next).includes('a20'))
+  limits.set(first.id, more(next)[0].next)
+  const all = past(days, { limits })
+  assert.ok(short(all).includes('a22') && !short(all).includes('b10'))
+  assert.equal(more(all)[0].next, undefined)
+  assert.equal(more(past(days.slice(0, 1), { whole: false }))[0].remaining, undefined)
+  const selected = past(days, { current: 'earlier:a22' })
+  assert.ok(short(selected).includes('a22'))
+  assert.equal(selected.filter((r) => r.kind === 'over').length, 30)
 })
 
 test('the same request on one day is one line, and opens', () => {
@@ -189,9 +268,13 @@ test('thousands of sessions are put in order in a moment, and stay the same obje
   const list = Array.from({ length: 5000 }, (_, i) => stored('s' + i, now - i * 20 * minute))
   const first = doneOf([], list, [], names)
   const from = performance.now()
-  const rows = past(daysOf(doneOf([], list, [], names), true, now))
+  const days = daysOf(doneOf([], list, [], names), true, now)
+  const rows = past(days)
+  const matches = past(days, { searched: true, closed: new Set(days.map((d) => d.id)) })
   const took = performance.now() - from
-  assert.equal(rows.filter((r) => r.kind === 'over').length, 5000)
+  assert.equal(rows.filter((r) => r.kind === 'over').length, 30)
+  assert.equal(matches.filter((r) => r.kind === 'over').length, 5000)
+  assert.ok(!matches.some((r) => r.kind === 'moreDay'))
   assert.ok(took < 150, `it took ${took} ms`)
   // A row is drawn again only when its object is another one.
   const again = doneOf([], list, [], names)

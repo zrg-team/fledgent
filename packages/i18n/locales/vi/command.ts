@@ -4,7 +4,7 @@ export const command: Translated<'command'> = {
   openLink: 'Mở liên kết ở trên trong trình duyệt.',
   passcode: 'Mở khóa MCP cho phiên này · Mã chung: ',
   memory_none: 'Chưa có ghi chú nào.',
-  memory_noHit: 'Không ghi chú nào có đủ các từ này.',
+  memory_noHit: 'Không ghi chú nào có từ nào trong số này.',
   memory_more: 'Còn {count} ghi chú nữa. Hãy dùng từ khác để tìm.',
   memory_byUser: 'do bạn viết',
   memory_byClient: 'do {client} viết',
@@ -39,6 +39,9 @@ export const command: Translated<'command'> = {
   help_docs_test: 'Kiểm tra các bản nháp và thêm bản có ích. Dùng gói của client',
   help_docs_accept: 'Thêm một bản nháp mà không kiểm tra, hoặc bỏ nó',
   help_grow: 'Để dự án tự viết, cập nhật và xóa những gì nó học được',
+  help_on_demand:
+    'Chỉ nạp máy chủ MCP và skill của dự án này khi phiên cần đến, hoặc để client tự nạp. Phiên đang chạy giữ nguyên như lúc bắt đầu',
+  help_freehand: 'Cho phiên mới một công cụ Bash thay cho hầu hết công cụ của client, hoặc trả lại',
   help_distill: 'Viết nháp một skill từ một tài liệu',
   help_sleep: 'Viết nháp một skill từ các phiên, hoặc xem bản nháp đã đến đâu',
   help_sleep_drive:
@@ -60,11 +63,15 @@ export const command: Translated<'command'> = {
   help_apps_use: 'Thiết lập một ứng dụng trong dự án này. --allow-risk bỏ qua cảnh báo về skill của nó',
   help_apps_remove: 'Gỡ một ứng dụng. --keep giữ lại skill và công cụ của nó',
   help_mcp: 'Liệt kê máy chủ MCP của dự án này, hoặc bật, tắt một máy chủ',
+  help_mcp_use:
+    'Phiên của dự án này có dùng một máy chủ trong thiết lập của client hay không. Thiết lập đó không bị sửa',
+  help_mcp_install: 'Để một client lưu hẳn máy chủ của Fledgent vào cài đặt của chính nó',
   help_mcp_add: 'Thêm máy chủ MCP của riêng bạn dưới dạng JSON, hoặc gỡ nó',
   help_memory: 'Liệt kê những gì được ghi nhớ, đọc một ghi chú, hoặc tìm trong đó',
-  help_memory_add: 'Viết một ghi chú. KIND là user, feedback, project hoặc reference',
-  help_memory_change:
-    'Sửa nội dung một ghi chú, hoặc xóa nó. Trang Bộ nhớ có thể khôi phục trong 30 ngày',
+  help_memory_add:
+    'Viết một ghi chú. KIND là user, feedback, project hoặc reference. WORDS là những cách gọi khác để tìm ra nó',
+  help_memory_change: 'Sửa nội dung một ghi chú, hoặc thêm từ để tìm ra nó',
+  help_memory_remove: 'Xóa một ghi chú. Trang Bộ nhớ có thể khôi phục trong 30 ngày',
   help_sync: 'Liệt kê những gì các client không giống nhau trong dự án này, hoặc xem một chỗ lệch',
   help_sync_solve: 'Giải quyết một chỗ lệch. --with 2 nghĩa là lấy bên thứ hai',
   help_sync_all: 'Giải quyết mọi chỗ an toàn. --rest quyết định cả những chỗ không rõ bên nào đúng',

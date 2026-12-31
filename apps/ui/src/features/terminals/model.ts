@@ -119,7 +119,6 @@ const programs: Record<string, string> = {
   windowsterminal: 'Windows Terminal',
   code: 'VS Code',
   'code - insiders': 'VS Code Insiders',
-  electron: 'VS Code',
   cursor: 'Cursor',
   windsurf: 'Windsurf',
   zed: 'Zed',
@@ -134,4 +133,4 @@ const programs: Record<string, string> = {
   tmux: 'tmux',
 }
 export const programOf = (app: string | null) =>
-  app && (programs[app] ?? app[0].toUpperCase() + app.slice(1))
+  app && (Object.hasOwn(programs, app) ? programs[app] : app[0].toUpperCase() + app.slice(1))

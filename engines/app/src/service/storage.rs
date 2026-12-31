@@ -8,6 +8,7 @@ use crate::{
         Programs,
     },
     home::World,
+    team,
     types::Client,
 };
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,11 @@ use serde_json::{
     value::{to_raw_value, RawValue},
     Map, Value,
 };
-use std::{collections::HashMap, sync::Arc, thread};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
+    thread,
+};
 
 pub fn key_of(client: Client, key: &str) -> String {
     format!("{client}:{key}")
@@ -45,6 +50,13 @@ pub fn mark(running: &Running, s: &mut Stored) {
     }
 }
 
+/// Asks for the sessions that no member of a team has. The page calls them those of the main agent.
+const NOBODY: &str = "main";
+/// The sessions of a team, named as `engines/disk` finds them.
+fn keys_of(links: &team::Links) -> HashSet<String> {
+    links.keys().map(|(_, client, key)| format!("{client}:{key}")).collect()
+}
+
 pub struct Storage {
     pub disk: Disk,
 }
@@ -67,9 +79,42 @@ impl Storage {
         }
         Ok(found)
     }
-    pub fn sessions(&self, app: &Service, query: Value) -> Res<Page> {
+    pub fn sessions(&self, app: &Service, mut query: Value) -> Res<Page> {
+        let member = query.as_object_mut().and_then(|q| q.remove("member"));
+        if let Some(member) = member.as_ref().and_then(Value::as_str) {
+            let project = query["agent"].as_str().unwrap_or_default();
+            let mut links = team::bindings_for(&app.world, project)?;
+            if member == NOBODY {
+                query["without"] = json!(keys_of(&links));
+            } else {
+                links.retain(|_, (id, _)| id == member);
+                query["keys"] = json!(keys_of(&links));
+            }
+        }
+        if query["keys"].as_array().is_some_and(Vec::is_empty) {
+            return Ok(Page { total: 0., bytes: 0., list: vec![] });
+        }
         let roots = app.pool.get()?.roots()?;
-        Ok(serde_json::from_str(self.disk.ask(&roots, "sessions", query)?.get())?)
+        let mut page: Page = serde_json::from_str(self.disk.ask(&roots, "sessions", query)?.get())?;
+        if !page.list.is_empty() {
+            // One lookup for the page, including conversations whose terminals have closed.
+            let links = team::bindings(&app.world)?;
+            if !links.is_empty() {
+                for row in &mut page.list {
+                    let (Some(agent), Some(client), Some(key)) =
+                        (word(row, "agent"), word(row, "client"), word(row, "key"))
+                    else {
+                        continue;
+                    };
+                    let key = (agent.to_owned(), client.to_owned(), key.to_owned());
+                    if let Some((member, name)) = links.get(&key) {
+                        row.insert("member".into(), member.clone().into());
+                        row.insert("memberName".into(), name.clone().into());
+                    }
+                }
+            }
+        }
+        Ok(page)
     }
     /// `q` is a checked `StorageAsk`.
     pub fn ask(&self, app: &Service, mut q: Value) -> Res<Box<RawValue>> {
@@ -82,17 +127,38 @@ impl Storage {
                 let busy: Vec<String> = self.running(app)?.into_keys().collect();
                 storage_parts(&app.world, &roots, &busy)
             }
-            _ => thread::scope(|scope| {
-                // No list fails only because it is not known what runs.
-                let running = scope.spawn(|| self.running(app).unwrap_or_default());
-                let mut page = self.sessions(app, q)?;
-                let running = running.join().unwrap_or_default();
-                for s in &mut page.list {
-                    mark(&running, s);
-                }
-                Ok(to_raw_value(&page)?)
-            }),
+            Some("storageTeam") => {
+                let each = q["each"].as_u64().unwrap_or_default() as usize;
+                let project = q["agent"].as_str().unwrap_or_default();
+                Ok(to_raw_value(&self.team(app, project, each)?)?)
+            }
+            _ => Ok(to_raw_value(&self.marked(app, q)?)?),
         }
+    }
+    /// The same as `sessions`, and each of them says whether it runs now.
+    fn marked(&self, app: &Service, q: Value) -> Res<Page> {
+        thread::scope(|scope| {
+            // No list fails only because it is not known what runs.
+            let running = scope.spawn(|| self.running(app).unwrap_or_default());
+            let mut page = self.sessions(app, q)?;
+            let running = running.join().unwrap_or_default();
+            for s in &mut page.list {
+                mark(&running, s);
+            }
+            Ok(page)
+        })
+    }
+    fn team(&self, app: &Service, project: &str, each: usize) -> Res<BTreeMap<String, Few>> {
+        let mut keys = keys_of(&team::bindings_for(&app.world, project)?);
+        for x in app.terminals.agents()? {
+            if let Some(key) = &x.resume {
+                keys.remove(&key_of(x.client, key));
+            }
+        }
+        let query = json!({
+            "agent": project, "count": keys.len(), "keys": keys, "own": true, "sort": "new"
+        });
+        Ok(few(self.marked(app, query)?.list, each))
     }
     /// Nothing is changed when it is not known what runs.
     pub fn change(&self, app: &Service, r: &Request, run: &Programs, report: Follow) -> Res<Value> {
@@ -119,6 +185,26 @@ impl Storage {
     }
 }
 
+/// The newest sessions of a member, and how many there are.
+#[derive(Default, Serialize)]
+struct Few {
+    total: usize,
+    list: Vec<Stored>,
+}
+/// One member can have hundreds of them, and most pages only show the first few.
+fn few(newest_first: Vec<Stored>, each: usize) -> BTreeMap<String, Few> {
+    let mut all: BTreeMap<String, Few> = BTreeMap::new();
+    for s in newest_first {
+        let Some(member) = word(&s, "member") else { continue };
+        let of = all.entry(member.to_owned()).or_default();
+        of.total += 1;
+        if of.list.len() < each {
+            of.list.push(s);
+        }
+    }
+    all
+}
+
 /// The fields of an answer that something is added to.
 pub fn with(about: impl Serialize, more: Value) -> Value {
     let mut all = fields(about);
@@ -143,5 +229,27 @@ mod tests {
         assert_eq!(of("claude", "a"), Some(json!({ "terminal": "t1" })));
         assert_eq!(of("codex", "b"), Some(json!({})));
         assert_eq!(of("codex", "a"), None);
+    }
+    #[test]
+    fn sessions_of_a_team_are_found_by_their_keys() {
+        let names = ["p", "claude", "a"].map(str::to_owned);
+        let [project, client, key] = names;
+        let links = team::Links::from([((project, client, key), ("m-1".into(), "Rivet".into()))]);
+        assert_eq!(keys_of(&links), HashSet::from([key_of(Client::Claude, "a")]));
+    }
+    #[test]
+    fn each_member_has_its_newest_sessions_and_their_number() {
+        let of = |key: usize, member: Option<&str>| fields(json!({ "key": key, "member": member }));
+        let mut list: Vec<Stored> = (0..300).map(|n| of(n, Some("m-1"))).collect();
+        list.insert(7, of(900, Some("m-2")));
+        list.insert(3, of(901, None));
+        let all = few(list, 4);
+        let keys = |id: &str| all[id].list.iter().map(|s| s["key"].clone()).collect::<Vec<_>>();
+        assert_eq!(
+            (all["m-1"].total, keys("m-1")),
+            (300, vec![0.into(), 1.into(), 2.into(), 3.into()])
+        );
+        assert_eq!((all["m-2"].total, keys("m-2")), (1, vec![900.into()]));
+        assert_eq!(all.len(), 2);
     }
 }

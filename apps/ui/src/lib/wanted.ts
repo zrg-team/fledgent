@@ -11,6 +11,8 @@ export type Wanted = {
   file: { project: string; path: string; line?: number; previewHash?: string }
   /** What was said in a conversation. */
   said: Find
+  /** Only the sessions of this member of the team. `list` is for whoever wants to see all of them. */
+  member: { id: string; list: boolean }
 }
 const wanted: Partial<Wanted> = {}
 const listeners = new Set<() => void>()

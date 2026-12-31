@@ -52,6 +52,11 @@ def of_project(path):
 
 
 os.environ.update(FLEDGENT_SESSION_AGENT=ID, FLEDGENT_SESSION_CLIENT=CLIENT)
+MEMBER = next((x[9:] for x in FLAGS if x.startswith("--member=")), None)
+if MEMBER is not None:
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", MEMBER) or not os.environ.get("FLEDGENT_MCP_PIPE"):
+        raise SystemExit("Invalid member session")
+    os.environ["FLEDGENT_SESSION_MEMBER"] = MEMBER
 # A working tree must not supply its own interpreter or shell through PATH.
 os.environ["PATH"] = os.pathsep.join(
     d
@@ -85,7 +90,12 @@ schema = agent.tool_specs("the local user", interactive=False)[0]["parameters"]
 schema["properties"]["timeout_s"].update(minimum=1, maximum=3600)
 tool = dict(
     name=TOOL,
-    description="Run Bash in this project with Freehand. Use freehand mcp to list servers, freehand mcp tools SERVER [TOOL], freehand mcp call SERVER TOOL with JSON, and freehand skill NAME. freehand look FILE... shows you images (PNG, JPEG, GIF, WebP), so you can check pictures and screenshots. Returns output and exit status. Default timeout 120s."
+    description="Run Bash in this project with Freehand. "
+    # Otherwise the servers come from the client, or with two tools of their own.
+    + ("freehand skill NAME shows a skill of this project. "
+       if FLAGS & {"--on-demand=off", "--on-demand=all"} else
+       "Use freehand mcp to list servers, freehand mcp tools SERVER [TOOL], freehand mcp call SERVER TOOL with JSON, and freehand skill NAME. ")
+    + "freehand look FILE... shows you images (PNG, JPEG, GIF, WebP), so you can check pictures and screenshots. Returns output and exit status. Default timeout 120s."
     + console.ADVICE,
     inputSchema=schema,
     annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True},
@@ -298,8 +308,12 @@ if __name__ == "__main__":
             argv = [app.as_posix(), "_gateway", "--root", ROOT.as_posix(), "--agent", ID,
                     "--client", CLIENT]
             # The user lets this session change what its agent has.
+            if MEMBER is not None:
+                argv.append("--member=" + MEMBER)
             if "--optimize" in FLAGS:
                 argv.append("--optimize")
+            # How the servers and skills of the project get into this session. It stays so until the end.
+            argv += (x for x in FLAGS if x.startswith("--on-demand="))
             gateway = "builtin printf '%s\\0' \"$@\" | " + shlex.join(argv)
         helper = Path(folder) / "session.bash"
         helper.write_text(

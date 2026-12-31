@@ -46,6 +46,8 @@ export type Autos = {
   sync: boolean
   sessions: boolean
   memories: boolean
+  /** Servers and skills come when they are needed. */
+  onDemand: boolean
   freehand: boolean
 }
 const known = ['folder', 'look', 'alone', 'ready'] as const
@@ -99,7 +101,8 @@ export const start = (from: Found, name: string, git?: boolean): Plan => ({
   ...{ from, name, git, answers: {}, rule: 'newer', about: '', added: [] },
   ...{ step: from.fresh ? 'basics' : 'look', reached: 1 },
   // A new project has nothing to put in order yet, so nothing of the plan is used there.
-  autos: { sync: true, sessions: false, memories: !from.fresh, freehand: true },
+  // Bash runs outside the sandbox of a client, so it waits until somebody wants it.
+  autos: { sync: true, sessions: false, memories: !from.fresh, onDemand: true, freehand: false },
 })
 
 export const sideOf = (x: Mismatch, c: Client) => x.sides.find((s) => s.clients.includes(c))

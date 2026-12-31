@@ -31,7 +31,6 @@ const replaced = [
   { task: 'find', names: ['Glob', 'Grep'] },
   { task: 'commands', names: ['Bash', 'PowerShell', 'Monitor'] },
   { task: 'web', names: ['WebFetch'] },
-  { task: 'skills', names: ['Skill'] },
   { task: 'worktrees', names: ['EnterWorktree', 'ExitWorktree'] },
 ] as const
 
@@ -42,10 +41,11 @@ export const claude = {
   color: { dark: '#22a68a', light: '#0f8a6d' },
   program: 'claude',
   resume: '--resume',
+  keepsServersFor: 'project',
   // Alt+V
   picture: '\x1bv',
   packs: true,
-  guide: { names: ['CLAUDE.md', 'AGENTS.md'], around: true },
+  guide: { delivery: 'append', names: ['CLAUDE.md', 'AGENTS.md'], around: true },
   memory: {
     page: 'https://code.claude.com/docs/en/memory',
     writes: true,
@@ -65,8 +65,10 @@ export const claude = {
       { task: 'findings', names: ['ReportFindings'] },
       { task: 'loader', names: ['ToolSearch'] },
     ],
+    skill: 'Skill',
     off: {
-      args: ['--disallowedTools', replaced.flatMap((x) => x.names).join(','), '--strict-mcp-config'],
+      tools: { flag: '--disallowedTools', names: replaced.flatMap((x) => x.names) },
+      strict: { names: ['Skill'], args: ['--strict-mcp-config'] },
     },
   },
   look: {

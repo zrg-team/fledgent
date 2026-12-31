@@ -306,6 +306,9 @@ impl Terminals {
     pub fn read(&self, id: &str, from: u64, now: bool) -> Res<Part> {
         Ok(self.found(id)?.view.read(from, now))
     }
+    pub(crate) fn tail(&self, id: &str, since: std::time::Instant) -> Option<String> {
+        self.get(id)?.view.tail(since)
+    }
     /// The other questions about one terminal. Reading has an answer, so it has a way of its own.
     pub fn ask(&self, q: &Value) -> Res<()> {
         let id = q["id"].as_str().unwrap_or_default();

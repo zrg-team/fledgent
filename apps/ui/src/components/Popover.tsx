@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { above } from '../lib/above'
+import { above, opens } from '../lib/above'
 
 /**
  * Something that opens at a button and lies above the page, always inside the window. A click outside,
@@ -30,6 +30,7 @@ export function Popover({
   leave.current = close
   useLayoutEffect(() => {
     const el = box.current!
+    opens(el, at.current)
     const place = () => {
       const button = at.current?.getBoundingClientRect()
       if (!button) return

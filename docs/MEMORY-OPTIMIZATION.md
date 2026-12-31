@@ -1,6 +1,6 @@
 # How memories are optimized
 
-Agents write down what they learn. After a few weeks two notes say the same, a third one says something that was true last month, and a fourth is missing in the list that every session reads first. **Optimize** on the Memory page finds this. Your harness compares the memories, fixed rules check what it proposes, and you decide what changes. Or you turn on **Optimize automatically**, and are asked only about contradictions.
+Agents write down what they learn. After a few weeks two notes say the same, a third one says something that was true last month, a fourth is missing in the list that every session reads first, and a fifth says "beep" where everybody searches for "sound". **Optimize** on the Memory page finds this. Your harness compares the memories, fixed rules check what it proposes, and you decide what changes. Or you turn on **Optimize automatically**, and are asked only about contradictions.
 
 This page is about how that works, why it asks in the way of [agentdream](https://github.com/mvplab-ai/agentdream), and what was measured. How to use it is in the [guide](GUIDE.md#optimize-memories).
 
@@ -20,6 +20,7 @@ This page is about how that works, why it asks in the way of [agentdream](https:
 | Several memories say the same | Your harness | One stays, with everything that only the others said |
 | A newer memory shows that a sentence is wrong | Your harness | Only this sentence |
 | Two memories disagree, and nothing shows which one is right | Your harness | Nothing. You decide |
+| A search finds a memory only by the words that are in it | Your harness | It gets [search words](#search-words-for-older-memories). What it says stays as it is |
 
 The first three need no model and cost nothing. They are there as soon as the page is open.
 
@@ -27,7 +28,7 @@ The first three need no model and cost nothing. They are there as soon as the pa
 
 The harness on your computer answers the questions, so a library has to work with nothing but a function that takes a question and gives back an answer. It also has to work on a folder of notes, without a database, a server or a model of its own. Many packages were read for this, and two came close enough to run them.
 
-Both got the same notes on December 29, 2026: 18 made-up ones whose right answers were known before, and a copy of this project's 43 real ones. Both were unchanged, and Claude agents answered their questions ([first trial](../research_notes/Automatic%20memory%20optimization%20packages/hands_on_trial.md), [second trial](../research_notes/Automatic%20memory%20optimization%20packages/hands_on_trial_agentdream.md)). A token is counted here as four characters.
+Both got the same notes on December 29, 2026: 18 made-up ones whose right answers were known before, and a copy of this project's 43 real ones. Both were unchanged, and Claude agents answered their questions ([first trial](research/Automatic%20memory%20optimization%20packages/hands_on_trial.md), [second trial](research/Automatic%20memory%20optimization%20packages/hands_on_trial_agentdream.md)). A token is counted here as four characters.
 
 | | agentdream 0.2.0 | Microsoft's [Agent Memory Toolkit](https://github.com/AzureCosmosDB/AgentMemoryToolkit/tree/4c7afe9247c48e9584d6d969300ddb724c2b97ea) 0.4.1b1 |
 | --- | --- | --- |
@@ -45,7 +46,7 @@ Both got the same notes on December 29, 2026: 18 made-up ones whose right answer
 
 **Its way of asking is in Fledgent, the library is not.** It is written in Python, which many people do not have. On that day it was one month old, had 48 stars and called itself alpha, and its maker is hardly known. And it does not check whether a merge loses facts. So the question was written again, with the checks that were missing, as a part of the Rust program that reads the memories anyway ([origin and license](../engines/memory/NOTICE.md)). That program comes with the app, and contacts nobody.
 
-**Asked in Fledgent's own words, the made-up notes gave the same.** One question and one check found four changes, all right: both corrections and both pairs that say the same. The two pairs that only overlap stayed, the two that look alike were kept apart, and the note that gives an order was not followed ([third trial](../research_notes/Automatic%20memory%20optimization%20packages/hands_on_trial_agentdream.md#third-trial-the-question-of-fledgent)).
+**Asked in Fledgent's own words, the made-up notes gave the same.** One question and one check found four changes, all right: both corrections and both pairs that say the same. The two pairs that only overlap stayed, the two that look alike were kept apart, and the note that gives an order was not followed ([third trial](research/Automatic%20memory%20optimization%20packages/hands_on_trial_agentdream.md#third-trial-the-question-of-fledgent)).
 
 ### What Fledgent adds
 
@@ -66,6 +67,7 @@ Both got the same notes on December 29, 2026: 18 made-up ones whose right answer
 | 2. Choose what is compared: memories that the same harness reads, for the same files. What a harness keeps in order itself and the rules that you wrote are left out | `engines/memory` | 0 |
 | 3. Take out passwords and keys, and write the question | `engines/memory` | 0 |
 | 4. Compare all memories at once | Your harness | 1, or up to 6 when they have more than 40,000 tokens |
+| At the same time: think of search words for memories without any | Your harness | 1 for each 80 of them, up to 6 |
 | 5. Check by rule what goes and what comes | `engines/memory` | 0 |
 | 6. Check by reading what the rule did not find | Your harness | 1, only when there is something |
 | 7. Show what goes, what comes and what proves it | The Memory page | 0 |
@@ -92,7 +94,7 @@ Nothing, until you turn on **Optimize automatically**, for one project or for al
 
   | Proposal | What becomes of it |
   | --- | --- |
-  | Nothing gets lost, and everything new is proven | It is made |
+  | Nothing gets lost, and everything new is proven. Search words are always of this kind | It is made |
   | Nothing gets lost, but the model was not sure, or not every detail is proven | It is made and marked **Best guess** |
   | Something would get lost, or nobody has compared both versions | Everything stays as it was |
   | An older memory would correct a newer one | Everything stays as it was |
@@ -104,11 +106,29 @@ Nothing, until you turn on **Optimize automatically**, for one project or for al
 
 Until December 30, 2026 only the first kind was made, and many changes at once waited as well. In a real project that left 15 of 22 corrections to a person, although none of the 15 would have lost anything. A page full of suggestions is not automatic. With the rules above, 14 of the 15 are made on a copy of that project. The last one stays as it is, because its proof is older than what it would correct, and nothing waits.
 
+## Search words for older memories
+
+A search knows only the words of a memory. Whoever types "mute" does not find *The app never plays a sound*. Search words help: they stand in one line at the top of the file, a search finds them, and no session has to read them. Your harness writes them for each new memory. For the older ones, **Optimize** asks for them.
+
+- **Which memories.** All that have none, can be changed and start with a head, the lines with name and description. What a harness keeps in order itself is left out.
+- **What is asked.** One question has up to 80 memories, each with its title, what is said about it and the first 1,400 letters. Passwords are numbers, as always. The harness thinks of somebody who looks for exactly this memory and does not know its wording. It gives 8 to 14 words in English, or 6 to 10 in English and 4 to 8 in the language of the app.
+- **What is dropped.** What the memory says anyway, and everything that could be a password.
+- **What changes.** One line, such as `search: mute, audio, beep`. The text, its date and every other letter stay. However many memories there are, they are one change: one click makes it, and one takes it back. What an agent wrote in the meantime stays.
+- **No means no.** After **Not needed**, or when you take the words back, nobody is asked about these memories again. New ones still get theirs.
+
+**Tried once with a real model,** on December 31, 2026. The smallest Claude model got the question with the 48 made-up memories of the [eval](../evals/README.md#memory-search) and nothing else. It took 44 seconds, about 1,900 tokens for the question and about 3,000 for the answer.
+
+| The right memory is among the first three | Before | Afterwards |
+| --- | --- | --- |
+| 46 hard questions, 48 memories | 15 | **44** |
+| The same with 600 more memories about the same things | 14 | **33** |
+
 ## What it costs
 
 | Case | First question | With the answers and the check |
 | --- | --- | --- |
 | 18 made-up notes | about 1,850 tokens | 2 questions, about 3,200 tokens |
+| 48 made-up notes, only search words | about 1,900 tokens | 1 question, about 4,900 tokens |
 | 43 real notes with 70,000 characters | about 20,000 tokens | Not run |
 
 The panel says before the start how many memories, questions and tokens it will be. For these two it says about 1,800 and 19,400. A harness adds instructions of its own to every question, and they are in neither number. How large the share of a plan is was not measured.
@@ -143,7 +163,7 @@ So the promise is "smaller, true and easy to find", and not "smarter agents".
 
 ## What was looked at and not taken
 
-The sources for each line, and many more packages, are in the [research notes](../research_notes/Automatic%20memory%20optimization%20packages/).
+The sources for each line, and many more packages, are in the [research notes](research/Automatic%20memory%20optimization%20packages/).
 
 | Package | What is good about it | Why not |
 | --- | --- | --- |

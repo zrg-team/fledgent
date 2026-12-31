@@ -1,0 +1,242 @@
+//! Team memory is scoped to the member, not the client used to launch a session.
+use super::*;
+use crate::team::Scope;
+use rusqlite::Connection;
+
+fn member(id: &str, project: bool) -> Scope {
+    Scope { member: id.to_owned(), project }
+}
+fn team(d: &mut Desk, who: &str, request: Value) -> Result<Value, String> {
+    d.look();
+    d.index.team("shop", who, serde_json::from_value(request).unwrap(), true)
+}
+fn add(d: &mut Desk, id: &str, title: &str, text: &str) -> Value {
+    team(d,id,json!({"op":"add","title":title,"text":text,"kind":"feedback","by":"codex","session":"s-1","search":"mute, audio, tắt tiếng"})).unwrap()
+}
+fn search(d: &Desk, who: &Scope, query: &str) -> Vec<String> {
+    d.index.search_for("shop", query, 12, Some(who)).unwrap().lines
+}
+fn known(d: &Desk, who: &Scope) -> Vec<String> {
+    d.index.known_for("shop", Some(Client::Claude), 4800, Some(who)).unwrap().lines
+}
+
+#[test]
+fn equal_notes_never_merge_between_owners_or_get_optimized_together() {
+    let mut d = Desk::new("member-isolation");
+    d.at.projects[0].share = true;
+    d.set("claudeOn", false);
+    let a = member("m-1", true);
+    let b = member("m-2", true);
+    let first = add(&mut d, "m-1", "Lens", "Review only.");
+    let second = add(&mut d, "m-2", "Rivet", "Review only.");
+    assert_ne!(first["id"], second["id"]);
+    assert!(d.index.known("shop", None, 4800).unwrap().lines.is_empty());
+    assert!(d.index.noted("shop", "own/lens").is_none());
+    assert_eq!(search(&d, &a, "mute").len(), 1);
+    assert_eq!(search(&d, &b, "mute").len(), 1);
+    assert!(d.index.search("shop", "mute", 12).unwrap().lines.is_empty());
+    assert_eq!(known(&d, &a).len(), 1);
+    assert!(known(&d, &a)[0].starts_with("- own/lens"));
+    assert!(known(&d, &b)[0].starts_with("- own/rivet"));
+    assert_eq!(d.index.within("shop").count(), 2);
+    assert_eq!(d.index.project_cards("shop").count(), 0);
+    assert_eq!(d.index.page("shop").unwrap().list.len(), 2);
+    assert!(d.index.noted_for("shop", first["id"].as_str().unwrap(), Some(&b)).is_none());
+    assert!(d.index.noted_for("shop", "Lens", Some(&b)).is_none());
+    for op in ["edit", "delete", "share"] {
+        assert_eq!(
+            team(&mut d, "m-2", json!({"op":op,"id":first["id"],"text":"oops"})).unwrap_err(),
+            "gone"
+        );
+    }
+    let out = team(&mut d, "m-1", json!({"op":"share","id":first["id"]})).unwrap();
+    assert!(out["token"].is_string());
+    assert_eq!(d.index.within("shop").count(), 2);
+    assert_eq!(known(&d, &b).len(), 2);
+    assert!(known(&d, &b)[0].starts_with("- own/rivet"));
+    assert_eq!(known(&d, &member("m-2", false)).len(), 1);
+    assert_eq!(search(&d, &b, "mute").len(), 2);
+    assert_eq!(search(&d, &member("m-2", false), "mute").len(), 1);
+    let undo = json!({"op":"undo","token":out["token"]});
+    assert_eq!(team(&mut d, "m-2", undo.clone()).unwrap_err(), "gone");
+    team(&mut d, "m-1", undo).unwrap();
+    d.index = Index::default();
+    d.look();
+    assert_eq!(known(&d, &b).len(), 1);
+    assert!(known(&d, &a)[0].starts_with("- own/lens"));
+    assert!(d.index.search("shop", "mute", 12).unwrap().lines.is_empty());
+    assert!(d.index.noted("shop", "lens").is_none());
+}
+
+#[test]
+fn only_own_works_when_project_memory_is_disabled() {
+    let mut d = Desk::new("member-only");
+    let a = member("m-1", true);
+    let id = add(&mut d, "m-1", "Checks", "Test long filenames.")["id"].clone();
+    assert_eq!(known(&d, &a).len(), 1);
+    assert!(d.index.known("shop", None, 4800).is_none());
+    assert_eq!(team(&mut d, "m-1", json!({"op":"share","id":id})).unwrap_err(), "noway");
+    let old = d.index.noted_for("shop", "own/checks", Some(&a)).unwrap();
+    assert_eq!(old.session.as_deref(), Some("s-1"));
+    let edit = json!({"op":"edit","id":id,"seen":old.seen,"title":"Release","text":"Check every release."});
+    let out = team(&mut d, "m-1", edit.clone()).unwrap();
+    assert_eq!(out["notes"][0]["title"], "Release");
+    assert_eq!(out["notes"][0]["search"], "mute, audio, tắt tiếng");
+    assert_eq!(team(&mut d, "m-1", edit).unwrap_err(), "changed");
+    assert_eq!(search(&d, &a, "audio").len(), 1);
+    assert_eq!(search(&d, &a, "releases").len(), 1);
+    let gone = team(&mut d, "m-1", json!({"op":"delete","id":id})).unwrap();
+    assert!(known(&d, &a).is_empty());
+    assert!(search(&d, &a, "audio").is_empty());
+    team(&mut d, "m-1", json!({"op":"undo","token":gone["token"]})).unwrap();
+    assert_eq!(known(&d, &a).len(), 1);
+    // Other search words leave the note as old as it was, and they can be taken back, too.
+    let at = d.one("shop").at;
+    let text = "Check every release.";
+    let words = json!({"op":"edit","id":id,"text":text,"search":"ship; ship, deploy"});
+    let out = team(&mut d, "m-1", words).unwrap();
+    assert_eq!(out["notes"][0]["search"], "ship, deploy");
+    assert_eq!(d.one("shop").at, at);
+    let out = team(&mut d, "m-1", json!({"op":"undo","token":out["token"]})).unwrap();
+    assert_eq!(out["notes"][0]["search"], "mute, audio, tắt tiếng");
+    assert_eq!(team(&mut d, "../m-2", json!({"op":"list"})).unwrap_err(), "gone");
+    assert!(team(
+        &mut d,
+        "m-1",
+        json!({"op":"add","by":"codex","text":"ghp_0123456789abcdefghijABCDEFGHIJ012345"})
+    )
+    .is_err());
+}
+
+#[test]
+fn index_is_per_project_and_can_be_missing_busy_stale_or_corrupt() {
+    let mut d = Desk::new("member-index");
+    d.at.projects[0].share = true;
+    let a = member("m-1", true);
+    add(&mut d, "m-1", "Đường dẫn", "No releases on Friday.");
+    let mut q = new("shop", "Look after the machines.", &EVERY);
+    q.search = Some("servers, máy chủ".into());
+    d.save(q).unwrap();
+    let file = d.base.join("kept/projects/shop/index.db");
+    assert!(!file.exists());
+    assert_eq!(search(&d, &a, "duong dan").len(), 1);
+    assert_eq!(search(&d, &a, "DUONG").len(), 1);
+    assert_eq!(search(&d, &a, "TẮT tiếng").len(), 1);
+    assert_eq!(search(&d, &a, "Can I release tomorrow?").len(), 1);
+    assert_eq!(d.index.search("shop", "server", 12).unwrap().lines.len(), 1);
+    assert!(search(&d, &a, "#*|:)").is_empty());
+    assert!(search(&d, &a, "unrelated").is_empty());
+    let db = Connection::open(&file).unwrap();
+    assert_eq!(db.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    assert_eq!(search(&d, &a, "mute").len(), 1);
+    drop(db);
+    fs::write(&file, "corrupt".repeat(300)).unwrap();
+    assert_eq!(search(&d, &a, "mute").len(), 1);
+    let db = Connection::open(&file).unwrap();
+    assert_eq!(db.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+    drop(db);
+    fs::remove_file(file).unwrap();
+    d.put("kept/projects/shop/members/m-1/duong-dan.md", "Replacement");
+    d.look();
+    assert!(search(&d, &a, "mute").is_empty());
+    assert_eq!(search(&d, &a, "replacement").len(), 1);
+}
+
+#[test]
+fn parallel_sessions_keep_every_note_and_cannot_use_share() {
+    let mut d = Desk::new("member-concurrent");
+    d.at.projects[0].share = true;
+    let p = &d.at.projects[0];
+    let at = json!({"home":d.at.home,"kept":d.at.kept,
+        "projects":[{"id":p.id,"base":p.base,"root":p.root,"share":true}]});
+    let call = |request: Value| {
+        let line = json!({"op":"team","place":p.id,"member":"m-1","at":at,"request":request});
+        crate::answer(&mut crate::Windows::default(), &line.to_string())
+            .map(|s| serde_json::from_str::<Value>(&s).unwrap())
+    };
+    let ids = std::thread::scope(|scope| {
+        let workers = (1..=6)
+            .map(|i| {
+                scope.spawn(move || {
+                    let answer =
+                        call(json!({"op":"add","title":"One","text":format!("Text {i}")})).unwrap();
+                    assert!(answer.get("notes").is_none());
+                    answer["id"].as_str().unwrap().to_owned()
+                })
+            })
+            .collect::<Vec<_>>();
+        workers
+            .into_iter()
+            .map(|thread| thread.join().unwrap())
+            .collect::<std::collections::HashSet<_>>()
+    });
+    assert_eq!(ids.len(), 6);
+    let id = ids.iter().next().unwrap();
+    assert_eq!(call(json!({"op":"share","id":id})).unwrap_err(), "fixed");
+    assert_eq!(call(json!({"op":"list"})).unwrap_err(), "fixed");
+    d.look();
+    assert_eq!(known(&d, &member("m-1", false)).len(), 6);
+    assert_eq!(known(&d, &member("m-2", true)).len(), 0);
+}
+
+#[test]
+fn session_scans_just_its_project_and_respects_nested_boundaries() {
+    let mut d = Desk::new("member-focused");
+    d.at.projects[0].share = true;
+    d.put("shop/child/.git/HEAD", "");
+    d.put(d.notes("shop").join("project.md"), "Right project");
+    d.put(d.notes("shop/child").join("hidden.md"), "Nested project");
+    d.put(d.notes("other").join("else.md"), "Different project");
+    d.put("kept/projects/shop/members/m-1/first-name.md", "Own note");
+    d.put("kept/projects/child/members/m-1/first-name.md", "Different own note");
+    d.at.roots = vec![
+        ("shop".into(), d.at.projects[0].root.clone()),
+        ("child".into(), d.base.join("shop/child").to_string_lossy().into_owned()),
+    ];
+    d.look();
+    let who = member("m-1", true);
+    assert_eq!(known(&d, &who).len(), 2);
+    assert_eq!(d.index.cards.len(), 2);
+    assert!(d.index.noted_for("shop", "hidden", Some(&who)).is_none());
+    assert_eq!(d.index.noted_for("shop", "first-name", Some(&who)).unwrap().text, "Own note");
+    assert_eq!(d.index.noted("shop", "project").unwrap().text, "Right project");
+    assert_eq!(search(&d, &who, "different nested").len(), 0);
+    d.at.roots.clear();
+    d.look();
+    assert!(d.index.cards.len() > 2);
+}
+
+#[test]
+fn memory_page_ranks_any_word_and_all_owners_without_expanding_session_reads() {
+    let mut d = Desk::new("member-page");
+    add(&mut d, "m-1", "Đường dẫn", "No releases on Friday.");
+    add(&mut d, "m-2", "Network", "Wait before connecting.");
+    d.put(d.notes("other").join("tag.md"), "Elsewhere on Friday.");
+    d.put("shop/.claude/agent-memory/helper/memo.md", "Helper note.");
+    d.look();
+    // None has all of the words, so these are only close.
+    let all = d.index.find("Can I release the app on Friday?", 1, None);
+    assert_eq!((all.total, all.list.len(), all.list[0].near), (0, 1, true));
+    assert_eq!(all.list[0].card.member.as_deref(), Some("m-1"));
+    // How many have all of the words, and how many only some.
+    let find = |text: &str| {
+        let hits = d.index.find(text, 12, Some("shop"));
+        (hits.total, hits.list.iter().filter(|hit| hit.near).count())
+    };
+    assert_eq!(find("duong da"), (1, 0));
+    assert_eq!(find("tắt tiến"), (2, 0));
+    assert_eq!(find("connect"), (1, 0));
+    assert_eq!(find("unseen friday"), (0, 1));
+    assert_eq!(find("helpe"), (1, 0));
+    assert_eq!(find("AND *("), (0, 0));
+    assert_eq!(find("can i crochet"), (0, 0));
+    assert_eq!(find("x^"), (0, 0));
+    assert_eq!(search(&d, &member("m-1", true), "connect").len(), 0);
+    assert_eq!(search(&d, &member("m-1", true), "helper").len(), 0);
+    assert_eq!(search(&d, &member("m-1", true), "audio").len(), 1);
+    d.at.projects[0].share = true;
+    d.look();
+    assert_eq!(d.index.find("audio", 12, Some("shop")).total, 2);
+    assert!(d.index.search("shop", "audio helper", 12).unwrap().lines.is_empty());
+}

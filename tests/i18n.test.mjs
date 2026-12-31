@@ -93,9 +93,20 @@ const names = /^(Fledgent|SkillLens|Freehand|SkillOpt-Sleep|BM25|HTTP|USD|MCP ·
 /** What is in quotes in the code and still no text for the user. */
 const inCode = [
   ['apps/ui/src/features/files/Editor.tsx', /^Go to line$/, 'a CodeMirror translation key'],
+  [
+    'apps/ui/src/features/tasks/model.ts',
+    /^\/\^(This session is being continued|Another language model started)/,
+    'patterns matching client compact headers',
+  ],
   ['packages/contracts/apps/*.ts', sentence, 'only agents read it'],
+  ['engines/app/src/team/rounds.rs', sentence, 'instructions for Team chat clients'],
+  [
+    'engines/app/src/team/setup.rs',
+    /^(Wardrobe slots|Read the current draft|List project choices|Propose edits|No changes applied|Method not found)/,
+    'MCP tool descriptions and protocol errors for the setup client',
+  ],
+  ['apps/ui/src/features/team/model.ts', sentence, 'initial procedures included in the member prompt'],
   ['engines/app/src/clients/profile.rs', sentence, 'only agents read it'],
-  ['engines/app/src/clients/codex.rs', /^\[Fledgent project guidance\]/, 'only agents read it'],
   ['engines/app/src/clients/opencode.rs', /^Answer the request\.$/, 'only agents read it'],
   [
     'engines/app/src/learning/optimize.rs',
@@ -104,7 +115,9 @@ const inCode = [
   ],
   ['engines/app/src/learning/trial.rs', sentence, 'only agents read it'],
   ['engines/app/src/service/attachments.rs', /use freehand look FILE/, 'only agents read it'],
-  ['engines/app/src/skills.rs', /freehand skill NAME/, 'only agents read it'],
+  ['engines/app/src/skills.rs', /^\\nInstalled skills\./, 'only agents read it'],
+  ['engines/app/src/clients/start.rs', /^\[(See freehand profile|The rest is)/, 'only agents read it'],
+  ['engines/app/src/clients/shelf.rs', /^Skills of this project$/, 'only a client reads it'],
   ['engines/app/src/service/sync/guides.rs', sentence, 'only agents read it'],
   ['engines/app/src/service/sync/skills.rs', sentence, 'only agents read it'],
   ['packages/contracts/builtins.ts', /^Xin chào Fledgent$/, 'an example for a tool that counts words'],

@@ -59,7 +59,10 @@ export function TerminalScreen<Hit>({
   /** It goes on without being seen, so it is there at once when it is needed again. */
   hidden?: boolean
   /** Names of files in the text that lead to them. */
-  files?: { find: (name: string) => Hit | undefined; open: (hit: Hit, external: boolean) => void }
+  files?: {
+    find: (name: string, image?: number) => Hit | undefined
+    open: (hit: Hit, external: boolean) => void
+  }
   ended?: (empty: boolean) => void
 }) {
   const { t } = useI18n()
@@ -80,8 +83,9 @@ export function TerminalScreen<Hit>({
     setReady(false)
     const links = linkNames(
       screen,
-      (name) => names.current?.find(name),
+      (name, image) => names.current?.find(name, image),
       (hit, outside) => names.current?.open(hit, outside),
+      client && clientFacts[client].look.imageLabel,
     )
     let alive = true,
       open = true,

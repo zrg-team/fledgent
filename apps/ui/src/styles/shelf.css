@@ -14,6 +14,12 @@
   flex: none;
   gap: 8px;
 }
+.shopCount {
+  align-self: center;
+  margin-right: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .shelfSearch {
   width: min(240px, 100%);
 }
@@ -140,7 +146,7 @@
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
   align-items: start;
-  gap: 18px;
+  gap: 12px 18px;
 }
 .shelfShop > section {
   display: grid;
@@ -148,20 +154,18 @@
   gap: 12px;
   min-width: 0;
 }
-/* As high as the select in it, so that the cards do not move when it comes or goes. */
+/* A filter note spans both columns so the first cards line up with the topics. */
 .shopHead {
-  display: flex;
-  align-items: center;
-  gap: 6px 14px;
-  min-height: 36px;
+  display: contents;
 }
-.shopHead .push {
-  flex: none;
+.shopHead small {
+  grid-column: 1 / -1;
 }
 .topicSelect {
   display: none;
   flex: none;
   width: auto;
+  max-width: 100%;
 }
 .shelfTopics {
   display: grid;
@@ -310,6 +314,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
+  margin-top: auto;
 }
 .shelfChips > span:first-child {
   display: flex;
@@ -455,6 +460,31 @@
   display: block;
 }
 
+/* A single roster in the open skill or server panel, including large teams. */
+.memberPicker > .btn {
+  justify-content: flex-start;
+}
+.memberPicker > .btn > svg:last-child {
+  margin-left: auto;
+}
+.memberPicker > .btn[aria-expanded='true'] > svg:last-child {
+  rotate: 180deg;
+}
+.memberPicker .rowList {
+  max-height: 268px;
+  overflow: auto;
+}
+.memberPicker .member {
+  width: 26px;
+  height: 26px;
+}
+.memberPicker .itemState {
+  display: block;
+}
+.memberPicker .isThere svg {
+  color: inherit;
+}
+
 /* ---------- Less room ---------- */
 @container stage (max-width: 1030px) {
   .shelfShop {
@@ -462,6 +492,12 @@
   }
   .shelfTopics {
     display: none;
+  }
+  .shopHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
   }
   .topicSelect {
     display: inline-flex;
@@ -484,6 +520,18 @@
     padding: 0 10px;
   }
 }
+/* Keep the result count beside the action when the search field needs a second line. */
+@container stage (max-width: 480px) {
+  .toolRow:has(.shopCount) {
+    flex-wrap: wrap;
+  }
+  .toolRow:has(.shopCount) > .shelfSearch {
+    flex: 1 0 170px;
+  }
+  .toolRow:has(.shopCount) > .fitRow[data-fits='false'] + .shelfSearch {
+    order: 1;
+  }
+}
 @container stage (max-width: 380px) {
   .toolRow {
     flex-wrap: wrap;
@@ -491,5 +539,49 @@
   .toolRow > .shelfSearch {
     order: 1;
     flex-basis: 100%;
+  }
+}
+
+.installFor .pick {
+  width: 100%;
+}
+.installMenu {
+  width: min(288px, calc(100vw - 16px));
+  grid-template-columns: 100%;
+}
+.installMenu .recipients {
+  max-height: min(330px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.installMenu > input {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.installMenu > small,
+.installMenu .recipients > small {
+  display: flex;
+  padding: 6px 10px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.installMenu .installNote {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.installFor .isThere {
+  height: auto;
+  white-space: normal;
+}
+.whAdd .enableServer {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 8px;
+}
+@container stage (max-width: 700px) and (max-height: 540px) {
+  .installBar {
+    position: static;
   }
 }

@@ -26,8 +26,9 @@ export const opencode = {
   color: { dark: '#d2789f', light: '#b5467f' },
   program: 'opencode',
   resume: '--session',
+  keepsServersFor: 'folder',
   toolName,
-  guide: { names: ['AGENTS.md', 'CLAUDE.md'], around: true },
+  guide: { delivery: 'file', names: ['AGENTS.md', 'CLAUDE.md'], around: true },
   memory: { page: 'https://opencode.ai/v2/docs/instructions/' },
   /**
    * Recorded from the tool list that version 2.6.7 sent to a local stand-in for its model API, with
@@ -41,7 +42,6 @@ export const opencode = {
       { task: 'find', names: ['glob', 'grep'] },
       { task: 'commands', names: ['shell'] },
       { task: 'web', names: ['webfetch'] },
-      { task: 'skills', names: ['skill'] },
     ],
     kept: [
       { task: 'websearch', names: ['websearch'] },
@@ -49,30 +49,37 @@ export const opencode = {
       { task: 'ask', names: ['question'] },
       { task: 'extras', names: ['execute'] },
     ],
+    skill: 'skill',
     off: {
-      config: {
-        // `edit` also covers write and patch. `list` and `bash` are the names in older versions.
-        permission: {
-          read: 'deny',
-          edit: 'deny',
-          glob: 'deny',
-          grep: 'deny',
-          list: 'deny',
-          bash: 'deny',
-          shell: 'deny',
-          webfetch: 'deny',
-          skill: 'deny',
-          [toolName(freehandServer, bash)]: 'ask',
+      tools: {
+        config: {
+          // `edit` also covers write and patch. `list` and `bash` are the names in older versions.
+          permission: {
+            read: 'deny',
+            edit: 'deny',
+            glob: 'deny',
+            grep: 'deny',
+            list: 'deny',
+            bash: 'deny',
+            shell: 'deny',
+            webfetch: 'deny',
+            [toolName(freehandServer, bash)]: 'ask',
+          },
         },
-        /**
-         * Version 2 only: it turns off every MCP server except the one of Freehand, wherever it was
-         * set up. An entry that only says `enabled: false` is not enough there, because it replaces
-         * the whole entry and is then left out as incomplete.
-         */
-        policies: [
-          { action: 'mcp.use', resource: '*', effect: 'deny' },
-          { action: 'mcp.use', resource: freehandServer, effect: 'allow' },
-        ],
+      },
+      strict: {
+        config: {
+          permission: { skill: 'deny' },
+          /**
+           * Version 2 only: it turns off every MCP server except the one of Fledgent, wherever it was
+           * set up. An entry that only says `enabled: false` is not enough there, because it replaces
+           * the whole entry and is then left out as incomplete.
+           */
+          policies: [
+            { action: 'mcp.use', resource: '*', effect: 'deny' },
+            { action: 'mcp.use', resource: freehandServer, effect: 'allow' },
+          ],
+        },
       },
     },
   },

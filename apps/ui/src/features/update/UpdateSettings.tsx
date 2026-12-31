@@ -25,7 +25,7 @@ export function UpdateSettings() {
     return looked ? t('update.newest', { time: fmt.time(looked) }) : t('update.each')
   }
   return (
-    <section className="card pad">
+    <>
       <Setting title={'Fledgent ' + current} body={state()}>
         {able &&
           (stage === 'found' || stage === 'ready' ? (
@@ -45,6 +45,6 @@ export function UpdateSettings() {
           />
         </Setting>
       )}
-    </section>
+    </>
   )
 }

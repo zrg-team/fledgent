@@ -55,13 +55,24 @@ pub struct Facts {
     pub guides: Vec<String>,
     /// What the Bash tool of Freehand is called there.
     pub bash: String,
+    /// It reads a skill when it needs it, and before that it knows little more than the name.
+    #[serde(default, rename = "readsSkills")]
+    pub reads_skills: bool,
     pub off: Off,
 }
-/// What removes the tools that Freehand takes the place of: options, or a part of a configuration.
+/// What a session of the client goes without.
 #[derive(Deserialize)]
-#[serde(default)]
-#[derive(Default)]
 pub struct Off {
+    /// The tools that Freehand takes the place of.
+    pub tools: Without,
+    /// Everything that the client would load by itself: MCP servers, plugins and skills.
+    pub strict: Without,
+}
+/// How it is taken away: by the names of the tools, with options, or in a configuration.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Without {
+    pub names: Vec<String>,
     pub args: Vec<String>,
     pub config: Map<String, Value>,
 }
@@ -146,6 +157,10 @@ pub static GUIDES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
 });
 /// The server that carries the one Bash tool into every client.
 pub const FREEHAND: &str = "fledgent";
+/// The MCP server that looks up and calls what a session loads on demand.
+pub const LOADER: &str = "fledgent_tools";
+/// No server of the user can have these names.
+pub const OWN_SERVERS: [&str; 2] = [FREEHAND, LOADER];
 pub fn app_of(id: &str) -> Option<&'static App> {
     ALL.apps.iter().find(|a| a.id == id)
 }

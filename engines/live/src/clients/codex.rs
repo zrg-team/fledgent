@@ -7,7 +7,7 @@ use super::{Homes, Mark, Of, Own};
 use crate::{
     acts::{describe, Input},
     made::Said,
-    model::{Act, Host, Kind, Past, Session, State, Task},
+    model::{Act, Kind, Past, Session, State, Task},
     procs::Proc,
     text::{file, short, LONG},
     track::{modified, Asked, Tail, Track},
@@ -399,7 +399,8 @@ fn shows(w: &Watch, programs: &[u32], by: &[u32], thread: &Thread) -> (Option<u3
     let has = |pid: &u32| {
         // A script that only reads a log may itself have been started by a different agent.
         let below = |b: &Proc| {
-            b.client == Some(Client::Codex) && w.procs.above(b, |a| a.pid == *pid).is_some()
+            b.client == Some(Client::Codex)
+                && w.procs.above(b, |a| a.pid == *pid && a.terminal == b.terminal).is_some()
         };
         by.iter().any(|b| b == pid || get(b).is_some_and(below))
     };
@@ -445,8 +446,12 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
     let programs: Vec<(u32, i64)> = {
         let of = |p: &&Proc| p.client == Some(Client::Codex);
         let list = w.procs.all.values().filter(of);
-        // An npm install starts the real program from a script. Count the two as one.
-        let real = list.filter(|p| w.procs.above(p, |a| a.client == Some(Client::Codex)).is_none());
+        // npm starts the binary from a script in the same terminal. A client that started
+        // another terminal must never be mistaken for the launcher of the client inside it.
+        let real = list.filter(|p| {
+            let wrapper = |a: &Proc| a.client == Some(Client::Codex) && a.terminal == p.terminal;
+            w.procs.above(p, wrapper).is_none()
+        });
         let mut real: Vec<_> = real.map(|p| (p.pid, p.start)).collect();
         // Each look has to give the same answer.
         real.sort_by_key(|p| (p.1, p.0));
@@ -509,15 +514,13 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         let mut s = w.at(Client::Codex, &x.cwd);
         w.describe(&mut s, &t, now);
         (s.pid, s.closes) = shows(w, &shown, by.as_deref().unwrap_or_default(), &x);
-        if let Some(place) = &mut s.place {
-            place.host = if s.closes { Host::Terminal } else { Host::App };
-        }
         s.id = format!("codex-{}", x.id);
         s.key = Some(x.id);
         s.title = x.title;
         s.prompt = x.prompt;
         s.started = x.created;
-        s.branch = x.branch.or(s.branch);
+        // The thread can predate a branch switch in the same checkout.
+        s.branch = s.branch.or(x.branch);
         s.model = s.model.or(x.model);
         s.effort = s.effort.or(x.effort);
         out.push(Found { session: s, jobs: vec![] });
@@ -599,6 +602,32 @@ mod tests {
         assert_eq!(shows(&w, &[10, 12], &[], &thread(&long)), (Some(12), true));
         assert_eq!(shows(&w, &[12, 10], &[], &thread(Path::new("/none"))), (Some(10), false));
         fs::remove_dir_all(repo).unwrap();
+    }
+    #[test]
+    fn a_codex_in_a_new_terminal_is_not_part_of_the_outer_launcher() {
+        let script = ["node", "/npm/@openai/codex/bin/codex.js"];
+        let at = |pid, parent, terminal: Option<&str>, args: &[&str]| {
+            let mut p = proc(pid, parent, 0, args);
+            p.terminal = terminal.map(str::to_owned);
+            p
+        };
+        let mut w = Watch::default();
+        w.procs = Procs::of(vec![
+            at(10, 1, Some("outer"), &["codex"]),
+            at(11, 10, Some("outer"), &["bash"]),
+            at(12, 11, Some("new"), &script),
+            at(13, 12, Some("new"), &["codex"]),
+            at(14, 11, None, &["codex", "app-server"]),
+        ]);
+        // The program list is known before any thread is read.
+        let home = std::env::temp_dir().join(format!("fl-no-logs-{}", std::process::id()));
+        assert!(sessions(&mut w, &home, 0).unwrap().is_empty());
+        let shown: Vec<_> = w.clients.iter().copied().collect();
+        let of = |pid| shows(&w, &shown, &[pid], &Thread::default());
+        assert_eq!(of(10), (Some(10), true));
+        assert_eq!(of(13), (Some(12), true));
+        assert_eq!(of(14), (Some(14), false));
+        assert_eq!(w.clients, [10, 12, 14].into());
     }
     #[test]
     fn two_terminals_in_one_folder_do_not_exchange_threads() {

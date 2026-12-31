@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Check,
-  ChevronRight,
-  CornerLeftUp,
-  Link2Off,
-  ListPlus,
-  ListTree,
-  Plus,
-  X,
-} from 'lucide-react'
+import { Check, CornerLeftUp, Link2Off, ListPlus, ListTree, Plus, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
-import { StatusPicker, statusIcon, statusName } from './Columns'
-import type { Change } from './Editor'
+import { StatusPicker } from './Columns'
+import type { Actions, Change } from './Editor'
+import { Linked } from './Linked'
 import { LinkTaskButton } from './LinkTask'
-import { blank, childTasks, columnOf, completed, taskId, unplaced, type Task } from './model'
+import { TaskRow } from './TaskRow'
+import {
+  blank,
+  childTasks,
+  columnOf,
+  completed,
+  taskId,
+  unlinkTasks,
+  unplaced,
+  type Task,
+} from './model'
 import { nextTaskName } from './store'
 import type { Work } from './work'
 
@@ -106,7 +108,8 @@ export function ChildTasks({
   pick,
   adding,
   show,
-}: Props & { adding: boolean; show: (adding: boolean) => void }) {
+  unlink,
+}: Props & { adding: boolean; show: (adding: boolean) => void; unlink: Actions['unlink'] }) {
   const { t } = useI18n()
   const children = childTasks(w.tasks.items, task.name)
   const done = children.filter((child) => completed(child, w.tasks.columns)).length
@@ -134,23 +137,15 @@ export function ChildTasks({
         </div>
       </div>
       {adding && <ChildEntry w={w} task={task} close={close} />}
-      {children.map((child) => {
-        const column = columnOf(w.tasks.columns, child.state)
-        const Icon = statusIcon(column)
-        return (
-          <button
-            className="ftChild"
-            key={child.name}
-            onClick={() => pick(child.name)}
-            data-stage={column.stage}
-          >
-            <Icon aria-label={statusName(column, t)} data-tip={statusName(column, t)} />
-            <small>#{taskId(child.name)}</small>
-            <span className="cut">{child.title}</span>
-            <ChevronRight />
-          </button>
-        )
-      })}
+      {children.map((child) => (
+        <Linked
+          key={child.name}
+          label={t('tasks.unlinkChild')}
+          unlink={() => unlink(unlinkTasks(child, task.name, undefined, true))}
+        >
+          <TaskRow w={w} task={child} open={() => pick(child.name)} />
+        </Linked>
+      ))}
     </section>
   )
 }

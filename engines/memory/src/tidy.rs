@@ -1,33 +1,36 @@
 //! Better memories: what says the same twice, what is no longer true, and what nobody finds. A model
-//! is asked about the first two. Here is what was found, what the user has decided, and the change
-//! itself, which can always be taken back.
+//! is asked about them. Here is what was found, what the user has decided, and the change itself,
+//! which can always be taken back.
 mod ask;
 mod facts;
+mod named;
 mod near;
 mod parts;
 pub mod secret;
+mod words;
 
 use crate::{
     change::{take_back, CHANGED, FIXED, GONE, TOLD_TEXT},
     clients, files, index,
     kept::Kept,
     model::{Card, Done, Head, How, Item, Kind, Reach},
-    note::Note,
-    now,
+    notes, now,
     state::Index,
-    text::{alike, hash, same, words},
+    text::{alike, hash, same_sum, words},
 };
 pub use ask::Found;
-use ask::{Request, Step, FIND, QUESTION, QUESTIONS};
+use ask::{Request, Said, Step, FIND, QUESTION, QUESTIONS};
 use chrono::{DateTime, Utc};
 use fledgent_clients::Client;
 use parts::{apart, edited, whole, Edit};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
+pub use words::Named;
 
 const DAY: i64 = 86_400_000;
 /// A client often writes several memories in a row, and then the list of them.
@@ -40,6 +43,8 @@ const REST: i64 = 6 * 3_600_000;
 /// What was done is shown for as long as it can be taken back.
 const SHOWN: i64 = 30 * DAY;
 const DONE: usize = 60;
+/// So many of the memories that have got words are named there.
+const FEW: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -56,6 +61,8 @@ pub enum What {
     Line,
     /// The same note is in two files.
     Twice,
+    /// A search finds these only by the words that they have. They get others that somebody could type.
+    Words,
 }
 /// What becomes of a change where the user has turned it on. Only a real contradiction asks.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -83,7 +90,7 @@ pub struct Fact {
     /// Which of the memories says it now.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub note: Option<usize>,
-    /// `title`, `line`, `about` or `text`.
+    /// `title`, `line`, `about`, `text`, `file` or `search`.
     pub part: String,
     pub text: String,
     /// It would get lost, or nothing proves it.
@@ -113,6 +120,7 @@ pub struct Change {
     pub summary: String,
     pub reason: String,
     pub gone: Vec<Fact>,
+    /// For `Words` there is one for each memory, in the same order.
     pub added: Vec<Fact>,
     pub proof: Vec<Proof>,
     /// Somebody has compared both versions, or the rules alone could tell that nothing gets lost.
@@ -152,6 +160,11 @@ pub struct Made {
     pub added: Vec<Fact>,
     #[serde(default)]
     pub proof: Vec<Proof>,
+    /// So many memories have got words for the search. `notes` and `added` have the first few of them.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub count: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub notes: Vec<Side>,
     /// Never proposed again when it is taken back.
     #[serde(default)]
     key: String,
@@ -179,10 +192,20 @@ struct Look {
     /// The last look had no answer about these, so somebody still has to compare them.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     missed: BTreeSet<String>,
+    /// Memories without words for the search about which somebody was asked, as they were then. An
+    /// empty one says that the user wants it to stay without.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    worded: BTreeMap<String, String>,
     open: Vec<Change>,
     /// The user wants these as they are.
     no: BTreeSet<String>,
     done: Vec<Made>,
+    /// The part of `open` and of `done` that is about words, only as long as this is in its file. A
+    /// Fledgent before 0.17 does not know that kind, and would forget the whole file because of it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    open_words: Vec<Change>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    done_words: Vec<Made>,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -199,6 +222,17 @@ pub struct State {
     places: BTreeMap<String, Look>,
 }
 impl Look {
+    fn apart(&mut self) {
+        let open = std::mem::take(&mut self.open).into_iter();
+        (self.open_words, self.open) = open.partition(|c| c.kind == What::Words);
+        let done = std::mem::take(&mut self.done).into_iter();
+        (self.done_words, self.done) = done.partition(|m| m.kind == What::Words);
+    }
+    fn together(&mut self) {
+        self.open.append(&mut self.open_words);
+        self.done.append(&mut self.done_words);
+        self.done.sort_by_key(|m| std::cmp::Reverse(m.at));
+    }
     /// Nobody has checked this change, so its memories were to be looked at again. Now the user has
     /// read it, and that is enough.
     fn decided(&mut self, c: &Change) {
@@ -215,11 +249,15 @@ impl State {
     }
     fn read(dir: &Path) -> Self {
         let bytes = fs::read(Self::file(dir)).unwrap_or_default();
-        serde_json::from_slice(&bytes).unwrap_or_default()
+        let mut all: Self = serde_json::from_slice(&bytes).unwrap_or_default();
+        all.places.values_mut().for_each(Look::together);
+        all
     }
-    fn write(&self, dir: &Path) -> Result<(), String> {
-        let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        files::write(&Self::file(dir), &text).map_err(|e| format!("write {}", e.kind()))
+    fn write(&mut self, dir: &Path) -> Result<(), String> {
+        self.places.values_mut().for_each(Look::apart);
+        let text = serde_json::to_string(self).map_err(|e| e.to_string());
+        self.places.values_mut().for_each(Look::together);
+        files::write(&Self::file(dir), &text?).map_err(|e| format!("write {}", e.kind()))
     }
     /// What counts in this place.
     fn of(&self, place: &str) -> Choice {
@@ -227,6 +265,13 @@ impl State {
     }
 }
 
+/// So many memories, and about so much it takes to ask about them.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Effort {
+    pub notes: usize,
+    pub questions: usize,
+    pub tokens: usize,
+}
 /// One place on the page.
 #[derive(Serialize)]
 pub struct Room {
@@ -244,6 +289,8 @@ pub struct Room {
     pub questions: usize,
     pub tokens: usize,
     pub clients: Vec<Client>,
+    /// Those without words for the search about which nobody was asked yet.
+    pub words: Effort,
     pub changes: Vec<Change>,
     pub done: Vec<Made>,
 }
@@ -279,7 +326,7 @@ pub struct Due {
     /// What the user has to be able to read.
     pub language: String,
 }
-/// Memories that are compared with each other, and who is asked about them.
+/// Memories that somebody is asked about, and who that is.
 #[derive(Serialize)]
 pub struct Task {
     pub place: String,
@@ -289,13 +336,19 @@ pub struct Task {
     pub client: Client,
     /// Only what is new, with what is close to it.
     pub near: bool,
+    /// These are compared with each other.
     pub notes: Vec<Asked>,
+    /// These get words for the search. One can be in both.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wordless: Vec<Asked>,
 }
 /// The memories of a task, with all answers so far.
 #[derive(Deserialize)]
 pub struct Think {
     place: String,
     notes: Vec<Asked>,
+    #[serde(default)]
+    wordless: Vec<Asked>,
     #[serde(default)]
     near: bool,
     #[serde(default)]
@@ -311,8 +364,8 @@ pub struct Think {
 pub enum Next {
     /// These have to be asked now, and so many can come after them.
     Ask { requests: Vec<Request>, more: usize },
-    /// So much of it is a proposal now, and this can be made right away. So many memories were not
-    /// compared.
+    /// So much of it is a proposal now, and this can be made right away. About so many memories
+    /// there was no answer.
     Taken { found: usize, make: Vec<String>, missed: usize },
 }
 /// Which memories of a place are asked about.
@@ -325,6 +378,8 @@ enum Which {
     Near,
     /// What the last look has left out.
     Missed,
+    /// Nothing is compared. These only get words for the search.
+    Words,
 }
 /// A change that a model wants, with the names that the notes have in the question.
 #[derive(Debug)]
@@ -350,6 +405,25 @@ fn today() -> i64 {
     now() / DAY
 }
 impl Change {
+    /// One that loses nothing and needs nobody to check it.
+    fn sure(kind: What, notes: Vec<Side>) -> Self {
+        Self {
+            id: String::new(),
+            kind,
+            notes,
+            new: None,
+            summary: String::new(),
+            reason: String::new(),
+            gone: vec![],
+            added: vec![],
+            proof: vec![],
+            checked: true,
+            safe: true,
+            fate: Fate::Ask,
+            picks: vec![],
+            line: None,
+        }
+    }
     /// The same for a change that the user does not want, whatever words it comes in: the same
     /// memories, as they are now.
     fn key(&self) -> String {
@@ -372,12 +446,15 @@ impl Change {
 
 impl Index {
     fn side(&self, card: &Card) -> Side {
-        Side { id: card.id.clone(), title: card.title.clone(), seen: card.mark.clone() }
+        Side { id: card.id.clone(), title: card.title.clone(), seen: card.mark.to_string() }
     }
     /// The memory of a change, when it is still as it was.
     fn still(&self, side: &Side) -> Result<&Card, String> {
         let card = &self.cards[self.card(&side.id).ok_or(GONE)?];
-        if card.mark == side.seen {
+        if card.member.is_some() {
+            return Err(GONE.into());
+        }
+        if *card.mark == side.seen {
             Ok(card)
         } else {
             Err(CHANGED.into())
@@ -386,10 +463,11 @@ impl Index {
     fn items_of<'a>(&'a self, card: &'a Card) -> impl Iterator<Item = &'a Item> {
         card.items.iter().map(|i| &self.items[*i])
     }
-    /// Memories that can be compared: the same agent reads them, and for the same files.
+    /// All memories that somebody can be asked about. Those together are for the same agent and for
+    /// the same files.
     fn groups(&self, place: &str) -> Vec<Vec<&Card>> {
         let mut all: BTreeMap<Readers, Vec<&Card>> = BTreeMap::new();
-        for card in self.cards.iter().filter(|c| c.place == place && c.edits) {
+        for card in self.project_cards(place).filter(|c| c.edits) {
             // A rule that the user has written is theirs alone.
             let own = self.items_of(card).all(|i| i.how != How::Rule || i.mine);
             if own && card.kind != Kind::Session {
@@ -397,10 +475,10 @@ impl Index {
                 all.entry((keeper, card.by.as_deref(), &card.paths)).or_default().push(card);
             }
         }
-        all.into_values().filter(|g| g.len() > 1).collect()
+        all.into_values().collect()
     }
     fn is_new(&self, look: Option<&Look>, card: &Card) -> bool {
-        look.and_then(|l| l.seen.get(&card.id)).is_none_or(|seen| *seen != card.mark)
+        look.and_then(|l| l.seen.get(&card.id)).is_none_or(|seen| **seen != *card.mark)
     }
     /// What the last look has left out of these. Without one, all of them are only new, and one alone
     /// has nothing that it could be compared with.
@@ -411,62 +489,44 @@ impl Index {
     }
     fn letters(&self, card: &Card) -> usize {
         let head: usize = card.head.parts().into_iter().flatten().map(|t| t.chars().count()).sum();
-        head + self.text(card).chars().count() + 80
+        head + self.first(card).gist.letters + 80
     }
 
     /// What can be seen without asking anybody.
     fn free(&self, place: &str) -> Vec<Change> {
         let mut out = Vec::new();
-        let blank = |kind, notes: Vec<Side>, safe| Change {
-            id: String::new(),
-            kind,
-            notes,
-            new: None,
-            summary: String::new(),
-            reason: String::new(),
-            gone: vec![],
-            added: vec![],
-            proof: vec![],
-            checked: true,
-            safe,
-            fate: Fate::Ask,
-            picks: vec![],
-            line: None,
-        };
         let fact =
             |part: &str, text: String| Fact { note: None, part: part.into(), text, doubt: false };
-        for card in self.cards.iter().filter(|c| c.place == place && c.edits) {
+        for card in self.project_cards(place).filter(|c| c.edits) {
             let mut notes = self.items_of(card).filter(|i| i.dir().is_some());
             let Some(first) = notes.next() else { continue };
             if notes.any(|i| i.dir() == first.dir()) {
-                let mut change = blank(What::Twice, vec![self.side(card)], true);
+                let mut change = Change::sure(What::Twice, vec![self.side(card)]);
                 change.gone =
                     self.spare(card).map(|i| fact("file", files::shown(&i.path))).collect();
                 out.push(change);
             } else if card.reach == Some(Reach::Lost) {
-                let mut change = blank(What::List, vec![self.side(card)], true);
+                let mut change = Change::sure(What::List, vec![self.side(card)]);
                 change.added.push(fact("line", self.line_for(first)));
                 out.push(change);
             }
         }
-        let dirs: BTreeSet<&Path> = self
-            .items
-            .iter()
-            .filter(|i| i.places.iter().any(|p| p == place))
-            .filter_map(Item::dir)
-            .collect();
+        let items = || self.project_cards(place).flat_map(|c| self.items_of(c));
+        let dirs: BTreeSet<&Path> = items().filter_map(Item::dir).collect();
+        // To ask the disk for each line of the lists would take long.
+        let there: HashSet<&Path> = items().map(|i| i.path.as_path()).collect();
         let dirs = dirs.into_iter().chain(self.notes_of(place).map(|n| n.dir.as_path()));
         for dir in dirs.collect::<BTreeSet<_>>() {
             let list = dir.join("MEMORY.md");
-            for text in self.files.text(&list).lines().filter(|l| l.contains("](")) {
+            for text in self.list_of(dir).lines().filter(|l| l.contains("](")) {
                 let [p] = &index::pointers(text)[..] else { continue };
                 let note = dir.join(format!("{}.md", p.name));
-                if self.files.has(&note) || note.exists() || !text.contains(".md") {
+                if there.contains(&*note) || note.exists() || !text.contains(".md") {
                     continue;
                 }
                 // What it says is still read by every session, so it only goes by itself when it says nothing.
-                let mut change = blank(What::Line, vec![], p.hook.is_empty());
-                let doubt = !change.safe;
+                let doubt = !p.hook.is_empty();
+                let mut change = Change { safe: !doubt, ..Change::sure(What::Line, vec![]) };
                 change.gone.push(Fact { doubt, ..fact("line", text.trim().to_owned()) });
                 change.line = Some((list.clone(), p.name.clone()));
                 out.push(change);
@@ -481,7 +541,7 @@ impl Index {
     fn spare<'a>(&'a self, card: &'a Card) -> impl Iterator<Item = &'a Item> {
         let notes = || self.items_of(card).filter(|i| i.dir().is_some());
         let listed = |i: &&Item| {
-            let list = i.dir().map_or("", |d| self.files.text(&d.join("MEMORY.md")));
+            let list = i.dir().map_or("", |d| self.list_of(d));
             index::find(list, &i.name).is_some()
         };
         let stays = notes().find(listed).or_else(|| notes().next()).map(|i| i.id.clone());
@@ -490,12 +550,7 @@ impl Index {
         notes().filter(move |i| Some(&i.id) != stays.as_ref() && i.dir() == dir.as_deref())
     }
     fn line_for(&self, item: &Item) -> String {
-        let text = words(&item.text);
-        let hook = item.about.clone().unwrap_or_else(|| {
-            let rest = text.strip_prefix(item.title.trim_end_matches('…')).unwrap_or(&text);
-            crate::text::cut(rest.trim_start_matches(['.', ',', ':', ';', '!', '?', ' ']), 140)
-        });
-        index::line_of(&item.name, &item.title, &hook)
+        index::line_of(&item.name, &item.title, item.about.as_ref().unwrap_or(&item.gist.hook))
     }
 
     fn fate(&self, c: &Change) -> Fate {
@@ -539,7 +594,7 @@ impl Index {
                 put: Some(true_text.clone()).filter(|_| i == 0),
             };
             let edits: Vec<Edit> = quotes.iter().enumerate().map(edit).collect();
-            let all = whole(&card.head, self.text(card));
+            let all = whole(&card.head, &self.text(card));
             let new = apart(&edited(&all, &edits).filter(|t| *t != all)?, &card.head);
             news.push(Some(new).filter(|new| !new.text.is_empty())?);
             gone.extend(quotes.into_iter().map(|quote| Fact {
@@ -558,23 +613,42 @@ impl Index {
 
     fn room(&self, place: &str, look: Option<&Look>) -> Room {
         let groups = self.groups(place);
+        let wordless = named::open(self, &groups, look);
+        let words = words::effort(wordless.iter().map(|(_, c)| self.letters(c)));
+        let groups = compared(groups);
         let sizes: Vec<usize> =
             groups.iter().map(|g| g.iter().map(|c| self.letters(c)).sum()).collect();
         let parts: Vec<usize> = sizes.iter().map(|s| s.div_ceil(QUESTION).min(QUESTIONS)).collect();
         let letters = |(all, n): (&usize, &usize)| *all.min(&(n * QUESTION)) + n * FIND.len();
         let cards = || groups.iter().flatten();
         let mut theirs = BTreeMap::new();
-        for card in self.cards.iter().filter(|c| c.place == place) {
+        for card in self.project_cards(place) {
             let Some(item) = self.items_of(card).find(|i| !i.how.edits()) else { continue };
             for client in &item.clients {
                 *theirs.entry(*client).or_default() += 1;
             }
         }
         let no = |c: &Change| look.is_some_and(|l| l.no.contains(&c.key()));
-        let open = look.map(|l| &l.open[..]).unwrap_or_default().iter();
-        let fits = |c: &&Change| {
-            c.notes.iter().chain(c.proof.iter().map(|p| &p.side)).all(|s| self.still(s).is_ok())
+        let open = look.into_iter().flat_map(|l| l.open.iter().map(move |c| (l, c)));
+        let fits = |(look, c): (&Look, &Change)| {
+            let mut sides = c.notes.iter().chain(c.proof.iter().map(|p| &p.side));
+            match c.kind {
+                What::Words => self.left_of(look, c),
+                _ => sides.all(|s| self.still(s).is_ok()).then(|| c.clone()),
+            }
         };
+        let mut changes: Vec<Change> = open
+            .filter_map(fits)
+            .chain(self.free(place))
+            .filter(|c| !no(c))
+            .map(|c| Change {
+                fate: self.fate(&c),
+                picks: (0..c.notes.len()).filter(|n| self.settled(&c, *n).is_some()).collect(),
+                ..c
+            })
+            .collect();
+        // What is wrong comes before what could be found more easily.
+        changes.sort_by_key(|c| c.kind == What::Words);
         let there: HashSet<&str> = self.kept.iter().map(|k| k.token.as_str()).collect();
         let missed: HashSet<&str> =
             groups.iter().flat_map(|g| self.missed_in(look, g)).map(|c| &*c.id).collect();
@@ -589,26 +663,28 @@ impl Index {
             // One more checks what the first one has proposed.
             questions: parts.iter().map(|n| n + 1).sum(),
             tokens: sizes.iter().zip(&parts).map(letters).sum::<usize>() / 4,
-            clients: groups.iter().map(|g| owner(g)).collect::<BTreeSet<_>>().into_iter().collect(),
-            changes: open
-                .filter(fits)
-                .cloned()
-                .chain(self.free(place))
-                .filter(|c| !no(c))
-                .map(|c| Change {
-                    fate: self.fate(&c),
-                    picks: (0..c.notes.len()).filter(|n| self.settled(&c, *n).is_some()).collect(),
-                    ..c
-                })
-                .collect(),
+            clients: {
+                let compared = groups.iter().map(|g| owner(g));
+                let all = compared.chain(wordless.iter().map(|(client, _)| *client));
+                all.collect::<BTreeSet<_>>().into_iter().collect()
+            },
+            words,
+            changes,
             done: done.filter(|m| there.contains(&*m.token)).cloned().collect(),
         }
+    }
+    fn tidy_rev(&self, state: &State, place: Option<&str>) -> String {
+        let text = serde_json::to_string(state).unwrap_or_default();
+        hash(&[&self.rev, &text, place.unwrap_or_default()])
+    }
+    /// Whether it is still as `rev` says. The memories do not have to be here for this.
+    pub fn is_tidy(&self, place: Option<&str>, rev: Option<&str>) -> bool {
+        rev.is_some_and(|rev| rev == self.tidy_rev(&State::read(&self.at.kept), place))
     }
     /// Null when it is still as `rev` says.
     pub fn tidy(&self, place: Option<&str>, rev: Option<&str>) -> Result<Option<Tidy>, String> {
         let state = State::read(&self.at.kept);
-        let text = serde_json::to_string(&state).unwrap_or_default();
-        let now = hash(&[&self.rev, &text, place.unwrap_or_default()]);
+        let now = self.tidy_rev(&state, place);
         if rev == Some(&now) {
             return Ok(None);
         }
@@ -616,13 +692,14 @@ impl Index {
         if place.is_some_and(|p| self.place(p).is_none()) {
             return Err(GONE.into());
         }
-        let rooms = self.places.iter().filter(|p| wanted(&p.id));
-        let rooms = rooms.map(|p| self.room(&p.id, state.places.get(&p.id)));
+        let rooms: Vec<&str> =
+            self.places.iter().map(|p| p.id.as_str()).filter(|id| wanted(id)).collect();
+        let rooms = rooms.into_par_iter().map(|id| self.room(id, state.places.get(id)));
         let some = |r: &Room| {
             let empty = r.notes == 0 && r.theirs.is_empty();
             place.is_some() || !empty || !r.changes.is_empty() || !r.done.is_empty()
         };
-        let places = rooms.filter(some).collect();
+        let places = rooms.filter(|r| some(r)).collect();
         let choice = place.map_or(state.all, |id| state.of(id));
         let other = |id: &&str| place.is_none() && state.of(id).auto != choice.auto;
         let except = self.places.iter().map(|p| p.id.as_str()).filter(other);
@@ -630,11 +707,12 @@ impl Index {
     }
 
     /// What has to be asked about a place, or about all that have something new. With `missed`, it is
-    /// only about what the last look has left out.
-    pub fn look_at(&self, place: Option<&str>, missed: bool) -> Vec<Task> {
+    /// only about what the last look has left out, and with `words` only for those without any.
+    pub fn look_at(&self, place: Option<&str>, missed: bool, words: bool) -> Vec<Task> {
         let state = State::read(&self.at.kept);
         let which = match place {
             _ if missed => Which::Missed,
+            _ if words => Which::Words,
             Some(_) => Which::All,
             None => Which::News,
         };
@@ -648,51 +726,67 @@ impl Index {
             |c: &Card| self.is_new(look, c) || look.is_some_and(|l| l.missed.contains(&c.id));
         let folder = self.place(place).filter(|p| p.agent.is_none() && p.folder.is_some());
         let folder = folder.map(|p| p.name.clone());
-        let task = |cards: Vec<&Card>| {
+        let chosen = state.of(place).client;
+        let asked = |cards: &[&Card]| {
             let name =
                 |c: &Card| self.items_of(c).find(|i| i.dir().is_some()).map(|i| i.name.clone());
             let mut names: HashMap<String, usize> = HashMap::new();
             for n in cards.iter().filter_map(|c| name(c)) {
                 *names.entry(n).or_default() += 1;
             }
-            let asked = |c: &&Card| {
+            let asked = |i: usize, text: &str| {
+                let c = cards[i];
                 let own = name(c).filter(|n| names[n] == 1).map(|n| n + ".md");
                 Asked {
                     id: own.unwrap_or_else(|| c.id.clone()),
                     card: c.id.clone(),
-                    seen: c.mark.clone(),
+                    seen: c.mark.to_string(),
                     title: c.title.clone(),
                     head: c.head.clone(),
-                    text: self.text(c).to_owned(),
+                    text: text.to_owned(),
                     at: self.day_of(c),
                     new: is_open(c),
                 }
             };
-            let client = state.of(place).client.unwrap_or_else(|| owner(&cards));
-            let (notes, near) = (cards.iter().map(asked).collect(), which == Which::Near);
-            Task { place: place.to_owned(), folder: folder.clone(), client, near, notes }
+            let firsts: Vec<&Item> = cards.iter().map(|c| self.first(c)).collect();
+            self.each(&firsts, asked)
         };
-        let mut groups = self.groups(place);
+        let task = |client: Client, notes: Vec<Asked>, wordless: Vec<Asked>| {
+            let (place, folder, near) = (place.to_owned(), folder.clone(), which == Which::Near);
+            Task { place, folder, client, near, notes, wordless }
+        };
+        let groups = self.groups(place);
+        // Everybody is asked for words only about what is their own, too.
+        let mut wordless: BTreeMap<Client, Vec<&Card>> = BTreeMap::new();
+        for (owner, card) in named::open(self, &groups, look) {
+            if which != Which::Missed {
+                wordless.entry(chosen.unwrap_or(owner)).or_default().push(card);
+            }
+        }
+        let mut groups = compared(groups);
         match which {
             Which::All => {}
             Which::News | Which::Near => groups.retain(|g| g.iter().any(|c| is_open(c))),
             Which::Missed => groups.iter_mut().for_each(|g| *g = self.missed_in(look, g)),
+            Which::Words => groups.clear(),
         }
-        groups.into_iter().filter(|g| !g.is_empty()).map(task).collect()
+        let mut tasks = vec![];
+        for group in groups.into_iter().filter(|g| !g.is_empty()) {
+            let client = chosen.unwrap_or_else(|| owner(&group));
+            // Both questions go to the same client, so they are asked at the same time.
+            let own = wordless.remove(&client).unwrap_or_default();
+            tasks.push(task(client, asked(&group), asked(&own)));
+        }
+        tasks.extend(wordless.into_iter().map(|(client, own)| task(client, vec![], asked(&own))));
+        tasks
     }
     /// When its text was written. A note says so itself, because the time of its file also changes
     /// when it is copied.
     fn day_of(&self, card: &Card) -> String {
         let own =
             self.items_of(card).filter(|i| matches!(i.how, How::Note | How::Helper | How::Rule));
-        let own = own.filter_map(|i| Note::read(self.files.text(&i.path)).get("modified"));
-        // Some only name the day.
-        let read = |t: String| {
-            let all = [t.clone(), t + "T00:00:00Z"];
-            all.iter().find_map(|t| DateTime::parse_from_rfc3339(t).ok())
-        };
-        let own = own.filter_map(read).max();
-        let at = own.map(|t| t.to_utc()).or(DateTime::from_timestamp_millis(card.at));
+        let at = own.filter_map(|i| i.gist.changed).max().unwrap_or(card.at);
+        let at = DateTime::from_timestamp_millis(at);
         at.map(|t: DateTime<Utc>| t.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default()
     }
 
@@ -722,10 +816,13 @@ impl Index {
             // What a client has found is about texts that are still the same. A note without a line
             // can get one in a moment, because its client writes the list after it.
             let ready = |c: &&Change| {
-                let found = matches!(c.kind, What::Merge | What::Update);
+                let found = matches!(c.kind, What::Merge | What::Update | What::Words);
                 c.fate == Fate::Make && (is_quiet || found)
             };
-            make.extend(room.changes.iter().filter(ready).map(|c| (p.id.clone(), c.id.clone())));
+            let mut ready: Vec<&Change> = room.changes.iter().filter(ready).collect();
+            // Memories that become one keep the words of all.
+            ready.sort_by_key(|c| c.kind != What::Words);
+            make.extend(ready.into_iter().map(|c| (p.id.clone(), c.id.clone())));
             if is_quiet {
                 rooms.push(room);
             }
@@ -733,8 +830,8 @@ impl Index {
         let looks = if state.day == today() { state.looks } else { 0 };
         let asked = |r: &Room| r.at.max(state.places.get(&r.id).map_or(0, |l| l.tried));
         let open = now() >= state.rest && looks < LOOKS;
-        let next =
-            rooms.iter().filter(|r| open && r.fresh + r.missed > 0 && asked(r) < now() - DAY);
+        let is_due = |r: &&Room| r.fresh + r.missed + r.words.notes > 0 && asked(r) < now() - DAY;
+        let next = rooms.iter().filter(|r| open && is_due(r));
         let next = next.min_by_key(|r| asked(r)).map(|r| r.id.clone());
         let mut ask = vec![];
         if let Some(id) = next {
@@ -784,54 +881,58 @@ impl Index {
 
     /// What has to be asked next about these memories. After the last answer, what came of it.
     pub fn think(&mut self, q: &Think) -> Result<Next, String> {
-        match ask::next(&q.notes, q.near, &q.language, &q.answers, &q.skipped) {
-            Step::Ask { requests, more } => Ok(Next::Ask { requests, more }),
-            Step::Done(found) => self.found(q, found),
+        let said = Said { language: &q.language, answers: &q.answers, skipped: &q.skipped };
+        match (ask::next(&q.notes, q.near, &said), words::next(&q.wordless, &said)) {
+            (Step::Done(found), Step::Done(named)) => self.found(q, found, named),
+            (found, named) => {
+                let ((mut requests, more), (others, _)) = (found.open(), named.open());
+                requests.extend(others);
+                Ok(Next::Ask { requests, more })
+            }
         }
     }
-    /// Takes in what a model has found.
-    pub fn found(&mut self, q: &Think, found: Found) -> Result<Next, String> {
+    /// Takes in what a model has found, and the words that it has for the search.
+    pub fn found(&mut self, q: &Think, found: Found, named: Named) -> Result<Next, String> {
         let Found { looked, missed, proposals } = found;
         self.again();
         let mut state = State::read(&self.at.kept);
         // The user can have turned it on or off since the question.
         let auto = state.of(&q.place).auto;
         let known: HashMap<&str, &Asked> = q.notes.iter().map(|k| (k.id.as_str(), k)).collect();
-        // Only what is still as it was in the question.
-        let side = |id: &str| {
-            let k = known.get(id)?;
-            let title = self.cards[self.card(&k.card)?].title.clone();
-            let side = Side { id: k.card.clone(), title, seen: k.seen.clone() };
-            self.still(&side).is_ok().then_some(side)
-        };
+        let side = |id: &str| self.side_of(known.get(id)?);
         let look = state.places.entry(q.place.clone()).or_default();
+        let without = named.missed;
+        if !named.asked.is_empty() {
+            (state.misses, state.rest) = (0, 0);
+        }
+        let words = self.take_words(look, &q.wordless, named, auto);
         let card = |id: &String| known.get(id.as_str()).map(|k| k.card.clone());
         let left: Vec<String> = missed.iter().filter_map(card).collect();
-        let missed = left.len();
+        let missed = left.len() + without;
         look.missed.extend(left);
-        if missed > 0 && looked.is_empty() && proposals.is_empty() {
-            // Without a single answer this was no look.
-            state.write(&self.at.kept)?;
-            return Ok(Next::Taken { found: 0, make: vec![], missed });
+        let mut open: Vec<Change> = vec![];
+        // Without a single answer this was no look.
+        if !looked.is_empty() || !proposals.is_empty() {
+            (state.misses, state.rest) = (0, 0);
+            open.extend(proposals.into_iter().filter_map(|p| self.change_from(p, &side)));
+            open.retain(|c| !look.no.contains(&c.key()));
+            for k in looked.iter().filter_map(|id| known.get(id.as_str())) {
+                look.seen.insert(k.card.clone(), k.seen.clone());
+                look.missed.remove(&k.card);
+            }
+            look.seen.retain(|id, _| self.card(id).is_some());
+            look.missed.retain(|id| self.card(id).is_some());
+            look.at = now();
+            // An older proposal stays until the user decides, or something newer is about the same.
+            look.open.retain(|c| {
+                let of = |s: &Side| open.iter().any(|n| n.notes.iter().any(|o| o.id == s.id));
+                let still =
+                    !look.no.contains(&c.key()) && c.notes.iter().all(|s| self.still(s).is_ok());
+                c.kind == What::Words || still && !c.notes.iter().any(of)
+            });
         }
-        (state.misses, state.rest) = (0, 0);
-        let mut open: Vec<Change> =
-            proposals.into_iter().filter_map(|p| self.change_from(p, &side)).collect();
-        open.retain(|c| !look.no.contains(&c.key()));
-        for k in looked.iter().filter_map(|id| known.get(id.as_str())) {
-            look.seen.insert(k.card.clone(), k.seen.clone());
-            look.missed.remove(&k.card);
-        }
-        look.seen.retain(|id, _| self.card(id).is_some());
-        look.missed.retain(|id| self.card(id).is_some());
-        look.at = now();
-        // An older proposal stays until the user decides, or something newer is about the same.
-        look.open.retain(|c| {
-            let of = |s: &Side| open.iter().any(|n| n.notes.iter().any(|o| o.id == s.id));
-            let still =
-                !look.no.contains(&c.key()) && c.notes.iter().all(|s| self.still(s).is_ok());
-            still && !c.notes.iter().any(of)
-        });
+        // Memories that become one keep the words of all, so these come first.
+        let open: Vec<Change> = words.into_iter().chain(open).collect();
         // Where it works by itself, only what nobody else can decide is news for the user.
         let found = open.iter().filter(|c| !auto || self.fate(c) == Fate::Ask).count();
         let ready = open.iter().filter(|c| auto && self.fate(c) == Fate::Make);
@@ -839,6 +940,12 @@ impl Index {
         look.open.extend(open);
         state.write(&self.at.kept)?;
         Ok(Next::Taken { found, make, missed })
+    }
+    /// A memory of a question, when it is still as it was there.
+    fn side_of(&self, k: &Asked) -> Option<Side> {
+        let title = self.cards[self.card(&k.card)?].title.clone();
+        let side = Side { id: k.card.clone(), title, seen: k.seen.clone() };
+        self.still(&side).is_ok().then_some(side)
     }
     fn change_from(&self, p: Proposal, side: &dyn Fn(&str) -> Option<Side>) -> Option<Change> {
         let mut notes: Vec<Side> = p.notes.iter().map(|id| side(id)).collect::<Option<_>>()?;
@@ -868,9 +975,6 @@ impl Index {
         }
         let proof = p.proof.into_iter().map(|(id, quote)| Some(Proof { side: side(&id)?, quote }));
         let mut change = Change {
-            id: String::new(),
-            kind: p.kind,
-            notes,
             new: p.new,
             summary: p.summary,
             reason: p.reason,
@@ -879,9 +983,7 @@ impl Index {
             proof: proof.collect::<Option<_>>()?,
             checked: p.checked,
             safe: p.safe,
-            fate: Fate::Ask,
-            picks: vec![],
-            line: None,
+            ..Change::sure(p.kind, notes)
         };
         let text = change.new.as_ref().map_or("", |n| &n.text);
         change.id = hash(&[&format!("{:?}", change.kind), &change.key(), text]);
@@ -902,6 +1004,9 @@ impl Index {
         let open = look.open.iter().find(|c| c.id == id).cloned();
         let change =
             open.or_else(|| self.free(place).into_iter().find(|c| c.id == id)).ok_or(GONE)?;
+        let is_words = change.kind == What::Words;
+        // One of many that has changed keeps none of the others from their words.
+        let change = if is_words { self.left_of(look, &change).ok_or(CHANGED)? } else { change };
         // Also those that stay as they are have to say what the user has seen.
         change.notes.iter().try_for_each(|s| self.still(s).map(|_| ()))?;
         let (change, news) = match change.kind {
@@ -913,13 +1018,18 @@ impl Index {
         if cards.iter().any(|c| !c.edits) {
             return Err(FIXED.into());
         }
+        let asked = self.asked_about(look);
+        // Many memories that only get words have none that stands for the others.
+        let first = cards.first().filter(|_| !is_words);
+        let before = first.map(|c| self.text(c).into_owned()).unwrap_or_default();
         let mut work = self.work();
         let made = match change.kind {
             What::Conflict => self.follow(&mut work, &cards, &news),
+            What::Words => self.name(&mut work, &change, &cards),
             _ => self.make(&mut work, &change, &cards),
         };
         let (back, mut done) = (work.back, work.done);
-        let first = cards.first();
+        self.moved(&back);
         let title = first.map(|c| c.title.clone()).or(change.line.as_ref().map(|(_, n)| n.clone()));
         let kept = Kept {
             token: String::new(),
@@ -928,11 +1038,11 @@ impl Index {
             place: place.to_owned(),
             kind: first.map_or(Kind::Project, |c| c.kind),
             title: title.clone().unwrap_or_default(),
-            text: first.map(|c| self.text(c).to_owned()).unwrap_or_default(),
+            text: before,
             clients: first.map(|c| c.clients.clone()).unwrap_or_default(),
             back: vec![],
         };
-        let text = same(change.new.as_ref().map_or(&kept.text, |n| &n.text));
+        let text = same_sum(change.new.as_ref().map_or(&kept.text, |n| &n.text));
         let token = match made.and_then(|()| self.keep(kept, back.clone())) {
             Ok(token) => token,
             Err(e) => {
@@ -945,12 +1055,14 @@ impl Index {
         look.decided(&change);
         let before = self.marks(place, look);
         self.told(&done);
+        self.still_asked(look, &asked);
         let stays = first.and_then(|c| {
-            let new = |o: &&Card| o.place == place && same(self.text(o)) == text;
-            self.card(&c.id).map(|i| &self.cards[i]).or_else(|| self.cards.iter().find(new))
+            let new = |o: &&Card| self.first(o).gist.same == text;
+            self.card(&c.id).map(|i| &self.cards[i]).or_else(|| self.project_cards(place).find(new))
         });
         done.id = stays.map(|c| c.id.clone());
         done.token = Some(token.clone());
+        done.count = is_words.then_some(cards.len());
         // A contradiction comes back when the user takes the answer back. Until then its memories are
         // not as they were, so nobody sees it.
         look.open.retain(|c| c.id != id || c.kind == What::Conflict);
@@ -968,6 +1080,8 @@ impl Index {
                 }
             }
         }
+        // Each memory shows its own words, so a few of them are enough here.
+        let some = if is_words { FEW } else { usize::MAX };
         look.done.insert(
             0,
             Made {
@@ -975,7 +1089,10 @@ impl Index {
                 kind: change.kind,
                 id: done.id.clone(),
                 title: stays.map(|c| c.title.clone()).or(title).unwrap_or_default(),
-                less: if news.is_empty() { cards.len().saturating_sub(1) } else { 0 },
+                less: match change.kind {
+                    What::Words | What::Conflict => 0,
+                    _ => cards.len().saturating_sub(1),
+                },
                 auto,
                 at: now(),
                 guess: auto && !change.safe,
@@ -983,12 +1100,15 @@ impl Index {
                 summary: change.summary,
                 reason: change.reason,
                 gone: change.gone,
-                added: change.added,
+                added: change.added.into_iter().take(some).collect(),
                 proof: change.proof,
+                count: done.count,
+                notes: change.notes.into_iter().filter(|_| is_words).take(some).collect(),
             },
         );
         look.done.retain(|m| m.at > now() - SHOWN);
         look.done.truncate(DONE);
+        self.forget_named(place, look);
         // The change is made, and the app has to do its part of it in any case.
         let _ = state.write(&self.at.kept);
         Ok(done)
@@ -1002,7 +1122,7 @@ impl Index {
     ) -> Result<(), String> {
         for (card, new) in cards.iter().zip(news) {
             for item in self.items_of(card) {
-                work.better(item, card.kind, &new.head, new.text.trim())?;
+                work.better(item, card.kind, &new.head, new.text.trim(), None)?;
             }
         }
         Ok(())
@@ -1032,6 +1152,13 @@ impl Index {
             }
             _ => stay,
         };
+        // Who looks for one of those that go finds the one that stays.
+        let found_by: Vec<&str> = cards
+            .iter()
+            .flat_map(|c| self.items_of(c))
+            .filter_map(|i| i.search.as_deref())
+            .collect();
+        let found_by = Some(notes::searched(&found_by.join(","))).filter(|words| !words.is_empty());
         // Links to a note that goes lead to the one that stays, in its own text too.
         let names: Vec<(&Path, &str)> =
             less.iter().filter_map(|i| Some((i.dir()?, &*i.name))).collect();
@@ -1041,8 +1168,10 @@ impl Index {
                 text = index::relinked(&text, from, stay.map_or("", |i| &i.name));
             }
             for item in self.items_of(keep) {
-                work.better(item, keep.kind, &new.head, text.trim())?;
+                work.better(item, keep.kind, &new.head, text.trim(), found_by.as_deref())?;
             }
+        } else if let (Some(stay), Some(words)) = (stay, &found_by) {
+            work.find_by(&stay.path, words)?;
         }
         let gone: HashSet<&Path> = less.iter().map(|i| i.path.as_path()).collect();
         for item in &less {
@@ -1069,7 +1198,11 @@ impl Index {
         let open = look.open.iter().find(|c| c.id == id).cloned();
         let change =
             open.or_else(|| self.free(place).into_iter().find(|c| c.id == id)).ok_or(GONE)?;
-        if back {
+        if change.kind == What::Words {
+            // Those that come later are asked about all the same.
+            let want = |s: &Side| if back { s.seen.clone() } else { String::new() };
+            look.worded.extend(change.notes.iter().map(|s| (s.id.clone(), want(s))));
+        } else if back {
             look.no.remove(&change.key());
         } else {
             look.no.insert(change.key());
@@ -1088,12 +1221,14 @@ impl Index {
     }
     /// Which memories nobody has looked at yet, so that a change of one's own is no news.
     fn marks(&self, place: &str, look: &Look) -> HashSet<String> {
-        let own = self.cards.iter().filter(|c| c.place == place);
-        own.filter(|c| self.is_new(Some(look), c)).map(|c| c.id.clone()).collect()
+        self.project_cards(place)
+            .filter(|c| self.is_new(Some(look), c))
+            .map(|c| c.id.clone())
+            .collect()
     }
     fn settle(&self, place: &str, look: &mut Look, news: &HashSet<String>) {
-        for card in self.cards.iter().filter(|c| c.place == place && !news.contains(&c.id)) {
-            look.seen.insert(card.id.clone(), card.mark.clone());
+        for card in self.project_cards(place).filter(|c| !news.contains(&c.id)) {
+            look.seen.insert(card.id.clone(), card.mark.to_string());
         }
         look.seen.retain(|id, _| self.card(id).is_some());
     }
@@ -1105,20 +1240,33 @@ impl Index {
         let Some(place) = place else { return self.restore(token) };
         self.again();
         let news = self.marks(&place, &state.places[&place]);
+        let without = self.without_words(&place);
+        let asked = self.asked_about(&state.places[&place]);
         let done = self.restore(token)?;
         self.told(&done);
         let look = state.places.entry(place.clone()).or_default();
+        self.still_asked(look, &asked);
         if let Some(at) = look.done.iter().position(|m| m.token == token) {
             let made = look.done.remove(at);
-            // Somebody still has to say which one of two is right.
-            if made.kind != What::Conflict {
-                look.no.insert(made.key);
+            match made.kind {
+                // Somebody still has to say which one of two is right.
+                What::Conflict => {}
+                What::Words => {
+                    let mut now = self.without_words(&place);
+                    now.retain(|id| !without.contains(id));
+                    look.worded.extend(now.into_iter().map(|id| (id, String::new())));
+                }
+                _ => _ = look.no.insert(made.key),
             }
         }
         self.settle(&place, look, &news);
         let _ = state.write(&self.at.kept);
         Ok(done)
     }
+}
+/// Those of these groups in which something can be compared.
+fn compared(groups: Vec<Vec<&Card>>) -> Vec<Vec<&Card>> {
+    groups.into_iter().filter(|g| g.len() > 1).collect()
 }
 /// Who is asked about these: the client that they belong to.
 fn owner(cards: &[&Card]) -> Client {

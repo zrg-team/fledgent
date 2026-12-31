@@ -8,11 +8,28 @@ import { Profile } from '../overview/Profile'
  * What can be done with the whole project, on a bar that floats above its map. What is about one part
  * of it, like its proposals or a new skill, has its place in the node of that part.
  */
-export function Dock({ ctx, optimize }: { ctx: Ctx; optimize: Optimize }) {
+export function Dock(props: { ctx: Ctx; optimize: Optimize }) {
+  const { t } = useI18n()
+  return (
+    <div className="dock" role="toolbar" aria-label={t('map.work')} data-foot>
+      <ProjectActions {...props} primary />
+    </div>
+  )
+}
+
+export function ProjectActions({
+  ctx,
+  optimize,
+  primary,
+}: {
+  ctx: Ctx
+  optimize: Optimize
+  primary?: boolean
+}) {
   const { t } = useI18n()
   const { a, send } = ctx
   return (
-    <div className="dock" role="toolbar" aria-label={t('map.work')} data-foot>
+    <>
       {/* An agent that learns by itself reads new sessions as they come. */}
       {!a.grow?.sessions && (
         <Act
@@ -25,9 +42,11 @@ export function Dock({ ctx, optimize }: { ctx: Ctx; optimize: Optimize }) {
       )}
       <Profile ctx={ctx} />
       <button
-        className="btn primary"
+        className={primary ? 'btn primary' : 'btn soft'}
         aria-expanded={optimize.open}
         aria-label={t('optimize.title')}
+        data-tip={t('optimize.title')}
+        data-when="icon"
         title={t('optimize.about')}
         onClick={() => (optimize.open ? optimize.show(false) : optimize.begin())}
       >
@@ -37,7 +56,7 @@ export function Dock({ ctx, optimize }: { ctx: Ctx; optimize: Optimize }) {
           <i className="optimizeLive" title={t('optimize.running')} />
         )}
       </button>
-    </div>
+    </>
   )
 }
 

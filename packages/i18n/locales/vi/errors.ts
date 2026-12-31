@@ -25,6 +25,11 @@ export const errors: Translated<'errors'> = {
   variableMismatch: 'Chọn đúng tên biến của máy chủ.',
   keyInConfig: 'Không nhập khóa trực tiếp vào cấu hình.',
   serverChanged: 'Máy chủ vừa thay đổi. Hãy tải lại.',
+  serverStaysHere:
+    'Không thể cài {name} vào client, vì khóa hoặc giới hạn của nó chỉ có trong Fledgent.',
+  serverNeedsVariables:
+    '{client} sẽ lưu giá trị biến của {name} vào cài đặt của nó, nên Fledgent không cài vào đó.',
+  serverNotTaken: '{client} không nhận {name}. Cài đặt của bạn vẫn như trước.',
   nameTaken: 'Đã có máy chủ MCP dùng tên này.',
   keyMissing: 'Khóa không còn được lưu.',
   pythonMissing: 'Thiếu Python đi kèm Fledgent. Hãy cài lại Fledgent.',
@@ -190,7 +195,19 @@ export const errors: Translated<'errors'> = {
   syncSkillBroken: 'Các client bỏ qua skill này vì phần đầu tệp SKILL.md không đúng: {what}',
   syncFromProject:
     'Một tệp của dự án khai báo máy chủ này, nên chương trình mà nó chạy có thể do người khác chọn.',
-  syncNeedsFreehand: 'Client khác kết nối tới máy chủ qua Freehand, mà dự án này đang tắt Freehand.',
+  syncOnDemand:
+    'Client khác chỉ dùng được máy chủ này khi bật Tối ưu MCP & Skill, mà dự án này đang tắt.',
+  mcpKeyOnDemand:
+    'Khóa của máy chủ này được bảo vệ. Chỉ Tối ưu MCP & Skill dùng được khóa mà không để lộ cho client.',
+  mcpToolsOnDemand:
+    'Máy chủ này chỉ cho phép một số công cụ. Chỉ Tối ưu MCP & Skill giữ được giới hạn đó ở mọi client.',
+  mcpNative: 'Tối ưu MCP & Skill đang tắt khi phiên này bắt đầu, nên client tự nạp các máy chủ MCP.',
+  skillNative: 'Tối ưu MCP & Skill đang tắt khi phiên này bắt đầu, nên client tự nạp skill này.',
+  nativeFile: 'Một tệp của dự án khai báo máy chủ này, nên client sẽ hỏi bạn trước khi chạy nó.',
+  nativePart: 'Máy chủ này là một phần của client.',
+  nativeRules: 'Client của bạn có quy tắc riêng cho máy chủ này, và chỉ client mới giữ đúng được.',
+  nativeName:
+    'Không phải client nào cũng bỏ qua được máy chủ có dấu chấm trong tên cho riêng một phiên.',
   memoryNoWay: 'Không agent nào bạn chọn có thể ghi nhớ ở đây.',
   memoryEmpty: 'Hãy viết điều agent cần nhớ.',
   memoryLong:

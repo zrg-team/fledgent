@@ -173,13 +173,36 @@ pub fn link(name: &str) -> String {
     };
     name.chars().map(one).collect()
 }
+/// Formats for other viewers. Some, such as STEP, also happen to contain readable text.
+pub fn default_only(file: &str) -> bool {
+    matches!(
+        end_of(file).as_str(),
+        "docx"
+            | "pptx"
+            | "xlsx"
+            | "epub"
+            | "apkg"
+            | "ics"
+            | "zip"
+            | "step"
+            | "stp"
+            | "usdz"
+            | "bmp"
+            | "heic"
+            | "heif"
+            | "tif"
+            | "tiff"
+            | "psd"
+            | "jxl"
+    )
+}
 /// Pass only known viewer formats to the OS. Script associations can execute the file.
 pub fn can_open(file: &str) -> bool {
-    if kind_of(file).is_some() {
+    if kind_of(file).is_some() || default_only(file) {
         return true;
     }
     js::pattern!(
-        r"^(?:docx|pptx|xlsx|epub|apkg|ics|zip|step|stp|usdz|ts|tsx|mts|cts|jsx|vue|svelte|astro|css|scss|less|json|jsonc|yaml|yml|toml|xml|ini|ipynb|rs|go|java|kt|c|h|cc|cpp|hpp|cs|sql|graphql|proto|glsl|wgsl|tf|gd|tex|diff)$"
+        r"^(?:ts|tsx|mts|cts|jsx|vue|svelte|astro|css|scss|less|json|jsonc|yaml|yml|toml|xml|ini|ipynb|rs|go|java|kt|c|h|cc|cpp|hpp|cs|sql|graphql|proto|glsl|wgsl|tf|gd|tex|diff)$"
     )
     .is_match(&end_of(file))
 }
@@ -216,7 +239,10 @@ mod tests {
     }
     #[test]
     fn the_default_app_only_gets_viewable_files() {
-        for file in ["a.step", "a.html", "a.TSX", "a.md", "a.png", "a.docx", "a.glb", "a.pdf"] {
+        for file in [
+            "a.step", "a.html", "a.TSX", "a.md", "a.png", "a.docx", "a.glb", "a.pdf", "a.psd",
+            "a.HEIC",
+        ] {
             assert!(can_open(file), "{file}");
         }
         for file in ["a.exe", "x.html.cmd", "a.js", "a.py", "a.sh", "a.ps1", "a.lnk", "a.db"] {

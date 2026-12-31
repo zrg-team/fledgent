@@ -144,6 +144,30 @@ fn in_terminal<'a>(about: &About, sessions: &'a [Session]) -> Option<&'a Session
     std::iter::once(first).chain(matches).find(|s| s.key.as_ref() == Some(id))
 }
 
+impl Service {
+    /// Resolve by the exact terminal, never by the newest log or project title.
+    /// This also works while no window is displaying the Sessions list.
+    pub(crate) fn chat_activity(&self, root: &str, about: &About) -> Res<Option<(String, String)>> {
+        let seen = self.watcher.looks(&[root.to_owned()])?;
+        let Some(live) =
+            seen.first().and_then(Option::as_ref).and_then(|l| in_terminal(about, &l.sessions))
+        else {
+            return Ok(None);
+        };
+        let Some(key) = &live.key else { return Ok(None) };
+        if about.resume.as_ref() != Some(key) {
+            if let (Some(member), Some(name)) = (&about.member, &about.member_name) {
+                crate::team::bind(&self.world, &about.agent, about.client, key, member, name)?;
+            }
+            self.terminals.learn(&about.id, about.title.as_deref(), Some(key))?;
+        }
+        Ok(Some((key.clone(), live.state.clone())))
+    }
+    pub(crate) fn chat_page(&self, client: Client, key: &str, from: u64) -> Res<Value> {
+        let page = self.watcher.view(json!({"client":client,"key":key,"from":from}))?;
+        Ok(serde_json::from_str(page.get())?)
+    }
+}
 /// Where a session of another window is.
 #[derive(Default, Clone)]
 struct Around {
@@ -197,6 +221,13 @@ impl Sessions {
             let known = about.title.take();
             let title = live.title.clone().or_else(|| known.clone().filter(|_| goes_on));
             about.title = title.or_else(|| live.name.clone()).or(known);
+            if let (Some(member), Some(name), Some(key)) =
+                (&about.member, &about.member_name, &live.key)
+            {
+                if about.resume.as_ref() != Some(key) {
+                    crate::team::bind(&app.world, &about.agent, about.client, key, member, name)?;
+                }
+            }
             about.resume = live.key.clone().or(about.resume);
             app.terminals.learn(&about.id, about.title.as_deref(), about.resume.as_deref())?;
             Ok(Shown::session(about, Some(look_of(live, &seen.trees))))

@@ -32,7 +32,7 @@ export function idleScene(now: Date) {
   return 'idle'
 }
 
-function sessionScene({
+export function sessionScene({
   state,
   tasks = [],
   doing,

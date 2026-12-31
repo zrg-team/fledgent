@@ -33,6 +33,12 @@ pub enum Back {
         before: String,
         after: String,
     },
+    /// The words that a search finds a note by. What the note says can change meanwhile.
+    Words {
+        path: PathBuf,
+        before: String,
+        after: String,
+    },
     /// The line of a list that leads to a note.
     Line {
         path: PathBuf,

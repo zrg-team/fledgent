@@ -1,7 +1,7 @@
 import { HandoffButton } from '../tasks/HandoffButton'
 import { runOf } from '../tasks/runs'
 import type { AgentTerminal } from '@fledgent/contracts'
-import { CornerLeftUp, FolderOpen, Maximize2, Power, RotateCw } from 'lucide-react'
+import { CornerLeftUp, FolderOpen, Maximize2, Power } from 'lucide-react'
 import { use, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Terminal } from '../../components/Terminal'
@@ -10,12 +10,15 @@ import { names } from '../../lib/clients'
 import { terminal } from '../../services/api'
 import { Conversation } from './Conversation'
 import { Doing } from './Doing'
+import { Ended } from './Ended'
 import { Files } from './files'
 import { useFind } from './find'
 import { FindButton } from './FindButton'
-import { Locked } from './Locked'
 import { MadeButton } from './MadeButton'
+import { TeamApprovals } from '../team/TeamApprovals'
+import { PeerMessages } from '../team/PeerMessages'
 import { Mark } from './Mark'
+import { MemberMark } from './MemberMark'
 import { leavesTalk, moodOf, nameOf } from './model'
 import { PaneTitle } from './Picker'
 import { roomFor } from './room'
@@ -51,7 +54,8 @@ export function Pane({
   const find = useFind(source)
   const mood = moodOf(x),
     title = nameOf(x),
-    project = ctx.db.agents.find((a) => a.id === x.agent)?.name
+    view = ctx.db.agents.find((a) => a.id === x.agent),
+    project = view?.name
   /** The same conversation in a new terminal, in the place of this one. */
   async function goOn() {
     const { agent, client, resume } = x
@@ -102,25 +106,6 @@ export function Pane({
   )
   const goes = !!x.resume && !!project,
     bare = leavesTalk(x, empty)
-  const end = x.ended && (
-    <>
-      <p>
-        {t(
-          `terminals.body_${x.ended.lost ? 'lost' : bare && mood === 'failed' ? 'ended' : (mood as 'ended' | 'stopped' | 'failed')}`,
-        )}{' '}
-        {goes && t('terminals.canResume')}
-      </p>
-      <button className="btn" disabled={busy} onClick={() => act(() => terminal.close(x.id))}>
-        {t('terminals.remove')}
-      </button>
-      {goes && (
-        <button className="btn primary" disabled={busy} onClick={() => act(goOn)}>
-          <RotateCw />
-          {t(busy ? 'terminals.starting' : 'terminals.resume')}
-        </button>
-      )}
-    </>
-  )
   return (
     <section
       className="tmPane"
@@ -131,10 +116,11 @@ export function Pane({
     >
       <header>
         <PaneTitle
-          mark={<Mark x={x} mood={mood} />}
+          mark={<Mark x={x} mood={mood}>{x.member ? <MemberMark session={x} icon={view?.icon} /> : undefined}</Mark>}
           title={title}
           about={[
             !agent && (project ?? t('terminals.otherProject')),
+            x.memberName,
             names[x.client],
             !!x.look?.context && t('running.contextShort', { tokens: fmt.compact(x.look.context) }),
           ]
@@ -146,6 +132,8 @@ export function Pane({
         <Doing x={x} mood={mood} />
         <span className="tmTools">{tools}</span>
       </header>
+      {x.member && !x.ended && <TeamApprovals project={x.agent} member={x.member} />}
+      {x.member && !x.ended && !find.find && <PeerMessages key={x.id} session={x} />}
       {bare ? (
         source ? (
           <Conversation from={source} ended find={find} />
@@ -180,14 +168,16 @@ export function Pane({
           />
         </>
       )}
-      {x.ended &&
-        (bare && goes ? (
-          <Locked client={x.client} hint={t('terminals.locked', { button: t('terminals.resume') })}>
-            {end}
-          </Locked>
-        ) : (
-          <footer>{end}</footer>
-        ))}
+      {x.ended && (
+        <Ended
+          message={t(
+            `terminals.body_${x.ended.lost ? 'lost' : bare && mood === 'failed' ? 'ended' : (mood as 'ended' | 'stopped' | 'failed')}`,
+          )}
+          busy={busy}
+          remove={() => act(() => terminal.close(x.id))}
+          resume={goes ? () => act(goOn) : undefined}
+        />
+      )}
     </section>
   )
 }

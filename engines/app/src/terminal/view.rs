@@ -101,6 +101,7 @@ struct Seen {
     /// Goes up with everything that a waiting page wants to know.
     news: u64,
     picture: Option<Arc<Picture>>,
+    preview: Option<(Instant, String)>,
     /// The terminal says what is new.
     looks: bool,
     /// The picture that was asked for, and how many pages wait for it.
@@ -131,6 +132,7 @@ impl View {
             closed: false,
             news: 0,
             picture: None,
+            preview: None,
             looks: false,
             asked: false,
             waiting: 0,
@@ -181,6 +183,16 @@ impl View {
         }
         part
     }
+    /// Request the next changed sample and take the previous one. Older
+    /// helpers ignore this request and still stream via the session log.
+    pub(super) fn tail(&self, since: Instant) -> Option<String> {
+        let mut seen = self.seen.lock();
+        if self.all || seen.ended || seen.closed {
+            return None;
+        }
+        self.wire.tell(&json!("preview"));
+        seen.preview.take().filter(|(at, _)| *at >= since).map(|(_, text)| text)
+    }
     /// The picture as it is now. There is none when the program ended without a word.
     fn look(&self, seen: &mut MutexGuard<Seen>) -> Option<Arc<Picture>> {
         if seen.ended || seen.closed || seen.picture.is_some() {
@@ -216,6 +228,10 @@ impl View {
     }
     pub fn hear(&self, line: &Line) {
         let mut seen = self.seen.lock();
+        if let Some(text) = &line.preview {
+            seen.preview = Some((Instant::now(), text.clone()));
+            return;
+        }
         self.leave(&mut seen);
         let size = line.cols.zip(line.rows).map(|(cols, rows)| Size { cols, rows });
         if self.all {
@@ -313,6 +329,22 @@ mod tests {
     const LARGE: Size = Size { cols: 90.0, rows: 30.0 };
     fn hear(view: &View, line: Value) {
         view.hear(&serde_json::from_value(line).unwrap());
+    }
+    #[test]
+    fn sampling_does_not_subscribe_or_consume_terminal_output() {
+        let wire = Arc::new(Wire::default());
+        let view = View::new(SMALL, false, wire.clone());
+        let since = Instant::now();
+        assert!(view.tail(since).is_none());
+        assert_eq!(wire.told(), "\"preview\"\n");
+        hear(&view, json!({"preview":"hello"}));
+        assert_eq!(view.tail(since).as_deref(), Some("hello"));
+        assert!(view.tail(since).is_none());
+        let part = first(&view, "screen");
+        hear(&view, json!({"data":"more"}));
+        hear(&view, json!({"preview":"hello again"}));
+        assert_eq!(view.tail(since).as_deref(), Some("hello again"));
+        assert_eq!(view.read(part.to, true).text, "more");
     }
     /// Reads from the start, and answers the question for the picture.
     fn first(view: &View, screen: &str) -> Part {

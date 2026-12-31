@@ -1,7 +1,7 @@
 {
   "name": "fledgent",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.20.0",
   "description": "Work on your project, not on your agents. Fledgent keeps everything about your project in one place, lets it learn from the work, and works with the coding agents that you already have. No API key.",
   "keywords": [
     "agent-memory",
@@ -37,6 +37,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test tests/*.test.mjs",
     "check": "npm run typecheck && npm test",
+    "eval": "node evals/run.mjs",
     "ui": "node dist/cli.mjs ui",
     "demo": "node dist/cli.mjs ui --demo",
     "desktop:prepare": "npm run build && node scripts/stage.mjs",

@@ -1,9 +1,11 @@
-import { ownDraftTests, ownTestLimit, usesFreehand } from '@fledgent/contracts'
+import { ownDraftTests, ownTestLimit } from '@fledgent/contracts'
 import { ChevronDown, Sprout } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Popover } from '../components/Popover'
 import { Toggle } from '../components/Toggle'
+import { countOn, useFeatures } from '../features/features/useFeatures'
 import { AutoState } from '../features/grow/AutoState'
+import { useChosen } from '../features/grow/chosen'
 import { useGrow } from '../features/grow/useGrow'
 import { TidyState } from '../features/memory/tidy/TidyState'
 import { useAutoTidy } from '../features/memory/tidy/useAutoTidy'
@@ -15,19 +17,32 @@ import { useI18n } from '../i18n/I18nProvider'
 import { connected, learnState } from '../lib/agent'
 import type { Ctx } from './context'
 
-/** Turns on or off what an agent does by itself, and what its new sessions get, from every page of it. */
+/**
+ * Turns on or off what an agent does by itself, what its new sessions get, and its optional features,
+ * from every page of it.
+ */
 export function AutoMenu({ ctx }: { ctx: Ctx }) {
   const { t } = useI18n()
   const { a, send, go } = ctx
   const [open, show] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
+  const [pendingProfiles, chooseProfiles] = useChosen(a.id + ' profiles')
+  const autoProfiles = pendingProfiles ?? !!a.settings.autoProfiles
+  async function toggleProfiles() {
+    chooseProfiles(!autoProfiles)
+    try {
+      await send({ op: 'autoProfiles', enabled: !autoProfiles })
+    } finally {
+      chooseProfiles(undefined)
+    }
+  }
   // Turning one on also learns at once. They live here, so that shows while the list is closed.
   const sessions = useGrow(ctx, 'sessions'),
     documents = useGrow(ctx, 'documents'),
     memories = useAutoTidy(ctx),
     sharing = useSharing(ctx),
     sync = useAutoSync(ctx),
-    freehand = usesFreehand(a)
+    features = useFeatures(ctx)
   const starting = [sessions, documents].some((x) => x.on && x.busy),
     grow = { sessions: sessions.on, documents: documents.on }
   const learns = learnState({ grow, awake: a.awake || starting }),
@@ -104,11 +119,12 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
           </Choice>
           <h3>{t('app.newSessions')}</h3>
           <Choice
-            title={t('app.page_free')}
-            on={freehand}
-            flip={() => void send({ op: 'freehand', enabled: !freehand })}
+            title={t('app.autoProfiles')}
+            on={autoProfiles}
+            busy={pendingProfiles !== undefined}
+            flip={() => void toggleProfiles()}
           >
-            <small>{t(freehand ? 'app.freehandOn' : 'app.freehandOff')}</small>
+            <small>{t('app.autoProfilesHint')}</small>
           </Choice>
           <Choice
             title={t('memory.share')}
@@ -134,6 +150,24 @@ export function AutoMenu({ ctx }: { ctx: Ctx }) {
               />
             )}
           </Choice>
+          <details className="autoMore">
+            <summary>
+              {t('app.page_features')}
+              <small>{t('features.count', countOn(features))}</small>
+              <ChevronDown size={15} />
+            </summary>
+            {features.map(({ id, name, brief, on, busy, problem, set }) => (
+              <Choice
+                key={id}
+                title={name}
+                on={!!on}
+                busy={busy || (on === undefined && !problem)}
+                flip={() => set(!on)}
+              >
+                <small data-asks={!!problem || undefined}>{problem || brief}</small>
+              </Choice>
+            ))}
+          </details>
         </Popover>
       )}
     </>

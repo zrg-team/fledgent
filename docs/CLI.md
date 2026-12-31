@@ -62,9 +62,11 @@ A command that finds that Fledgent has just saved something else reads the proje
 | `sync auto newer\|most\|CLIENT`, `sync auto off` | Settle what differs later by this rule when a session starts, or let it wait for you |
 | `sync leave ID`, `sync undo ID` | Leave a mismatch as it is, or open it again |
 | `sync memory on\|off` | Let all clients of this project use one memory, or each its own |
-| `memory [NAME]`, `memory find WORDS` | List the notes of this memory, read one, or search their texts |
-| `memory add KIND "TITLE" "TEXT"` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference` |
-| `memory change NAME "TEXT"`, `memory remove NAME` | Give a note another text, or delete it. The Memory page can restore it for 30 days |
+| `memory [NAME]` | List the notes of this memory, or read one |
+| `memory find WORDS` | Search them. The best match comes first, and not every word has to be in it |
+| `memory add KIND "TITLE" "TEXT" [--search "WORDS"]` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference`. `WORDS` are other names that a search finds it by, with commas between them |
+| `memory change NAME ["TEXT"] [--search "WORDS"]` | Give a note another text, more words to find it by, or both |
+| `memory remove NAME` | Delete a note. The Memory page can restore it for 30 days |
 | `mcp list\|enable\|disable NAME` | Manage MCP servers for this project |
 | `costs [all]` | Report usage for this project, or for all your projects |
 

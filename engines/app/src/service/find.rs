@@ -20,6 +20,7 @@ impl Finds {
         let mut q = fields(q);
         let op = match q["op"].as_str() {
             Some("findNames") => return self.send(q, "names"),
+            Some("findRunning") => return self.send(q, "running"),
             Some("findFiles") => "files",
             _ => "lines",
         };

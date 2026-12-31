@@ -1,7 +1,7 @@
 //! Reading, checking, downloading, installing and removing skills is the job of `engines/skills`.
 //! This only prepares its requests and keeps the last answer.
 use crate::{
-    clients::own,
+    clients::{own, supply::Supply},
     contracts::ALL,
     fault::{from_code, Fault, Params, Res},
     helpers::{ask_with, fields, Follow, PATIENCE},
@@ -95,10 +95,16 @@ pub struct Installed {
     pub name: String,
     pub places: Vec<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct Named {
     pub name: String,
     pub description: String,
+    /// What its client calls it, when that is not the name of its folder.
+    #[serde(default)]
+    pub called: String,
+    /// It says nothing that only its client knows how to do, so its text can be read anywhere.
+    #[serde(default)]
+    pub plain: bool,
 }
 pub fn open(world: &World, a: &Agent, name: &str) -> Res<Opened> {
     call(world, "open", json!({ "agent": owner(a, &[]), "name": name }), None)
@@ -138,6 +144,15 @@ pub fn install(
     });
     call(world, "install", request, None)
 }
+/// The same download and risk checks, with a reserved member directory instead of clients.
+pub(crate) fn install_member(
+    world: &World,
+    from: &Value,
+    key: &str,
+    risk: bool,
+) -> Res<crate::team::skills::Info> {
+    call(world, "installMember", json!({"from":from, "key":key, "risk":risk}), None)
+}
 /// Questions about the market. Only search words and names of skills leave this computer.
 pub fn market(world: &World, question: &Value, agent: Option<&Agent>) -> Res<Box<RawValue>> {
     let about = agent.map(|a| owner(a, &[]));
@@ -165,19 +180,27 @@ pub fn kit(world: &World, a: &Agent) -> Res<Option<Box<RawValue>>> {
     let request = json!({ "agents": [owner(a, &[])], "logs": null });
     Ok(call::<HashMap<String, Box<RawValue>>>(world, "kit", request, None)?.remove(&a.id))
 }
-/// Tells a session that can't load skills by itself which ones there are.
-pub fn notes(world: &World, a: &Agent, client: Client) -> String {
-    let names = names(world, a, client).unwrap_or_default();
+/// Tells a session which skills it can read, because its client does not list them.
+pub fn notes(supply: &Supply) -> String {
+    let names = &supply.skills;
     if names.is_empty() {
         return String::new();
     }
+    // The first sentences say when a skill fits. Its text has the rest.
+    let long = if supply.strict { 240 } else { 160 };
     let short = |text: &str| {
         let line = js::pattern!(r"\s+").replace_all(text, " ").into_owned();
-        js::cut(&line, 240).to_owned()
+        js::cut(&line, long).to_owned()
     };
-    let list = names.iter().take(40).map(|s| format!("- {} — {}", s.name, short(&s.description)));
-    let head = "\nInstalled skills. Read one only when it fits the task, with freehand skill NAME:";
-    [head.to_owned()].into_iter().chain(list).collect::<Vec<_>>().join("\n")
+    let told = |(i, s): (usize, &Named)| match i < 40 {
+        true => Some(format!("- {} — {}", s.name, short(&s.description))),
+        // The client does not list these either, so at least their names are here.
+        false => (!supply.strict).then(|| format!("- {}", s.name)),
+    };
+    let how = supply.ways.skill("NAME");
+    let head = format!("\nInstalled skills. Read one only when it fits the task, with {how}:");
+    let list = names.iter().enumerate().filter_map(told);
+    [head].into_iter().chain(list).collect::<Vec<_>>().join("\n")
 }
 
 /// Where a program is, and what it said about its version.

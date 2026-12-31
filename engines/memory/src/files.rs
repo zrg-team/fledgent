@@ -73,6 +73,71 @@ impl Files {
         self.known.contains_key(path)
     }
 }
+/// A Markdown file somewhere below a folder, as the lists of the folders say.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct File {
+    /// Its path from there.
+    pub name: PathBuf,
+    pub size: u64,
+    pub at: i64,
+}
+/// The Markdown files in a folder, a few levels deep, without opening any of them.
+pub fn listing(dir: &Path, links: bool, deep: usize) -> Vec<File> {
+    let mut out = Vec::new();
+    list_into(&mut out, dir, Path::new(""), links, deep, false);
+    out
+}
+/// Member folders are a separate source, never a part of project memory.
+pub fn project_notes(dir: &Path) -> Vec<File> {
+    let mut out = Vec::new();
+    list_into(&mut out, dir, Path::new(""), false, 2, true);
+    out
+}
+fn list_into(
+    out: &mut Vec<File>,
+    dir: &Path,
+    below: &Path,
+    links: bool,
+    deep: usize,
+    project: bool,
+) {
+    let Ok(list) = fs::read_dir(dir) else { return };
+    let mut all: Vec<_> = list.flatten().map(|e| (e.file_name(), e)).collect();
+    all.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    for (own, e) in all {
+        if project && own.eq_ignore_ascii_case("members") {
+            continue;
+        }
+        let Ok(kind) = e.file_type() else { continue };
+        let is_link = kind.is_symlink();
+        if is_link && !links {
+            continue;
+        }
+        let is_note = Path::new(&own).extension().is_some_and(|e| e.eq_ignore_ascii_case("md"));
+        if !(is_note || is_link || kind.is_dir()) {
+            continue;
+        }
+        // What a link leads to can change without a sign in this folder.
+        let about = if is_link { fs::metadata(e.path()) } else { e.metadata() };
+        let Ok(m) = about else { continue };
+        if m.is_dir() {
+            if deep > 0 {
+                list_into(out, &e.path(), &below.join(own), links, deep - 1, false);
+            }
+        } else if is_note && m.is_file() && m.len() <= MOST {
+            out.push(File { name: below.join(own), size: m.len(), at: millis(&m) });
+        }
+    }
+}
+/// What these files say, in the same order.
+pub fn open_all(paths: Vec<PathBuf>) -> Vec<Option<String>> {
+    let read = |path: PathBuf| Some(String::from_utf8_lossy(&fs::read(path).ok()?).into_owned());
+    // A few files are read faster than other threads wake up.
+    if paths.len() < 32 {
+        return paths.into_iter().map(read).collect();
+    }
+    paths.into_par_iter().map(read).collect()
+}
 /// The folders in a folder. `links` also counts the ones that are only linked.
 pub fn folders(dir: &Path, links: bool) -> Vec<PathBuf> {
     entries(dir, links).into_iter().filter(|e| e.1).map(|e| e.0).collect()
@@ -111,6 +176,22 @@ fn entries(dir: &Path, links: bool) -> Vec<(PathBuf, bool, Stamp)> {
     out.sort_unstable();
     out
 }
+/// Several running clients use distinct memory processes. Atomic file replacement
+/// protects readers, and a short OS lock prevents concurrent read-modify-write loss.
+pub fn change_lock(dir: &Path) -> Result<fs::File, String> {
+    let lock = || -> io::Result<fs::File> {
+        fs::create_dir_all(dir)?;
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .read(true)
+            .open(dir.join("changes.lock"))?;
+        file.lock()?;
+        Ok(file)
+    };
+    lock().map_err(|e| format!("write {}", e.kind()))
+}
 /// The text of a file now, or None when there is none.
 pub fn now(path: &Path) -> io::Result<Option<String>> {
     match fs::read(path) {
@@ -133,11 +214,25 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
             Ok(old) => fs::set_permissions(&temp, old.permissions()),
             Err(_) => Ok(()),
         })
-        .and_then(|()| fs::rename(&temp, &real));
+        .and_then(|()| put(&temp, &real));
     if done.is_err() {
         let _ = fs::remove_file(&temp);
     }
     done
+}
+/// Puts a new file in the place of an old one. On Windows, a virus scanner can still hold one that was
+/// written a moment ago, so it is tried again for about a second.
+fn put(temp: &Path, real: &Path) -> io::Result<()> {
+    let mut wait = 10;
+    loop {
+        match fs::rename(temp, real) {
+            Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32)) && wait <= 640 => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait *= 2;
+            }
+            done => return done,
+        }
+    }
 }
 /// A path without the sign that Windows puts before a resolved one.
 pub fn shown(path: &Path) -> String {

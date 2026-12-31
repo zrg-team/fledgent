@@ -12,22 +12,18 @@ export function SkillCard({
   s,
   note,
   installed,
-  installing,
-  blocked,
+  install,
   on,
   open,
-  install,
 }: {
   s: MarketSkill
   /** Undefined while it is on its way, null when the skill could not be read. */
   note?: MarketNote | null
   installed: boolean
-  installing: boolean
-  blocked: boolean
+  install: (button: HTMLButtonElement) => void
   /** Its details are open. */
   on: boolean
   open: () => void
-  install: () => void
 }) {
   const { t, fmt } = useI18n()
   const about = note?.description || s.description
@@ -88,11 +84,11 @@ export function SkillCard({
           <button
             className="btn small"
             aria-label={t('skills.installNamed', { name: s.name })}
-            disabled={installing || blocked}
-            onClick={install}
+            aria-haspopup="menu"
+            onClick={(e) => install(e.currentTarget)}
           >
             <Download />
-            {t(installing ? 'skills.installing' : 'skills.install')}
+            {t('skills.install')}
           </button>
         )
       }

@@ -44,9 +44,10 @@ export type ListRow = { key: string } & (
       /** The first day comes after everything that goes on. */
       over?: boolean
     }
-  | { kind: 'here'; x: AgentTerminal }
-  | { kind: 'outside'; x: ElsewhereSession }
+  | { kind: 'here'; x: AgentTerminal; motionIndex?: number }
+  | { kind: 'outside'; x: ElsewhereSession; motionIndex?: number }
   | { kind: 'over'; d: Done; same: number; open: boolean; inner: boolean }
+  | { kind: 'moreDay'; id: string; next?: number; remaining?: number }
   /** The sessions that have been quiet for the longest time are behind one line. */
   | { kind: 'rest'; count: number; open: boolean; more: boolean }
   /** Brings all of the other windows into the app. */
@@ -72,6 +73,8 @@ type About = {
    * it does not run anywhere any more. A search looks in both.
    */
   tab: ListTab
+  /** Only some of them are wanted. Then all of those are there, also the quiet ones. */
+  narrow?: boolean
   current?: string
   /** The page of one project. */
   only?: string
@@ -88,7 +91,7 @@ export const finishedId = 'all:finished'
 
 /** So many quiet sessions are always there on the page of a project. */
 const few = 5
-const groupOf = (mood: Mood) =>
+export const groupOf = (mood: Mood) =>
   mood === 'waiting' ? 'waiting' : mood === 'working' || mood === 'starting' ? 'working' : 'ready'
 const places = { waiting: 0, working: 1, ready: 2 }
 
@@ -134,12 +137,26 @@ export function liveRows(q: About) {
     return open
   }
 
-  type Live = Timed & { row: ListRow; outside?: true }
+  type Live = Timed & { row: Extract<ListRow, { kind: 'here' | 'outside' }>; outside?: true }
   const live: Live[] = []
+  // Count in list order before scrolling hides rows. Search shows both tabs in one list.
+  let moving = 0
+  function show({ row, mood }: Live) {
+    if (mood === 'working' && moving < 10) row.motionIndex = moving++
+    rows.push(row)
+  }
   for (const x of q.list)
     if (
       !x.ended &&
-      has(nameOf(x), x.look?.prompt, x.look?.name, x.task, x.look?.tree, nameOfAgent(x.agent))
+      has(
+        nameOf(x),
+        x.memberName,
+        x.look?.prompt,
+        x.look?.name,
+        x.task,
+        x.look?.tree,
+        nameOfAgent(x.agent),
+      )
     )
       live.push({ row: { key: x.id, kind: 'here', x }, ...timesOf(x) })
   for (const x of q.outside)
@@ -160,9 +177,9 @@ export function liveRows(q: About) {
     // Among all projects, a session that only stays open is there when it has something new.
     const news = ({ row }: Live, i: number) =>
       row.key === q.current || (only ? i < few || mine.length === few + 1 : q.fresh.has(row.key))
-    const cut = name === 'ready' && !searched && !away ? mine.filter(news) : mine
+    const cut = name === 'ready' && !searched && !q.narrow && !away ? mine.filter(news) : mine
     const all = cut.length === mine.length || rests
-    rows.push(...(all ? mine : cut).map((x) => x.row))
+    for (const x of all ? mine : cut) show(x)
     if (cut.length < mine.length)
       rows.push({
         key: 'rest',
@@ -180,10 +197,9 @@ export function liveRows(q: About) {
   if (others.length) {
     others.sort(compare)
     const holds = others.some((x) => x.row.key === q.current)
-    if (group({ group: 'outside', id: 'now:outside', count: others.length }, holds))
-      rows.push(...others.map((x) => x.row))
+    if (group({ group: 'outside', id: 'now:outside', count: others.length }, holds)) others.forEach(show)
   }
-  if (!live.some((x) => !!x.outside === away) && !searched && !only)
+  if (!live.some((x) => !!x.outside === away) && !searched && !only && !q.narrow)
     rows.push({ key: 'none', kind: 'none' })
 
   return rows
@@ -198,7 +214,8 @@ export const saidRows = (list: SearchedSession[], first: boolean): ListRow[] => 
 /** How high a row will be, before it is drawn, see lib/rows.ts. */
 export function guessRow(r: ListRow) {
   if (r.kind === 'group') return 40
-  if (r.kind === 'over') return 49
+  if (r.kind === 'over') return 56
+  if (r.kind === 'moreDay') return 33
   if (r.kind === 'said') return 54 + 44 * r.s.hits.length
   if (r.kind === 'rest' || r.kind === 'bring') return 40
   if (r.kind === 'none') return 90

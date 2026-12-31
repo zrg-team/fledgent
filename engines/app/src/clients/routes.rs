@@ -1,12 +1,15 @@
 //! The MCP servers that an agent can have: those in the settings of the clients and of the project,
 //! those that the user added here, and the ones that come with this program.
 use super::{
+    direct::bound,
+    held::Held,
     own,
     settings::{jsonc, object, strings, text_of, toml, Dict},
+    supply::twins,
     vault,
 };
 use crate::{
-    contracts::{preset_of, ALL, FREEHAND},
+    contracts::{preset_of, ALL, OWN_SERVERS},
     fault,
     fault::{Res, Text},
     home::World,
@@ -14,7 +17,8 @@ use crate::{
     paths::{basename, dirname, inside, is_absolute, join, real, relative, resolve, WINDOWS},
     programs::{on_path, program},
     project::hash,
-    types::{Agent, Client},
+    service::sync::is_about,
+    types::{Agent, Client, Each, OnDemand},
 };
 use fledgent_js as js;
 use indexmap::{IndexMap, IndexSet};
@@ -22,7 +26,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     rc::Rc,
     sync::LazyLock,
@@ -48,6 +52,14 @@ pub struct Route {
     pub transport: String,
     pub enabled: bool,
     pub issue: Option<Text>,
+    /// Why it only works on demand. Without a reason, a client can also start it itself.
+    pub bound: Option<Text>,
+    /// For a server in the settings of a client: whether the sessions of this project use it.
+    pub used: Option<bool>,
+    /// Why its client loads it by itself, also when others are loaded on demand.
+    pub native: Option<Text>,
+    /// Clients that have the same server in their own settings.
+    pub twins: Option<Vec<Client>>,
 }
 impl Route {
     /// Its key is in the vault, and the ID is the one of the server there.
@@ -77,6 +89,7 @@ pub struct Registry {
     names: IndexSet<(&'static str, String)>,
     /// What was read, with its stamp. None when something could not be read.
     files: Option<Vec<(String, String)>>,
+    pub(super) held: Each<Held>,
 }
 
 /// Whether a value counts as given.
@@ -141,6 +154,24 @@ impl Collector<'_> {
         self.read.insert(file.to_owned(), found.clone());
         found
     }
+    /// The heads of the files in this folder that describe agents.
+    pub fn heads(&mut self, dir: &str) -> Vec<String> {
+        if !is_absolute(dir) {
+            return vec![];
+        }
+        self.files.push((dir.to_owned(), stamp(dir)));
+        let all = fs::read_dir(dir).into_iter().flatten().flatten();
+        let names = all.filter_map(|x| x.file_name().into_string().ok());
+        let files = names.filter(|n| n.ends_with(".md")).map(|n| join(&[dir, &n]));
+        let files: Vec<String> = files.take(200).collect();
+        let head = |file: &String| {
+            let text = text_of(file, 1 << 20)?;
+            let rest = text.trim_start_matches('\u{feff}').strip_prefix("---")?;
+            Some(rest.split("\n---").next().unwrap_or(rest).to_owned())
+        };
+        self.files.extend(files.iter().map(|file| (file.clone(), stamp(file))));
+        files.iter().filter_map(head).collect()
+    }
     fn opened(&mut self, file: &str) -> Dict {
         if !is_absolute(file) {
             return Dict::new();
@@ -177,7 +208,7 @@ impl Collector<'_> {
         for (raw, v) in object(rows) {
             self.names.insert((origin, raw.clone()));
             let fine = js::pattern!(r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,95}$").is_match(&raw);
-            if !fine || raw == FREEHAND {
+            if !fine || OWN_SERVERS.contains(&&*raw) {
                 self.warnings.push(note!("mcpNameInvalid", file = basename(source)));
                 continue;
             }
@@ -261,6 +292,82 @@ pub fn keep_turned_on(world: &World, a: &mut Agent) -> bool {
     }
     found
 }
+fn local_spec(own: &vault::Own) -> Value {
+    let x = &own.spec;
+    match x["transport"].as_str() {
+        Some("stdio") => js::row([
+            ("command", x.get("command").cloned()),
+            ("args", x.get("args").cloned()),
+            ("env_vars", x.get("env").cloned()),
+            ("revision", Some(own.id.clone().into())),
+        ]),
+        _ => js::row([
+            ("url", x.get("url").cloned()),
+            ("bearer_token_env_var", x.get("bearer").cloned()),
+            ("revision", Some(own.id.clone().into())),
+        ]),
+    }
+}
+
+/// A private catalog entry does not participate in the project's name allocation.
+pub(crate) fn member_entry(a: &Agent, own: vault::Own) -> Entry {
+    let x = &own.spec;
+    let name = x["name"].as_str().unwrap_or_default().to_owned();
+    let spec = local_spec(&own);
+    let key = key(&a.id, "member", "user", &own.id, &name, &name, &spec);
+    let spec = object(Some(&spec));
+    let view = Route {
+        local_id: Some(own.id),
+        locked: Some(own.locked),
+        description: x["description"].as_str().map(str::to_owned),
+        preset: preset_of(&spec).map(|p| p.id.clone()),
+        name: name.clone(),
+        key,
+        origin: "local".into(),
+        scope: "user".into(),
+        transport: if has(&spec, "url") { "http" } else { "stdio" }.into(),
+        issue: problem(&spec),
+        ..Route::default()
+    };
+    Entry { view, spec, raw: name }
+}
+
+/// The reasons for which Fledgent cannot start a server while its own client can.
+const OF_CLIENT: [&str; 3] = ["oauthRequired", "streamableRequired", "freehandConfigRequired"];
+/// Whether the sessions of a project use a server in the settings of a client, and why that client
+/// has to load it by itself.
+fn at_home(a: &Agent, x: &Found, local: bool, held: &Held) -> (Option<bool>, Option<Text>) {
+    let Some(client) = Client::of(x.origin) else { return (None, None) };
+    if a.on_demand() == OnDemand::Chosen {
+        return (None, None);
+    }
+    // The client asks the user about it. It may not have it yet, so nothing can be turned off there.
+    if local {
+        return (None, x.issue.is_none().then(|| note!("nativeFile")));
+    }
+    let code = x.issue.as_ref().map(|issue| issue.code().unwrap_or_default());
+    if code.is_some_and(|code| !OF_CLIENT.contains(&code)) {
+        return (None, None);
+    }
+    let off = a.unused.iter().flatten().any(|name| *name == unused_name(x.origin, &x.raw));
+    // Not every client can leave out a server with another name.
+    if !js::pattern!("^[a-zA-Z0-9_-]+$").is_match(&x.raw) {
+        return (None, Some(note!("nativeName")));
+    }
+    let rules = ["default_tools_approval_mode", "tools"].iter().any(|k| has(&x.spec, k));
+    let native = if held.server(&x.raw) || rules {
+        Some(note!("nativeRules"))
+    } else if x.issue.is_some() {
+        x.issue.clone()
+    } else {
+        is_about(client, &js::text(&x.spec)).then(|| note!("nativePart"))
+    };
+    (Some(!off), native)
+}
+/// How a project remembers that it does without a server of a client.
+pub fn unused_name(origin: &str, raw: &str) -> String {
+    format!("{origin}/{raw}")
+}
 /// Reads the configuration only. The settings of a server never go to the interface.
 pub fn registry(world: &World, a: &Agent) -> Registry {
     let mut c = Collector {
@@ -274,6 +381,7 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
         sure: true,
     };
     c.clients();
+    let held = Each::new(|client| own(client).held(&mut c));
     let mut more: HashMap<String, Route> = HashMap::new();
     let tools = world.sibling("tools");
     for b in &ALL.builtins {
@@ -288,19 +396,7 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
             for own in all {
                 let x = &own.spec;
                 let name = x["name"].as_str().unwrap_or_default();
-                let spec = match x["transport"].as_str() {
-                    Some("stdio") => js::row([
-                        ("command", x.get("command").cloned()),
-                        ("args", x.get("args").cloned()),
-                        ("env_vars", x.get("env").cloned()),
-                        ("revision", Some(own.id.clone().into())),
-                    ]),
-                    _ => js::row([
-                        ("url", x.get("url").cloned()),
-                        ("bearer_token_env_var", x.get("bearer").cloned()),
-                        ("revision", Some(own.id.clone().into())),
-                    ]),
-                };
+                let spec = local_spec(&own);
                 c.add("local", &source, Some(&json!({ name: spec })), "user", &[]);
                 let description = x["description"].as_str().map(str::to_owned);
                 let (local_id, locked) = (Some(own.id.clone()), Some(own.locked));
@@ -317,14 +413,14 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
     for x in c.entries.values() {
         *times.entry(&x.raw).or_default() += 1;
     }
-    let mut used = HashSet::new();
+    let (mut taken, nobody) = (HashSet::new(), Held::default());
     let mut routes = vec![];
     for x in c.entries.values() {
         let mut name = match times[&*x.raw] {
             1 => x.raw.clone(),
             _ => [x.origin, x.scope, &x.raw].join("."),
         };
-        while !used.insert(name.clone()) {
+        while !taken.insert(name.clone()) {
             name = format!("{}.{name}", x.origin);
         }
         let key = match x.origin {
@@ -336,7 +432,13 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
         };
         let granted = a.route_keys.as_ref().is_some_and(|keys| keys.contains(&key));
         let local = inside(&a.root, &x.source);
+        let more = more.remove(&format!("{}:{}", x.origin, x.raw)).unwrap_or_default();
+        let of = Client::of(x.origin).map_or(&nobody, |client| &held[client]);
+        let (used, native) = at_home(a, x, local, of);
         let view = Route {
+            used,
+            native,
+            bound: bound(&x.spec, more.locked == Some(true)),
             preset: preset_of(&x.spec).map(|p| p.id.clone()),
             name,
             origin: x.origin.to_owned(),
@@ -346,18 +448,31 @@ pub fn registry(world: &World, a: &Agent) -> Registry {
             enabled: x.issue.is_none() && granted,
             issue: x.issue.clone(),
             key,
-            ..more.remove(&format!("{}:{}", x.origin, x.raw)).unwrap_or_default()
+            ..more
         };
         routes.push(Entry { view, spec: x.spec.clone(), raw: x.raw.clone() });
     }
     let files = c.sure.then_some(c.files);
-    Registry { routes, warnings: c.warnings, names: c.names, files }
+    let of = |e: &Entry| Client::of(&e.view.origin).filter(|_| e.starts());
+    let same = |e: &Entry| {
+        let others = routes.iter().filter(|o| o.view.key != e.view.key && twins(o, e));
+        let mut all: Vec<Client> = others.filter_map(of).collect();
+        all.dedup();
+        Some(all).filter(|all| !all.is_empty() && e.view.enabled)
+    };
+    let found: Vec<Option<Vec<Client>>> = routes.iter().map(same).collect();
+    routes.iter_mut().zip(found).for_each(|(e, twins)| e.view.twins = twins);
+    Registry { routes, warnings: c.warnings, names: c.names, files, held }
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct Shown {
     pub routes: Vec<Route>,
     pub warnings: Vec<Text>,
+    /// They do not allow the server of Fledgent, so they load everything themselves.
+    pub refusing: Vec<Client>,
+    /// The skills that a client has rules of its own for.
+    pub own_skills: BTreeMap<Client, Vec<String>>,
 }
 /// What one answer about all agents has looked up already: most settings files are the same for
 /// each. It belongs to that answer only. A request that changes something looks again.
@@ -366,9 +481,14 @@ pub struct Seen {
     stamps: HashMap<String, String>,
     own: Option<Vec<vault::Own>>,
 }
+type Set = (Option<Vec<String>>, Option<Vec<String>>, OnDemand);
+fn set_of(a: &Agent) -> Set {
+    (a.route_keys.clone(), a.unused.clone(), a.on_demand())
+}
 struct Kept {
     root: String,
-    keys: Option<Vec<String>>,
+    /// Everything of the agent that counts here.
+    set: Set,
     own: Vec<vault::Own>,
     files: Vec<(String, String)>,
     shown: Shown,
@@ -386,7 +506,7 @@ pub fn servers(world: &World, a: &Agent, seen: &mut Seen) -> Shown {
         let mut same = |(file, before): &(String, String)| {
             seen.stamps.entry(file.clone()).or_insert_with(|| stamp(file)) == before
         };
-        let still = known.root == a.root && known.keys == a.route_keys && known.own == *own;
+        let still = known.root == a.root && known.set == set_of(a) && known.own == *own;
         if still && known.files.iter().all(&mut same) {
             return known.shown.clone();
         }
@@ -395,11 +515,16 @@ pub fn servers(world: &World, a: &Agent, seen: &mut Seen) -> Shown {
     drop(kept);
     // Each stamp is older than what was read, so a change in between is noticed the next time.
     let all = registry(world, a);
-    let shown =
-        Shown { routes: all.routes.into_iter().map(|r| r.view).collect(), warnings: all.warnings };
+    let rules = |(c, held): (Client, &Held)| (c, held.skills.clone());
+    let shown = Shown {
+        refusing: all.held.iter().filter(|(_, held)| held.all).map(|(c, _)| c).collect(),
+        own_skills: all.held.iter().map(rules).filter(|(_, own)| !own.is_empty()).collect(),
+        routes: all.routes.into_iter().map(|r| r.view).collect(),
+        warnings: all.warnings,
+    };
     if let (Some(files), Some(own)) = (all.files, seen.own.clone()) {
-        let (root, keys, shown) = (a.root.clone(), a.route_keys.clone(), shown.clone());
-        KEPT.lock().insert(a.id.clone(), Kept { root, keys, own, files, shown });
+        let (root, set, shown) = (a.root.clone(), set_of(a), shown.clone());
+        KEPT.lock().insert(a.id.clone(), Kept { root, set, own, files, shown });
     }
     shown
 }
@@ -425,6 +550,24 @@ pub fn routing(world: &World, a: &Agent, seen: &mut Seen) -> Routing {
 pub fn runners(world: &World, root: &str) -> Vec<&'static str> {
     ["npx", "uvx"].into_iter().filter(|exe| program(world, root, exe).is_some()).collect()
 }
+/// Lets the sessions of a project use a server of a client or not, and gives back its name. The
+/// settings of the client stay as they are. One that is not used is not for all clients either.
+pub fn use_own(world: &World, a: &mut Agent, key: &str, used: bool) -> Res<String> {
+    let rows = registry(world, a).routes;
+    let row = rows.iter().find(|r| r.view.key == key && r.view.used.is_some());
+    let row = row.ok_or_else(|| fault!("routeUnavailable"))?;
+    let name = unused_name(&row.view.origin, &row.raw);
+    let mut all = a.unused.take().unwrap_or_default();
+    all.retain(|known| *known != name);
+    if !used {
+        all.push(name);
+        if let Some(keys) = &mut a.route_keys {
+            keys.retain(|known| known != key);
+        }
+    }
+    a.unused = Some(all).filter(|all| !all.is_empty());
+    Ok(row.view.name.clone())
+}
 /// Turns a server on or off for this agent, and gives back its name.
 pub fn switch(world: &World, a: &mut Agent, key: &str, on: bool) -> Res<String> {
     let rows = servers(world, a, &mut Seen::default()).routes;
@@ -432,6 +575,10 @@ pub fn switch(world: &World, a: &mut Agent, key: &str, on: bool) -> Res<String> 
     let name = row.ok_or_else(|| fault!("routeUnavailable"))?.name.clone();
     let wanted = |r: &&Route| if r.key == key { on } else { r.enabled };
     a.route_keys = Some(rows.iter().filter(wanted).map(|r| r.key.clone()).collect());
+    // Whatever all clients get, its own client gets as well.
+    if on && rows.iter().any(|r| r.key == key && r.used == Some(false)) {
+        use_own(world, a, key, true)?;
+    }
     Ok(name)
 }
 /// Everything that is needed to reach a server, with the values of its variables.

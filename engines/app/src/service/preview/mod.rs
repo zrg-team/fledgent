@@ -1,12 +1,13 @@
 //! Shows what the agents made. Servers and programs only run while they are used.
 pub(super) mod files;
+mod generated;
 mod markdown;
 mod server;
 mod still;
 mod viewer;
 
 use super::{
-    asks::{PreviewAsk, Where},
+    asks::{PreviewAsk, ResultSession, Where},
     Service,
 };
 use crate::{
@@ -80,16 +81,17 @@ impl Previews {
                 return Ok(to_raw_value(&self.list(app, a, session)?)?)
             }
             PreviewAsk::PreviewRead { path } => return Ok(to_raw_value(&read(a, &path)?)?),
-            PreviewAsk::PreviewOpen { path, locale } => {
-                return Ok(to_raw_value(&self.open(app, a, &path, locale)?)?)
+            PreviewAsk::PreviewOpen { path, locale, generated } => {
+                let url = self.open(app, a, &path, locale, generated.as_ref())?;
+                return Ok(to_raw_value(&url)?);
             }
             PreviewAsk::PreviewStill { path } => {
                 return Ok(to_raw_value(&self.still(app, a, &path)?)?)
             }
             PreviewAsk::PreviewRun { install } => self.run(app, a, install == Some(true))?,
             PreviewAsk::PreviewStop => self.stop(app, &a.id),
-            PreviewAsk::PreviewShow { path, r#where, locale } => {
-                self.show(app, a, &path, r#where, locale)?
+            PreviewAsk::PreviewShow { path, r#where, locale, generated } => {
+                self.show(app, a, &path, r#where, locale, generated.as_ref())?
             }
         }
         Ok(to_raw_value(&Value::Null)?)
@@ -118,17 +120,23 @@ impl Previews {
         self.maker.close();
     }
 
-    fn list(&self, app: &Service, a: &Agent, session: Option<Value>) -> Res<Map<String, Value>> {
+    fn list(
+        &self,
+        app: &Service,
+        a: &Agent,
+        session: Option<ResultSession>,
+    ) -> Res<Map<String, Value>> {
         let mut found = match session {
             Some(session) => {
-                let mut found: Map<String, Value> = self.maker.made(&a.root, session)?;
+                let mut found: Map<String, Value> = self.maker.made(&a.root, json!(session))?;
                 if let Some(files) = found.get_mut("files").and_then(Value::as_array_mut) {
-                    for file in files {
+                    for file in files.iter_mut() {
                         if file["kind"] != "pictures" && file["path"].as_str().is_some_and(can_open)
                         {
                             file["external"] = true.into();
                         }
                     }
+                    generated::append(&app.world, &session, files);
                 }
                 found
             }
@@ -157,7 +165,14 @@ impl Previews {
         a: &Agent,
         name: &str,
         locale: Option<String>,
+        generated: Option<&ResultSession>,
     ) -> Res<String> {
+        if let Some(session) = generated {
+            let image = generated::Image::selected(&app.world, session, name)
+                .filter(|image| image.found().is_some())
+                .ok_or_else(|| fault!("resultGone"))?;
+            return Ok(self.server_of(app, a)?.image(image));
+        }
         let found = within(&a.root, name).ok_or_else(|| fault!("resultGone"))?;
         let kind = kind_of(&found.file);
         if !found.is.is_dir() && kind.is_none() {
@@ -213,8 +228,9 @@ impl Previews {
         name: &str,
         place: Where,
         locale: Option<String>,
+        generated: Option<&ResultSession>,
     ) -> Res<()> {
-        if name.is_empty() && place == Where::Browser {
+        if generated.is_none() && name.is_empty() && place == Where::Browser {
             let own = self.runs.lock().get(&a.id).and_then(|run| run.own.clone());
             if let Some(own) = own {
                 return Ok(hand_over(&own)?);
@@ -224,10 +240,15 @@ impl Previews {
             true => fault!("folderUnavailable"),
             false => fault!("resultGone"),
         };
-        let found = within(&a.root, name).ok_or_else(gone)?;
+        let found = match generated {
+            Some(session) => generated::Image::selected(&app.world, session, name)
+                .and_then(|image| image.found()),
+            None => within(&a.root, name),
+        }
+        .ok_or_else(gone)?;
         match place {
             Where::Folder => show_folder(&found.file, !name.is_empty())?,
-            Where::Browser => hand_over(&self.open(app, a, name, locale)?)?,
+            Where::Browser => hand_over(&self.open(app, a, name, locale, generated)?)?,
             Where::Program if found.is.is_file() && can_open(&found.file) => {
                 hand_over(&found.file)?
             }

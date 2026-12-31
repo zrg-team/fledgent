@@ -48,7 +48,6 @@ export function UsageView({
   placeName,
   copy,
   setPrice,
-  note,
 }: {
   everything: UsageRow[]
   /** The usage is of the whole computer, so folders can be compared. */
@@ -60,8 +59,6 @@ export function UsageView({
   copy: (text: string) => void
   /** Goes to where the price of a model can be set. */
   setPrice: (model: string) => void
-  /** What the figures cover. */
-  note: string
 }) {
   const { t, fmt } = useI18n()
   const [place, scope] = useState('all'),
@@ -255,7 +252,6 @@ export function UsageView({
           />
         </>
       )}
-      <p className="shelfNote">{note}</p>
     </>
   )
 }

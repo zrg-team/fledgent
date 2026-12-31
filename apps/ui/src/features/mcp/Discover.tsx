@@ -14,6 +14,7 @@ import { groupIcons, groups } from '../../lib/servers'
 import { installedOf, isOnline, itemAbout, itemTitle, libraryItems, type Item } from './items'
 import { ServerCard } from './ServerCard'
 import { ServerDetails } from './ServerDetails'
+import { quickServer, type ServerChoice } from './ServerMenu'
 
 const views = {
   all: () => true,
@@ -34,6 +35,7 @@ export function Discover({
   addOwn,
   reveal,
   added,
+  install,
 }: {
   ctx: Ctx
   rows: Route[]
@@ -42,6 +44,7 @@ export function Discover({
   addOwn: () => void
   reveal: (key: string) => void
   added: (id: string) => void
+  install: (choice: ServerChoice) => void
 }) {
   const { t, fmt } = useI18n()
   const [view, select] = useState<View>('all'),
@@ -89,7 +92,10 @@ export function Discover({
           </>
         }
       />
-      <ToolRow tools={<ToolButton icon={CirclePlus} name={t('common.addMcp')} onClick={addOwn} />}>
+      <ToolRow
+        found={t('mcp.serverCount', { count: shown.length })}
+        tools={<ToolButton icon={CirclePlus} name={t('common.addMcp')} onClick={addOwn} />}
+      >
         <Filters
           label={t('mcp.views')}
           chosen={view}
@@ -118,13 +124,22 @@ export function Discover({
         }))}
         chosen={group}
         choose={fresh(choose)}
-        about={t(`mcp.viewNote_${view}`)}
-        found={t('mcp.serverCount', { count: shown.length })}
+        about={view === 'all' ? undefined : t(`mcp.viewNote_${view}`)}
         more={shown.length > size ? () => grow(size + page) : undefined}
       >
-        {shown.slice(0, size).map((x) => (
-          <ServerCard key={x.id} item={x} on={opened === x.id} open={() => open(x.id)} toggle={toggle} />
-        ))}
+        {shown.slice(0, size).map((x) => {
+          const server = quickServer(ctx, x)
+          return (
+            <ServerCard
+              key={x.id}
+              item={x}
+              on={opened === x.id}
+              open={() => open(x.id)}
+              toggle={toggle}
+              install={server ? (button) => install({ button, server }) : undefined}
+            />
+          )
+        })}
         {!shown.length && (
           <div className="card blank">
             <Cable />
@@ -133,7 +148,6 @@ export function Discover({
           </div>
         )}
       </Shop>
-      <p className="shelfNote">{t('mcp.discoverNote')}</p>
       {detail && (
         <ServerDetails
           key={detail.id}

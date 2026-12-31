@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { Markdown, Names } from '../../terminals/Markdown'
 import { tidyIcons, tokensTo, type Made } from './model'
+import { NewWords } from './NewWords'
 import { Facts, Proof, quiet } from './TidyFacts'
 
 const few = 5
@@ -76,9 +77,14 @@ function Version({
 }) {
   const { t, fmt } = useI18n()
   const Icon = tidyIcons[d.kind],
-    { id } = d,
+    { id, notes } = d,
     also = tokens.length - 1
-  const what = d.kind === 'merge' ? t('tidy.done_merge', { count: d.less }) : t(`tidy.done_${d.kind}`),
+  const what =
+      d.kind === 'merge'
+        ? t('tidy.done_merge', { count: d.less })
+        : d.kind === 'words'
+          ? t('tidy.done_words', { count: d.count ?? 1 })
+          : t(`tidy.done_${d.kind}`),
     // "04:37 PM" stays in one line.
     when = fmt.moment(d.at).replaceAll(' ', '\u00a0')
   const restore = also ? t('tidy.restoreAlso', { count: also }) : t('tidy.restore')
@@ -88,12 +94,12 @@ function Version({
         <Icon />
         <button className="tidyOpen" aria-expanded={seen} onClick={see}>
           <b>
-            {own ? what : d.title}
+            {own || notes ? what : d.title}
             <ChevronDown />
           </b>
           {d.summary && <small className={seen ? undefined : 'cut'}>{d.summary}</small>}
           <small>
-            {[!own && what, place, when].filter(Boolean).join(' · ')}
+            {[!own && !notes && what, place, when].filter(Boolean).join(' · ')}
             {d.auto && (
               <em className="autoTag" data-tip={t('tidy.tagHint')}>
                 {t('grow.tag')}
@@ -126,9 +132,14 @@ function Version({
             )}
             {/* Those of earlier days have not kept it. */}
             {!d.gone.length && !d.added.length && <small>{t('tidy.noFacts')}</small>}
-            <Facts of={d} checked made />
+            {notes ? (
+              <NewWords notes={notes} words={d.added} open={open} />
+            ) : (
+              <Facts of={d} checked made />
+            )}
             <Proof of={d} open={open} />
           </Names>
+          {notes && d.count! > notes.length && <small>{t('tidy.moreWords')}</small>}
           {also > 0 && <small>{restore}</small>}
           <div className="tidyActs">
             {!own && id && (

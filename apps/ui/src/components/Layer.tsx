@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { above } from '../lib/above'
 
@@ -9,13 +9,18 @@ const below = '.sidePanel, .stage'
 
 function settle() {
   document.querySelectorAll<HTMLElement>(below).forEach((e) => (e.inert = !!open.length))
-  open.forEach((e, i) => (e.inert = i < open.length - 1))
+  open.forEach((e, i) => {
+    e.inert = i < open.length - 1
+    e.toggleAttribute('data-away', !!open[i + 1]?.dataset.instead)
+  })
 }
 /** Escape closes the open list of a field first. */
 const inList = (e: KeyboardEvent) => {
   const at = e.target instanceof Element && e.target.closest('select')
   return !!at && CSS.supports('selector(:open)') && at.matches(':open')
 }
+/** The one that is just leaving. What opens in the same moment takes its place, so nothing moves. */
+let leaving: { back: Element | null } | undefined
 /** What gets the focus first: a text field, or the dialog itself. Its close button would invite to leave. */
 const start =
   'input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [readonly], :disabled), textarea:not(:disabled)'
@@ -29,6 +34,7 @@ export function Layer({
   label,
   name = '',
   light = false,
+  instead = false,
   children,
 }: {
   close: () => void
@@ -37,13 +43,23 @@ export function Layer({
   name?: string
   /** A click beside it closes it, because nothing in it can get lost. */
   light?: boolean
+  /** The dialog that it was opened from makes room for it, and comes back when it closes. */
+  instead?: boolean
   children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null),
     leave = useRef(close),
     // The focus goes back there.
-    [before] = useState(() => document.activeElement)
+    [before] = useState(() => ({ back: document.activeElement }))
   leave.current = close
+  useLayoutEffect(() => {
+    if (leaving) before.back = leaving.back
+    if (leaving || (instead && open.length)) box.current!.dataset.follows = ''
+    return () => {
+      leaving ??= before
+      queueMicrotask(() => (leaving = undefined))
+    }
+  }, [])
   useEffect(() => {
     const el = box.current!,
       dialog = el.querySelector('dialog')!
@@ -59,7 +75,10 @@ export function Layer({
       document.removeEventListener('keydown', key)
       open.splice(open.indexOf(el), 1)
       settle()
-      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true })
+      const { back } = before
+      // Something else can have it by now, like the dialog that took the place of this one.
+      if (document.activeElement === document.body && back instanceof HTMLElement && back.isConnected)
+        back.focus({ preventScroll: true })
     }
   }, [])
   return createPortal(
@@ -67,6 +86,7 @@ export function Layer({
       className="veil"
       ref={box}
       data-light={light || undefined}
+      data-instead={instead || undefined}
       onPointerDown={(e) => {
         if (light && e.target === e.currentTarget) close()
       }}

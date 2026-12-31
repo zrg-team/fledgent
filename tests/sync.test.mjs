@@ -63,10 +63,15 @@ async function shop(t) {
     assert.equal(status, 0, stderr)
     return JSON.parse(stdout)
   }
-  /** Everything with which it starts. */
+  /** Everything with which it starts. OpenCode reads its part from a file of this session. */
   const start = (client) => {
     const { run: line, env } = plan(client)
-    return [...line, ...Object.values(env)].join('\n').replaceAll('\\n', '\n').replaceAll('\\"', '"')
+    const { instructions = [] } = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? '{}')
+    const read = instructions.map((file) => fs.readFileSync(file, 'utf8'))
+    return [...line, ...Object.values(env), ...read]
+      .join('\n')
+      .replaceAll('\\n', '\n')
+      .replaceAll('\\"', '"')
   }
   /** How long its command line is, with every quote written as Windows needs it. */
   const length = (client) =>
@@ -100,8 +105,8 @@ test('all clients read and write one memory', { timeout: 120000 }, async (t) => 
     )
     assert.match(text, /- ports — The server is on port 4000/, client)
   }
-  // Claude Code starts with these notes by itself.
-  assert.doesNotMatch(s.start('claude'), /\[Memory\]/)
+  // Claude Code starts with these notes by itself. It only hears how others find what it writes.
+  assert.match(s.start('claude'), /\[Memory\]\n.*search: WORDS.*\n\[\/Memory\]/)
 
   const { stdout } = s.session('codex', 'memory', 'ports')
   assert.match(
@@ -117,6 +122,15 @@ test('all clients read and write one memory', { timeout: 120000 }, async (t) => 
   assert.match(s.start('opencode'), /- prices — Prices are in cents/)
   assert.match(s.session('opencode', 'memory', 'prices').stdout, /by Codex in session thread-7/)
 
+  // Not every word has to be in a note, and it can have words that only a search sees.
+  const find = (...words) => s.session('opencode', 'memory', 'find', ...words).stdout
+  assert.match(find('how', 'high', 'is', 'the', 'price'), /^- prices — Prices are in cents/)
+  assert.match(find('how much does it cost'), /No note has any of these words/)
+  assert.equal(s.session('codex', 'memory', 'change', 'prices', '--search', 'cost, giá tiền').status, 0)
+  assert.match(s.files()['prices.md'], /\nsearch: cost, giá tiền\nmetadata:\n/)
+  assert.match(find('how much does it cost'), /^- prices/)
+  assert.match(find('gia tien'), /^- prices/)
+
   const wrong = s.session(
     'codex',
     'memory',
@@ -126,7 +140,7 @@ test('all clients read and write one memory', { timeout: 120000 }, async (t) => 
     'It is ghp_0123456789abcdefghijABCDEFGHIJ012345',
   )
   assert.match(wrong.stderr, /password or key/)
-  assert.match(s.session('codex', 'memory', 'add', 'note', 'A', 'B').stderr, /memory add KIND/)
+  assert.match(s.session('codex', 'memory', 'add', 'note', 'A', 'B').stderr, /memory \[own\] add KIND/)
   assert.match(s.session('codex', 'memory', 'nothing').stderr, /not there/)
   assert.equal(s.session('opencode', 'memory', 'change', 'prices', 'Prices are in euros.').status, 0)
   assert.match(s.files()['prices.md'], /Prices are in euros\./)

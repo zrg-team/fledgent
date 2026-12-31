@@ -11,7 +11,7 @@ import { useTidy } from '../memory/tidy/useTidy'
 import { useResults } from '../preview/useResults'
 import { useStorage } from '../storage/useStorage'
 import { growingOf } from '../grown/growing'
-import { lessonsOf, runsOf, waitingOf } from './model'
+import { bytesOf, lessonsOf, runsOf, waitingOf, weeklyUsage } from './model'
 
 /**
  * Memories are written by sessions, and those that end are noticed. So this is only for what somebody
@@ -28,7 +28,10 @@ export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
   const here = ctx.terminals.list.filter((x) => x.agent === a.id && !x.ended)
   const runs = useShared(live && runsOf(live, here)),
     branches = useShared(
-      useMemo(() => live && [{ id: '', branch: live.branch }, ...live.trees].map(plainTree), [live]),
+      useMemo(
+        () => live && [{ id: '', branch: live.branch }, ...live.trees].map(plainTree),
+        [live],
+      ),
     )
   const { value: memory, problem: unread } = usePlace(a.id, rare),
     { value: tidy } = useTidy(a.id, false, rare)
@@ -41,12 +44,18 @@ export function useWhole(ctx: Ctx, now: Live | undefined, tidies: boolean) {
   // The project is a new object after each update. The map is only measured again for a new list.
   const ways = useShared(useMemo(() => waysOf(a, t), [a, t])),
     skills = useShared(useMemo(() => growingOf(a, ways, t), [a, ways, t]))
-  const { results } = useResults(a.id, busy > 0, { follow: false })
-  const usage = useUsage(ctx).data,
-    storage = useStorage(ctx, false).totals
+  const { results, problem: resultsProblem } = useResults(a.id, busy > 0, { follow: false })
+  const { data: usage, problem: usageProblem } = useUsage(ctx),
+    { totals: storage, problem: storageProblem } = useStorage(ctx, false)
+  const week = useMemo(() => weeklyUsage(usage, a.id), [usage, a.id, ctx.today])
+  const bytes = useMemo(() => bytesOf(storage, a.id), [storage, a.id])
   const lessons = useMemo(() => lessonsOf(skills, memory, t), [skills, memory, t])
   return useShared({
-    ...{ runs, branches, memory, unread, tidy, ways, skills, results, usage, storage, lessons },
+    ...{ runs, branches, memory, unread, tidy, ways, skills, results, week, bytes, lessons },
+    resultsProblem,
+    usageProblem,
+    storageProblem,
+    unscanned: usage?.at === null,
     waiting: waitingOf(skills, runs ?? [], tidies ? undefined : memory),
   })
 }

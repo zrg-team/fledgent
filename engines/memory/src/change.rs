@@ -1,16 +1,17 @@
 //! Adds, changes and removes memories where each client looks for them. Everything it touches is
 //! kept as it was, and it only writes to files that it has just found or named itself.
+mod member;
 use crate::{
     block::{self, Entry},
     clients, files, index,
     kept::{self, Back, Kept},
-    model::{Done, Head, How, Item, Kind, Place, Reach, Save, Told, Way},
+    model::{Card, Done, Head, How, Item, Kind, Place, Reach, Save, Told, Way},
     note::Note,
     notes::{self, Writer},
     now,
     places::ALL,
     state::Index,
-    text::{cut, hash, lead, same, slug, words},
+    text::{cut, hash, lead, same, same_sum, slug, words},
     tidy::secret::has,
 };
 use chrono::{SecondsFormat, Utc};
@@ -42,6 +43,8 @@ pub struct Want<'a> {
     /// Only when the user gave one.
     pub title: Option<&'a str>,
     pub text: &'a str,
+    /// The words that a search finds it by, too. Without them, those of before stay.
+    pub search: Option<&'a str>,
 }
 impl Want<'_> {
     fn head(&self) -> String {
@@ -77,6 +80,14 @@ fn fail(e: io::Error) -> String {
 impl Index {
     pub fn save(&mut self, q: &Save) -> Result<Done, String> {
         self.again();
+        if let Some(id) = q.id.as_deref() {
+            if let Some(member) = self.card(id).and_then(|i| self.cards[i].member.clone()) {
+                if q.by.is_some() {
+                    return Err(FIXED.into());
+                }
+                return self.save_member(&member, q);
+            }
+        }
         let text = q.text.replace("\r\n", "\n");
         let text = text.trim();
         if let Some((how, path)) = q.id.as_deref().and_then(|id| self.whole(id)) {
@@ -87,8 +98,10 @@ impl Index {
         }
         let title = q.title.as_deref().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
         let title = title.filter(|t| !t.is_empty());
+        let search = q.search.as_deref().map(notes::searched);
         // The user can write down what they want. A session would only pass on what it has seen.
-        if q.by.is_some() && (has(text) || title.as_deref().is_some_and(has)) {
+        let said = [Some(text), title.as_deref(), search.as_deref()];
+        if q.by.is_some() && said.into_iter().flatten().any(has) {
             return Err(SECRET.into());
         }
         let place = self.place(&q.place).cloned().ok_or(GONE)?;
@@ -107,11 +120,16 @@ impl Index {
         };
         // A title that only repeats the start of the text is made again from the new text.
         let own = old.as_ref().is_some_and(|c| {
-            title.as_deref() == Some(&*c.title) && lead(self.text(c), 90) == c.title
+            title.as_deref() == Some(&*c.title) && lead(&self.text(c), 90) == c.title
         });
         let title = if own { None } else { title };
-        let want = Want { kind: q.kind, title: title.as_deref(), text };
+        // In another place it is a new note, and its words go along.
+        let words = |c: &Card| self.search_of(c).map(|words| words.to_string());
+        let search = search.or_else(|| old.as_ref().and_then(words));
+        let want = Want { kind: q.kind, title: title.as_deref(), text, search: search.as_deref() };
         self.fits(&place, q, text)?;
+        // A text is read from its file, so what it was has to be known before that changes.
+        let before = old.as_ref().map(|c| self.text(c).into_owned());
         let mut work = self.work();
         work.by = Writer { client: q.by, session: q.session.clone() };
         let mut left = q.clients.clone();
@@ -158,19 +176,20 @@ impl Index {
             return Err(NO_WAY.into());
         }
         let (title, kind) = (want.head(), want.kind);
-        let kept = |old: Option<&crate::model::Card>, this: &Self| Kept {
+        let kept = |old: Option<&Card>, before: Option<String>| Kept {
             token: String::new(),
             at: now(),
             removed: false,
             place: old.map_or(place.id.clone(), |c| c.place.clone()),
             kind: old.map_or(kind, |c| c.kind),
             title: old.map_or(title.clone(), |c| c.title.clone()),
-            text: old.map_or(text.to_owned(), |c| this.text(c).to_owned()),
+            text: before.unwrap_or_else(|| text.to_owned()),
             clients: old.map_or(q.clients.clone(), |c| c.clients.clone()),
             back: vec![],
         };
         let (back, mut done) = (work.back, work.done);
-        done.token = Some(self.keep(kept(old.as_ref(), self), back)?);
+        self.moved(&back);
+        done.token = Some(self.keep(kept(old.as_ref(), before), back)?);
         self.again();
         done.id = self.id_after(&place.id, text, &done);
         Ok(done)
@@ -241,6 +260,7 @@ impl Index {
         if !card.edits {
             return Err(FIXED.into());
         }
+        let text = self.text(&card).into_owned();
         let mut work = self.work();
         for item in card.items.iter().map(|i| &self.items[*i]) {
             work.remove(item)?;
@@ -252,13 +272,14 @@ impl Index {
             place: card.place.clone(),
             kind: card.kind,
             title: card.title.clone(),
-            text: self.text(&card).to_owned(),
+            text,
             clients: card.clients.clone(),
             back: vec![],
         };
         let (back, mut done) = (work.back, work.done);
         done.token = Some(self.keep(kept, back)?);
         self.again();
+        self.unlist(&card.place);
         Ok(done)
     }
     /// What Fledgent has told the clients of this project so far becomes notes that they share.
@@ -272,8 +293,9 @@ impl Index {
             let Some(told) = items().find(|i| i.how == How::Told) else { return Ok(()) };
             // A note can say the same already.
             if !items().any(|i| i.how == How::Note) {
-                let title = told.head.title.as_deref();
-                work.add_note(&dir, &Want { kind: told.kind, title, text: &told.text })?;
+                let (title, text) = (told.head.title.as_deref(), self.said(told));
+                let want = Want { kind: told.kind, title, text: &text, search: None };
+                work.add_note(&dir, &want)?;
             }
             work.remove(told)
         });
@@ -307,19 +329,33 @@ impl Index {
         for back in &kept.back {
             if let Back::File { path, after, .. } = back {
                 let text = files::now(path).map_err(fail)?;
-                if text.map(|t| hash(&[&t])) != *after {
+                let is_left = |text: Option<&str>| text.map(|t| hash(&[t])) == *after;
+                // Search words that came later are no other version.
+                let bare = text.as_deref().map(|t| notes::found_by(t, ""));
+                if !is_left(text.as_deref()) && !is_left(bare.as_deref()) {
                     return Err(CHANGED.into());
                 }
             }
         }
         let mut done = Done::default();
-        take_back(&kept.back, &mut done)?;
+        let taken = take_back(&kept.back, &mut done);
+        self.moved(&kept.back);
+        taken?;
         kept::drop(&self.at.kept, token);
         self.again();
         done.id = self.id_after(&kept.place, &kept.text, &done);
         Ok(done)
     }
 
+    /// Those that only name another note now, or only have other search words, keep their time.
+    pub fn moved(&mut self, back: &[Back]) {
+        let near = |b: &Back| match b {
+            Back::Near { path, .. } | Back::Words { path, .. } => Some(path.clone()),
+            _ => None,
+        };
+        let paths: Vec<PathBuf> = back.iter().filter_map(near).collect();
+        self.renew(paths.iter().map(PathBuf::as_path));
+    }
     /// Looks at the disk now, also right after the last look.
     pub fn again(&mut self) {
         self.forget();
@@ -338,7 +374,8 @@ impl Index {
     /// The card with this text. What Fledgent tells is only known when it has saved it.
     fn id_after(&self, place: &str, text: &str, done: &Done) -> Option<String> {
         let told = done.tell.last().map(|t| t.id.clone());
-        let card = self.cards.iter().find(|c| c.place == place && same(self.text(c)) == same(text));
+        let wanted = same_sum(text);
+        let card = self.project_cards(place).find(|c| self.first(c).gist.same == wanted);
         match (card, told) {
             (Some(card), Some(told)) => {
                 let first = card.hows.first().is_some_and(|how| *how < How::Told);
@@ -352,14 +389,25 @@ impl Index {
 pub fn take_back(all: &[Back], done: &mut Done) -> Result<(), String> {
     for back in all.iter().rev() {
         match back {
-            Back::File { path, before: Some(text), .. } => {
-                files::write(path, text).map_err(fail)?
+            Back::File { path, before: Some(text), after } => {
+                let now = files::now(path).map_err(fail)?;
+                let later = now.filter(|t| Some(hash(&[t])) != *after).map(|t| notes::words_of(&t));
+                let later = later.filter(|w| !w.is_empty() && notes::words_of(text).is_empty());
+                let text = later.map_or_else(|| text.clone(), |w| notes::found_by(text, &w));
+                files::write(path, &text).map_err(fail)?
             }
             Back::File { path, before: None, .. } => gone(path)?,
             Back::Near { path, before, after } => {
                 let text = files::now(path).map_err(fail)?;
                 if text.is_some_and(|t| hash(&[&t]) == *after) {
                     aside(path, before)?;
+                }
+            }
+            Back::Words { path, before, after } => {
+                let text = files::now(path).map_err(fail)?;
+                // It can have got other ones since, or be gone.
+                if let Some(text) = text.filter(|t| notes::words_of(t) == *after) {
+                    aside(path, &notes::found_by(&text, before))?;
                 }
             }
             Back::Line { path, name, before } => {
@@ -418,7 +466,8 @@ fn put(path: &Path, text: &str, entries: &[Entry]) -> Result<(), String> {
 }
 /// Windows keeps some names for itself, the list has its own, and the rest are commands of
 /// `freehand memory`.
-const KEPT: [&str; 9] = ["con", "prn", "aux", "nul", "memory", "find", "add", "change", "remove"];
+const KEPT: [&str; 10] =
+    ["con", "prn", "aux", "nul", "memory", "find", "add", "change", "remove", "own"];
 /// A name that no file in this folder has yet.
 fn free(dir: &Path, title: &str) -> (String, PathBuf) {
     let own = slug(title);
@@ -468,7 +517,7 @@ impl Work<'_> {
         Ok(())
     }
     fn compose(&self, name: &str, want: &Want) -> String {
-        notes::compose(name, want.kind, want.title, want.text, &self.by, &self.when)
+        notes::compose(name, want, &self.by, &self.when)
     }
     fn create(&mut self, path: PathBuf, text: &str) -> Result<(), String> {
         if path.exists() {
@@ -539,7 +588,7 @@ impl Work<'_> {
         if let Some(new) = &new {
             let mut there: Vec<String> = all.iter().map(|e| same(&e.text)).collect();
             let entries = self.index.items.iter().filter(|i| i.how == How::Entry);
-            there.extend(entries.map(|i| same(&i.text)));
+            there.extend(entries.map(|i| same(&self.index.said(i))));
             kept::note(&self.index.at.kept, &same(&new.text), now(), &there);
         }
         self.back.push(Back::Entry { path: path.into(), before, after: new });
@@ -575,6 +624,8 @@ impl Work<'_> {
         match item.how {
             How::Note | How::Helper | How::Rule => {
                 let title = titled.then_some(head.as_str());
+                let first = |t: &str| same(t.trim().split("\n\n").next().unwrap_or_default());
+                let other = first(&self.index.said(item)) != first(want.text);
                 let when = self.when.clone();
                 let changed = self.rewrite(&item.path, |old| {
                     // The time alone is no change.
@@ -582,12 +633,18 @@ impl Work<'_> {
                     if same && title.is_none() {
                         return old.to_owned();
                     }
-                    notes::change(old, want.kind, title, want.text, &when)
+                    notes::change(old, want, title, &when)
                 })?;
-                let first = |t: &str| same(t.trim().split("\n\n").next().unwrap_or_default());
-                let other = first(&item.text) != first(want.text);
+                match want.search.filter(|_| !changed) {
+                    Some(words) if item.dir().is_some() => self.find_by(&item.path, words)?,
+                    // A rule that keeps its time would not be read again.
+                    Some(words) => {
+                        self.rewrite(&item.path, |old| notes::found_by(old, words))?;
+                    }
+                    None => {}
+                }
                 let new = changed && (titled || other);
-                if item.how == How::Rule || !(new || lost) {
+                if item.member.is_some() || item.how == How::Rule || !(new || lost) {
                     return Ok(());
                 }
                 let Some(dir) = item.dir() else { return Ok(()) };
@@ -604,7 +661,7 @@ impl Work<'_> {
                 };
                 self.list(dir, &item.name, Some(line))
             }
-            How::Entry => self.enter(&item.path, Some(&entry(item)), Some(want.entry())),
+            How::Entry => self.enter(&item.path, Some(&self.entry(item)), Some(want.entry())),
             How::Later => {
                 let place = item.places.first().and_then(|p| self.index.place(p));
                 let folder = place.and_then(|p| p.folder.clone());
@@ -617,20 +674,25 @@ impl Work<'_> {
         }
     }
     /// Another text for a memory, and what is said about it where a session sees it first. What is not
-    /// given stays: a title that repeats the start of the text follows it, as everywhere.
+    /// given stays: a title that repeats the start of the text follows it, as everywhere. `found_by` are
+    /// all the words that a search finds it by from now on.
     pub fn better(
         &mut self,
         item: &Item,
         kind: Kind,
         head: &Head,
         text: &str,
+        found_by: Option<&str>,
     ) -> Result<(), String> {
-        let want = Want { kind, title: head.title.as_deref(), text };
+        let want = Want { kind, title: head.title.as_deref(), text, search: None };
         match item.how {
             How::Note | How::Helper | How::Rule => {
                 let when = self.when.clone();
                 let (about, title) = (head.about.as_deref(), head.title.as_deref());
-                self.rewrite(&item.path, |old| notes::better(old, about, title, text, &when))?;
+                self.rewrite(&item.path, |old| {
+                    let new = notes::better(old, about, title, text, &when);
+                    found_by.map_or_else(|| new.clone(), |words| notes::found_by(&new, words))
+                })?;
                 let Some(dir) = item.dir() else { return Ok(()) };
                 let list = files::now(&dir.join("MEMORY.md")).map_err(fail)?.unwrap_or_default();
                 let Some((_, line)) = index::find(&list, &item.name) else { return Ok(()) };
@@ -655,19 +717,45 @@ impl Work<'_> {
     }
     /// Lets another note lead to `to` instead of `from`.
     pub fn relink(&mut self, path: &Path, from: &str, to: &str) -> Result<(), String> {
-        let Some(before) = files::now(path).map_err(fail)? else { return Ok(()) };
-        let text = index::relinked(&before, from, to);
+        let new = self.beside(path, |text| index::relinked(text, from, to))?;
+        self.back.extend(new.map(|(before, text)| Back::Near {
+            path: path.into(),
+            before,
+            after: hash(&[&text]),
+        }));
+        Ok(())
+    }
+    /// Only the words that a search finds a note by. What it says is as old as before.
+    pub fn find_by(&mut self, path: &Path, words: &str) -> Result<(), String> {
+        let new = self.beside(path, |text| notes::found_by(text, words))?;
+        self.back.extend(new.map(|(before, _)| Back::Words {
+            path: path.into(),
+            before: notes::words_of(&before),
+            after: words.to_owned(),
+        }));
+        Ok(())
+    }
+    /// A change that is none of what a note says, so it keeps its time. The text before and after it.
+    fn beside(
+        &self,
+        path: &Path,
+        make: impl Fn(&str) -> String,
+    ) -> Result<Option<(String, String)>, String> {
+        let Some(before) = files::now(path).map_err(fail)? else { return Ok(None) };
+        let text = make(&before);
         if text == before {
-            return Ok(());
+            return Ok(None);
         }
         aside(path, &text)?;
-        self.back.push(Back::Near { path: path.into(), before, after: hash(&[&text]) });
-        Ok(())
+        Ok(Some((before, text)))
     }
     pub fn remove(&mut self, item: &Item) -> Result<(), String> {
         match item.how {
             How::Note | How::Helper => {
                 self.delete(&item.path)?;
+                if item.member.is_some() {
+                    return Ok(());
+                }
                 item.dir().map_or(Ok(()), |dir| self.list(dir, &item.name, None))
             }
             How::Rule | How::Later => {
@@ -679,7 +767,7 @@ impl Work<'_> {
                 }
                 Ok(())
             }
-            How::Entry => self.enter(&item.path, Some(&entry(item)), None),
+            How::Entry => self.enter(&item.path, Some(&self.entry(item)), None),
             How::Told => {
                 let before = self.index.at.told.iter().find(|t| t.id == item.id).cloned();
                 let agent = item.places.first().cloned().unwrap_or_default();
@@ -690,7 +778,7 @@ impl Work<'_> {
             _ => Err(FIXED.into()),
         }
     }
-}
-fn entry(item: &Item) -> Entry {
-    Entry { kind: item.kind, title: None, text: item.text.clone() }
+    fn entry(&self, item: &Item) -> Entry {
+        Entry { kind: item.kind, title: None, text: self.index.said(item).into_owned() }
+    }
 }

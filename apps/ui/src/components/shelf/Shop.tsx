@@ -11,7 +11,6 @@ export function Shop<Id extends string>({
   chosen,
   choose,
   about,
-  found,
   busy = false,
   more,
   children,
@@ -25,9 +24,7 @@ export function Shop<Id extends string>({
   chosen?: Id
   choose: (topic?: Id) => void
   /** What the open list is about. */
-  about: string
-  /** How many there are. */
-  found: string
+  about?: string
   busy?: boolean
   /** Shows the next ones, while there are any. */
   more?: () => void
@@ -38,13 +35,12 @@ export function Shop<Id extends string>({
   const choice = { title, all, topics, chosen, choose }
   return (
     <div className="shelfShop">
+      <div className="shopHead">
+        <TopicSelect {...choice} />
+        {about && <small>{about}</small>}
+      </div>
       <SideTopics {...choice} note={note} />
       <section aria-busy={busy}>
-        <div className="shopHead">
-          <TopicSelect {...choice} />
-          <small>{about}</small>
-          <small className="push">{found}</small>
-        </div>
         <div className="shelfGrid">{children}</div>
         {more && (
           <button className="btn shelfNext" disabled={busy} onClick={more}>

@@ -43,7 +43,7 @@ export const grown = {
   lineNumbers: 'Line {lines}',
   approvedIn: 'You approved it in v{rev}',
   approved: 'You approved it',
-  viewMap: 'Show in Overview',
+  viewMap: 'Show on Map',
 
   teaches: 'What it teaches',
   fromLine: 'Line {line} of {file}',

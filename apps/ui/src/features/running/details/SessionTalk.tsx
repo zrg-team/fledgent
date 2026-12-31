@@ -1,23 +1,26 @@
-import type { LiveRun } from '@fledgent/contracts'
 import { useI18n } from '../../../i18n/I18nProvider'
-import { sourceOfRun } from '../../terminals/OwnRunPane'
-import { nameOfSource } from '../../terminals/source'
+import { nameOfSource, type Source } from '../../terminals/source'
 import { Talk } from '../../terminals/Talk'
-import type { Session } from '../model'
+import type { MessageMatch } from '../nodes'
 
-/** A read-only view that follows the session, or the newest question of a run. */
-export function SessionTalk({ s, run }: { s: Session; run?: LiveRun }) {
+/** Running supplies its own search, so show the selected row without a second search panel. */
+export function SessionTalk({
+  from,
+  ended,
+  works,
+  match,
+}: {
+  from?: Source
+  ended: boolean
+  works?: number
+  match?: MessageMatch
+}) {
   const { t } = useI18n()
-  const from = run ? sourceOfRun(run) : s.key && { client: s.client, key: s.key }
   if (!from) return <p className="rnNoText">{t('tidy.preparing')}</p>
+  const of = nameOfSource(from)
   return (
     <div className="rnTalk">
-      <Talk
-        key={nameOfSource(from)}
-        from={from}
-        works={s.state === 'working' && !s.ended ? s.since : undefined}
-        ended={!!s.ended}
-      />
+      <Talk key={of} from={from} works={works} ended={ended} find={match && { of, ...match }} />
     </div>
   )
 }

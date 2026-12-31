@@ -39,7 +39,7 @@ export const sync: Translated<'sync'> = {
   tell: 'Báo cho {clients}',
   tellAbout: 'Phiên mới bạn mở tại đây cũng sẽ biết. Không tệp nào bị sửa.',
   route: 'Dùng ở mọi client',
-  routeAbout: 'Bật máy chủ này cho dự án. Khi đó mọi client dùng nó qua Freehand.',
+  routeAbout: 'Bật máy chủ này cho dự án. Khi đó mọi client đều có nó.',
   leave: 'Giữ nguyên',
   leaveAbout: 'Để nguyên như vậy và không tính là khác nhau nữa.',
 
@@ -53,7 +53,7 @@ export const sync: Translated<'sync'> = {
   auto: 'Đồng bộ hướng dẫn và skill',
   autoOn:
     'Chỗ lệch được tự giải quyết, và bạn có thể hoàn tác từng chỗ. Bạn chỉ được hỏi khi quy tắc này phải đoán:',
-  autoOff: 'Chỗ lệch sẽ chờ bạn ở trang Tổng quan.',
+  autoOff: 'Xem các điểm khác biệt trên Sơ đồ trong phần Tổng quan.',
 
   picked: 'Mọi client nhận bản của {clients}',
   inUse: 'Đang dùng',

@@ -84,7 +84,7 @@ export type Mismatch = {
   files?: string[]
   /** Why people have to look at it first. */
   why?: Text
-  /** `tell`: the sessions are told. `route`: they reach the server through Freehand. */
+  /** `tell`: the sessions are told. `route`: they reach the server of the project. */
   how?: 'tell' | 'route'
   /** Nothing speaks against it, so it is solved together with others. */
   safe: boolean

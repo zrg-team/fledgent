@@ -20,6 +20,7 @@ pub mod schema;
 pub mod service;
 pub mod skills;
 pub mod store;
+pub mod team;
 pub mod terminal;
 #[cfg(test)]
 mod testing;

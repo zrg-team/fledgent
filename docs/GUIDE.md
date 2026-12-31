@@ -93,13 +93,13 @@ Select the project name to search by name or folder, switch projects without lea
 **Overview**, **Running** and **Sessions** always show their names. Hover over another icon or focus it with the arrow keys to see its name. Pause to see what its group is for and which tabs are available. Press Enter to open the focused tab.
 
 - **Project activity** includes **Overview**, **Running** and **Sessions**.
-- **Collaboration** shows **Tasks** when enabled.
+- **Collaboration** includes **Tasks** and **Team**. While Tasks is off, its icon is dimmed. Click it to choose a folder and [turn it on](#tasks-and-runs).
 - **Resources** includes **MCP**, **Skills**, **Results** and **Files**.
-- **Agent context** includes **Memory**, **Grown** and **Freehand**.
+- **Agent context** includes **Memory**, **Grown** and [**Features**](#features).
 - **Project apps** shows **Apps** when the project has apps.
 - **Project usage** includes **Costs** and **Storage**.
 
-At the top right, the clock opens **Activity** and the gear opens project **Settings**. **Auto learn** has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and for Freehand. It says whether the project does any of this by itself.
+At the top right, the clock opens **Activity** and the gear opens project **Settings**. **Auto learn** has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and at the end those of the [features](#features), which are closed at first. It says whether the project does any of this by itself.
 
 To give a project another picture, choose **Customize icon** in the **…** menu of its card, or select the palette beside it in the switcher. The same editor is available in its **Settings**, and when you add a project under **Name, icon and client**.
 
@@ -109,12 +109,12 @@ To give a project another picture, choose **Customize icon** in the **…** menu
 - **Animation** sets the usual motion, speed, intensity and effect. By default, each icon reacts to its own project. A project can be testing while another sleeps. A request for your input takes priority over other work in that project.
 - **Preview** lets you try all 20 scenes. Idle icons follow local time, weekends and special dates. Between 10 p.m. and 6 a.m. they sleep until work starts. Choose a specific animation for working or waiting to override that reaction, or turn off **React to project activity, time and date** to keep your usual motion.
 
-Select **Save** to keep your choices for this project. **Reset** followed by **Save** restores its original icon. In the main menu an icon moves only while the pointer is over it, and in the list of sessions it stands still, so that many projects and sessions stay light. To stop all movement, choose **Still**, keep the same animation for all states and set the effect to **None**. The device’s reduced motion setting pauses the animation of all icons.
+Select **Save** to keep your choices for this project. **Reset** followed by **Save** restores its original icon. In the main menu, working projects animate automatically. Other icons move on hover. In **Sessions**, the first 10 working sessions animate in list order. A team member keeps their own outfit and uses the project’s animation for that session’s activity. The rest stay visible with still icons. To stop all movement, choose **Still**, keep the same animation for all states and set the effect to **None**. The device’s reduced motion setting pauses the animation of all icons.
 
 ## First steps
 
 1. Select **Choose project folder** and [add your project](#adding-a-project). When you open it, Fledgent reads its past sessions by itself: how many there are, which check commands passed, and conventions you repeat. That is local and calls no model.
-2. Let it learn from the context you have. The **Grown** card on the **Overview** lists every skill, with where it is from and how far it is:
+2. Let it learn from the context you have. The **Grown** card on the **Map** lists every skill, with where it is from and how far it is:
    - **From sessions.** What comes back in your sessions becomes a skill: a rule that you repeat, the check commands that worked, or a short text on how a task is done. **Find skills** in the card reads the session history. A text needs three sessions that qualify. If there are too few, it tells you so.
    - **From documents.** Select **Add** in the **Documents** card and choose what was found in your project, or other files and folders. See [Learning from documents](#learning-from-documents).
    - **Test** lets a client you are signed in to solve short tasks with and without the skill. If the answers get better, your project gets it. The test usually takes 5 to 15 calls and has no limit unless you set one. You can open other pages meanwhile, or stop it at any time.
@@ -140,21 +140,30 @@ Each client knows something else about your project. So Fledgent compares them f
    | **Stay in sync** | [One memory for all clients](#one-memory-for-all-clients). What differs later is settled by the same rule. The provider of each client gets the memories, too | On |
    | **Tidy memories** | [Optimizes memories](#optimize-memories) automatically | On for a folder that is in use already |
    | **Grow** | [Learns from your sessions](#learning-automatically) | Off |
-   | **Freehand** | One tool instead of many, and every client reaches every server | On |
+   | **Load when needed** | [MCP & Skills Optimization](#mcp--skills-optimization): sessions load servers and skills when they need them | On |
+   | **One Bash tool** | [Built-in Tool Optimization](#built-in-tool-optimization-freehand): Bash does the work of many tools of the client | Off |
 
    **Name, icon and client** changes how the project looks and which client is suggested first.
 6. **Finish setup** saves all of it at once. None of your files changes. Fledgent adds one small file for each client to the folder, its [profile](#files-added-to-your-repo). The last page shows what each client is told, and **Show me around** leads through the project.
 
 **Finish later** saves only the project. A button on its **Overview** brings you back to where you were.
 
-Everything can be changed afterwards: the switches under your project on the [Overview](#overview) or under **Auto learn**, and what was settled in **Your clients**.
+Everything can be changed afterwards: the switches under your project on the [Map](#project-map) or under **Auto learn**, and what was settled in **Your clients**.
 
 ## Overview
 
-The **Overview** shows your whole project on one map, from left to right:
+**Overview** opens when you select a project. Use the switch at the top to choose **Summary** or **Map**. Fledgent remembers your choice for each project.
+
+### Summary
+
+Check what needs a reply or review, see live sessions and task progress, and open recent results or activity. Select a section heading to see its full list. The top row shows the session count, storage used, and tokens and estimated cost for the past seven days. Select a client, tool or resource to inspect it.
+
+### Project map
+
+Choose **Map** to explore how the parts of the project fit together. From left to right, the map shows four groups.
 
 1. **What it learns from.** Your **Sessions** and your **Documents**, with what became of them.
-2. **What it has.** The **Grown** card lists its skills, and below it are its **Memory** and what you gave it: **Instructions**, **MCP servers**, **Installed skills**, **Apps**, the command-line tools of this computer, **Freehand** and the project folder.
+2. **What it has.** The **Grown** card lists its skills, and below it are its **Memory** and what you gave it: **Instructions**, **MCP servers**, **Installed skills**, **Apps**, the command-line tools of this computer, the [features](#features) and the project folder.
 3. **Your project,** in the middle of it all. It says how much it has learned and how much of that is from this week. Below are the five things that it can do by itself, each with a switch: learn from sessions, learn from documents, [optimize memories](#optimize-memories), use [one shared memory](#one-memory-for-all-clients) and [sync instructions and skills](#what-your-clients-do-not-have-in-common).
 4. **Who works with it.** **Your clients** with what each of them gets and [what they do not have in common](#what-your-clients-do-not-have-in-common), the sessions that are **Running** now, and the newest **Results**.
 
@@ -173,7 +182,7 @@ Both only count the clients that work with this project.
 
 The bar at the bottom has what concerns the whole project: **Rescan**, **Profile** and **Optimize project**.
 
-### Skills on the Overview
+### Skills on the map
 
 Everything that grows in your project is a skill, however it is kept: a text that a client loads when it needs it, a rule that every session starts with, or the commands to run after a change. Each has a row with its source, its status and its result:
 
@@ -203,7 +212,7 @@ The first row, **Your own instructions**, is the text that Fledgent adds to ever
 **Optimize project** at the bottom opens a panel on the right where your client improves what the project has: its instructions, servers and skills. Nothing runs yet: click one of the requests, such as **Review everything**, **Find MCP servers** or **Clean up**, or write your own and press Enter. Then the session starts in a terminal. It looks at the files of the project and at what it has now, proposes a short list with reasons, and waits for your answer. The same requests stay below the terminal for when it is done. It can:
 
 - write or shorten the instructions **From Fledgent**, so they are there the next time,
-- search, add, turn on and turn off MCP servers, which the clients reach through Freehand,
+- search, add, turn on and turn off MCP servers for all clients,
 - search, install and remove skills of this project. A skill that failed a safety check is not installed: you have to read its warnings on the **Skills** page first.
 
 The changes show up on the page as they happen. Choose another client at the top of the panel. You can close the panel while it works: the session goes on, and is also on the **Sessions** tab. It uses the plan of your client, like any other session. In all other sessions, the commands for these changes are refused.
@@ -257,7 +266,7 @@ If you type more than one word, it also offers to remember them.
 
 In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to choose a recent file or search files and folders by name or path. Use the arrow keys and Enter to open a match. Select a folder under the file name to reveal it in the tree. The tree includes ignored folders that the search skips. It leaves out links and names starting with a dot. Drag the divider to give either side more space.
 
-Select a file to read it. For files such as HTML, Markdown and SVG, switch between **Source** and **Preview**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
+Files open in **Preview** whenever a viewer is available. For Markdown, HTML, SVG and other editable formats, select **Source** to read or edit the file. Files with unsaved edits and links to a specific line open in **Source**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
 
 In a Markdown preview, select a heading link to jump to that section or a file link to open it in **Files**. Relative links and images start in the document’s folder. For example, `../README.md#quick-start` opens the README one folder up at **Quick start**.
 
@@ -276,7 +285,7 @@ Type directly in the source editor. A dot next to the file name marks unsaved ch
 | Move a line up or down | Alt+↑ or Alt+↓ | ⌥↑ or ⌥↓ |
 | Wrap lines | Alt+Z | ⌥Z |
 
-Files over 2 MiB or with more than 100,000 line breaks open in a read-only view that loads text as you scroll.
+Previews of long text files show only the beginning. Select **Source** to read the whole file. For files over 2 MiB or with more than 100,000 line breaks, the source is read-only and loads as you scroll.
 
 ## Results
 
@@ -293,10 +302,11 @@ The **Results** tab of a project shows what came out of the work: pages, picture
 On the **Sessions** pages, the **Results** icon above a session shows only what this session has made or changed, right beside it. This also works for sessions in other windows and for earlier ones. The list has their code as well, which you can read with colors and line numbers, but not change.
 
 - Fledgent reads from the session which files it wrote and which ones its commands and answers name. Only files that changed since the session began are listed. When several sessions work on the same files, a file can be listed in more than one.
-- Each file has its own row with the path from the project folder. Click the row or its link in the conversation to preview it here. Fledgent recognizes absolute paths inside the project and relative paths such as `docs/plan.md`. If several files have the same name, include the folder. Use `./index.ts` for the one at the project root.
-- To open a file in its usual program, select **Open with default app** beside the row or hold **Ctrl** (**⌘** on Mac) when you click its link. Fledgent offers this for supported file types. Scripts that could run on opening stay in the built-in viewer.
+- Click a file path in the terminal or conversation to open it in **Results**, even if the session only mentioned it. Absolute paths inside the project, local `file://` links and relative paths such as `docs/plan.md` work. A relative path starts in the project folder. If several files have the same name, include the folder. Use `./index.ts` for the one at the project root. A link such as `src/main.ts:42` jumps to that line.
+- Click **Generated image** in a Codex terminal to see the picture. The session’s **Results** list also includes pictures saved in its own folder under `CODEX_HOME/generated_images`.
+- When a linked file needs another viewer, such as a Word document or a STEP model, Fledgent opens it in its default app. To use the default app for a previewable file, select **Open with default app** beside its row or hold **Ctrl** (**⌘** on Mac) when you click its link. Only approved file types can open this way. Scripts that could run on opening stay in the built-in viewer.
 - With **Side by side**, **Results** changes to the view with one session.
-- Files outside the project folder and hidden files are not shown.
+- Hidden project files stay private. Outside the project, only the session’s generated pictures are available.
 
 ## Learning from documents
 
@@ -317,7 +327,7 @@ Fledgent skips files over 1 MiB, hidden and generated folders, and repos inside 
 
 ## Learning automatically
 
-Turn on **Learn from sessions**, **Learn from documents** or both under your project on the **Overview**. **Auto learn** at the top of a project has the same switches on every page, and so have the **Grown** page and the project's **Settings**. The project then writes, tests, publishes, updates and deletes what it learned without asking. Both are off until you turn them on. While it is on, the buttons for doing it yourself are out of the way: open **Advanced** in a row to use them.
+Turn on **Learn from sessions**, **Learn from documents** or both under your project on the **Map**. **Auto learn** at the top of a project has the same switches on every page, and so have the **Grown** page and the project's **Settings**. The project then writes, tests, publishes, updates and deletes what it learned without asking. Both are off until you turn them on. While it is on, the buttons for doing it yourself are out of the way: open **Advanced** in a row to use them.
 
 Both work the same way: the project drafts a skill, a client you are signed in to tests it, and only a skill that helps is added. This includes skills the project already has but nobody has tested. If the test of one shows no gain, the project stops using it. You find it on the **Documents** page with its result, where **Add anyway** brings it back, and so does **Undo** on the **Learned** page. Skills you added yourself stay, whatever their test shows. Only when you edit their document later does the project look after them like its own. The card, the **Documents** page and the notifications show how far the tests are, and in **Sessions** you can read [each question and its answer](#what-fledgent-itself-asks).
 
@@ -338,7 +348,7 @@ Skills you made about a topic of your own are never updated or deleted. When a d
 - When there are three new examples, a client you are signed in to tests a new skill. This uses your plan: up to 24 short questions, at most once a day. The project keeps the skill only if the answers are better with it.
 - The skill is deleted when its check commands are no longer in `package.json`.
 
-A project has at most 12 skills. When it learns from documents by itself, one place stays free for a skill from sessions. If there are more sections than places, the **Overview** tells you how many wait. What the project wrote by itself is marked **auto**. To take a change back, select **Undo** on the **Learned** page, up to 10 steps. The project does not make the same change again.
+A project has at most 12 skills. When it learns from documents by itself, one place stays free for a skill from sessions. If there are more sections than places, the **Map** tells you how many wait. What the project wrote by itself is marked **auto**. To take a change back, select **Undo** on the **Learned** page, up to 10 steps. The project does not make the same change again.
 
 The background process runs while the computer is on, and starts again when you open Fledgent.
 
@@ -367,19 +377,33 @@ The **Sessions** tab of a project works the same way, with only the sessions of 
 
 - **What goes on is at the top:** first **Needs you**, then **Working**, then **Ready**. Of many quiet sessions you see the newest, and a line below them opens the rest. [What Fledgent itself asks](#what-fledgent-itself-asks) for this project is there, too.
 - **Other windows** is a tab above the list. It is there while sessions of this project run in your own terminal, in an editor or in another app. See [Bring in sessions from other places](#bring-in-sessions-from-other-places).
-- **What is over comes below, day by day,** and after a month by month. It is the same in both tabs, and also has the sessions you never ran in Fledgent. The same request, sent several times on one day, is one line with a number that opens. Select a session to read it, or **Continue session** to go on with it. More of them come as you scroll down.
+- **Finished sessions** appear in both tabs, including sessions you ran outside Fledgent. The three most recent days with sessions start open. Empty days are skipped and older days start collapsed. After a month, sessions are grouped by month. Each group shows up to 10 rows at first. Select **Show more** to see the next 10. Repeated requests share a row. Select its number to see each session. Select a session to read it or **Continue session** to resume it.
 
 The number on the tab counts the sessions that run, in Fledgent and in other windows. It turns orange when one needs you. Select the name of a part to collapse it. The search field looks only through the sessions of this project.
 
+#### Filter the sessions
+
+The filter button beside the search field is on the page of all sessions and in each project. Choose one of each kind, and the list shows the sessions that fit all of them:
+
+- **Project**, on the page of all sessions.
+- **Who**, when the project has a team: a member, or **Main** for the sessions that belong to no member. On the page of all sessions, choose the project first.
+- **Client**.
+- **Status**: **Needs you**, **Working**, **Ready** or **Finished**.
+- **Last active**: today, the last 7 or 30 days, or older. A session that works or waits for you counts as active now.
+
+What you chose stands above the list. Click it to take it back. The search looks only through the sessions that fit. A filter ends when you leave the page, and a part of it ends when you open a session that it would hide.
+
+To see only the sessions of one team member, you can also open **Team**. The card and the panel of the member have the latest ones. Click one to open it, or **All 100 sessions** to see the whole list in **Sessions**.
+
 ### Tasks and runs
 
-Turn on **Tasks** when you create a project or open a folder. For an existing project, open **Project settings** and switch on **Tasks**. Choose the **Task folder** directly below the switch. The setting saves immediately.
+Turn on **Tasks** when you create a project or open a folder. For an existing project, click the dimmed **Tasks** icon in the header, choose the **Task folder** and select **Turn on Tasks**. The board opens at once. The same switch and folder are in **Project settings**, where a change saves immediately.
 
 - **In project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
 - **Private** keeps the files in Fledgent’s data folder under `tasks/<project-key>/`.
 - **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
 
-Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off hides the tab and keeps the files. Turning it back on restores the same folder.
+Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off dims its icon in the header and keeps the files. Turning it back on restores the same folder.
 
 **No status** holds tasks without a status. Choose **Add column** on the board or in a task's status menu. Drag a card within a column to reorder it or to another column to change its status. The highlighted space shows where the card will land. Press **Esc** to cancel a drag. Drag a column header to reorder it. **No status** stays first. Use the **…** menu on any other column to rename, move or remove it. Removing a column moves its tasks to **No status**. **Counts as** determines whether tasks are ready, in progress or done. Only completed tasks unblock dependent work. Fledgent saves the column layout and card order in `fledgent-board.md` in the task folder after the first customization.
 
@@ -391,15 +415,21 @@ Open a card on **Board** or **List** and type directly in the title, description
 
 Press **Enter** in the title to start the description. Use Markdown as you type, including `## ` for a heading, `- ` or `1. ` for lists, `> ` for a quote and backticks for code. Select text and use **Ctrl+B** for bold, **Ctrl+I** for italics, **Ctrl+E** for code, **Ctrl+Shift+S** for strikethrough or **Ctrl+K** for a link. On a Mac use **Command** in place of **Ctrl**.
 
+Write the description in Markdown. It turns into headings, lists, checklists, quotes, code and tables as you type, on every line, and the file keeps it as Markdown. Pasted Markdown works too. For a table, type a line such as `| Page | State |`, then `| --- | --- |`, and press **Enter**. **Tab** goes to the next cell and adds a row at the end. **Enter** goes one row down and leaves the table from an empty last row. Press **Backspace** right after a change to get back what you typed.
+
+Select text to see its styles: bold, italic, strikethrough, code, link, three headings, lists, checklist and quote. Point at one for its shortcut, or press **Alt+F10** and use the arrow keys. Choose a style again to remove it. **Esc** closes the styles.
+
 Type **@** in the description to find a project file, folder, session, memory, task or skill. Type a folder name or a path such as `@src/pages/`. Selecting a saved folder mention expands it in **Files**. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
 
 Choose **Add child task** in **Details** or **Manage**, or use the shortcut on a board or list card. Type a title and press **Enter** to save. Keep typing to add siblings. **Escape** closes the field. Children start with **No status** unless you choose a column. Each child stores its parent filename in `x-fledgent-parent` in its own Markdown file. A child does not block its parent.
 
-Choose **Link child task** beside **Add child task** to attach an existing task. The picker opens with **Parent of** selected. You can also open **Link task** from either side. Choose **Parent of** to select a child or **Child of** to select a parent. For dependencies and other links, choose **Needs**, **Blocks** or **Related to**. Search by title or number and click a row, or use the arrow keys and **Enter**. **Map** connects the selected task to its parent, children, prerequisites, dependent tasks, related tasks and runs. Select a linked task to bring it into focus or a run to open it in **Manage**. Closing **Details** keeps the same task on the map. Drag a card to rearrange the map or use **Show all** to fit it in the window. Select **Task file** in **Details** to see the Markdown.
+Choose **Link child task** beside **Add child task** to attach an existing task. The picker opens with **Parent of** selected. You can also open **Link task** from either side. Choose **Parent of** to select a child or **Child of** to select a parent. For dependencies and other links, choose **Needs**, **Blocks** or **Related to**. Search by title, number, owner or tag. The status filter shows how many results are in each column. Click a row or use the arrow keys and **Enter**. **Map** shows all tasks when none is selected. Linked tasks have a card each, with lines from a parent or a prerequisite on the left to what follows on the right. Dashed lines mark related tasks. Tasks without links share a card for each status. Search and **Filter** work here too. Select a task to see its own map with its parent, children, prerequisites, dependent tasks, related tasks and runs. There, select a linked task to bring it into focus or a run to open it in **Manage**. Closing **Details** keeps the same task on the map. **All tasks** or **Esc** brings back the whole map. Drag a card to rearrange the map or use **Show all** to fit it in the window. Select **Task file** in **Details** to see the Markdown.
 
-Use **Link run** for work already in a session, or **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
+Use **Link run** to find an existing session by name, member or ID. Sessions that are working come first, then those that need you. Choose **Newest first** or **Oldest first** for the order of time alone. Filter by client, date and status, then switch between **All**, **Linked** and **Unlinked**. Choose **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
 
 Use the link icon beside a checklist step to choose a session. Choosing another project session also links its run to the task. In **Manage**, select a run and choose **Link steps** to assign several steps to its session. Each step can point to one session. Click its name to open it or use the arrow to change or remove the link. Checking off a step keeps the link.
+
+Everything you add to a task can be taken off again. In **Details** and **Manage**, the broken link icon beside a run, child task, parent or linked task removes only the link. On the map, point at a row to see it. The session keeps running and the other task keeps its file. **Undo last edit** brings the link back for five seconds. Each run of a session has its own link, and a checklist step keeps its session until you choose **Unlink session** there. **Remove from task** takes off a handoff but keeps the summary in the store. Tags, assignees and steps are removed where you added them, and a mention with **Backspace**.
 
 [See the task board](assets/tasks-board.png) · [See two runs and their handoffs in Manage](assets/tasks-manage.png)
 
@@ -427,16 +457,60 @@ Use `todo`, `in-progress` or `done` for status and `low`, `medium` or `high` for
 
 ### Handing work to another session
 
-When a client compacts a conversation and keeps readable text, **Handoff** in that session shows the latest summary automatically. You can also expand **Conversation compacted** in the conversation. Linked tasks show the summary under **Handoffs**. Open **Sessions → Handoffs** to search the project’s summaries, even with Tasks off.
+Choose **Handoff** in a session to read its handoff at once. When the client has compacted the conversation, the summary is there by itself. Below the text you can do this:
 
-Reading a **Latest compact** preview leaves it in the session. Saving an edit, linking the handoff or starting a new run from it keeps a local Markdown copy. If there’s no readable summary or you want to include more recent messages, choose **Generate handoff**. Review the draft, remove private details and add any missing decisions or next steps. You can also write the note yourself.
+- **Add handoff to this run** gives the run the summary of another session. Take one from the handoff store or draft one from another run. It gets a tab beside **This session**, and **Remove from run** takes it off again.
+- **Link to task** says what the session works on. The task then stands beside the name of the session, with a button to unlink it. If Tasks is off, you set it up on the way.
+- **Regenerate** writes a new text from the latest messages. If there is none yet, choose **Generate handoff**. The new text appears in the same place, and **Save handoff** keeps it.
+- **Hand off** starts a new run that continues from it.
+
+You can also expand **Conversation compacted** in the conversation. Linked tasks show the summary under **Handoffs**. Open **Sessions → Handoffs** to search the project’s summaries, even with Tasks off.
+
+Codex encrypts its own summary, but keeps your requests, its answers and what it was doing beside it. Fledgent makes the handoff from these.
+
+Reading a **Latest compact** preview leaves it in the session. Saving an edit, linking the handoff or starting a new run from it keeps a local Markdown copy. If there’s no readable summary or you want to include more recent messages, choose **Generate handoff** or **Regenerate** in the session, or **Generate from a run** in **Handoffs**. Review the draft, remove private details and add any missing decisions or next steps. You can also write the note yourself.
 
 A session has one current file under `handoffs/<project-key>/<client>-<session-id>.md` in Fledgent’s data folder. Once you save a handoff, a newer readable client summary replaces its text, including manual edits. Task and run links stay in place. An empty or unreadable summary leaves the note alone.
 
-- Choose a session name to reopen the source, the filename to see Markdown, or the excerpt to review the note.
-- From a task, **Generate handoff** links the result to that task. **All project handoffs** lets you attach more files. **Copy into file** publishes a snapshot into the task Markdown, which can be shared through Git.
-- Choose **New run** beside a note on a task or in the store. Check the first message and select a client. Launching from the store includes a task when exactly one linked task is eligible. Launch from a task to choose it explicitly.
-- For an existing run, choose **Handoff → Choose a handoff**. **Keep with this run** saves a reference. Use **Copy summary** and paste it into the terminal when you are ready. Linking a file never sends a message.
+- In **Handoffs**, use **All**, **Automatic** or **Saved** to choose which summaries to show. Filter by client, date or task link and sort by newest or oldest. Search looks inside summaries as well as session names and linked tasks. **All handoffs** returns to the same filters and scroll position.
+- Choose a session name to reopen the source. Choose the excerpt to read **Preview** with formatted headings, quotes, lists and code. In a longer note, use **Jump to section** to move between headings.
+- **Summary** shows the original text, including any client instructions hidden in Preview. **Markdown** shows the full file with its session and task metadata. Choosing a saved filename opens Markdown directly.
+- Choose **Edit** to change the summary in place. You can switch to **Preview** to check the draft and back to **Summary** to keep editing. **Save** keeps a local copy. **Cancel** leaves the original untouched.
+- In **New session** or **New run**, **Choose a handoff** adds one summary to the first message. Pick it from the **Handoff store** or use **Generate from a run**. You can read it before choosing, edit the message, switch handoffs or remove it. If the combined message exceeds 8,000 characters, Fledgent sends the summary as a temporary Markdown attachment. Changing projects clears the selection. In **Who**, **Main** is the default project agent.
+- In **New task**, **Choose a handoff** links the private summary when you create the task. The task file stays free of the summary text.
+- In a task, choose **Hand off**. **Handoff store** has every summary of the project, with those of this task first. **Generate from a run** drafts one from any session. Either way, **Hand off** opens a new run with the task and the summary in its first message, and links the summary to the task. To keep one with the task without starting a run, use **Add to task** or **Save handoff**. **Copy into file** publishes a snapshot into the task Markdown, which can be shared through Git.
+- Choose **Hand off** beside a note on a task or in the store. Check the first message and select a client. Launching from the store includes a task when exactly one linked task is eligible. Launch from a task to choose it explicitly.
+- For an existing run, choose **Handoff → Add handoff to this run**. This saves a reference and shows the text. Use **Copy summary** and paste it into the terminal when you are ready. Linking a file never sends a message.
+
+### Create a member with AI
+
+In **Team**, choose **Create with AI** for your first member or open **Add member → Create with AI**. You can also describe the member directly in **Roles**. For example, “Create a reviewer named Sage with a blue cap. Always list risks first. Use read-only MCP tools and remember we release on Fridays.”
+
+Review the preview and ask for changes, such as “Give Sage the review-by-weight skill and turn off project memory.” You can edit the preview directly. Click the portrait to change clothes, accessories or expressions. The avatar keeps the project’s character and base color.
+
+- Your first message starts a client session in this project. Use **Add files** to point the client to project files. Leaving the chat stops its terminal. Reading the chat again leaves the terminal closed. Send a follow-up or click the terminal icon in the top right to resume the saved session. The icon opens the same panel as the one beside a live reply, where you can inspect the session or respond to approval prompts.
+- While the client is working, **Send** changes to **Stop**. You can type your next request while you wait. **Stop** interrupts the current reply and keeps your unsent text and session ready for the next message.
+- Only the setup session gets tools to read the draft, list choices and propose changes. Saving the profile revokes those tools. The client keeps its usual project tools. Drafts and proposed notes can appear in the session, so include only information you want the client to receive.
+- Choose from enabled MCP servers, project skills and built-in procedures, or describe a private skill. You can also set permissions per server and lock individual tools. **All tools** requires confirmation. Setup leaves project settings unchanged.
+- Click **Add member** to save the profile and its private notes. Use **Undo** in the confirmation to remove the new member. **Try again** retries any notes that could not be saved.
+- To continue a saved creation or update chat, open it and describe the change, such as “Flag overdue tasks first.” The chat remembers the member. You can leave out `@Sage`. Each new draft starts from the member’s current profile and leaves out existing private notes. Review the changes and click **Update member** to save them.
+- To start a separate update chat, click **Update with AI** in the top right of a member’s profile. Their name is already filled in. You can also type `@` in **Create with AI**. Choosing a different member in a saved chat starts a separate conversation when you send.
+
+### Chat with your team
+
+Open **Team → Chats**, choose who should respond and press **Enter** to send. **Shift + Enter** starts a new line. The first message opens an interactive project terminal for each selected member, just like **Run agent**. Each member keeps one client session for this chat. **New chat** starts a separate conversation.
+
+Fledgent keeps Team files under `teams/<project-id>/` in its private data folder (`~/.fledgent` by default, or `FLEDGENT_HOME`). Each `agents/agent-<member-id>.json` stores one profile. Each `chats/chat-<chat-id>.json` stores the messages and a link to each participant’s profile, client and session ID. Renaming a member keeps these links intact. Edit profiles through Team so the permission checks and file records stay in sync.
+
+- **Everyone** sends directly to all available members at once. Press **Enter** to send each message and keep typing, even while earlier messages are being saved or answered. Each message appears separately and goes to the same session for each recipient. Their client decides whether to use the new input during the current reply or in the next turn. If a terminal needs permission, resolve the prompt there before delivery to that member can continue.
+- In a group, members can call `not_related_to_me` when the question is outside their role or someone else has covered it. This interrupts only that member’s reply, keeps their session open and counts a pass without adding a message. The tool cannot skip a direct question. Reading the question and calling the tool still use tokens. Replies never start another turn on their own.
+- Type **@** and part of a name. Use the arrow keys and **Enter** to choose, then finish your message and press **Enter** to send. You can also click a portrait or use **Reply**. Only the selected members receive your message. Fledgent keeps that exchange out of other members’ prompts and shared replies. The conversation remains visible to you in this chat. Start a new chat for a fresh session.
+- Open **Chat details** for **Sum up**, which asks one member for a summary, or **Let them discuss**, which gives the members who answered another turn. Both actions show how many members will receive the message. Use a reply’s **…** menu to make a task.
+- Members work in the project folder. They have their usual tools, skills, MCP settings and permissions, including permission to edit files where allowed. **Add files** points them to the selected paths.
+- Watch each reply grow in chat and under **From teammates** in the other recipients’ terminals. How soon text appears depends on the client. Tool calls and their results stay in the member’s own session. Select **From teammates** to expand recent replies.
+- Members can read shared replies as they arrive with `freehand team` or the session’s `team` command. Your next group message also carries a short excerpt of new, completed replies for each recipient. Each excerpt is sent once and uses input tokens. Direct messages to one person stay out of these updates. **Sum up** and **Let them discuss** include recent replies from shared exchanges.
+- Click a name in the shared typing bubble, an approval prompt, or the terminal icon beside a reply’s timestamp to open that member’s terminal beside the chat. You can also pick a session in **Chat details**. Respond to prompts directly in the terminal. Closing the panel keeps your draft and leaves the session running. **Open in Sessions** keeps the chat running until you leave Sessions.
+- Leaving a chat stops unfinished replies and closes that chat’s terminals. Reading its history starts nothing. Your next message resumes the selected members’ saved client sessions when available. For older chats without a session ID, Fledgent can use each member’s recent exchanges to start a session. **Stop** interrupts the current turn. Deleting a chat closes the terminals it owns. Existing project edits remain.
 
 ### What Fledgent itself asks
 
@@ -446,7 +520,7 @@ Some work needs a client that you are signed in to, for example testing a skill 
 - **Stop it** at any time with **Stop**. The client ends at once, and nothing of your project changes.
 - **Look again later.** Of each kind of work, the last run of a project stays in the list for up to 7 days. **Remove from list** deletes it at once.
 
-You cannot type into such a run. Each question goes to the client by itself, in an empty folder and without tools, so there is no session behind it that could go on. Work for a folder that is none of your projects stands under **Whole computer**.
+You cannot type into the run viewer. Skill tests and memory comparisons ask each question separately in an empty folder without tools. Team chats open interactive project terminals. Older recorded answers are still available in their original viewer. Work outside your projects appears under **Whole computer**.
 
 ### Bring in sessions from other places
 
@@ -469,17 +543,23 @@ While Fledgent works on a project, for example while it tests a skill, stop that
 
 The **Running** page is a live map of everything that runs in the project's folder, also when you started it outside Fledgent. It reads from left to right:
 
-- **Places.** The project folder, and each subfolder or linked worktree in which a session works.
-- **Sessions.** Those of every client. Each one is working, waiting for you or resting. You see its current step, its activity in the last ten minutes, how complex its work is, its tokens, and the processor time and memory it takes.
+- **Project and apps.** The project connects to each app that hosts a session. Select an app to trace its sessions across worktrees. Select it again or press **Esc** to release the highlight.
+- **Sessions.** Sessions are grouped by checkout. A session can be working, waiting for you, resting or showing unknown activity. You see its current step, its activity in the last ten minutes, how complex its work is, its tokens, and the processor time and memory it takes.
 - **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers, MCP servers and the files it has changed. A line connects each one to its session.
 - **What Fledgent itself asks,** such as the test of a skill. It looks like a session with the name **Fledgent**. Questions that are open at the same time hang on lines beside it. See [What Fledgent itself asks](#what-fledgent-itself-asks).
 - **Not started by an agent.** Other programs that run in the folder, such as a dev server from your terminal, programs that an ended session left behind, and helpers of your code editor.
 
-Select anything to open it beside the map. What you can do depends on what it is:
+Use **Search map** at the top right or press **Ctrl+F** (**⌘ F** on macOS). The current match has a bright outline. Related nodes and their connections stay lit while the rest of the map fades. Press **Enter** for the next match, **Shift+Enter** for the previous one, or **Esc** in the field to clear the search.
 
-- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** shows the live conversation in read-only mode. Select **Open in Sessions** to go to that session in the project’s **Sessions** tab. A session running in another window stays there.
+Type words in any order or narrow the search with fields. Try `app:wu file:projects.ts` to find a changed file in a session hosted by Wu, `state:waiting` to see who needs an answer, or `port:5173` to locate a server. You can also search by `branch:`, `client:`, `command:`, `mcp:`, `member:`, `model:`, `path:`, `pid:`, `program:`, `session:` and `task:`. The search includes folded rows, recent steps and the latest command output.
+
+Plain words also search messages in active sessions and their active sub-agents. For example, `wu` shows mentions of Wu in conversations first. The Wu app is a separate match. From its popover you can jump back to the matching conversations. Use `message:wu` for conversations alone or `tools:wu` to include tool inputs and outputs. Combine a filter with a message search, such as `app:fledgent message:wu`. The number in the search field counts matching boxes. The popover highlights what matched in the selected box. Its arrows browse the 20 most recent matches in that conversation, newest first. Choose **View in conversation** to jump to the highlighted entry. Use **Sessions** to include past sessions.
+
+Select a session, task or file group to open its details beside the map.
+
+- **A session** has two tabs. **Details** has its last steps, its changed files, how complex it is and why, and every program that belongs to it. **Conversation** shows the live conversation in read-only mode. At the bottom of either tab, choose **Handoff** to pass on the work or **Open in Sessions** to go to the project’s **Sessions** tab. A session running in another window stays there.
 - **A command or a server** can be stopped. If a browser can open it, you see its page in the panel and can open it in your browser.
-- **Changed files** are sorted by folder, and the same small change in many files is one line. Select a file to see the lines that this session has changed.
+- **Changed files** are sorted by folder, and the same small change in many files is one line. Select a file to scroll through the changes. In the project folder, large text files load as you scroll. Select **Preview** to see an HTML page as it looks in a browser. Pictures and videos open in the panel. When available, **Open** uses your default app for the file.
 
 **Complexity** compares a session with the last ones in the same project: requests, thinking, working time, tokens, changed files, sub-agents and failed steps. It says nothing about how good the work is. **Memory** is what the programs of a session use for themselves. Memory that several programs share is left out, because it would be counted several times.
 
@@ -489,7 +569,7 @@ When you select **Stop**, Fledgent tells you what will end and what will keep ru
 
 ## Grown
 
-The **Grown** page shows the way of every skill, from its source to your project. Your sessions and documents are on the left, each skill has a row in the middle, and your project is on the right. It is the same list as in the **Grown** card of the **Overview**, with room for the whole way of each one. A line leads from the source of a skill through its row to the project. Point at a source, a skill or your project to see what belongs together.
+The **Grown** page shows the way of every skill, from its source to your project. Your sessions and documents are on the left, each skill has a row in the middle, and your project is on the right. It is the same list as in the **Grown** card of the **Map**, with room for the whole way of each one. A line leads from the source of a skill through its row to the project. Point at a source, a skill or your project to see what belongs together.
 
 Every row has three stops:
 
@@ -514,6 +594,22 @@ Here you can also publish a draft without a test, dismiss it, copy a skill's tex
 
 **Test skills** below the project tests skills that the project already has. The ones without a test are chosen already, and the tested ones are below them with their last result.
 
+## Features
+
+**Features** has the optional parts of a project. Each has its own switch, and none turns another one on or off.
+
+| Feature | What it does | New project |
+| --- | --- | --- |
+| **MCP & Skills Optimization** | A session loads your MCP servers and skills when it needs them. See [below](#mcp--skills-optimization) | On |
+| **Built-in Tool Optimization (Freehand)** | One Bash tool does the work of many tools of the client. See [below](#built-in-tool-optimization-freehand) | Off |
+| **Tasks** | A board for the work of the project. It opens with the folder it had last, or with `.tasks` in the project. See [Tasks and runs](#tasks-and-runs) | Off |
+
+**Open the tool map** on one of the first two opens the page that both share, with its part marked. See [Tool Optimization](#the-tool-map).
+
+The same switches are under **Auto learn → Features** on every page of the project, and in **Features** on the [Map](#project-map).
+
+A project that you added before version 0.17.0 keeps what it had until you change a switch. If it used Freehand, **Built-in Tool Optimization** is on, and its sessions get the servers you turned on for all clients. If it did not, both are off.
+
 ## Files added to your repo
 
 For a project named `shop`:
@@ -524,23 +620,89 @@ For a project named `shop`:
 | Codex | `.agents/skills/shop/SKILL.md` |
 | OpenCode | `.opencode/agents/shop.md` |
 
+**Profile out of date** in **Your clients** means the instructions Fledgent would write have changed since it saved that file. This can happen after a Fledgent update. Select **Update** to refresh one profile. The client program stays the same.
+
+To refresh all outdated profiles for this project, open **Auto learn** and turn on **Auto-update client profiles** under **New sessions**. It checks now, when Fledgent opens and during automatic session scans. It skips files you edited or removed. The switch starts off. Turning it off leaves the usual updates in place when you change project instructions or start a session.
+
 When you enable Tasks and choose **In project**, task files also appear under `.tasks/`. See [Tasks and runs](#tasks-and-runs).
 
 Fledgent never commits for you. Review the diff first, because a profile can contain private conventions and local paths.
 
 ## How client sessions work
 
-When you start a client with `run` or in the app, Fledgent gives it one Bash tool from [Microsoft Freehand](https://github.com/microsoft/FreeHand) over MCP. The client keeps its own model, account, conversation and approval prompts. Fledgent does not approve commands for you and does not change the client's global configuration.
+When you start a client with `run` or in the app, it gets the project's rules, skills and app instructions. The client keeps its own model, account, conversation and approval prompts. Fledgent does not approve commands for you and does not change the client's global configuration.
 
-Fledgent removes a client's own tool only when Bash can do the same work, such as reading, searching and editing files, running commands, opening web pages and loading skills. Everything else stays, for example web search, other agents, questions to you and plan mode. Agents that the session starts get the same limits. Codex has no option to turn off `apply_patch`, so its instructions tell it to edit through Bash instead. The skills list in Bash has this project's learned skills and the skills installed for this repo or for all your folders. Skills that come with a client plugin are not in it.
+### Make requests smaller
 
-To let new sessions keep all tools of their client, turn **Freehand** off under **Auto learn** at the top of the project. They still get the project's rules, skills and app instructions, and Python is not needed. They cannot reach the servers on the **MCP** page, so the client uses only the MCP servers in its own settings. Sessions that are already open do not change.
+A client sends the descriptions of its tools, MCP servers and skills with every request. Two features make this smaller, and you can use one, both or none:
 
-The **Freehand** page is a map of this change: how many tools go in, how many are left, which ones cannot be removed and why, and the Bash command for each tool. Choose the client in the row above the map, which has only the clients installed on this computer. The map lists every MCP server that is on for the project. Point at a server to see its Bash commands, or click it to see them all. The agent looks up a server's tools with `freehand mcp tools SERVER` when it needs them, so the client doesn't have to load them all at the start. To turn servers on or off, use the **MCP** page. To count the tools, the page starts each server that is on and asks for its list. It doesn't call any tool.
+| MCP & Skills | Built-in tools | What a session gets |
+| --- | --- | --- |
+| Off | Off | Everything as the client does it itself |
+| On | Off | Servers and skills on demand, and the client's own tools |
+| Off | On | The client's own servers and skills, and Bash in place of many tools |
+| On | On | Servers and skills on demand, and Bash in place of many tools |
 
-**Commands run in your real project folder with your own user permissions. This is not a sandbox.** Read each command before you approve it, and don't use Fledgent with repos or instructions you don't trust.
+**Your clients stay as they are.** Both features only add options to a session at its start. No settings file, skill, server or permission of a client changes, so there is nothing to put back when you turn one off, or when a session breaks off. Whatever you change in a client counts from the next session on. A change of a switch also counts for new sessions, and open ones stay as they are. **A client that you open outside Fledgent never notices any of this.**
 
-This setup applies only to sessions started through Fledgent. Opening a client directly, or switching agents inside it, can bypass it.
+How much it saves depends on what you have. With 3 servers of 20 tools each and 30 skills, the first request of a session was this much smaller, measured with the installed clients and a stand-in for the model:
+
+| Client | MCP & Skills | Built-in tools | Both |
+| --- | --- | --- | --- |
+| Claude Code 2.1.358 | −15 % | −16 % | −32 % |
+| OpenCode 2.6.7 | −21 % | −12 % | −34 % |
+| Codex 0.180.0 with a GPT-6 model | About the same | −7 % | −8 % |
+
+These clients put off a part of this themselves already, and Codex does so the most with its own models: there the first feature saves nothing worth naming in a request, but fewer servers start. With a model that Codex does not know, it sends every tool in full, and the first feature saves half. Run `npm run eval optimization` to measure it on your computer.
+
+### The tool map
+
+**Features → Open the tool map** shows on one map what you have, how it is handled and what the next session gets. Both switches are above it, and it follows them at once. Choose the client there, too. Only the clients installed on this computer are in the list.
+
+- **Left: what you have.** The client's own tools by what they do, and your MCP servers with the number of their tools, and your skills.
+- **Middle: how it is handled.** **Freehand** is what comes when a session needs it: Bash, **find** and **call**, or all three. **Stays in** has what the client goes on doing itself, and **Cannot be removed** says why for each. Point at anything, and the screen shows how a session of this client uses it.
+- **Right: what the session gets.** The number of tools it starts with and where they come from. **Run with** starts one, and below it are the launch options and the instructions for the agent.
+
+The numbers above the map compare a session without both features with the one you get now. They count tools, not tokens: a skill is no tool, and neither is one that is only looked up. `+` means there are more, because a server has not said how many tools it has, for example one that needs a sign-in.
+
+**Look after servers and skills** without leaving the map: click **MCP & Skills**. The panel lists them all with a search, says how each one gets into a session and why, and has a switch for each. It also finds the ones that this project does not need.
+
+### MCP & Skills Optimization
+
+It is on for a new project. `fledgent on-demand on` and `fledgent on-demand off` change it, too.
+
+| | On | Off |
+| --- | --- | --- |
+| **MCP servers of the client** | Reached through Fledgent when they are needed | Started by the client itself |
+| **MCP servers that you turned on in Fledgent** | The same way | Given to each new session, and its client starts them |
+| **Skills of the client** | Read when they are needed | Loaded by the client itself |
+| **Skills that Fledgent keeps** | Read when they are needed | Given to each new session of Claude Code and OpenCode. Codex cannot take a folder for one session, so it gets their names and a command to read them |
+| **What you turned off,** in the client or here | Stays off | Stays off |
+
+A session gets a small MCP server, `fledgent_tools`, with two tools: **find** lists servers, tools and skills, and **call** runs a tool. Your client asks you before **call**, by its own rules. A server starts with its first question and stays until the session ends.
+
+- **Each client has its own.** A server of Claude Code is not in a session of Codex, unless you open it on the **MCP** page and choose **Share with all clients**.
+- **What stays with the client.** Some servers and skills have rules in the settings of the client, for example a permission for one of their tools, or a list of allowed tools. Only the client can keep to such a rule, so it goes on loading them. The [tool map](#the-tool-map) names the reason for each one. The same goes for a server from a file of the repo that you have not approved yet: the client asks you about it, not Fledgent.
+- **Codex goes on with its own list of skills.** It names a skill in a few words and reads it when it is needed, so there is nothing to save.
+- **A client can refuse it.** If its rules forbid servers like the one of Fledgent, its sessions load everything themselves, and the page says so.
+- **An approval can count for more.** If you tell the client to always allow **call**, that counts for every server that comes this way.
+- **While it is off,** a server with a [saved key](#storing-mcp-keys) waits, and so does one of which only some tools are allowed. The **MCP** page names them. It also says how many tools the others add to every request, and offers to turn off what this project does not need.
+
+**Turn off what a project does not need** on the [tool map](#the-tool-map), on the **MCP** page or on the **Skills** page. That counts for this project only, in both states of the switch, and the client keeps the server or skill. From the terminal, use `fledgent mcp leave NAME` and `fledgent mcp use NAME`.
+
+**To have a server outside Fledgent as well,** open it on the **MCP** page and choose **Install in a client**. This is the only place where Fledgent writes a server into the settings of a client, and it uses the client's own command for it. Codex keeps its servers for all projects.
+
+### Built-in Tool Optimization (Freehand)
+
+It is off for a new project. Then sessions keep all tools of their client, and Python is not needed. `fledgent freehand on` and `fledgent freehand off` change it, too.
+
+When it is on, a session gets one Bash tool from [Microsoft Freehand](https://github.com/microsoft/FreeHand) over MCP. Fledgent removes a client's own tool only when Bash can do the same work, such as reading, searching and editing files, running commands and opening web pages. Everything else stays, for example web search, other agents, questions to you and plan mode. Agents that the session starts get the same limits. Codex has no option to turn off `apply_patch`, so its instructions tell it to edit through Bash instead.
+
+**Commands run in your real project folder with your own user permissions. This is not a sandbox.** The sandbox of the client does not apply to them. It still asks you by its own rules. Read each command before you approve it, and don't use Fledgent with repos or instructions you don't trust.
+
+The [tool map](#the-tool-map) shows the Bash command for each tool, and which ones cannot be removed and why.
+
+A team member keeps its prompt and skills in every combination. Its tool permissions and MCP servers need **MCP & Skills Optimization**, and its private memories need one of the two.
 
 ## Skills
 
@@ -553,21 +715,27 @@ The **Skills** page has two parts. It opens on **Installed**.
 - **Test.** A client you are signed in to solves three short tasks with and without the skill, and a separate call compares the answers without knowing which is which. That takes five calls on your plan for each skill. No API key is used. A skill that doesn't help gets a lower grade. If the client solves everything without it too, the test counts as undecided.
 - **Clean up.** Skills that were not used for 60 days, were never used, have a low grade or can't be read are suggested for removal, with the tokens it saves in each session. A skill younger than 14 days is never called unused. Turn on **Always keep** for the ones you need anyway. Removed skills are kept by Fledgent, and you can restore them.
 
+Open an installed skill, choose **Add to team member**, then select **Add** beside a name. The skill stays on that member’s own list, even when **From the project** is off for them. Other members keep their existing access.
+
 **Discover** is a market of skills from [skills.sh](https://skills.sh) and [SkillMD](https://skillmd.com):
 
 - Lists of the most installed, the fastest growing, the official and the verified skills, and those that fit what your repo is made of.
 - What people install by topic, with the trend of the last eight weeks.
 - For each skill a grade, what it costs in every session, its licence, its files and the reports of independent safety scanners.
 - Search, or paste a link to a skill on GitHub, skills.sh or SkillMD.
-- One click installs it for the clients you choose, in this repo or for all your folders. When a safety check failed, you have to read the warnings and agree first.
+- Select **Install** and choose the project icon or a member’s portrait. The project choice installs in this repo. A member’s choice keeps the files in Fledgent’s app data and gives that member access. Open the skill card to read the checks, pick clients or change the installation folder. A failed safety check always requires review.
 
-The **Overview** shows which installed skills this repo's sessions used, and has the same clean-up button. To let your client look for skills that fit the project, use [Optimize project](#optimize-project).
+The **Map** shows which installed skills this repo's sessions used, and has the same clean-up button. To let your client look for skills that fit the project, use [Optimize project](#optimize-project).
 
 ## MCP servers
 
-The **MCP** page is where you choose the servers of the current project. They work the same way in every client. The page works like the **Skills** page: **Installed** shows what this project has, **Discover** shows what you can add.
+The **MCP** page is where you choose the servers of the current project. What you add or share there works in every client. The page works like the **Skills** page: **Installed** shows what this project has, **Discover** shows what you can add.
 
-**Installed** lists the servers you added, the servers found in your client configuration and the built-in ones that are on. Each has a switch and a result. **Check servers** starts the ones that are on and asks for their tools, without calling one. **To fix** shows the ones that do not answer. Open a server to see what it may do, where it runs, its tools and the commands to call it. A new or changed entry in a configuration file of the repo needs your approval before it can run.
+**Installed** lists the servers you added, the servers found in your client configuration and the built-in ones that are on. Each has a switch and a result. **Only Claude Code**, for example, means that the server is in the settings of that client and only its sessions use it. Its switch takes it out of the sessions of this project, and the client keeps it. To use it in the other clients as well, open it and choose **Share with all clients**. **Check servers** starts the ones that are on and asks for their tools, without calling one. **To fix** shows the ones that do not answer. Open a server to see what it may do, where it runs, its tools and the commands to call it. A new or changed entry in a configuration file of the repo needs your approval before it can run.
+
+Click **Turn on** or **Add** and choose the project icon or a member’s portrait. Open the card to review the server first. **Add MCP** offers the same choices in the setup form. Choosing one member leaves the project switch and the other members’ access unchanged. Find that server under **Team** on the chosen member’s profile.
+
+For a server already enabled in the project, open it and choose **Add to team member**. Check the permission shown beside the member’s name, then select **Add**. To change permissions or lock individual tools, open the member in **Team**.
 
 **Discover** has servers to turn on or add. Filter them by task, or by where they run:
 
@@ -582,7 +750,7 @@ Three groups help an agent read less and know more:
 | **Code graph** | Module map, files affected by a change, uses of a name, import cycles | CodeGraph, Code Review Graph, Codebase Memory |
 | **Knowledge** | Search, contents and single sections of your documents | Library documentation, notes and web search |
 
-Servers from other projects that run on your machine need Node.js (`npx`) or uv (`uvx`). The first start downloads a fixed version and can take a few minutes. Each call starts the server again, so a call takes some seconds. The code graph servers build an index first: after you add one, its row in **Installed** shows the command or the first call to use.
+Servers from other projects that run on your machine need Node.js (`npx`) or uv (`uvx`). The first start downloads a fixed version and can take a few minutes. A server starts with its first question and stays until the session ends. One with a saved key or a list of allowed tools starts again for each call, which takes some seconds. The code graph servers build an index first: after you add one, its row in **Installed** shows the command or the first call to use.
 
 **Add MCP** registers any other stdio program or Streamable HTTP server.
 
@@ -601,7 +769,7 @@ In PowerShell, use `Get-Content my-tools.json | fledgent --root ../shop mcp add`
 
 `env` takes variable names, not values. Don't put secrets in the URL, command, arguments or description, because that configuration is stored as readable text.
 
-Inside a session, the agent calls servers from Bash with `freehand mcp`, `freehand mcp tools SERVER` and `freehand mcp call SERVER TOOL '{}'`. A session of [Optimize project](#optimize-project) can also change which ones are on, with `freehand mcp search`, `freehand mcp add` and `freehand mcp remove`.
+Inside a session, the agent looks a server up with the **find** tool of `fledgent_tools` and uses it with **call**. If the session has the [Bash of Freehand](#built-in-tool-optimization-freehand), `freehand mcp`, `freehand mcp tools SERVER` and `freehand mcp call SERVER TOOL '{}'` do the same. A session of [Optimize project](#optimize-project) can also change which ones are on, with `freehand mcp search`, `freehand mcp add` and `freehand mcp remove`.
 
 ### Storing MCP keys
 
@@ -617,7 +785,7 @@ Open **Memory** in the main menu to see what your clients remember, in all proje
 
 The graph shows all of them and how they belong together. The panel beside it has the same memories as a list, the newest first, and what you open takes the place of the list until you go **Back to the list**. Pull the edge between both to make the list wider. In a narrow window, **List** and **Graph** switch between them.
 
-**Search memories** looks through the whole text. The button beside it narrows the list down to one kind, project or client, or to what is **New this week**, and the graph follows.
+**Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project or client, or to what is **New this week**, and the graph follows.
 
 Each client remembers in its own way. Select its name at the lower left of the graph, or under **How each client remembers** below the list, to see how it stores, and how much:
 
@@ -629,6 +797,7 @@ Each client remembers in its own way. Select its name at the lower left of the g
 
 - **Add something.** Write a sentence into the field below the graph and press Enter. Fledgent guesses what it is about and shows how each client gets it. You can change both, and who should know it. Sessions know it from their next start, and Codex works it into its notebook later.
 - **Change, move or delete it.** Select a memory to open it. The arrow keys go on to the next one. **Who knows it** brings the same memory to another client. What Codex has written itself cannot be changed, so **Correct it** leaves a note for it. **Undo** takes back the last change, and what you delete stays under **Recently deleted** for 30 days.
+- **Search words** are other names for a memory, such as *mute, audio, âm thanh* for *The app never plays a sound*. A search finds it by these, too. Your clients write some for each new memory, **Optimize** [adds them to older ones](#optimize-memories), and you can change them where you change its text.
 - **To check**, in orange above the list, has the notes that Claude Code does not find, because neither its list nor another note leads to them. They are marked **Sessions don’t find it**. Select one, and then **Put it on the list**.
 - **Read the colors.** Every memory is a dot, and a line means that one links to the other. The dots are grouped by **Projects**, **Clients** or **Kinds**, and each group has a color of its own. Memories that link to each other have almost the same color, so it changes step by step from one circle of them to the next. The more connections, the larger the dot and the stronger its color. In the list, the icon of a memory has the color of its dot.
 - **Look around.** Point at a dot: its neighbors stay clear, and the others fade the more, the more links they are away. Select it to read it. Pull a dot, and the others follow. It stays where you put it, and one that you throw comes back by itself. Zoom with the wheel, and drag the background to look around. With the keyboard, the arrow keys go from dot to dot, Shift and an arrow key move one, Enter opens it, and Ctrl+Z takes a move back.
@@ -638,7 +807,7 @@ Fledgent never changes the `CLAUDE.md` or `AGENTS.md` of a repo for this.
 
 ### One memory for all clients
 
-At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, under your project on the **Overview**, and under **Auto learn** at the top. While it is off and a client misses a memory, the tab and the **Overview** say how many. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
+At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, under your project on the **Map**, and under **Auto learn** at the top. While it is off and a client misses a memory, the tab and the **Map** say how many. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
 
 - **Which notes:** those that Claude Code keeps for this project. When it keeps none, because it is not installed or its memory is off, the project gets a folder in `~/.fledgent/memory/projects`.
 - **What a session gets:** a list of the most useful notes that its client does not know yet. It can read them, search in all of them, and write new ones. Each note says which client wrote it.
@@ -653,13 +822,13 @@ In a terminal, `fledgent memory` reads and writes the same notes. See [the comma
 
 Each client reads its own files. Claude Code looks into `CLAUDE.md`, and Codex and OpenCode into `AGENTS.md`, so a rule that you change in one of them is still the old one for the others. The same happens with skills, which are in several folders, and with MCP servers, which each client has in its own settings.
 
-Fledgent finds these mismatches and solves them **without changing one of your files**. **Your clients** on the [Overview](#overview) has a line for them, such as **5 differences**. It is only about the clients that work with this project.
+Fledgent finds these mismatches and solves them **without changing one of your files**. **Your clients** on the [Map](#project-map) has a line for them, such as **5 differences**. It is only about the clients that work with this project.
 
 - **Solve** on that line solves everything that is safe with one click.
 - **Select the line** for the list. Each entry says who misses something, or has all versions with their file. There you choose which version counts with **Use this**, or keep both with **Leave it**.
 - **One rule can decide the rest:** the version changed last, the one that most clients have, or the one of a client.
 - **Settled** at the end of the list has everything that you have solved or left. **Take back** opens it again.
-- **Sync instructions and skills** solves all of them by one rule, now and later: each time that a session starts or you open the project. The switch is under your project on the **Overview** and under **Auto learn**, where you can also choose the rule. At first, the version changed last counts.
+- **Sync instructions and skills** solves all of them by one rule, now and later: each time that a session starts or you open the project. The switch is under your project on the **Map** and under **Auto learn**, where you can also choose the rule. At first, the version changed last counts.
   - **You are asked only where the rule would have to guess,** for example when both files were changed at the same moment, or when a client cannot read a file. The line then says how many need your decision, and one rule can settle all of them.
   - **Settled** shows each of them with its versions and the one in use. **Use this** takes another one, and **Take back** leaves both as they are from then on.
   - **An MCP server is never turned on by itself.** It is listed under those that stay as they are, and so is what somebody has taken out on purpose.
@@ -675,7 +844,7 @@ fledgent sync auto newer    # settle what differs later by this rule, or `off`
 
 - **Instructions:** a session is told what the files of its client do not say, or say in an older form.
 - **Skills:** a session is told where to find a skill that its client does not look for, or which of two versions counts.
-- **MCP servers:** Fledgent turns the server on for the project, so that every client reaches it through Freehand.
+- **MCP servers:** Fledgent turns the server on for the project, so that every client has it. One that only works with [MCP & Skills Optimization](#mcp--skills-optimization) stays with its client while that is off.
 
 **Safe** is only what nobody contradicts. When two files say something different, Fledgent decides alone only if just one of them has changed since both were the same, or if the project shows it: with a `pnpm-lock.yaml`, "use pnpm" is right. For all others one answer is enough: with `sync solve --all --rest newer` the side counts that was changed last, with `--rest most` the one that most clients have, and with `--rest claude` the one of this client. You can also choose for a single one with `sync solve ID --with NUMBER`, or leave it as it is with `sync leave ID`. A server that a file of the project names is never turned on without you, because it starts a program that somebody else may have chosen.
 
@@ -683,11 +852,11 @@ A solution belongs to the texts that you have seen. When one of them changes lat
 
 ### Optimize memories
 
-Over time memories repeat each other, and some are no longer true. Select **Optimize** above the list of the page or the tab. As soon as suggestions wait for you, the button stands out and says **Review**, with their number. While they are open, the map shows only the memories that they are about. Select one to read it, and **Suggestions** leads back.
+Over time memories repeat each other, some are no longer true, and some are hard to find. Select **Optimize** above the list of the page or the tab. As soon as suggestions wait for you, the button stands out and says **Review**, with their number. While they are open, the map shows only the memories that they are about. Select one to read it, and **Suggestions** leads back.
 
 Some of them need no client and are there at once: a note that nobody finds, a line of the list that leads nowhere, and the same note in two files. For the rest, a client has to compare the memories:
 
-1. The panel says how many memories, questions and tokens it takes. Two questions are usual. **Compared by** chooses the client. Without a choice, each client gets its own memories.
+1. The panel says how many memories, questions and tokens it takes. Two questions are usual, and one more when memories have no search words. **Done by** chooses the client. Without a choice, each client gets its own memories.
 2. **Compare now** starts it. You can go on with something else, **Stop** ends it, and a message tells you when it is done. Meanwhile you can read [what is asked and answered](#what-fledgent-itself-asks).
 3. **When a question gets no usable answer**, for example because your plan has reached its limit, it is asked up to three times. If that does not help, the other answers still count, and the other projects still get their turn. The panel then says how many memories still have to be compared. **Try again** asks only about these, also with another client, and **Questions and answers** shows what the client said.
 4. Each suggestion shows what goes, what comes, and which other memory proves it. You decide on each one, or select **Apply … safe ones**.
@@ -700,15 +869,17 @@ Some of them need no client and are there at once: a note that nobody finds, a l
 | **Nobody finds it** | A line in the list leads to the note again |
 | **A line that leads nowhere** | The note is gone, and its line goes as well |
 | **The same note twice** | One of the two files goes |
+| **Easier to find** | These memories had no search words, and your client has thought of some. What they say stays as it is. However many there are, they are one suggestion |
 
 - **Safe** means that nothing gets lost, and that another memory proves everything new. **Look first** marks the sentence that could get lost or that nothing proves.
-- **Keep as it is** leaves everything as it was, and the same is not suggested again.
+- **Only search words are missing?** When everything has been compared already, **Add search words** asks for these alone.
+- **Keep as it is** leaves everything as it was, and the same is not suggested again. For search words it is **Not needed**.
 - **Improved** lists what was changed in the last 30 days. Select an entry to see what went, what came and why. The button beside it brings the old version back, and **Restore all** does that for all of them. An open memory has the same under **Earlier versions**. What you restore is left alone from then on.
-- **Optimize automatically** is off at first. Once it is on, new memories are compared by themselves while the app is open: each project at most once a day, and at most six of them a day.
+- **Optimize automatically** is off at first. Once it is on, new memories are compared and get search words by themselves while the app is open: each project at most once a day, and at most six of them a day.
   - **Fledgent decides.** Each change is marked **auto**, and **Best guess** when not every detail in it is proven. An improved memory has a small star in the list for a week.
-  - **You are asked only about contradictions:** when two memories disagree and nothing shows which one is right. Then the button says **Review**, and the **Overview** says so in orange.
+  - **You are asked only about contradictions:** when two memories disagree and nothing shows which one is right. Then the button says **Review**, and the **Map** says so in orange.
   - **What could lose something stays as it was.** The panel has these below, closed, and you can still make each change yourself.
-  - **For one project**, turn it on in its **Memory** tab, under your project on the **Overview**, under **Auto learn** at the top, or in its **Settings**. It is the same switch everywhere. **Auto learn** also shows when the memories were compared and what came of it.
+  - **For one project**, turn it on in its **Memory** tab, under your project on the **Map**, under **Auto learn** at the top, or in its **Settings**. It is the same switch everywhere. **Auto learn** also shows when the memories were compared and what came of it.
   - **For all projects**, turn it on in the same panel on the **Memory** page of the main menu. It also counts for projects that you add later. You can still turn it off for one of them, and the panel then names it.
 - **What is not compared:** what a client keeps in order itself, such as the notebook of Codex, and the rules that you wrote yourself.
 
@@ -750,7 +921,7 @@ A session that runs, or that was used in the last five minutes, is never changed
 - The lists of skills.sh come from the address its website uses, which is not a documented API. If it changes, search or paste a link instead.
 - Built-in MCP tools read only inside the repo and skip symlinks and hidden folders. Results are capped, so large repos may be covered only in part. The code graph tools read import statements and names, so they miss what is decided while the program runs.
 - Fledgent can move a session only when its client has saved it. A session that has not had a request yet has nothing to continue.
-- MCP servers that need a client's own OAuth session, legacy SSE or a persistent connection are not supported.
-- The effect on token use or task quality has not been benchmarked.
+- MCP servers that need a client's own OAuth session or legacy SSE are not reached through Fledgent. Turn off [MCP & Skills Optimization](#mcp--skills-optimization) for a project that needs one, or leave the server to the client.
+- The size of a request is measured, the effect on the quality of the work is not.
 
 [ENGINES.md](ENGINES.md) covers each integration and its limits in detail, and [LOCAL-MCP.md](LOCAL-MCP.md) lists the built-in MCP servers.

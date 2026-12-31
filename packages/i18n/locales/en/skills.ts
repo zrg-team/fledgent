@@ -9,7 +9,6 @@ export const skills = {
   view_fits: 'For this repo',
   view_official: 'Official',
   view_reviewed: 'Verified',
-  viewNote_popular: 'The skills with the most installs at skills.sh.',
   viewNote_rising: 'Installs of the last full week, compared with the week before.',
   viewNote_fits:
     'Matches what this repo is made of: {stack}. This is found on your computer and is not sent.',
@@ -19,7 +18,6 @@ export const skills = {
   viewNote_search: 'Results from skills.sh and SkillMD for “{query}”.',
   search: 'Search skills or paste a link',
   searchPlaceholder: 'Search, or paste a link',
-  searchNote: 'Your search words are sent to skills.sh and SkillMD. Nothing about your repo is sent.',
   refresh: 'Download the list again',
   factListed: { one: '{count} skill at skills.sh', other: '{count} skills at skills.sh' },
   factWeek: '{installs} installs last week',
@@ -173,9 +171,6 @@ export const skills = {
 
   checkUsage: 'Check usage',
   checking: 'Checking…',
-  checkUsageBody:
-    'Reads the sessions of your clients on this computer to see which skills were used. No model is called.',
-  checkedAt: 'Checked {time}',
   filterAll: 'All',
   filterUsed: 'Used here',
   filterClean: 'To clean up',
@@ -197,6 +192,7 @@ export const skills = {
   linked: 'Linked folder',
   placesTitle: 'Folders',
   from: 'From {registry}',
+  useNote: 'For new sessions of this project. The skill stays where it is, and in your other projects.',
   keep: 'Always keep',
   keepNote: 'It is never suggested for removal.',
   testTitle: 'Test with your subscription',

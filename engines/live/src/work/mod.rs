@@ -121,6 +121,8 @@ pub enum Answer {
     },
     File {
         file: Option<Shown>,
+        /// The selected file has this path in the primary checkout.
+        project: bool,
     },
 }
 
@@ -396,7 +398,9 @@ impl Works {
             })
             .collect();
         let answer = match &q.file {
-            Some(path) => Answer::File { file: read(&asked, path) },
+            Some(path) => {
+                read(&asked, &q.root, path).unwrap_or(Answer::File { file: None, project: false })
+            }
             None => {
                 let more = asked.iter().zip(&done).any(|(x, done)| x.3.known && !done);
                 Answer::All { sessions: tell(&mut asked, &done, q.whole, now), more }
@@ -411,13 +415,19 @@ impl Works {
     }
 }
 /// What the first of the sessions has changed in a file. Only its own files can be read this way.
-fn read(asked: &[(Of, u64, Instant, Tally)], path: &str) -> Option<Shown> {
+fn read(asked: &[(Of, u64, Instant, Tally)], project: &Path, path: &str) -> Option<Answer> {
     let shared = Shared::of(asked);
     let (whole, file) = asked.first()?.3.files.iter().find(|(_, f)| f.shown == path)?;
     let edits: Vec<&Edit> = file.edits.iter().filter(|e| shared.real(whole, 0, e)).collect();
+    if edits.is_empty() {
+        return None;
+    }
     let root = whole.strip_suffix(path)?;
     let commit = || commit::texts(root, &[path.to_owned()]).remove(path);
-    files::shown(whole, &edits, commit)
+    Some(Answer::File {
+        file: files::shown(whole, &edits, commit),
+        project: files::in_project(project, whole, path),
+    })
 }
 /// The files that more than one session seems to have changed, with the edits of each.
 struct Shared(HashMap<String, Vec<(usize, Vec<Edit>)>>);

@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { home, until } from './home.mjs'
+import { clients } from './program.mjs'
 
 const id = (n) => `cccccccc-0000-4000-8000-00000000000${n}`
 /** A stand-in for Claude Code that says which session it is, and stays open until it is closed. */
@@ -24,6 +26,71 @@ const agentOf = async (w, key) => {
   const { agents } = await w.ask({ op: 'list' })
   return agents.find((a) => a.id === key)
 }
+
+test('automatic profile updates catch up only unchanged files of an opted-in project', async (t) => {
+  const w = await home(t)
+  const id = w.init('shop'),
+    other = w.init('blog')
+  w.start()
+  const project = () => agentOf(w, id)
+  const send = async (op, more) => {
+    const { version } = await project()
+    const { agents } = await w.ask({ op, id, version, ...more })
+    return agents.find((a) => a.id === id)
+  }
+  const toggle = (enabled) => send('autoProfiles', { enabled })
+  const states = (a) => clients.map((c) => a.profiles[c].state)
+  const ready = clients.map(() => 'ready')
+  for (const client of clients) await send('install', { client })
+  const before = await project()
+  assert.equal(before.settings.autoProfiles, undefined)
+  const files = clients.map((c) => path.join(w.base, 'shop', before.profiles[c].path))
+  // Simulate a template change. The saved hashes and the files still agree with each other.
+  function outdated(text) {
+    const db = new DatabaseSync(path.join(w.env.FLEDGENT_HOME, 'agents.db'))
+    try {
+      db.prepare(
+        "UPDATE agents SET body=json_set(body, '$.policy.instructions', ?, '$.version', json_extract(body, '$.version')+1) WHERE id=?",
+      ).run(text, id)
+    } finally {
+      db.close()
+    }
+  }
+  outdated('Use tabs.')
+  w.start()
+  assert.deepEqual(states(await project()), clients.map(() => 'stale'))
+  const on = await toggle(true)
+  assert.equal(on.settings.autoProfiles, true)
+  assert.equal((await agentOf(w, other)).settings.autoProfiles, undefined)
+  assert.deepEqual(states(on), ready)
+  assert.equal(on.rev, before.rev)
+  for (const file of files) assert.match(fs.readFileSync(file, 'utf8'), /Use tabs\./)
+  w.start()
+  assert.equal((await project()).version, on.version, 'no change when already current')
+
+  outdated('Use spaces.')
+  fs.writeFileSync(files[0], 'Keep this edit.')
+  fs.unlinkSync(files[1])
+  w.start()
+  const next = await project()
+  assert.deepEqual(states(next), ['modified', 'absent', ...ready.slice(2)])
+  assert.equal(fs.readFileSync(files[0], 'utf8'), 'Keep this edit.')
+  assert.equal(fs.existsSync(files[1]), false)
+  assert.match(fs.readFileSync(files[2], 'utf8'), /Use spaces\./)
+  assert.equal(next.events[0].kind, 'profileUpdated')
+
+  outdated('Use two spaces.')
+  const scan = { source: 'all', auto: true }
+  assert.deepEqual(states(await send('scan', scan)), states(next))
+  assert.match(fs.readFileSync(files[2], 'utf8'), /Use two spaces\./)
+  await toggle(false)
+  outdated('Use four spaces.')
+  w.start()
+  const off = await project()
+  assert.equal(off.settings.autoProfiles, false)
+  assert.equal(off.profiles[clients[2]].state, 'stale')
+  assert.equal((await send('install', { client: clients[2] })).profiles[clients[2]].state, 'ready')
+})
 
 test('an icon belongs to one agent and can be reset without changing its policy', async (t) => {
   const w = await home(t)

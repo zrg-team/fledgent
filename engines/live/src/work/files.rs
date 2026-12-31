@@ -3,11 +3,12 @@
 //! the file as it is now: what is left was there before it, and the difference is its work. What
 //! others did to the same file in the meantime is in both, and so it does not count.
 use crate::rows::Line;
+use fledgent_scan::results::changed_kind;
 use serde::Serialize;
 use similar::{capture_diff_slices, group_diff_ops, Algorithm, DiffOp, DiffTag};
 use std::{borrow::Cow, collections::HashMap, fs, path::Path, time::SystemTime};
 
-/// Longer files are data. They are listed, but nobody reads them line by line.
+/// Limit for in-memory diffs. Larger project files can still be read a page at a time.
 const MOST: u64 = 2 << 20;
 /// Unchanged lines around a change.
 const AROUND: usize = 3;
@@ -201,6 +202,12 @@ fn bare(edits: &[&Edit]) -> bool {
     let new = edits.first().is_some_and(|e| e.how == How::New);
     !new && edits.iter().any(|e| e.hunks.is_none())
 }
+/// The project reader takes paths relative to the primary checkout. A linked worktree
+/// can have a completely different file at the same relative path.
+pub fn in_project(project: &Path, whole: &str, path: &str) -> bool {
+    plain(&project.join(path).to_string_lossy()) == whole
+}
+
 /// A file as it is now.
 enum Now {
     Text(String),
@@ -210,13 +217,14 @@ enum Now {
 }
 fn read(path: &str) -> Now {
     let Ok(meta) = fs::metadata(path) else { return Now::Gone };
-    if meta.len() > MOST || !meta.is_file() {
+    if meta.len() > MOST
+        || !meta.is_file()
+        || matches!(changed_kind(path), Some("pdf" | "video" | "sound"))
+    {
         return Now::Data;
     }
-    match fs::read(path) {
-        Ok(bytes) if !bytes[..bytes.len().min(8000)].contains(&0) => {
-            Now::Text(String::from_utf8_lossy(&bytes).into_owned())
-        }
+    match fs::read_to_string(path) {
+        Ok(text) if !text.contains('\0') => Now::Text(text),
         _ => Now::Data,
     }
 }
@@ -433,7 +441,7 @@ pub struct Shown {
     pub since_commit: bool,
     pub text: String,
 }
-/// What a session has changed in a file, for reading. Nothing for a file that is no text.
+/// What a session has changed in a file small enough for a text diff.
 pub fn shown(
     path: &str,
     edits: &[&Edit],

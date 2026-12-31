@@ -93,6 +93,8 @@ export type InstalledSkill = {
   installed: number
   /** Only the user can start it. */
   manual: boolean
+  /** Any client can read it as a text. One with settings of its own only works in its client. */
+  plain: boolean
   checks: SkillCheck[]
   score: number
   grade: Grade
@@ -240,8 +242,12 @@ export const Pick = z.object({ registry: z.enum(shops), id: marketId }).strict()
 const pick = Pick
 export type MarketPick = z.infer<typeof pick>
 /** A name in a registry, or a link that the user pasted. */
-const from = z.union([pick, z.object({ link: z.string().trim().min(3).max(400) }).strict()])
-export type SkillSource = z.infer<typeof from>
+export const SkillSource = z.union([
+  pick,
+  z.object({ link: z.string().trim().min(3).max(400) }).strict(),
+])
+export type SkillSource = z.infer<typeof SkillSource>
+const from = SkillSource
 /** Questions about the skill market. They need the network and change nothing. */
 export const MarketAsk = z.discriminatedUnion('op', [
   z

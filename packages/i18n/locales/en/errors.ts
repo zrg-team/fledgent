@@ -23,6 +23,11 @@ export const errors = {
   variableMismatch: 'Choose a variable name the server uses.',
   keyInConfig: 'Do not put the key directly in the configuration.',
   serverChanged: 'The server just changed. Reload and try again.',
+  serverStaysHere:
+    '{name} cannot be installed in a client, because its key or its limits are only in Fledgent.',
+  serverNeedsVariables:
+    '{client} would save the values of the variables of {name} in its settings, so Fledgent does not install it there.',
+  serverNotTaken: '{client} did not take {name}. Your settings are as before.',
   nameTaken: 'An MCP server with that name already exists.',
   keyMissing: 'The key is no longer saved.',
   pythonMissing: 'The Python of Fledgent is missing. Install Fledgent again.',
@@ -197,7 +202,20 @@ export const errors = {
   syncSkillBroken: 'Clients skip this skill, because the head of its SKILL.md is not right: {what}',
   syncFromProject:
     'A file of the project names this server, so somebody else may have chosen the program that it starts.',
-  syncNeedsFreehand: 'Other clients reach a server through Freehand, and that is off for this project.',
+  syncOnDemand:
+    'Other clients reach this server only with MCP & Skills Optimization, and that is off for this project.',
+  mcpKeyOnDemand:
+    'Its key is protected. Only MCP & Skills Optimization can use it without showing it to the client.',
+  mcpToolsOnDemand:
+    'Only some of its tools are allowed. Only MCP & Skills Optimization keeps to that in every client.',
+  mcpNative:
+    'MCP & Skills Optimization was off when this session started. Its client loads the MCP servers.',
+  skillNative:
+    'MCP & Skills Optimization was off when this session started. Its client loads this skill.',
+  nativeFile: 'A file of the project names this server, so the client asks you before it starts it.',
+  nativePart: 'This server is a part of its client.',
+  nativeRules: 'Your client has its own rules for this server, and only the client can keep to them.',
+  nativeName: 'Not every client can leave out a server with a dot in its name for one session.',
   memoryNoWay: 'None of the chosen agents can remember something here.',
   memoryEmpty: 'Write what the agents should remember.',
   memoryLong:

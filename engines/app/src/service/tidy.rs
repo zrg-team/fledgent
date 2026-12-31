@@ -111,14 +111,17 @@ pub struct Tidied {
     count: usize,
 }
 /// What somebody wants to have looked at. Without a client it is the one that knows most of them.
+#[derive(Default)]
 struct Look<'a> {
     place: Option<&'a str>,
     client: Option<Client>,
     language: &'a str,
     /// Only what the last look has left out.
     missed: bool,
+    /// Nothing is compared. Memories without words for the search get some.
+    words: bool,
 }
-/// Memories that are compared with each other, and who has written most of them.
+/// Memories that somebody is asked about, and who has written most of them.
 #[derive(Deserialize)]
 struct Task {
     place: String,
@@ -140,8 +143,7 @@ enum Next {
     Ask { requests: Vec<Question>, more: usize },
     Found(Found),
 }
-/// How much was found, what can be done right away, and how many memories were not compared because
-/// nobody has answered.
+/// How much was found, what can be done right away, and about how many memories nobody has answered.
 #[derive(Deserialize)]
 struct Found {
     found: usize,
@@ -252,14 +254,16 @@ impl Tidy {
     }
     pub fn change(&self, app: &Arc<Service>, r: &Request) -> Res<Done> {
         match r {
-            Request::MemoryLook { place, client, language, missed } => {
-                let (place, missed) = (place.as_deref(), missed.unwrap_or(false));
-                let look = Look { place, client: *client, language, missed };
+            Request::MemoryLook { place, client, language, missed, words } => {
+                let [missed, words] = [missed, words].map(|on| on.unwrap_or(false));
+                let look =
+                    Look { place: place.as_deref(), client: *client, language, missed, words };
                 let Outcome { found, make, missed, stopped } = self.look(app, &look, None)?;
                 let wanted = make.len();
-                let made = self.make(app, make).len();
+                let done = self.make(app, make);
                 // What did not work by itself waits for the user, too.
-                let found = Some(found + wanted - made);
+                let found = Some(found + wanted - done.len());
+                let made = done.iter().map(|(_, count)| count).sum();
                 let [made, missed] = [made, missed].map(|n| Some(n).filter(|n| *n > 0));
                 let stopped = stopped.then_some(true);
                 return Ok(Done { found, made, missed, stopped, ..Done::default() });
@@ -352,8 +356,11 @@ impl Tidy {
     fn safe(&self, app: &Service, place: &str) -> Res<Done> {
         let found = app.memory.question(app, json!({ "op": "tidy", "place": place }))?;
         let changes = found["places"][0]["changes"].as_array().cloned().unwrap_or_default();
+        let mut changes: Vec<_> = changes.into_iter().filter(|c| c["safe"] == true).collect();
+        // Memories that become one keep the search words of all.
+        changes.sort_by_key(|c| c["kind"] != "words");
         let (mut tokens, mut id, mut problem) = (vec![], None, fault!("memoryGone"));
-        for change in changes.iter().filter(|c| c["safe"] == true) {
+        for change in &changes {
             let q = json!({ "op": "apply", "place": place, "change": change["id"] });
             match app.memory.make(app, q) {
                 Ok(done) => {
@@ -413,9 +420,13 @@ impl Tidy {
         let tasks = match tasks {
             Some(tasks) => tasks,
             None => {
-                let (place, missed) = (q.place.map(Into::into), q.missed.then(|| true.into()));
-                let q =
-                    js::row([("op", Some("look".into())), ("place", place), ("missed", missed)]);
+                let only = |on: bool| on.then(|| true.into());
+                let q = js::row([
+                    ("op", Some("look".into())),
+                    ("place", q.place.map(Into::into)),
+                    ("missed", only(q.missed)),
+                    ("words", only(q.words)),
+                ]);
                 serde_json::from_value(app.memory.question(app, q)?)?
             }
         };
@@ -507,7 +518,7 @@ impl Tidy {
             return Ok(());
         }
         let place = ask[0].place.clone();
-        let look = Look { place: Some(&place), client: None, language: &language, missed: false };
+        let look = Look { place: Some(&place), language: &language, ..Look::default() };
         match self.look(app, &look, Some(ask)) {
             Ok(done) => {
                 self.tell(self.make(app, done.make));
@@ -523,8 +534,8 @@ impl Tidy {
         }
         Ok(())
     }
-    /// Makes these changes, and returns the place of each one that worked.
-    fn make(&self, app: &Service, all: Vec<(String, String)>) -> Vec<String> {
+    /// Makes these changes. For each one that worked, its place and how many memories have got better.
+    fn make(&self, app: &Service, all: Vec<(String, String)>) -> Vec<(String, usize)> {
         let mut done = vec![];
         for (place, change) in all {
             let known = (place, change);
@@ -538,17 +549,17 @@ impl Tidy {
             }
             let q = json!({ "op": "apply", "place": place, "change": change, "auto": true });
             match app.memory.make(app, q) {
-                Ok(_) => done.push(known.0),
+                Ok(made) => done.push((known.0, made.count.unwrap_or(1))),
                 Err(_) => _ = self.refused.lock().insert(known),
             }
         }
         done
     }
     /// The user did not wait for this, so a message says it.
-    fn tell(&self, mut done: Vec<String>) {
-        let count = done.len();
-        if count > 0 {
-            let place = Some(done.swap_remove(0)).filter(|first| done.iter().all(|x| x == first));
+    fn tell(&self, done: Vec<(String, usize)>) {
+        let count = done.iter().map(|(_, count)| count).sum();
+        if let Some((first, _)) = done.first() {
+            let place = Some(first.clone()).filter(|first| done.iter().all(|(x, _)| x == first));
             *self.tidied.lock() = Some(Tidied { at: now(), place, count });
         }
     }
@@ -571,7 +582,7 @@ struct Far<'a> {
     again: usize,
 }
 type Say<'a> = &'a (dyn Fn(Far) + Sync);
-/// Some memories that are compared with each other.
+/// The questions about some memories.
 struct Think<'a> {
     app: &'a Service,
     task: &'a Task,

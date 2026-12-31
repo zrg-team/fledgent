@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 export function OpenRow({
   before,
   icon: Icon,
+  mark,
   tone,
   turns,
   name,
@@ -18,7 +19,9 @@ export function OpenRow({
 }: {
   /** Stands before the icon, like a check box. */
   before?: ReactNode
-  icon: LucideIcon
+  icon?: LucideIcon
+  /** Stands in place of the icon. */
+  mark?: ReactNode
   tone?: 'good' | 'warn'
   /** The icon turns while something is going on. */
   turns?: boolean
@@ -32,9 +35,13 @@ export function OpenRow({
   return (
     <li className="row openRow" data-on={chosen || undefined}>
       {before}
-      <span className="tile" data-tone={tone}>
-        <Icon className={turns ? 'turning' : undefined} />
-      </span>
+      {Icon ? (
+        <span className="tile" data-tone={tone}>
+          <Icon className={turns ? 'turning' : undefined} />
+        </span>
+      ) : (
+        mark
+      )}
       <button className="rowOpen" aria-expanded={chosen} onClick={open}>
         <b>{name}</b>
         {about && <small>{about}</small>}

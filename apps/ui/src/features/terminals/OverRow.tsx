@@ -1,21 +1,21 @@
+import type { AgentIcon } from '@fledgent/contracts'
 import { ChevronRight, RotateCw, X } from 'lucide-react'
 import { memo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { dateText } from '../../lib/dateText'
 import { ProjectName } from './Facts'
+import { MemberMark } from './MemberMark'
 import type { Done } from './list'
 import type { Acts } from './useActs'
 import { useNear } from './useNear'
 
-/**
- * A session that is over: its title, when that was, and the project where the list has several. There are
- * thousands of them, so it is only text.
- */
+/** Finished sessions keep the live row's layout with a fixed timestamp and a single-line title. */
 export const OverRow = memo(function OverRow({
   d,
   project,
   color,
+  icon,
   current,
   same,
   open,
@@ -30,6 +30,7 @@ export const OverRow = memo(function OverRow({
   project?: string
   /** The color of its project. */
   color?: string
+  icon?: AgentIcon
   current: boolean
   /** So many more of this day have the same title. */
   same: number
@@ -47,10 +48,13 @@ export const OverRow = memo(function OverRow({
   const asked = d.prompt && d.prompt !== title ? d.prompt : undefined
   const bad = d.mood !== 'ended' && t(`terminals.mood_${d.mood}`)
   const main = inner ? (asked ?? d.branch ?? title) : title
-  const about = [bad, !inner && (asked ?? (d.branch !== 'main' ? d.branch : undefined))]
+  const session = d.x ?? d.s
+  const who = session?.memberName
+  const by = who ? who + ' · ' + names[d.client] : !project && names[d.client]
+  const detail = !inner && (asked ?? (d.branch !== 'main' ? d.branch : undefined))
+  const below = [by, bad, detail].filter(Boolean).join(' · ')
   const time = dateText(locale, far ? 'date' : 'time', d.at)
   const [near, comes] = useNear()
-  const below = about.filter(Boolean).join(' · ')
   return (
     <div className="slEntry" data-inner={inner}>
       <div className="slLine" {...comes}>
@@ -60,15 +64,20 @@ export const OverRow = memo(function OverRow({
           aria-current={current || undefined}
           onClick={() => show(d)}
         >
-          <span>
-            <span className="slTop" data-same={same > 0}>
-              <b title={title + ' · ' + names[d.client]}>{main}</b>
+          {session?.member && (
+            <span className="slWho" aria-hidden="true">
+              <MemberMark session={session} icon={icon} />
             </span>
-            <span className="slBelow">
+          )}
+          <span>
+            <span className="slTop">
+              <b title={title + ' · ' + names[d.client]}>{main}</b>
               <time>{time}</time>
+            </span>
+            <span className="slBelow" data-same={same > 0 ? same + 1 : undefined}>
               {project && <ProjectName name={project} color={color} />}
               {below && (
-                <span className="slSaid" data-mood={d.mood}>
+                <span className="slSaid cut" data-mood={d.mood} title={below}>
                   {below}
                 </span>
               )}
@@ -103,8 +112,8 @@ export const OverRow = memo(function OverRow({
           <button
             className="slSame"
             aria-expanded={open}
-            aria-label={t(open ? 'terminals.sameLess' : 'terminals.same', { count: same })}
-            data-tip={t(open ? 'terminals.sameLess' : 'terminals.same', { count: same })}
+            aria-label={t(open ? 'terminals.sameLess' : d.x?.run?.question ? 'terminals.teamAnswers' : 'terminals.same', { count: same })}
+            data-tip={t(open ? 'terminals.sameLess' : d.x?.run?.question ? 'terminals.teamAnswers' : 'terminals.same', { count: same })}
             onClick={() => toggle('same:' + d.key)}
           >
             {same + 1}

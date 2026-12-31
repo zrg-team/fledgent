@@ -318,6 +318,22 @@
   border-radius: 9px;
   list-style: none;
 }
+/* Each memory with the words that a search also finds it by. */
+.tidyFacts .tidyWords {
+  gap: 9px;
+  border-radius: 0;
+}
+.tidyFacts .tidyWords li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 1px;
+  padding: 0;
+}
+.tidyWords span {
+  color: var(--body);
+  font-size: 12.5px;
+}
 .tidyFacts li {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);

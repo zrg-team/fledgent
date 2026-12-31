@@ -25,7 +25,7 @@ export * from './review'
 export * from './sync'
 export * from './setup'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
-import type { RouteTool } from './freehand'
+import { OnDemand, type RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
 import type { Live, LiveAsk, LiveChanged, LiveUsual, LiveWorks } from './live'
 import {
@@ -50,6 +50,7 @@ import { SetUp, type FolderLook, type FoundFolder, type SetupAsk } from './setup
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
+export * from './team'
 import type { FilesAsk, FileLines, FileVersion, FolderPage, ProjectFile } from './files'
 import type { FindAsk, FoundFiles, FoundLines, FoundName } from './find'
 import type { Machine } from './programs'
@@ -333,6 +334,7 @@ export const AgentIcon = z
   .strict()
 export type AgentIcon = z.infer<typeof AgentIcon>
 
+const routeKey = z.string().regex(/^[0-9a-f]{32}$/)
 export const Agent = z.object({
   id,
   root: z.string(),
@@ -341,7 +343,11 @@ export const Agent = z.object({
   icon: AgentIcon.optional(),
   rev: z.number(),
   version: z.number(),
-  routeKeys: z.array(z.string().regex(/^[0-9a-f]{32}$/)).optional(),
+  routeKeys: z.array(routeKey).optional(),
+  /** Servers in the settings of a client that sessions here do without, such as `claude/docs`. */
+  unused: z.array(z.string().max(120)).max(500).optional(),
+  /** The same for skills, by their names. */
+  unusedSkills: z.array(z.string().max(120)).max(500).optional(),
   settings: z.object({
     enabled: z.boolean(),
     source,
@@ -350,6 +356,10 @@ export const Agent = z.object({
     error: text,
     /** Off: new sessions keep the tools of the client. Missing means on. */
     freehand: z.boolean().optional(),
+    /** Missing means as before these were two features, see `onDemand`. */
+    onDemand: OnDemand.optional(),
+    /** Catch up installed profiles after a Fledgent update. Off until chosen. */
+    autoProfiles: z.boolean().optional(),
   }),
   profiles: z.object(each(() => z.string().optional())),
   grow: Grow.optional(),
@@ -418,6 +428,14 @@ export type Route = {
   transport: 'stdio' | 'http'
   enabled: boolean
   issue?: Text
+  /** Why it only works on demand. Without a reason, a client can also start it itself. */
+  bound?: Text
+  /** For a server in the settings of a client: whether the sessions of this project use it. */
+  used?: boolean
+  /** Why its client loads it by itself, also when others are loaded on demand. */
+  native?: Text
+  /** Clients that have the same server in their own settings, so they do not get this one as well. */
+  twins?: Client[]
   /** Filled in after the user asks an enabled server for its tools. */
   tools?: RouteTool[]
 }
@@ -432,6 +450,10 @@ export type View = Omit<Agent, 'undo' | 'profiles'> & {
     ready: boolean
     issue?: Text
     routes?: Route[]
+    /** These clients do not allow the server of Fledgent, so they load everything themselves. */
+    refusing?: Client[]
+    /** Skills that a client has rules of its own for, so it goes on loading them. `*` is any text. */
+    ownSkills?: Partial<Record<Client, string[]>>
     commands?: string[]
     /** Programs on this machine that can download and start listed servers. */
     runners?: string[]
@@ -592,6 +614,20 @@ export const Request = z.discriminatedUnion('op', [
     .strict(),
   z.object({ op: z.literal('routeTools'), ...ref, key: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
+  z.object({ op: z.literal('onDemand'), ...ref, enabled: z.boolean() }).strict(),
+  /** Whether the sessions of this project use a server of a client. Its settings stay as they are. */
+  z.object({ op: z.literal('serverUse'), ...ref, key: routeKey, used: z.boolean() }).strict(),
+  /** Asks a client to take a server of Fledgent into its own settings. Only the user starts this. */
+  z.object({ op: z.literal('installServer'), ...ref, key: routeKey, client: Client }).strict(),
+  z
+    .object({
+      op: z.literal('skillUse'),
+      ...ref,
+      skills: z.array(z.string().min(1).max(120)).min(1).max(500),
+      used: z.boolean(),
+    })
+    .strict(),
+  z.object({ op: z.literal('autoProfiles'), ...ref, enabled: z.boolean() }).strict(),
   /** One memory for all clients of the project. The answer can be taken back like any change of one. */
   z.object({ op: z.literal('syncShare'), ...ref, on: z.boolean() }).strict(),
   z.object({ op: z.literal('syncSolve'), ...ref, ...SyncSolve }).strict(),
@@ -663,6 +699,7 @@ export type Ask =
   | MemoryAsk
   | PreviewAsk
   | FilesAsk
+  | import('./team').TeamAsk
   | FindAsk
 export type AskReply = {
   ok: true
@@ -701,12 +738,14 @@ export type AskReply = {
     | Results
     | ResultText
     | FolderPage
+    | import('./team').TeamReply
     | import('./files').WorkFolder
     | FileVersion
     | ProjectFile
     | FileLines
     | string[]
     | FoundName[]
+    | number[]
     | FoundFiles
     | FoundLines
     | string

@@ -75,6 +75,7 @@ struct Span {
 }
 struct Row {
     id: String,
+    terminal: Option<String>,
     dir: PathBuf,
     parent: Option<String>,
     title: Option<String>,
@@ -129,6 +130,7 @@ fn read(path: &Path, since: i64, root: &str) -> rusqlite::Result<(Vec<Row>, Vec<
         let list = rows.query_map([since], |r| {
             Ok(Row {
                 id: r.get(0)?,
+                terminal: None,
                 dir: r.get::<_, String>(1)?.into(),
                 parent: r.get(2)?,
                 title: r.get::<_, Option<String>>(3)?.map(|s| short(&s, LONG)),
@@ -146,6 +148,9 @@ fn read(path: &Path, since: i64, root: &str) -> rusqlite::Result<(Vec<Row>, Vec<
             let mut row = row?;
             steps(&db, part, &mut row, root)?;
             context(&db, message, &mut row)?;
+            if row.parent.is_none() {
+                row.terminal = team_terminal(&db, message, &row.id);
+            }
             out.push(row);
         }
     }
@@ -166,6 +171,17 @@ fn read(path: &Path, since: i64, root: &str) -> rusqlite::Result<(Vec<Row>, Vec<
         jobs = list.collect::<rusqlite::Result<_>>()?;
     }
     Ok((out, jobs))
+}
+/// A primary agent configured for a Team session carries its terminal ID in
+/// native message metadata. Folder matching alone can swap two teammates.
+fn team_terminal(db: &Connection, table: &str, id: &str) -> Option<String> {
+    let mut query=db.prepare_cached(&format!(
+        "SELECT coalesce(json_extract(data,'$.agent.name'),json_extract(data,'$.agent')) AS name
+         FROM {table} WHERE session_id=? AND name LIKE 'fledgent-chat-%' ORDER BY time_created LIMIT 1"
+    )).ok()?;
+    let name = query.query_row([id], |r| r.get::<_, String>(0)).ok()?;
+    let tag = name.strip_prefix("fledgent-chat-")?;
+    (tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_hexdigit())).then(|| tag.to_owned())
 }
 fn steps(db: &Connection, table: &str, row: &mut Row, root: &str) -> rusqlite::Result<()> {
     let mut parts = db.prepare_cached(&format!(
@@ -208,7 +224,7 @@ fn sessions(w: &mut Watch, files: &[PathBuf]) -> Result<Vec<Found>, ()> {
         .procs
         .all
         .values()
-        .filter(|p| mine(p) && w.procs.above(p, mine).is_none())
+        .filter(|p| mine(p) && w.procs.above(p, |a| mine(a) && a.terminal == p.terminal).is_none())
         .map(|p| (p.pid, p.start, p.cwd.clone()))
         .collect();
     w.clients.extend(programs.iter().map(|p| p.0));
@@ -225,8 +241,26 @@ fn sessions(w: &mut Watch, files: &[PathBuf]) -> Result<Vec<Found>, ()> {
     }
     rows.retain(|r| w.inside(&r.dir));
     let mut out: Vec<Found> = Vec::new();
+    let tagged: std::collections::HashSet<_> =
+        rows.iter().filter_map(|row| row.terminal.as_deref()).collect();
+    let ordinary = |pid| w.procs.all[&pid].terminal.as_deref().is_none_or(|t| !tagged.contains(t));
     for r in rows.iter().filter(|r| r.parent.is_none()) {
-        let here = programs.iter().find(|p| p.2.as_ref().is_some_and(|c| w.same(c, &r.dir)));
+        let here = if let Some(tag) = &r.terminal {
+            let exact = programs.iter().find(|p| w.procs.all[&p.0].terminal.as_ref() == Some(tag));
+            // When a user resumes the session in a new terminal, the explicit
+            // session argument can replace the old agent's terminal identity.
+            let resumed = || {
+                programs.iter().find(|p| {
+                    w.procs.all[&p.0].args.windows(2).any(|a| a[0] == "--session" && a[1] == r.id)
+                })
+            };
+            let Some(owner) = exact.or_else(resumed) else { continue };
+            Some(owner)
+        } else {
+            programs
+                .iter()
+                .find(|p| ordinary(p.0) && p.2.as_ref().is_some_and(|c| w.same(c, &r.dir)))
+        };
         // One program shows one session at a time. Others that rest are only history.
         let shown = out.iter().any(|f| f.session.pid == here.map(|p| p.0));
         let has_job = jobs.iter().any(|j| j.session == r.id);
@@ -236,7 +270,7 @@ fn sessions(w: &mut Watch, files: &[PathBuf]) -> Result<Vec<Found>, ()> {
         let mut s = w.at(Client::Opencode, &r.dir);
         s.id = format!("opencode-{}", r.id);
         s.key = Some(r.id.clone());
-        s.pid = here.or(programs.first()).map(|p| p.0);
+        s.pid = here.or_else(|| programs.iter().find(|p| ordinary(p.0))).map(|p| p.0);
         s.title = r.title.clone();
         s.state = if r.busy { State::Working } else { State::Idle };
         s.since = r.since;
@@ -311,11 +345,13 @@ mod tests {
             CREATE TABLE message(id TEXT,session_id TEXT,time_created INT,data TEXT);
             CREATE TABLE part(id TEXT,session_id TEXT,time_created INT,data TEXT);
             INSERT INTO session VALUES('a','/repo',NULL,'One',1,9,NULL),('b','/repo',NULL,'Two',1,9,NULL);
+            INSERT INTO message VALUES('a0','a',1,'{"role":"user","agent":"fledgent-chat-0123456789abcdef"}');
             INSERT INTO message VALUES('m','a',2,'{"role":"assistant","modelID":"m1","tokens":{"input":5,"cache":{"read":7}},"time":{"created":2}}'),
               ('n','b',2,'{"role":"assistant","time":{"created":2,"completed":3}}');
             INSERT INTO part VALUES('p','a',3,'{"type":"tool","tool":"bash","state":{"status":"running","input":{"command":"npm test"},"time":{"start":1798420000000}}}');
             CREATE TABLE session_v2(id TEXT,directory TEXT,parent_id TEXT,title TEXT,model TEXT,time_created INT,time_updated INT,time_archived INT,time_busy INT,time_idle INT,time_suspended INT);
             CREATE TABLE session_message(id TEXT,session_id TEXT,time_created INT,data TEXT);
+            INSERT INTO session_message VALUES('c0','c',1,'{"agent":{"name":"fledgent-chat-fedcba9876543210"}}');
             CREATE TABLE session_part(message_id TEXT,session_id TEXT,time_created INT,data TEXT);
             INSERT INTO session_v2 VALUES('c','/repo',NULL,'Three','{"id":"big"}',1,9,NULL,8,7,NULL),('d','/repo','c','Four',NULL,1,9,NULL,5,6,NULL),('e','/repo',NULL,'Old',NULL,1,2,NULL,5,6,NULL);
             CREATE TABLE job(id TEXT,session_id TEXT,child_session_id TEXT,kind TEXT,title TEXT,status TEXT,time_created INT,time_updated INT);
@@ -328,6 +364,9 @@ mod tests {
         assert_eq!((rows[0].context, rows[0].model.as_deref()), (12, Some("m1")));
         assert_eq!((rows[0].steps[0].label.as_str(), rows[0].steps[0].took), ("npm test", None));
         assert_eq!(jobs.len(), 1);
+        assert_eq!(rows[0].terminal.as_deref(), Some("0123456789abcdef"));
+        assert_eq!(rows[2].terminal.as_deref(), Some("fedcba9876543210"));
+        assert_eq!(rows[1].terminal, None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

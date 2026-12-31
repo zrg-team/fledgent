@@ -15,8 +15,8 @@ import { CanvasBoard } from './board'
  * another map. A map whose nodes have set points has a `size`. On a `live` one they come and go by
  * themselves, and always keep apart.
  */
-export function useBoard(name: string, size?: Size, live = false) {
-  return useMemo(() => new CanvasBoard(name, size, live), [name, size, live])
+export function useBoard(name: string, size?: Size, live = false, minWidth?: number) {
+  return useMemo(() => new CanvasBoard(name, size, live, minWidth), [name, size, live, minWidth])
 }
 
 /**

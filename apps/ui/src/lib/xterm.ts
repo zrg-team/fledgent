@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
-import { Terminal, type ITheme } from '@xterm/xterm'
+import { Terminal, type ILink, type ILinkProvider, type ITheme } from '@xterm/xterm'
 import { onTheme } from '../theme/store'
 import { namesIn } from './names'
 import { save, saved } from './saved'
@@ -47,7 +47,8 @@ function colors(box: HTMLElement): { theme: ITheme; minimumContrastRatio: number
 }
 
 /** Opens a web address outside the app, like any other link does. */
-function visit(address: string) {
+function visit(event: MouseEvent, address: string) {
+  event.preventDefault()
   if (!/^https?:\/\//i.test(address)) return
   const link = document.createElement('a')
   Object.assign(link, { href: address, target: '_blank', rel: 'noreferrer' })
@@ -154,7 +155,7 @@ function make(first: HTMLElement, look: keyof typeof looks) {
     // The text for screen readers takes the place of input from emoji lists and dictation.
     screenReaderMode: look === 'log',
     allowProposedApi: true,
-    linkHandler: { activate: (_, address) => visit(address) },
+    linkHandler: { activate: visit },
     // Windows wraps lines by itself and draws them again when the size changes.
     ...(windows && { windowsPty: { backend: 'conpty', buildNumber: 22621 } }),
   })
@@ -162,7 +163,7 @@ function make(first: HTMLElement, look: keyof typeof looks) {
   screen.loadAddon(fit)
   screen.loadAddon(new Unicode11Addon())
   screen.unicode.activeVersion = '11'
-  screen.loadAddon(new WebLinksAddon((_, address) => visit(address)))
+  screen.loadAddon(new WebLinksAddon(visit))
   screen.open(place)
   // The width of the scroll bar. Known from the start, there would also be a ruler for marks, which is
   // drawn again in a picture of its own after all output. Any other option makes it take effect.
@@ -206,28 +207,72 @@ function make(first: HTMLElement, look: keyof typeof looks) {
   }
 }
 
-/**
- * Makes names in the text lead somewhere. `find` says what a name stands for, and most stand for
- * nothing. It is asked only for the line under the pointer.
- */
+// xterm clears the hovered link on mouseleave, but remembers the cell. Returning to that
+// exact spot or printing a path under a stationary pointer can leave a click unhandled.
+function missedClicks(screen: Terminal, provider: ILinkProvider, labelled: () => ILink | undefined) {
+  const surface = screen.element!.querySelector<HTMLElement>('.xterm-screen')!
+  let down: MouseEvent | undefined
+  function press(event: MouseEvent) {
+    down = event.button === 0 ? event : undefined
+  }
+  function cancel() {
+    down = undefined
+  }
+  function release(event: MouseEvent) {
+    const start = down
+    down = undefined
+    // The normal xterm handlers run first. Leave selections and drags alone.
+    if (!start || event.button !== 0 || event.defaultPrevented || screen.hasSelection()) return
+    if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 4) return
+    const box = surface.getBoundingClientRect()
+    const x = Math.ceil(((event.clientX - box.left) * screen.cols) / box.width)
+    const row = Math.ceil(((event.clientY - box.top) * screen.rows) / box.height)
+    if (x < 1 || x > screen.cols || row < 1 || row > screen.rows) return
+    const y = screen.buffer.active.viewportY + row
+    const here = ({ range: { start, end } }: ILink) =>
+      (y > start.y || (y === start.y && x >= start.x)) && (y < end.y || (y === end.y && x <= end.x))
+    const label = labelled()
+    if (label && here(label)) return label.activate(event, label.text)
+    provider.provideLinks(y, (links) => {
+      const link = links?.find(here)
+      link?.activate(event, link.text)
+    })
+  }
+  surface.addEventListener('mousedown', press)
+  surface.addEventListener('mouseup', release)
+  surface.addEventListener('mouseleave', cancel)
+  return () => {
+    surface.removeEventListener('mousedown', press)
+    surface.removeEventListener('mouseup', release)
+    surface.removeEventListener('mouseleave', cancel)
+  }
+}
+
+/** Resolve only the line under the pointer, including wrapped paths. */
 export function linkNames<Hit>(
   screen: Terminal,
-  find: (name: string) => Hit | undefined,
+  find: (name: string, image?: number) => Hit | undefined,
   open: (hit: Hit, external: boolean) => void,
+  imageLabel?: string,
 ) {
   function activate(event: MouseEvent, address: string) {
+    event.preventDefault()
+    if (event.button !== 0 || screen.hasSelection()) return
+    if (/^https?:\/\//i.test(address)) return visit(event, address)
     const hit = find(address)
     if (hit) open(hit, event.ctrlKey || event.metaKey)
   }
-  // Clients can attach a local address directly to a label (OSC 8).
+  // Keep the actual OSC 8 destination when the pointer returns to a label.
+  let label: ILink | undefined
+  const writes = screen.onWriteParsed(() => (label = undefined))
   screen.options.linkHandler = {
     allowNonHttpProtocols: true,
-    activate(event, address) {
-      if (/^https?:\/\//i.test(address)) visit(address)
-      else activate(event, address)
+    activate,
+    hover(_, text, range) {
+      label = { text, range, activate }
     },
   }
-  return screen.registerLinkProvider({
+  const provider: ILinkProvider = {
     provideLinks(y, done) {
       const { active } = screen.buffer
       // A long line goes on in the rows below.
@@ -246,14 +291,45 @@ export function linkNames<Hit>(
           for (let i = 0; i < letters.length; i++) places.push({ x: x + 1, y: row })
         }
       }
-      const links = namesIn(text).flatMap(({ name, at }) => {
-        const hit = find(name),
+      // Native OSC 8 links take priority. With only a label left, count back from the newest
+      // image on click so earlier pictures still work after the top of the buffer rolls off.
+      if (imageLabel && text.trim() === imageLabel && find(imageLabel, 0)) {
+        const at = text.indexOf(imageLabel)
+        return done([
+          {
+            range: { start: places[at], end: places[at + imageLabel.length - 1] },
+            text: imageLabel,
+            activate(event) {
+              event.preventDefault()
+              if (event.button !== 0 || screen.hasSelection()) return
+              let index = 0
+              for (let row = y; row < active.length; row++) {
+                if (active.getLine(row)?.translateToString(true).trim() === imageLabel) index++
+              }
+              const hit = find(imageLabel, index)
+              if (hit) open(hit, event.ctrlKey || event.metaKey)
+            },
+          },
+        ])
+      }
+      const links = namesIn(text).flatMap(({ name, at, target = name }) => {
+        const hit = find(target),
           start = places[at],
           end = places[at + name.length - 1]
         if (!hit || !start || !end) return []
-        return [{ range: { start, end }, text: name, activate }]
+        return [{ range: { start, end }, text: target, activate }]
       })
       done(links.length ? links : undefined)
     },
-  })
+  }
+  const links = screen.registerLinkProvider(provider)
+  const stop = missedClicks(screen, provider, () => label)
+  return {
+    dispose() {
+      stop()
+      writes.dispose()
+      links.dispose()
+      screen.options.linkHandler = { activate: visit }
+    },
+  }
 }

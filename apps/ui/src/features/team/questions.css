@@ -1,0 +1,1326 @@
+/* One portrait size across the chat, its live participants and the side pane. */
+.teamPage,
+.chatSessionPanel {
+  --chatFace: 46px;
+  --chatGlyph: 16px;
+}
+@media (max-width: 700px) {
+  .teamPage,
+  .chatSessionPanel {
+    --chatFace: 36px;
+  }
+}
+/* The reading column and the composer share a measure, even in the members view. */
+.teamPage {
+  .teamWork {
+    --reading: 832px;
+    --chatAccent: color-mix(in srgb, var(--term-violet) 28%, var(--level-usual));
+    --gutter: 24px;
+  }
+  .teamSpace,
+  .questionSpace {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+  }
+  .questionSpace {
+    display: grid;
+    grid-template-columns: clamp(274px, 21cqw, 324px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'switch reading'
+      'history reading'
+      'history compose';
+  }
+  .questionSpace > .bar {
+    grid-area: switch;
+    padding: 18px 16px 12px;
+  }
+  .questionSpace > .bar .seg {
+    flex: 1;
+  }
+  .questionSpace > .bar .seg button {
+    flex: 1 0 auto;
+    padding-inline: 8px;
+  }
+  .questionSpace > .bar,
+  .asks {
+    background: color-mix(in srgb, var(--surface) 42%, var(--bg));
+    border-right: 1px solid var(--hair);
+  }
+  .asks {
+    grid-area: history;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 16px;
+  }
+  .newQuestion {
+    justify-content: start;
+    background: var(--surface);
+  }
+  .newQuestion svg {
+    color: var(--accent);
+  }
+  .asks h2 {
+    padding: 14px 7px 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .asks .field {
+    flex: none;
+  }
+  .askList {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    padding: 4px 12px 18px;
+    margin: -6px -12px 0;
+  }
+  .askList > p {
+    padding: 4px 7px;
+  }
+  .askRow {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    text-align: left;
+    padding: 12px;
+    border-radius: 11px;
+    color: var(--body);
+  }
+  .askRow:hover {
+    background: var(--hov);
+  }
+  .askRow[aria-current] {
+    background: color-mix(in srgb, var(--chatAccent) 11%, var(--surface));
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chatAccent) 28%, transparent);
+  }
+  .askRow b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-weight: 550;
+    line-height: 1.45;
+  }
+  .askRow > small {
+    font-size: 12px;
+    line-height: 1.4;
+    margin-top: -4px;
+    color: var(--muted);
+  }
+  .askRow > .activePreview {
+    color: var(--chatAccent);
+  }
+  .askRow > span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .askRow .lucide {
+    width: 14px;
+    height: 14px;
+    color: var(--accent);
+  }
+  .askRow time {
+    margin-left: auto;
+  }
+  .crowd {
+    display: inline-flex;
+    align-items: center;
+    padding-left: 4px;
+  }
+  .crowd:empty {
+    display: none;
+  }
+  .crowd .bust {
+    width: calc(var(--chatFace) * 0.8);
+    height: calc(var(--chatFace) * 0.8);
+    margin-left: -9px;
+  }
+  .crowd em {
+    margin-left: 3px;
+    font-size: 12px;
+    font-style: normal;
+  }
+  .crowd .bust:first-child {
+    margin-left: -4px;
+  }
+  .questionStart {
+    grid-area: reading;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    padding: 20px;
+    text-align: center;
+    min-height: 0;
+    overflow: auto;
+  }
+  .askTeam {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    isolation: isolate;
+    padding: 24px 0;
+    margin-bottom: 12px;
+    width: min(480px, 100%);
+  }
+  .askTeam::before {
+    content: '';
+    position: absolute;
+    inset: -18px 0;
+    z-index: -1;
+    background:
+      radial-gradient(circle, var(--hair2) 1px, transparent 1px) center / 12px 12px,
+      radial-gradient(ellipse, var(--soft) 10%, transparent 70%);
+    mask-image: radial-gradient(ellipse, black 16%, transparent 72%);
+  }
+  .askTeam .whole {
+    width: min(20%, 76px);
+    height: auto;
+  }
+  .askTeam .whole:nth-child(even) {
+    translate: 0 -12px;
+  }
+  .questionStart h1 {
+    font-size: clamp(22px, 3cqw, 30px);
+    margin-bottom: 8px;
+  }
+  .questionStart p {
+    font-size: 14px;
+  }
+  .allQuestions {
+    display: none;
+  }
+}
+
+/* Member colors follow the same person from their portrait to their messages. */
+.teamPage {
+  .questionReader {
+    position: relative;
+    grid-area: reading;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .roomBar {
+    width: calc(100% - 2 * var(--gutter));
+    max-width: var(--reading);
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-block: 15px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .roomName {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    margin-right: auto;
+    font-size: 16px;
+  }
+  .roomName small,
+  .roomMode {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .chatFaces,
+  .roomMode {
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  .chatPortrait {
+    --size: var(--chatFace);
+    display: grid;
+    place-items: center;
+    flex: none;
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background:
+      radial-gradient(
+        ellipse at 50% 100%,
+        color-mix(in srgb, var(--voice, var(--accent)) 21%, transparent),
+        transparent 88%
+      ),
+      var(--surface);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--voice, var(--accent)) 23%, transparent),
+      0 0 0 2px var(--bg);
+    transition: translate var(--fast);
+  }
+  .chatPortrait .member.bust {
+    width: 80%;
+    height: 80%;
+  }
+  button.chatPortrait:is(:hover, :focus-visible) {
+    translate: 0 -2px;
+    z-index: 1;
+  }
+  .chatFaces .chatPortrait + .chatPortrait {
+    margin-left: calc(-0.34 * var(--chatFace));
+  }
+  .typingFaces .chatPortrait:last-child:not(button) {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--body);
+  }
+  .roundTop svg,
+  .chatFile svg {
+    height: 14px;
+    width: 14px;
+  }
+  .roomMenu {
+    position: relative;
+  }
+  .roomMenu > .iconBtn {
+    border-radius: 50%;
+  }
+  .roomMenu > .iconBtn svg {
+    width: 19px;
+    height: 19px;
+  }
+  .chatOptions,
+  .mentionPicker {
+    position: absolute;
+    z-index: 12;
+    background: var(--surface);
+    border: 1px solid var(--hair2);
+    border-radius: 16px;
+    box-shadow: var(--float);
+    font-size: 13px;
+  }
+  .chatOptions:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    top: calc(100% + 6px);
+    right: 0;
+    width: min(310px, 87cqw);
+    padding: 16px;
+    overflow-y: auto;
+    max-height: 60vh;
+  }
+  .chatOptions p {
+    font-size: 12px;
+    line-height: 1.55;
+    margin: 4px 0;
+  }
+  .chatOptions .btn {
+    justify-content: flex-start;
+  }
+  .roomPerson {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .roomPerson .btn {
+    min-width: 0;
+    flex: 1;
+  }
+  .roomPeople {
+    padding-block: 6px;
+    margin-block: 4px;
+    border-block: 1px solid var(--hair);
+  }
+  .roomPeople .btn,
+  .nextRound .btn {
+    width: 100%;
+  }
+  .roomPeople small,
+  .nextRound em {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .nextRound {
+    display: grid;
+    gap: 6px;
+  }
+  .nextRound:empty {
+    display: none;
+  }
+  .glance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .glance button,
+  .oldVote {
+    font-size: 12px;
+    padding: 4px 7px;
+    border-radius: 7px;
+    background: var(--hov);
+    color: var(--tone, var(--body));
+  }
+  .glance button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1px var(--hair2);
+  }
+  [data-vote='YES'] {
+    --tone: var(--level-simple);
+  }
+  [data-vote='NO'] {
+    --tone: var(--danger);
+  }
+  [data-vote='DEPENDS'] {
+    --tone: var(--caution);
+  }
+  .oldVote {
+    display: inline-block;
+    margin-bottom: 6px;
+  }
+  .jumpLatest {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    translate: -50% 0;
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--hair2),
+      var(--float);
+  }
+  .jumpLatest:hover:not(:disabled) {
+    background: var(--shade);
+  }
+  .scroll.questionScroll {
+    min-width: 0;
+    padding: 14px calc(var(--gutter) - var(--bar)) 24px;
+    scrollbar-gutter: stable both-edges;
+    overflow-anchor: none;
+  }
+  .thread {
+    max-width: var(--reading);
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .replies {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .asked + .asked {
+    margin-top: -4px;
+  }
+  .chatDate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--muted);
+    margin: 4px 0;
+  }
+  .chatDate::before,
+  .chatDate::after {
+    content: '';
+    width: 48px;
+    height: 1px;
+    background: var(--hair);
+  }
+  .round {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .round > h1,
+  .round > h2 {
+    white-space: pre-wrap;
+    width: fit-content;
+    max-width: 82%;
+    padding: 12px 17px;
+    background: color-mix(in srgb, var(--chatAccent) 26%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chatAccent) 27%, transparent);
+    border-radius: 19px 19px 5px 19px;
+    line-height: 1.52;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: normal;
+    color: var(--ink);
+  }
+  .round strong {
+    color: color-mix(in srgb, var(--level-usual) 67%, var(--ink));
+    font-weight: 650;
+  }
+  .chatFile {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    font-size: 12px;
+    margin-top: 6px;
+    padding: 4px 8px;
+    background: var(--hov);
+    border-radius: 7px;
+  }
+  .roundTop,
+  .replyWho,
+  .messageActions,
+  .asked footer:not([hidden]),
+  .messageProblem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .roundTop {
+    margin-top: 2px;
+    min-height: 23px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+  .roundTop .stopReply {
+    height: 24px;
+    padding: 0 9px 0 7px;
+    gap: 4px;
+    margin-inline-start: 3px;
+    font-size: 12px;
+    border-radius: 999px;
+  }
+  .stopReply {
+    color: color-mix(in srgb, var(--danger) 75%, var(--body));
+    background: color-mix(in srgb, var(--danger) 11%, transparent);
+    box-shadow: none;
+  }
+  .stopReply svg {
+    width: 12px;
+    height: 12px;
+    color: inherit;
+    stroke: none;
+  }
+  .stopReply:is(:hover, :focus-visible):enabled {
+    background: color-mix(in srgb, var(--danger) 20%, transparent);
+    color: var(--danger);
+  }
+  .roundTop .foldMessages[aria-expanded='false'] svg {
+    rotate: -90deg;
+  }
+  .readChat {
+    display: flex;
+    color: var(--chatAccent);
+  }
+  .readChat svg {
+    width: 16px;
+    height: 16px;
+  }
+  .allQuiet,
+  .messageProblem,
+  .chatEvent {
+    align-self: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .messageProblem {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .asked {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .messageBody {
+    min-width: 0;
+    max-width: min(82%, 680px);
+  }
+  .replyWho {
+    margin: 0 0 5px 2px;
+    min-height: 24px;
+    gap: 9px;
+  }
+  .replyWho b {
+    font-size: 14px;
+    color: var(--voice);
+    font-weight: 630;
+  }
+  .replyWho time {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .replyWho small {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .chatSession.iconBtn {
+    border-radius: 7px;
+    color: var(--muted);
+  }
+  .chatSession.iconBtn:is(:hover, :focus-visible, [aria-expanded='true']) {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .replyWho .chatSession {
+    height: 24px;
+    width: 24px;
+    margin-inline: -5px;
+  }
+  .chatSession.iconBtn svg,
+  .replyWho .chatSession svg {
+    width: var(--chatGlyph);
+    height: var(--chatGlyph);
+  }
+  .chatSession > svg {
+    stroke-width: 2.2;
+  }
+  .messageActions {
+    gap: 2px;
+    flex: none;
+    margin-left: 4px;
+  }
+  .messageActions .iconBtn,
+  .roundTop .foldMessages {
+    height: 24px;
+    width: 24px;
+  }
+  .messageActions svg {
+    width: var(--chatGlyph);
+    height: var(--chatGlyph);
+  }
+  @media (hover: hover) {
+    .asked:not(:hover, :focus-within) .messageActions:not(:has([aria-expanded='true'])),
+    .round:not(:hover, :focus-within) .foldMessages[aria-expanded='true'] {
+      opacity: 0;
+    }
+  }
+  .asked footer:not([hidden]) {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 6px 0 0;
+  }
+  .asked footer .btn.ghost {
+    height: 29px;
+    padding: 0 8px;
+    color: var(--body);
+    font-weight: 500;
+  }
+  .asked footer .btn.ghost:hover {
+    color: var(--ink);
+  }
+  .answerText {
+    --tk-line: 0.85em;
+    --tk-rule: var(--hair2);
+    width: fit-content;
+    max-width: min(100%, 620px);
+    padding: 12px 16px;
+    font-size: 15px;
+    line-height: 1.57;
+    color: color-mix(in srgb, var(--ink) 74%, var(--body));
+    border-radius: 5px 18px 18px;
+    background: color-mix(in srgb, var(--voice) 4%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--voice) 11%, transparent);
+  }
+  .replyContext {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--voice);
+    border-left: 2px solid;
+    padding-left: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .replyContext svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .answerText p {
+    color: inherit;
+    font: inherit;
+    white-space: pre-wrap;
+    text-wrap: pretty;
+  }
+  .answerText b {
+    color: var(--ink);
+  }
+  .answerText .tkNear {
+    margin-top: -0.5em;
+  }
+  .answerText .tkItem {
+    column-gap: 6px;
+  }
+  .answerText .tkItem + .tkItem {
+    margin-top: 6px;
+  }
+  .answerText .tkItem > span:first-child {
+    color: var(--muted);
+  }
+  .answerText code {
+    font-size: 0.89em;
+    background: var(--hov);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .answerText pre {
+    overflow-x: auto;
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--inset);
+  }
+  .answerText pre code {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font-size: inherit;
+  }
+  .answerText a {
+    color: var(--accent);
+  }
+  .answerText table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .answerText :is(td, th) {
+    padding: 6px 10px;
+    border: 1px solid var(--hair2);
+  }
+  .decide {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--soft);
+  }
+  .decide > b {
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: var(--accent);
+  }
+  .decide svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .typing {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .typing > .typingMember {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 12px;
+    max-width: 100%;
+  }
+  .typingBubble {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 13px;
+    color: color-mix(in srgb, var(--voice) 75%, var(--ink));
+    padding: 10px 12px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--voice) 8%, var(--surface));
+  }
+  .typingMember[data-waiting] .typingBubble {
+    --voice: var(--caution);
+  }
+  .typingBubble.chatSession {
+    transition: background var(--fast);
+  }
+  .typingBubble.chatSession:is(:hover, :focus-visible, [aria-expanded='true']) {
+    background: color-mix(in srgb, var(--voice) 17%, var(--surface));
+  }
+  .typingBubble > svg {
+    width: var(--chatGlyph);
+    height: var(--chatGlyph);
+    flex: none;
+    opacity: 0.8;
+  }
+  .typingGroup {
+    --voice: var(--muted);
+    display: block;
+    color: var(--body);
+    padding-inline: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .typingGroup > div + div {
+    margin-top: 4px;
+  }
+  .typingGroup [data-waiting] {
+    color: var(--caution);
+  }
+  .typingGroup .typingMember {
+    font-weight: 600;
+    color: color-mix(in srgb, var(--voice) 82%, var(--ink));
+  }
+  .typingName {
+    display: inline;
+    line-height: inherit;
+    border-radius: 3px;
+    overflow-wrap: anywhere;
+  }
+  .typingName:is(:hover, :focus-visible, [aria-expanded='true']) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .typingGroup .typingDots,
+  .answerText .typingDots {
+    vertical-align: middle;
+    margin-inline-start: 8px;
+  }
+  .answerText .tkText > .typingDots {
+    margin-inline-start: 0;
+  }
+  .typingDots {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    flex: none;
+    gap: 4px;
+    height: 14px;
+  }
+  .typingDots > i {
+    height: 5px;
+    width: 5px;
+    background: var(--voice, currentColor);
+    border-radius: 50%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .asked:last-child,
+    .typing > .typingMember:not([data-waiting]),
+    .typingGroup {
+      animation: chatArrival 180ms ease-out;
+    }
+    .typingDots > i {
+      animation: chatTyping 1.15s ease-in-out infinite;
+    }
+    .typingDots > i:nth-child(2) {
+      animation-delay: 140ms;
+    }
+    .typingDots > i:nth-child(3) {
+      animation-delay: 280ms;
+    }
+  }
+}
+
+/* Keyframes must be outside style rules in the bundled stylesheet. */
+@keyframes chatArrival {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes chatTyping {
+  0%,
+  48%,
+  100% {
+    opacity: 0.38;
+    transform: translateY(2px) scale(0.88);
+  }
+  24% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.14);
+  }
+}
+
+/* The dock stays outside the scrolling conversation. */
+.teamPage {
+  .askDock {
+    grid-area: compose;
+    align-self: center;
+    justify-self: center;
+    width: calc(100% - 2 * var(--gutter));
+    max-width: var(--reading);
+    min-width: 0;
+    flex: none;
+    padding-block: 8px 12px;
+  }
+  .ask {
+    position: relative;
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--hair2),
+      var(--float);
+    transition: box-shadow var(--fast);
+  }
+  .ask:focus-within {
+    box-shadow:
+      inset 0 0 0 1.5px var(--accent-edge),
+      0 0 0 3px color-mix(in srgb, var(--accent) 7%, transparent),
+      var(--float);
+  }
+  .ask textarea,
+  .ask textarea:focus {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    height: auto;
+    max-height: min(190px, 24vh);
+    padding: 16px 18px 8px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 15px;
+    resize: none;
+    field-sizing: content;
+  }
+  .mentionPicker {
+    bottom: calc(100% + 9px);
+    left: 0;
+    width: min(330px, 100%);
+    padding: 7px;
+  }
+  .mentionPicker > b {
+    display: block;
+    padding: 6px 10px 9px;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 550;
+  }
+  .mentionPicker [role='listbox'] {
+    max-height: min(28vh, 250px);
+    overflow-y: auto;
+  }
+  .mentionPicker button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 10px;
+    min-height: 45px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .mentionPicker button small {
+    margin-right: auto;
+    font-weight: 400;
+  }
+  .mentionPicker button .lucide {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--chatAccent);
+  }
+  .mentionPicker button:hover {
+    background: var(--hov);
+  }
+  .mentionPicker button[aria-selected='true'] {
+    background: color-mix(in srgb, var(--chatAccent) 14%, transparent);
+    color: var(--ink);
+  }
+  .whom.addressed {
+    display: inline-flex;
+    align-items: center;
+    cursor: default;
+  }
+  .mentionTrigger {
+    color: var(--muted);
+  }
+  .mentionTrigger[aria-expanded='true'] {
+    color: var(--chatAccent);
+    background: var(--hov);
+  }
+  .askEnd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 12px 12px;
+  }
+  .askEnd small {
+    margin-left: auto;
+    text-align: right;
+  }
+  .askEnd .btn:is(.primary, .stopReply) {
+    border-radius: 11px;
+  }
+  &.draftChat .askEnd .btn:is(.primary, .stopReply) {
+    min-width: 84px;
+    font-weight: 600;
+  }
+  .askEnd .btn.primary svg {
+    stroke-width: 2.2;
+  }
+  .whom {
+    gap: 7px;
+    height: max(34px, calc(var(--chatFace) * 0.8));
+    padding: 0 6px;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--ink);
+    min-width: 0;
+    max-width: 42%;
+  }
+  .whom > svg:not(.member) {
+    width: 15px;
+    height: 15px;
+    color: var(--muted);
+  }
+  button.whom:is(:hover, [aria-expanded='true']) > :is(.cut, svg:not(.member)) {
+    color: var(--chatAccent);
+  }
+  .askDetail {
+    padding: 8px 16px 12px;
+    border-top: 1px solid var(--hair);
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    color: var(--muted);
+    max-height: 90px;
+    overflow: auto;
+  }
+  .askDetail b {
+    color: var(--caution);
+  }
+  .askDetail:empty {
+    display: none;
+  }
+  .askHelp,
+  .askHelp span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .askHelp {
+    flex-wrap: wrap;
+    padding: 10px 5px 0;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .askHelp svg {
+    width: 14px;
+    height: 14px;
+  }
+  .askHelp .askKeys {
+    margin-left: auto;
+  }
+  .askKeys kbd:last-child {
+    margin-left: 6px;
+  }
+  .hints {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+    padding-bottom: 14px;
+  }
+  .hints .btn {
+    font-weight: 500;
+    color: var(--body);
+  }
+}
+
+@container work (max-width: 999px) {
+  .teamPage {
+    .questionSpace {
+      display: flex;
+    }
+    .questionSpace > .bar,
+    .asks {
+      background: none;
+      border: 0;
+      padding-inline: var(--gutter);
+    }
+    .questionSpace > .bar .seg {
+      flex: 0 1 auto;
+    }
+    .asks,
+    .questionStart {
+      width: 100%;
+      max-width: calc(var(--reading) + 2 * var(--gutter));
+      margin-inline: auto;
+      flex: 1;
+    }
+    .asks[data-open='true'],
+    .questionStart[data-empty='false'],
+    .newQuestion {
+      display: none;
+    }
+    .asks[data-empty='true'] {
+      display: none;
+    }
+    .scroll.questionScroll {
+      padding-top: 6px;
+    }
+    .roomBar {
+      padding-block: 6px 10px;
+    }
+    .allQuestions {
+      display: flex;
+      margin-bottom: 0;
+      color: var(--muted);
+    }
+  }
+}
+@container work (max-width: 700px) {
+  .teamPage {
+    .questionSpace,
+    .teamSpace {
+      --gutter: 14px;
+    }
+    .askDock {
+      padding-bottom: 10px;
+    }
+    .hints,
+    .askHelp .askKeys {
+      display: none;
+    }
+    .askHelp {
+      padding-top: 4px;
+    }
+    .roomMode,
+    .replyWho > span {
+      display: none;
+    }
+    .roomBar {
+      gap: 8px;
+    }
+    .asked {
+      gap: 8px;
+    }
+    .messageBody {
+      max-width: calc(100% - var(--chatFace) - 8px);
+    }
+    .answerText {
+      font-size: 14px;
+      padding: 10px 13px;
+    }
+    .replyWho {
+      gap: 6px;
+    }
+    .replyWho b {
+      flex-shrink: 1;
+    }
+    .replyWho .messageActions {
+      margin-left: 0;
+    }
+    .typing,
+    .typingMember {
+      gap: 8px;
+    }
+    .typingBubble {
+      padding: 7px 10px;
+    }
+    .askEnd {
+      gap: 6px;
+    }
+    .whom {
+      max-width: 48%;
+    }
+    .whom .crowd .bust:not(:first-child),
+    .whom .crowd em {
+      display: none;
+    }
+    .askEnd .btn {
+      margin-left: auto;
+    }
+
+    .nextRound .btn {
+      height: auto;
+      min-height: 32px;
+      white-space: normal;
+      flex: 0 1 auto;
+    }
+  }
+}
+@container work (max-width: 540px) {
+  .teamPage {
+    .questionSpace > .bar {
+      padding-block: 10px;
+    }
+    .allQuestions {
+      margin-bottom: 0;
+    }
+    .jumpLatest {
+      left: auto;
+      right: 22px;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      translate: none;
+    }
+    .jumpLatest span {
+      display: none;
+    }
+    .round > h1,
+    .round > h2 {
+      font-size: 14px;
+      max-width: 92%;
+      padding: 10px 13px;
+    }
+    .replies {
+      gap: 15px;
+    }
+    .chatFaces .chatPortrait:nth-child(n + 4) {
+      display: none;
+    }
+    .messageBody {
+      width: calc(100% - var(--chatFace) - 8px);
+    }
+    .replyWho small {
+      display: none;
+    }
+    .ask textarea,
+    .ask textarea:focus {
+      min-height: 44px;
+      padding: 12px 14px 4px;
+    }
+    .ask textarea::placeholder {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    .askEnd {
+      padding: 4px 10px 10px;
+    }
+    .askEnd small {
+      order: 1;
+      flex: 1 0 100%;
+      text-align: left;
+      padding-inline: 4px;
+    }
+    .askEnd button.whom:not(:first-child) {
+      gap: 0;
+      padding: 0 8px;
+    }
+    .askEnd button.whom:not(:first-child) .cut {
+      width: 0;
+    }
+    .askEnd .btn:is(.primary, .stopReply) {
+      padding-inline: 10px;
+    }
+    &.draftChat .askEnd .btn:is(.primary, .stopReply) {
+      min-width: 76px;
+    }
+    .questionSpace > .bar .seg button {
+      flex-shrink: 1;
+    }
+  }
+}
+.teamPage .askFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: min(96px, 16vh);
+  overflow: auto;
+  padding: 6px 12px 0;
+}
+.teamPage .askFilesHint {
+  display: block;
+  padding: 7px 9px 5px;
+}
+.teamPage .askFiles button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -5px;
+  border-radius: 5px;
+}
+.teamPage .askFiles button:hover {
+  background: var(--hov);
+}
+.teamPage #pop.people {
+  max-width: calc(100vw - 28px);
+}
+.teamPage #pop .who > span.cut {
+  display: block;
+  flex: none;
+  max-width: 58%;
+}
+.teamPage #pop .who > .bust,
+.teamPage .mentionPicker .member.bust {
+  width: calc(var(--chatFace) * 0.8);
+  height: calc(var(--chatFace) * 0.8);
+}
+.questionDraft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.questionDraft > label {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+.questionDraft > label:first-child {
+  flex: 3 1 180px;
+}
+.questionDraft :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+
+/* When the terminal sits below chat, keep the last reply visible above the composer.
+   The back arrow in the room header still leads to the chat list and Members. */
+@container stage (max-width: 700px) and (max-height: 440px) {
+  .teamPage {
+    .questionSpace:has(> .questionReader) > .bar,
+    .questionSpace .askHelp,
+    .roomName small {
+      display: none;
+    }
+    .roomBar,
+    .scroll.questionScroll {
+      padding-block: 4px;
+    }
+    .chatOptions:not([hidden]) {
+      max-height: calc(100cqh - 90px);
+    }
+    .questionSpace .askDock {
+      padding-block: 4px 8px;
+    }
+    .questionSpace .ask textarea {
+      min-height: 38px;
+      max-height: 64px;
+      padding-block: 10px 2px;
+    }
+  }
+}
+/* The shared details panel sits beside the page, outside .teamPage. */
+.chatSessionPanel .rnHeadTop small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.chatSessionPanel .tmMark {
+  height: var(--chatFace);
+  width: var(--chatFace);
+  border-radius: 50%;
+}
+.chatSessionPanel .tmMark .member {
+  width: 80%;
+  height: 80%;
+}
+.chatSessionPanel > .terminalBox {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-inline: -20px;
+  border: 0;
+  border-radius: 0;
+}
+.chatSessionPanel > .teamApprovals {
+  margin-block: 10px;
+}

@@ -1,16 +1,20 @@
-import type { Live } from '@fledgent/contracts'
-import { memo, useMemo } from 'react'
+import type { Live, LiveTree } from '@fledgent/contracts'
+import { ChevronDown } from 'lucide-react'
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
 import { Canvas } from '../../components/canvas/Canvas'
 import type { Flow } from '../../components/canvas/Lights'
-import { useAwake, usePorts, useStill } from '../../components/canvas/useBoard'
+import { port, useAwake, usePorts, useStill } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useShared } from '../../lib/useSteady'
 import type { Usual } from './effort'
-import { branches, places, servers, type Place, type Session, type Task } from './model'
+import { groupSessions, morePort, rowOf, treePort, type Row } from './groups'
+import type { Session, Task } from './model'
 import { filesPort, serversPort, taskPort, type Open, type Selection } from './nodes'
+import type { Matches } from './RunningSearch'
+import { MatchPopover } from './MatchPopover'
 import { Outside } from './Outside'
-import { Places } from './Places'
+import { PlaceHead, Places } from './Places'
 import { SessionCard } from './SessionCard'
 import { FilesNode, ServersNode } from './QuietNodes'
 import { TaskNode } from './TaskNode'
@@ -18,63 +22,122 @@ import { TaskNode } from './TaskNode'
 type Props = {
   agent: string
   root: string
-  /** What runs now. The map shows it as soon as it stands still. */
   news: { live: Live; sessions: Session[] }
   usual?: Usual
   board: CanvasBoard
-  /** The node whose details are open. */
   sel?: Selection
+  matches?: Matches
   open: Open
 }
 
-/** One that ends leaves soon, also when nobody can see it. */
-const hasEnded = (s: Session) => !!s.ended
-/** They were asked for something, so light runs to them. */
 const asks: Task['kind'][] = ['agent', 'question', 'workflow']
 
-function chosenPort(sel: Selection | undefined, where: Place[]) {
+function chosenPort(sel?: Selection) {
   if (!sel) return ''
   if (sel.pane === 'session') return sel.id
   if (sel.pane === 'task') return taskPort(sel.session, sel.id)
   if (sel.pane === 'files' || sel.pane === 'file') return filesPort(sel.session)
   if (sel.pane === 'servers') return serversPort(sel.session)
-  if (sel.pane === 'tree') return where.find((p) => p.tree?.id === sel.id)?.port ?? ''
+  if (sel.pane === 'tree') return treePort(sel.id)
   return sel.pane
 }
 
-/**
- * Folder and worktrees, the sessions in them, and what each session runs. A session that is dragged
- * takes along what it runs, and so does a sub-agent or a workflow.
- */
-export const Board = memo(function Board({ agent, root, news, usual, board, sel, open }: Props) {
+/** The project feeds the host applications. Each session appears once, inside its actual checkout. */
+export const Board = memo(function Board({
+  agent,
+  root,
+  news,
+  usual,
+  board,
+  sel,
+  matches,
+  open,
+}: Props) {
   const { t } = useI18n()
   const { live, sessions: all } = useStill(board, news)
-  const sessions = useAwake(board, all, hasEnded)
-  const where = useShared(useMemo(() => places(sessions, live.trees), [sessions, live.trees]))
-  const rows = useMemo(() => sessions.map((s) => ({ s, own: branches(s) })), [sessions])
-  // The map is measured again only when something on it comes, goes or changes its place.
-  const shape = JSON.stringify([
-    where.map((p) => [p.port, p.sessions, p.lent]),
-    rows.map(({ s, own }) => [
-      s.id,
-      s.state,
-      !!s.files.length,
-      !!servers(s).length,
-      own.map((b) => [b.task.id, !!b.task.ended, b.kids.map((k) => [k.task.id, !!k.task.ended])]),
-    ]),
-    live.programs.map((p) => p.pid),
-  ])
-  const port = usePorts(board, chosenPort(sel, where), shape)
-
-  const flows = useMemo(() => {
+  // The current result may be a task that started after its row went off screen.
+  const owner = matches?.current?.session
+  const refresh = useCallback((s: Session) => !!s.ended || s.id === owner, [owner])
+  const sessions = useAwake(board, all, refresh)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  const toggle = useCallback(
+    (id: string, on: boolean) =>
+      setExpanded((old) => {
+        const next = new Set(old)
+        if (on) next.add(id)
+        else next.delete(id)
+        return next
+      }),
+    [],
+  )
+  // Counts and ownership still follow sessions that are outside the viewport.
+  const selected = sel?.pane === 'session' ? sel.id : sel && 'session' in sel ? sel.session : undefined
+  // A broad query must not open hundreds of cards. Always include the current result.
+  const reveal = useMemo(() => {
+    if (!matches) return
+    const owners = new Set<string>()
+    const tasks = new Set<string>()
+    const { hits, current } = matches
+    for (const hit of hits) {
+      if (!hit.session || (hits.length > 10 && hit !== current)) continue
+      owners.add(hit.session)
+      if (hit.task) tasks.add(hit.session)
+    }
+    return { owners, tasks }
+  }, [matches])
+  const groups = useMemo(
+    () => groupSessions(all, live.trees, t, expanded, selected, reveal?.owners),
+    [all, live.trees, t, expanded, selected, reveal],
+  )
+  const hosts = useShared(groups.hosts)
+  const places = useShared(groups.places)
+  const task = sel?.pane === 'task' ? sel : undefined
+  const rows = useShared(
+    useMemo(() => {
+      const byId = new Map(sessions.map((s) => [s.id, s]))
+      return places.flatMap((place) =>
+        place.sessions.map((id) =>
+          rowOf(
+            byId.get(id)!,
+            expanded.has(id) || !!reveal?.tasks.has(id),
+            id === task?.session ? task.id : undefined,
+          ),
+        ),
+      )
+    }, [sessions, places, expanded, task, reveal]),
+  )
+  const byId = useMemo(() => new Map(rows.map((row) => [row.s.id, row])), [rows])
+  // Meter values, titles and clocks do not change the graph. ResizeObserver handles size changes.
+  const shape = useMemo(
+    () =>
+      JSON.stringify(
+        rows.map(({ s, shown, to }) => [
+          s.id,
+          to,
+          shown.map(({ kids }) => kids.map(({ task }) => task.id)),
+        ]),
+      ),
+    [rows],
+  )
+  usePorts(board, chosenPort(sel), shape, hosts, places, !!live.programs.length)
+  useLayoutEffect(() => {
+    board.pointing.filter(
+      matches?.hits.map((hit) => hit.id),
+      matches?.current?.id,
+    )
+  }, [board, matches])
+  useLayoutEffect(() => {
+    if (matches?.current) board.show(matches.current.id)
+  }, [board, matches?.current?.id])
+  const flow = useMemo(() => {
     const map = new Map<string, Flow>()
-    for (const { s, own } of rows) {
+    for (const { s, shown } of rows) {
       if (s.state !== 'working' || s.ended) continue
-      // Light runs to the agent while it reads, and to the folder while it changes something.
       const out = s.doing?.act === 'edit' || s.doing?.act === 'run'
-      for (const p of where)
-        if (p.sessions.includes(s.id)) map.set(p.port + '-' + s.id, out ? 'back' : 'on')
-      for (const { task, kids } of own) {
+      const host = groups.sources.get(s.id)!
+      map.set('folder-' + host.id, 'on')
+      map.set(host.id + '-' + s.id, out ? 'back' : 'on')
+      for (const { task, kids } of shown) {
         const to = taskPort(s.id, task.id)
         if (task.ended) continue
         if (asks.includes(task.kind)) map.set(s.id + '-' + to, 'on')
@@ -82,66 +145,144 @@ export const Board = memo(function Board({ agent, root, news, usual, board, sel,
         for (const k of kids) if (!k.task.ended) map.set(to + '-' + taskPort(s.id, k.task.id), 'on')
       }
     }
-    return map
-  }, [rows, where])
-  const flow = (l: Link) => flows.get(keyOf(l))
+    return (link: Link) => map.get(keyOf(link))
+  }, [rows, groups])
 
+  const current = matches?.current
+  const reading =
+    sel &&
+    'match' in sel &&
+    sel.match &&
+    chosenPort(sel) === current?.id &&
+    current.message?.hits.includes(sel.match.hit)
+  const overlay = matches && current && !reading && (
+    <MatchPopover
+      key={JSON.stringify([matches.query, current.id])}
+      {...{ board, current, open }}
+      rows={matches.rows}
+      conversations={matches.conversations}
+      showConversation={() => matches.choose(matches.hits[0].id)}
+    />
+  )
   return (
-    <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow}>
-      <Places
-        agent={agent}
-        root={root}
-        live={live}
-        sessions={all}
-        places={where}
-        port={port}
-        open={open}
-      />
-      <div className="rnRows">
-        {rows.map(({ s, own }) => (
-          <div className="rnRow" key={s.id} data-ended={!!s.ended} data-move={s.id} data-loose>
-            <SessionCard {...{ s, root, usual, port, open }} trees={live.trees} />
-            <div className="rnBranches">
-              {own.map(({ task, kids }) => (
-                <div
-                  className="rnBranch"
-                  key={task.id}
-                  data-kids={kids.length > 0}
-                  data-move={taskPort(s.id, task.id)}
-                  data-loose
-                >
-                  <TaskNode
-                    session={s.id}
-                    task={task}
-                    kids={kids.map((k) => taskPort(s.id, k.task.id)).join(' ')}
-                    trees={live.trees}
-                    port={port}
-                    open={open}
-                  />
-                  {kids.length > 0 && (
-                    <div className="rnKids">
-                      {kids.map((k) => (
-                        <TaskNode
-                          key={k.task.id}
-                          session={s.id}
-                          task={k.task}
-                          depth={k.depth}
-                          trees={live.trees}
-                          port={port}
-                          open={open}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+    <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow} overlay={overlay}>
+      <Places {...{ agent, root, live, hosts, open }} sessions={all} />
+      <div className="rnGroups">
+        {places.map((place) => (
+          <section key={place.id} className="rnGroup">
+            <PlaceHead {...{ place, root, open }} branch={live.branch} />
+            <div className="rnRows">
+              {place.sessions.map((id) => (
+                <SessionRow
+                  key={id}
+                  row={byId.get(id)!}
+                  host={groups.sources.get(id)!.name}
+                  {...{ root, usual, open, toggle }}
+                  trees={live.trees}
+                />
               ))}
-              {s.files.length > 0 && <FilesNode s={s} port={port} open={open} />}
-              {servers(s).length > 0 && <ServersNode s={s} port={port} open={open} />}
             </div>
-          </div>
+            {place.tree && place.linked.length > 0 && (
+              <button
+                className="rnMore rnShowSessions"
+                {...port(place.id + '/:linked', '', place.linked.join('\n'))}
+                data-bounds
+                onClick={() => open({ pane: 'tree', id: place.tree!.id })}
+              >
+                {t('running.linkedTasks', { count: place.linked.length })}
+              </button>
+            )}
+            {!!place.more && (
+              <button
+                className="rnMore rnShowSessions"
+                {...port(morePort(place.id))}
+                data-bounds
+                aria-expanded={place.expanded}
+                onClick={() => toggle(place.id, !place.expanded)}
+              >
+                <ChevronDown />
+                {place.expanded ? t('terminals.less') : t('running.showSessions', { count: place.more })}
+              </button>
+            )}
+          </section>
         ))}
         {live.programs.length > 0 && <Outside live={live} port={port} open={open} />}
       </div>
     </Canvas>
+  )
+})
+
+const SessionRow = memo(function SessionRow({
+  row,
+  host,
+  root,
+  trees,
+  usual,
+  open,
+  toggle,
+}: {
+  row: Row
+  host: string
+  root: string
+  trees: LiveTree[]
+  usual?: Usual
+  open: Open
+  toggle: (id: string, on: boolean) => void
+}) {
+  const { t } = useI18n()
+  const { s, to, shown, more, expanded, hasServers } = row
+  return (
+    <div className="rnRow" data-ended={!!s.ended} data-move={s.id} data-loose>
+      <SessionCard {...{ s, host, root, usual, to, port, open, trees }} />
+      {to && (
+        <div className="rnBranches">
+          {shown.map(({ task, kids }) => (
+            <div
+              className="rnBranch"
+              key={task.id}
+              data-kids={kids.length > 0}
+              data-move={taskPort(s.id, task.id)}
+              data-loose
+            >
+              <TaskNode
+                session={s.id}
+                task={task}
+                kids={kids.map((k) => taskPort(s.id, k.task.id)).join(' ')}
+                {...{ trees, port, open }}
+              />
+              {kids.length > 0 && (
+                <div className="rnKids">
+                  {kids.map((k) => (
+                    <TaskNode
+                      key={k.task.id}
+                      session={s.id}
+                      task={k.task}
+                      depth={k.depth}
+                      {...{ trees, port, open }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+          {!!more && (
+            <button
+              className="rnMore"
+              {...port(morePort(s.id))}
+              aria-expanded={expanded}
+              onClick={() => {
+                if (row.selectedBeyondLimit) open({ pane: 'session', id: s.id })
+                toggle(s.id, !expanded)
+              }}
+            >
+              <ChevronDown />
+              {expanded ? t('terminals.less') : t('running.showTasks', { count: more })}
+            </button>
+          )}
+          {s.files.length > 0 && <FilesNode s={s} port={port} open={open} />}
+          {hasServers && <ServersNode s={s} port={port} open={open} />}
+        </div>
+      )}
+    </div>
   )
 })

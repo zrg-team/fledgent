@@ -20,6 +20,7 @@ import { names } from '../../lib/clients'
 import { memory } from '../../services/api'
 import { Composer, type PlaceItem } from './Composer'
 import { kindIcons } from './kinds'
+import { MemberMemory } from './MemberMemory'
 import { MemoryEditor, type Draft } from './MemoryEditor'
 import { MemoryText } from './MemoryText'
 import { able, below, inOrder, isCut, isLost, isStart, later, placeName, readerOf } from './model'
@@ -123,6 +124,7 @@ export function MemoryDetails({
         op: 'memorySave',
         ...{ item: card.id, seen: d.seen, place: d.place, kind: d.kind },
         ...{ title: d.title.trim() || undefined, text: d.text, clients: card.clients },
+        ...(d.search !== null && { search: d.search }),
       }),
     )
     if (saved) edit(undefined)
@@ -196,7 +198,7 @@ export function MemoryDetails({
           ? button(t('memory.edit'), () =>
               edit({
                 ...{ kind: card.kind, place: card.place, text: full.text.trimEnd(), seen: full.seen },
-                title: isStart(card.title, text) ? '' : card.title,
+                ...{ title: isStart(card.title, text) ? '' : card.title, search: full.search },
               }),
             )
           : whole
@@ -255,11 +257,18 @@ export function MemoryDetails({
           </button>
         </div>
       )}
-      <Readers full={full} here={here} busy={busy} change={again} />
+      {card.member ? (
+        <section>
+          <h3>{t('memory.known')}</h3>
+          <MemberMemory id={card.member} project={ctx.db.agents.find((a) => a.id === card.place)} />
+        </section>
+      ) : (
+        <Readers full={full} here={here} busy={busy} change={again} />
+      )}
       {(near.length > 0 || full.missing.length > 0) && (
         <section>
           <h3>{t('memory.near')}</h3>
-          <div className="memPicks">
+          <div className="picks">
             {near.map((n) => {
               const Icon = kindIcons[n.kind]
               return (
@@ -297,6 +306,7 @@ export function MemoryDetails({
         <Facts
           rows={[
             [t('memory.changed'), fmt.time(card.at)],
+            [t('memory.searchField'), full.search],
             [t('memory.forPaths'), card.paths?.join(', ')],
             [
               t('memory.session'),

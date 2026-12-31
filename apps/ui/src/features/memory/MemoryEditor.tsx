@@ -1,5 +1,6 @@
 import {
   maxMemory,
+  maxSearchWords,
   maxToldText,
   memoryKinds,
   type MemoryFull,
@@ -19,6 +20,8 @@ export type Draft = {
   place: string
   title: string
   text: string
+  /** Other words that it is found by. Null where there is no place for them. */
+  search: string | null
   /** The version that it was made from. */
   seen: string
 }
@@ -100,6 +103,18 @@ export function MemoryEditor({
           <small>{t('memory.chars', { count: fmt.number(d.text.length), max: fmt.number(most) })}</small>
         )}
       </label>
+      {d.search !== null && (
+        <label className="formPart">
+          <span className="formName">{t('memory.searchField')}</span>
+          <input
+            maxLength={maxSearchWords}
+            value={d.search}
+            placeholder={t('memory.searchHint')}
+            onChange={(e) => change({ ...d, search: e.target.value })}
+          />
+          <small>{t('memory.searchAbout')}</small>
+        </label>
+      )}
       <div className="formPair even">
         <div className="formPart">
           <span className="formName">{t('memory.kindOf')}</span>
@@ -116,15 +131,17 @@ export function MemoryEditor({
             })}
           />
         </div>
-        <div className="formPart">
-          <span className="formName">{t('memory.forPlace')}</span>
-          <Pick
-            label={t('memory.forPlace')}
-            chosen={d.place}
-            choose={(place) => change({ ...d, place })}
-            items={places}
-          />
-        </div>
+        {!card.member && (
+          <div className="formPart">
+            <span className="formName">{t('memory.forPlace')}</span>
+            <Pick
+              label={t('memory.forPlace')}
+              chosen={d.place}
+              choose={(place) => change({ ...d, place })}
+              items={places}
+            />
+          </div>
+        )}
       </div>
       {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
       <div className="memSave">

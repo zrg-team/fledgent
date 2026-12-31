@@ -98,8 +98,9 @@ test('a button that shows only an icon has a name and says it', () => {
 test('every class in the styles is used', () => {
   const words = new Set(files.flatMap((name) => read(name).match(/[A-Za-z_][\w-]*/g) ?? []))
   const unused = [],
-    // The terminal and the icons come with classes of their own, and the marks of a cover are counted.
-    elsewhere = /^(xterm|slider$|lucide$|m\d$)/
+    // The terminal, the editor of a task and the icons come with classes of their own, and the marks
+    // of a cover are counted.
+    elsewhere = /^(xterm|ProseMirror|slider$|lucide$|m\d$)/
   for (const name of fs.readdirSync(root + '/styles').filter((x) => x.endsWith('.css'))) {
     const css = read('styles/' + name)
       .replace(/\/\*[^]*?\*\//g, '')
@@ -195,7 +196,8 @@ test('every panel at the right stands in the same frame', () => {
 })
 
 test('the group with the best hit comes first, and each shows only its first rows', async () => {
-  const { rank, settle, shorten, within } = await load('features/search/rank')
+  const { rank, settle, shorten } = await load('features/search/rank')
+  const { fromMark, within } = await load('lib/marks')
   const row = (group, score) => ({ group, score, text: 'shop' })
   const all = [row('files', 0.7), row('sessions', 0.9), row('go', 0.9), row('files', 1.2)]
   const ranked = shorten(rank(all, ['shop']), new Set())
@@ -225,6 +227,14 @@ test('the group with the best hit comes first, and each shows only its first row
   assert.deepEqual(within([[2, 6]], 4), [[0, 2]])
   assert.deepEqual(within([[2, 6]], 0, 4), [[2, 4]])
   assert.deepEqual(within([[0, 3]], 3), [])
+
+  // A narrow line begins a few words before the first word that was found.
+  const long = 'Every change goes into a local list first, and then the release goes out',
+    at = long.indexOf('release')
+  const [line, [[from, to]]] = fromMark(long, [[at, at + 7]])
+  assert.deepEqual([line, line.slice(from, to)], ['…and then the release goes out', 'release'])
+  assert.deepEqual(fromMark(long, [[6, 12]]), [long, [[6, 12]]])
+  assert.deepEqual(fromMark('', []), ['', []])
 })
 
 test('a direct match in any group beats scattered letters, regardless of the number of hits', async () => {

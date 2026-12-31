@@ -2,7 +2,10 @@
 //! window is open.
 use super::{learn::Mode, Service, AWAKE};
 use crate::{
-    clients::{profile::refresh, routes::keep_turned_on},
+    clients::{
+        profile::{auto_refresh, needs_auto_refresh, refresh},
+        routes::keep_turned_on,
+    },
     fault::{message, Res},
     helpers::Follow,
     home::{random, there},
@@ -98,7 +101,17 @@ impl Service {
             found || a.profiles != before
         })?;
         let agents = self.pool.get()?.list()?;
-        agents.iter().try_for_each(|a| self.rouse(a))
+        for a in &agents {
+            // A new app can change the profile template without changing the project's rules.
+            if needs_auto_refresh(&self.world, a) {
+                let _ = self.pool.get()?.change(&a.id, a.version, |x| {
+                    auto_refresh(&self.world, x);
+                    Ok(())
+                });
+            }
+            self.rouse(a)?;
+        }
+        Ok(())
     }
     /// What `fledgent-wait` needs to know. See `engines/wait/src/rest.rs`.
     pub(super) fn errand(

@@ -10,6 +10,9 @@ use std::path::PathBuf;
 
 pub struct Claude;
 impl Own for Claude {
+    fn marks(&self) -> &'static [&'static str] {
+        &["${CLAUDE_"]
+    }
     fn in_project(&self) -> &'static [&'static str] {
         &[".claude/skills"]
     }

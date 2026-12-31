@@ -24,7 +24,9 @@ export const SetUp = {
   tidy: z.object({ client: Client.optional(), language: z.string().min(1).max(40) }).strict().optional(),
   /** It learns from its sessions. */
   sessions: z.boolean().optional(),
+  /** The two features that make requests smaller. */
   freehand: z.boolean().optional(),
+  onDemand: z.boolean().optional(),
   instructions: Instructions.optional(),
 }
 

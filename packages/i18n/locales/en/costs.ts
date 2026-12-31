@@ -1,8 +1,7 @@
 export const costs = {
   title: 'Costs & usage',
-  subtitle: 'Everything on this machine · Updated {time} · USD',
+  subtitle: 'Everything on this machine',
   subtitleEmpty: 'Collected from the history of all agents on this machine.',
-  updated: 'Updated {time}',
   costPer_day: 'Cost per day',
   costPer_week: 'Cost per week',
   costPer_month: 'Cost per month',
@@ -10,7 +9,6 @@ export const costs = {
   tokensPer_week: 'Tokens per week',
   tokensPer_month: 'Tokens per month',
   subtitleAgentEmpty: 'Collected from the history of {name}.',
-  agentNote: 'Data by local date. Estimated at API prices, so this is not your bill.',
   input: 'Input',
   output: 'Output',
   cacheRead: 'Cache read',

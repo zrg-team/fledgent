@@ -30,7 +30,7 @@ export const notices: Translated<'notices'> = {
   title_clean: 'Đang dọn dẹp bộ nhớ',
   title_app: 'Đang thiết lập ứng dụng',
   title_checkSkills: 'Đang đếm số lần dùng skill',
-  title_tidy: 'Đang so sánh các ghi nhớ',
+  title_tidy: 'Đang tối ưu bộ nhớ',
   phase_finding: 'Đang tìm các phiên của repo',
   phase_reading: 'Đang đọc các phiên',
   phase_storage: 'Đang xử lý các tệp',

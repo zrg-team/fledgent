@@ -16,6 +16,8 @@ const which = {
   client: Client.optional(),
   /** Last used before this moment. */
   before: when.optional(),
+  /** Last used at this moment or later. */
+  after: when.optional(),
   text: z.string().max(200).optional(),
   packed: z.boolean().optional(),
   /** Leaves out what a client made for itself, such as an automatic review. */
@@ -30,9 +32,19 @@ export const StorageAsk = z.discriminatedUnion('op', [
     .object({
       op: z.literal('storageSessions'),
       ...which,
+      /** Only those in which this member of a team works or has worked. `main` means nobody of the team. */
+      member: z.string().min(1).max(100).optional(),
       sort: z.enum(['size', 'new', 'old']).optional(),
       from: z.number().int().nonnegative().optional(),
       count: z.number().int().min(1).max(500),
+    })
+    .strict(),
+  /** The newest sessions of each member of a team, without those that the app has in its own list. */
+  z
+    .object({
+      op: z.literal('storageTeam'),
+      agent: z.string().min(1).max(100),
+      each: z.number().int().min(1).max(50),
     })
     .strict(),
   /** Only the IDs, to change all sessions that match. */
@@ -88,6 +100,9 @@ export type StorageTotals = { at: number; rows: StorageRow[] }
 
 /** One conversation with an agent, and the room that it takes. */
 export type StoredSession = {
+  /** The member of the team that works in it. */
+  member?: string
+  memberName?: string
   id: string
   client: Client
   /** The client's own ID, which its resume command takes. */
@@ -115,6 +130,8 @@ export type StoredSession = {
   runs?: { terminal?: string }
 }
 export type StoredPage = { total: number; bytes: number; list: StoredSession[] }
+/** `total` also counts those that are not in `list`. */
+export type TeamSessions = Record<string, { total: number; list: StoredSession[] }>
 export type StoredIds = {
   ids: string[]
   bytes: number

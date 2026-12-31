@@ -1,0 +1,489 @@
+/*
+ * The panel of one member, see MemberPanel.tsx. It reads like a page about somebody, and not like a form:
+ * the name, the role, the instructions and the rules are text that is changed where it stands. Below them,
+ * each line has its icon in one narrow column and its words in the other.
+ */
+.memberSide {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: clamp(350px, 30vw, 430px);
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  margin: 12px 12px 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--hair2);
+  border-radius: 14px;
+  background: var(--nav);
+  box-shadow: var(--lift);
+  container: memberSide / inline-size;
+
+  .sideScroll {
+    flex: 1;
+    min-height: 0;
+    padding: 0 calc(20px - var(--bar)) 22px 20px;
+    scroll-padding-top: 52px;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    overflow-wrap: anywhere;
+  }
+  /* What goes by below it fades out. */
+  .sideTop {
+    position: absolute;
+    z-index: 3;
+    inset: 0 var(--bar) auto 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 0 10px 20px;
+    background: linear-gradient(var(--nav) 70%, transparent);
+    pointer-events: none;
+  }
+  .sideTop button {
+    pointer-events: auto;
+  }
+  .memberState {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .memberState > svg {
+    width: 14px;
+    height: 14px;
+    color: var(--accent);
+  }
+  .memberState > .link {
+    padding: 4px 6px;
+    margin-left: -2px;
+  }
+
+  /* Who it is */
+  .portrait {
+    position: relative;
+    display: block;
+    width: 100%;
+    border-radius: 12px;
+  }
+  .portrait > .memberStage {
+    height: 196px;
+    background: none;
+  }
+  /* The light ends softly on all sides, there is no frame around it. */
+  .portrait > .memberStage::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -26px;
+    background:
+      radial-gradient(
+        ellipse at 50% 66%,
+        color-mix(in oklab, var(--dye) 34%, transparent),
+        transparent 66%
+      ),
+      radial-gradient(circle, rgb(var(--veil) / 9%) 1px, transparent 1px) 50% 0 / 12px 12px;
+    mask-image: radial-gradient(56% 40% at 50% 60%, #000 25%, transparent);
+  }
+  .portraitChange {
+    position: absolute;
+    right: 0;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 550;
+    transition: background-color var(--fast);
+  }
+  .portraitChange > svg {
+    width: 15px;
+    height: 15px;
+  }
+  .portraitChange > span {
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    transition:
+      max-width 0.24s var(--ease),
+      opacity var(--fast);
+  }
+  .portrait:is(:hover, :focus-visible) > .portraitChange {
+    background: var(--hov);
+    color: var(--ink);
+  }
+  .portrait:is(:hover, :focus-visible) > .portraitChange > span {
+    max-width: 160px;
+    margin-left: 7px;
+    opacity: 1;
+  }
+  .teamApprovals {
+    margin: 2px 0 14px;
+  }
+  h2 {
+    position: relative;
+    margin-top: 6px;
+    font-size: 20px;
+    font-weight: 620;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+  .memberRole {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .acts {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .acts > .btn {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+  .memberWork {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    margin-top: 14px;
+  }
+  .memberWork > h4 {
+    margin: 0 0 3px;
+  }
+
+  /* A line that leads somewhere, opens something below it, or is a choice. */
+  .memberLine {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) 14px;
+    align-items: center;
+    gap: 12px;
+    width: calc(100% + 16px);
+    height: auto;
+    min-height: 38px;
+    margin-inline: -8px;
+    padding: 8px;
+    border-radius: 9px;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font-size: 13.5px;
+    font-weight: 400;
+    text-align: left;
+  }
+  .memberLine:is(:hover, [aria-haspopup][aria-expanded='true']) {
+    background: var(--hov);
+    box-shadow: none;
+  }
+  .memberLine > svg {
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+  }
+  .memberLine > svg:last-child {
+    width: 14px;
+    height: 14px;
+    transition: rotate var(--fast);
+  }
+  .memberLine:not([aria-haspopup])[aria-expanded='true'] > svg:last-child {
+    rotate: 90deg;
+  }
+  .memberLine .col,
+  .toolsOf .col {
+    gap: 1px;
+  }
+  /* A session is one short line, because there can be many of them. */
+  .memberLine.session {
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 32px;
+    padding-block: 5px;
+  }
+  .session.rest {
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .session > small {
+    display: flex;
+    align-items: center;
+    white-space: pre;
+  }
+  .session > small > svg {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+  }
+  .session[data-s='working'] > small > svg {
+    color: var(--accent);
+  }
+  .session[data-s='waiting'] > small {
+    color: inherit;
+  }
+  .memberLine[data-stage='in-progress'] > svg:first-child {
+    color: var(--term-blue, var(--accent));
+  }
+  .memberLine[data-s='waiting'] {
+    background: var(--caution-soft);
+    color: var(--caution);
+  }
+  .memberLine[data-s='waiting'] > svg {
+    color: inherit;
+  }
+  [data-tone='ask'] {
+    color: var(--caution);
+  }
+
+  /* What it is there for */
+  .memberText {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--hair);
+  }
+  .memberPrompt {
+    color: var(--body);
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  h4 {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .memberRules {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .memberRules > li {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) 28px;
+    gap: 12px;
+    align-items: start;
+    min-height: 24px;
+    line-height: 1.5;
+  }
+  .memberRules > li > svg {
+    width: 15px;
+    height: 15px;
+    margin-top: 3px;
+    color: var(--accent);
+  }
+  .memberRules .iconBtn {
+    margin: -4px 0;
+  }
+
+  /* What it can use */
+  .memberParts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hair);
+  }
+  .need {
+    margin: 4px 0 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--caution-soft);
+  }
+  .memberPartBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    padding-bottom: 14px;
+  }
+  .memberPartBody > input,
+  .kitShared > input {
+    width: calc(100% - 28px);
+    margin: 3px 0 5px 28px;
+  }
+  .kitRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+    margin-inline: -8px;
+    padding: 5px 8px;
+    border-radius: 9px;
+    font-weight: 400;
+  }
+  .kitRow:hover {
+    background: var(--hov);
+  }
+  label.kitRow {
+    padding-left: 36px;
+    cursor: pointer;
+  }
+  .toolsOf {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: center;
+    justify-content: stretch;
+    gap: 12px;
+    min-width: 0;
+    text-align: left;
+  }
+  .toolsOf > .col {
+    grid-column: 2;
+  }
+  .toolsOf > svg {
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+    transition: rotate var(--fast);
+  }
+  .toolsOf[aria-expanded='true'] > svg {
+    rotate: 90deg;
+  }
+  .toolsOf:disabled {
+    opacity: 0.7;
+  }
+  .kitMore {
+    grid-column: 1/-1;
+    padding: 6px 0 6px 28px;
+    color: var(--body);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  /* What takes something away shows up when somebody is at the line. */
+  .kitRow > .iconBtn,
+  .memberRules .iconBtn {
+    opacity: 0;
+    transition: opacity var(--fast);
+  }
+  :is(.kitRow, .memberRules > li):is(:hover, :focus-within) > .iconBtn,
+  .iconBtn[aria-expanded='true'] {
+    opacity: 1;
+  }
+  .kitAdd {
+    justify-content: flex-start;
+    justify-self: start;
+    gap: 12px;
+    min-height: 34px;
+    max-width: calc(100% + 16px);
+    margin-inline: -8px;
+    padding: 5px 12px 5px 8px;
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .kitAdd:is(:hover, [aria-expanded='true']) {
+    background: var(--hov);
+    color: var(--ink);
+  }
+  .kitAdd > svg {
+    width: 16px;
+    height: 16px;
+    color: var(--accent);
+  }
+  .kitWord {
+    margin-left: 28px;
+  }
+  .kitWord {
+    justify-self: start;
+    margin-top: 5px;
+    line-height: 1.5;
+  }
+  .tools {
+    display: grid;
+    gap: 2px;
+  }
+  .tools label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .tools label small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tools label small > svg {
+    width: 12px;
+    height: 12px;
+  }
+  .memberNote {
+    align-items: start;
+    padding: 7px 8px 7px 36px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .memberNote > .col {
+    gap: 5px;
+  }
+  .memberNote > .iconBtn {
+    margin: -3px 0;
+  }
+  .memberNoteTitle {
+    font-weight: 600;
+  }
+  .memberNoteWords {
+    display: grid;
+    gap: 5px;
+  }
+  .memberForm {
+    display: grid;
+    gap: 8px;
+    margin: 6px 0 8px 28px;
+  }
+}
+/* The page has no room for both. */
+@container teamLayout (max-width: 735px) {
+  .memberSide {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* The icons go before the words do. */
+@container memberSide (max-width: 385px) {
+  .memberSide .acts > .btn > svg {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .memberSide :is(.kitRow > .iconBtn, .memberRules .iconBtn) {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .memberSide .sideScroll {
+    scroll-behavior: smooth;
+  }
+  .portrait:hover .member {
+    animation: agent-hop 1s var(--ease);
+  }
+}
+
+/* A choice from a longer list, in a menu. */
+.kitSearch {
+  margin: 1px 0 5px;
+}
+.kitItems {
+  display: grid;
+  grid-auto-rows: max-content;
+  max-height: min(340px, 46vh);
+  overflow: auto;
+}
+.kitItems > small {
+  padding: 8px 10px;
+}

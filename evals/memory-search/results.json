@@ -1,0 +1,58 @@
+{
+  "48 notes": {
+    "agents": {
+      "easy": [30, 30],
+      "hard": [15, 15],
+      "agent": [41, 42],
+      "none": 2
+    },
+    "page": {
+      "easy": [30, 30],
+      "hard": [15, 15],
+      "agent": [41, 42],
+      "none": 2
+    }
+  },
+  "48 notes, with search words": {
+    "agents": {
+      "easy": [30, 30],
+      "hard": [45, 45],
+      "agent": [46, 46],
+      "none": 7
+    },
+    "page": {
+      "easy": [30, 30],
+      "hard": [45, 45],
+      "agent": [46, 46],
+      "none": 7
+    }
+  },
+  "648 notes": {
+    "agents": {
+      "easy": [30, 30],
+      "hard": [14, 14],
+      "agent": [40, 40],
+      "none": 2
+    },
+    "page": {
+      "easy": [30, 30],
+      "hard": [14, 14],
+      "agent": [40, 40],
+      "none": 2
+    }
+  },
+  "648 notes, with search words": {
+    "agents": {
+      "easy": [30, 30],
+      "hard": [34, 39],
+      "agent": [45, 45],
+      "none": 8
+    },
+    "page": {
+      "easy": [29, 29],
+      "hard": [35, 40],
+      "agent": [45, 45],
+      "none": 8
+    }
+  }
+}

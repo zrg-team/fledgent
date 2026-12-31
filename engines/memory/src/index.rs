@@ -25,6 +25,9 @@ static LINK: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The notes that a text names, with the title that it gives them.
 pub fn names(text: &str) -> Vec<(String, Option<String>)> {
+    if !text.contains('[') {
+        return vec![];
+    }
     let found = LINK.captures_iter(text).filter_map(|c| match (c.get(2), c.get(3)) {
         (Some(file), _) => {
             let file = file.as_str().trim_start_matches("./").replace("%20", " ");

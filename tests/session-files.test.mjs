@@ -86,6 +86,61 @@ test('absolute paths on Unix are rooted and case sensitive', () => {
   assert.equal(at(mock.toUpperCase()), undefined)
 })
 
+test('an exact project link can be opened before it is a session result', () => {
+  const link = (text) => findFile(files, text, root, { session: 'thread-1' })
+  for (const text of [
+    './design/old/../Mock%20Up.png',
+    'design/Mock Up.png',
+    root + '\\design\\Mock Up.png',
+    'file://localhost/C:/Users/sam/Projects/OAgent/design/Mock%20Up.png',
+    'file:/C:/Users/sam/Projects/OAgent/design/Mock%20Up.png',
+    'file://C:/Users/sam/Projects/OAgent/design/Mock%20Up.png',
+    '/c/Users/sam/Projects/OAgent/design/Mock Up.png',
+  ]) {
+    assert.deepEqual(link(text), { path: 'design/Mock Up.png', line: undefined }, text)
+  }
+  assert.deepEqual(link('other/code.ts#L16C9'), { path: 'other/code.ts', line: 16 })
+  assert.deepEqual(link('other/code.ts:29:1'), { path: 'other/code.ts', line: 29 })
+  assert.equal(link('archive.docx').path, 'archive.docx')
+  assert.equal(link('app.ts').path, source)
+  for (const text of [
+    'index.ts',
+    '../outside.png',
+    '.env',
+    'sub/.git/secret.md',
+    'x.png:stream',
+    'x%00.png',
+    'D:/elsewhere/mock.png',
+    'file://evil/share/mock.png',
+    'https://example.org/test.png',
+    'data:text/html,hello.png',
+    'javascript:alert(document.cookie)',
+    'mailto:someone@domain.com',
+    'v3.42',
+    '3/4',
+    'name',
+    'C:/Users/sam/Projects/OAgent-old/mock.png',
+  ])
+    assert.equal(link(text), undefined, text)
+  assert.equal(findFile([], '/src/Project/a.ts', '/src/Project', {}).path, 'a.ts')
+  assert.equal(findFile([], '/src/project/a.ts', '/src/Project', {}), undefined)
+})
+
+test('only an exact generated image or a new link for this session may leave the project', () => {
+  const generated = { client: 'codex', key: 'thread-1' }
+  const path = 'C:/Users/sam/.codex/generated_images/thread-1/exec-123.png'
+  const link = (name, entries = []) => findFile(entries, name, root, { session: generated.key })
+  const entries = [{ path, generated, external: true }]
+  const url = 'file:///' + path
+  assert.deepEqual(link(url), { image: url })
+  for (const text of [url, path, path.replaceAll('/', '\\'), 'exec-123.png']) {
+    assert.deepEqual(link(text, entries), { path, line: undefined, external: true })
+  }
+  assert.equal(link(url.replace('thread-1', 'thread-2'), entries), undefined)
+  assert.equal(link('file:///C:/Users/sam/.codex/config.toml', entries), undefined)
+  assert.equal(link('./exec-123.png', entries).path, 'exec-123.png')
+})
+
 test('terminal and Markdown preserve offsets of quoted and escaped paths in prose', () => {
   const escaped = 'src/Some\\ Files/app.ts:42:6'
   const text = `📄 Updated HTML mock (${mock}). See "${source}", ${escaped} and \`${source}#L7\`. Visit https://example.org/app.ts.`
@@ -105,4 +160,20 @@ test('a line after a closing quote is part of the link, filenames in URLs are no
   const words = namesIn('See ' + quoted + ', https://example.org/(app.ts)?x=1,app.ts')
   assert.deepEqual(words, [{ name: quoted, at: 4 }])
   assert.equal(find(words[0].name).line, 57)
+})
+
+test('a whole path with spaces and a Markdown label preserve their terminal cells', () => {
+  const path = root + '\\src\\Some Files\\app.ts:42'
+  assert.deepEqual(namesIn('  ' + path + '   '), [{ name: path, at: 2 }])
+  assert.deepEqual(namesIn(source), [{ name: source, at: 0 }])
+  const name = '[Read the code](<' + source + '>)'
+  const text = 'See ' + name + ' or ' + mock
+  assert.deepEqual(namesIn(text), [
+    { name, at: 4, target: source },
+    { name: mock, at: text.indexOf(mock) },
+  ])
+  assert.deepEqual(
+    namesIn('./a.png ./b.png').map((x) => x.name),
+    ['./a.png', './b.png'],
+  )
 })

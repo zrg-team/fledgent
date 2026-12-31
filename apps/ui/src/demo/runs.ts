@@ -1,8 +1,30 @@
-import type { AgentTerminal, LiveQuestion, LiveRun, TerminalPage, ViewRow } from '@fledgent/contracts'
+import type {
+  AgentTerminal,
+  LiveQuestion,
+  LiveRun,
+  TeamAnswer,
+  TeamQuestion,
+  TerminalPage,
+  ViewRow,
+} from '@fledgent/contracts'
 
 /** `from` is when it is asked, after the start of its run. */
 type Question = { about?: string; text: string; says: string; from: number; takes: number }
-type Run = Pick<LiveRun, 'id' | 'op' | 'agent' | 'client' | 'auto' | 'since' | 'ended'> & {
+type Run = Pick<
+  LiveRun,
+  | 'id'
+  | 'op'
+  | 'agent'
+  | 'client'
+  | 'auto'
+  | 'since'
+  | 'ended'
+  | 'member'
+  | 'memberName'
+  | 'question'
+  | 'round'
+  | 'title'
+> & {
   questions: Question[]
   /** Ends the work that it is part of. */
   stop: () => void
@@ -25,7 +47,12 @@ export function comparison(takes: number): Question[] {
 const checks = ['{{demo.reviewLint}}', '{{demo.draftTests}}']
 /** Three of them go on at the same time. `at` and `for` count answers. */
 const parts = [
-  { at: 0, for: 1, text: '{{demo.runTasks}}', says: { tasks: [{ task: '{{demo.runTask}}', checks }] } },
+  {
+    at: 0,
+    for: 1,
+    text: '{{demo.runTasks}}',
+    says: { tasks: [{ task: '{{demo.runTask}}', checks }] },
+  },
   { at: 1, for: 1, text: '{{demo.runTask}}', says: { answers: ['`pnpm test`'] } },
   {
     ...{ at: 1, for: 2, text: '{{demo.runHelped}}\n\n{{demo.runTask}}' },
@@ -67,6 +94,49 @@ let runs: Run[] = [
     ],
   },
 ]
+
+/** Sample replies appear in Sessions as soon as they appear on the Team page. */
+export function sampleAnswer(agent: string, round: TeamQuestion, answer: TeamAnswer) {
+  const { text, parent } = round
+  const at = answer.at ?? round.at
+  const previous =
+    parent &&
+    runs.find(
+      (r) =>
+        r.op === 'teamAsk' &&
+        r.agent === agent &&
+        r.question === parent &&
+        r.member === answer.member &&
+        r.client === answer.client,
+    )
+  const turn = { about: answer.name, text, says: answer.text ?? '', from: 0, takes: 1 }
+  if (previous) {
+    previous.questions.push({ ...turn, from: Math.max(0, at - previous.since - 1) })
+    previous.round = round.id
+    previous.title = text
+    previous.memberName = answer.name
+    previous.ended = { at, how: 'done' }
+    return previous.id
+  }
+  const id = newId()
+  runs.push({
+    id,
+    op: 'teamAsk',
+    agent,
+    client: answer.client,
+    auto: false,
+    since: at - 1,
+    ended: { at, how: 'done' },
+    member: answer.member,
+    memberName: answer.name,
+    question: parent ?? round.id,
+    round: round.id,
+    title: text,
+    questions: [turn],
+    stop() {},
+  })
+  return id
+}
 
 /** A client gets work. Its questions and answers come with the time. */
 export const beginRun = (run: Omit<Run, 'id' | 'since' | 'ended'>) =>
@@ -131,7 +201,11 @@ export function rowsOfRun(id: string, task?: string): ViewRow[] | undefined {
   })
   return said.map((row, place) => ({ ...row, place }))
 }
-export function pageOfRun(id: string, task: string | undefined, from: number): TerminalPage | undefined {
+export function pageOfRun(
+  id: string,
+  task: string | undefined,
+  from: number,
+): TerminalPage | undefined {
   const rows = rowsOfRun(id, task)
   if (!rows) return
   const to = rows.length

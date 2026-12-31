@@ -34,6 +34,9 @@ struct Ask {
     home: String,
     neutral: Vec<String>,
     repos: Vec<Repo>,
+    /// Client, native session and project of conversations started from Team.
+    #[serde(default)]
+    chats: Vec<[String; 3]>,
     rates: Vec<Custom>,
     /// Those that are absent were not asked for.
     clients: Each<Option<Source>>,
@@ -50,6 +53,8 @@ struct Reply {
     client: String,
     agent: String,
     output: String,
+    #[serde(default)]
+    logged: bool,
 }
 
 fn run(q: Request) -> Result<Value, String> {
@@ -90,7 +95,27 @@ fn run(q: Request) -> Result<Value, String> {
                     store.name(&plan.client, model).map_err(fail)?;
                 }
             }
-            let (logs, own) = (store.logs().map_err(fail)?, store.calls().map_err(fail)?);
+            let (mut logs, own) = (store.logs().map_err(fail)?, store.calls().map_err(fail)?);
+            // Attribute the session for this report only. Keep the original log intact.
+            if !q.chats.is_empty() {
+                let roots: std::collections::HashMap<_, _> =
+                    q.repos.iter().map(|r| (&r.id, &r.root)).collect();
+                let rooms: std::collections::HashMap<_, _> = q
+                    .chats
+                    .iter()
+                    .filter_map(|[client, session, agent]| {
+                        Some(((client, session), *roots.get(agent)?))
+                    })
+                    .collect();
+                for log in &mut logs {
+                    for m in &mut log.sessions {
+                        if let Some(root) = rooms.get(&(&log.client, &m.session)) {
+                            m.dir = Some((*root).clone());
+                            m.routed = true;
+                        }
+                    }
+                }
+            }
             let book = Book(&q.rates);
             let places = Places::new(&q.repos, &q.neutral, &q.home);
             let usage = usage::report(store.scan(), &logs, &own, places, &book, checked, now);
@@ -101,8 +126,10 @@ fn run(q: Request) -> Result<Value, String> {
                 return Ok(json!({ "text": null }));
             };
             // The answer is already paid for, so a problem with the database must not lose it.
-            let _ =
-                Store::open(&q.store).and_then(|mut s| s.add(now, &q.agent, &q.client, &r.calls));
+            if !q.logged {
+                let _ = Store::open(&q.store)
+                    .and_then(|mut s| s.add(now, &q.agent, &q.client, &r.calls));
+            }
             Ok(json!({ "text": r.text }))
         }
     }

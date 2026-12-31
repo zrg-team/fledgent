@@ -1,11 +1,16 @@
 //! What is asked and what is answered.
+use crate::text::hash;
 use fledgent_clients::Client;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
+
+/// A text that a memory and its card share, because there can be many thousands of both.
+pub type Str = Arc<str>;
 
 /// What a memory is about. The notes of a client know the first four.
 #[derive(
@@ -111,6 +116,8 @@ pub struct Where {
     pub home: String,
     pub neutral: Vec<String>,
     pub projects: Vec<Project>,
+    /// A one-project request keeps these lightweight boundaries for nested projects.
+    pub roots: Vec<(String, String)>,
     /// Where earlier versions are kept for a while.
     pub kept: PathBuf,
     pub told: Vec<Told>,
@@ -119,6 +126,9 @@ pub struct Where {
     pub clients: Map<String, Value>,
 }
 impl Where {
+    pub fn focused(&self) -> bool {
+        !self.roots.is_empty() && self.projects.len() == 1
+    }
     /// What the file of a client needs. `None` when something of it is missing. Then the client is not
     /// looked at, because a folder that nobody named must not be read.
     pub fn read<T: DeserializeOwned>(&self) -> Option<T> {
@@ -126,6 +136,36 @@ impl Where {
     }
 }
 
+/// Whether the list of notes leads to one.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Listed {
+    #[default]
+    No,
+    /// Only below the part that a session reads.
+    Later,
+    Start,
+}
+/// What the text of a memory is needed for all the time.
+#[derive(Clone, Default, Debug)]
+pub struct Gist {
+    /// The same number for the same text, see `text::same_sum`.
+    pub same: u64,
+    /// The start of it, as a list shows it.
+    pub part: Str,
+    pub letters: usize,
+    /// The bytes of the file of a note.
+    pub bytes: u64,
+    /// The notes that it names.
+    pub names: Vec<String>,
+    pub listed: Listed,
+    /// When a note says itself that it was changed.
+    pub changed: Option<i64>,
+    /// How it starts, for the lists of notes and of a session. Only when it does not say what it is about.
+    pub start: String,
+    pub hook: String,
+    /// The mark of a card that is only this one.
+    pub mark: Str,
+}
 /// One place where a memory is stored.
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -133,6 +173,8 @@ pub struct Item {
     pub how: How,
     pub clients: Vec<Client>,
     pub path: PathBuf,
+    /// A Team note is visible only to the member whose folder contains it.
+    pub member: Option<String>,
     /// The names of the places that it counts for.
     pub places: Vec<String>,
     pub kind: Kind,
@@ -143,7 +185,13 @@ pub struct Item {
     pub about: Option<String>,
     /// What a session sees of it first, as far as it can be changed alone.
     pub head: Head,
-    pub text: String,
+    /// Missing for a note, because there can be many thousands. Its file says it, see `Index::said`.
+    pub text: Option<String>,
+    /// What has to be known about the text without it.
+    pub gist: Gist,
+    /// Words that somebody may look for, and that the text does not have. None for a memory without a
+    /// place for them.
+    pub search: Option<Str>,
     pub at: i64,
     /// The session that it comes from.
     pub session: Option<String>,
@@ -165,13 +213,16 @@ impl Item {
             how,
             clients: clients.to_vec(),
             path,
+            member: None,
             places: vec![place.to_owned()],
             kind: Kind::Project,
             name: String::new(),
             title: String::new(),
             about: None,
             head: Head::default(),
-            text: String::new(),
+            text: None,
+            gist: Gist::default(),
+            search: None,
             at: 0,
             session: None,
             from: None,
@@ -254,10 +305,12 @@ pub struct Card {
     pub place: String,
     pub kind: Kind,
     pub title: String,
-    pub text: String,
+    pub text: Str,
     pub at: i64,
     pub clients: Vec<Client>,
     pub hows: Vec<How>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
     pub edits: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<Reach>,
@@ -275,7 +328,15 @@ pub struct Card {
     pub head: Head,
     /// Another one for everything that it says and that is said about it.
     #[serde(skip)]
-    pub mark: String,
+    pub mark: Str,
+}
+impl Card {
+    /// The mark for this text and everything that is said about it.
+    pub fn marked(&self, text: &str) -> String {
+        let part = |t: &Option<String>| t.clone().unwrap_or_default();
+        let (line, about) = (part(&self.head.line), part(&self.head.about));
+        hash(&[self.kind.name(), &self.title, text, &line, &about])
+    }
 }
 fn is_false(b: &bool) -> bool {
     !b
@@ -386,6 +447,8 @@ pub struct Full {
     /// The file in which the text stands among others, so it is changed as a whole.
     pub whole: Option<String>,
     pub text: String,
+    /// The words that a search finds it by, too. None where there is no place for them.
+    pub search: Option<Str>,
     /// Names this version. Saving needs it, so that nothing newer gets lost.
     pub seen: String,
     pub copies: Vec<Copy>,
@@ -397,6 +460,7 @@ pub struct Full {
 }
 #[derive(Serialize)]
 pub struct Hits<'a> {
+    /// So many have all of the words.
     pub total: usize,
     pub list: Vec<Hit<'a>>,
 }
@@ -404,8 +468,15 @@ pub struct Hits<'a> {
 pub struct Hit<'a> {
     #[serde(flatten)]
     pub card: &'a Card,
-    /// The part of the text around the first word that was found.
+    /// The part of it that says most about the words.
     pub part: String,
+    /// Where the words are in its title and in this part.
+    pub marks: Vec<(usize, usize)>,
+    #[serde(rename = "partMarks")]
+    pub part_marks: Vec<(usize, usize)>,
+    /// It has only some of the words, or other forms of them.
+    #[serde(skip_serializing_if = "is_false")]
+    pub near: bool,
 }
 
 /// A memory as the user wants it.
@@ -422,6 +493,9 @@ pub struct Save {
     #[serde(default)]
     pub title: Option<String>,
     pub text: String,
+    /// Words that a search finds it by, too. Without them, those of before stay.
+    #[serde(default)]
+    pub search: Option<String>,
     pub clients: Vec<Client>,
     /// The client whose session wants it, and that session. Without it, it is the user.
     #[serde(default)]
@@ -454,6 +528,9 @@ pub struct Done {
     pub id: Option<String>,
     /// Takes the change back.
     pub token: Option<String>,
+    /// How many memories it is about, when there are many.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
     pub tell: Vec<Told>,
     pub untell: Vec<(String, String)>,
 }

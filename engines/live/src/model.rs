@@ -66,7 +66,7 @@ pub struct Session {
     pub tasks: Vec<Task>,
     /// Sub-agents and background work that ended, newest first.
     pub past: Vec<Past>,
-    /// Only in a look at all folders.
+    /// The host when the program showing the session is known.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub place: Option<Where>,
 }
@@ -107,6 +107,8 @@ impl Session {
 /// Where a session runs, whatever its folder is.
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Where {
+    /// Only the all-folder view needs the absolute folder for moving or ending a session.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub dir: String,
     pub host: Host,
     /// The program that shows it, such as an editor. Lower case, as its file is called.
@@ -114,7 +116,7 @@ pub struct Where {
 }
 impl Where {
     pub fn own(&self) -> bool {
-        self.host == Host::Terminal
+        !self.dir.is_empty() && self.host == Host::Terminal
     }
 }
 #[derive(Serialize, Clone, Copy, PartialEq, Default, Debug)]
@@ -269,9 +271,23 @@ pub struct Load {
     pub count: usize,
     pub threads: u32,
 }
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamRun {
+    // A prompt draft can be the very first run in a project with no members.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub member: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub member_name: String,
+    pub question: String,
+    pub round: String,
+    pub title: String,
+}
 /// Work that Fledgent gives to a client itself, one question after the other.
 #[derive(Serialize, Clone, Default)]
 pub struct Run {
+    #[serde(skip_serializing_if = "Option::is_none", flatten)]
+    pub team: Option<TeamRun>,
     pub id: String,
     /// What it is for: the name of the request that began it.
     pub op: String,

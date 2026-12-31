@@ -13,6 +13,8 @@ const TEXTS: &[&str] = &[
     "client",
     "source",
     "agent",
+    "member",
+    "search",
     "interval",
     "app-session",
     "task-id",
@@ -23,6 +25,7 @@ const TEXTS: &[&str] = &[
     "query",
     "with",
     "rest",
+    "on-demand",
 ];
 const FLAGS: &[&str] = &[
     "unlock-stdin",
@@ -36,6 +39,7 @@ const FLAGS: &[&str] = &[
     "no-browser",
     "no-git",
     "keep",
+    "keeps",
     "all",
     "demo",
     "help",

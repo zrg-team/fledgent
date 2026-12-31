@@ -177,6 +177,20 @@ export class Folder<A extends Area> {
     if (immediate) void this.flush()
     else this.timer = window.setTimeout(() => void this.flush(), 250)
   }
+  /** Change a batch of existing cards in one pass. The usual revision checks still apply per file. */
+  putMany = (items: RecordOf<A>[]) => {
+    if (!this.loaded || !items.length) return
+    const changed = new Map(items.map((item) => [item.name, item]))
+    this.items = this.items.map((item) => {
+      const replacement = changed.get(item.name)
+      if (!replacement) return item
+      this.pending.add(item.name)
+      return replacement
+    })
+    this.emit()
+    clearTimeout(this.timer)
+    void this.flush()
+  }
   retry = () => {
     this.error = ''
     this.emit()

@@ -1,6 +1,6 @@
 import type { MarketDetail, SkillSource } from '@fledgent/contracts'
 import { toText, translateText, type Text } from '@fledgent/i18n'
-import { Check, Download, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { Download, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { DetailsPanel } from '../../components/details/DetailsPanel'
@@ -8,8 +8,12 @@ import { DetailsTitle } from '../../components/details/DetailsTitle'
 import { Grade } from '../../components/Grade'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
+import { kitOf } from '../../lib/kit'
 import { useLocal } from '../../lib/useLocal'
 import { marketSkill } from '../../services/api'
+import { AddToMember } from '../team/AddToMember'
+import { useInstallFor } from '../team/InstallFor'
+import { installedSkill } from './market'
 import { SkillFacts } from './SkillFacts'
 import { Target, type Place } from './Target'
 
@@ -17,6 +21,7 @@ import { Target, type Place } from './Target'
 export function SkillDetails({
   ctx,
   from,
+  initialTarget,
   place,
   changePlace,
   install,
@@ -24,6 +29,7 @@ export function SkillDetails({
 }: {
   ctx: Ctx
   from: SkillSource
+  initialTarget?: string
   place: Place
   changePlace: (next: Place) => void
   install: (from: SkillSource, risk: boolean) => Promise<boolean>
@@ -35,6 +41,9 @@ export function SkillDetails({
     [accepted, accept] = useState(false),
     [busy, wait] = useState(false)
   const d = useLocal(loaded)
+  const target = useInstallFor(ctx, 'skills', d?.name ?? '', undefined, initialTarget)
+  const local = d && installedSkill(kitOf(ctx.a), d)
+  const installed = !!local || d?.installed
   useEffect(() => {
     let live = true
     marketSkill(from, ctx.a.id).then(
@@ -44,13 +53,18 @@ export function SkillDetails({
     return () => void (live = false)
   }, [])
   async function start(found: MarketDetail) {
-    wait(true)
+    if (target.disabled || busy) return
     fail('')
     // The link can point to one of several skills, so the one shown here is installed.
     const known = found.registry === 'skills.sh' || found.registry === 'skillmd'
     const source = known && !('link' in from) ? { registry: found.registry, id: found.id } : from
-    if (await install(source, accepted)) close()
-    else wait(false)
+    if (!target.project) {
+      await target.install({ op: 'teamInstallSkill', from: source, risk: accepted })
+      return
+    }
+    wait(true)
+    if (await install(source, accepted)) show((current) => current && { ...current, installed: true })
+    wait(false)
   }
   const tried = !busy && ctx.error
   return (
@@ -58,7 +72,9 @@ export function SkillDetails({
       {d ? (
         <DetailsTitle
           mark={<Grade grade={d.grade} score={d.score} />}
-          kind={t('skills.by', { source: d.source })}
+          kind={
+            t('skills.by', { source: d.source }) + (installed ? ' · ' + t('skills.isInstalled') : '')
+          }
         >
           {d.name}
         </DetailsTitle>
@@ -74,6 +90,7 @@ export function SkillDetails({
       {(problem || tried) && <Notice kind="warn">{translateText(problem || ctx.error, t)}</Notice>}
       {d && (
         <>
+          {installed && <AddToMember ctx={ctx} kind="skills" name={local?.name ?? d.name} />}
           <SkillFacts d={d}>
             {d.risky && (
               <div className="riskBox">
@@ -82,27 +99,40 @@ export function SkillDetails({
                   {t('skills.riskTitle')}
                 </b>
                 <p>{t('skills.riskBody')}</p>
-                <label>
-                  <input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} />
-                  {t('skills.riskAccept')}
-                </label>
+                {!installed && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={accepted}
+                      onChange={(e) => accept(e.target.checked)}
+                    />
+                    {t('skills.riskAccept')}
+                  </label>
+                )}
               </div>
             )}
           </SkillFacts>
-          <div className="installBar">
-            <small>{t('skills.trust')}</small>
-            <div>
-              <Target place={place} change={changePlace} align="left" />
-              <button
-                className="btn primary"
-                disabled={d.installed || busy || (d.risky && !accepted)}
-                onClick={() => start(d)}
-              >
-                {d.installed ? <Check /> : <Download />}
-                {t(d.installed ? 'skills.isInstalled' : busy ? 'skills.installing' : 'skills.install')}
-              </button>
+          {!installed && (
+            <div className="installBar">
+              {target.field}
+              {!target.installed && (
+                <>
+                  <small>{t('skills.trust')}</small>
+                  <div>
+                    {target.project && <Target place={place} change={changePlace} align="left" />}
+                    <button
+                      className="btn primary"
+                      disabled={busy || target.disabled || (d.risky && !accepted)}
+                      onClick={() => start(d)}
+                    >
+                      <Download />
+                      {t(busy || target.pending ? 'skills.installing' : 'skills.install')}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
-          </div>
+          )}
         </>
       )}
     </DetailsPanel>

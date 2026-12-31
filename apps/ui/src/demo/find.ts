@@ -39,6 +39,29 @@ const inProject = ({ project }: Asked) =>
 
 /** The search of the sample. It has no program for it, so short forms and typos find nothing. */
 export const sampleFinder = {
+  // The standalone HTML has no native bridge. Match literal terms against the sample only.
+  async running({ text, nodes }: Omit<Extract<FindAsk, { op: 'findRunning' }>, 'op'>) {
+    const words = fold(text).replaceAll('\\', '/').trim().split(/\s+/)
+    const direct = nodes.map(({ fields }) =>
+      words.map((word) => {
+        const at = word.indexOf(':')
+        const key = at > 1 ? word.slice(0, at) : ''
+        const part = key ? word.slice(at + 1) : word
+        return (
+          !!part &&
+          Object.entries(fields).some(([name, value]) => {
+            if (key && key !== name && !(key === 'path' && name === 'file')) return false
+            if (/^\d+$/.test(part)) return value.split(/\D+/).includes(part)
+            return fold(value).replaceAll('\\', '/').includes(part)
+          })
+        )
+      }),
+    )
+    const all = nodes.map(({ parents }, i) =>
+      direct[i].every((yes, w) => yes || parents?.some((p) => direct[p][w])),
+    )
+    return nodes.flatMap(({ parents }, i) => (all[i] && !parents?.some((p) => all[p]) ? [i] : []))
+  },
   names: async ({ text, names, count }: Omit<Extract<FindAsk, { op: 'findNames' }>, 'op'>) =>
     namesWith(text, names, count),
   async files(q: Asked): Promise<FoundFiles> {

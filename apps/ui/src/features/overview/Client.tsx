@@ -4,15 +4,10 @@ import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import type { Shared } from './Board'
-import { hurdle, sayMade } from './model'
+import { hurdle, hurdles, sayMade } from './model'
 import { Quick, Row } from './parts'
 
 type Props = Shared & { c: Client }
-const hurdles = {
-  missing: 'common.cliMissing',
-  edited: 'common.state_modified',
-  older: 'overview.older',
-} as const
 
 /** A client, what a session of it starts with, and the button that starts one. */
 export function ClientRow({ ctx, whole: { skills, memory }, folds, c }: Props) {
@@ -50,6 +45,7 @@ export function ClientRow({ ctx, whole: { skills, memory }, folds, c }: Props) {
           icon={RefreshCw}
           as="asks"
           name={t('overview.update')}
+          tip={t('overview.updateProfile', { path: a.profiles[c].path })}
           act={() => ctx.send({ op: 'install', client: c })}
         />
       ) : (

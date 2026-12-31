@@ -6,6 +6,7 @@ mod files;
 mod fit;
 mod lines;
 mod names;
+mod running;
 
 use files::Files;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,8 @@ use std::{
 enum Question {
     /// Which of these names fit.
     Names(names::Ask),
+    /// Nodes on the Running map, including matches that need their context.
+    Running(running::Ask),
     /// Files by their names. Without a word, those that were changed last.
     Files(files::Ask),
     /// Files by their text.
@@ -36,6 +39,7 @@ fn text(v: impl Serialize) -> Result<String, String> {
 fn answer(files: &Files, line: &str, newer: &(dyn Fn() -> bool + Sync)) -> Result<String, String> {
     match serde_json::from_str(line).map_err(|_| "bad request".to_owned())? {
         Question::Names(q) => text(names::find(&q)),
+        Question::Running(q) => text(running::find(q)),
         Question::Files(q) => text(files.find(&q)),
         Question::Lines(q) => text(lines::find(files, &q, newer)),
     }

@@ -1,5 +1,4 @@
-import type { Client } from '@fledgent/contracts'
-import { CheckCircle2, Coins, MessagesSquare, Sparkles, StickyNote } from 'lucide-react'
+import { CheckCircle2, Coins, MessagesSquare, Sparkles, StickyNote, TextSearch } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { More } from '../../../components/More'
 import { useI18n } from '../../../i18n/I18nProvider'
@@ -12,8 +11,8 @@ export function TidyStart({
   all,
   found,
   auto,
-  client,
   who,
+  sends,
   start,
 }: {
   effort: Effort
@@ -23,9 +22,9 @@ export function TidyStart({
   found: boolean
   /** What the look finds is made at once. */
   auto: boolean
-  /** The one that is asked about everything. Without one, each agent is asked about its own. */
-  client?: Client
   who: ReactNode
+  /** Where their text goes. */
+  sends: string
   start: () => void
 }) {
   const { t, fmt } = useI18n()
@@ -41,9 +40,8 @@ export function TidyStart({
         {theirs}
       </section>
     )
-  const asked = client ?? (e.clients.length === 1 ? e.clients[0] : undefined)
   const news = e.fresh > 0,
-    clean = !found && !news && !e.missed
+    clean = !found && !news && !e.missed && !e.words.notes
   const ask = (
     <div className="tidyStart">
       <ul className="tidyEffort">
@@ -54,6 +52,12 @@ export function TidyStart({
             {all && ' ' + t('tidy.inPlaces', { count: e.places })}
           </span>
         </li>
+        {e.words.notes > 0 && (
+          <li>
+            <TextSearch />
+            {t('tidy.getWords', { count: e.words.notes })}
+          </li>
+        )}
         <li>
           <MessagesSquare />
           {t('tidy.questions', { count: e.questions })}
@@ -70,7 +74,7 @@ export function TidyStart({
         {t(e.at ? 'tidy.again' : 'tidy.start')}
       </button>
       <small>
-        {asked ? t('tidy.sends', { client: names[asked] }) : t('tidy.sendsOwn')}
+        {sends}
         {!auto && ' ' + t('tidy.notYet')}
       </small>
     </div>

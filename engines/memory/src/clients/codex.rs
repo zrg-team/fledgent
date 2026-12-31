@@ -102,7 +102,7 @@ fn list(own: &Set, files: &Files, mut place: impl FnMut(Option<&str>) -> String)
     if let Some(file) = files.get(&head) {
         for (kind, title, text) in profile(&file.text) {
             let mut item = new(How::Profile, head.clone(), ALL);
-            (item.kind, item.title, item.text, item.at) = (kind, title, text, file.at);
+            (item.kind, item.title, item.text, item.at) = (kind, title, Some(text), file.at);
             out.push(item);
         }
     }
@@ -110,7 +110,7 @@ fn list(own: &Set, files: &Files, mut place: impl FnMut(Option<&str>) -> String)
     if let Some(file) = files.get(&book) {
         for g in handbook(&file.text) {
             let mut item = new(How::Handbook, book.clone(), &place(g.cwd.as_deref()));
-            (item.title, item.about, item.text) = (g.title, g.scope, g.text);
+            (item.title, item.about, item.text) = (g.title, g.scope, Some(g.text));
             item.at = g.at.unwrap_or(file.at);
             out.push(item);
         }
@@ -120,7 +120,7 @@ fn list(own: &Set, files: &Files, mut place: impl FnMut(Option<&str>) -> String)
         let r = recap(&file.text);
         let mut item = new(How::Recap, path, &place(r.cwd.as_deref()));
         item.kind = Kind::Session;
-        (item.title, item.text, item.session) = (r.title, r.text, r.thread);
+        (item.title, item.text, item.session) = (r.title, Some(r.text), r.thread);
         item.at = r.at.unwrap_or(file.at);
         out.push(item);
     }
@@ -133,7 +133,7 @@ fn list(own: &Set, files: &Files, mut place: impl FnMut(Option<&str>) -> String)
         item.kind = Kind::Reference;
         item.title = title_of(&note.get("name").unwrap_or(name));
         item.about = note.get("description");
-        (item.text, item.at) = (note.body, file.at);
+        (item.text, item.at) = (Some(note.body), file.at);
         out.push(item);
     }
     let worked = files.get(&head).map_or(0, |f| f.at);
@@ -144,7 +144,7 @@ fn list(own: &Set, files: &Files, mut place: impl FnMut(Option<&str>) -> String)
             continue;
         }
         let mut item = new(How::Later, path, &place(n.folder.as_deref()));
-        (item.title, item.text, item.kind) = (n.title, n.text, n.kind);
+        (item.title, item.text, item.kind) = (n.title, Some(n.text), n.kind);
         (item.at, item.mine, item.waits) = (file.at, true, file.at > worked);
         out.push(item);
     }

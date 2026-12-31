@@ -19,6 +19,10 @@ pub trait Own: Sync {
     fn of_user(&self, _homes: &Homes) -> Vec<PathBuf> {
         vec![]
     }
+    /// What it fills in when one of these stands in the text of a skill. No other client does.
+    fn marks(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// It knows no profiles, so Fledgent keeps the one of a project among its skills.
     fn takes_profile(&self) -> bool {
         false

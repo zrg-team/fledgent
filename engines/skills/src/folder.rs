@@ -1,5 +1,9 @@
 //! One skill folder: its files, its header and what it costs to load.
-use crate::check::{self, Check};
+use crate::{
+    check::{self, Check},
+    clients::own,
+};
+use fledgent_clients::Client;
 use fledgent_scan::session::short;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -18,7 +22,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 const TEXT: u64 = 512 << 10;
 const FILES: usize = 1000;
 /// Change this when the checks change, so that every skill is looked at again.
-const RULES: &str = "checks-1";
+const RULES: &str = "checks-2";
 /// Clients cut longer descriptions off.
 const LISTED: usize = 1536;
 
@@ -59,6 +63,8 @@ pub struct Header {
     pub license: Option<String>,
     /// Only the user can start this skill.
     pub manual: bool,
+    /// It asks for something that only its client can do, such as a model or tools of its own.
+    pub own: bool,
     /// The part that could not be read.
     pub problem: Option<Cow<'static, str>>,
 }
@@ -110,6 +116,30 @@ pub fn split(text: &str) -> Option<(&str, &str)> {
     }
     None
 }
+/// What a header says that is the same in every client.
+const PLAIN: [&str; 8] = [
+    "name",
+    "description",
+    "license",
+    "metadata",
+    "version",
+    "compatibility",
+    "when_to_use",
+    "disable-model-invocation",
+];
+/// The client puts something into the text of such a skill, or runs a command for it.
+fn fills_in(text: &str) -> bool {
+    static MARKS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?m)(^|\s)!`[^`\n]+`|^```!|\$ARGUMENTS|\$[1-9]\b").unwrap());
+    let mut own = Client::ALL.iter().flat_map(|c| own(*c).marks());
+    MARKS.is_match(text) || own.any(|mark| text.contains(mark))
+}
+/// A file beside the skill in which Codex keeps when and with what it may start.
+fn has_policy(files: &[File]) -> bool {
+    let of_client = files.iter().filter(|f| f.path.eq_ignore_ascii_case("agents/openai.yaml"));
+    let mut texts = of_client.filter_map(File::text);
+    texts.any(|text| text.contains("policy:") || text.contains("dependencies:"))
+}
 pub fn header(text: &str) -> Header {
     let mut out = Header::default();
     let Some((head, _)) = split(text) else {
@@ -134,6 +164,11 @@ pub fn header(text: &str) -> Header {
         out.description = word(&doc["description"]).unwrap_or_default();
         out.license = word(&doc["license"]);
         out.manual = matches!(doc["disable-model-invocation"], Yaml::Boolean(true));
+        out.own = doc
+            .as_hash()
+            .into_iter()
+            .flatten()
+            .any(|(key, _)| word(key).is_none_or(|key| !PLAIN.contains(&key.as_str())));
         if let Some(when) = word(&doc["when_to_use"]) {
             out.description = format!("{} {when}", out.description).trim().to_owned();
         }
@@ -161,7 +196,8 @@ pub fn body(text: &str) -> &str {
 pub fn measure(folder: &str, files: &[File]) -> Option<Skill> {
     let main = files.iter().find(|f| f.path.eq_ignore_ascii_case("SKILL.md"))?;
     let text = String::from_utf8_lossy(&main.data);
-    let header = header(&text);
+    let mut header = header(&text);
+    header.own |= header.problem.is_some() || fills_in(body(&text)) || has_policy(files);
     let mut order: Vec<_> = files.iter().collect();
     order.sort_by(|a, b| a.path.cmp(&b.path));
     let (mut sum, mut same) = (Sha256::new(), Sha256::new());

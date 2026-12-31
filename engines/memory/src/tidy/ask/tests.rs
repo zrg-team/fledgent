@@ -86,7 +86,8 @@ fn ask(notes: &[Asked], near: bool, answers: &[String]) -> Out {
     let (mut given, mut skipped) = (HashMap::new(), HashSet::new());
     let (mut prompts, mut left) = (vec![], answers.iter());
     loop {
-        match next(notes, near, "Tiếng Việt\n{x}", &given, &skipped) {
+        let said = Said { language: "Tiếng Việt\n{x}", answers: &given, skipped: &skipped };
+        match next(notes, near, &said) {
             Step::Ask { requests, more } => {
                 assert!(more + requests.len() > 0 && prompts.len() < 9);
                 for r in requests {

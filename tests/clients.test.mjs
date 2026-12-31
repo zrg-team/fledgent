@@ -144,7 +144,12 @@ test('the page shows a fourth client with its name, logo and color', async (t) =
 
 test('the programs hear of a fourth client', async () => {
   const { clients, texts } = JSON.parse(await contractList([added]))
-  assert.deepEqual(clients.fourth, { name: 'Fourth Agent', guides: [], bash: 'bash', off: { args: [] } })
+  assert.deepEqual(clients.fourth, {
+    name: 'Fourth Agent',
+    guides: [],
+    bash: 'bash',
+    off: { tools: {}, strict: {} },
+  })
   assert.deepEqual(texts.en.fourth, {})
 })
 

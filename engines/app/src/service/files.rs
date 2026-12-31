@@ -4,7 +4,7 @@ mod lines;
 mod workspace;
 
 use super::{
-    preview::files::{can_open, end_of, hidden, kind_of, Kind},
+    preview::files::{can_open, default_only, end_of, hidden, kind_of, Kind},
     told,
 };
 use crate::{fault, fault::Res, home::random, project::hash};
@@ -69,7 +69,7 @@ impl Files {
             }
             FilesAsk::FilesOpen { path } => {
                 let (file, meta) = resolve(&root, &path, false)?;
-                told(&open(&path, &file, &meta)?)
+                told(&open(&path, &file, &meta, false)?)
             }
             FilesAsk::FilesChanges { items } => {
                 let mut changed = vec![];
@@ -198,7 +198,7 @@ fn locate(root: &Path, name: &str) -> Res<PathBuf> {
     }
     Ok(file)
 }
-fn resolve(root: &Path, name: &str, folder: bool) -> Res<(PathBuf, Metadata)> {
+pub(super) fn resolve(root: &Path, name: &str, folder: bool) -> Res<(PathBuf, Metadata)> {
     let path = locate(root, name)?;
     let meta = fs::symlink_metadata(&path)?;
     if !(if folder { meta.is_dir() } else { meta.is_file() }) {
@@ -212,7 +212,7 @@ fn stamp(meta: &Metadata) -> Res<String> {
 }
 
 #[derive(Serialize)]
-struct Opened<'a> {
+pub(super) struct Opened<'a> {
     path: &'a str,
     kind: &'static str,
     size: u64,
@@ -233,12 +233,40 @@ fn bytes(file: &Path, limit: usize) -> Res<Vec<u8>> {
     File::open(file)?.take(limit as u64).read_to_end(&mut data)?;
     Ok(data)
 }
-fn open<'a>(path: &'a str, file: &Path, meta: &Metadata) -> Res<Opened<'a>> {
+/// Use the same path checks, paging and default-app rules in Running as in Files.
+/// An inline diff already includes the source, so don't read or send it twice.
+pub(super) fn changed<'a>(root: &str, path: &'a str, inline: bool) -> Res<Opened<'a>> {
+    let (file, meta) = resolve(&fs::canonicalize(root)?, path, false)?;
+    open(path, &file, &meta, inline)
+}
+
+/// How a text file starts that the user has chosen for a question, by the same rules as the page Files.
+/// At least `most` characters, or all of it. Also says whether it goes on.
+pub fn start_of(root: &str, path: &str, most: usize) -> Res<(String, bool)> {
+    let (file, _) = resolve(&fs::canonicalize(root)?, path, false)?;
+    let limit = most * 4 + 4;
+    let data = bytes(&file, limit)?;
+    let text = match std::str::from_utf8(&data) {
+        Ok(text) => text,
+        // It was cut in the middle of a character.
+        Err(e) if data.len() == limit && e.error_len().is_none() => {
+            std::str::from_utf8(&data[..e.valid_up_to()]).unwrap_or_default()
+        }
+        Err(_) => return Err(fault!("fileNotText")),
+    };
+    if text.contains('\0') {
+        return Err(fault!("fileNotText"));
+    }
+    Ok((text.strip_prefix('\u{feff}').unwrap_or(text).to_owned(), data.len() == limit))
+}
+
+fn open<'a>(path: &'a str, file: &Path, meta: &Metadata, inline: bool) -> Res<Opened<'a>> {
     let kind = kind_of(path);
     let mut source = None;
     let size = meta.len();
-    if matches!(kind, None | Some(Kind::Text | Kind::Page))
-        || matches!(end_of(path).as_str(), "svg" | "obj" | "gltf")
+    if !inline
+        && (matches!(kind, None | Some(Kind::Text | Kind::Page))
+            || matches!(end_of(path).as_str(), "svg" | "obj" | "gltf"))
     {
         let large = size > EDIT as u64;
         let data = bytes(file, if large { 8192 } else { EDIT + 1 })?;
@@ -274,7 +302,8 @@ fn open<'a>(path: &'a str, file: &Path, meta: &Metadata) -> Res<Opened<'a>> {
         Some(Kind::Model) => "model",
         Some(Kind::Video) => "video",
         Some(Kind::Sound) => "sound",
-        None if source.is_some() => "code",
+        None if default_only(path) => "file",
+        None if inline || source.is_some() => "code",
         None => "file",
     };
     let at = meta.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
@@ -330,7 +359,7 @@ fn save(root: &Path, path: &str, revision: &str, text: &str) -> Res<Version> {
                 Err(e)
                     if cfg!(windows)
                         && matches!(e.raw_os_error(), Some(5 | 32))
-                        && delay <= 160 =>
+                        && delay <= 640 =>
                 {
                     std::thread::sleep(std::time::Duration::from_millis(delay));
                     delay *= 2;

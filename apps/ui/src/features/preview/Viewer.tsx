@@ -10,7 +10,7 @@ import { preview } from '../../services/api'
 import { projectLink } from '../files/link'
 import { CodeView } from './CodeView'
 import { Composer } from './Composer'
-import { canShow, icons, nameOf, type Device } from './model'
+import { canPreview, fileSize, icons, nameOf, type Device } from './model'
 import { ModelBar } from './ModelBar'
 import { Stage } from './Stage'
 import { Toolbar, type Beside, type Others } from './Toolbar'
@@ -41,11 +41,14 @@ export function Viewer({
   x,
   line,
   previewHash,
+  inline,
 }: Look & {
   x: Result
   /** The line of a code file to start with. */
   line?: number
   previewHash?: string
+  /** The surrounding panel already has its own header and controls. */
+  inline?: boolean
 }) {
   const { t, fmt, locale } = useI18n()
   const { a, fail } = ctx
@@ -56,22 +59,22 @@ export function Viewer({
     [device, turn] = useState<Device>('desktop')
   const page = x.kind === 'page',
     code = x.kind === 'code',
-    visible = canShow(x) && !code,
+    visible = canPreview(x),
     solid = x.kind === 'model' && visible,
     talks = page || solid
-  const review = useReview(frame, talks ? shown?.url : undefined)
+  const review = useReview(frame, talks && !inline ? shown?.url : undefined)
   const model = useModel(frame, solid ? shown?.url : undefined)
   useEffect(() => {
     if (!visible) return
     let left = false
-    preview.open(a.id, x.path, locale).then(
+    preview.open(a.id, x.path, locale, x.generated).then(
       (next) => !left && (show(next), setProblem(undefined)),
       (e) => !left && setProblem(toText(e)),
     )
     return () => {
       left = true
     }
-  }, [a.id, x.path, round, visible, locale])
+  }, [a.id, x.path, x.generated, round, visible, locale])
   useEffect(() => {
     const markdown = x.kind === 'text' && /\.(md|markdown)$/i.test(x.path)
     if (!markdown || !shown?.url || shown.page !== undefined) return
@@ -87,9 +90,50 @@ export function Viewer({
     return () => window.removeEventListener('message', follow)
   }, [shown, x.kind, x.path, a.id, ctx.go])
   const act = (where: 'browser' | 'folder' | 'program') =>
-    void preview.show(a.id, x.path, where, locale).catch(fail)
+    void preview.show(a.id, x.path, where, locale, x.generated).catch(fail)
   const Icon = icons[x.kind],
     name = nameOf(x, t)
+  const body = code ? (
+    <CodeView agent={a.id} path={x.path} at={x.at} line={line} />
+  ) : problem ? (
+    <div className="pvEmpty">
+      <Notice kind="warn">{translateText(problem, t)}</Notice>
+    </div>
+  ) : visible ? (
+    <Stage
+      key={round}
+      ref={frame}
+      shown={shown && previewHash ? { ...shown, url: shown.url + previewHash } : shown}
+      title={name}
+      device={page ? device : undefined}
+      // The PDF page of a browser does not work inside a sandbox.
+      open={x.kind === 'pdf'}
+      picking={review.picking}
+    >
+      {model.facts && <ModelBar facts={model.facts} look={model.look} />}
+    </Stage>
+  ) : (
+    <div className="pvEmpty pvFile">
+      <Icon />
+      <h2>{name}</h2>
+      <p>
+        {fileSize(fmt, x.size)} · {t('preview.otherProgram')}
+      </p>
+      <span className="flex">
+        <button className="btn" onClick={() => act('folder')}>
+          <FolderOpen />
+          {t('preview.folder')}
+        </button>
+        {(x.external || (x.external === undefined && !beside && !x.path.endsWith('.zip'))) && (
+          <button className="btn primary" onClick={() => act('program')}>
+            <ExternalLink />
+            {t('preview.program')}
+          </button>
+        )}
+      </span>
+    </div>
+  )
+  if (inline) return body
   return (
     <section className="pvView" aria-label={name}>
       <Toolbar
@@ -106,46 +150,7 @@ export function Viewer({
         program={x.external ? () => act('program') : undefined}
         folder={() => act('folder')}
       />
-      {code ? (
-        <CodeView agent={a.id} path={x.path} at={x.at} line={line} />
-      ) : problem ? (
-        <div className="pvEmpty">
-          <Notice kind="warn">{translateText(problem, t)}</Notice>
-        </div>
-      ) : visible ? (
-        <Stage
-          key={round}
-          ref={frame}
-          shown={shown && previewHash ? { ...shown, url: shown.url + previewHash } : shown}
-          title={name}
-          device={page ? device : undefined}
-          // The PDF page of a browser does not work inside a sandbox.
-          open={x.kind === 'pdf'}
-          picking={review.picking}
-        >
-          {model.facts && <ModelBar facts={model.facts} look={model.look} />}
-        </Stage>
-      ) : (
-        <div className="pvEmpty pvFile">
-          <Icon />
-          <h2>{name}</h2>
-          <p>
-            {fmt.bytes(x.size)} · {t('preview.otherProgram')}
-          </p>
-          <span className="flex">
-            <button className="btn" onClick={() => act('folder')}>
-              <FolderOpen />
-              {t('preview.folder')}
-            </button>
-            {(x.external || (x.external === undefined && !beside && !x.path.endsWith('.zip'))) && (
-              <button className="btn primary" onClick={() => act('program')}>
-                <ExternalLink />
-                {t('preview.program')}
-              </button>
-            )}
-          </span>
-        </div>
-      )}
+      {body}
       {/* Beside its terminal, only pointing at a place needs more than the terminal. */}
       {(!beside || (talks && !!sessions.length)) && (
         <Composer

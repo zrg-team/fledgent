@@ -1,5 +1,5 @@
-import { useTaskLocation } from '../features/tasks/location'
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { TaskSetup, useTaskLocation } from '../features/tasks/location'
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { Live, View } from '@fledgent/contracts'
 import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
@@ -14,17 +14,19 @@ export function AgentTabs({
   a,
   live,
   sessions,
+  approvals = 0,
   chosen,
   choose,
 }: {
   a: View
+  approvals?: number
   /** What runs in the folder now, once that is known. */
   live?: Live
   /** Those that run now, in the app and in other windows. */
   sessions: Running
   /** Absent on a page that opens from the icons at the top right. */
   chosen?: AgentTab
-  choose: (tab: AgentTab) => void
+  choose: (page: AgentTab | 'settings') => void
 }) {
   const { t } = useI18n()
   const shortcuts = useRef<HTMLDivElement>(null)
@@ -37,7 +39,7 @@ export function AgentTabs({
     }
   }, [chosen])
   const inState = (state: string) => live?.sessions.filter((s) => s.state === state).length ?? 0
-  const waiting = inState('waiting'),
+  const waiting = Math.max(approvals, inState('waiting')),
     working = inState('working')
   const counts: Partial<Record<AgentTab, Count>> = {
     agentTerminals: {
@@ -53,7 +55,17 @@ export function AgentTabs({
     running: { count: waiting || working, tone: waiting ? 'ask' : 'live' },
     grown: { count: grownCount(a, t) },
   }
-  const location = useTaskLocation(a.id)
+  const [settingUp, setUp] = useState(false)
+  const [unread, miss] = useState('')
+  const missed = useCallback((failed: boolean) => miss(failed ? a.id : ''), [a.id])
+  const location = useTaskLocation(a.id, missed)
+  const tasksOff = location?.mode === 'off'
+  function open(id: AgentTab) {
+    if (id !== 'tasks') return choose(id)
+    if (tasksOff) return setUp(true)
+    // The settings say why the folder can not be read, and try it again.
+    choose(!location && unread === a.id ? 'settings' : id)
+  }
   const hasApps = chosen === 'agentApps' || !!a.policy.apps?.length
   const entry = chosen ?? agentTabs[0][0]
   /** Arrow keys move between the tabs. Enter opens one, because a page can take a moment. */
@@ -69,18 +81,25 @@ export function AgentTabs({
     const name = t(`app.page_${id}`)
     const detail = t(`app.tab_${id}`)
     const { count, tone, says } = counts[id] ?? {}
+    // It is dimmed and can still be selected, because that is how it is set up.
+    const off = id === 'tasks' && tasksOff
+    const more = off ? t('common.notEnabled') : count && (says || count)
     return (
       <button
         key={id}
         id={tabId(id)}
         role="tab"
-        aria-label={count ? name + ' · ' + (says || count) : name}
-        aria-description={detail + ' · ' + context}
+        data-off={off || undefined}
+        data-tip={off ? t('tasks.tasksIsOff') : undefined}
+        data-tip-detail={off ? t('tasks.setUpHint') : undefined}
+        aria-haspopup={off ? 'dialog' : undefined}
+        aria-label={more ? name + ' · ' + more : name}
+        aria-description={off ? t('tasks.setUpHint') : detail + ' · ' + context}
         aria-selected={id === chosen}
         aria-controls={panelId}
         tabIndex={id === entry ? 0 : -1}
         onPointerEnter={() => warm(id)}
-        onClick={() => choose(id)}
+        onClick={() => open(id)}
       >
         <Icon />
         <span className="tabWord">
@@ -95,11 +114,7 @@ export function AgentTabs({
     )
   }
   function group({ name, tabs }: (typeof tabGroups)[number]) {
-    const visible = tabs.filter(([id]) => {
-      if (id === 'tasks') return location && location.mode !== 'off'
-      if (id === 'agentApps') return hasApps
-      return true
-    })
+    const visible = tabs.filter(([id]) => id !== 'agentApps' || hasApps)
     if (!visible.length) return null
     const title = t(`app.${name}`)
     const purpose = t(`app.group_${name}`)
@@ -143,6 +158,7 @@ export function AgentTabs({
       >
         {tabGroups.slice(1).map(group)}
       </div>
+      {settingUp && <TaskSetup id={a.id} close={() => setUp(false)} done={() => choose('tasks')} />}
     </div>
   )
 }

@@ -1,8 +1,8 @@
 import { Cable, FileDiff } from 'lucide-react'
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
-import { folderOf, linesOf, ownOf } from './files'
+import { fileOf, fileSummary, folderOf } from './files'
 import { servers, type Session } from './model'
 import { filesPort, serversPort, type Open } from './nodes'
 import { Count } from './Count'
@@ -19,10 +19,19 @@ export const FilesNode = memo(function FilesNode({
   open: Open
 }) {
   const { t } = useI18n()
-  const own = ownOf(s.files)
-  const clash = s.files.filter((f) => f.also)
-  const folders = [...new Set(own.map((f) => folderOf(f.path) || './'))]
-  const title = t('running.files', { count: own.length })
+  const { title, lines, detail } = useMemo(() => {
+    const { own, title, lines } = fileSummary(s.files, t)
+    const folders = new Set(own.map((f) => folderOf(f.path) || './'))
+    const detail =
+      folders.size > 1
+        ? t('running.inFolders', { count: folders.size })
+        : (folders.values().next().value ?? t('running.madeFiles'))
+    return { title, lines, detail }
+  }, [s.files, t])
+  // The engine warns about recent overlaps. Older co-edits stay in the file list.
+  const clash = !s.ended && s.signs.find((x) => x.kind === 'clash')
+  const note = clash ? t('running.clashShort', { file: fileOf(clash.what) }) : detail
+  const show = () => open({ pane: 'files', session: s.id })
   return (
     <div
       className="node rnTask rnQuiet"
@@ -30,23 +39,13 @@ export const FilesNode = memo(function FilesNode({
       {...port(filesPort(s.id))}
       data-move={filesPort(s.id)}
     >
-      <button
-        className="rnOpen"
-        aria-label={title}
-        onClick={() => open({ pane: 'files', session: s.id })}
-      />
+      <button className="rnOpen" aria-label={title + ' · ' + note} onClick={show} />
       <FileDiff />
       <b>{title}</b>
-      {clash.length > 0 ? (
-        <small className="cut" data-asks>
-          {t('running.clashShort', { file: clash[0]!.path.split('/').at(-1)! })}
-        </small>
-      ) : (
-        <small className="cut">
-          {folders.length > 1 ? t('running.inFolders', { count: folders.length }) : folders[0]}
-        </small>
-      )}
-      <Count {...linesOf(own)} />
+      <small className="cut" data-asks={clash ? true : undefined}>
+        {note}
+      </small>
+      <Count {...lines} act={show} />
     </div>
   )
 })
@@ -63,7 +62,8 @@ export const ServersNode = memo(function ServersNode({
 }) {
   const { t, fmt } = useI18n()
   const list = servers(s)
-  const sum = sumOf(s.processes.filter((p) => list.some((x) => x.id === p.task)))
+  const ids = new Set(list.map((x) => x.id))
+  const sum = sumOf(s.processes.filter((p) => p.task && ids.has(p.task)))
   const title = t('running.kind_server', { count: list.length })
   return (
     <div
@@ -80,7 +80,7 @@ export const ServersNode = memo(function ServersNode({
       <Cable />
       <b>{title}</b>
       <small className="cut">{list.map((x) => x.title).join(', ')}</small>
-      <small className="rnLoad">{fmt.bytes(sum.memory)}</small>
+      {sum.count > 0 && <small className="rnLoad">{fmt.bytes(sum.memory)}</small>}
     </div>
   )
 })

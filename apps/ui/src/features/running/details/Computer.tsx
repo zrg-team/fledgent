@@ -7,9 +7,10 @@ import { names } from '../../../lib/clients'
 import { iconOf } from '../icons'
 import type { Session } from '../model'
 import type { Open } from '../nodes'
-import { groupsOf, sumOf } from '../resources'
+import { isOwnRun } from '../ownRuns'
+import { groupsOf, loadOf, sumOf } from '../resources'
 import { canStop, StopTask } from '../StopTask'
-import { Figures, Part, UseHead } from './parts'
+import { Aggregate, Figures, Part, UseHead } from './parts'
 
 /**
  * What a session takes from the computer, in its two parts: the client itself, and everything that it has
@@ -18,10 +19,11 @@ import { Figures, Part, UseHead } from './parts'
 export function Computer({ s, open }: { s: Session; open: Open }) {
   const { t, fmt } = useI18n()
   const [opened, set] = useState<ReadonlySet<string>>(new Set())
+  const all = loadOf(s)
+  if (!all.count) return null
+  if (isOwnRun(s)) return <Aggregate sum={all} />
   const groups = groupsOf(s),
-    all = sumOf(s.processes),
-    own = sumOf(s.processes.filter((p) => p.task === null))
-  if (!groups.length) return null
+    own = groups.find((g) => g.id === null)?.sum ?? sumOf([])
   const rest = all.memory - own.memory
   function toggle(id: string) {
     const next = new Set(opened)
@@ -31,7 +33,10 @@ export function Computer({ s, open }: { s: Session; open: Open }) {
   return (
     <Part
       name={t('running.computer')}
-      value={t('running.loadShort', { cpu: fmt.percent(all.cpu / 100), memory: fmt.bytes(all.memory) })}
+      value={t('running.loadShort', {
+        cpu: fmt.percent(all.cpu / 100),
+        memory: fmt.bytes(all.memory),
+      })}
     >
       <div className="rnTwo">
         <div className="rnSplit">
@@ -77,7 +82,7 @@ export function Computer({ s, open }: { s: Session; open: Open }) {
               {shown &&
                 g.list.map(({ p, depth }) => (
                   <div role="row" key={p.pid} data-one title={p.command}>
-                    <span role="cell" style={{ paddingLeft: 24 + depth * 12 }}>
+                    <span role="cell" style={{ paddingLeft: 24 + Math.min(depth, 4) * 12 }}>
                       <code className="cut">{p.command}</code>
                       <small>{p.pid}</small>
                     </span>

@@ -17,6 +17,7 @@ import {
 import type { Ctx } from '../../app/context'
 import { defaultIcon } from '../../components/Brand'
 import { Choices } from '../../components/Choices'
+import { Filtered, FilterMenu } from '../../components/FilterMenu'
 import { Notice } from '../../components/Notice'
 import { SearchBox } from '../../components/shelf/SearchBox'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -26,7 +27,7 @@ import { useSame, useShared } from '../../lib/useSteady'
 import { HandoffButton } from '../tasks/HandoffButton'
 import { nameOfSource } from './source'
 import { FindContext } from './find'
-import { fold, useClosed } from './Fold'
+import { fold, useFolds } from './Fold'
 import { GroupRow, MoreRow } from './GroupRow'
 import {
   countsOf,
@@ -43,6 +44,8 @@ import { dayRows, daysOf, doneOf } from './days'
 import { keyOf, moodOf } from './model'
 import { OutsideRow, wanted } from './OutsideRow'
 import { OverRow } from './OverRow'
+import { boundsOf, factsAway, factsHere, factsStored, fitting, isNarrow, type Filter } from './filter'
+import { useSessionFilters } from './SessionFilters'
 import { SessionRow } from './SessionRow'
 import { SaidRow } from './StoredRow'
 import { useActs } from './useActs'
@@ -59,6 +62,7 @@ const stops =
 const place = 'fledgent-finished-sessions'
 /** The head of the part that is being read stays over the rows, and is this high. */
 const lid = 34
+const noLimits: ReadonlyMap<string, number> = new Map()
 
 /** Puts the keyboard on the session that is shown, wherever it is in the list. */
 export type ListHandle = { focus: () => void }
@@ -73,32 +77,42 @@ export function SessionList({
   ctx,
   ref,
   agent: only,
+  filter,
+  narrow,
   all,
   done,
 }: {
   ctx: Ctx
   ref: Ref<ListHandle>
   agent?: string
+  /** Only the sessions that fit it are there. */
+  filter: Filter
+  narrow: (next: Filter) => void
   /** Shows them side by side. Absent when there is only one. */
   all?: () => void
   /** It is a popover, and something was chosen in it. */
   done?: () => void
 }) {
   const { t, fmt } = useI18n()
-  const { terminals, outside } = ctx,
-    { list, chosen, fresh, spot } = terminals
+  const { terminals } = ctx,
+    { chosen, fresh, spot } = terminals
+  const filtered = isNarrow(filter),
+    fits = useMemo(() => fitting(filter), [filter])
+  const list = useMemo(
+    () => (filtered ? terminals.list.filter((x) => fits(factsHere(x))) : terminals.list),
+    [terminals.list, filtered, fits],
+  )
   const acts = useActs(ctx, done),
-    closed = useClosed(),
+    { closed, openDays } = useFolds(),
     finding = useContext(FindContext)
   const [text, setText] = useState(''),
     /** The sessions that show everything they run and have run. */
     [opened, setOpened] = useState<ReadonlySet<string>>(
       () => new Set(saved(place) === 'open' ? [finishedId] : []),
     ),
+    [limits, setLimits] = useState(noLimits),
     [top, setTop] = useState<string>(),
     [picked, setTab] = useState<ListTab>(spot?.kind === 'outside' ? 'outside' : 'here')
-  // The last one there can end or come over while the tab is open.
-  const tab = outside.list.length ? picked : 'here'
   const words = useMemo(() => wordsOf(text), [text])
   const names = useMemo(() => new Map(ctx.db.agents.map((a) => [a.id, a])), [ctx.db.agents])
 
@@ -109,19 +123,41 @@ export function SessionList({
     ),
   )
 
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => setLimits(noLimits), [only, filter])
+  // The new list begins at its start.
+  const change = useCallback(
+    (next: Filter) => {
+      narrow(next)
+      box.current?.scrollTo(0, 0)
+    },
+    [narrow],
+  )
+  const groups = useSessionFilters({ agents: ctx.db.agents, icons, only, filter, change })
   // Those above are in their own part of the list. One that ends or moves changes this part.
   const taken = useSame(
     useMemo(
       () => [
-        ...list.flatMap((x) => (x.resume ? [keyOf({ client: x.client, key: x.resume })] : [])),
-        ...outside.list.map(keyOf),
+        ...terminals.list.flatMap((x) => (x.resume ? [keyOf({ client: x.client, key: x.resume })] : [])),
+        ...ctx.outside.list.map(keyOf),
       ],
-      [list, outside.list],
+      [terminals.list, ctx.outside.list],
     ),
   )
   const above = useMemo(() => new Set(taken), [taken])
-  const earlier = useEarlier(only, text, taken.join())
-  const chats = useChats(text, only)
+  const { member, client, state } = filter
+  const which = { agent: only ?? filter.project, member, client, ...boundsOf(filter.span) }
+  const earlier = useEarlier(which, text, taken.join())
+  const chats = useChats(text, which)
+  const theirs = useMemo(() => {
+    if (!filtered) return ctx.outside.list
+    // Another window does not know whose session it has. What was read from the disk does.
+    const own = member && new Set(earlier.found?.list.map(keyOf))
+    return ctx.outside.list.filter((x) => fits(factsAway(x)) && (!own || own.has(keyOf(x))))
+  }, [ctx.outside.list, filtered, fits, member, earlier.found])
+  const outside = { ...ctx.outside, list: theirs }
+  // The last one there can end or come over while the tab is open.
+  const tab = outside.list.length ? picked : 'here'
   const current =
     spot?.kind === 'outside'
       ? spot.name
@@ -129,40 +165,59 @@ export function SessionList({
         ? 'earlier:' + spot.session.id
         : chosen
   const searched = words.length > 0,
-    lists = !!only || searched || opened.has(finishedId)
+    /** What is over is not even read on where nobody wants it. */
+    past = !state || state === 'finished',
+    lists = past && (!!only || searched || filtered || opened.has(finishedId))
   const live = useMemo(
     () =>
-      liveRows({ list, names, closed, opened, fresh, words, tab, current, only, outside: outside.list }),
-    [list, names, closed, opened, fresh, words, tab, current, only, outside.list],
+      liveRows({
+        ...{ list, names, closed, opened, fresh, words, tab, current, only, outside: outside.list },
+        narrow: filtered,
+      }),
+    [list, names, closed, opened, fresh, words, tab, current, only, outside.list, filtered],
   )
   // A session that works changes every second. What is over does not, and there can be thousands of them.
   const ended = useShared(useMemo(() => list.filter((x) => x.ended), [list]))
   const old = useMemo(
     // Until the other windows were looked at, one that runs could belong to them.
-    () => earlier.found?.list.filter((s) => !above.has(keyOf(s)) && (!s.runs || outside.ready)),
-    [earlier.found, above, outside.ready],
+    () =>
+      earlier.found?.list.filter(
+        (s) => !above.has(keyOf(s)) && (!s.runs || outside.ready) && fits(factsStored(s)),
+      ),
+    [earlier.found, above, outside.ready, fits],
   )
   const over = useMemo(() => doneOf(ended, old, words, names), [ended, old, words, names])
   const days = useMemo(() => daysOf(over, !searched), [over, searched])
   const read = earlier.found?.list.length ?? 0,
     whole = !!earlier.found && read >= earlier.found.total,
     follows = live.length > 0
-  const past = useMemo(
-    () => (lists ? dayRows(days, { closed, opened, current, searched, whole, follows }) : []),
-    [lists, days, closed, opened, current, searched, whole, follows],
+  const pastRows = useMemo(
+    () =>
+      lists
+        ? dayRows(days, { closed, openDays, limits, opened, current, searched, whole, follows })
+        : [],
+    [lists, days, closed, openDays, limits, opened, current, searched, whole, follows],
   )
-  const said = chats.searched ? chats.chats?.list : undefined
+  // Which of them run, and how, is only known here.
+  const said = useMemo(() => {
+    const all = chats.searched ? chats.chats?.list : undefined
+    if (!state || !all) return all
+    const runs = new Map(ctx.outside.list.map((x) => [keyOf(x), factsAway(x).state]))
+    for (const x of terminals.list)
+      if (x.resume) runs.set(keyOf({ client: x.client, key: x.resume }), factsHere(x).state)
+    return all.filter((s) => (runs.get(keyOf(s)) ?? 'finished') === state)
+  }, [chats.searched, chats.chats, state, ctx.outside.list, terminals.list])
   const rows = useMemo<ListRow[]>(
     () => [
       ...live,
-      ...past,
-      ...(chats.searched ? saidRows(said ?? [], !live.length && !past.length) : []),
+      ...pastRows,
+      ...(chats.searched ? saidRows(said ?? [], !live.length && !pastRows.length) : []),
     ],
-    [live, past, said, chats.searched],
+    [live, pastRows, said, chats.searched],
   )
   /** So many are over. Unknown until they were counted. */
   const count = earlier.found && earlier.found.total - read + over.length
-  const finished = !only && !searched && count !== 0 && { open: lists, count }
+  const finished = !only && !searched && !filtered && count !== 0 && { open: lists, count }
   const away = useMemo(() => countsOf(outside.list.map(outsideMood)), [outside.list])
   const mine = useMemo(() => countsOf(list.filter((x) => !x.ended).map(moodOf)), [list])
   const lines = useSame(useMemo(() => rows.map((r) => r.key), [rows]))
@@ -179,13 +234,18 @@ export function SessionList({
   })
 
   view.lid = lid
+  box.current = view.box ?? null
+  // What was asked for can be only in the other tab.
+  useEffect(() => {
+    if (state && !mine.all && away.all) setTab('outside')
+  }, [filter])
   // A session that opens on the page can be in the other tab.
   const shows = useRef(current)
   useEffect(() => {
     if (shows.current === current) return
     shows.current = current
     // One that is over is below both.
-    const over = spot?.kind === 'stored' || (!spot && list.find((x) => x.id === chosen)?.ended)
+    const over = spot?.kind === 'stored' || (!spot && terminals.list.find((x) => x.id === chosen)?.ended)
     if (current && !over) setTab(spot?.kind === 'outside' ? 'outside' : 'here')
   }, [current])
   // Whoever goes to a session in a closed project wants to see where it is.
@@ -262,8 +322,9 @@ export function SessionList({
     [],
   )
   // Both keep their names here, because the rows are only drawn again when their session changes.
-  const how = useRef({ list, outside, only, text, finding, acts })
-  how.current = { list, outside, only, text, finding, acts }
+  const now = { list: terminals.list, outside: ctx.outside, only, text, finding, acts }
+  const how = useRef(now)
+  how.current = now
   /** An earlier session. It can run in a terminal of another project. */
   const openStored = useCallback((s: StoredSession) => {
     const { acts, only } = how.current
@@ -301,7 +362,8 @@ export function SessionList({
           // The questions of a run have no rows of their own here.
           current={on && (!spot || !!x.run)}
           project={projectOf(x.agent)}
-          icon={only ? undefined : icons[x.agent]}
+          icon={only && !x.member ? undefined : icons[x.agent]}
+          motionIndex={r.motionIndex}
           task={spot?.kind === 'task' && spot.terminal === x.id ? spot.id : undefined}
           fresh={fresh.has(x.id)}
           open={opened.has(x.id)}
@@ -319,6 +381,7 @@ export function SessionList({
           problem={outside.problems.get(key)}
           project={projectOf(x.agent ?? '')}
           icon={only ? undefined : icons[x.agent ?? '']}
+          motionIndex={r.motionIndex}
           open={opened.has(key)}
         />
       )
@@ -330,9 +393,29 @@ export function SessionList({
           {...{ ...r, toggle, acts }}
           project={projectOf(r.d.agent)}
           color={only ? undefined : icons[r.d.agent ?? '']?.color}
+          icon={r.d.agent ? icons[r.d.agent] : undefined}
           current={r.d.key === current}
           far={Date.now() - r.d.at > 31 * 86400000}
           show={showDone}
+        />
+      )
+    if (r.kind === 'moreDay')
+      return (
+        <MoreRow
+          open={!r.next}
+          text={
+            r.next
+              ? t('common.showMore') + (r.remaining ? ' · ' + fmt.number(r.remaining) : '')
+              : t('terminals.less')
+          }
+          toggle={() =>
+            setLimits((old) => {
+              const next = new Map(old)
+              if (r.next) next.set(r.id, r.next)
+              else next.delete(r.id)
+              return next
+            })
+          }
         />
       )
     if (r.kind === 'rest')
@@ -381,6 +464,7 @@ export function SessionList({
           change={setText}
           clear={() => setText('')}
         />
+        <FilterMenu label={t('terminals.filter')} groups={groups} align="left" />
         {all && only && (
           <button
             className="iconBtn"
@@ -402,6 +486,7 @@ export function SessionList({
           </button>
         )}
       </div>
+      <Filtered groups={groups} />
       {outside.list.length > 0 && !words.length && (
         <div className="slTabs">
           <Choices
@@ -437,6 +522,14 @@ export function SessionList({
           ))}
           <div />
         </div>
+        {filtered && !searched && !rows.length && (earlier.current || !past) && (
+          <p className="slNone" role="status">
+            {t('terminals.nothingFits')}{' '}
+            <button type="button" className="link" onClick={() => change({})}>
+              {t('terminals.clearFilters')}
+            </button>
+          </p>
+        )}
         {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
         {words.length > 0 ? (
           <p className="tmQuiet" role="status">

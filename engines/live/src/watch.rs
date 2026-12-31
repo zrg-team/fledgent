@@ -83,6 +83,8 @@ type Held = (Instant, (i64, Vec<u32>), Option<Vec<u32>>);
 pub struct Watch {
     pub procs: Procs,
     pub trees: Vec<Tree>,
+    /// Like the linked worktrees, the project checkout is read once per look.
+    branch: Option<String>,
     /// Programs that are clients themselves, in this folder or elsewhere.
     pub clients: HashSet<u32>,
     pub root_text: String,
@@ -221,17 +223,19 @@ impl Watch {
             return Session { place: Some(place), ..new };
         }
         let tree = trees::holds(&self.trees, dir, &self.real);
-        let base = tree.as_ref().and_then(|id| self.trees.iter().find(|t| t.id == *id));
-        let base = base.map_or(self.root.clone(), |t| t.path.clone().into());
-        let branch = trees::git_dir(&base).and_then(|g| trees::branch(&g));
-        Session { tree, folder: trees::below(&base, dir, &self.real), branch, ..new }
+        let linked = tree.as_ref().and_then(|id| self.trees.iter().find(|t| t.id == *id));
+        let (base, branch) = match linked {
+            Some(t) => (Path::new(&t.path), t.branch.clone()),
+            None => (self.root.as_path(), self.branch.clone()),
+        };
+        Session { tree, folder: trees::below(base, dir, &self.real), branch, ..new }
     }
     pub fn describe(&self, s: &mut Session, t: &Track, now: i64) {
         s.model = t.model.clone();
         s.effort = t.effort.clone();
         s.context = t.context;
         s.window = t.window;
-        s.branch = s.branch.take().or(t.branch.clone());
+        s.branch = s.branch.take().or_else(|| t.branch.clone());
         s.doing = t.doing();
         s.steps = t.steps();
         s.beat = t.pulse(now);
@@ -328,6 +332,42 @@ impl Watch {
         found.retain(|f| f.session.pid.is_none_or(|pid| !theirs.contains(&pid)));
         found
     }
+    /// Project and all-folder views use the same process snapshot to identify the host.
+    fn hosts(&self, found: &mut [Found], own: u32) {
+        let mut counts = HashMap::with_capacity(found.len());
+        for pid in found.iter().filter_map(|f| f.session.pid) {
+            *counts.entry(pid).or_insert(0) += 1;
+        }
+        for f in found {
+            let s = &mut f.session;
+            let Some(p) = s.pid.and_then(|pid| self.procs.all.get(&pid)) else {
+                s.closes = false;
+                continue;
+            };
+            // A client started by another client inherits its terminal. A test of a skill can
+            // also have been started by Fledgent itself, outside any terminal.
+            let inner = self.in_client(p);
+            s.terminal = p.terminal.clone().filter(|_| !inner);
+            let asked = s.terminal.is_none() && self.procs.above(p, |a| a.pid == own).is_some();
+            let place = s.place.get_or_insert_with(Where::default);
+            // The launcher above an in-app terminal can be a short-lived helper. The
+            // terminal ID itself already tells Running where the session is shown.
+            if self.everywhere || s.terminal.is_none() {
+                place.app = self.procs.app(p);
+            }
+            place.host = if inner || asked {
+                Host::Agent
+            } else if s.closes && counts[&p.pid] == 1 {
+                Host::Terminal
+            } else {
+                // A program that shows two sessions cannot be closed for just one.
+                Host::App
+            };
+            if !self.everywhere {
+                s.closes = place.host == Host::Terminal;
+            }
+        }
+    }
     /// The sessions of all folders. Whole logs are only read for one project, because here they
     /// would be those of the whole computer.
     fn look_everywhere(&mut self, q: &Ask, now: i64) -> Live {
@@ -337,33 +377,14 @@ impl Watch {
         self.clients.clear();
         self.used.clear();
         let mut out = Live { at: now, ..Default::default() };
-        let found = self.sessions(q, &mut out, now);
+        let mut found = self.sessions(q, &mut out, now);
         self.clients.extend(found.iter().filter_map(|f| f.session.pid));
-        for mut s in found.into_iter().map(|f| f.session) {
-            let Some(p) = s.pid.and_then(|pid| self.procs.all.get(&pid)) else { continue };
-            if s.key.is_none() {
-                continue;
-            }
-            let inner = self.in_client(p);
-            s.terminal = p.terminal.clone().filter(|_| !inner);
-            // Fledgent asks a client itself when it tests a skill.
-            let asked = s.terminal.is_none() && self.procs.above(p, |a| a.pid == q.own).is_some();
-            if let Some(place) = &mut s.place {
-                place.app = self.procs.app(p);
-                if inner || asked {
-                    place.host = Host::Agent;
-                }
-            }
-            out.sessions.push(s);
-        }
-        // A program that shows two of them can not be stopped for one.
-        let pids: Vec<_> = out.sessions.iter().map(|s| s.pid).collect();
-        for s in &mut out.sessions {
-            let shared = pids.iter().filter(|p| **p == s.pid).count() > 1;
-            if let Some(place) = s.place.as_mut().filter(|p| shared && p.own()) {
-                place.host = Host::App;
-            }
-        }
+        found.retain(|f| {
+            f.session.key.is_some()
+                && f.session.pid.is_some_and(|pid| self.procs.all.contains_key(&pid))
+        });
+        self.hosts(&mut found, q.own);
+        out.sessions = found.into_iter().map(|f| f.session).collect();
         out.sessions.sort_by(|a, b| (a.started, &a.id).cmp(&(b.started, &b.id)));
         let used = std::mem::take(&mut self.used);
         self.tracks.retain(|path, _| used.contains(path));
@@ -388,28 +409,18 @@ impl Watch {
         self.clients.clear();
         self.used.clear();
         let mut out = Live { at: now, room: self.procs.room, ..Default::default() };
-        out.branch = trees::git_dir(&self.root).and_then(|g| trees::branch(&g));
+        self.branch = trees::git_dir(&self.root).and_then(|g| trees::branch(&g));
 
         let mut found = self.sessions(q, &mut out, now);
         self.clients.extend(found.iter().filter_map(|f| f.session.pid));
         found.extend(Client::ALL.iter().flat_map(|c| own(*c).unlisted(self, now)));
-        for f in &mut found {
-            let program = f.session.pid.and_then(|pid| self.procs.all.get(&pid));
-            // A client that an agent starts for a command inherits the name of its terminal.
-            let inner = program.is_some_and(|p| self.in_client(p));
-            f.session.terminal = program.filter(|_| !inner).and_then(|p| p.terminal.clone());
-            f.session.closes &= !inner;
-        }
-        // One program that shows two sessions can not be closed for one of them.
-        let pids: Vec<_> = found.iter().map(|f| f.session.pid).collect();
-        for f in &mut found {
-            f.session.closes &= pids.iter().filter(|p| **p == f.session.pid).count() == 1;
-        }
+        self.hosts(&mut found, q.own);
         self.match_programs(q, &mut found, &mut out, now);
 
         out.sessions = found.into_iter().map(|f| f.session).collect();
         out.sessions.sort_by(|a, b| place(a, now).cmp(&place(b, now)));
         out.runs = self.runs.at(&self.root, &self.procs, now);
+        out.branch = self.branch.take();
         out.trees = std::mem::take(&mut self.trees);
         let used = std::mem::take(&mut self.used);
         self.tracks.retain(|path, _| used.contains(path));
@@ -676,6 +687,82 @@ mod tests {
     use super::*;
     use crate::{model::Step, procs::proc};
     use std::io::Write;
+    #[test]
+    fn project_hosts_follow_the_client_and_skip_shells() {
+        let mut here = proc(20, 99, 10, &["codex"]);
+        let mut nested = proc(21, 20, 11, &["claude"]);
+        here.terminal = Some("term".into());
+        nested.terminal = here.terminal.clone();
+        let procs = Procs::of(vec![
+            proc(10, 1, 1, &["code"]),
+            proc(11, 10, 2, &["pwsh"]),
+            proc(12, 11, 3, &["codex"]),
+            proc(13, 1, 1, &["cursor"]),
+            proc(14, 13, 4, &["codex", "app-server"]),
+            here,
+            nested,
+            proc(99, 1, 1, &["fledgent-app"]),
+        ]);
+        let mut w = Watch { procs, clients: [12, 14, 20, 21].into(), ..Default::default() };
+        let session = |pid, closes| {
+            let session = Session { pid: Some(pid), closes, ..Session::new(Client::Codex) };
+            Found { session, jobs: vec![] }
+        };
+        let mut found = [
+            session(12, true),
+            session(14, true),
+            session(14, true),
+            session(20, true),
+            session(21, true),
+            session(80, false),
+        ];
+        w.hosts(&mut found, 99);
+        let wire = |i: usize| serde_json::to_value(&found[i].session).unwrap();
+        assert_eq!(wire(0)["host"], "terminal");
+        assert_eq!(wire(0)["app"], "code");
+        assert!(wire(0).get("dir").is_none());
+        assert!(!found[0].session.place.as_ref().unwrap().own());
+        for i in [1, 2] {
+            assert_eq!(wire(i)["host"], "app");
+            assert_eq!(wire(i)["app"], "cursor");
+            assert!(!found[i].session.closes);
+        }
+        assert_eq!(wire(3)["terminal"], "term");
+        assert!(wire(3)["app"].is_null());
+        assert_eq!(wire(4)["host"], "agent");
+        assert!(found[4].session.terminal.is_none() && !found[4].session.closes);
+        assert!(wire(5).get("host").is_none() && wire(5).get("app").is_none());
+
+        w.everywhere = true;
+        let mut outside = [session(12, true)];
+        outside[0].session.place = w.at(Client::Codex, Path::new("repo")).place;
+        w.hosts(&mut outside, 99);
+        let place = outside[0].session.place.as_ref().unwrap();
+        assert_eq!(place.dir, "repo");
+        assert!(place.own());
+        assert_eq!(place.app.as_deref(), Some("code"));
+    }
+
+    #[test]
+    fn session_uses_the_current_checkout_before_an_older_record() {
+        let tree = Tree { id: "fix".into(), path: "other".into(), branch: Some("new".into()) };
+        let w = Watch {
+            root: "repo".into(),
+            branch: Some("main".into()),
+            trees: vec![tree],
+            ..Default::default()
+        };
+        let branch = |path: &str| {
+            let mut s = w.at(Client::Claude, Path::new(path));
+            let mut t = Track::default();
+            t.branch = Some("old".into());
+            w.describe(&mut s, &t, 1);
+            s.branch
+        };
+        assert_eq!(branch("repo").as_deref(), Some("main"));
+        assert_eq!(branch("other/src").as_deref(), Some("new"));
+    }
+
     /// What a card shows of a shell that started a minute ago. Its call was written down later.
     fn shown(wait: i64, background: bool) -> Vec<(String, bool)> {
         let (now, start) = (1_000_000, 1_000_000 - 60_000);

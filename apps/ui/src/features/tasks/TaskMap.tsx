@@ -1,29 +1,26 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo } from 'react'
 import {
   ArrowLeftToLine,
   ArrowRightFromLine,
   ArrowUpToLine,
-  ChevronRight,
   FileQuestion,
   Link2,
-  ListChecks,
   ListTree,
   SquareTerminal,
-  type LucideIcon,
 } from 'lucide-react'
 import { Canvas } from '../../components/canvas/Canvas'
 import { useBoard, usePorts } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
-import { statusIcon, statusName } from './Columns'
-import { ClientIcon, owner, TaskRunRow, type Actions } from './Editor'
+import { TaskRunRow, type Actions } from './Editor'
+import { Linked } from './Linked'
 import { LinkTaskButton } from './LinkTask'
-import { PriorityIcon, tagTint } from './Labels'
+import { Branch, TaskFace, TaskRow } from './MapParts'
 import {
   childTasks,
-  columnOf,
   numberedRuns,
-  taskId,
   taskLinks,
+  unlinkRun,
+  unlinkTasks,
   type Relation,
   type Task,
 } from './model'
@@ -36,41 +33,6 @@ const groups = {
   blocks: ['tasks.upNext', ArrowRightFromLine],
   related: ['tasks.related', Link2],
 } as const
-
-// Keep a busy session or a large backlog from pushing the selected task off screen.
-function Branch({
-  icon: Icon,
-  label,
-  count,
-  row,
-}: {
-  icon: LucideIcon
-  label: string
-  count: number
-  row: (index: number) => ReactNode
-}) {
-  const { t } = useI18n()
-  const [expanded, expand] = useState(false)
-  return (
-    <>
-      <div className="nodeHead">
-        <Icon />
-        <strong>{label}</strong>
-        <em>{count}</em>
-      </div>
-      {Array.from({ length: expanded ? count : Math.min(3, count) }, (_, i) => row(i))}
-      {count > 3 && (
-        <button
-          className="nodeRow ftMapMore"
-          aria-expanded={expanded}
-          onClick={() => expand(!expanded)}
-        >
-          {expanded ? t('terminals.less') : t('common.showMore')}
-        </button>
-      )}
-    </>
-  )
-}
 
 export function TaskMap({
   w,
@@ -112,10 +74,8 @@ export function TaskMap({
     !!task.runs.length,
   )
   const runs = useMemo(() => numberedRuns(task.runs), [task.runs])
-  const column = columnOf(tasks.columns, task.state)
-  const Icon = statusIcon(column)
-  const assignees = task.owners.map((id) => owner(id, t)).join(', ')
-  const completed = task.checks.filter((x) => x.ok).length
+  const unlink = (kind: keyof typeof groups, name: string, x?: Task) =>
+    actions.unlink(unlinkTasks(task, name, x, kind === 'parent' || kind === 'children'))
   const connections = (kind: keyof typeof groups) => {
     const rows = links[kind]
     const count = rows.length
@@ -130,36 +90,32 @@ export function TaskMap({
           count={count}
           row={(i) => {
             const x = rows[i]
-            if (typeof x === 'string') {
-              const name = x
-              return (
-                <div key={name} className="nodeRow ftMissing">
-                  <FileQuestion />
-                  <span>
-                    <b>{name}</b>
-                    <small>{t('tasks.fileUnavailable')}</small>
-                  </span>
-                </div>
-              )
-            }
-            const col = columnOf(tasks.columns, x.state),
-              State = statusIcon(col)
+            const found = typeof x === 'string' ? undefined : x
+            const name = typeof x === 'string' ? x : x.name
             return (
-              <button
-                key={x.name}
-                className="nodeRow ftMapTask"
-                data-stage={col.stage}
-                onClick={() => focus(x.name)}
+              <Linked
+                key={name}
+                label={t(
+                  kind === 'parent'
+                    ? 'tasks.unlinkParent'
+                    : kind === 'children'
+                      ? 'tasks.unlinkChild'
+                      : 'tasks.removeLink',
+                )}
+                unlink={() => unlink(kind, name, found)}
               >
-                <State />
-                <span>
-                  <b title={x.title}>{x.title}</b>
-                  <small>
-                    #{taskId(x.name)} · {statusName(col, t)}
-                  </small>
-                </span>
-                <ChevronRight />
-              </button>
+                {found ? (
+                  <TaskRow w={w} task={found} open={() => focus(name)} />
+                ) : (
+                  <div className="nodeRow ftMissing">
+                    <FileQuestion />
+                    <span>
+                      <b>{name}</b>
+                      <small>{t('tasks.fileUnavailable')}</small>
+                    </span>
+                  </div>
+                )}
+              </Linked>
             )
           }}
         />
@@ -171,12 +127,7 @@ export function TaskMap({
     needs = connections('needs'),
     related = connections('related'),
     next = connections('blocks')
-  const out = [
-    children && 'children',
-    related && 'related',
-    next && 'blocks',
-    runs.length > 0 && 'runs',
-  ]
+  const out = [children && 'children', related && 'related', next && 'blocks', runs.length > 0 && 'runs']
     .filter(Boolean)
     .join(' ')
   const working = useMemo(
@@ -185,51 +136,16 @@ export function TaskMap({
   )
   const taskCard = (
     <div className="node main ftMapFocus" data-move="task" {...port('task', out)}>
-      <button
-        className="ftMapTitle"
-        aria-expanded={details}
-        onClick={() => actions.pick(details ? '' : task.name)}
-      >
-        <span className="ftBetween">
-          <span className="ftMapStatus" data-stage={column.stage}>
-            <Icon />
-            <span className="cut">{statusName(column, t)}</span>
-          </span>
-          <small>
-            #{taskId(task.name)} <PriorityIcon value={task.priority} />
-          </small>
-        </span>
-        <b title={task.title}>{task.title}</b>
-        {task.tags.length > 0 && (
-          <span className="ftTags">
-            {task.tags.slice(0, 3).map((tag) => (
-              <span className="ftTag" key={tag} {...tagTint(w, tag)}>
-                {tag}
-              </span>
-            ))}
-            {task.tags.length > 3 && <small>+{task.tags.length - 3}</small>}
-          </span>
-        )}
-        <span className="ftBetween ftMapMeta">
-          <span className="ftAssigned" title={assignees}>
-            <ClientIcon id={task.owners[0] ?? 'Unassigned'} />
-            <span className="cut">{assignees || t('tasks.unassigned')}</span>
-          </span>
-          {task.checks.length > 0 && (
-            <span>
-              <ListChecks /> {completed}/{task.checks.length}
-              <progress aria-label={t('tasks.checklist')} value={completed} max={task.checks.length} />
-            </span>
-          )}
-        </span>
-      </button>
+      <TaskFace
+        w={w}
+        task={task}
+        expanded={details}
+        open={() => actions.pick(details ? '' : task.name)}
+      />
       {!details && (
         <div className="ftBetween ftMapActions">
           <LinkTaskButton w={w} t={task} />
-          <button
-            className="ftText"
-            onClick={() => dialog({ id: w.id, view: 'link', task: task.name })}
-          >
+          <button className="ftText" onClick={() => dialog({ id: w.id, view: 'link', task: task.name })}>
             <Link2 />
             {t('tasks.linkRun')}
           </button>
@@ -245,7 +161,15 @@ export function TaskMap({
         count={runs.length}
         row={(i) => {
           const { r, number } = runs[i]
-          return <TaskRunRow key={r.id} w={w} t={task} r={r} number={number} actions={actions} map />
+          return (
+            <Linked
+              key={r.id}
+              label={t('tasks.unlinkRun')}
+              unlink={() => actions.unlink(unlinkRun(task, r))}
+            >
+              <TaskRunRow w={w} t={task} r={r} number={number} actions={actions} map />
+            </Linked>
+          )
         }}
       />
     </section>

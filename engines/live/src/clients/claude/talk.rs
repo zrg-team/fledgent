@@ -148,12 +148,13 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
             }
             // After a summary its text is in the log like a request.
             let text = words(content);
-            if v["isMeta"] != true && asked(&text) {
+            let text = super::prompt(&text);
+            if v["isMeta"] != true && asked(text) {
                 rows.push(Row {
                     id: id(0),
                     at,
                     place: line,
-                    part: Part::Ask { text: text.trim().to_owned() },
+                    part: Part::Ask { text: text.to_owned() },
                 });
             }
         }
@@ -213,6 +214,47 @@ fn line(said: &mut Said, line: &[u8]) {
 mod tests {
     use super::*;
     use crate::rows::tests::shown;
+    use serde_json::json;
+
+    #[test]
+    fn pasted_group_follow_up_is_one_real_prompt_before_the_tool_and_reply() {
+        let text = "[Teammate replies · context only]\n> A\n> 1 2 3\n[Team] rồi ai thắng";
+        let paste =
+            format!("\n\n<pasted_content id=\"ec76\">\n{text}\n</pasted_content id=\"ec76\">\n");
+        for content in [json!(paste), json!([{"type":"text","text":paste}])] {
+            let mut rows = Vec::new();
+            row(&json!({"type":"user","message":{"content":content}}), 1, &mut rows);
+            row(
+                &json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","id":"a"}]}}),
+                2,
+                &mut rows,
+            );
+            row(
+                &json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":paste}]}}),
+                3,
+                &mut rows,
+            );
+            row(
+                &json!({"type":"assistant","message":{"content":[{"type":"text","text":"Both finished."}]}}),
+                4,
+                &mut rows,
+            );
+            assert_eq!(rows.len(), 4);
+            assert_eq!(rows[0].part, Part::Ask { text: text.into() });
+            assert_eq!(rows[3].part, Part::Say { text: "Both finished.".into() });
+        }
+        let mut rows = Vec::new();
+        row(&json!({"type":"user","isMeta":true,"message":{"content":paste}}), 1, &mut rows);
+        for text in [
+            "<task-notification>status</task-notification>",
+            "<pasted_content id=\"a\">no</pasted_content id=\"b\">",
+            "<pasted_content id=\"a\">incomplete",
+        ] {
+            row(&json!({"type":"user","message":{"content":text}}), 2, &mut rows);
+        }
+        assert!(rows.is_empty());
+    }
+
     #[test]
     fn shows_what_changed_in_a_file() {
         let edit = r#"{"structuredPatch":[{"oldStart":4,"newStart":6,"lines":[" a","-b","+c","+d"," e","\\ No newline"]}]}"#;

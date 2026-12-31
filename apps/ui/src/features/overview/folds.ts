@@ -1,6 +1,30 @@
 import { useState } from 'react'
 import { useSteady } from '../../lib/useSteady'
 
+/** Remember the view separately from the nodes and their positions, even when storage is blocked. */
+const views = new Map<string, boolean>()
+export function useMapView(project: string) {
+  const key = 'fledgent.overview.' + project
+  const [map, setMap] = useState(() => {
+    if (views.has(project)) return views.get(project)!
+    try {
+      return localStorage.getItem(key) === 'map'
+    } catch {
+      return false
+    }
+  })
+  function switchView(next: boolean) {
+    setMap(next)
+    try {
+      localStorage.setItem(key, next ? 'map' : 'summary')
+      views.delete(project)
+    } catch {
+      views.set(project, next)
+    }
+  }
+  return [map, switchView] as const
+}
+
 /** Which nodes are open: every one with `all`, or none. Those in `turned` are the other way round. */
 type State = { all: boolean; turned: ReadonlySet<string> }
 const none: ReadonlySet<string> = new Set()

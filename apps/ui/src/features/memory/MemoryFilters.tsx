@@ -1,12 +1,12 @@
 import { clients, type Memory } from '@fledgent/contracts'
-import { CalendarDays, Globe, TriangleAlert, X } from 'lucide-react'
+import { CalendarDays, Globe, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Filtered, FilterMenu, type FilterGroup } from '../../components/FilterMenu'
 import { Logo } from '../../components/Logo'
 import { SearchBox } from '../../components/shelf/SearchBox'
 import { ToolRow } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { FilterMenu, type FilterGroup } from './FilterMenu'
 import { allKinds, kindIcons } from './kinds'
 import { PlaceMark } from './MemoryGraph'
 import { type Choice, everywhere, fits } from './model'
@@ -105,13 +105,13 @@ export function MemoryFilters({
     // Where all are the same, there is nothing to choose.
   ].filter((g) => g.items.length > (g.id === 'sort' ? 0 : 1) || g.chosen)
   // A place has a line of its own there, with what can be done with it.
-  const chosen = groups.filter((g) => g.chosen && g.id !== 'place')
+  const chosen = groups.filter((g) => g.id !== 'place')
   return (
     <div className="memFind">
       <ToolRow
         tools={
           <>
-            <FilterMenu groups={groups} />
+            <FilterMenu label={t('memory.filter')} groups={groups} />
             {children}
           </>
         }
@@ -124,20 +124,7 @@ export function MemoryFilters({
           clear={() => write('')}
         />
       </ToolRow>
-      {chosen.length > 0 && (
-        <div className="memPicks">
-          {chosen.map((g) => {
-            const now = g.items.find((x) => x.id === g.chosen)!
-            return (
-              <button key={g.id} data-tip={t('memory.showAll')} onClick={() => g.choose('')}>
-                {now.mark}
-                <span className="cut">{now.name}</span>
-                <X />
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <Filtered groups={chosen} />
     </div>
   )
 }

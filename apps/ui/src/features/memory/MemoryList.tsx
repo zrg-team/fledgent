@@ -1,4 +1,4 @@
-import type { Memory } from '@fledgent/contracts'
+import type { View } from '@fledgent/contracts'
 import {
   useCallback,
   useEffect,
@@ -10,21 +10,19 @@ import {
 } from 'react'
 import type { GraphBoard } from '../../components/graph/board'
 import { useRows } from '../../lib/useRows'
-import { MemoryRow } from './MemoryRow'
+import { MemoryRow, type Shown } from './MemoryRow'
 
 /** The height of a row, and of the name of a part that stays above them, see memory.css. */
 const high = 56,
   lid = 34
 
-/** `part` is what a search has found in it. */
-export type Shown = Memory & { part?: string }
 export type Part = { id: string; name: string; count: string; list: Shown[] }
 
 /** All memories of a page in parts, each below its name. Only the rows that can be seen are drawn. */
 export function MemoryList({
+  projects,
   parts,
   nameOf,
-  words,
   chosen,
   added,
   board,
@@ -35,10 +33,10 @@ export function MemoryList({
   aside,
   children,
 }: {
+  projects: View[]
   parts: Part[]
   /** The name of the project of each one. Missing where all are from the same. */
   nameOf?: (place: string) => string
-  words: string[]
   chosen?: string
   added?: string
   /** The map beside it. The row and the dot of a memory light up together. */
@@ -114,7 +112,7 @@ export function MemoryList({
           key={part.id}
           part={part}
           aside={!n && aside}
-          {...{ nameOf, words, chosen, added, colors, mixed, better, open }}
+          {...{ projects, nameOf, chosen, added, colors, mixed, better, open }}
         />
       ))}
       {children}
@@ -123,10 +121,10 @@ export function MemoryList({
 }
 
 function Rows({
+  projects,
   part: { name, count, list },
   aside,
   nameOf,
-  words,
   chosen,
   added,
   colors,
@@ -134,10 +132,10 @@ function Rows({
   better,
   open,
 }: {
+  projects: View[]
   part: Part
   aside?: ReactNode
   nameOf?: (place: string) => string
-  words: string[]
   chosen?: string
   added?: string
   colors?: ReadonlyMap<string, string>
@@ -170,11 +168,10 @@ function Rows({
           <MemoryRow
             key={m.id}
             memory={m}
-            text={m.part}
+            project={m.member ? projects.find((a) => a.id === m.place) : undefined}
             place={nameOf?.(m.place)}
             color={colors?.get(m.id)}
             who={mixed}
-            words={words}
             chosen={m.id === chosen}
             added={m.id === added}
             better={better?.get(m.id)}

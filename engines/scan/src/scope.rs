@@ -94,19 +94,46 @@ impl Scope {
             if d == self.root {
                 return true;
             }
-            let git = d.join(".git");
-            if let Ok(meta) = fs::symlink_metadata(&git) {
-                return meta.is_file()
-                    && fs::read_to_string(&git).is_ok_and(|s| {
-                        s.trim().strip_prefix("gitdir:").is_some_and(|p| {
-                            let p = real(&clean(&d.join(p.trim())));
-                            p != self.worktrees && p.starts_with(&self.worktrees)
-                        })
-                    });
+            if let Some(link) = repo(d) {
+                return self.linked(link.as_deref());
             }
         }
         false
     }
+    fn linked(&self, link: Option<&Path>) -> bool {
+        link.is_some_and(|p| p != self.worktrees && p.starts_with(&self.worktrees))
+    }
+    /// The same as `place` with the answer `Inside`, for a folder that was looked at before.
+    pub fn holds(&self, around: &Around) -> bool {
+        self.any || around.up.contains(&self.root) || self.linked(around.link.as_deref())
+    }
+}
+/// What decides about a folder. It is looked up once, however many projects are asked for it.
+pub struct Around {
+    /// The folder and those around it, up to the nearest repository.
+    up: Vec<PathBuf>,
+    link: Option<PathBuf>,
+}
+impl Around {
+    pub fn new(dir: &Path) -> Self {
+        let (mut up, mut link) = (vec![], None);
+        for d in real(dir).ancestors() {
+            up.push(d.to_owned());
+            if let Some(found) = repo(d) {
+                link = found;
+                break;
+            }
+        }
+        Around { up, link }
+    }
+}
+/// Whether this folder is a repository, and where a linked worktree really belongs to.
+fn repo(d: &Path) -> Option<Option<PathBuf>> {
+    let git = d.join(".git");
+    let meta = fs::symlink_metadata(&git).ok()?;
+    let text = meta.is_file().then(|| fs::read_to_string(&git).ok()).flatten();
+    let link = text.as_deref().and_then(|s| s.trim().strip_prefix("gitdir:"));
+    Some(link.map(|p| real(&clean(&d.join(p.trim())))))
 }
 /// The path of a file address, without its host. Codex stores folders this way.
 fn decode(uri: &str) -> Option<String> {

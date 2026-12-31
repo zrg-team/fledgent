@@ -1,8 +1,8 @@
-import type { LiveDone, LiveOf } from '@fledgent/contracts'
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
+import { maxLive, type LiveDone, type LiveOf, type LiveWorks } from '@fledgent/contracts'
+import { startTransition, useEffect, useMemo, useState } from 'react'
 import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
-import { useShared } from '../../lib/useSteady'
+import { useSame, useShared } from '../../lib/useSteady'
 import { running } from '../../services/api'
 import { usualOf, type Usual } from './effort'
 import type { Kept, Session, Sign } from './model'
@@ -16,25 +16,82 @@ const later = 15000
 const full = 0.9
 
 const nameOf = (s: { client: string; key: string | null }) => s.client + ':' + s.key
-export const ofSession = (s: Kept): LiveOf[] =>
-  s.key ? [{ client: s.client, key: s.key, ...(!s.ended && { runs: true }) }] : []
+
+/** A conversation can change position or appear in two windows without needing another log read. */
+export function workList(kept: Kept[]) {
+  const byName = new Map<string, LiveOf>()
+  for (const s of kept)
+    if (s.key && !s.ended) byName.set(nameOf(s), { client: s.client, key: s.key, runs: true })
+  return [...byName.keys()].sort().map((key) => byName.get(key)!)
+}
+
+/** Split only when required. Within a batch the engine can compare all edits across sessions. */
+export function workBatches(asked: LiveOf[]) {
+  if (asked.length <= maxLive) return asked.length ? [asked] : []
+  const batches: LiveOf[][] = []
+  for (let i = 0; i < asked.length; i += maxLive) batches.push(asked.slice(i, i + maxLive))
+  return batches
+}
+
+/** liveFile applies the first session's edits, using the other logs to separate changes. */
+export function fileList(s: Session, sessions: Session[], path: string): LiveOf[] {
+  if (!s.key) return []
+  const first = { client: s.client, key: s.key, ...(!s.ended && { runs: true }) }
+  const others = workList(sessions).filter((x) => nameOf(x) !== nameOf(s))
+  if (others.length >= maxLive) {
+    const shared = new Set(sessions.filter((x) => x.files.some((f) => f.path === path)).map(nameOf))
+    others.sort((a, b) => Number(shared.has(nameOf(b))) - Number(shared.has(nameOf(a))))
+  }
+  return [first, ...others.slice(0, maxLive - 1)]
+}
 
 type State = {
   id: string
-  /** Also those that have ended, because the page shows them for a moment. */
-  all: Map<string, LiveDone>
-  /** Everybody whose log was read to its end, or who has none. */
-  read: Set<string>
+  /** Missing while reading, null once the engine says there is no log. */
+  all: Map<string, LiveDone | null>
 }
+
+export function recordWork(old: State | undefined, id: string, asked: LiveOf[], reply: LiveWorks) {
+  const same = old?.id === id ? old : undefined
+  const all = new Map(same?.all)
+  let changed = false
+  asked.forEach((x, i) => {
+    const name = nameOf(x)
+    const done = reply.sessions[i]
+    if (!done && reply.more) return
+    const before = all.get(name)
+    const next = done && nameOf(done) === name ? share(before, done) : null
+    if (before !== next) {
+      changed = true
+      all.set(name, next)
+    }
+  })
+  return !changed && same ? same : { id, all }
+}
+
 /** Adds to each session what its log says about the work in it. It rests while the window is hidden. */
 export function useWork(id: string, kept: Kept[] | undefined) {
   const [state, set] = useState<State>()
-  const here = useRef<LiveOf[]>([])
-  here.current = (kept ?? []).filter((s) => !s.ended).flatMap(ofSession)
-  // A new session is asked about at once.
-  const names = here.current.map(nameOf).join(' ')
+  const asked = useShared(useMemo(() => workList(kept ?? []), [kept]))
+  // Keep results just until the ended cards fade away, including when no other sessions remain.
+  const visible = useSame(
+    (kept ?? [])
+      .filter((s) => s.key)
+      .map(nameOf)
+      .sort(),
+  )
   useEffect(() => {
-    if (!names) return
+    set((old) => {
+      if (old?.id !== id) return undefined
+      const here = new Set(visible)
+      const all = new Map([...old.all].filter(([name]) => here.has(name)))
+      return all.size === old.all.size ? old : { id, all }
+    })
+  }, [id, visible])
+
+  useEffect(() => {
+    if (!asked.length) return
+    const batches = workBatches(asked)
     let timer = 0,
       stopped = false,
       asking = false
@@ -43,34 +100,20 @@ export function useWork(id: string, kept: Kept[] | undefined) {
       if (asking) return
       asking = true
       let wait = near
-      if (!unseen())
+      // Stay within the command limit without queuing many large log reads at once.
+      for (const batch of batches) {
+        if (unseen()) break
+        let reply: LiveWorks
         try {
-          const asked = here.current
-          const { sessions, more } = await running.work(id, asked)
-          if (stopped) return
-          if (more) wait = soon
-          startTransition(() =>
-            set((old) => {
-              const same = old?.id === id ? old : undefined
-              const all = new Map(same?.all),
-                read = new Set(same?.read)
-              sessions.forEach((done, i) => {
-                const name = nameOf(asked[i]!)
-                if (done) all.set(name, share(all.get(name), done))
-                if (done || !more) read.add(name)
-              })
-              return { id, all, read }
-            }),
-          )
+          reply = await running.work(id, batch)
+          if (reply.more) wait = soon
         } catch {
           wait = later
-          // Without the figures the page still shows everything else.
-          if (!stopped)
-            set((old) => ({
-              ...{ id, all: old?.id === id ? old.all : new Map() },
-              read: new Set(here.current.map(nameOf)),
-            }))
+          reply = { sessions: [], more: false }
         }
+        if (stopped) return
+        startTransition(() => set((old) => recordWork(old, id, batch, reply)))
+      }
       asking = false
       if (!stopped) timer = window.setTimeout(next, wait)
     }
@@ -84,22 +127,24 @@ export function useWork(id: string, kept: Kept[] | undefined) {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', seen)
     }
-  }, [id, names])
+  }, [id, asked])
 
   const sessions = useMemo(() => {
     const known = state?.id === id ? state : undefined
+    const active = new Set(asked.map((x) => x.key))
     return kept?.map((s): Session => {
-      const done = known?.all.get(nameOf(s))
-      const signs: Sign[] = [...(done?.signs ?? [])]
+      const done = s.key ? known?.all.get(nameOf(s)) : undefined
+      const signs: Sign[] = done?.signs.filter((x) => x.kind !== 'clash' || active.has(x.other)) ?? []
       const share = s.window ? s.context / s.window : 0
       if (share >= full) signs.push({ kind: 'full', share })
       return {
         ...{ ...s, signs, files: done?.files ?? [] },
         work: done?.work ?? null,
-        reading: !!s.key && !known?.read.has(nameOf(s)),
+        partialComparison: asked.length > maxLive,
+        reading: !s.ended && !!s.key && done === undefined,
       }
     })
-  }, [state, id, kept])
+  }, [state, id, kept, asked])
   return useShared(sessions)
 }
 

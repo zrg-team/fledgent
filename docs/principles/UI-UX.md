@@ -2,6 +2,16 @@
 
 People have Fledgent open all day. It should be clear at first sight, behave the same everywhere and with every client, and be a pleasure to use. See also [all principles](README.md).
 
+## Overview shows the whole project at a glance
+
+**Overview must summarize every part of the project in brief, plain language.** People should be able to see what the project contains, who is working on what, what has changed, what it costs and what needs their attention.
+
+This lets people decide what to do next without opening every tab.
+
+- Show the state of each part in a few words. For example, “8 of 10 tasks done, 1 blocked” tells people more than “10 tasks.”
+- Keep the full details one click away.
+- When a new feature adds something to a project, include it in Overview.
+
 ## Each thing has one place
 
 What belongs to the whole computer is in the main menu. What belongs to one project is in its tabs, one flat row without groups.
@@ -10,7 +20,8 @@ What belongs to the whole computer is in the main menu. What belongs to one proj
 
 - Facts about the whole computer, such as subscriptions and price lists, are not shown inside a project.
 - A page opens on what the project has. Finding more is the second tab.
-- A switch exists once. Other pages only show its state, as **Freehand** does with the servers of the **MCP** page. The one exception is what a project does by itself: **Auto learn** is at hand on every page, the **Overview** shows the same switches because the whole project is led from there, and the **Memory** tab has the two about memories. They share one state (`features/grow/chosen.ts`), so they can never differ.
+- A switch exists once. Other pages only show its state. There are three exceptions. What a project does by itself: **Auto learn** is at hand on every page, the **Overview** shows the same switches because the whole project is led from there, and the **Memory** tab has the two about memories. The optional features: also on the page that shows what they do, as on the tool map. And whether a project uses a server or skill: also in the list of the tool map, because the numbers there answer at once. The switches of the first two share one state (`features/grow/chosen.ts`), so they can never differ.
+- An optional part of a project is a feature. It is off until somebody wants it, it stays visible while it is off, and it says there what it would bring. All of them are in one list (`features/features/useFeatures.ts`), which the **Features** page, **Auto learn** and the **Overview** share. A new one is an entry there and gets no tab of its own for being optional.
 
 ## The same thing looks the same everywhere
 
@@ -40,12 +51,20 @@ The pages are built around the project. They are named after what people look fo
 
 A page starts with the few things that matter. The rest opens on a click in a panel on the right, and the page makes room for it.
 
-**Why:** A page that shows everything explains nothing. And people who read the details still want to see where they are.
+**Why:** Too much detail makes it hard to see what matters. People who open the details still want to see where they are.
 
 - The panel is as high as the page, and nothing of the page runs into it. What can be done with a map floats on the map, so no bar takes room from it.
 - A map starts closed, with one line for each part, and **Details** opens all of it. Every fact is in the node that it belongs to, and each kind of resource has a node of its own.
-- A quick choice is a popover below its button, not a dialog. A button with only an icon has its name in a tooltip, also one that lost its words in a narrow window.
-- Words are plain and sentences are short. A technical term is explained where it first appears.
+- A dialog never opens on top of another one. It shows the content itself at once, and a list to choose from takes its place and leads back. A quick choice is a popover below its button, not a dialog. A button with only an icon has its name in a tooltip, also one that lost its words in a narrow window.
+- Use plain words and short sentences. If a technical term needs explaining, do it where it first appears.
+
+## Explain only what helps someone act
+
+**Leave out helper text unless it helps someone choose, avoid a mistake or fix a problem.** If the next step is clear without the sentence, remove it.
+
+- Let labels speak for themselves. **Most installed** already tells people how the list is sorted.
+- Keep background details in the documentation. Avoid repeating them in footers and tooltips.
+- Put a necessary explanation beside the choice, before the person acts. For example, say when removing a skill affects every project.
 
 ## Everything happens inside the app
 

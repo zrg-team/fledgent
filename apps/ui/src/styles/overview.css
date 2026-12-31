@@ -1013,13 +1013,22 @@
 .whTell .memWrite textarea {
   resize: none;
 }
-.nodeLine.whTick {
+.nodeLine:is(.whTick, .whFeature) {
   display: flex;
   flex-direction: row;
   align-items: center;
   margin: 0;
   font-weight: 400;
   cursor: pointer;
+}
+.whFeature span > small {
+  display: block;
+}
+.whFeature small[data-asks] {
+  color: var(--caution);
+}
+.whFeature[data-on] > svg {
+  color: var(--accent);
 }
 .nodeLine select {
   width: auto;

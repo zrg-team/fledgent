@@ -111,7 +111,18 @@ main {
   width: 236px;
   padding: 11px 10px 12px;
   anchor-scope: --here;
+  /* A layer of its own. Otherwise Chrome compares each small figure in here with each one that moves in
+     the page, on every step: 100 projects took half of a processor core. */
+  will-change: opacity;
   transition: width var(--calm) var(--ease);
+}
+/* Letters are only sharp on a color of their own layer. It ends before the edge of the page. */
+.sidePanel::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0 3px 0 0;
+  background: var(--nav);
 }
 .sidePanel:has(+ .frame > .windowBar) {
   padding-top: 6px;
@@ -273,8 +284,8 @@ main {
 .sideAgents {
   flex: 0 1 auto;
   min-height: 72px;
-  margin-inline: -10px;
-  padding-inline: 10px;
+  margin-inline: -10px -7px;
+  padding-inline: 10px 7px;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -455,6 +466,18 @@ main {
 .barFacts > :empty {
   display: none;
 }
+/* Offset the clipping container so the first button keeps its full hover area. */
+.barFacts:has(> .statusLine) {
+  height: 26px;
+  margin-left: -9px;
+}
+.barFacts > .statusLine {
+  height: 100%;
+  align-content: flex-start;
+}
+.barFacts .stat:focus-visible {
+  outline-offset: -2px;
+}
 .barFacts > * + *::before {
   content: '';
   display: inline-block;
@@ -561,7 +584,7 @@ main {
   color: var(--muted);
   font-size: 13px;
 }
-.stat:first-child {
+.sub .stat:first-child {
   margin-left: -9px;
 }
 .stat:hover:not(:disabled) {
@@ -646,8 +669,8 @@ main {
     padding-inline: 3px;
   }
   .sidePanel[data-collapsed='true'] .sideAgents {
-    margin-inline: -3px;
-    padding-inline: 3px;
+    margin-inline: -3px 0;
+    padding-inline: 3px 0;
   }
   .sidePanel[data-collapsed='true'] .sideAgents :is(.dot, .beat) {
     left: -3px;

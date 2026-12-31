@@ -73,9 +73,17 @@ pub fn gaps(all: Vec<Gap>) -> Vec<Mismatch> {
 const MOST: usize = 24;
 const LINE: usize = 160;
 /// The skills that this client is told about, each with the file to read.
-pub fn told(all: Vec<Gap>, client: Client, solved: &[Solved]) -> String {
+pub fn told(
+    all: Vec<Gap>,
+    client: Client,
+    solved: &[Solved],
+    selection: Option<&crate::clients::members::Skills>,
+) -> String {
     let mut lines = vec![];
     for g in &all {
+        if selection.is_some_and(|m| !m.from_project(&g.name)) {
+            continue;
+        }
         let Some(s) = solved.iter().find(|s| s.id == g.id) else { continue };
         let Some(side) = g.sides.iter().find(|v| v.places[0] == s.side) else { continue };
         if side.clients.contains(&client) {

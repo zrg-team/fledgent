@@ -7,16 +7,23 @@ use crate::{
     rows::{asked, command_detail, cut, diff, result, when, words, Part, Row},
     view::Talk,
 };
-use fledgent_scan::lenient::iso;
+use fledgent_scan::{lenient::iso, text::mask};
 use memchr::memmem;
+use regex::Regex;
 use serde_json::Value;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
 /// Sub-agents of sub-agents, and so on.
 const DEEP: usize = 3;
+/// How many messages of each kind a summary keeps, and how many characters of one of them. Together
+/// they stay below the most that a summary may have, also with three bytes for each character.
+const REQUESTS: (usize, usize) = (12, 1_200);
+const RESULTS: (usize, usize) = (3, 2_000);
+const NOTES: (usize, usize) = (5, 800);
 
 pub fn talks(home: &Path, of: &[Of]) -> Vec<Vec<Talk>> {
     // As in the storage list, an archived rollout can outlive the thread index.
@@ -59,16 +66,64 @@ fn rollouts(home: &Path) -> HashMap<String, PathBuf> {
     }
     known
 }
+/// What the user has written. Their pictures stand before it as tags, and Codex adds the
+/// instructions of the project in their name.
+fn request(text: &str) -> Option<String> {
+    static PICTURES: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^(?:\s*<image\b[^>]*>\s*</image>)+").unwrap());
+    let text = PICTURES.replace(text, "");
+    let text = text.trim();
+    (asked(text) && !text.starts_with("# AGENTS.md instructions")).then(|| text.to_owned())
+}
+/// A list of messages. The first one always stays, as it says what all of it is about.
+fn section(name: &str, texts: &[String], (most, long): (usize, usize)) -> Option<String> {
+    let one = |text: &String| {
+        // Mask before cutting, so a key that crosses the limit is still recognized.
+        let text = cut(mask(text).trim(), long);
+        let lines: Vec<_> = text.lines().map(|l| format!("  {}", l.trim_end())).collect();
+        format!("- {}", lines.join("\n").trim_start())
+    };
+    let mut list: Vec<_> = texts.iter().map(one).collect();
+    if list.len() > most {
+        let left = list.len() - most;
+        list.splice(1..=left, [format!("- … ({left} more)")]);
+    }
+    (!list.is_empty()).then(|| format!("## {name}\n\n{}", list.join("\n")))
+}
+/// Codex encrypts the summary that it goes on with, but keeps what was said beside it. That is enough
+/// to hand the work on: what was asked, what came out of it, and what it was doing at the end.
+fn kept(context: &Value) -> String {
+    let all = |name: &str| context[name].as_array().map(Vec::as_slice).unwrap_or_default();
+    let text = |m: &Value| m["text"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_owned);
+    let last = |list: Vec<String>, most: usize| list[list.len().saturating_sub(most)..].to_vec();
+    let said = all("assistant_messages");
+    let done = |m: &Value| m["phase"] == "final_answer";
+    let since = said.iter().rposition(done).map_or(0, |i| i + 1);
+    let requests: Vec<_> =
+        all("user_messages").iter().filter_map(|m| request(m["text"].as_str()?)).collect();
+    let results = said.iter().filter(|m| done(m)).filter_map(text).collect();
+    let notes = said[since..].iter().filter_map(text).collect();
+    let parts = [
+        section("Requests", &requests, REQUESTS),
+        section("Results", &last(results, RESULTS.0), RESULTS),
+        section("In progress", &last(notes, NOTES.0), NOTES),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n")
+}
 fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
     let (at, p) = (when(&v["timestamp"]), &v["payload"]);
     if v["type"] == "compacted" {
-        let summary =
-            p["message"].as_str().filter(|_| p["error"].is_null() && p["status"] != "failed");
+        let failed = !p["error"].is_null() || p["status"] == "failed";
+        let summary = match p["message"].as_str().unwrap_or_default().trim() {
+            _ if failed => String::new(),
+            "" => kept(&p["retained_context"]),
+            text => text.to_owned(),
+        };
         rows.push(Row {
             id: line.to_string(),
             at,
             place: line,
-            part: crate::rows::compact(summary.unwrap_or_default()),
+            part: crate::rows::compact(&summary),
         });
     }
     if v["type"] != "response_item" {
@@ -79,13 +134,13 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
         Some("message") => {
             let text = words(&p["content"]);
             let part = match p["role"].as_str() {
-                Some("user") if asked(&text) => Part::Ask { text: text.trim().to_owned() },
+                Some("user") => request(&text).map(|text| Part::Ask { text }),
                 Some("assistant") if !text.trim().is_empty() => {
-                    Part::Say { text: text.trim().to_owned() }
+                    Some(Part::Say { text: text.trim().to_owned() })
                 }
-                _ => return,
+                _ => None,
             };
-            rows.push(Row { id: line.to_string(), at, place: line, part });
+            rows.extend(part.map(|part| Row { id: line.to_string(), at, place: line, part }));
         }
         Some("function_call" | "custom_tool_call") => {
             let name = p["name"].as_str().unwrap_or_default();
@@ -213,5 +268,87 @@ mod tests {
             row(&serde_json::from_str(line).unwrap(), 0, &mut rows);
         }
         assert_eq!(said(&rows), ["> Fix it", "Run npm test -", "= ok false", "Done"]);
+    }
+    #[test]
+    fn keeps_a_request_with_pictures() {
+        let first = r#"<image name=[Image #1] path="C:\a b\one.png">"#;
+        let text = format!("{first}\n</image>\n<image>\n</image>\n[Image #1] Why is it gray?");
+        assert_eq!(request(&text).unwrap(), "[Image #1] Why is it gray?");
+        assert_eq!(request("Draw <image></image>").unwrap(), "Draw <image></image>");
+        for own in
+            ["<image>\n</image>", "<turn_aborted>x", "# AGENTS.md instructions for /shop\n\nx"]
+        {
+            assert_eq!(request(own), None);
+        }
+    }
+    fn summary(payload: Value) -> Option<String> {
+        let mut rows = vec![];
+        row(&serde_json::json!({"type": "compacted", "payload": payload}), 7, &mut rows);
+        assert_eq!((rows.len(), rows[0].place), (1, 7));
+        match rows.remove(0).part {
+            Part::Compact { summary } => summary,
+            _ => panic!(),
+        }
+    }
+    #[test]
+    fn hands_on_what_was_said_when_the_summary_is_encrypted() {
+        let said = |phase: &str, text: &str| serde_json::json!({"phase": phase, "text": text});
+        let context = serde_json::json!({
+            "user_messages": [
+                {"text": "# AGENTS.md instructions for /shop\n\nx"},
+                {"text": "Add a cart.\n\nKeep it small."},
+                {"text": "<image name=[Image #1]>\n</image>\n[Image #1] Too wide"},
+            ],
+            "assistant_messages": [
+                said("commentary", "I look at the shop."),
+                said("final_answer", "The cart is there.\n- 3 tests pass"),
+                said("commentary", "  "),
+                said("commentary", "I make it narrower."),
+            ],
+        });
+        let encrypted = [serde_json::json!({"type": "compaction", "encrypted_content": "x y"})];
+        let payload = serde_json::json!({
+            "message": "", "replacement_history": encrypted, "retained_context": context,
+        });
+        let text = "## Requests\n\n- Add a cart.\n\n  Keep it small.\n- [Image #1] Too wide\n\n\
+                    ## Results\n\n- The cart is there.\n  - 3 tests pass\n\n\
+                    ## In progress\n\n- I make it narrower.";
+        assert_eq!(summary(payload.clone()).unwrap().replace("\n  \n", "\n\n"), text);
+
+        let with = |name: &str, value: Value| {
+            let mut other = payload.clone();
+            other[name] = value;
+            summary(other)
+        };
+        assert_eq!(with("message", "Its own words.".into()).unwrap(), "Its own words.");
+        assert_eq!(with("status", "failed".into()), None);
+        assert_eq!(with("retained_context", Value::Null), None);
+        assert_eq!(with("retained_context", serde_json::json!({"user_messages": []})), None);
+    }
+    #[test]
+    fn a_summary_of_a_long_session_stays_readable() {
+        let many = |n: usize, text: &str, phase: &str| -> Vec<Value> {
+            (0..n)
+                .map(|i| serde_json::json!({"text": format!("{i} {text}"), "phase": phase}))
+                .collect()
+        };
+        let long = "ế ".repeat(2_000);
+        let mut said = many(20, &long, "final_answer");
+        said.extend(many(30, &long, "commentary"));
+        let context = serde_json::json!({
+            "user_messages": many(50, &long, ""), "assistant_messages": said,
+        });
+        let text = summary(serde_json::json!({"retained_context": context})).unwrap();
+        let starts = |mark: &str| text.lines().filter(|l| l.starts_with(mark)).count();
+        assert_eq!(starts("- "), REQUESTS.0 + 1 + RESULTS.0 + NOTES.0);
+        assert!(text.contains("- 0 ế") && text.contains("- … (38 more)\n- 39 ế"));
+        assert!(!text.contains("- 38 ế") && text.contains("- 49 ế"));
+    }
+    #[test]
+    fn a_key_at_the_limit_is_masked() {
+        let text =
+            "x ".repeat(NOTES.1 / 2 - 6) + "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
+        let list = section("In progress", &[text], NOTES).unwrap();
+        assert!(!list.contains("sk-ant-api03-a"), "{list}");
     }
 }

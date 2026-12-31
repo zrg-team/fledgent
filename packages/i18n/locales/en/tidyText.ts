@@ -22,4 +22,13 @@ export const tidyText = {
   slow: 'Both notes are about reading the project list.',
   slowWhy: 'The new note would no longer say how much faster it got.',
   slowLost: 'It took the page from 1.9 s to 140 ms.',
+  testsWords: 'unit test, broken build, quality check, ci',
+  smallWords: 'review, split up work, scope, small steps',
+  packagesWords: 'dependency, library, npm install, bundle size',
+  cursorWords: 'pagination, infinite scroll, load more',
+  migrationsWords: 'database change, schema, rollback, alter table',
+  contractWords: 'backward compatible, breaking change, mobile app',
+  cookieWords: 'login, authentication, log out, security',
+  slowWords: 'performance, loading time, n+1 query, speed',
+  logsWords: 'errors, debugging, monitoring, what went wrong',
 } as const

@@ -8,11 +8,23 @@ import { Notice } from '../../components/Notice'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { demo } from '../../services/api'
+import { useInstallFor } from '../team/InstallFor'
 import { CodeField } from '../vault/CodeField'
 
 /** Adds a server of your own, or replaces the configuration of one. */
-export function ServerForm({ ctx, edit, close }: { ctx: Ctx; edit?: Route; close: () => void }) {
+export function ServerForm({
+  ctx,
+  edit,
+  close,
+  installed,
+}: {
+  ctx: Ctx
+  edit?: Route
+  close: () => void
+  installed?: (text: string) => void
+}) {
   const { t } = useI18n()
+  const target = useInstallFor(ctx, 'servers', '')
   const hasPassword = !!ctx.db.vault?.count,
     unlocked = !!ctx.db.vault?.unlocked
   const [transport, set] = useState(edit?.transport || 'stdio'),
@@ -28,7 +40,7 @@ export function ServerForm({ ctx, edit, close }: { ctx: Ctx; edit?: Route; close
 
   async function submit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault()
-    if (pending) return
+    if (pending || (!edit && target.disabled)) return
     const f = new FormData(ev.currentTarget),
       field = (key: string) => String(f.get(key) || '').trim()
     const variable =
@@ -65,6 +77,19 @@ export function ServerForm({ ctx, edit, close }: { ctx: Ctx; edit?: Route; close
         : { url: field('url'), bearer: variable || undefined }),
     })
     if (!spec.success) return warn(t(transport === 'http' ? 'mcp.invalidHttp' : 'mcp.invalidStdio'))
+    const protect = protection?.success ? { protect: protection.data } : {}
+    if (!edit && !target.project) {
+      warn('')
+      if (
+        await target.install({ op: 'teamInstallServer', spec: spec.data, ...protect }, spec.data.name)
+      ) {
+        if (store && !demo) ctx.refresh()
+        if (target.member)
+          installed?.(spec.data.name + ' · ' + t('team.privateInstall', { name: target.member.name }))
+        close()
+      }
+      return
+    }
     wait(true)
     try {
       if (
@@ -72,7 +97,7 @@ export function ServerForm({ ctx, edit, close }: { ctx: Ctx; edit?: Route; close
           op: 'saveMcp',
           spec: spec.data,
           replace: edit?.localId,
-          ...(protection?.success ? { protect: protection.data } : {}),
+          ...protect,
         })
       )
         close()
@@ -84,6 +109,7 @@ export function ServerForm({ ctx, edit, close }: { ctx: Ctx; edit?: Route; close
   return (
     <Modal title={edit ? t('mcp.editTitle') : t('mcp.addTitle')} name="wideDialog" close={close}>
       <form id={form} className="form" autoComplete="off" onSubmit={submit}>
+        {!edit && target.field}
         <Choices
           label={t('mcp.kind')}
           chosen={transport}
@@ -207,14 +233,20 @@ export function ServerForm({ ctx, edit, close }: { ctx: Ctx; edit?: Route; close
       </form>
       <div className="formEnd">
         <small>
-          {t('mcp.noSecrets')} {edit ? t('mcp.editWarning') : t('mcp.newIsOff')}
+          {t('mcp.noSecrets')}{' '}
+          {edit ? t('mcp.editWarning') : target.project ? t('mcp.newIsOff') : t('mcp.trustNote')}
         </small>
         <button className="btn ghost" type="button" onClick={close}>
           {t('common.cancel')}
         </button>
-        <button form={form} disabled={pending} className="btn primary" type="submit">
+        <button
+          form={form}
+          disabled={pending || (!edit && target.disabled)}
+          className="btn primary"
+          type="submit"
+        >
           {store && <LockKeyhole />}
-          {pending
+          {pending || target.pending
             ? t('mcp.saving')
             : store
               ? t('mcp.encryptAndSave')

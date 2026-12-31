@@ -59,17 +59,17 @@ test('project tabs reveal names inside their own buttons and keep primary tabs l
   const info = page.locator('.tip[data-on="true"][data-list]')
   await info.waitFor()
   assert.equal(await info.textContent(), 'Agent context')
-  assert.match(await info.getAttribute('data-detail'), /memories, learned skills, and tools/)
+  assert.match(await info.getAttribute('data-detail'), /memories, learned skills, and features/)
   assert.deepEqual((await info.getAttribute('data-list')).split(/\s*·\s*/), [
     'Memory',
     'Grown',
-    'Freehand',
+    'Features',
   ])
   assert.match(await memory.getAttribute('aria-description'), /Agent context/)
   assert.ok(await label('memory').isVisible())
   await page.keyboard.press('Escape')
   await info.waitFor({ state: 'detached' })
-  for (const id of ['free', 'mcp', 'skills', 'results', 'files']) {
+  for (const id of ['features', 'mcp', 'skills', 'results', 'files']) {
     await tab(id).hover()
     await label(id).waitFor()
     await tabs.evaluate(async (el) => {

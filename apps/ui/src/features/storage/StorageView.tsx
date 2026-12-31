@@ -229,7 +229,6 @@ export function StorageView({
           )}
         </>
       )}
-      <p className="shelfNote">{t('storage.note')}</p>
     </>
   )
 }

@@ -9,6 +9,9 @@ import { moodOf, nameOf } from './model'
 export type Day = { id: string; at: number; far: boolean; count: number; stacks: [Done, ...Done[]][] }
 
 const month = 31 * 86400000
+const recentDays = 3
+/** Repeated titles and replies to a question each take one place until expanded. */
+const page = 10
 
 /** A session stays the same object here while it says the same, so its row is not drawn again. */
 const made = new WeakMap<AgentTerminal | StoredSession, Done>()
@@ -27,7 +30,7 @@ export function doneOf(
 ) {
   const all = ended
     .filter(
-      (x) => !words.length || hasWords([nameOf(x), x.task, names.get(x.agent)?.name].join(' '), words),
+      (x) => !words.length || hasWords([nameOf(x), x.memberName, x.task, names.get(x.agent)?.name].join(' '), words),
     )
     .map((x) =>
       kept(x, () => ({
@@ -54,6 +57,7 @@ export function doneOf(
 /** Puts them into days. `now` only decides what is older than a month. */
 export function daysOf(done: Done[], stacked: boolean, now = Date.now()): Day[] {
   const days: Day[] = []
+  const questions = new Map<string, [Done, ...Done[]]>()
   for (let i = 0; i < done.length; ) {
     const at = done[i]!.at,
       date = new Date(at),
@@ -64,18 +68,31 @@ export function daysOf(done: Done[], stacked: boolean, now = Date.now()): Day[] 
     const start = new Date(year, part, far ? 1 : day).getTime()
     const by = new Map<string, [Done, ...Done[]]>()
     const from = i
-    for (; i < done.length && done[i]!.at >= start; i++) {
-      const d = done[i]!,
-        title = (stacked && d.title?.trim().toLowerCase()) || d.key,
-        same = by.get(title)
-      if (same) same.push(d)
-      else by.set(title, [d])
+    // Always consume the first session, even when a client gave no valid date.
+    for (; i < done.length && (i === from || done[i]!.at >= start); i++) {
+      const d = done[i]!
+      // Every round stays with its question, even across midnight. Ordinary conversations group by title within the day.
+      const question = stacked && d.x?.run?.question
+      if (question) {
+        const key = JSON.stringify([d.agent, question])
+        const same = questions.get(key)
+        if (same) same.push(d)
+        else {
+          const stack: [Done] = [d]
+          questions.set(key, stack)
+          by.set('question:' + key, stack)
+        }
+      } else {
+        const key = 'session:' + ((stacked && d.title?.trim().toLowerCase()) || d.key)
+        const same = by.get(key)
+        if (same) same.push(d)
+        else by.set(key, [d])
+      }
     }
-    // A time from before the calendar would never come to its end.
-    if (i === from) i++
     const id = 'day:' + [year, part, ...(far ? [] : [day])].join('-')
-    days.push({ id, at, far, count: i - from, stacks: [...by.values()] })
+    if (by.size) days.push({ id, at, far, count: 0, stacks: [...by.values()] })
   }
+  for (const day of days) day.count = day.stacks.reduce((n, stack) => n + stack.length, 0)
   return days
 }
 
@@ -84,6 +101,8 @@ export function dayRows(
   days: Day[],
   q: {
     closed: ReadonlySet<string>
+    openDays: ReadonlySet<string>
+    limits: ReadonlyMap<string, number>
     opened: ReadonlySet<string>
     current?: string
     searched: boolean
@@ -94,19 +113,27 @@ export function dayRows(
   },
 ) {
   const rows: ListRow[] = []
-  days.forEach((day, i) => {
+  const groups = days.filter((day) => day.stacks.length)
+  groups.forEach((day, i) => {
     const { id, at, far, stacks } = day
-    const open = q.searched || !q.closed.has(id)
-    const holds = !open && stacks.some((all) => all.some((d) => d.key === q.current))
+    const selected = q.current ? stacks.findIndex((all) => all.some((d) => d.key === q.current)) : -1
+    const recent = !far && i < recentDays
+    const open = q.searched || (!q.closed.has(id) && (recent || q.openDays.has(id) || selected >= 0))
+    const holds = !open && selected >= 0
+    // The last day can have more that was not read yet.
+    const complete = q.whole || i < groups.length - 1
     const group: GroupKind = far ? 'month' : 'day'
     rows.push({
       ...{ key: 'group:' + id, kind: 'group', group, id, at, open, holds },
       ...{ first: !i && !q.follows, over: !i && q.follows },
-      // The last day can have more that was not read yet.
-      count: q.whole || i < days.length - 1 ? day.count : undefined,
+      count: complete ? day.count : undefined,
     })
     if (!open) return
-    for (const [head, ...others] of stacks) {
+    const limit = q.searched ? stacks.length : (q.limits.get(id) ?? page)
+    const shown = stacks.slice(0, limit)
+    // A session opened elsewhere keeps a place without revealing the rest of the day.
+    if (selected >= limit) shown[limit - 1] = stacks[selected]!
+    for (const [head, ...others] of shown) {
       const open =
         others.length > 0 &&
         (q.opened.has('same:' + head.key) || others.some((d) => d.key === q.current))
@@ -114,6 +141,16 @@ export function dayRows(
       if (open)
         for (const d of others)
           rows.push({ key: d.key, kind: 'over', d, same: 0, open: false, inner: true })
+    }
+    if (!q.searched && stacks.length > page) {
+      const remaining = stacks.length - shown.length
+      rows.push({
+        key: 'more:' + id,
+        kind: 'moreDay',
+        id,
+        next: remaining ? limit + page : undefined,
+        remaining: complete ? remaining : undefined,
+      })
     }
   })
   return rows

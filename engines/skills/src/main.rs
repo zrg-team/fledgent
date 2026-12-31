@@ -1,7 +1,7 @@
 //! fledgent-skills: everything about agent skills that takes real work.
 //! Reads one JSON request on stdin and writes one JSON response on stdout.
-//! Logs are only read. Files change only for `install`, `remove` and `restore`, and only in
-//! the skill folders of the clients. Nothing that belongs to a skill is ever run here. Only
+//! Logs are only read. Installs target either client skill folders or a private member folder
+//! in app data. Nothing that belongs to a skill is ever run here. Only
 //! `machine` starts something: well-known programs, to ask for their version.
 mod bundled;
 mod check;
@@ -99,6 +99,11 @@ enum Op {
         #[serde(default)]
         risk: bool,
     },
+    InstallMember {
+        from: From,
+        key: String,
+        risk: bool,
+    },
     Market {
         agent: Option<Agent>,
         ask: market::Ask,
@@ -158,7 +163,9 @@ fn run(q: Request) -> Result<Value> {
             let shown = all.iter().filter(|s| !s.manual && s.clients.contains(&client));
             give(
                 shown
-                    .map(|s| json!({"name": s.name, "description": s.description}))
+                    .map(
+                        |s| json!({"name": s.name, "description": s.description, "called": s.called(), "plain": s.plain && s.called() == s.name}),
+                    )
                     .collect::<Vec<_>>(),
             )
         }
@@ -178,6 +185,9 @@ fn run(q: Request) -> Result<Value> {
         Op::Install { agent, from, clients, user, risk } => {
             let order = install::Order { from: &from, clients: &clients, user, risk };
             give(install::run(&store, &web(), homes, &agent, &order)?)
+        }
+        Op::InstallMember { from, key, risk } => {
+            give(install::member(&store, &web(), &from, &key, risk)?)
         }
         Op::Market { agent, ask } => {
             give(market::ask(&store, &web(), homes, agent.as_ref(), &ask)?)

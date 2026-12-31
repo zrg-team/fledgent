@@ -1,4 +1,5 @@
 //! What all agents remember, everywhere and in each project.
+mod team;
 use super::{
     asks::{OneOrMany, Request},
     storage::{key_of, with},
@@ -37,6 +38,9 @@ pub struct Done {
     pub token: Option<String>,
     /// The same for several changes at once, in the order in which they were made.
     pub tokens: Option<Vec<String>>,
+    /// How many memories a change was about, when there were many.
+    #[serde(skip)]
+    pub count: Option<usize>,
     /// How much a look has found for the user, how much of it was made at once where that is turned
     /// on, or that the user has ended it.
     pub found: Option<usize>,
@@ -55,7 +59,18 @@ impl Memory {
     }
     /// The folders of the clients, and what Fledgent tells itself.
     fn at(&self, app: &Service) -> Res<Value> {
-        let agents = app.pool.get()?.list()?;
+        self.at_for(app, None)
+    }
+    /// A single session never needs to load the other projects' profiles, rules or notes.
+    /// Keep their roots so a nested project still owns its client-native notes.
+    fn at_for(&self, app: &Service, project: Option<&str>) -> Res<Value> {
+        let (agents, roots) = {
+            let s = app.pool.get()?;
+            match project {
+                Some(id) => (vec![s.get(id)?], s.roots()?),
+                None => (s.list()?, vec![]),
+            }
+        };
         let told = agents.iter().flat_map(|a| {
             let own = a.memories.iter().flatten();
             own.map(|m| with(m, json!({ "agent": a.id }))).collect::<Vec<_>>()
@@ -71,7 +86,7 @@ impl Memory {
         );
         let more = json!({
             "home": world.home, "neutral": Places::of(world).neutral,
-            "kept": join(&[&app.pool.dir, "memory"]), "told": told
+            "kept": join(&[&app.pool.dir, "memory"]), "told": told, "roots": roots
         });
         Ok(with(setup, more))
     }
@@ -99,7 +114,12 @@ impl Memory {
     }
     /// Something that no page asks for as it is.
     pub fn question(&self, app: &Service, q: Value) -> Res<Value> {
-        Ok(serde_json::from_str(self.memories.ask(q, self.at(app)?)?.get())?)
+        let project = match q["op"].as_str() {
+            Some("known" | "note" | "search" | "team") => q["place"].as_str(),
+            _ => None,
+        };
+        let at = self.at_for(app, project)?;
+        Ok(serde_json::from_str(self.memories.ask(q, at)?.get())?)
     }
     /// `r` is the same request in its checked form.
     pub fn change(&self, app: &Arc<Service>, request: &Request, mut r: Value) -> Res<Done> {
@@ -142,11 +162,16 @@ impl Memory {
         struct Changed {
             id: Option<String>,
             token: Option<String>,
+            count: Option<usize>,
             #[serde(flatten)]
             news: ToTell,
         }
-        let done = self.memories.change(question, self.at(app)?)?;
-        let Changed { id, token, news } = serde_json::from_value(done)?;
+        // Only session changes carry a client. The Memory page can move notes
+        // between places, so those changes still need the full project list.
+        let project = question["place"].as_str().filter(|_| question["by"].is_string());
+        let at = self.at_for(app, project)?;
+        let done = self.memories.change(question, at)?;
+        let Changed { id, token, count, news } = serde_json::from_value(done)?;
         if let Err(e) = tell(app, &news) {
             // Half of a change would tell the clients different things.
             if let Some(token) = token {
@@ -155,7 +180,7 @@ impl Memory {
             }
             return Err(e);
         }
-        Ok(Done { id, token, ..Done::default() })
+        Ok(Done { id, token, count, ..Done::default() })
     }
     pub fn close(&self) {
         self.tidy.close();

@@ -21,8 +21,9 @@ import {
 import { AppError, createTranslator, matchLocale } from '@fledgent/i18n'
 import { sampleLive, stopSample } from './live'
 import { localizeSample } from './localize'
-import { dropRun, dropRuns, listedRuns, pageOfRun, rowsOfRun, stopRun } from './runs'
+import { dropRun, dropRuns, listedRuns, pageOfRun, stopRun } from './runs'
 import { sampleStorage, storedSession } from './storage'
+import { teamOf } from '../features/team/store'
 
 type Start = Omit<Extract<TerminalAsk, { op: 'terminalStart' }>, 'op'>
 type Sample = AgentTerminal & {
@@ -90,16 +91,9 @@ const sample = (
   ...(works && { step: born }),
   text: head(client) + asked(title) + text,
 })
+const leadKey = '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001'
 const list: Sample[] = [
-  sample(
-    0,
-    'claude',
-    '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001',
-    '{{demo.liveList}}',
-    steps[0] + steps[1],
-    46,
-    true,
-  ),
+  sample(0, 'claude', leadKey, '{{demo.liveList}}', steps[0] + steps[1], 46, true),
   sample(0, 'claude', 'b2a8b1c4-90c7-4f7e-8d0c-51f7a9c3e002', '{{demo.liveMigration}}', question, 25),
   sample(1, 'codex', '019b2f64-5a0e-7c11-8a3f-6c0d5e2b7f10', '{{demo.liveFilters}}', steps[2], 18, true),
   sample(2, 'opencode', 'ses_5d3e1b7f2a90c4', '{{demo.liveNotes}}', written, 71),
@@ -185,6 +179,8 @@ const rowsOf = (n: number): ViewRow[] =>
     ? talk[n <= talk.length ? n - 1 : 1 + ((n - 1 - talk.length) % (talk.length - 1))]!(born + (n - 7) * pace, 'row' + (n - 1))
     : [{ id: 'ask', at: born - 7 * pace, kind: 'ask' as const, text: '{{demo.talkAsk}}' }]
   ).map((r) => ({ ...r, place: n }))
+/** The leading session of the sample has started over once, after its first search. */
+const compactAt = 4
 /** It is as long as this at the moment. */
 const long = () => Math.min(61, 7 + Math.floor((Date.now() - born) / pace))
 /** Every session has its own conversation. It grows while the session works, or when somebody writes. */
@@ -197,7 +193,18 @@ function talkOf(key: string, first?: string, state?: string, last?: string) {
   while (all.next < until) {
     const place = all.rows.length
     const rows = rowsOf(all.next).map((r) => ({ ...r, place, id: r.id + '-' + place }))
-    all.rows.push(first && !all.next ? rows.map((r) => ({ ...r, text: first }) as ViewRow) : rows)
+    const line = rows[0]
+    if (first && line?.kind === 'ask') line.text = first
+    if (key === leadKey && all.next === 1 && line?.kind === 'say') line.text = '{{demo.talkLead}}'
+    if (key === leadKey && all.next === compactAt)
+      rows.unshift({
+        id: 'compact',
+        place,
+        at: rows[0]!.at,
+        kind: 'compact',
+        summary: '{{demo.talkCompact}}',
+      })
+    all.rows.push(rows)
     all.next++
   }
   if (last && all.rows.length === 7)
@@ -344,13 +351,16 @@ export const sampleTerminals = {
   async start({ agent, client, resume, size: room, files, optimize, ...first }: Start) {
     const id = newId(),
       task = first.task ?? files?.map((f) => f.name).join(', ')
-    const old = list.find((x) => x.resume === resume)
+    const old = resume ? list.find((x) => x.agent === agent && x.client === client && x.resume === resume) : undefined
+    const member = first.member ?? old?.member
+    const memberName = member && (old?.memberName ?? teamOf(agent).members.find((m) => m.id === member)?.name)
     const text =
       old?.text ??
       head(client) + (task ? asked(task) + (optimize ? proposal : steps[0]) : ` \x1b[1;32m❯\x1b[0m `)
     const title = old?.title ?? task?.split('\n')[0]
     list.push({
       ...{ id, agent, client, title, text },
+      ...(member && { member, memberName }),
       ...((optimize ?? old?.optimize) && { optimize: true as const }),
       since: Date.now(),
       resume: 'sample-' + id,
@@ -372,16 +382,21 @@ export const sampleTerminals = {
   },
   async compacts(sessions: Extract<TerminalAsk, { op: 'terminalCompacts' }>['sessions']) {
     return sessions.map(({ key, from }) => {
-      const rows = said.get(key)?.rows ?? []
+      const { rows } = key === leadKey ? talkOf(key) : (said.get(key) ?? { rows: [] })
       const row = rows.slice(from).flat().findLast((r) => r.kind === 'compact' && r.summary)
-      return { to: rows.length, row: row?.kind === 'compact' ? row : undefined }
+      return {
+        to: rows.length,
+        row: row?.kind === 'compact' ? localizeSample(row, inLanguage()) : undefined,
+      }
     })
   },
-  async find({ key, task, text, tools }: Omit<Extract<TerminalAsk, { op: 'terminalFind' }>, 'op'>) {
-    return sampleFind(text, tools, rowsOfRun(key, task))
+  async find({ client, key, task, text, tools }: Omit<Extract<TerminalAsk, { op: 'terminalFind' }>, 'op'>) {
+    // A hit must have the same ID and position as the message that opens in the reader.
+    const page = await sampleTerminals.view({ client, key, task, from: 0 })
+    return sampleFind(text, tools, page.rows)
   },
-  async search({ text, agent, from }: Omit<Extract<TerminalAsk, { op: 'terminalSearch' }>, 'op'>) {
-    const page = await sampleStorage.sessions({ agent, own: true, sort: 'new', from, count: 100 })
+  async search({ text, from, ...which }: Omit<Extract<TerminalAsk, { op: 'terminalSearch' }>, 'op'>) {
+    const page = await sampleStorage.sessions({ ...which, own: true, sort: 'new', from, count: 100 })
     const all = localizeSample(page.list, inLanguage()),
       words = wordsOf(text)
     // The sessions of the sample say the same, so only some of them count.

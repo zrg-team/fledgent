@@ -108,78 +108,83 @@ test('a look at a folder saves nothing', { timeout: 120000 }, async (t) => {
   assert.equal(wrong.ok, false)
 })
 
-test('one request sets up everything, and later nothing drifts apart', { timeout: 180000 }, async (t) => {
-  const h = await desk(t)
-  drift(h)
-  const before = everything(h, 'shop', 'codex')
-  const { sync } = await h.ask({ op: 'setupLook', root: h.root })
-  const gap = Object.fromEntries(sync.gaps.map((g) => [g.title, g]))
-  await h.create(h.root)
-  const deploy = gap.deploy.sides.findIndex((s) => s.clients.includes('codex'))
-  await h.send('setUp', {
-    ...{ clients, rest: 'claude', alike: true, sessions: false },
-    ...{ tidy: { language: 'English' }, instructions: 'Phones come first.' },
-    // One was chosen by hand, one stays, and one is gone meanwhile.
-    picks: [
-      { gap: gap.deploy.id, side: gap.deploy.sides[deploy].key },
-      { gap: '0123456789abcdef', side: 'x' },
-    ],
-    left: [gap['Tag the version'].id],
-  })
-  const now = await h.agent()
-  assert.equal(now.policy.instructions, 'Phones come first.')
-  assert.equal(now.memoryAuto, true)
-  assert.ok(clients.every((c) => now.profiles[c].state === 'ready'))
-  assert.deepEqual([now.sync.share, now.sync.rule], [true, 'claude'])
-  assert.deepEqual(now.sync.left, [gap['Tag the version'].id])
-  assert.equal(now.routeKeys.length, 1)
-  const look = await h.ask({ op: 'syncLook', id: now.id })
-  // Only people decide about these two.
-  assert.deepEqual(open(look.gaps), ['broken', 'theirs'])
-  assert.equal(now.events.filter((e) => e.kind === 'setUp').length, 1)
-  await h.send('freehand', { enabled: false })
-  const codex = h.start('codex')
-  assert.match(codex, /Write short sentences in documents/)
-  assert.match(codex, /- ports — /)
-  assert.match(codex, /Phones come first\./)
-  assert.match(h.start('claude'), /- deploy — /)
-  await h.send('freehand', { enabled: true })
+test(
+  'one request sets up everything, and later nothing drifts apart',
+  { timeout: 180000 },
+  async (t) => {
+    const h = await desk(t)
+    drift(h)
+    const before = everything(h, 'shop', 'codex')
+    const { sync } = await h.ask({ op: 'setupLook', root: h.root })
+    const gap = Object.fromEntries(sync.gaps.map((g) => [g.title, g]))
+    await h.create(h.root)
+    const deploy = gap.deploy.sides.findIndex((s) => s.clients.includes('codex'))
+    await h.send('setUp', {
+      ...{ clients, rest: 'claude', alike: true, sessions: false, freehand: true },
+      ...{ tidy: { language: 'English' }, instructions: 'Phones come first.' },
+      // One was chosen by hand, one stays, and one is gone meanwhile.
+      picks: [
+        { gap: gap.deploy.id, side: gap.deploy.sides[deploy].key },
+        { gap: '0123456789abcdef', side: 'x' },
+      ],
+      left: [gap['Tag the version'].id],
+    })
+    const now = await h.agent()
+    assert.equal(now.policy.instructions, 'Phones come first.')
+    assert.equal(now.memoryAuto, true)
+    assert.ok(clients.every((c) => now.profiles[c].state === 'ready'))
+    assert.deepEqual([now.sync.share, now.sync.rule], [true, 'claude'])
+    assert.deepEqual(now.sync.left, [gap['Tag the version'].id])
+    assert.equal(now.routeKeys.length, 1)
+    const look = await h.ask({ op: 'syncLook', id: now.id })
+    // Only people decide about these two.
+    assert.deepEqual(open(look.gaps), ['broken', 'theirs'])
+    assert.equal(now.events.filter((e) => e.kind === 'setUp').length, 1)
+    await h.send('freehand', { enabled: false })
+    const codex = h.start('codex')
+    assert.match(codex, /Write short sentences in documents/)
+    assert.match(codex, /- ports — /)
+    assert.match(codex, /Phones come first\./)
+    assert.match(h.start('claude'), /- deploy — /)
+    await h.send('freehand', { enabled: true })
 
-  // Somebody changes a file later, and a client gets a new server.
-  h.put('shop/CLAUDE.md', before[path.join('shop', 'CLAUDE.md')] + '- Never deploy on a Friday\n')
-  h.put(
-    'claude/.claude.json',
-    JSON.stringify({ mcpServers: { prices: { command: 'npx', args: ['-y', 'prices@1.0.0'] } } }),
-  )
-  await h.send('freehand', { enabled: false })
-  assert.match(h.start('codex'), /Never deploy on a Friday/)
-  await h.send('freehand', { enabled: true })
-  const kept = await h.agent()
-  assert.deepEqual(kept.events.find((e) => e.kind === 'syncKept').detail, '1')
-  const later = (await h.ask({ op: 'syncLook', id: now.id })).gaps
-  // A server starts a program, so it waits for the user.
-  assert.ok(open(later).includes('prices'))
+    // Somebody changes a file later.
+    h.put('shop/CLAUDE.md', before[path.join('shop', 'CLAUDE.md')] + '- Never deploy on a Friday\n')
+    await h.send('freehand', { enabled: false })
+    assert.match(h.start('codex'), /Never deploy on a Friday/)
+    await h.send('freehand', { enabled: true })
+    const kept = await h.agent()
+    assert.deepEqual(kept.events.find((e) => e.kind === 'syncKept').detail, '1')
+    // And a client gets a new server.
+    h.put(
+      'claude/.claude.json',
+      JSON.stringify({ mcpServers: { prices: { command: 'npx', args: ['-y', 'prices@1.0.0'] } } }),
+    )
+    const later = (await h.ask({ op: 'syncLook', id: now.id })).gaps
+    // A server starts a program, so it waits for the user.
+    assert.ok(open(later).includes('prices'))
 
-  // What the user takes back stays so, also with the rule.
-  const friday = later.find((g) => g.title === 'Never deploy on a Friday')
-  await h.send('syncUndo', { gaps: [friday.id] })
-  await h.send('freehand', { enabled: false })
-  assert.doesNotMatch(h.start('codex'), /Never deploy on a Friday/)
-  assert.ok((await h.agent()).sync.left.includes(friday.id))
-  await h.send('syncAuto', {})
-  assert.equal((await h.agent()).sync.rule, undefined)
-  h.put('shop/CLAUDE.md', before[path.join('shop', 'CLAUDE.md')])
-  // No file of the user has changed. Each client has got one of its own.
-  const after = everything(h, 'shop', 'codex')
-  const added = clients.map((c) => path.normalize('shop/' + now.profiles[c].path))
-  assert.deepEqual(
-    Object.keys(after)
-      .filter((x) => !(x in before))
-      .sort(),
-    added.sort(),
-  )
-  assert.deepEqual({ ...after, ...before }, after)
-})
+    // What the user takes back stays so, also with the rule.
+    const friday = later.find((g) => g.title === 'Never deploy on a Friday')
+    await h.send('syncUndo', { gaps: [friday.id] })
+    await h.send('freehand', { enabled: false })
+    assert.doesNotMatch(h.start('codex'), /Never deploy on a Friday/)
+    assert.ok((await h.agent()).sync.left.includes(friday.id))
+    await h.send('syncAuto', {})
+    assert.equal((await h.agent()).sync.rule, undefined)
+    h.put('shop/CLAUDE.md', before[path.join('shop', 'CLAUDE.md')])
+    // No file of the user has changed. Each client has got one of its own.
+    const after = everything(h, 'shop', 'codex')
+    const added = clients.map((c) => path.normalize('shop/' + now.profiles[c].path))
+    assert.deepEqual(
+      Object.keys(after)
+        .filter((x) => !(x in before))
+        .sort(),
+      added.sort(),
+    )
+    assert.deepEqual({ ...after, ...before }, after)
+  },
+)
 
 test('without a history there is only what the user says', { timeout: 120000 }, async (t) => {
   const h = await desk(t)
@@ -201,18 +206,46 @@ test('without a history there is only what the user says', { timeout: 120000 }, 
   assert.equal(fs.readdirSync(root).includes('CLAUDE.md'), false)
 })
 
-test('a server that was chosen stays with its client without Freehand', { timeout: 120000 }, async (t) => {
+test(
+  'a server that was chosen reaches every client without the features',
+  { timeout: 120000 },
+  async (t) => {
+    const h = await desk(t)
+    drift(h)
+    const { sync } = await h.ask({ op: 'setupLook', root: h.root })
+    const server = sync.gaps.find((g) => g.area === 'servers' && g.how)
+    await h.create(h.root)
+    await h.send('setUp', {
+      ...{ clients: ['codex'], picks: [{ gap: server.id, side: server.sides[0].key }] },
+      ...{ rest: 'newer', alike: true, freehand: false, onDemand: false },
+    })
+    const now = await h.agent()
+    assert.deepEqual([now.routeKeys.length, now.profiles.codex.state], [1, 'ready'])
+    // It was chosen before there was a project, and is still the one that was chosen.
+    assert.equal(now.sync.solved.find((s) => s.area === 'servers').side, now.routeKeys[0])
+    // Only those get it that do not have it by themselves.
+    const [key] = now.routeKeys
+    assert.deepEqual(
+      clients.filter((c) => h.start(c).includes(key)).sort(),
+      clients.filter((c) => !server.sides[0].clients.includes(c)).sort(),
+    )
+  },
+)
+
+test('a server that was left alone stays with its client', { timeout: 120000 }, async (t) => {
   const h = await desk(t)
   drift(h)
   const { sync } = await h.ask({ op: 'setupLook', root: h.root })
   const server = sync.gaps.find((g) => g.area === 'servers' && g.how)
   await h.create(h.root)
-  // First the user chooses it in the list, and turns Freehand off after that.
+  // The rule is for everything else.
   await h.send('setUp', {
-    ...{ clients: ['codex'], picks: [{ gap: server.id, side: server.sides[0].key }] },
-    ...{ rest: 'newer', alike: true, freehand: false },
+    ...{ clients: ['codex'], picks: [], left: [server.id] },
+    ...{ rest: 'newer', alike: true, freehand: false, onDemand: true },
   })
   const now = await h.agent()
-  assert.deepEqual([now.routeKeys ?? [], now.profiles.codex.state], [[], 'ready'])
+  assert.deepEqual(now.routeKeys ?? [], [])
   assert.ok(now.sync.solved.length > 0 && now.sync.solved.every((s) => s.area !== 'servers'))
+  const { gaps } = await h.ask({ op: 'syncLook', id: now.id })
+  assert.equal(gaps.find((g) => g.title === server.title).status, 'left')
 })

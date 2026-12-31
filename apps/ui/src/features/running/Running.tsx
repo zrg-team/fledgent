@@ -8,12 +8,17 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import type { LiveState } from '../../lib/useLive'
 import { useLocal } from '../../lib/useLocal'
+import { useShared } from '../../lib/useSteady'
+import { TeamApprovals } from '../team/TeamApprovals'
+import { useTeam } from '../team/store'
+import { queuedAnswers, withMembers } from './team'
 import { Board } from './Board'
 import { Details } from './Details'
 import { Empty } from './Empty'
 import { ActsContext, useMakeActs } from './acts'
 import type { Selection } from './nodes'
 import { Orb } from './Orb'
+import { RunningSearch, type Matches } from './RunningSearch'
 import { Totals } from './Totals'
 import { useKept } from './useKept'
 import { useUsual, useWork } from './useWork'
@@ -22,19 +27,41 @@ import { useUsual, useWork } from './useWork'
 export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
   const { t } = useI18n()
   const live = useLocal(now.live)
-  const sessions = useWork(ctx.a.id, useKept(live)),
-    usual = useUsual(ctx.a.id)
+  const { id, icon } = ctx.a
+  const team = useTeam(id, 'queue')
+  const queued = useMemo(() => queuedAnswers(team.questions), [team.questions])
+  const scanned = useWork(id, useKept(live)),
+    usual = useUsual(id)
+  const sessions = useShared(
+    useMemo(
+      () => withMembers(scanned, ctx.terminals.list, live?.runs ?? [], id, icon, team.members),
+      [scanned, ctx.terminals.list, live?.runs, id, icon, team.members],
+    ),
+  )
   const acts = useMakeActs(ctx)
-  const board = useBoard(ctx.a.id + '/sessions', undefined, true)
+  const board = useBoard(ctx.a.id + '/sessions', undefined, true, 320)
   const news = useMemo(() => live && sessions && { live, sessions }, [live, sessions])
   const [sel, open] = useState<Selection>()
+  const [matches, show] = useState<Matches>()
+  const hasMap = !!news && !!(news.sessions.length || news.live.programs.length)
   const close = useCallback(() => open(undefined), [])
 
   return (
     <ActsContext value={acts}>
       <PageBar
         facts={sessions && live && <Totals live={live} sessions={sessions} problem={now.problem} />}
-      />
+      >
+        {hasMap && <RunningSearch key={id} root={ctx.a.root} {...news} show={show} />}
+      </PageBar>
+      {!!team.members.length && <TeamApprovals project={id} />}
+      {!!queued.length && (
+        <button className="btn ghost" title={queued.join(', ')} onClick={() => ctx.go('team')}>
+          <span className="cut">
+            {t('terminals.queuedAnswer', { count: queued.length })} · {queued.slice(0, 4).join(', ')}
+            {queued.length > 4 && '…'}
+          </span>
+        </button>
+      )}
       {now.problem && <Notice kind="warn">{translateText(now.problem, t)}</Notice>}
       {!live && !now.problem && (
         <div className="blank rnBlank isLoading" role="status">
@@ -49,14 +76,21 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
           })}
         </Notice>
       )}
-      {live && sessions && !sessions.length && <Empty ctx={ctx} />}
-      {news && (news.sessions.length > 0 || news.live.programs.length > 0) && (
+      {live &&
+        sessions &&
+        !sessions.length &&
+        !live.programs.length &&
+        !queued.length &&
+        !now.problem &&
+        !live.unread.length && <Empty ctx={ctx} />}
+      {hasMap && (
         <Board
           agent={ctx.a.id}
           root={ctx.a.root}
           news={news}
           usual={usual}
           board={board}
+          matches={matches}
           sel={sel}
           open={open}
         />

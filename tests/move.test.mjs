@@ -46,6 +46,9 @@ test('a session moves from another window into the app', { timeout: 180000 }, as
       ...{ type: 'assistant', sessionId: id(2), cwd: blog, timestamp: new Date().toISOString() },
       message: { role: 'assistant', content: [content] },
     }) + '\n'
+  const one = w.elsewhere('claude', root, '--session-id', id(1)),
+    two = w.elsewhere('claude', blog, '--session-id', id(2), '--work')
+  // Its files are newer than the session, or they would belong to an earlier one.
   const input = { description: 'Look at the colors', prompt: 'p' }
   fs.appendFileSync(log, line({ type: 'tool_use', id: 'c1', name: 'Agent', input }))
   fs.mkdirSync(parts, { recursive: true })
@@ -55,8 +58,6 @@ test('a session moves from another window into the app', { timeout: 180000 }, as
   )
   const meta = { agentType: 'Explore', description: input.description, toolUseId: 'c1' }
   fs.writeFileSync(path.join(parts, 'agent-a1.meta.json'), JSON.stringify(meta))
-  const one = w.elsewhere('claude', root, '--session-id', id(1)),
-    two = w.elsewhere('claude', blog, '--session-id', id(2), '--work')
   w.start()
   const outside = () => w.ask({ op: 'terminalElsewhere' })
   const found = await until(async () => {

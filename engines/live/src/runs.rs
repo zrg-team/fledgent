@@ -1,6 +1,5 @@
-//! The runs that Fledgent starts itself: what it asked a client and what came back. No client keeps
-//! a session of them, so Fledgent writes each one down in a file of its own, one line for each
-//! thing that happens. From that file a run is shown like any other session.
+//! Fledgent records each request and response, one event per line. A Team run
+//! can resume as further messages arrive, even after its last turn ended.
 use crate::{
     model::{Ended, How, Question, Run},
     procs::Procs,
@@ -27,6 +26,7 @@ enum Line {
     Run {
         at: i64,
         op: String,
+        team: Option<crate::model::TeamRun>,
         #[serde(default)]
         agent: Option<String>,
         #[serde(default)]
@@ -35,6 +35,11 @@ enum Line {
         #[serde(default)]
         auto: bool,
         pid: u32,
+    },
+    Resume {
+        at: i64,
+        pid: u32,
+        team: crate::model::TeamRun,
     },
     Plan {
         of: usize,
@@ -79,9 +84,19 @@ impl Kept {
     fn take(&mut self, line: &[u8]) {
         let Ok(line) = serde_json::from_slice(line) else { return };
         match line {
-            Line::Run { at, op, agent, root, client, auto, pid } => {
-                self.run = Run { op, agent, client, auto, since: at, ..Default::default() };
+            Line::Run { at, op, team, agent, root, client, auto, pid } => {
+                self.run = Run { op, team, agent, client, auto, since: at, ..Default::default() };
                 (self.root, self.pid, self.last) = (root, pid, at);
+            }
+            Line::Resume { at, pid, team } => {
+                self.clients.clear();
+                for q in self.run.asked.iter_mut().filter(|q| q.ended.is_none()) {
+                    q.ended = Some(self.last);
+                    q.failed = true;
+                }
+                self.run.ended = None;
+                self.run.team = Some(team);
+                (self.pid, self.last) = (pid, at);
             }
             Line::Plan { of } => self.run.of = of,
             Line::Ask { at, id, pid, about } => {
@@ -136,7 +151,7 @@ impl Kept {
 #[derive(Default)]
 pub struct Runs(HashMap<String, Kept>);
 impl Runs {
-    /// Reads what is new. A run that has ended is not looked at again.
+    /// A completed Team run can acquire another turn in the same file.
     pub fn read(&mut self, dir: &Path) {
         let mut all = HashMap::new();
         for file in fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -293,6 +308,61 @@ mod tests {
     }
     fn first(at: i64, root: &str, pid: u32) -> String {
         format!("{{\"kind\":\"run\",\"at\":{at},\"id\":\"{ID}\",\"op\":\"tidy\",\"agent\":\"ra-1\",\"root\":\"{root}\",\"client\":\"codex\",\"auto\":false,\"pid\":{pid}}}\n")
+    }
+    #[test]
+    fn a_finished_team_session_accepts_new_turns_without_losing_the_first() {
+        let dir = Folder::new("team-chat");
+        let procs = Procs::seen(0, vec![proc(5, 1, 1_000, &["node"])]);
+        let mut runs = Runs::default();
+        dir.add(ID, r#"{"kind":"run","op":"teamAsk","agent":"ra-1","at":50000,"client":"codex","pid":5,"team":{"member":"m-one","question":"q-root","round":"q-root","title":"Start"}}
+{"kind":"ask","id":"1","at":50001}
+{"kind":"say","id":"1","at":50002}
+{"kind":"end","how":"done","at":50003}
+"#);
+        runs.read(&dir.0);
+        assert!(runs.all(&procs, 50_004)[0].ended.is_some());
+        dir.add(ID, r#"{"kind":"resume","at":60000,"pid":5,"team":{"member":"m-one","question":"q-root","round":"q-next","title":"Follow up"}}
+{"kind":"ask","id":"2","at":60001}
+"#);
+        runs.read(&dir.0);
+        let all = runs.all(&procs, 60_002);
+        assert_eq!(all.len(), 1);
+        let run = &all[0];
+        assert_eq!(run.asked.len(), 2);
+        assert_eq!(run.team.as_ref().unwrap().round, "q-next");
+        assert_eq!(run.asked[0].ended, Some(50_002));
+        assert!(run.asked[1].ended.is_none() && run.ended.is_none());
+        dir.add(ID, "{\"kind\":\"say\",\"id\":\"2\",\"at\":60003}\n{\"kind\":\"end\",\"how\":\"done\",\"at\":60004}\n");
+        runs.read(&dir.0);
+        let run = runs.all(&procs, 60_005).remove(0);
+        assert_eq!(run.asked[1].ended, Some(60_003));
+        assert!(run.ended.is_some());
+    }
+    #[test]
+    fn both_role_drafts_and_member_answers_appear_in_sessions() {
+        let dir = Folder::new("team-question");
+        let procs = Procs::seen(0, vec![proc(5, 1, 1_000, &["node"])]);
+        for (id, member) in [(ID, None), ("cdef0123456789ab", Some("m-lens"))] {
+            let mut v: serde_json::Value = serde_json::from_str(&first(50_000, "/a", 5)).unwrap();
+            v["id"] = id.into();
+            v["op"] = "teamAsk".into();
+            v["team"] = serde_json::json!({"question":"q-root","round":"q-one","title":"Example"});
+            if let Some(m) = member {
+                v["team"]["member"] = m.into();
+                v["team"]["memberName"] = "Lens".into();
+            }
+            dir.add(id, &(v.to_string() + "\n"));
+        }
+        let mut runs = Runs::default();
+        runs.read(&dir.0);
+        let all = runs.all(&procs, 100_000);
+        assert_eq!(all.len(), 2);
+        for run in all {
+            let row = serde_json::to_value(&run).unwrap();
+            assert_eq!(row["question"], "q-root");
+            assert_eq!(row["round"], "q-one");
+            assert_eq!(row["member"].as_str(), (run.id != ID).then_some("m-lens"));
+        }
     }
     #[test]
     fn follows_a_run_from_its_first_question_to_its_end() {

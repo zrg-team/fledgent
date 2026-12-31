@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { belongs, hasPopover } from './above'
 
 /**
  * Closes a popover on a click or a focus outside of `box`, and on Escape. `box` also holds the
@@ -8,11 +9,11 @@ export function useDismiss(box: RefObject<HTMLElement | null>, open: boolean, cl
   useEffect(() => {
     if (!open) return
     const leave = (e: Event) => {
-      if (!box.current?.contains(e.target as Node)) close()
+      if (!box.current || !belongs(box.current, e.target as Node)) close()
     }
     // Close the popover first. Only the next Escape leaves the page.
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || (box.current && hasPopover(box.current))) return
       e.stopPropagation()
       close()
       box.current?.querySelector('button')?.focus()

@@ -481,6 +481,25 @@ button.tmId:is(:hover, :focus-visible) {
   flex: 1;
   color: var(--body);
 }
+/* Align the dividers and the 36px controls on both sides of the split. */
+.slFinished,
+.tmPane > footer.tmEnded {
+  padding-block: 5px;
+}
+/* Wrap the actions together when the pane is narrow, including beside the results panel. */
+.tmPane > footer.tmEnded {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.tmPane > .tmEnded p {
+  flex: 0 1 auto;
+  color: var(--muted);
+}
+.tmEnded .flex {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
 .tmQuiet {
   color: var(--muted);
   font-size: 12.5px;

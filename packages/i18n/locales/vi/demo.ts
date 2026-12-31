@@ -89,8 +89,12 @@ export const demo: Translated<'demo'> = {
   livePastDocs: 'Kiểm tra ví dụ trong hướng dẫn API',
   talkAsk: 'Tìm mọi chỗ gọi API dự án và cho tôi biết chỗ nào tải toàn bộ danh sách.',
   talkStart: 'Tôi sẽ tìm các lời gọi trước, rồi đọc từng tệp có lời gọi đó.',
+  talkLead:
+    'Wu cho biết danh sách dự án tải chậm. Tôi sẽ kiểm tra những yêu cầu nào tải toàn bộ danh sách.',
   talkFound:
     '`listProjects` yêu cầu **mọi** dự án. Hai trang dùng hàm này:\n\n- danh sách dự án\n- trang tìm kiếm',
+  talkCompact:
+    '## Yêu cầu\n\nCho danh sách dự án tải nhanh hơn.\n\n## Đã tìm thấy\n\n- `listProjects` tải mọi dự án cùng lúc\n- Danh sách dự án và trang tìm kiếm đều gọi hàm này\n\n## Bước tiếp theo\n\nTải danh sách theo từng trang, rồi chạy test của dự án.',
   storedHeader: 'Sắp xếp lại phần đầu trang',
   storedReview: 'Tự động duyệt một lệnh',
   storedLogin: 'Sửa phần đăng nhập trên điện thoại',

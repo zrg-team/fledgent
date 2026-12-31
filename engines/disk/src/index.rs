@@ -90,9 +90,11 @@ impl Index {
                 && same(&q.folder, s.folder.as_deref())
                 && q.client.is_none_or(|c| c == s.client)
                 && q.before.is_none_or(|t| s.used < t)
+                && q.after.is_none_or(|t| s.used >= t)
                 && q.packed.is_none_or(|p| p == s.packed)
                 && !(q.own && s.helper)
                 && q.keys.as_ref().is_none_or(|k| k.contains(&name(s.client, &s.key)))
+                && (q.without.is_empty() || !q.without.contains(&name(s.client, &s.key)))
                 && words.iter().all(|w| text.contains(w))
         };
         self.items.iter().zip(&self.texts).filter(fits).map(|(i, _)| &i.session).collect()
@@ -193,8 +195,11 @@ mod tests {
         assert_eq!(keys(Query { text: Some("dang LOI".into()), ..all() }), "1");
         assert_eq!(keys(Query { text: Some("đăng".into()), ..all() }), "1");
         assert_eq!(keys(Query { before: Some(2500), client: Some(Client::Claude), ..all() }), "3");
+        let between = Query { after: Some(2000), before: Some(3000), ..all() };
+        assert_eq!(keys(between), "2");
         assert_eq!(keys(Query { agent: Some("a".into()), ..all() }), "");
         let one = HashSet::from(["codex:2".to_owned()]);
+        assert_eq!(keys(Query { without: one.clone(), ..all() }), "3 1");
         assert_eq!(keys(Query { keys: Some(one), ..all() }), "2");
         let ids = index.ids(&all());
         assert_eq!((ids.ids.len(), ids.bytes, ids.packs, ids.pack_bytes), (3, 62, 2, 12));

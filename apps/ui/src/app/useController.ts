@@ -55,7 +55,11 @@ const repeatable: readonly Request['op'][] = [
   'documents',
   'grow',
   'auto',
+  'autoProfiles',
   'freehand',
+  'onDemand',
+  'serverUse',
+  'skillUse',
   'sleepAuto',
   'testDrafts',
   'stopTests',
@@ -176,7 +180,7 @@ export function useController() {
   // The sample has them on every page, because its projects have no folder to look at.
   // The project grid also shows what the agents are doing in other windows.
   const some = db.agents.length > 0,
-    near = onTerminals || page === 'tasks' || demo || (page === 'projects' && some)
+    near = onTerminals || page === 'tasks' || page === 'team' || demo || (page === 'projects' && some)
   const outside = useOutside(near ? 'near' : some ? 'far' : undefined, {
     async arrived(next, show) {
       await terminals.refresh()
@@ -600,6 +604,7 @@ export function useController() {
     },
     choose,
     copy,
+    flash: notices.flash,
     fail: (e) => fail(toText(e)),
     cli: db.cli,
     terminals,
@@ -649,7 +654,7 @@ export function useController() {
     mapKey,
     showMap,
     submit,
-    /** From the map on, or on this page of it. */
+    /** From the overview, or on a specific page. */
     openAgent(next: string, to: Page = 'home') {
       if (next === a?.id && !isMain(page)) go(to)
       else switchTo(next, to)

@@ -10,6 +10,7 @@ import type {
   View,
 } from '@fledgent/contracts'
 import type { Text } from '@fledgent/i18n'
+import type { Notices } from '../features/notices/useNotices'
 import type { Outside } from '../features/terminals/useOutside'
 import type { Terminals } from '../features/terminals/useTerminals'
 import type { Reading } from './useAutoScan'
@@ -31,6 +32,7 @@ export type AgentPage =
   | 'agentTerminals'
   | 'running'
   | 'tasks'
+  | 'team'
   | 'results'
   | 'files'
   | 'memory'
@@ -39,6 +41,7 @@ export type AgentPage =
   | 'documents'
   | 'library'
   | 'grown'
+  | 'features'
   | 'free'
   | 'skills'
   | 'mcp'
@@ -118,6 +121,8 @@ export type AppCtx = {
   /** Gets the latest data now instead of at the next regular update. */
   refresh: () => void
   copy: (text: string) => void
+  /** A short-lived, dismissible notice, optionally with an Undo action. */
+  flash: Notices['flash']
   /** Shows what went wrong with something that the page did itself. */
   fail: (error: unknown) => void
   cli: string
@@ -137,7 +142,7 @@ export type AppCtx = {
   /** Shows a session that has ended: in its project, or else on the page for all. */
   openStored: (session: StoredSession, agent: string | null) => void
   editIcon: (id: string) => void
-  /** Shows the map of an agent. */
+  /** Opens the project overview. */
   openProject: (agent: string) => void
   openTasks: (agent: string, tab: string) => void
   /** Goes on with the setup of a project that was left for later. */

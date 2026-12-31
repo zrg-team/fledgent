@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react'
-import { Activity } from '../features/activity/Activity'
 import { AgentCosts } from '../features/costs/AgentCosts'
 import { Documents } from '../features/documents/Documents'
 import { Inbox } from '../features/inbox/Inbox'
@@ -7,8 +6,7 @@ import { Library } from '../features/library/Library'
 import { Mcp } from '../features/mcp/Mcp'
 import { Settings } from '../features/settings/Settings'
 import { Skills } from '../features/skills/Skills'
-import { Studio } from '../features/studio/Studio'
-import { part } from '../lib/part'
+import { part, warm } from '../lib/part'
 import type { AgentPage, Ctx } from './context'
 
 // The moving pictures of the apps are large.
@@ -17,11 +15,29 @@ const AgentStorage = part(
   () => import('../features/storage/AgentStorage').then((m) => m.AgentStorage),
   'storage',
 )
+// The next click there often opens the page of one of them.
+const Features = part(
+  () => import('../features/features/Features').then((m) => m.Features),
+  'features',
+  () => warm('free'),
+)
+// Few visits lead to these, and the first page is there sooner without them.
+const Activity = part(() => import('../features/activity/Activity').then((m) => m.Activity), 'log')
+const Studio = part(() => import('../features/studio/Studio').then((m) => m.Studio), 'studio')
 
 /** Pages that scroll in a frame. The maps fill the window instead. */
 export type FramedPage = Exclude<
   AgentPage,
-  'home' | 'agentTerminals' | 'running' | 'tasks' | 'results' | 'files' | 'memory' | 'grown' | 'free'
+  | 'home'
+  | 'agentTerminals'
+  | 'running'
+  | 'tasks'
+  | 'team'
+  | 'results'
+  | 'files'
+  | 'memory'
+  | 'grown'
+  | 'free'
 >
 export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
   inbox: Inbox,
@@ -30,6 +46,7 @@ export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
   library: Library,
   skills: Skills,
   mcp: Mcp,
+  features: Features,
   agentApps: AgentApps,
   costs: AgentCosts,
   storage: AgentStorage,

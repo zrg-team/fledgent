@@ -285,7 +285,7 @@ mod tests {
             description: Some("Draws a svelte thing".into()),
             ..Route::default()
         };
-        let shown = crate::clients::routes::Shown { routes: vec![route], warnings: vec![] };
+        let shown = crate::clients::routes::Shown { routes: vec![route], ..Default::default() };
         let all = Routing { shown, commands: vec![], runners: vec![] };
         let found = servers(&all, "own svelte");
         assert_eq!(found["servers"][0]["name"], "own");

@@ -7,13 +7,16 @@ import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { resumeCommand } from '../../../lib/commands'
 import { HandoffButton } from '../../tasks/HandoffButton'
+import { sourceOfRun } from '../../terminals/source'
 import { showLive } from '../../terminals/seen'
 import { canClose, useActs } from '../acts'
-import type { DetailsProps } from '../Details'
+import type { DetailsProps, TalkProps } from '../Details'
 import { Elapsed } from '../Elapsed'
+import { originOf } from '../groups'
 import { titleOf, type Session } from '../model'
 import { Orb } from '../Orb'
-import { sumOf } from '../resources'
+import { isOwnRun } from '../ownRuns'
+import { loadOf } from '../resources'
 import { nameIn, signText } from '../signs'
 import { NowLine } from '../StepLine'
 import { StopButton } from '../StopButton'
@@ -25,20 +28,23 @@ import { SessionTalk } from './SessionTalk'
 import { Used } from './Used'
 
 /** One session, in two pages: what it does and takes, and what was said in it. */
-export function SessionPane({ talk, ...props }: DetailsProps & { s: Session; talk: boolean }) {
+export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps & { s: Session }) {
   const { t } = useI18n()
   const { endSession } = useActs()
   const { ctx, live, s, open } = props
   const title = titleOf(s) ?? t('running.untitled')
   /** Fledgent itself asks the client, so there is no terminal behind it. */
   const run = live.runs.find((x) => x.id === s.id)
-  // Without a log nobody knows what was said in it.
-  const talks = !!run || !!s.key
+  // A run search spans all its questions, including earlier ones. A normal visit follows the newest.
+  const key = match && isOwnRun(s) ? s.id : s.key
+  const from = run && !match ? sourceOfRun(run) : key ? { client: s.client, key } : undefined
+  const talks = !!run || !!from
+  const linked = !!s.terminal || !!s.key
   return (
     <>
       <header className="rnHead">
         <div className="rnHeadTop">
-          <Orb client={s.client} state={s.ended ? 'ended' : s.state} />
+          <Orb client={s.client} state={s.ended ? 'ended' : s.state} session={s} />
           <div>
             <h2 title={title}>{title}</h2>
             <small>
@@ -46,45 +52,17 @@ export function SessionPane({ talk, ...props }: DetailsProps & { s: Session; tal
                 {t(`running.state_${s.ended ? 'ended' : s.state}`)}
               </em>
               {' · '}
-              {!s.ended && (
+              {!s.ended && !!(s.since || s.started) && (
                 <>
                   <Elapsed since={s.since || s.started} />
                   {' · '}
                 </>
               )}
-              {names[s.client]}
+              {s.memberName && s.memberName + ' · '}
+              {names[s.client]} · {originOf(s, t).name}
             </small>
           </div>
-          {!run && (s.terminal || s.key) && (
-            <HandoffButton
-              id={ctx.a.id}
-              run={{
-                client: s.client,
-                key: s.key ?? undefined,
-                id: s.terminal || s.client + ':' + s.key,
-                title,
-                at: s.since || s.started,
-              }}
-            />
-          )}
         </div>
-        {!s.ended && (s.terminal || s.key) && (
-          <div className="detailsActs">
-            <button className="btn primary" onClick={() => showLive(ctx, s)}>
-              <ArrowUpRight />
-              {t('running.openInSessions')}
-            </button>
-            {!talk && canClose(s) && (
-              <StopButton
-                end={() => endSession(s)}
-                name={title}
-                sum={sumOf(s.processes)}
-                stays={t(run ? 'running.stopRun' : 'running.stopSession')}
-                words
-              />
-            )}
-          </div>
-        )}
         {talks && (
           <Choices
             name="wide"
@@ -98,7 +76,48 @@ export function SessionPane({ talk, ...props }: DetailsProps & { s: Session; tal
           />
         )}
       </header>
-      {talks && talk ? <SessionTalk s={s} run={run} /> : <Now {...props} run={!!run} />}
+      {talks && talk ? (
+        <SessionTalk
+          from={from}
+          match={match}
+          works={s.state === 'working' && !s.ended ? s.since || s.started : undefined}
+          ended={!!s.ended}
+        />
+      ) : (
+        <Now {...props} run={!!run} />
+      )}
+      {linked && (!s.ended || !isOwnRun(s)) && (
+        <footer className="rnSessionActions">
+          {!talk && canClose(s) && (
+            <StopButton
+              end={() => endSession(s)}
+              name={title}
+              sum={loadOf(s)}
+              stays={t(run ? 'running.stopRun' : 'running.stopSession')}
+              words
+            />
+          )}
+          {!run && (
+            <HandoffButton
+              words
+              id={ctx.a.id}
+              run={{
+                client: s.client,
+                key: s.key ?? undefined,
+                id: s.terminal || s.client + ':' + s.key,
+                title,
+                at: s.since || s.started,
+              }}
+            />
+          )}
+          {!s.ended && (
+            <button className="btn primary" onClick={() => showLive(ctx, s)}>
+              {t('running.openInSessions')}
+              <ArrowUpRight />
+            </button>
+          )}
+        </footer>
+      )}
     </>
   )
 }
@@ -107,7 +126,7 @@ function Now({ ctx, live, sessions, usual, s, run, open }: DetailsProps & { s: S
   const { t, fmt } = useI18n()
   const title = titleOf(s)
   const tree = live.trees.find((x) => x.id === s.tree)
-  const busy = !s.ended && (s.state === 'working' || s.state === 'waiting')
+  const busy = !s.ended && (s.state === 'working' || (s.state === 'waiting' && !!s.doing))
   return (
     <>
       {run && <p>{t('terminals.runAbout', { client: names[s.client] })}</p>}
@@ -145,12 +164,14 @@ function Now({ ctx, live, sessions, usual, s, run, open }: DetailsProps & { s: S
           ))}
         </ul>
       )}
-      <Part name={t(busy ? 'running.now' : 'running.lastSteps')}>
-        <div className="rnCard rnNowBox" data-state={s.state}>
-          {busy && <NowLine doing={s.doing} steps={s.steps} />}
-          <Steps list={s.steps.filter((x) => x.took !== null).slice(0, busy ? 3 : 4)} />
-        </div>
-      </Part>
+      {(busy || s.steps.some((x) => x.took !== null)) && (
+        <Part name={t(busy ? 'running.now' : 'running.lastSteps')}>
+          <div className="rnCard rnNowBox" data-state={s.state}>
+            {busy && <NowLine doing={s.doing} steps={s.steps} />}
+            <Steps list={s.steps.filter((x) => x.took !== null).slice(0, busy ? 3 : 4)} />
+          </div>
+        </Part>
+      )}
       {s.files.length > 0 && <FileList s={s} open={open} short />}
       <EffortPart s={s} usual={usual} />
       <Used s={s} />
@@ -161,10 +182,10 @@ function Now({ ctx, live, sessions, usual, s, run, open }: DetailsProps & { s: S
           rows={[
             [t('running.client'), names[s.client] + (s.name ? ' · ' + s.name : '')],
             [t('running.model'), s.model && s.model + (s.effort ? ' · ' + s.effort : '')],
-            [t('running.worktree'), tree && (tree.branch ?? tree.id)],
+            [t('running.worktree'), tree?.branch ?? s.tree],
             [t('running.branch'), !tree && s.branch],
             [t('running.subfolder'), s.folder],
-            [t('running.started'), fmt.time(s.started)],
+            [t('running.started'), !!s.started && fmt.time(s.started)],
             [t('running.pid'), s.pid && String(s.pid)],
           ]}
         />

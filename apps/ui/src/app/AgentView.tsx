@@ -1,5 +1,4 @@
 import { memo, useState, type ReactNode, type Ref } from 'react'
-import { Freehand } from '../features/freehand/Freehand'
 import { Grown } from '../features/grown/Grown'
 import { Overview } from '../features/overview/Overview'
 import { Preview } from '../features/preview/Preview'
@@ -15,12 +14,15 @@ import { panelId, tabId, tabOf } from './tabs'
 import type { AgentPage, Ctx } from './context'
 import { DetailsFrame } from '../components/details/Beside'
 import { BarPlace } from '../components/PageBar'
+import { useApprovals } from '../features/team/approvals'
 import { useNews } from './useNews'
 import { ScreenFrame } from './ScreenFrame'
 import { ViewBar } from './ViewBar'
 
 const Running = part(() => import('../features/running/Running').then((m) => m.Running), 'running')
+const Team = part(() => import('../features/team/Team').then((m) => m.Team), 'team')
 const Tasks = part(() => import('../features/tasks/Tasks').then((m) => m.Tasks), 'tasks')
+const Freehand = part(() => import('../features/freehand/Freehand').then((m) => m.Freehand), 'free')
 const Files = part(() => import('../features/files/Files').then((m) => m.Files), 'files')
 const AgentMemory = part(
   () => import('../features/memory/AgentMemory').then((m) => m.AgentMemory),
@@ -38,6 +40,7 @@ const Shown = memo(function Shown({
   if (page === 'home')
     return <Overview key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} now={live} />
   if (page === 'agentTerminals') return <AgentTerminals ctx={ctx} />
+  if (page === 'team') return <Team key={ctx.a.id} ctx={ctx} />
   if (page === 'tasks') return <Tasks key={ctx.a.id} ctx={ctx} />
   if (page === 'running') return <Running ctx={ctx} now={live} />
   if (page === 'results') return <Preview ctx={ctx} />
@@ -71,6 +74,10 @@ export function AgentView({ live, ctx, page, aim, mapKey, showMap, swapTo, add, 
   const [place, setPlace] = useState<HTMLElement | null>(null)
   useNews(a.id, live.live, page === 'running' || page === 'costs' ? page : '', ctx.readAgain)
   const tab = tabOf(page)
+  const openTab = (next: AgentPage) => (next === 'home' ? showMap() : go(next))
+  const approvals = useApprovals(
+    ctx.terminals.list.some((x) => x.member && x.agent === a.id && !x.ended && !x.run),
+  )
   return (
     <BarPlace value={place}>
       <header className="agentHead">
@@ -78,16 +85,17 @@ export function AgentView({ live, ctx, page, aim, mapKey, showMap, swapTo, add, 
         <div className="tabSpace">
           <AgentTabs
             a={a}
+            approvals={approvals.filter((x) => x.agent === a.id).length}
             live={live.live}
             sessions={runningIn(ctx, page === 'agentTerminals', live.live)}
             chosen={tabOf(aim)}
-            choose={(next) => (next === 'home' ? showMap() : go(next))}
+            choose={openTab}
           />
         </div>
         <AgentActions ctx={ctx} page={aim} />
       </header>
       <DetailsFrame>
-        <ViewBar page={page} back={showMap} place={setPlace} />
+        <ViewBar page={page} back={() => openTab(tab ?? 'home')} place={setPlace} />
         {a.folderGone && <FolderGone ctx={ctx} />}
         <div
           className="world"

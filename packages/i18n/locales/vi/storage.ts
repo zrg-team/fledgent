@@ -4,7 +4,6 @@ export const storage: Translated<'storage'> = {
   title: 'Lưu trữ',
   subtitle: 'Các agent đang dùng {used}',
   subtitleFree: 'Các agent đang dùng {used} · Ổ đĩa còn trống {free}',
-  aboutAgent: 'Các phiên của nó chiếm bao nhiêu trên ổ đĩa này',
   measuring: 'Đang đo…',
   clean: 'Dọn dẹp',
   cleanSize: 'Dọn {size}',
@@ -92,7 +91,6 @@ export const storage: Translated<'storage'> = {
   done_clean: 'Đã dọn xong, trống thêm {size}',
   skipped: '{count} mục được giữ lại vì đang dùng',
   failed: '{count} mục không thay đổi được',
-  note: 'Dung lượng trên máy này. Mỗi phiên được tính cả agent phụ của nó.',
   method: 'Cách tính và những gì sẽ xảy ra',
   methodScope:
     'Tính mọi phiên của các client trong mọi thư mục trên máy này, cùng những gì chúng giữ thêm. Không có gì rời khỏi máy bạn.',

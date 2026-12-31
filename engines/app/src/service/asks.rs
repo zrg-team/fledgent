@@ -9,7 +9,7 @@ use crate::{
 use fledgent_js as js;
 use indexmap::IndexMap;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// A part of a conversation, or the end of it.
 #[derive(Deserialize)]
@@ -49,6 +49,7 @@ pub struct File {
 }
 #[derive(Deserialize)]
 pub struct Start {
+    pub member: Option<String>,
     pub agent: String,
     pub client: Client,
     pub task: Option<String>,
@@ -79,8 +80,10 @@ pub enum TerminalAsk {
     TerminalFind(Find),
     TerminalSearch {
         text: String,
-        agent: Option<String>,
         from: u64,
+        /// Which sessions are looked through, in the words of `StorageAsk`.
+        #[serde(flatten)]
+        which: Map<String, Value>,
     },
     TerminalMove(Move),
     TerminalStay {
@@ -92,16 +95,26 @@ pub enum TerminalAsk {
     Other,
 }
 /// A session of a client, by the ID that the client gave it.
+#[derive(Deserialize, serde::Serialize)]
+pub struct ResultSession {
+    pub client: Client,
+    pub key: String,
+}
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum PreviewAsk {
-    PreviewList { session: Option<Value> },
+    PreviewList { session: Option<ResultSession> },
     PreviewRead { path: String },
-    PreviewOpen { path: String, locale: Option<String> },
+    PreviewOpen { path: String, locale: Option<String>, generated: Option<ResultSession> },
     PreviewStill { path: String },
     PreviewRun { install: Option<bool> },
     PreviewStop,
-    PreviewShow { path: String, r#where: Where, locale: Option<String> },
+    PreviewShow {
+        path: String,
+        r#where: Where,
+        locale: Option<String>,
+        generated: Option<ResultSession>,
+    },
 }
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -217,6 +230,7 @@ pub enum Request {
         client: Option<Client>,
         language: String,
         missed: Option<bool>,
+        words: Option<bool>,
     },
     MemoryStop,
     MemoryApply {
@@ -344,7 +358,25 @@ pub enum Request {
     Instructions {
         text: String,
     },
+    OnDemand {
+        enabled: bool,
+    },
+    ServerUse {
+        key: String,
+        used: bool,
+    },
+    SkillUse {
+        skills: Vec<String>,
+        used: bool,
+    },
+    InstallServer {
+        key: String,
+        client: Client,
+    },
     Freehand {
+        enabled: bool,
+    },
+    AutoProfiles {
         enabled: bool,
     },
     SyncShare {

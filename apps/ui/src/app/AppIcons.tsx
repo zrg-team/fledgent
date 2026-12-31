@@ -48,7 +48,12 @@ export function AppIcons({
     busy: app.busy,
     notice: app.notices.latest,
   }
-  const pictures = picturesOf(db.agents, terminals.list, { ...activity, liveProject: ctx.a?.id }, now)
+  const pictures = picturesOf(
+    db.agents,
+    terminals.list,
+    { ...activity, liveProject: ctx.a?.id, background: outside.list },
+    now,
+  )
   return (
     <AgentAvatars pictures={pictures}>
       <SidePanel app={app} works={works} scene={bitScene(activity, now)} />

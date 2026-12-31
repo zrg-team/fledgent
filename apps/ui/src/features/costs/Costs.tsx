@@ -20,7 +20,7 @@ import { useUsage } from './useUsage'
 
 /** The subscriptions on this computer, and what every folder on it used. */
 export function Costs({ ctx }: { ctx: AppCtx }) {
-  const { t, fmt } = useI18n()
+  const { t } = useI18n()
   const { db } = ctx
   const { data, show, problem, load, loading, updating } = useUsage(ctx)
   const asking = useLimits(show)
@@ -52,7 +52,7 @@ export function Costs({ ctx }: { ctx: AppCtx }) {
     <div className="page">
       <Heading
         title={t('costs.title')}
-        sub={data?.at ? t('costs.subtitle', { time: fmt.time(data.at) }) : t('costs.subtitleEmpty')}
+        sub={t(data?.at ? 'costs.subtitle' : 'costs.subtitleEmpty')}
       >
         <div className="flex">
           <Period chosen={period} choose={range} />
@@ -83,13 +83,13 @@ export function Costs({ ctx }: { ctx: AppCtx }) {
         placeName={placeName}
         copy={ctx.copy}
         setPrice={edit}
-        note={
-          hasIssues
-            ? t('costs.issues', { missing, skipped }) +
-              (notFound.length ? ' · ' + t('costs.someSourcesMissing') : '')
-            : t('costs.dailyData')
-        }
       />
+      <p className="shelfNote">
+        {hasIssues
+          ? t('costs.issues', { missing, skipped }) +
+            (notFound.length ? ' · ' + t('costs.someSourcesMissing') : '')
+          : t('costs.dailyData')}
+      </p>
       <More title={t('costs.method')}>
         <p>{t('costs.methodPrices')}</p>
         <p>{t('costs.methodScope')}</p>

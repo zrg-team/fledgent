@@ -30,7 +30,7 @@ The amount of code at the start is not one of them. About 40 % of it belongs to 
 
 ## How to measure
 
-Measure the old and the new build in turns, on the same made-up home, and compare medians. A single run says nothing here: other agents often build on the same computer, and a start can take 0.27 s or 0.57 s only because of the order.
+`npm run eval` has ready measurements for the memory and for pages at rest, see [evals](../evals/README.md). Measure the old and the new build in turns, on the same made-up home, and compare medians. A single run says nothing here: other agents often build on the same computer, and a start can take 0.27 s or 0.57 s only because of the order.
 
 | Question | Number to use | How to get it |
 | --- | --- | --- |
@@ -96,7 +96,11 @@ The number of pictures per second decides the cost, and the kind of element deci
 
 - **Endless CSS animations** go to the slow clock in `lib/calm.ts` by themselves. Pass endless ones made in code to `calm()`.
 - **Count pictures, not layouts.** On the Overview the figures took about 40 ms/s, and the layouts were 1 ms/s of it. So half the pictures save half, and another kind of element saves almost nothing.
-- **Figures that are always visible** belong in `figures` in `main.tsx` (`.avatar, .bit, .beat, .dot`), so they get 8 pictures a second. Under the pointer they move smoothly.
+- **Figures that are always visible** belong in `figures` in `main.tsx` (`.avatar, .bit, .beat, .dot, .slWho`), so they get 8 pictures a second. Under the pointer they move smoothly.
+- **Figures out of view stand still,** also in a long list. `lib/calm.ts` asks the browser which ones can be seen. One that comes into view is at once where it would be by now. With 100 projects, the page of all projects takes 3.9 instead of 59.4 % of one processor core, and with 12 it is the same as before (December 31, 2026, made-up projects, the work of the page alone).
+- **What lies above moving figures needs a layer of its own.** For each step, Chrome sorts all parts of the page again, and compares each part that is drawn later with each figure that moves. The main menu is drawn after the page and has a small icon for each project. With 100 projects that took 480 ms/s in the evening, and now it is 51: `will-change: opacity` in `shell.css` makes the menu one part. On such a layer, letters are only sharp when it has a color of its own below them.
+- **Measure at the same time of day.** What the figures do depends on the clock and the date (`app/bitScene.ts`). At night the page of 100 projects took 36 ms/s, in the evening 480. `npm run eval pages` sets the clock to an evening.
+- **What cannot be seen still moves.** `opacity: 0` does not stop an animation. The invisible wheel in the search took 490 ms/s above 100 projects. Give it `animation: none` until it is needed.
 - **Where many things move at once,** name the place in `crowd` in `main.tsx`, or pass `'crowd'` to `calm()`. While somebody uses the page, the graphics card moves them, with each picture of the screen and beside the work of the page. With 12 pictures a second a light jumps along its line, and all of them stand still whenever React draws. After 5 minutes without a touch, or one minute in another window, they go to the slow clock and get those 12.
 - **A crowd must be cheap to move freely.** Only `transform` and `opacity`, one moving part for each sign, and `overflow: clip` around it, or the browser makes a layer of all that comes behind it. The ring of a session had ten moving parts and has one.
 - **What moves out of view is left to the page.** One such sign makes it draw a hundred pictures a second. Give the element around it `ref={sign}` from `lib/sign.ts`, and it rests until it is in view.
@@ -162,6 +166,16 @@ Running with many busy sessions, share of pictures that came late (more than 12.
 | Drag a card | 8.3 → 1.9 % | 14.7 → 16.0 % |
 
 What is left with 60 sessions is a drag that begins while rows still glide to their places.
+
+**Grouped Running map, December 31, 2026.** A checkout with more than ten active sessions starts with six cards and keeps every waiting or selected session visible. The totals still cover the entire checkout. Workflows with more than four tasks start with three, with files and MCP servers always available.
+
+In a separate 60 Hz headless Chromium check at 1440 × 900, the sample had 60 busy sessions across two checkouts and one Fledgent run. Four alternating runs of 125 wheel steps gave a median of 395 ms of browser main-thread work before grouping and 243 ms with the groups folded. The 95th percentile frame interval stayed at 16.7–16.8 ms. Expanding both checkouts restored all 61 cards and took 395–398 ms of main-thread work for the same scroll in two runs. Three more runs on the final build measured medians of 456 ms before grouping and 316 ms with the groups folded, a 31% reduction. These numbers measure scrolling, excluding page load.
+
+**Search in Running.** The map builds its searchable fields only with a nonempty query. A 65 ms delay groups keystrokes, and updates to clocks and resource meters alone do not trigger another search. Each child refers to its ancestors by index, so a command can match its app and branch without repeating those names in every task.
+
+Conversation search waits 180 ms after typing. Field-only queries skip it. The UI allows one native conversation request at a time, discards stale answers and keeps up to 20 excerpts per source for the current query. It reuses answers while the log and session state stay the same. A change in the turn count, output tokens or sub-agent steps refreshes the affected conversation, including a search that previously returned zero matches. The map can show results while more logs are being searched. A single popover sits outside the zoomed layer.
+
+On December 31, 2026, synthetic maps of 1,000 and 5,000 nodes took 9–14 ms and 60–79 ms respectively for a round trip to the release build of `fledgent-find` on Windows. These are the ranges of medians for five queries with one warmup and three timed runs each. The timings include JSON transfer over pipes and exclude the typing delay, app validation and rendering.
 
 ### Style rules
 
@@ -298,7 +312,7 @@ Work that reads many files, compares, counts or waits belongs in a program under
 | `fledgent-tray` | The icon beside the clock, also without a window | 1.9 MB of its own on Windows, 5 MB on Linux, 20 to 43 MB on a Mac, and no processor time in 20 s while nothing runs |
 | `fledgent-disk` | Storage totals | 7–24 ms after the first count |
 | `fledgent-meter` | Costs | 290–376 ms every time, should be close to 0 |
-| `fledgent-memory` | Memory page | 12 ms per look when nothing has changed, was 105. Ends 30 s after the page is left |
+| `fledgent-memory` | Memory page | 12 ms per look when nothing has changed, was 105. [First answer after 0.3 s with 16,000 memories](#many-thousands-of-memories), was 2.2. Ends 30 s after the page is left |
 | `fledgent-tools` | The 91 built-in MCP servers | First answer after 16 ms with 0.8 MB each, was 380 ms and 49 MB with Node |
 | `fledgent-skills` | Checks and tests skills | Runs only on request |
 
@@ -315,6 +329,44 @@ The usual way to keep an app beside the clock is to hide its window. The browser
 
 - **`fledgent-meter`** knows from its database which logs are unchanged, and still adds up everything and returns the whole list. It should keep the finished sums and send only what differs.
 - **`fledgent-wait`** writes a sign of life every 3 seconds. Each of these writes looks like a change to all other waiting programs, so they read and check their project again. Two cost little and twenty would not. The sign of life belongs in a file or database of its own.
+
+### Many thousands of memories
+
+With 100 projects, `fledgent-memory` opened every single note at each start and kept all texts. Made-up memories of all kinds, before and after (December 31, 2026, Windows, 32 threads):
+
+| | 1,000 notes | 16,000 memories | 112,000 memories |
+| --- | --- | --- | --- |
+| First answer of the program | 108 → 55 ms | 2.2 → 0.3 s | 12.8 → 1.6 s |
+| Page is there | | 2.1 → 1.1 s | 12.3 to 21.9 → 4.0 s |
+| Page is there for the very first time | | 2.5 s | 8.3 s |
+| Look when nothing has changed | 22 → 11 ms | 195 → 40 ms | 1,594 → 150 to 290 ms |
+| Memory of the program with the page open | 10 → 12 MB | 81 → 59 MB | 394 to 409 → 279 to 285 MB |
+| The same after 2 minutes without a click | the same | 81 → 22 MB | 394 to 409 → 38 MB |
+
+- **With more than 2,000 notes, a copy of the texts for each folder,** in a small SQLite file. Fewer are read so quickly that nothing is saved for them. A start opens a hundred files instead of thousands, and a virus scanner looks at each one. A first look that is stopped goes on where it was.
+- **Texts are read when somebody asks for them.** Lists, links and comparisons use what was worked out once.
+- **Then everything is also let go** after 2 minutes in which the page has only asked for news. The next click then takes as long as the first answer.
+- **To find the project of a folder** went through all projects and asked the disk again for each. Now the folder is looked at once (`Around` in `engines/scan/src/scope.rs`), which also helps the costs and the storage page. That alone was half a second.
+- **What is left:** with 112,000 memories the page itself stands still for about 2 seconds when it opens and when it searches. That is the drawing of the map and was so before.
+
+#### A search in them
+
+Until 0.16, a search went through all texts, and a memory needed every word. Now SQLite ranks them (FTS5), with one small index for each project. 16,000 memories in 100 projects, before and after (December 31, 2026, `npm run eval memory-speed`):
+
+| | Before | After |
+| --- | --- | --- |
+| `freehand memory find` of an agent | 397 to 433 ms | 127 to 136 ms |
+| On the page, in one project | 3.4 ms | 5 to 6 ms |
+| On the page, in all projects | 13 ms | 57 ms, the very first time 560 ms |
+| The right memory is among the first three, for 46 questions in other words | 0 | 34 to 45, with search words |
+
+A search on the page takes a little longer and [finds far more](../evals/README.md#memory-search).
+
+- **An index is only a copy.** Before each search it compares its notes with the files, and only what has changed is read again.
+- **Nobody waits.** When another program is writing to an index, this search works without the file, in memory.
+- **A command knows its project,** so it looks at that one and not at a hundred.
+- **Ask the disk only about what somebody asked for.** To find out where the index of every project is took 10 ms, three times as long as the search in the right one.
+- **An index is no news.** The first search made a folder for it. The page took that for changed memories and read all of them again, 412 ms once.
 
 ### One question for all folders
 
@@ -402,8 +454,8 @@ The list has to be as quick with thousands of sessions as with ten. Measured on 
 - **Buttons are made when the pointer or the keyboard is at a row** (`useNear`). Before, they were half of all elements in the list, and nobody saw them.
 - **Titles of finished sessions have one line.** Cutting a text after two lines was the most expensive part of a row.
 - **Who is at the top stays at the top.** A session that needs the user comes in above all others, and would be hidden if the list kept its place there.
-- **Nothing in the list moves.** A finished session has no icon at all, only its time and the name of its project in the color of that project, which costs nothing. One in progress has the figure of its project (`StillBot`), which stands still. Moving figures were lovely with three sessions, but with 29 at work they were 189 animations, and the page and the graphics needed more than half of a processor core for them.
-- **In the main menu only the figure under the pointer moves.** A figure costs about 15 ms/s, however small it is, and the menu is on every page. What a project does is still seen by what its figure holds. Both together brought the resting page from about 640 to 120 ms/s, with 53 open sessions, 29 at work and 12 projects.
+- **Only the first 10 working sessions animate.** `liveRows` assigns those places after filtering and sorting, before the visible rows are drawn. A search shares the limit across both tabs. Other rows use a still project icon (`StillBot`) or client logo. Finished sessions show the project name in its color.
+- **Working projects move in the main menu.** Other projects move on hover. Previously, with 53 open sessions, 29 at work and 12 projects, pausing all the session icons and all menu icons except the one under the pointer reduced the resting page from about 640 to 120 ms/s. Those figures predate the current limit.
 - **The very first scroll can have one late picture,** of 75 to 117 ms, while the graphics card prepares what it needs. A second one means that something else is wrong: with moving figures there were more, up to 100 ms, each time.
 - **A script that asks on every picture changes what it measures.** Waiting for the terminal like that added a step of 100 ms that is not there without it.
 
@@ -419,7 +471,7 @@ The list has to be as quick with thousands of sessions as with ten. Measured on 
 | Case | Size | Must stay true |
 | --- | --- | --- |
 | Many sessions | 330 in the list, 1,500 old ones | Page work at rest about 10 ms/s, was over 400 |
-| Many sessions at work | 53 open, 29 at work, 12 projects | No animation in the list, page and graphics about 120 ms/s together |
+| Many sessions at work | 53 open, 29 at work, 12 projects | Only the first 10 working sessions animate, and offscreen figures pause |
 | Scrolling many sessions | 43 open, 3,555 finished | No picture later than 17 ms |
 | One very long chat | 300 MB | No frame above 50 ms while scrolling, was up to 110 |
 | Flood of output | 100,000 lines while the page is open | Typing stays immediate |
@@ -581,7 +633,7 @@ These ideas sound right and did not pay off here. Try them again only when somet
 | `--optimize-for-size` for Node | A quarter less memory in the middle of the work, 1.5 MB less at the end, 2.4 times the processor time per list | The list no longer creates large answers |
 | Heap limit `--max-old-space-size=48` | No useful gain, and the program can crash with large data | Never |
 | Pages of a project loaded while the start page rests | 672 instead of 1,109 KB at the start, but the first picture after 172 to 176 instead of 170 ms. A project opens in 45 to 66 instead of 42 ms the first time | The page comes over a network |
-| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile. The sheet of a [map](#maps) and the scrolling [list of sessions](#changing-between-sessions) are other cases |
+| `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile. The sheet of a [map](#maps), the scrolling [list of sessions](#changing-between-sessions) and the main menu above [moving figures](#animations) are other cases |
 | Graphics settings of WebView2 | No measurable difference | A new major version of WebView2 |
 | Fewer graphics layers | No measurable difference | Never without a profile |
 | `memo` and `useMemo` in React | Too small to measure on most pages | A profile shows long React tasks. On Running it did, and `memo` together with [`share()`](#answers-that-say-nothing-new) helped |
@@ -599,6 +651,7 @@ A change is finished when the app costs no more at rest than before. Go through 
 - [ ] Nothing moves forever, except through the slow clock, in a `crowd` with `sign`, or with `steps()`.
 - [ ] Repeated questions use `useEvery`, `useLive` or `unseen()` and stop while nobody sees the page.
 - [ ] What starts anew all the time is in `crowd` or `figures`.
+- [ ] `npm run eval pages` stays below 60 ms/s for each page with 100 projects.
 - [ ] A list that can have more than 100 rows uses `useRows`.
 - [ ] A large new part loads with `part()`, and `tests/page.test.mjs` passes.
 - [ ] What an answer brings goes through `share()`, and what nobody waits for through `startTransition`.

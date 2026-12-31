@@ -1,4 +1,12 @@
-import type { TopicShare } from '@fledgent/contracts'
+import type { Kit, MarketPick, TopicShare } from '@fledgent/contracts'
+
+/** A catalog entry can have a different display name from the installed skill. */
+export function installedSkill(kit: Kit, pick: MarketPick & { name: string }) {
+  return (
+    kit.skills.find((s) => s.origin?.registry === pick.registry && s.origin.id === pick.id) ??
+    kit.skills.find((s) => s.scope !== 'learned' && s.name === pick.name)
+  )
+}
 
 const sum = (list: number[]) => list.reduce((n, x) => n + x, 0)
 const change = (weekly: number[]) => {

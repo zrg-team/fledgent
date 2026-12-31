@@ -33,6 +33,8 @@ const reactions: Record<BitScene, Reaction> = {
 
 export const projectScenes = Object.keys(reactions) as BitScene[]
 
+export const isWorkingScene = (scene: BitScene) => reactions[scene].override === 'working'
+
 export const reactsToActivity = (icon: AgentIcon) => icon.motion !== 'none' && icon.adaptive !== false
 
 /** Shared by the editor and the live project. Never write a temporary pose into the saved icon. */

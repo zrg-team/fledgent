@@ -70,7 +70,8 @@ export function useTerminals(
     return sorted.map((x) => {
       if (!x.run) return x
       const look = lookOf(x.run, t)
-      return { ...x, title: look.title!, ...(!x.ended && { look }) }
+      const member = x.run.member && { member: x.run.member, memberName: x.run.memberName }
+      return { ...x, ...member, title: look.title!, ...(!x.ended && { look }) }
     })
   }, [found, agents, t])
   const list = useShared(useLocal(all))

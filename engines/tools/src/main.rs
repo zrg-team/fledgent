@@ -1,11 +1,16 @@
 //! The built-in MCP servers. Each has one tool, and each only reads the project it is started in.
+//! Two are none of them: `_remote` passes on the calls for a server on the web, and `_demand` looks
+//! up and calls the servers and skills that a session loads on demand.
 mod calculate;
 mod calls;
 mod compact;
+mod demand;
 mod graph;
+mod kept;
 mod knowledge;
 mod parse;
 mod reader;
+mod remote;
 mod server;
 
 use fledgent_js::{self as js, pattern};
@@ -35,10 +40,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["_builtin", name] => serve(name),
+        ["_remote"] => remote::serve(),
+        ["_demand", ..] => demand::serve(&args[1..]),
         _ => Err(js::Wrong),
     };
     if done.is_err() {
-        eprintln!("fledgent-tools _builtin NAME");
+        eprintln!("fledgent-tools _builtin NAME | _remote | _demand");
         std::process::exit(1);
     }
 }

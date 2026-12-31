@@ -9,7 +9,7 @@ import { setups } from './store'
 
 /** What is shown, and on which page. */
 const stops = [
-  { id: 'home', page: 'home', at: '.hub', scene: 'wave' },
+  { id: 'home', page: 'home', at: '.overviewSwitch', scene: 'wave' },
   { id: 'sessions', page: 'agentTerminals', at: '#agentTab-agentTerminals', scene: 'working' },
   { id: 'results', page: 'results', at: '#agentTab-results', scene: 'searching' },
   { id: 'memory', page: 'memory', at: '#agentTab-memory', scene: 'learning' },

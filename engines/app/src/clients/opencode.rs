@@ -1,23 +1,27 @@
 //! OpenCode. Sources: opencode.ai/docs/instructions and opencode.ai/v2/docs/instructions. Its rules
 //! were also checked with version 2.6.7 itself. It has no memory of its own.
 use super::{
+    direct::SECONDS,
     guides::{
         below_home, is_file, matching, place, project_of, says, texts, upward, Found, Kind::*,
         Scope::*,
     },
+    held::Held,
+    install::{named, Plain},
     profile::python,
     question::{Asking, Question},
     routes::{registry, Collector},
     settings::{object, settings, Dict},
-    start::{asked, words, Made, Making},
+    shelf,
+    start::{asked, words, Made, Making, ON_DEMAND},
     Own,
 };
 use crate::{
-    contracts::{facts, FREEHAND},
+    contracts::{facts, FREEHAND, LOADER, OWN_SERVERS},
     fault,
     fault::Res,
     helpers::fields,
-    home::World,
+    home::{private, random, World},
     learning::engine,
     paths::{dirname, inside, is_absolute, join, relative, resolve, SEPARATOR},
     types::{Agent, Client},
@@ -27,6 +31,8 @@ use serde_json::{json, Value};
 
 /// The settings of one session. They count more than its files.
 const CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
+/// The same as it was before this app added something for a session.
+const GIVEN: &str = "FLEDGENT_OPENCODE_CONFIG";
 /// It does not read what the user wrote for Claude Code.
 const NO_CLAUDE: &str = "OPENCODE_DISABLE_CLAUDE_CODE";
 const ASKER: &str = "fledgent-ask";
@@ -79,28 +85,56 @@ impl Own for Opencode {
         &[".opencode/", "OPENCODE_", "opencode.json", "opencode run"]
     }
     fn servers(&self, c: &mut Collector, of_project: bool) {
-        let w = c.world;
-        let (files, scope) = if of_project {
-            let dirs = [c.root.to_owned(), join(&[c.root, ".opencode"])];
-            let names = ["opencode.json", "opencode.jsonc"];
-            let files = dirs.iter().flat_map(|dir| names.map(|name| join(&[dir, name])));
-            (files.collect::<Vec<_>>(), "repo")
-        } else {
-            let names = ["config.json", "opencode.json", "opencode.jsonc"];
-            let more = w.var("OPENCODE_CONFIG").filter(|p| is_absolute(p)).map(str::to_owned);
-            let files = names.map(|name| join(&[&self.home(w), name])).into_iter().chain(more);
-            (files.collect(), "user")
+        let (files, scope) = match of_project {
+            true => (of_repo(c.root), "repo"),
+            false => (of_user(self, c.world), "user"),
         };
         for file in files {
             let own = Value::Object(servers(c.read(&file).get("mcp")));
             c.add("opencode", &file, Some(&own), scope, &[]);
         }
     }
+    fn held(&self, c: &mut Collector) -> Held {
+        let mut held = Held::default();
+        for file in [of_user(self, c.world), of_repo(c.root)].concat() {
+            rules(&c.read(&file), &mut held);
+        }
+        // A program within a session has the settings that this app has made, and those say that OpenCode
+        // is to leave everything to it.
+        let given = c.world.var(GIVEN).or(c.world.var(CONFIG)).unwrap_or("{}");
+        if let Ok(session) = js::parse(given) {
+            rules(&object(Some(&session)), &mut held);
+        }
+        for dir in [self.home(c.world), join(&[c.root, ".opencode"])] {
+            for name in ["agent", "agents"] {
+                c.heads(&join(&[&dir, name])).iter().for_each(|head| held.agent(head));
+            }
+        }
+        held
+    }
     fn profile(&self, name: &str) -> (String, String) {
         (format!(".opencode/agents/{name}.md"), "mode: primary".into())
     }
     fn package(&self) -> Option<&'static str> {
         Some("opencode-ai")
+    }
+    fn takes_skills(&self) -> bool {
+        true
+    }
+    /// It writes this into the settings in the folder of the project.
+    fn takes_server(&self, s: &Plain) -> Option<Vec<String>> {
+        let mut args = words(&["mcp", "add", &s.name]);
+        if let Some(url) = &s.url {
+            args.extend(words(&["--url", url]));
+            let key = |name: &String| format!("Authorization=Bearer {}", named(name, "{env:"));
+            args.extend(s.bearer.iter().flat_map(|name| ["--header".into(), key(name)]));
+            return Some(args);
+        }
+        let held = |name: &String| format!("{name}={}", named(name, "{env:"));
+        args.extend(s.env.iter().flat_map(|name| ["--env".into(), held(name)]));
+        args.push("--".into());
+        args.extend(s.command.iter().cloned());
+        Some(args)
     }
     fn start(&self, s: &mut Making) -> Res<Made> {
         start(s)
@@ -110,6 +144,18 @@ impl Own for Opencode {
         task
     }
     /// It keeps a log of every question, so what one has used is counted there.
+    fn can_answer(&self, line: &[String], dir: &str) -> bool {
+        let version = asked(line, &["--version"], dir).unwrap_or_default();
+        if !js::pattern!(r"^(?:opencode )?v?2\.\d+\.\d+").is_match(js::trim(&version)) {
+            return false;
+        }
+        super::question::advertises(
+            line,
+            dir,
+            &["run", "--help"],
+            &["--standalone", "--archived", "--agent", "--format"],
+        )
+    }
     fn ask(&self, q: Question) -> Res<Asking> {
         if shares_server(&q.line, q.room) {
             let vars = q.world.vars().filter(|(name, _)| ![CONFIG, NO_CLAUDE].contains(name));
@@ -118,8 +164,9 @@ impl Own for Opencode {
             env.extend([(CONFIG.into(), asker()), (NO_CLAUDE.into(), "1".into())]);
             return Ok(Asking { env: Some(env), answer: Some(answer), ..q.with(&ASK) });
         }
-        // In version 1 a small program of ours talks to its server.
-        if q.line.len() > 1 {
+        // The old adapter starts a server with a different permission model.
+        // It has no verified Team mode. Never fall back to it during a round.
+        if q.team || q.line.len() > 1 {
             return Err(fault!("opencodeNativeRequired"));
         }
         let line = [vec![python(q.world, q.root)?], engine::arguments(q.world)].concat();
@@ -135,6 +182,54 @@ impl Own for Opencode {
     }
 }
 
+/// Its settings for one project, and those for all of them.
+fn of_repo(root: &str) -> Vec<String> {
+    let dirs = [root.to_owned(), join(&[root, ".opencode"])];
+    let names = ["opencode.json", "opencode.jsonc"];
+    dirs.iter().flat_map(|dir| names.map(|name| join(&[dir, name]))).collect()
+}
+fn of_user(own: &Opencode, w: &World) -> Vec<String> {
+    let names = ["config.json", "opencode.json", "opencode.jsonc"];
+    let more = w.var("OPENCODE_CONFIG").filter(|p| is_absolute(p)).map(str::to_owned);
+    names.map(|name| join(&[&own.home(w), name])).into_iter().chain(more).collect()
+}
+/// What one of its files allows or denies. Its tools of a server are called `SERVER_TOOL`.
+fn rules(set: &Dict, held: &mut Held) {
+    let agents = object(set.get("agent"));
+    for part in [set].into_iter().chain(agents.values().filter_map(Value::as_object)) {
+        let permission = part.get("permission");
+        held.all |= permission.is_some_and(|v| v == "deny");
+        for (name, v) in object(permission) {
+            match &*name {
+                "*" => held.all |= v == "deny",
+                "skill" if v.is_object() => {
+                    let own = object(Some(&v)).into_iter();
+                    held.skills
+                        .extend(own.filter(|(k, v)| k != "*" || v != "allow").map(|(k, _)| k));
+                }
+                "skill" if v != "allow" => held.skills.push("*".into()),
+                _ if v == "deny" => held.forbid(name),
+                _ => held.tools.push(name),
+            }
+        }
+        for (name, on) in object(part.get("tools")) {
+            match on {
+                Value::Bool(false) => held.forbid(name),
+                _ if name != "*" => held.tools.push(name),
+                _ => {}
+            }
+        }
+    }
+    for rule in set.get("policies").and_then(Value::as_array).into_iter().flatten() {
+        let Some(on) = rule["resource"].as_str() else { continue };
+        match rule["action"].as_str() {
+            Some("mcp.use") if on == "*" => held.all = true,
+            Some("mcp.use") => held.tools.push(format!("{on}_*")),
+            Some("skill.use") => held.skills.push(on.to_owned()),
+            _ => {}
+        }
+    }
+}
 fn is_on(world: &World, name: &str) -> bool {
     world.is(name, "1") || world.is(name, "true")
 }
@@ -217,7 +312,7 @@ fn servers(mcp: Option<&Value>) -> Dict {
 fn overlay(world: &World, a: &Agent, inline: Option<&Value>) -> Res<Dict> {
     let mut names = registry(world, a).named(Client::Opencode.name());
     names.extend(object(inline).keys().cloned());
-    if names.iter().any(|name| name == FREEHAND) {
+    if names.iter().any(|name| OWN_SERVERS.contains(&&**name)) {
         return Err(fault!("reservedName"));
     }
     Ok(names.into_iter().map(|name| (name, json!({ "enabled": false }))).collect())
@@ -230,16 +325,41 @@ fn shares_server(line: &[String], cwd: &str) -> bool {
     let said = asked(line, &["--version"], cwd).unwrap_or_default();
     !js::pattern!(r"^(?:opencode )?v?[01]\.").is_match(js::trim(&said))
 }
+/// A per-session file lets OpenCode append guidance to its own instructions.
+/// Never share this file with another launch or leave a member prompt in the project.
+fn guide_file(world: &World, text: &str) -> Res<String> {
+    use std::{fs, io::Write};
+    let dir = join(&[&world.data, "session-guides"]);
+    fs::create_dir_all(&dir)?;
+    private(&dir, 0o700)?;
+    let path = join(&[&dir, &format!("{}.md", random(16))]);
+    let mut file = fs::File::create_new(&path)?;
+    let written = private(&path, 0o600).and_then(|()| file.write_all(text.as_bytes()));
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&path);
+        return Err(error.into());
+    }
+    Ok(path)
+}
 fn start(s: &mut Making) -> Res<Made> {
     let wrong = || fault!("opencodeConfigInvalid");
     let config = js::parse(s.world.var(CONFIG).unwrap_or("{}")).map_err(|_| wrong())?;
     let Value::Object(mut config) = config else { return Err(wrong()) };
     let earlier = config.get("mcp").cloned();
-    if s.bridge.is_some() && js::truthy(earlier.as_ref().and_then(|m| m.get(FREEHAND))) {
+    let bridges = [(FREEHAND, &s.bash), (LOADER, &s.loader)];
+    let taken = |name: &str| js::truthy(earlier.as_ref().and_then(|m| m.get(name)));
+    if bridges.iter().any(|(name, bridge)| bridge.is_some() && taken(name)) {
         return Err(wrong());
     }
     // The private primary agent receives the profile for this process only.
-    let key = format!("fledgent-{}", s.a.name);
+    // A database can contain several active teammates in the very same folder.
+    // The native message's agent identifies its terminal without changing user text.
+    let key = s
+        .world
+        .var("FLEDGENT_TERMINAL")
+        .filter(|_| s.world.is("FLEDGENT_TEAM_CHAT", "1"))
+        .map_or_else(|| format!("fledgent-{}", s.a.name), |id| format!("fledgent-chat-{id}"));
     let own = shares_server(&s.line, &s.cwd);
     let with = |all: Dict, more: &Dict| -> Dict {
         all.into_iter().chain(more.iter().map(|(k, v)| (k.clone(), v.clone()))).collect()
@@ -247,52 +367,118 @@ fn start(s: &mut Making) -> Res<Made> {
     if own {
         config.insert("default_agent".into(), key.clone().into());
     }
-    let off = &facts(Client::Opencode).off.config;
-    let refused = &object(off.get("permission"));
-    if let Some(bridge) = &s.bridge {
-        let mut servers = overlay(s.world, s.a, earlier.as_ref())?;
-        if own {
+    let (off, supply) = (&facts(Client::Opencode).off, &s.supply);
+    let mut refused = Dict::new();
+    if supply.ways.bash {
+        refused.extend(object(off.tools.config.get("permission")));
+    }
+    if supply.strict {
+        refused.extend(object(off.strict.config.get("permission")));
+    }
+    // These count for this session only, in addition to what the user has set.
+    let out = [&*supply.hidden_skills, &*supply.unused_skills].concat();
+    let mut all = Dict::new();
+    let mut policies: Vec<Value> = vec![];
+    if supply.strict {
+        all = overlay(s.world, s.a, earlier.as_ref())?;
+        policies.extend(
+            off.strict
+                .config
+                .get("policies")
+                .and_then(Value::as_array)
+                .cloned()
+                .into_iter()
+                .flatten(),
+        );
+    } else {
+        let deny = |action: &str, name: &String| json!({ "action": action, "resource": name, "effect": "deny" });
+        all.extend(supply.hidden.iter().map(|name| (name.clone(), json!({ "enabled": false }))));
+        policies.extend(supply.hidden.iter().map(|name| deny("mcp.use", name)));
+        policies.extend(out.iter().map(|name| deny("skill.use", name)));
+    }
+    if own {
+        all.clear();
+        if !policies.is_empty() {
             let known = config.get("policies").and_then(Value::as_array).cloned();
-            let more = off.get("policies").and_then(Value::as_array).cloned();
-            config
-                .insert("policies".into(), [known, more].into_iter().flatten().flatten().collect());
-            servers.clear();
+            let known = known.into_iter().flatten();
+            config.insert("policies".into(), known.chain(policies).collect());
         }
+    } else if !out.is_empty() && !supply.strict {
+        let of = |name: &String| (name.clone(), "deny".into());
+        let skills: Dict = out.iter().map(of).collect();
+        refused.insert("skill".into(), skills.into());
+    }
+    if !supply.strict {
+        // Those that somebody has set for this session only.
+        all.extend(servers(earlier.as_ref()));
+    }
+    if s.loader.is_some() {
+        refused.insert(format!("{LOADER}_{}", ON_DEMAND[1]), "ask".into());
+    }
+    for (name, bridge) in bridges {
+        let Some(bridge) = bridge else { continue };
         let command = [&[bridge.command.clone()], &bridge.args[..]].concat();
-        // Bash is a tool of its own, not one inside its `execute`.
-        servers.insert(
-            FREEHAND.into(),
+        // They are tools of their own, not some inside its `execute`.
+        all.insert(
+            name.into(),
             json!({
                 "type": "local", "command": command, "enabled": true, "codemode": false,
                 "timeout": 3610000
             }),
         );
-        config.insert("mcp".into(), servers.into());
+    }
+    for d in &supply.direct {
+        let command = [std::slice::from_ref(&d.command), &d.args].concat();
+        let mut own = json!({
+            "type": "local", "command": command, "enabled": true, "timeout": SECONDS * 1000
+        });
+        if d.args == [crate::team::pass::START] {
+            own["codemode"] = json!(false);
+        }
+        all.entry(d.name.clone()).or_insert(own);
+    }
+    if supply.ways.reaches() || !supply.direct.is_empty() || (!own && !supply.hidden.is_empty()) {
+        config.insert("mcp".into(), all.into());
+    }
+    if !refused.is_empty() {
         // Agents that this session starts read the shared rules, not those of the private one.
         let known = match config.get("permission") {
             Some(all @ Value::String(_)) => object(Some(&json!({ "*": all }))),
             other => object(other),
         };
-        config.insert("permission".into(), with(known, refused).into());
+        config.insert("permission".into(), with(known, &refused).into());
+    }
+    if supply.ways.shelf {
+        let folder = json!(join(&[&shelf::folder(s.world, &s.a.id), "skills"]));
+        // Version 2 also takes a plain list.
+        match config.entry("skills").or_insert_with(|| json!({})) {
+            Value::Array(all) => all.push(folder),
+            Value::Object(all) => {
+                let all = all.entry("paths").or_insert_with(|| json!([]));
+                all.as_array_mut().ok_or_else(wrong)?.push(folder);
+            }
+            _ => return Err(wrong()),
+        }
     }
     let mut agents = object(config.get("agent"));
     let mut private = json!({
-        "mode": "primary", "description": format!("Fledgent · {}", s.a.name),
-        "prompt": s.instructions
+        "mode": "primary", "description": format!("Fledgent · {}", s.a.name)
     });
-    if s.bridge.is_some() {
+    if !refused.is_empty() {
         private["permission"] = refused.clone().into();
     }
     agents.insert(key.clone(), private);
     let task = s.going.task.as_deref();
-    // The window of version 2 sends a first request before it knows `default_agent`, and `build`
-    // answers it. So that one gets the profile too.
-    if own && s.interactive && task.is_some() {
-        let mut build = object(agents.get("build"));
-        build.insert("prompt".into(), s.instructions.clone().into());
-        agents.insert("build".into(), build.into());
-    }
+    // This also covers the very first request, sent to build before the
+    // window knows default_agent. Preserve the user's other instruction files.
+    let paths = config.entry("instructions").or_insert_with(|| json!([]));
+    let paths = paths.as_array_mut().ok_or_else(wrong)?;
+    let guide = guide_file(s.world, &s.instructions)?;
+    paths.push(guide.clone().into());
+    s.guide = Some(guide);
     config.insert("agent".into(), agents.into());
+    let given = s.world.var(CONFIG).unwrap_or("{}").to_owned();
+    s.env.insert(GIVEN.into(), Some(given));
     s.env.insert(CONFIG.into(), Some(js::text(&config)));
 
     let mut args = vec![];
@@ -363,7 +549,12 @@ mod tests {
             (&json!("fledgent-demo"), &json!("allow"))
         );
         assert_eq!(c["agent"]["build"]["model"], "m");
-        assert_eq!(c["agent"]["build"]["prompt"], c["agent"]["fledgent-demo"]["prompt"]);
+        assert!(c["agent"]["build"].get("prompt").is_none());
+        assert!(c["agent"]["fledgent-demo"].get("prompt").is_none());
+        assert_eq!(c["instructions"][0], json!(p.guide));
+        assert!(std::fs::read_to_string(p.guide.as_ref().unwrap())
+            .unwrap()
+            .contains("freehand mcp"));
         assert_eq!(c["mcp"].as_object().unwrap().keys().collect::<Vec<_>>(), [FREEHAND]);
         assert!(has(&p, &["--standalone", "--prompt", "Do it"]));
         std::fs::write(format!("{}.version", p.run[0]), "1.4.0").unwrap();

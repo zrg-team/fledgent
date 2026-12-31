@@ -58,10 +58,3 @@ export function shorten<T extends { group: Group }>(all: T[], opened: ReadonlySe
     return { group, rows: more ? rows.slice(0, most) : rows, more }
   })
 }
-
-/** The marks of a text that are in one piece of it, counted from the start of that piece. */
-export const within = (marks: Marks, from: number, to = Infinity): Marks =>
-  marks.flatMap(([a, b]): Marks => {
-    const [x, y] = [Math.max(a, from), Math.min(b, to)]
-    return x < y ? [[x - from, y - from]] : []
-  })

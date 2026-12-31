@@ -1,9 +1,10 @@
-import type { Route, View } from '@fledgent/contracts'
+import type { Client, Route, View } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
-import { callCommand, sampleArgs } from '../../lib/commands'
+import { callCommand, nativeName, sampleArgs, toolsCommand } from '../../lib/commands'
 import { meta } from '../../lib/servers'
+import type { Session } from './counts'
 
-/** A tool and the Bash command that takes its place. */
+/** A tool and the line that takes its place. */
 export type Swap = { name: string; command: string; about?: string }
 
 /** The Bash command for a built-in tool, using what this machine and this agent have. */
@@ -32,11 +33,6 @@ export function commandFor(tool: string, a: View) {
       return "printf 'y\\n' | npm init"
     case 'webfetch':
       return 'curl -sL https://example.com'
-    case 'skill': {
-      // Skills learned from sessions are part of the instructions, so only documents are opened.
-      const skill = a.policy.skills?.find((s) => s.origin === 'resource')
-      return skill ? 'freehand skill ' + skill.name : 'freehand skills'
-    }
     case 'enterworktree':
       return 'git worktree add ../fix && cd ../fix'
     case 'exitworktree':
@@ -46,21 +42,25 @@ export function commandFor(tool: string, a: View) {
   }
 }
 
+type Tool = { name: string; about?: string; args: Record<string, unknown> }
 /** The tools of a server, or nothing while they are not known. */
-export function serverSwaps(r: Route, t: Translator): Swap[] | undefined {
+export function toolsIn(r: Route, t: Translator): Tool[] | undefined {
   const known = meta(r)
   // A built-in server has one tool, which is known without asking.
   if (known)
-    return [
-      {
-        name: known.tool,
-        about: t(`toolAbout.${known.tool}`),
-        command: callCommand(r.name, known.tool, known.example),
-      },
-    ]
-  return r.tools?.map((x) => ({
-    name: x.name,
-    about: x.description,
-    command: callCommand(r.name, x.name, sampleArgs(x)),
-  }))
+    return [{ name: known.tool, about: t(`toolAbout.${known.tool}`), args: { ...known.example } }]
+  return r.tools?.map((x) => ({ name: x.name, about: x.description, args: sampleArgs(x) }))
+}
+
+/** What the agent does to find out what a server or a skill has to offer. */
+export function lookUp(now: Session, what: { server: string } | { skill: string }) {
+  if ('skill' in what && now.bash) return 'freehand skill ' + what.skill
+  if ('server' in what && !now.looksUp) return toolsCommand(what.server)
+  return 'find ' + JSON.stringify(what)
+}
+/** How it uses one tool of a server. `later` is one that it has looked up. */
+export function useTool(now: Session, client: Client, r: Route, tool: Tool, later: boolean) {
+  if (!later) return nativeName(client, r.name, tool.name)
+  if (!now.looksUp) return callCommand(r.name, tool.name, tool.args)
+  return 'call ' + JSON.stringify({ server: r.name, tool: tool.name, arguments: tool.args })
 }

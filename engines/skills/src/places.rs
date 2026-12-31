@@ -104,11 +104,17 @@ mod tests {
         assert_eq!(pick(&[Codex, Opencode]), [".agents/skills"]);
         assert_eq!(pick(&[Opencode]), [".opencode/skills"]);
 
-        let homes = Homes { home: "/h".into(), own: Each::new(|c| format!("/h/{c}")) };
+        let homes = Homes { home: "/h".into(), own: Each::new(|c| format!("/h/.{c}")) };
         let all = user(&homes);
-        let shown = ["~/claude/skills", "~/.agents/skills", "~/codex/skills", "~/opencode/skills"];
+        let shown =
+            ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills", "~/.opencode/skills"];
         assert_eq!(labels(all.clone()), shown);
         assert_eq!(labels(targets(&all, &[Codex])), ["~/.agents/skills"]);
-        assert_eq!(labels(targets(&all, &[Opencode])), ["~/opencode/skills"]);
+        assert_eq!(labels(targets(&all, &[Opencode])), ["~/.opencode/skills"]);
+        assert_eq!(all[0].clients, [Claude, Opencode]);
+        // Claude Code can have another folder. OpenCode does not follow it there.
+        let own = Each::new(|c| if c == Claude { "/cc".into() } else { format!("/h/.{c}") });
+        let moved = user(&Homes { home: "/h".into(), own });
+        assert_eq!((&*moved[0].dir, &*moved[0].clients), (Path::new("/cc/skills"), &[Claude][..]));
     }
 }

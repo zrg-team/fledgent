@@ -2,6 +2,7 @@ import type { AgentIcon, AgentTerminal } from '@fledgent/contracts'
 import { Check, Power } from 'lucide-react'
 import { memo, useMemo } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { names } from '../../lib/clients'
 import { roughly } from '../../lib/elapsed'
 import { useMoment } from '../../lib/useSecond'
 import { acts as signs, thinking } from '../running/icons'
@@ -80,6 +81,7 @@ export const SessionRow = memo(function SessionRow({
   fresh,
   project,
   icon,
+  motionIndex,
   open,
   toggle,
   acts,
@@ -94,6 +96,7 @@ export const SessionRow = memo(function SessionRow({
   /** Named only where the list has several projects. */
   project?: string
   icon?: AgentIcon
+  motionIndex?: number
   open: boolean
   toggle: (name: string) => void
   acts: Acts
@@ -107,7 +110,7 @@ export const SessionRow = memo(function SessionRow({
     <div className="slEntry" data-on={on} data-mood={mood}>
       <div className="slLine" {...comes}>
         <button className="slRow" aria-current={current || undefined} onClick={() => acts.choose(x.id)}>
-          <Who client={x.client} mood={mood} fresh={fresh} icon={icon} />
+          <Who {...{ x, mood, fresh, icon, motionIndex }} />
           <span>
             <span className="slTop">
               <b title={title}>{title}</b>
@@ -119,7 +122,7 @@ export const SessionRow = memo(function SessionRow({
                 {...{ mood, title, fresh }}
                 step={x.look?.doing}
                 prompt={x.look?.prompt}
-                by={x.run && 'Fledgent'}
+                by={x.memberName ? x.memberName + ' · ' + names[x.client] : x.run && 'Fledgent'}
               />
               <Facts look={x.look} />
             </span>

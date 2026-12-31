@@ -1,21 +1,31 @@
 //! The clients: their settings, their MCP servers, and how they are started. What is special about
 //! one of them is in its own file, which says it with the trait `Own`. All other code asks there.
+pub mod approval;
 pub mod broker;
 pub mod calls;
 pub mod choice;
+pub mod direct;
 pub mod guides;
+mod held;
+pub mod install;
+pub mod members;
 pub mod memory;
 pub mod open;
 pub mod profile;
 pub mod question;
 pub mod routes;
 pub mod settings;
+pub mod shelf;
 pub mod start;
+pub mod supply;
 pub mod task;
 pub mod vault;
+pub mod ways;
 
 use crate::{fault::Res, home::World};
 use guides::Found;
+use held::Held;
+use install::Plain;
 use question::{Asking, Question};
 use routes::Collector;
 use settings::Dict;
@@ -42,6 +52,10 @@ pub trait Own: Sync {
     fn logs(&self, _world: &World) -> Vec<String> {
         vec![]
     }
+    /// Folder under the client home with one directory of pictures per session.
+    fn generated_images(&self) -> Option<&'static str> {
+        None
+    }
     /// The folder with those that Fledgent has compressed.
     fn packed(&self, _world: &World) -> Option<String> {
         None
@@ -62,6 +76,18 @@ pub trait Own: Sync {
     fn memory(&self, _world: &World, _projects: &mut [Dict]) -> Dict {
         Dict::new()
     }
+    /// A session of it can load skills from a folder that only this session names.
+    fn takes_skills(&self) -> bool {
+        false
+    }
+    /// The file that such a folder needs for it, with what is in it: where it is and its text.
+    fn skill_pack(&self, _name: &str, _about: &str) -> Option<([&'static str; 2], String)> {
+        None
+    }
+    /// The arguments with which it takes a server into its settings. It cannot take every one.
+    fn takes_server(&self, _server: &Plain) -> Option<Vec<String>> {
+        None
+    }
     /// The arguments with which it turns its own memory on or off.
     fn remember(&self, _on: bool) -> Option<[&'static str; 3]> {
         None
@@ -80,6 +106,10 @@ pub trait Own: Sync {
     }
     /// Adds the MCP servers in the settings of the user, or later those in files of the project.
     fn servers(&self, _found: &mut Collector, _of_project: bool) {}
+    /// What its settings have rules for that only the client itself can apply.
+    fn held(&self, _found: &mut Collector) -> Held {
+        Held::default()
+    }
     /// The file in a project that becomes the profile of an agent, and how it says its name there.
     fn profile(&self, name: &str) -> (String, String);
     /// The package of npm that brings it.
@@ -91,6 +121,11 @@ pub trait Own: Sync {
     /// Whether a session has surely read its instructions. `task`: it began with a request.
     fn has_read(&self, _task: bool) -> bool {
         true
+    }
+    /// Positive evidence of a supported read-only adapter is required before
+    /// asking a team question. New clients are skipped until they supply it.
+    fn can_answer(&self, _line: &[String], _cwd: &str) -> bool {
+        false
     }
     /// How it answers a question without tools, servers or instructions.
     fn ask(&self, q: Question) -> Res<Asking>;

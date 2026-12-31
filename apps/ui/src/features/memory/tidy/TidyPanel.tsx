@@ -7,6 +7,7 @@ import { DetailsTitle } from '../../../components/details/DetailsTitle'
 import { More } from '../../../components/More'
 import { Notice } from '../../../components/Notice'
 import { useI18n } from '../../../i18n/I18nProvider'
+import { names } from '../../../lib/clients'
 import type { Opened } from '../model'
 import { doneIn, effortOf, isAuto, sortOut } from './model'
 import { TidyAuto } from './TidyAuto'
@@ -16,6 +17,7 @@ import { TidyMissed } from './TidyMissed'
 import { TidyRunning } from './TidyRunning'
 import { TidyStart } from './TidyStart'
 import { TidyWho } from './TidyWho'
+import { TidyWordless } from './TidyWordless'
 import { useTidy } from './useTidy'
 
 /** A suggestion takes this long to go, see tidy.css. */
@@ -100,11 +102,11 @@ export function TidyPanel({
     setLeaving([])
     setBusy(false)
   }
-  /** `missed` asks only about what the last look has left out. */
-  async function start(missed?: true) {
+  /** `missed` asks only about what the last look has left out, `words` only for search words. */
+  async function start(only?: { missed?: true; words?: true }) {
     setAsked(true)
     toTop()
-    setProblem(await ctx.compare({ op: 'memoryLook', place, client, language, missed }))
+    setProblem(await ctx.compare({ op: 'memoryLook', place, client, language, ...only }))
     setAsked(false)
   }
   /** From now on it works without the user, or only with them: here, or in all places. */
@@ -121,14 +123,17 @@ export function TidyPanel({
       }}
     />
   )
+  /** The one that is asked about everything. Without one, each client is asked about its own. */
+  const reader = client ?? (effort.clients.length === 1 ? effort.clients[0] : undefined),
+    sends = reader ? t('tidy.sends', { client: names[reader] }) : t('tidy.sendsOwn')
   const begin = value && (
     <TidyStart
       effort={effort}
       all={all}
       found={found.length > 0}
       auto={!!auto}
-      client={client}
       who={auto ? null : who}
+      sends={sends}
       start={() => void start()}
     />
   )
@@ -194,7 +199,17 @@ export function TidyPanel({
           // With something new, the choice is already below.
           who={!auto && !effort.fresh && who}
           open={failed && (() => ctx.openTerminal(failed.id))}
-          retry={() => void start(true)}
+          retry={() => void start({ missed: true })}
+        />
+      )}
+      {/* With something new, the look below also finds words for them. */}
+      {!looks && (auto || !effort.fresh) && effort.words.notes > 0 && (
+        <TidyWordless
+          effort={effort.words}
+          auto={!!auto}
+          who={!effort.missed && who}
+          sends={sends}
+          start={() => void start({ words: true })}
         />
       )}
       {first && begin}

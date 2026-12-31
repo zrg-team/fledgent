@@ -11,6 +11,8 @@ import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { adviceText } from '../../lib/kit'
+import { skillWays, usesSkill } from '../../lib/ways'
+import { AddToMember } from '../team/AddToMember'
 import { Checks } from './Checks'
 import { worthOf } from './Mine'
 
@@ -64,6 +66,21 @@ export function SkillPanel({
           {t('skills.removeOne')}
         </button>
       </div>
+      <AddToMember ctx={ctx} kind="skills" name={s.name} />
+      {s.scope !== 'learned' && (
+        <label className="keepLine">
+          <span>
+            <b>{t('demand.useHere')}</b>
+            <small>{t('skills.useNote')}</small>
+          </span>
+          <Toggle
+            on={usesSkill(ctx.a, s)}
+            label={t('demand.useHere')}
+            disabled={ctx.working}
+            flip={() => void ctx.send({ op: 'skillUse', skills: [s.name], used: !usesSkill(ctx.a, s) })}
+          />
+        </label>
+      )}
       <label className="keepLine">
         <span>
           <b>{t('skills.keep')}</b>
@@ -81,6 +98,25 @@ export function SkillPanel({
           [t('skills.colAll'), use && fmt.number(use.all)],
           [t('skills.usedBy'), usedBy.map(([c, n]) => `${names[c]} ×${fmt.number(n)}`).join(' · ')],
           [t('skills.colLast'), use && (use.last ? fmt.time(use.last) : t('skills.never'))],
+          [
+            t('demand.colWay'),
+            usesSkill(ctx.a, s) ? (
+              <span className="col" key="way">
+                {s.clients.map((c) => {
+                  const way = skillWays(ctx.a, kit, c).get(s.id)
+                  return (
+                    way && (
+                      <span key={c}>
+                        {names[c]}: {t(`demand.way_${way}`, { client: names[c] })}
+                      </span>
+                    )
+                  )
+                })}
+              </span>
+            ) : (
+              t('demand.way_off')
+            ),
+          ],
           [t('skills.everySession'), t('skills.costValue', { count: s.tokens })],
           [t('skills.readCost'), t('skills.costValue', { count: s.body })],
           [

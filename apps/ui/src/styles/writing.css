@@ -1,0 +1,228 @@
+/*
+ * Text with Markdown that is written where it stands, see components/writing: the description of a task
+ * and the longer texts of a team member. The names begin with `ft` because tasks had it first.
+ */
+.ftWriting {
+  min-width: 0;
+}
+.ftDescription {
+  position: relative;
+  cursor: text;
+}
+.ftDescription .ProseMirror {
+  position: relative;
+  outline: none;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: var(--body);
+  user-select: text;
+  caret-color: var(--accent);
+  min-height: 1.6em;
+}
+.ftDescription:has(> [data-empty='true'])::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--placeholder);
+  pointer-events: none;
+}
+.ftDescription .ProseMirror :is(p, blockquote, ol, ul, pre, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.ftDescription .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.ftDescription .ProseMirror h1 {
+  font-size: 1.38em;
+}
+.ftDescription .ProseMirror h2 {
+  font-size: 1.2em;
+}
+.ftDescription .ProseMirror h3 {
+  font-size: 1.08em;
+}
+.ftDescription .ProseMirror > :not(:first-child),
+.ftDescription .ProseMirror blockquote > :not(:first-child) {
+  margin-top: 0.58em;
+}
+.ftDescription .ProseMirror > :is(h1, h2, h3) + :is(p, ul, ol) {
+  margin-top: 0.3em;
+}
+.ftDescription .ProseMirror li + li {
+  margin-top: 0.17em;
+}
+.ftDescription .ProseMirror > * + :is(h1, h2, h3) {
+  margin-top: 1em;
+}
+.ftDescription :is(ul, ol) {
+  padding-inline-start: 1.65em;
+}
+.ftDescription ul {
+  list-style: disc;
+}
+.ftDescription ol {
+  list-style: decimal;
+}
+.ftDescription li {
+  position: relative;
+  padding-inline-start: 0.15em;
+}
+.ftDescription li::marker {
+  color: var(--muted);
+}
+.ftDescription blockquote {
+  border-left: 3px solid var(--wire);
+  padding-left: 12px;
+}
+.ftDescription .ProseMirror pre {
+  padding: 10px 13px;
+  background: var(--inset);
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+.ftDescription pre code {
+  padding: 0;
+}
+.ftDescription strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.ftDescription :is(a, .ftLink) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ftDescription hr {
+  border: 0;
+  border-top: 1px solid var(--hair2);
+  margin: 0.4em 0;
+}
+.ftDescription li[data-checked] {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  /* The box stands where the other lists have their mark. */
+  margin-left: -1.5em;
+  padding-inline-start: 0;
+}
+.ftDescription li[data-checked] > input {
+  flex: none;
+  margin: 0.28em 0 0;
+}
+.ftDescription li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+.ftDescription li[data-checked='true'] > div > p:first-child {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.ftTable {
+  overflow-x: auto;
+}
+.ftTable table {
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.ftTable :is(th, td) {
+  min-width: 56px;
+  padding: 6px 11px;
+  border: 1px solid var(--hair2);
+  text-align: left;
+  vertical-align: top;
+}
+.ftTable th {
+  background: var(--inset);
+  color: var(--ink);
+  font-weight: 620;
+}
+.ftDescription .ftImage {
+  color: var(--muted);
+  font-style: italic;
+}
+.ftMention {
+  display: inline;
+  background: var(--soft);
+  color: var(--accent-hi);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.95em;
+  font-weight: 540;
+  cursor: pointer;
+  white-space: normal;
+  box-decoration-break: clone;
+}
+.ftDescription .ProseMirror-selectednode {
+  outline: 1px solid var(--accent);
+}
+.ftDescription .ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.ftDescription img.ProseMirror-separator {
+  display: inline;
+  border: none;
+  margin: 0;
+}
+/* The styles for the selected text. */
+.ftStyles {
+  position: fixed;
+  z-index: 105;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: 11px;
+  box-shadow: var(--float);
+}
+.ftStyles hr {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  border: 0;
+  background: var(--hair2);
+}
+.ftStyles .iconBtn[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.ftLinkEntry {
+  position: fixed;
+  z-index: 105;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(340px, calc(100vw - 16px));
+  padding: 5px 5px 5px 12px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  box-shadow: var(--float);
+  border-radius: 12px;
+}
+.ftLinkEntry input,
+.ftLinkEntry input:focus {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  padding: 5px;
+}
+.ftLinkEntry > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}

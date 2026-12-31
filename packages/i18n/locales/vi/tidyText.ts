@@ -23,4 +23,13 @@ export const tidyText: Translated<'tidyText'> = {
   slow: 'Cả hai ghi chú đều nói về việc đọc danh sách dự án.',
   slowWhy: 'Ghi chú mới sẽ không còn cho biết trang nhanh hơn bao nhiêu.',
   slowLost: 'Nhờ vậy trang giảm từ 1,9 giây còn 140 ms.',
+  testsWords: 'unit test, ci, kiểm thử, build hỏng, chất lượng',
+  smallWords: 'review, chia nhỏ công việc, phạm vi, từng bước',
+  packagesWords: 'dependency, npm install, thư viện, dung lượng trang',
+  cursorWords: 'pagination, load more, phân trang, cuộn vô hạn',
+  migrationsWords: 'schema, rollback, cơ sở dữ liệu, đổi bảng',
+  contractWords: 'breaking change, tương thích ngược, ứng dụng di động',
+  cookieWords: 'login, đăng nhập, xác thực, đăng xuất, bảo mật',
+  slowWords: 'performance, n+1 query, hiệu năng, thời gian tải',
+  logsWords: 'debugging, lỗi, gỡ lỗi, giám sát, sự cố',
 }

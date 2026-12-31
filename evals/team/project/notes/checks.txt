@@ -1,0 +1,8 @@
+Release 2.4, commit 5be1c07, Wednesday, March 11
+
+unit tests            passed    412 of 412, 9 skipped
+browser, Chrome       passed    38 of 38
+browser, Safari       passed    38 of 38, after 3 attempts (upload.spec: timed out twice)
+api of partners       skipped   the test account of FastBox has expired
+security updates      passed
+restore of a backup   failed    last good one: November 2

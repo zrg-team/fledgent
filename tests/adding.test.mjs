@@ -28,17 +28,33 @@ Object.assign(globalThis, {
   window: globalThis,
   document: { documentElement: { dataset: {}, lang: 'en' } },
   location: { search: '', hash: '' },
+  sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   addEventListener() {},
 })
-const ui = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+const ui = await import(
+  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
+)
 ui.catalogs.en = ui.en
 const t = ui.createTranslator('en')
 
-const side = (text, clients, at) => ({ key: text, clients, places: [{ file: 'A.md', line: 1 }], text, at })
+const side = (text, clients, at) => ({
+  key: text,
+  clients,
+  places: [{ file: 'A.md', line: 1 }],
+  text,
+  at,
+})
 const gap = (id, texts, more) => ({
   ...{ id, area: 'instructions', scope: 'project', state: 'differs', title: texts[0], how: 'tell' },
   sides: texts.map((text, i) => side(text, i ? ['codex', 'opencode'] : ['claude'], 10 - i)),
-  ...{ without: [], safe: false, choice: true, by: { newer: 0, most: 1, codex: 1 }, status: 'open', ...more },
+  ...{
+    without: [],
+    safe: false,
+    choice: true,
+    by: { newer: 0, most: 1, codex: 1 },
+    status: 'open',
+    ...more,
+  },
 })
 const look = (gaps, more) => ({
   ...{ root: '/shop', name: 'shop', memories: {}, guides: [] },
@@ -66,7 +82,11 @@ test('the words that differ stand for the whole entry', () => {
 })
 
 test('a look at a folder says who knows it, and only what really differs', () => {
-  const gaps = [port, gap('b', ['x', 'x'], { state: 'copies' }), gap('c', ['x', 'y'], { status: 'solved' })]
+  const gaps = [
+    port,
+    gap('b', ['x', 'x'], { state: 'copies' }),
+    gap('c', ['x', 'y'], { status: 'solved' }),
+  ]
   const guides = [
     { label: 'AGENTS.md', clients: ['codex', 'opencode'], scope: 'project' },
     { label: '~/.claude/CLAUDE.md', clients: ['claude'], scope: 'user' },
@@ -85,7 +105,11 @@ test('a look at a folder says who knows it, and only what really differs', () =>
 })
 
 test('one rule decides where nothing shows what is right, and the user where they want to', () => {
-  const sure = gap('s', ['npm', 'pnpm'], { safe: true, choice: false, likely: { side: 1, why: 'project' } }),
+  const sure = gap('s', ['npm', 'pnpm'], {
+      safe: true,
+      choice: false,
+      likely: { side: 1, why: 'project' },
+    }),
     stuck = gap('k', ['1', '2'], { how: undefined, choice: false }),
     three = plan([port, sure, stuck])
   const answers = (p) => p.from.list.map((x) => ui.answerOf(p, x))
@@ -104,18 +128,24 @@ test('one rule decides where nothing shows what is right, and the user where the
 
 test('one request has everything that was chosen', () => {
   const chosen = plan([port, gap('b', ['x', 'y']), gap('c', ['x', 'y'])], { fixed: true })
-  const asked = ui.choicesOf({ ...chosen, answers: { a: 1, b: 'leave' } }, ['claude', 'codex'], 'English')
+  const asked = ui.choicesOf(
+    { ...chosen, answers: { a: 1, b: 'leave' } },
+    ['claude', 'codex'],
+    'English',
+  )
   assert.deepEqual(asked, {
     clients: ['claude', 'codex'],
     // The rest follows the rule, so nobody has to name it.
     picks: [{ gap: 'a', side: port.sides[1].key }],
     left: ['b'],
     alike: true,
-    freehand: true,
+    // The first one only changes when something is loaded. Bash waits until somebody turns it on.
+    onDemand: true,
+    freehand: false,
     rest: 'newer',
     tidy: { language: 'English' },
   })
-  const off = { sync: false, sessions: true, memories: false, freehand: false }
+  const off = { sync: false, sessions: true, memories: false, onDemand: false, freehand: false }
   const fresh = ui.start(ui.nothing('/new'), 'new')
   const other = ui.choicesOf(
     { ...fresh, autos: off, about: ' A shop. ', added: ['Ask first', 'Small steps'] },
@@ -123,7 +153,8 @@ test('one request has everything that was chosen', () => {
     'English',
   )
   assert.deepEqual(other, {
-    ...{ clients: ['codex'], picks: [], left: [], alike: false, freehand: false, sessions: true },
+    ...{ clients: ['codex'], picks: [], left: [], alike: false, sessions: true },
+    ...{ onDemand: false, freehand: false },
     instructions: 'A shop.\n\n- Ask first\n- Small steps',
   })
   assert.equal(ui.saidIn({ about: 'x'.repeat(9000), added: [] }).length, 6000)

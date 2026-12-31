@@ -419,6 +419,56 @@ test('The work in a session, what it has changed, and how the user ends somethin
   assert.equal((await ask({ id, op: 'liveShow', port: 0 })).ok, false)
 })
 
+test('Running offers a paged source or preview for the file a session actually changed', async (t) => {
+  const w = world(t)
+  const root = w.dir('repo')
+  const examples = {
+    'docs/mock.html': '<!doctype html>\n' + 'x'.repeat(3 << 20),
+    'docs/icon.svg': '<svg/>',
+    'docs/photo.png': Buffer.from([137, 80, 78, 71, 0]),
+    'docs/movie.mp4': Buffer.from([0, 0, 0, 24]),
+    'src/demo.js': 'console.log(1)',
+    '.hidden.html': '<html/>',
+  }
+  const changes = Object.entries(examples).flatMap(([name, content], i) => {
+    const filePath = w.put('repo/' + name, content)
+    return [
+      call(root, String(i), 'Write', { file_path: filePath }),
+      result(root, String(i), { filePath, type: 'create', structuredPatch: [] }),
+    ]
+  })
+  w.put(`claude/projects/repo/${session}.jsonl`, lines(changes))
+  const { id, ask } = app(w, root, t)
+  const sessions = [{ client: 'claude', key: session }]
+  const read = async (path) => {
+    const reply = await ask({ op: 'liveFile', id, sessions, path })
+    assert.equal(reply.ok, true)
+    return reply.data
+  }
+  const { file, project } = await read('docs/mock.html')
+  assert.equal(file, null)
+  assert.equal(project.kind, 'page')
+  assert.equal(project.external, true)
+  assert.deepEqual(project.source, { paged: true })
+  const page = await ask({ op: 'filesLines', id, path: project.path, stamp: project.stamp, from: 0 })
+  assert.deepEqual(page.data.lines[0], [1, '<!doctype html>'])
+  for (const [name, kind] of [['docs/photo.png', 'picture'], ['docs/movie.mp4', 'video']]) {
+    const { file, project } = await read(name)
+    assert.equal(file, null)
+    assert.equal(project.kind, kind)
+    assert.equal(project.external, true)
+    assert.equal(project.source, undefined)
+  }
+  const svg = await read('docs/icon.svg')
+  assert.equal(svg.project.kind, 'picture')
+  assert.deepEqual(svg.file.patch, [[1, '+<svg/>']])
+  assert.equal(svg.project.source, undefined, 'inline text is only sent once')
+  assert.equal((await read('src/demo.js')).project.external, false)
+  assert.equal((await read('.hidden.html')).project, undefined)
+  w.put('repo/unrelated.html', '<html/>')
+  assert.deepEqual(await read('unrelated.html'), { file: null })
+})
+
 test('A Codex session, and a folder where nothing runs', async (t) => {
   const w = world(t)
   const root = w.dir('repo')
@@ -529,4 +579,11 @@ test('A Codex session belongs to the program that has its log open', async (t) =
     outside.data.map((s) => [s.key, s.host]),
     says ? [['thread-2', 'app']] : [],
   )
+  // Running and the outside sessions list should agree even when the host executable is unknown.
+  if (says) {
+    const other = sessions.find((s) => s.key === 'thread-2')
+    assert.equal(other.host, outside.data[0].host)
+    assert.equal(other.app, outside.data[0].app ?? null)
+    assert.equal(other.dir, undefined)
+  }
 })

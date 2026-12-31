@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FileText,
   Link2,
+  Link2Off,
   ListChecks,
   Network,
   Plus,
@@ -13,30 +14,28 @@ import {
   X,
 } from 'lucide-react'
 import { clients } from '@fledgent/contracts'
+import { MemberIcon } from '../team/MemberIcon'
 import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
 import { names } from '../../lib/clients'
 import { Popover } from '../../components/Popover'
 import { Tags, PriorityPicker } from './Labels'
 import { StatusPicker, statusIcon } from './Columns'
-import { columnOf, people, taskId, taskLinks, numberedRuns, stepSession, type Task, type Run } from './model'
+import { columnOf, owner, people, taskId, taskLinks, numberedRuns, stepSession, uniqueLabels, unlinkRun, unlinkTasks, type Edit, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
+import { SelectHandoff, type Selection } from './SelectHandoff'
 import type { EditorView } from 'prosemirror-view'
 import { Description } from './Description'
+import { Linked } from './Linked'
 import { LinkTaskButton } from './LinkTask'
 import { LinkSteps, sessionRuns, StepSession } from './StepSessions'
 
 export type Change = (patch: Partial<Task>, group?: object) => void
-export const owner = (id: string, tr: import('@fledgent/i18n').Translator) =>
-  id === 'You'
-    ? tr('tasks.you')
-    : id === 'Unassigned'
-      ? tr('tasks.unassigned')
-      : Object.hasOwn(names, id)
-        ? names[id as keyof typeof names]
-        : id
-export function ClientIcon({ id }: { id: string }) {
+export { owner }
+export function ClientIcon({ w, id, memberId }: { w: Work; id: string; memberId?: string }) {
+  const member = memberId ? w.team.members.find((m) => m.id === memberId) : w.byName.get(id.toLowerCase())
+  if (member) return <MemberIcon member={member} project={w.ctx.a} size={20} />
   const index = clients.findIndex((c) => c === id)
   return index < 0 ? (
     <UserRound />
@@ -166,9 +165,32 @@ function Assignees({ w, t, change }: PropertyProps) {
   const at = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)
   const choices = open
-    ? [...new Set([...people, ...t.owners, ...w.tasks.items.flatMap((x) => x.owners)])]
+    ? uniqueLabels([...people, ...t.owners, ...w.tasks.items.flatMap((x) => x.owners)]).filter(
+        (name) => !w.byName.has(name.toLowerCase()),
+      )
     : []
   const label = t.owners.map((id) => owner(id, tr)).join(', ') || tr('tasks.unassigned')
+  const option = (id: string, about?: string) => {
+    const match = t.owners.find((x) => x.toLowerCase() === id.toLowerCase())
+    return (
+      <button
+        key={id}
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={!!match}
+        onClick={() =>
+          change({ owners: match ? t.owners.filter((x) => x !== match) : [...t.owners, id] })
+        }
+      >
+        <ClientIcon w={w} id={id} />
+        <span className="pickName">
+          <span className="cut">{owner(id, tr)}</span>
+          {about && <small className="cut">{about}</small>}
+        </span>
+        {match && <Check />}
+      </button>
+    )
+  }
   return (
     <>
       <button
@@ -181,7 +203,7 @@ function Assignees({ w, t, change }: PropertyProps) {
         onClick={() => show(!open)}
       >
         {t.owners.length ? (
-          t.owners.slice(0, 3).map((id) => <ClientIcon key={id} id={id} />)
+          t.owners.slice(0, 3).map((id) => <ClientIcon key={id} w={w} id={id} />)
         ) : (
           <UserRound />
         )}
@@ -206,25 +228,14 @@ function Assignees({ w, t, change }: PropertyProps) {
             <span>{tr('tasks.unassigned')}</span>
             {!t.owners.length && <Check />}
           </button>
-          {choices.map((id) => {
-            const checked = t.owners.includes(id)
-            return (
-              <button
-                key={id}
-                role="menuitemcheckbox"
-                aria-checked={checked}
-                onClick={() =>
-                  change({
-                    owners: checked ? t.owners.filter((x) => x !== id) : [...t.owners, id],
-                  })
-                }
-              >
-                <ClientIcon id={id} />
-                <span className="cut">{owner(id, tr)}</span>
-                {checked && <Check />}
-              </button>
-            )
-          })}
+          {choices.map((id) => option(id))}
+          {!!w.team.members.length && (
+            <>
+              <hr />
+              <h3>{tr('app.page_team')}</h3>
+              {w.team.members.map((m) => option(m.name, m.title))}
+            </>
+          )}
         </Popover>
       )}
     </>
@@ -357,6 +368,8 @@ export type Actions = {
   pick: (name: string) => void
   manage: (t: Task, r?: Run) => void
   map: (t: Task) => void
+  /** Takes links away. The last time can be undone. */
+  unlink: (edits: Edit[]) => void
 }
 export function Connections({
   w,
@@ -376,11 +389,7 @@ export function Connections({
   const { t: tr } = useI18n()
   const { tasks, id, sources } = w
   const { missing, edges } = taskLinks(t, tasks.items)
-  function unlink(x: Task) {
-    const a = t.needs.includes(x.name) || t.related.includes(x.name) ? t : x
-    const remove = (name: string) => name !== (a === t ? x : t).name
-    tasks.put({ ...a, related: a.related.filter(remove), needs: a.needs.filter(remove) })
-  }
+  const unlink = (name: string, x?: Task) => actions.unlink(unlinkTasks(t, name, x))
   const sessions = sessionRuns(t)
   const linked = new Map<string, number>()
   for (const { session } of t.checks) {
@@ -406,16 +415,21 @@ export function Connections({
           </small>
         )}
         {numberedRuns(t.runs).map(({ r, number }) => (
-          <TaskRunRow
+          <Linked
             key={r.id}
-            w={w}
-            t={t}
-            r={r}
-            number={number}
-            actions={actions}
-            steps={linked.get(stepSession(r))}
-            selected={manage && selected === r.id}
-          />
+            label={tr('tasks.unlinkRun')}
+            unlink={() => actions.unlink(unlinkRun(t, r))}
+          >
+            <TaskRunRow
+              w={w}
+              t={t}
+              r={r}
+              number={number}
+              actions={actions}
+              steps={linked.get(stepSession(r))}
+              selected={manage && selected === r.id}
+            />
+          </Linked>
         ))}
         <div className="ftBetween">
           {!manage && t.runs.length > 0 ? (
@@ -448,15 +462,9 @@ export function Connections({
               className="iconBtn small"
               aria-label={tr('tasks.removeLink')}
               data-tip={tr('tasks.removeLink')}
-              onClick={() =>
-                tasks.put({
-                  ...t,
-                  needs: t.needs.filter((n) => n !== name),
-                  related: t.related.filter((n) => n !== name),
-                })
-              }
+              onClick={() => unlink(name)}
             >
-              <X />
+              <Link2Off />
             </button>
           </div>
         ))}
@@ -472,9 +480,9 @@ export function Connections({
                 className="iconBtn small"
                 aria-label={tr('tasks.removeLink')}
                 data-tip={tr('tasks.removeLink')}
-                onClick={() => unlink(x)}
+                onClick={() => unlink(x.name, x)}
               >
-                <X />
+                <Link2Off />
               </button>
             </div>
           )
@@ -510,6 +518,7 @@ export function TaskRunRow({
 }) {
   const { t: tr } = useI18n()
   const s = resolve(w.sources, r),
+    session = s?.terminal ?? s?.stored,
     mood = status(s)
   return (
     <button
@@ -518,11 +527,11 @@ export function TaskRunRow({
       aria-pressed={selected || undefined}
       onClick={() => actions.manage(t, r)}
     >
-      <ClientIcon id={r.client} />
+      <ClientIcon w={w} id={r.client} memberId={session?.member} />
       <span>
         <b>{s?.title || r.title}</b>
         <small title={r.key || r.id}>
-          {names[r.client]} ·{' '}
+          {session?.memberName && session.memberName + ' · '}{names[r.client]} ·{' '}
           <span className="ftSessionId">{r.key?.slice(0, 10) || r.id.slice(0, 10)} · </span>
           {tr('tasks.run')} {number}
         </small>
@@ -550,23 +559,33 @@ export function NewTask({
 }: {
   w: Work
   task: Task
-  save: (t: Task) => void
+  save: (t: Task, handoff?: Selection) => void
   close: () => void
 }) {
   const { t: tr } = useI18n()
   const [t, set] = useState(task)
+  const [handoff, choose] = useState<Selection>()
   const change: Change = (patch) => set((x) => ({ ...x, ...patch }))
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!e.isComposing && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && t.title) save(t)
+      if (
+        e.target instanceof Element &&
+        e.target.closest('.ftCreate') &&
+        !e.isComposing &&
+        e.key === 'Enter' &&
+        (e.ctrlKey || e.metaKey) &&
+        t.title.trim()
+      )
+        save(t, handoff)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [t, save])
+  }, [t, save, handoff])
   return (
     <Modal title={tr('tasks.newTask')} name="ftModal ftCreate" close={close}>
       <TextFields w={w} t={t} change={change} />
       <Properties w={w} t={t} change={change} />
+      <SelectHandoff ctx={w.ctx} value={handoff} choose={choose} />
       <Checklist w={w} t={t} change={change} />
       <div className="formEnd">
         <small>
@@ -575,7 +594,7 @@ export function NewTask({
         <button className="btn" onClick={close}>
           {tr('tasks.cancel')}
         </button>
-        <button className="btn primary" disabled={!t.title.trim()} onClick={() => save(t)}>
+        <button className="btn primary" disabled={!t.title.trim()} onClick={() => save(t, handoff)}>
           <Check />
           {tr('tasks.createTask')}
         </button>

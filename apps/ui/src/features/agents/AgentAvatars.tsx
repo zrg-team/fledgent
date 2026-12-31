@@ -3,21 +3,23 @@ import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { bitScene, idleScene, type BitActivity, type BitScene } from '../../app/bitScene'
 import { Bot, defaultIcon } from '../../components/Brand'
 import { share } from '../../lib/share'
-import { projectPose } from './projectPose'
+import { isWorkingScene, projectPose } from './projectPose'
 
-type Picture = { n: number; icon: AgentIcon; scene?: BitScene }
+type Picture = { n: number; icon: AgentIcon; scene?: BitScene; working: boolean }
 const Pictures = createContext<ReadonlyMap<string, Picture>>(new Map())
 
 type Sources = Partial<Pick<BitActivity, 'works' | 'outside' | 'live' | 'notice'>> & {
   /** The running tab only reports live activity for the open project. */
   liveProject?: string
+  /** Other projects still have the menu's less frequent updates from other windows. */
+  background?: BitActivity['outside']
 }
 
 /** Group once. Machine-wide work and unattributed sessions belong to the sidebar only. */
 export function picturesOf(
   agents: Pick<View, 'id' | 'icon'>[],
   sessions: AgentTerminal[],
-  { works, outside, live, liveProject, notice }: Sources = {},
+  { works, outside, live, liveProject, background, notice }: Sources = {},
   now = new Date(),
 ) {
   const byProject = new Map<string, BitActivity>()
@@ -31,11 +33,12 @@ export function picturesOf(
   }
   for (const session of sessions) activity(session.agent).sessions.push(session)
   for (const job of works ?? []) if (job.id) activity(job.id).works.push(job)
-  if (outside) {
-    for (const session of outside) {
-      if (session.agent) (activity(session.agent).outside ??= []).push(session)
-    }
-  } else if (liveProject && live) activity(liveProject).live = live
+  if (!outside && liveProject && live) activity(liveProject).live = live
+  for (const session of outside ?? background ?? []) {
+    if (!session.agent) continue
+    const own = activity(session.agent)
+    if (!own.live) (own.outside ??= []).push(session)
+  }
   if (notice?.id) activity(notice.id).notice = notice
 
   const idle = idleScene(now)
@@ -43,7 +46,8 @@ export function picturesOf(
     agents.map(({ id, icon }, n) => {
       const own = byProject.get(id)
       const scene = own ? bitScene(own, now) : idle
-      return [id, { n, ...projectPose(icon ?? defaultIcon(n), scene) }]
+      // A custom working motion can replace the scene, but still plays in the main menu.
+      return [id, { n, working: isWorkingScene(scene), ...projectPose(icon ?? defaultIcon(n), scene) }]
     }),
   )
 }
@@ -64,6 +68,9 @@ export function AgentAvatars({
   return <Pictures value={last.current}>{children}</Pictures>
 }
 
+/** Members without an explicit project icon inherit the same default as the sidebar. */
+export const useProjectIndex = (id?: string) => useContext(Pictures).get(id ?? '')?.n ?? 0
+
 /** The main color of its figure, for what belongs to the agent. */
 export const useAgentColor = (id: string) => useContext(Pictures).get(id)?.icon.color
 
@@ -72,5 +79,5 @@ export const useIsAgent = (id: string) => useContext(Pictures).has(id)
 
 export function AgentAvatar({ id }: { id: string }) {
   const picture = useContext(Pictures).get(id)
-  return <Bot n={picture?.n ?? 0} icon={picture?.icon} scene={picture?.scene} />
+  return <Bot {...(picture ?? { n: 0 })} />
 }

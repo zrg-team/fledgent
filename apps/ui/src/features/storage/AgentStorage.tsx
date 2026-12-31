@@ -21,7 +21,7 @@ export function AgentStorage({ ctx }: { ctx: Ctx }) {
     old = oldOnes(rows)
   return (
     <div className="page">
-      <PageBar facts={<Fact>{t(totals ? 'storage.aboutAgent' : 'storage.measuring')}</Fact>}>
+      <PageBar facts={!totals && !problem && <Fact>{t('storage.measuring')}</Fact>}>
         <ToolButton
           quiet
           icon={RefreshCw}

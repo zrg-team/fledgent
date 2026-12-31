@@ -246,8 +246,30 @@ impl Policy {
         self.apps.as_deref().unwrap_or_default()
     }
 }
+/// How the MCP servers and skills of a project get into its sessions.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum OnDemand {
+    /// When a session needs them. What one client has stays with that client.
+    All,
+    /// As before version 0.17.0: only what was turned on in Fledgent, for all clients.
+    Chosen,
+    /// The clients load everything themselves.
+    Off,
+}
+impl OnDemand {
+    const ALL: [(&'static str, Self); 3] =
+        [("all", Self::All), ("chosen", Self::Chosen), ("off", Self::Off)];
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(_, set)| *set == self).expect("all are listed").0
+    }
+    pub fn of(name: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(own, _)| *own == name).map(|(_, set)| *set)
+    }
+}
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub enabled: bool,
     /// A client, or `all`.
@@ -257,6 +279,10 @@ pub struct Settings {
     pub error: Text,
     /// Off: new sessions keep the tools of the client. Missing means on.
     pub freehand: Option<bool>,
+    /// Missing means as before these were two features, see `Agent::on_demand`.
+    pub on_demand: Option<OnDemand>,
+    /// Also refresh installed profiles when the app opens, even without a policy change.
+    pub auto_profiles: Option<bool>,
 }
 /// The hash of the profile that was written for each client.
 pub type Profiles = BTreeMap<Client, String>;
@@ -421,6 +447,11 @@ pub struct Agent {
     pub version: f64,
     /// The MCP servers that are turned on.
     pub route_keys: Option<Vec<String>>,
+    /// Servers in the settings of a client that the sessions of this project do without, such as
+    /// `claude/docs`. The client itself still has them, and a new version of one stays off.
+    pub unused: Option<Vec<String>>,
+    /// The same for skills, by their names. It counts for every client that has one of them.
+    pub unused_skills: Option<Vec<String>>,
     pub settings: Settings,
     pub profiles: Profiles,
     pub grow: Option<Grow>,
@@ -438,9 +469,15 @@ pub struct Agent {
     pub events: Vec<Event>,
 }
 impl Agent {
-    /// Its sessions get Freehand until the user turns that off.
+    /// Its sessions get Freehand Bash until the user turns that off.
     pub fn uses_freehand(&self) -> bool {
         self.settings.freehand != Some(false)
+    }
+    /// A project from before these were two features goes on as it did: with Freehand it had only the
+    /// servers that were turned on, and without it only those of the client.
+    pub fn on_demand(&self) -> OnDemand {
+        let before = if self.uses_freehand() { OnDemand::Chosen } else { OnDemand::Off };
+        self.settings.on_demand.unwrap_or(before)
     }
     /// All clients read and write the same notes about its project.
     pub fn shares_memory(&self) -> bool {

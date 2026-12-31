@@ -172,6 +172,187 @@ fn a_session_finds_changes_and_removes_a_note() {
     assert!(d.index.noted("shop", "a").is_some());
 }
 #[test]
+fn a_session_finds_the_best_note_with_any_of_its_words() {
+    let mut d = shared("best");
+    let dir = d.notes("shop");
+    d.put(dir.join("friday.md"), &note("friday", "feedback", "Never release on a Friday."));
+    d.put(dir.join("tests.md"), &note("tests", "project", "Run them before each release."));
+    d.put(dir.join("colors.md"), &note("colors", "project", "Every one is a variable."));
+    d.look();
+    let found = |words: &str| {
+        let found = d.index.search("shop", words, 9).unwrap();
+        found.lines.iter().map(|l| l.split(' ').nth(1).unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(found("releasing fridays weekend"), ["friday", "tests"]);
+    assert_eq!(found("deploy"), [""; 0]);
+    // Words that nobody would write into the text lead to it, too.
+    let words = " deploy, Âm thanh;deploy ,\nship  it ";
+    let mut save = |search: Option<&str>, text: &str| {
+        let n = d.index.noted("shop", "friday").unwrap();
+        let (id, search) = (Some(n.id), search.map(str::to_owned));
+        let q = Save { id, search, kind: n.kind, ..by(Client::Codex, &n.title, text) };
+        let done = d.save(q).unwrap();
+        (done, d.get(dir.join("friday.md")), d.index.noted("shop", "friday").unwrap())
+    };
+    let old = "Never release on a Friday.";
+    let (done, text, n) = save(Some(words), old);
+    assert_eq!(n.search.as_deref(), Some("deploy, Âm thanh, ship it"));
+    assert!(text.contains("\nsearch: deploy, Âm thanh, ship it\nmetadata:\n"), "{text}");
+    assert!(!text.contains("modified"), "the note says what it said before: {text}");
+    // They stay with another text, and go when nobody wants them.
+    let (_, text, _) = save(None, "Never release on a Friday or a Sunday.");
+    assert!(
+        text.contains("\nsearch: deploy") && text.contains("Sunday") && text.contains("modified")
+    );
+    let (_, text, n) = save(Some(""), old);
+    assert!(!text.contains("search:") && n.search.as_deref() == Some(""), "{text}");
+    save(Some("deploy"), old);
+    assert_eq!(d.index.search("shop", "deployment", 9).unwrap().lines.len(), 1);
+    assert_eq!(d.index.find("deploy", 9, Some("shop")).total, 1);
+    assert!(done.token.is_some());
+}
+#[test]
+fn other_search_words_are_no_news() {
+    let mut d = shared("words");
+    let dir = d.notes("shop");
+    let file = d.put(dir.join("a.md"), &note("a", "project", "The build is slow."));
+    let time = std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 86_400);
+    fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+    let card = d.one("shop");
+    let before = d.get(&file);
+    let q = |search: &str| Save {
+        id: Some(card.id.clone()),
+        seen: None,
+        title: Some(card.title.clone()),
+        kind: card.kind,
+        search: Some(search.into()),
+        ..new("shop", "The build is slow.", &EVERY)
+    };
+    for words in ["fast", "slow", "slow, fast"] {
+        let done = d.save(q(words)).unwrap();
+        let now = d.one("shop");
+        assert_eq!((now.at, &now.mark), (card.at, &card.mark), "{words}");
+        assert_eq!(d.index.full(&now.id).unwrap().search.as_deref(), Some(words));
+        d.restore(&done).unwrap();
+        assert_eq!((d.get(&file), d.one("shop").at), (before.clone(), card.at));
+    }
+    // A text without a head has no place for them.
+    d.put(dir.join("a.md"), "Only a text.\n");
+    let card = d.one("shop");
+    assert_eq!(d.index.full(&card.id).unwrap().search, None);
+}
+#[test]
+fn search_words_go_along_to_another_place() {
+    let mut d = Desk::new("along");
+    let root = d.base.join("other").to_string_lossy().into_owned();
+    let (id, base) = ("other".to_owned(), root.clone());
+    d.at.projects.push(Project { id, base, root, ..Default::default() });
+    let text = note("a", "project", "The build is slow.");
+    let text = text.replace("\nmetadata:", "\nsearch: fast\nmetadata:");
+    let file = d.put(d.notes("shop").join("a.md"), &text);
+    let card = d.one("shop");
+    let done = d
+        .save(Save {
+            id: Some(card.id.clone()),
+            title: Some(card.title.clone()),
+            kind: card.kind,
+            ..new("other", "The build is slow.", &[Client::Claude])
+        })
+        .unwrap();
+    assert!(!file.exists());
+    let moved = d.one("other");
+    assert_eq!(d.index.full(&moved.id).unwrap().search.as_deref(), Some("fast"));
+    d.restore(&done).unwrap();
+    assert_eq!(d.get(&file), text);
+}
+#[test]
+fn a_page_says_which_ones_only_come_close() {
+    let mut d = shared("close");
+    let dir = d.notes("shop");
+    d.put(dir.join("friday.md"), &note("friday", "feedback", "Never release on a Friday."));
+    d.put(dir.join("tests.md"), &note("tests", "project", "Run them before each release."));
+    d.put(dir.join("colors.md"), &note("colors", "project", "Every one is a variable."));
+    d.look();
+    let found = |words: &str, count: usize| {
+        let hits = d.index.find(words, count, Some("shop"));
+        let list: Vec<(String, bool)> =
+            hits.list.iter().map(|h| (h.card.title.to_lowercase(), h.near)).collect();
+        (hits.total, list)
+    };
+    let of = |all: &[(&str, bool)]| -> Vec<(String, bool)> {
+        all.iter().map(|(name, near)| (name.to_string(), *near)).collect()
+    };
+    assert_eq!(found("friday rele", 9), (1, of(&[("friday", false), ("tests", true)])));
+    assert_eq!(found("friday rele", 1), (1, of(&[("friday", false)])));
+    assert_eq!(found("releases", 9), (0, of(&[("tests", true), ("friday", true)])));
+    assert_eq!(found("weather", 9), (0, vec![]));
+}
+#[test]
+fn a_question_about_one_project_does_not_read_the_others() {
+    let mut d = shared("one");
+    // Another one that shares, one inside of the first, and a folder that is no project.
+    for (id, share) in [("blog", true), ("shop/inner", false)] {
+        fs::create_dir_all(d.base.join(id).join(".git")).unwrap();
+        let root = d.base.join(id).to_string_lossy().into_owned();
+        let id = id.replace('/', "-");
+        d.at.projects.push(Project { id, base: root.clone(), root, share, ..Default::default() });
+    }
+    d.know("other");
+    for (dir, name) in
+        [("shop", "a"), ("shop", "b"), ("blog", "c"), ("shop/inner", "d"), ("other", "e")]
+    {
+        let text = format!("What {name} says, see [[a]] and [[c]].");
+        d.put(d.notes(dir).join(format!("{name}.md")), &note(name, "project", &text));
+    }
+    d.put(d.notes("shop").join("MEMORY.md"), "- [First](a.md) — a hook\n");
+    d.put("kept/projects/shop/own.md", &note("own", "user", "What own says."));
+    d.put("shop/.claude/agent-memory/helper/x.md", &note("x", "project", "What x says."));
+    d.put("claude/rules/r.md", "# A rule\n\nWhat it says.\n");
+    d.put("codex/AGENTS.md", "What everybody has to know.\n");
+    let of = |id: &str| d.base.join(id).to_string_lossy().into_owned();
+    let group = |name: &str, dir: String| {
+        format!("# Task Group: {name}\nscope: About {name}\napplies_to: cwd={dir}; reuse\n\n## Tips\n- What {name} says.\n")
+    };
+    let book = group("Builds", of("shop"))
+        + &group("Texts", of("blog"))
+        + &group("Deep", of("shop/inner"));
+    d.put("codex/memories/MEMORY.md", &book);
+    d.set("codexOn", true);
+    d.at.told.push(Told {
+        agent: "blog".into(),
+        id: "t".into(),
+        title: None,
+        text: "What the app says.".into(),
+        kind: Kind::Project,
+        clients: EVERY.to_vec(),
+        at: 1,
+    });
+    let answers = |i: &Index, place: &str| {
+        let mut all =
+            vec![json!(i.search(place, "what says", 99)), json!(i.known(place, None, 9000))];
+        all.extend(EVERY.map(|c| json!(i.known(place, Some(c), 9000))));
+        let known = i.known(place, None, 9000).map(|k| k.lines).unwrap_or_default();
+        let names = known.iter().map(|l| l.split(' ').nth(1).unwrap());
+        all.extend(names.map(|name| json!(i.noted(place, name))));
+        all
+    };
+    d.look();
+    let roots: Vec<_> = d.at.projects.iter().map(|p| (p.id.clone(), p.root.clone())).collect();
+    let mut counts = vec![];
+    for id in ["shop", "blog", "shop-inner"] {
+        let full = answers(&d.index, id);
+        let mut at = d.at.clone();
+        at.projects.retain(|p| p.id == id);
+        at.told.retain(|t| t.agent == id);
+        at.roots = roots.clone();
+        let mut one = Index::default();
+        one.read(&at);
+        assert_eq!(answers(&one, id), full, "{id}");
+        counts.push((full.len(), one.cards.len()));
+    }
+    assert_eq!(counts, [(9, 4), (7, 3), (5, 2)]);
+}
+#[test]
 fn no_key_gets_to_a_session_or_from_it() {
     let mut d = shared("keys");
     let (dir, key) = (d.notes("shop"), "ghp_0123456789abcdefghijABCDEFGHIJ012345");

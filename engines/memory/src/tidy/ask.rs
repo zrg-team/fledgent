@@ -41,13 +41,30 @@ pub struct Request {
     pub prompt: String,
 }
 #[derive(Debug)]
-pub enum Step {
+pub enum Step<T> {
     /// What has to be asked now, and how many questions can come after it.
     Ask {
         requests: Vec<Request>,
         more: usize,
     },
-    Done(Found),
+    Done(T),
+}
+impl<T> Step<T> {
+    /// The questions of this step.
+    pub fn open(self) -> (Vec<Request>, usize) {
+        match self {
+            Self::Ask { requests, more } => (requests, more),
+            Self::Done(_) => (vec![], 0),
+        }
+    }
+}
+/// What is known so far, and the language in which the user reads.
+pub struct Said<'a> {
+    pub language: &'a str,
+    /// Each question and its answer. One that nobody can read is none, so its question comes again.
+    pub answers: &'a HashMap<String, String>,
+    /// These never get an answer, and then the others have to do.
+    pub skipped: &'a HashSet<String>,
 }
 /// What came of all answers.
 #[derive(Debug, Default)]
@@ -61,19 +78,19 @@ pub struct Found {
 }
 
 /// A note without its secrets.
-struct Entry<'a> {
-    id: &'a str,
+pub struct Entry<'a> {
+    pub id: &'a str,
     at: &'a str,
     new: bool,
-    title: String,
+    pub title: String,
     head: Head,
     text: String,
     /// All of it, as the model sees it.
-    all: String,
+    pub all: String,
 }
 impl<'a> Entry<'a> {
     /// None when it cannot be shown to a model.
-    fn of(note: &'a Asked, secrets: &mut Secrets) -> Option<Self> {
+    pub fn of(note: &'a Asked, secrets: &mut Secrets) -> Option<Self> {
         let mut hide = |t: Option<&str>| t.map(|t| secrets.hide(t).ok_or(())).transpose().ok();
         let [title, line, about] = note.head.parts();
         let head = Head { title: hide(title)?, line: hide(line)?, about: hide(about)? };
@@ -113,15 +130,9 @@ struct Draft {
 }
 
 /// The next step. The same notes and answers always lead to the same one, so nobody has to remember
-/// anything between two questions. An answer that nobody can read is none, so its question comes
-/// again. What is in `skipped` never gets one, and then the other answers have to do.
-pub fn next(
-    notes: &[Asked],
-    near: bool,
-    language: &str,
-    answers: &HashMap<String, String>,
-    skipped: &HashSet<String>,
-) -> Step {
+/// anything between two questions.
+pub fn next(notes: &[Asked], near: bool, all: &Said) -> Step<Found> {
+    let Said { language, answers, skipped } = *all;
     let texts = |n: &'_ Asked| {
         let own = n.head.parts().into_iter().flatten().chain([&*n.text, &*n.title]);
         own.map(str::to_owned).collect::<Vec<_>>()
@@ -139,7 +150,7 @@ pub fn next(
     let mut missed: BTreeSet<usize> = BTreeSet::new();
     let mut drafts: Vec<Draft> = Vec::new();
     let mut open = Vec::new();
-    let said = |q: &Request| answers.get(&q.id).and_then(|answer| rows(answer));
+    let said = |q: &Request| answers.get(&q.id).and_then(|answer| rows(answer, "changes"));
     for (part, question) in parts.iter().zip(questions) {
         if let Some(rows) = said(&question) {
             looked.extend(part);
@@ -181,7 +192,7 @@ pub fn next(
     let proposals = drafts.into_iter().map(|d| proposal(d, &entries, &secrets)).collect();
     Step::Done(Found { looked, missed, proposals })
 }
-fn request(prompt: String) -> Request {
+pub fn request(prompt: String) -> Request {
     Request { id: hash(&[&prompt]), prompt }
 }
 
@@ -222,11 +233,13 @@ fn parts(entries: &[Entry], near: bool) -> Vec<Vec<usize>> {
     out.truncate(QUESTIONS);
     out
 }
-fn find(entries: &[Entry], part: &[usize], few: bool, language: &str) -> String {
+/// The name of a language as it can stand in a question.
+pub fn language(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric() || " ()-".contains(*c)).take(40).collect()
+}
+fn find(entries: &[Entry], part: &[usize], few: bool, own: &str) -> String {
+    let mut out = FIND.replace("{language}", &language(own)) + "\n# The notes\n";
     let own = || part.iter().map(|i| &entries[*i]);
-    let language: String =
-        language.chars().filter(|c| c.is_alphanumeric() || " ()-".contains(*c)).take(40).collect();
-    let mut out = FIND.replace("{language}", &language) + "\n# The notes\n";
     if few {
         out += "\nThese are not all notes. The others are looked at in a question of their own.\n";
     }
@@ -244,13 +257,13 @@ fn find(entries: &[Entry], part: &[usize], few: bool, language: &str) -> String 
     out + "\nAnswer with the JSON object now."
 }
 
-/// The list in an answer, whatever stands around it.
-fn rows(answer: &str) -> Option<Vec<Value>> {
+/// The list with this name in an answer, whatever stands around it.
+pub fn rows(answer: &str, name: &str) -> Option<Vec<Value>> {
     static COMMA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r",(\s*[}\]])").unwrap());
     let read = |text: &str| {
         text.match_indices('{').take(20).find_map(|(at, _)| {
             let mut all = Deserializer::from_str(&text[at..]).into_iter::<Value>();
-            match all.next()?.ok()?.get_mut("changes")?.take() {
+            match all.next()?.ok()?.get_mut(name)?.take() {
                 Value::Array(rows) => Some(rows),
                 _ => None,
             }
@@ -277,11 +290,7 @@ struct Quote {
 /// Takes in one change of an answer, as far as it holds. A mistake costs only that one.
 fn take(drafts: &mut Vec<Draft>, entries: &[Entry], part: &[usize], row: Value) {
     let Ok(row) = serde_json::from_value::<Row>(row) else { return };
-    let entry = |id: &str| {
-        let around = |c: char| c.is_whitespace() || "[]()<>{}\"'`,".contains(c);
-        let id = facts::name(id.trim_matches(around));
-        part.iter().copied().find(|i| facts::name(entries[*i].id) == id)
-    };
+    let entry = |id: &str| facts::named(part.iter().map(|i| entries[*i].id), id).map(|n| part[n]);
     let Some(mut sides) = row.targets.iter().map(|t| entry(t)).collect::<Option<Vec<_>>>() else {
         return;
     };

@@ -28,9 +28,9 @@ test('the project groups keep one searchable tab for each page', async () => {
   const ids = (tabs) => tabs.map(([id]) => id)
   const groups = Object.fromEntries(tabGroups.map(({ name, tabs }) => [name, ids(tabs)]))
   assert.deepEqual(groups.projectActivity, ['home', 'running', 'agentTerminals'])
-  assert.deepEqual(groups.collaboration, ['tasks'])
+  assert.deepEqual(groups.collaboration, ['tasks', 'team'])
   assert.deepEqual(groups.resources, ['mcp', 'skills', 'results', 'files'])
-  assert.deepEqual(groups.enhance, ['memory', 'grown', 'free'])
+  assert.deepEqual(groups.enhance, ['memory', 'grown', 'features'])
   assert.deepEqual(groups.projectApps, ['agentApps'])
   assert.deepEqual(groups.tracking, ['costs', 'storage'])
   const order = Object.values(groups).flat()
@@ -38,6 +38,8 @@ test('the project groups keep one searchable tab for each page', async () => {
   assert.deepEqual(ids(agentTabs), order)
   for (const id of order) assert.equal(tabOf(id), id)
   for (const id of ['settings', 'log']) assert.equal(tabOf(id), undefined)
+  // The page of one feature opens from the list of all, everything else without a tab from the map.
+  assert.deepEqual([tabOf('free'), tabOf('documents')], ['features', 'home'])
 })
 
 test('the page starts without the parts that are not needed yet', () => {
@@ -49,7 +51,7 @@ test('the page starts without the parts that are not needed yet', () => {
   const code = first.map(read).join('\n')
   assert.ok(code.length < 1.25e6, `The first ${first.length} files have ${code.length} characters`)
   // The terminal, the demo and the texts of each language come when they are needed.
-  for (const name of ['TerminalScreen', 'Apps', 'Files', 'Editor', 'demo', 'en', 'vi']) {
+  for (const name of ['TerminalScreen', 'Apps', 'Files', 'Editor', 'Team', 'demo', 'en', 'vi']) {
     assert.ok(
       parts.some((x) => x.startsWith(name + '-')),
       name,
@@ -95,8 +97,8 @@ test('the web page gets its parts, and nothing else', async (t) => {
     assert.equal((await get(name)).status, 404, name)
 })
 
-test('what moves without an end is moved by one slow clock', async () => {
-  // A browser with a clock of its own.
+/** lib/calm.ts in a browser with a clock of its own. */
+async function slowClock(more = {}) {
   const timers = new Map()
   let now = 1000,
     last = 0
@@ -109,10 +111,11 @@ test('what moves without an end is moved by one slow clock', async () => {
   const page = {
     ...{ KeyframeEffect, clearTimeout: (id) => timers.delete(id), window: { setTimeout: later } },
     ...{ performance: { now: () => now }, document: { hidden: false, addEventListener() {} } },
+    ...more,
   }
   const options = { entryPoints: ['apps/ui/src/lib/calm.ts'], bundle: true, write: false }
   const { outputFiles } = await build({ ...options, format: 'iife', globalName: 'made' })
-  const { calm, rest, watch, hush, whenCalm } = vm.runInNewContext(outputFiles[0].text + ';made', page)
+  const made = vm.runInNewContext(outputFiles[0].text + ';made', page)
   function pass(ms) {
     const end = now + ms
     for (;;) {
@@ -124,8 +127,8 @@ test('what moves without an end is moved by one slow clock', async () => {
     }
     now = end
   }
-  const start = (frame, iterations = Infinity) => ({
-    effect: new KeyframeEffect(frame, iterations),
+  const start = (frame, iterations = Infinity, target) => ({
+    effect: Object.assign(new KeyframeEffect(frame, iterations), { target }),
     playState: 'running',
     moved: 0,
     time: 500,
@@ -143,6 +146,10 @@ test('what moves without an end is moved by one slow clock', async () => {
       this.moved++
     },
   })
+  return { ...made, timers, pass, start }
+}
+test('what moves without an end is moved by one slow clock', async () => {
+  const { calm, rest, watch, hush, whenCalm, timers, pass, start } = await slowClock()
   const fades = start({ opacity: 1 }),
     turns = start({ transform: 'none' }),
     ends = start({ opacity: 1 }, 1)
@@ -200,6 +207,63 @@ test('what moves without an end is moved by one slow clock', async () => {
   rest(false)
   pass(1000)
   assert.ok(figure.time > stopped + 850 && figure.time <= stopped + 1000, String(figure.time - stopped))
+})
+test('figures that are out of view stand still, and nobody notices it', async () => {
+  const watched = new Set()
+  let tell
+  class IntersectionObserver {
+    constructor(look) {
+      tell = (target, isIntersecting) => look([{ target, isIntersecting }])
+    }
+    observe = (el) => watched.add(el)
+    unobserve = (el) => watched.delete(el)
+  }
+  const { calm, hush, rest, timers, pass, start } = await slowClock({ IntersectionObserver })
+  /** A part of a figure, and whether it is on a map. */
+  const part = (figure, map = false) => ({
+    closest: (what) => (what.includes('.avatar') ? figure : what === '.canvas' && map ? {} : null),
+  })
+  const [near, far, lone] = [{}, {}, part(null)]
+  const one = (target) => start({ transform: 'none' }, Infinity, target)
+  const [here, there, dot, node] = [part(near), part(far), lone, part({}, true)].map(one)
+  const eyes = one(part(far))
+  for (const run of [here, there, eyes, dot, node]) calm(run, 'figures')
+  // Two parts of one figure are asked for once, and a map lets its nodes rest by itself.
+  assert.deepEqual([...watched], [near, far, lone])
+  tell(far, false)
+  tell(near, true)
+  pass(2000)
+  assert.deepEqual([there.moved, eyes.moved], [0, 0])
+  for (const run of [here, dot, node]) assert.ok(run.moved > 13 && run.moved < 19, String(run.moved))
+  // It is where it would be by now before it is drawn, and goes on with the others.
+  tell(far, true)
+  assert.deepEqual([there.moved, there.time, eyes.time], [1, 2500, 2500])
+  pass(1000)
+  assert.ok(there.moved > 7 && Math.abs(there.time - here.time) < 1, String(there.time - here.time))
+  // Nothing at all has to be done when no figure is seen.
+  for (const el of watched) tell(el, false)
+  node.playState = 'idle'
+  pass(1000)
+  assert.equal(timers.size, 0)
+  // While a map moves and while the figures rest, one that comes into view waits as well.
+  const { time } = here
+  hush(true)
+  tell(near, true)
+  pass(500)
+  assert.equal(here.time, time)
+  hush(false)
+  pass(1000)
+  assert.ok(here.time > time + 850 && here.time <= time + 1000, String(here.time - time))
+  rest(true)
+  const at = there.time
+  tell(far, true)
+  pass(1000)
+  assert.equal(there.time, at)
+  rest(false)
+  // The page was left. Figures that nobody saw are forgotten too.
+  for (const run of [here, there, eyes, dot]) run.playState = 'idle'
+  pass(1000)
+  assert.deepEqual([watched.size, timers.size], [0, 0])
 })
 
 test('a page behind other windows stands still until somebody can see it', async () => {

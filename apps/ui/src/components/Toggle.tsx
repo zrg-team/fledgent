@@ -5,7 +5,7 @@ export function Toggle({
   disabled,
 }: {
   on: boolean
-  flip: () => void
+  flip: React.MouseEventHandler<HTMLButtonElement>
   label: string
   disabled?: boolean
 }) {

@@ -10,7 +10,9 @@ import { SessionPane } from './details/SessionPane'
 import { TaskPane } from './details/TaskPane'
 import type { Usual } from './effort'
 import type { Session } from './model'
-import type { Open, Selection } from './nodes'
+import type { MessageMatch, Open, Selection } from './nodes'
+
+export type TalkProps = { talk: boolean; match?: MessageMatch }
 
 export type DetailsProps = {
   ctx: Ctx
@@ -24,7 +26,7 @@ export type DetailsProps = {
 /** Everything about one node, beside the map. */
 export function Details({ sel, close, ...props }: DetailsProps & { sel: Selection; close: () => void }) {
   // The two pages of a session are one place, so going from one to the other does not begin anew.
-  const { talk, ...of } = { talk: false, ...sel }
+  const { talk, match, ...of } = { talk: false, match: undefined, ...sel }
   const fills = talk || sel.pane === 'file'
   return (
     <DetailsPanel
@@ -32,12 +34,12 @@ export function Details({ sel, close, ...props }: DetailsProps & { sel: Selectio
       name={'rnPane' + (fills ? ' rnFills' : '')}
       close={close}
     >
-      <Body sel={sel} {...props} />
+      <Body sel={sel} talk={talk} match={match} {...props} />
     </DetailsPanel>
   )
 }
 
-function Body({ sel, ...props }: DetailsProps & { sel: Selection }) {
+function Body({ sel, talk, match, ...props }: DetailsProps & TalkProps & { sel: Selection }) {
   const { live, sessions } = props
   if (sel.pane === 'folder') return <FolderPane {...props} />
   if (sel.pane === 'tree') {
@@ -47,7 +49,7 @@ function Body({ sel, ...props }: DetailsProps & { sel: Selection }) {
   if (sel.pane === 'outside') return <ProgramsPane {...props} />
   const s = sessions.find((x) => x.id === (sel.pane === 'session' ? sel.id : sel.session))
   if (!s) return <Gone />
-  if (sel.pane === 'session') return <SessionPane {...props} s={s} talk={!!sel.talk} />
+  if (sel.pane === 'session') return <SessionPane {...props} s={s} talk={talk} match={match} />
   if (sel.pane === 'files') return <FilesPane {...props} s={s} />
   if (sel.pane === 'servers') return <ServersPane {...props} s={s} />
   if (sel.pane === 'file') {
@@ -55,7 +57,8 @@ function Body({ sel, ...props }: DetailsProps & { sel: Selection }) {
     return file ? <FilePane {...props} s={s} file={file} /> : <Gone />
   }
   const task = s.tasks.find((x) => x.id === sel.id)
-  return task ? <TaskPane {...props} s={s} task={task} talk={!!sel.talk} /> : <Gone />
+  if (!task) return <Gone />
+  return <TaskPane {...props} s={s} task={task} talk={talk} match={match} />
 }
 
 function Gone() {

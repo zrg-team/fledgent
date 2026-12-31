@@ -1,4 +1,4 @@
-// What the Overview and the Grown page say about everything that grows: texts, rules and commands.
+// The project summary, the Overview map and the Grown page.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
@@ -8,8 +8,11 @@ const { outputFiles } = await build({
     contents: [
       "export * from './features/grown/growing'",
       "export { endsOf, rowsOf } from './features/overview/shown'",
+      "export { weeklyUsage, bytesOf } from './features/overview/model'",
+      "export { progressOf } from './features/overview/progress'",
+      "export { recent } from './lib/dates'",
       "export { waysOf } from './features/grown/ways'",
-      "export { createTranslator } from '@fledgent/i18n'",
+      "export { createTranslator, loadLocale } from '@fledgent/i18n'",
       "export { maxOwnRules } from '@fledgent/contracts'",
     ].join('\n'),
     resolveDir: 'apps/ui/src',
@@ -17,12 +20,93 @@ const { outputFiles } = await build({
   },
   bundle: true,
   format: 'esm',
-  platform: 'node',
+  platform: 'browser',
   write: false,
 })
-const { createTranslator, endsOf, grownCount, growingOf, maxOwnRules, originOf, rowsOf, waysOf } =
-  await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
+const {
+  createTranslator,
+  endsOf,
+  grownCount,
+  growingOf,
+  maxOwnRules,
+  originOf,
+  rowsOf,
+  waysOf,
+  weeklyUsage,
+  bytesOf,
+  progressOf,
+  recent,
+  loadLocale,
+} = await import(
+  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
+)
+await loadLocale('en')
 const t = createTranslator('en')
+
+test('the summary counts only this project and seven local days, keeping unpriced usage visible', () => {
+  const days = recent(8)
+  const row = (agent, day, kind = 'estimated', usd = 2) => ({
+    agent,
+    day,
+    kind,
+    usd,
+    input: 10,
+    output: 6,
+    read: 4,
+    write: 2,
+    calls: 1,
+  })
+  const rows = [
+    row('project', days[0]),
+    row('project', days[1]),
+    row('project', days[7], 'unknown', 0),
+    row('other', days[7]),
+    row(undefined, days[7]),
+  ]
+  assert.equal(weeklyUsage({ at: null, rows: [] }, 'project'), undefined)
+  const { tokens, amount, unknown } = weeklyUsage({ at: Date.now(), rows }, 'project')
+  assert.deepEqual([tokens, amount, unknown], [44, 2, 1])
+  assert.equal(
+    bytesOf(
+      {
+        rows: [
+          { agent: 'project', bytes: 20 },
+          { agent: 'other', bytes: 15 },
+        ],
+      },
+      'project',
+    ),
+    20,
+  )
+  assert.equal(bytesOf(undefined, 'project'), undefined)
+})
+
+test('task progress follows custom stages, missing dependencies and the order within each priority', () => {
+  const columns = [
+    { id: 'review', stage: 'in-progress' },
+    { id: 'shipped', stage: 'done' },
+  ]
+  const task = (name, state, needs = [], priority = 'Medium') => ({ name, state, needs, priority })
+  const { first, ...counts } = progressOf(
+    [
+      task('a', 'shipped', ['missing']),
+      task('b', 'none', ['missing'], 'Urgent'),
+      task('c', 'review', ['a']),
+      task('d', 'review', ['c'], 'High'),
+      task('e', 'review'),
+    ],
+    columns,
+  )
+  assert.deepEqual(counts, { total: 5, done: 1, working: 3, todo: 1, blocked: 2 })
+  assert.deepEqual(
+    first.map((x) => [x.task.name, x.blocked]),
+    [
+      ['d', true],
+      ['c', false],
+    ],
+  )
+  assert.deepEqual(progressOf([], columns).first, [])
+})
 
 const note = (id, text, more) => ({
   id,
@@ -40,7 +124,10 @@ const list = (a) => growingOf(a, waysOf(a, t), t)
 const says = (a) => list(a).map((x) => [x.key, x.state, x.has])
 
 test('a rule is a skill like the others, and waits only while nothing is automatic', () => {
-  const pending = [note('b', 'Use pnpm.'), note('a', 'Dates in UTC.', { source: 'agent', sessions: [] })]
+  const pending = [
+    note('b', 'Use pnpm.'),
+    note('a', 'Dates in UTC.', { source: 'agent', sessions: [] }),
+  ]
   assert.deepEqual(says(project({ pending })), [
     ['rule-a', 'ready', false],
     ['rule-b', 'ready', false],

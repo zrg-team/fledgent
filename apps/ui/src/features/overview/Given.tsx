@@ -1,7 +1,6 @@
 import {
   clients,
   maxInstructions,
-  presetSpec,
   type GuideFile,
   type Guides,
   type Route,
@@ -28,12 +27,16 @@ import { Grade } from '../../components/Grade'
 import { Logo } from '../../components/Logo'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { clientOf, names } from '../../lib/clients'
 import { adviceText, byUse, folderSkills, kitOf, suggested, tokensOf } from '../../lib/kit'
+import { part } from '../../lib/part'
 import { serverIcon, toolIcon } from '../../lib/servers'
+import { inUse } from '../../lib/ways'
 import { appName, isProblem, repair, skillTitle, standing, toolOf } from '../apps/model'
+import { useFeatures } from '../features/useFeatures'
 import { readers, shortName, usualNames, whyNot, without } from '../guides/model'
 import { itemAbout, itemTitle, libraryItems, type Item as Server } from '../mcp/items'
+import { isOwn } from '../mcp/standing'
 import type { Shared } from './Board'
 import { connected } from './model'
 import { Item, Quick, Remove, Rest, Scroll, someOf } from './parts'
@@ -162,9 +165,25 @@ function OwnText({ ctx, done }: { ctx: Ctx; done: () => void }) {
   )
 }
 
+const EnableServer = part(() => import('../mcp/EnableServer').then((m) => m.EnableServer))
+const AddPreset = part(() => import('../mcp/EnableServer').then((m) => m.AddPreset))
+
 /** A server with its switch. */
-function OnOff({ ctx, r, about, asks }: { ctx: Ctx; r: Route; about?: string; asks?: string }) {
-  const Icon = serverIcon(r)
+function OnOff({
+  ctx,
+  r,
+  about,
+  asks,
+  review,
+}: {
+  ctx: Ctx
+  r: Route
+  about?: string
+  asks?: string
+  review: (id: string) => void
+}) {
+  const Icon = serverIcon(r),
+    used = inUse(ctx.a, r)
   return (
     <label className="nodeLine whOnOff" title={r.description}>
       <Icon />
@@ -174,8 +193,18 @@ function OnOff({ ctx, r, about, asks }: { ctx: Ctx; r: Route; about?: string; as
       </span>
       <Toggle
         label={r.name}
-        on={r.enabled}
-        flip={() => void ctx.send({ op: 'route', key: r.key, enabled: !r.enabled })}
+        on={used}
+        flip={() => {
+          if (used || isOwn(ctx.a, r)) {
+            review('')
+            return void ctx.send(
+              isOwn(ctx.a, r)
+                ? { op: 'serverUse', key: r.key, used: !used }
+                : { op: 'route', key: r.key, enabled: false },
+            )
+          }
+          review(r.key)
+        }}
       />
     </label>
   )
@@ -186,14 +215,26 @@ export function ServerRows({ ctx, folds }: Shared) {
   const { a, go } = ctx
   const routes = a.freehand?.routes ?? []
   // One that is switched off here stays in its place until the node is closed.
-  const [had] = useState(() => new Set(routes.filter((r) => r.enabled).map((r) => r.key)))
-  const list = routes.filter((r) => r.enabled || had.has(r.key)),
+  const [had] = useState(() => new Set(routes.filter((r) => inUse(a, r)).map((r) => r.key)))
+  const [choice, review] = useState<string>()
+  const route = choice && routes.find((r) => r.key === choice && !r.enabled && !r.issue)
+  const preset =
+    choice && !route && libraryItems(routes).find((x) => x.id === choice && !x.route)?.preset
+  const clear = () => review(undefined)
+  const list = routes.filter((r) => inUse(a, r) || had.has(r.key)),
     choosing = !list.length || folds.isOpen('in-servers')
   return (
     <div className="nodeBody whBody">
       <div className="nodeLines">
         {list.map((r) => (
-          <OnOff key={r.key} ctx={ctx} r={r} asks={r.issue && translateText(r.issue, t)} />
+          <OnOff
+            review={review}
+            key={r.key}
+            ctx={ctx}
+            r={r}
+            asks={r.issue && translateText(r.issue, t)}
+            about={r.enabled ? undefined : t('mcp.result_own', { client: clientOf(r) })}
+          />
         ))}
         {list.length > 0 && (
           <button
@@ -208,7 +249,21 @@ export function ServerRows({ ctx, folds }: Shared) {
           </button>
         )}
       </div>
-      {choosing && <Servers ctx={ctx} skip={new Set(list.map((r) => r.key))} />}
+      {route || preset ? (
+        <div className="whAdd" key={choice}>
+          <div className="between">
+            <b className="cut">{route ? route.name : preset && preset.title}</b>
+            <Quick icon={X} plain name={t('common.close')} act={clear} />
+          </div>
+          {route ? (
+            <EnableServer ctx={ctx} r={route} />
+          ) : (
+            preset && <AddPreset ctx={ctx} preset={preset} compact added={clear} />
+          )}
+        </div>
+      ) : (
+        choosing && <Servers ctx={ctx} review={review} skip={new Set(list.map((r) => r.key))} />
+      )}
       <Rest id="mcp" folds={folds} page={t('app.page_mcp')} go={() => go('mcp')} />
     </div>
   )
@@ -216,7 +271,15 @@ export function ServerRows({ ctx, folds }: Shared) {
 /** One that asks for a folder, or that a repo brings along, has to be looked at on its page first. */
 const oneClick = ({ route, preset }: Server) =>
   route ? !route.projectFile && !route.issue : !!preset && !('folder' in preset && preset.folder)
-function Servers({ ctx, skip }: { ctx: Ctx; skip: ReadonlySet<string> }) {
+function Servers({
+  ctx,
+  skip,
+  review,
+}: {
+  ctx: Ctx
+  skip: ReadonlySet<string>
+  review: (id: string) => void
+}) {
   const { t } = useI18n()
   const [words, search] = useState('')
   const all = libraryItems(ctx.a.freehand?.routes ?? []).filter(
@@ -237,7 +300,7 @@ function Servers({ ctx, skip }: { ctx: Ctx; skip: ReadonlySet<string> }) {
       <Scroll>
         {found.map((x) => {
           const about = itemAbout(x, t)
-          if (x.route) return <OnOff key={x.id} ctx={ctx} r={x.route} about={about} />
+          if (x.route) return <OnOff review={review} key={x.id} ctx={ctx} r={x.route} about={about} />
           const Icon = toolIcon({ preset: x.id }) ?? Wrench
           return (
             <div key={x.id} className="nodeLine isFact" title={about}>
@@ -246,11 +309,7 @@ function Servers({ ctx, skip }: { ctx: Ctx; skip: ReadonlySet<string> }) {
                 <span className="cut">{itemTitle(x, t)}</span>
                 <small className="cut">{about}</small>
               </span>
-              <Quick
-                icon={Plus}
-                name={t('way.add')}
-                act={() => ctx.send({ op: 'saveMcp', spec: presetSpec(x.preset!), enable: true })}
-              />
+              <Quick icon={Plus} name={t('way.add')} act={() => review(x.id)} />
             </div>
           )
         })}
@@ -430,12 +489,27 @@ export function PlaceRows({ ctx: { a }, whole: { branches, runs } }: Shared) {
   )
 }
 
-export function FreehandBody({ ctx, folds }: Shared) {
+/** The optional parts of the project, each with its switch. */
+export function FeatureRows({ ctx, folds }: Shared) {
   const { t } = useI18n()
   return (
     <div className="nodeBody whBody">
-      <small>{t('overview.freehandAbout')}</small>
-      <Rest id="free" folds={folds} page={t('app.page_free')} go={() => ctx.go('free')} />
+      {useFeatures(ctx).map(({ id, icon: Icon, name, brief, on, busy, problem, set }) => (
+        <label key={id} className="nodeLine whFeature" data-on={on || undefined}>
+          <Icon />
+          <span>
+            {name}
+            <small data-asks={!!problem || undefined}>{problem || brief}</small>
+          </span>
+          <Toggle
+            label={name}
+            on={!!on}
+            disabled={busy || (on === undefined && !problem)}
+            flip={() => set(!on)}
+          />
+        </label>
+      ))}
+      <Rest id="features" folds={folds} page={t('app.page_features')} go={() => ctx.go('features')} />
     </div>
   )
 }

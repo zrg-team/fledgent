@@ -1,9 +1,9 @@
 import type { LiveFile } from '@fledgent/contracts'
 import { ChevronRight, Copy, Folder, Lock, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { Count } from '../Count'
-import { fileOf, folderOf, groupsOf, linesOf, ownOf, type FileGroup } from '../files'
+import { fileOf, fileSummary, folderOf, groupsOf, linesOf, plainList, type FileGroup } from '../files'
 import type { Session } from '../model'
 import type { Open } from '../nodes'
 import { Part } from './parts'
@@ -11,6 +11,7 @@ import { Part } from './parts'
 /** So many groups are shown between the other parts of a session. */
 const few = 3
 const icons = { folder: Folder, same: Copy, made: Lock }
+const keyOf = (group: FileGroup) => group.kind + ':' + group.key
 
 /**
  * What a session has changed. Many files stay easy to read: they are in their folders, the same small
@@ -20,14 +21,15 @@ export function FileList({ s, open, short }: { s: Session; open: Open; short?: b
   const { t } = useI18n()
   const [text, find] = useState('')
   const words = text.trim().toLowerCase()
-  const found = words ? s.files.filter((f) => f.path.toLowerCase().includes(words)) : s.files
-  const groups = groupsOf(found)
-  // A few files need no folders to open.
-  const plain = s.files.length <= 6
+  const plain = plainList(s.files)
+  const groups = useMemo(() => {
+    if (plain) return []
+    return groupsOf(words ? s.files.filter((f) => f.path.toLowerCase().includes(words)) : s.files)
+  }, [s.files, plain, words])
+  const { title, lines } = useMemo(() => fileSummary(s.files, t), [s.files, t])
   const [opened, set] = useState<ReadonlySet<string>>(
-    () => new Set(short ? [] : groups.slice(0, 1).map((g) => g.key)),
+    () => new Set(short ? [] : groups.slice(0, 1).map(keyOf)),
   )
-  const all = linesOf(ownOf(s.files))
   const shown = short && !plain ? groups.slice(0, few) : groups
   const left = groups.length - shown.length
   function toggle(key: string) {
@@ -36,7 +38,8 @@ export function FileList({ s, open, short }: { s: Session; open: Open; short?: b
     set(next)
   }
   return (
-    <Part name={t('running.files', { count: ownOf(s.files).length })} value={<Count {...all} />}>
+    <Part name={title} value={<Count {...lines} />}>
+      {s.partialComparison && <small>{t('running.partialComparison')}</small>}
       {!short && !plain && (
         <label className="field">
           <Search />
@@ -51,7 +54,7 @@ export function FileList({ s, open, short }: { s: Session; open: Open; short?: b
       )}
       {plain ? (
         <ul className="rowList rnFiles">
-          {found.map((f) => (
+          {s.files.map((f) => (
             <FileRow key={f.path} f={f} s={s} open={open} whole />
           ))}
         </ul>
@@ -59,12 +62,12 @@ export function FileList({ s, open, short }: { s: Session; open: Open; short?: b
         <ul className="rowList rnFiles">
           {shown.map((g) => (
             <Group
-              key={g.key}
+              key={keyOf(g)}
               g={g}
               s={s}
               open={open}
-              shown={!!words || opened.has(g.key)}
-              toggle={() => toggle(g.key)}
+              shown={!!words || opened.has(keyOf(g))}
+              toggle={() => toggle(keyOf(g))}
             />
           ))}
           {left > 0 && (
@@ -132,6 +135,7 @@ function FileRow({ f, s, open, whole }: { f: LiveFile; s: Session; open: Open; w
           {fileOf(f.path)}
           {whole && <small>{folderOf(f.path)}</small>}
         </span>
+        {f.made && plainList(s.files) && <small>{t('running.madeFiles')}</small>}
         {f.also && <small data-asks>{t('running.twoSessions')}</small>}
         <Count {...f} />
       </button>

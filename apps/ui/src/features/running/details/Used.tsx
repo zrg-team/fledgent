@@ -9,7 +9,6 @@ export function Used({ s }: { s: Session }) {
   if (!s.work) return null
   const { fresh, written, read, out, thought, helped, usd } = s.work
   const all = freshOf(s.work)
-  if (!all) return null
   const thinking = Math.min(thought ?? 0, out)
   const parts = [
     { key: 'input', value: fresh + written },
@@ -27,11 +26,13 @@ export function Used({ s }: { s: Session }) {
         </>
       }
     >
-      <div className="rnSplit" aria-hidden="true">
-        {parts.map((p) => (
-          <i key={p.key} data-key={p.key} style={{ flexGrow: p.value }} />
-        ))}
-      </div>
+      {all > 0 && (
+        <div className="rnSplit" aria-hidden="true">
+          {parts.map((p) => (
+            <i key={p.key} data-key={p.key} style={{ flexGrow: p.value }} />
+          ))}
+        </div>
+      )}
       <dl className="factRows rnKeys">
         {parts.map(
           (p) =>

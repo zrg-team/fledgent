@@ -23,6 +23,8 @@ export const tidyRequests = [
       language,
       /** Only the memories that the last look has left out, because it got no answer about them. */
       missed: z.boolean().optional(),
+      /** Compares nothing. Memories without words for the search get some. */
+      words: z.boolean().optional(),
     })
     .strict(),
   /** Ends it. What was found before stays. */
@@ -72,6 +74,8 @@ export type TidyKind =
   | 'line'
   /** The same note is in two files. */
   | 'twice'
+  /** A search finds these only by the words that they have. They get others that somebody could type. */
+  | 'words'
 /**
  * What becomes of a change where the user has turned it on. `ask`: only the user can decide it.
  * `leave`: it would cost something, or goes against the newer memory, so everything stays as it is.
@@ -82,7 +86,7 @@ export type TidySide = { id: string; title: string; seen: string }
 export type TidyFact = {
   /** Which of the memories of this change says it now. */
   note?: number
-  part: 'title' | 'line' | 'about' | 'text' | 'file'
+  part: 'title' | 'line' | 'about' | 'text' | 'file' | 'search'
   text: string
   /** It would get lost, or nothing proves it. */
   doubt?: true
@@ -97,6 +101,7 @@ export type TidyChange = {
   summary: string
   reason: string
   gone: TidyFact[]
+  /** For `words` there is one for each memory, in the same order. */
   added: TidyFact[]
   proof: (TidySide & { quote: string })[]
   /** Somebody has compared both versions. */
@@ -127,7 +132,12 @@ export type TidyDone = {
   gone: TidyFact[]
   added: TidyFact[]
   proof: (TidySide & { quote: string })[]
+  /** So many memories have got search words. `notes` and `added` are the first few of them. */
+  count?: number
+  notes?: TidySide[]
 }
+/** So many memories, and about so much it takes to ask about them. */
+export type TidyEffort = { notes: number; questions: number; tokens: number }
 export type TidyPlace = {
   id: string
   /** The last look. 0 is never. */
@@ -144,6 +154,8 @@ export type TidyPlace = {
   tokens: number
   /** Whose memories these are. The first one is asked when the user chooses nobody. */
   clients: Client[]
+  /** Those without search words about which nobody was asked yet. */
+  words: TidyEffort
   changes: TidyChange[]
   done: TidyDone[]
 }

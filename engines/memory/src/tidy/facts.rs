@@ -47,6 +47,12 @@ pub fn links(text: &str) -> BTreeSet<String> {
     let all = LINK.captures_iter(text).filter_map(|c| c.get(1).or(c.get(2)));
     all.map(|m| name(m.as_str())).collect()
 }
+/// Which of these notes an answer means, whatever signs it has put around the name.
+pub fn named<'a>(mut all: impl Iterator<Item = &'a str>, id: &str) -> Option<usize> {
+    let around = |c: char| c.is_whitespace() || "[]()<>{}\"'`,".contains(c);
+    let id = name(id.trim_matches(around));
+    all.position(|own| name(own) == id)
+}
 /// The name of a note in a link, however it is written.
 pub fn name(id: &str) -> String {
     let id = id.trim().to_lowercase();

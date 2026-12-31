@@ -26,7 +26,8 @@ use std::{
 };
 
 pub type Keys = HashMap<String, Secret>;
-type Call = Box<dyn Fn(&[String], &Keys) -> Res<Reply> + Send + Sync>;
+type Call = Box<dyn Fn(&[String], &Keys, &dyn Fn() -> bool) -> Res<Reply> + Send + Sync>;
+type Pass = Box<dyn Fn(&str) -> Res<()> + Send + Sync>;
 
 /// The user unlocks the keys in the terminal, for this one session.
 pub fn ask_passcode(world: &World, from_pipe: bool) -> Res<String> {
@@ -48,6 +49,7 @@ pub struct ForApp {
     pub vault: Arc<Mutex<Vault>>,
     pub agent: String,
     pub client: String,
+    pub member: Option<String>,
 }
 struct Open {
     /// None when the session has ended.
@@ -61,6 +63,8 @@ struct Inner {
     at: SocketAddr,
     token: String,
     app: Option<ForApp>,
+    terminal: std::sync::OnceLock<String>,
+    chat_pass: std::sync::OnceLock<Pass>,
     call: Call,
     open: Mutex<Open>,
 }
@@ -71,6 +75,14 @@ pub struct Session {
     inner: Arc<Inner>,
 }
 impl Session {
+    /// The launcher supplies this ID. A client cannot choose another conversation.
+    pub fn bind_terminal(&self, id: &str) {
+        let _ = self.inner.terminal.set(id.to_owned());
+    }
+    /// Only a Team chat launcher can grant this session-local action.
+    pub(crate) fn bind_chat_pass(&self, pass: Pass) {
+        let _ = self.inner.chat_pass.set(pass);
+    }
     pub fn close(&self) {
         self.inner.close(true);
     }
@@ -133,7 +145,15 @@ impl Inner {
             }
             return self.close(true);
         }
-        let reply = self.called(&request).unwrap_or_else(|_| Reply {
+        let live = || {
+            if self.open.lock().keys.is_none() {
+                return false;
+            }
+            // During approval, a canceled or timed-out caller must not trigger a late call.
+            let _ = socket.set_read_timeout(Some(Duration::from_millis(1)));
+            matches!(socket.peek(&mut [0; 1]), Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut))
+        };
+        let reply = self.called(&request, &live).unwrap_or_else(|_| Reply {
             text: note!("mcpUnavailable").shown().to_owned() + "\n",
             failed: true,
         });
@@ -146,21 +166,48 @@ impl Inner {
         let known = open.ticket.as_ref().zip(request["ticket"].as_str());
         let fits = known.is_some_and(|(a, b)| same(a, b))
             && request["agent"] == *app.agent
-            && request["client"] == *app.client;
+            && request["client"] == *app.client
+            && request["member"].as_str() == app.member.as_deref();
         if fits {
             open.ticket = None;
         }
         fits
     }
-    fn called(&self, request: &Value) -> Res<Reply> {
+    fn called(&self, request: &Value, live: &dyn Fn() -> bool) -> Res<Reply> {
         let open = self.open.lock();
         let keys = open.keys.clone().filter(|_| open.ticket.is_none()).ok_or(js::Wrong)?;
         drop(open);
         let known = request["token"].as_str().is_some_and(|token| same(token, &self.token));
         let params = super::settings::strings(request.get("params")).ok_or(js::Wrong)?;
-        js::ensure(known && matches!(params.first(), Some(&("call" | "tools"))))?;
+        js::ensure(known)?;
+        let member = self.app.as_ref().and_then(|a| a.member.as_deref());
+        js::ensure(request["member"].as_str() == member)?;
+        if let Some(app) = self.app.as_ref().filter(|_| member.is_some()) {
+            js::ensure(request["agent"] == app.agent && request["client"] == app.client)?;
+            if params.as_slice() == ["identify"] {
+                return Ok(Reply { text: "ok".into(), failed: false });
+            }
+            if params.as_slice() == ["chat-terminal"] {
+                return Ok(Reply {
+                    text: self.terminal.get().ok_or(js::Wrong)?.clone(),
+                    failed: false,
+                });
+            }
+            if params.as_slice() == ["chat-tools"] {
+                js::ensure(self.chat_pass.get().is_some())?;
+                return Ok(Reply { text: "ok".into(), failed: false });
+            }
+            if let ["chat-pass", turn] = params.as_slice() {
+                js::ensure(live())?;
+                self.chat_pass.get().ok_or(js::Wrong)?(turn)?;
+                return Ok(Reply { text: "Passed.".into(), failed: false });
+            }
+            js::ensure(matches!(params.first(), None | Some(&("list" | "call" | "tools"))))?;
+        } else {
+            js::ensure(matches!(params.first(), Some(&("call" | "tools"))))?;
+        }
         let params: Vec<String> = params.into_iter().map(str::to_owned).collect();
-        (self.call)(&params, &keys)
+        (self.call)(&params, &keys, live)
     }
 }
 /// Opens the keys of these servers for one session.
@@ -174,7 +221,9 @@ pub fn start(
     let of = |r: &Route| Some((r.key.clone(), r.sealed()?.to_owned()));
     let rows: Vec<(String, String)> = rows.iter().filter_map(of).collect();
     let ids: Vec<String> = rows.iter().map(|(_, id)| id.clone()).collect();
+    let protected = !ids.is_empty();
     let mut by_id = match (&app, passcode) {
+        (Some(_), _) if !protected => HashMap::new(),
         (Some(app), _) => vault::unlock(world, Opener::Vault(&mut app.vault.lock()), &ids)?,
         (None, passcode) => vault::unlock(world, Opener::Passcode(passcode.unwrap_or("")), &ids)?,
     };
@@ -190,11 +239,21 @@ pub fn start(
         next: 0,
         attached: None,
     };
-    let inner = Arc::new(Inner { at, token: token.clone(), app, call, open: Mutex::new(open) });
+    let inner = Arc::new(Inner {
+        at,
+        token: token.clone(),
+        app,
+        terminal: Default::default(),
+        chat_pass: Default::default(),
+        call,
+        open: Mutex::new(open),
+    });
     if let Some(app) = &inner.app {
-        let own = inner.clone();
-        let number = app.vault.lock().attach(Box::new(move || own.close(false)))?;
-        inner.open.lock().attached = Some(number);
+        if protected {
+            let own = inner.clone();
+            let number = app.vault.lock().attach(Box::new(move || own.close(false)))?;
+            inner.open.lock().attached = Some(number);
+        }
         let own = Arc::downgrade(&inner);
         thread::spawn(move || {
             thread::sleep(Duration::from_secs(45));
@@ -217,13 +276,13 @@ pub struct Claimed {
     _open: TcpStream,
 }
 /// Turns the ticket of the app into the right for one session.
-pub fn claim(ticket: &str, agent: &str, client: &str) -> Res<Claimed> {
+pub fn claim(ticket: &str, agent: &str, client: &str, member: Option<&str>) -> Res<Claimed> {
     let claimed = || -> Option<Claimed> {
         let (port, ticket) = ticket.split_once('.')?;
         let port: u16 = port.parse().ok()?;
         let mut socket = TcpStream::connect(("127.0.0.1", port)).ok()?;
         socket.set_read_timeout(Some(Duration::from_secs(8))).ok()?;
-        let ask = json!({ "ticket": ticket, "agent": agent, "client": client });
+        let ask = json!({ "ticket": ticket, "agent": agent, "client": client, "member":member });
         socket.write_all((js::text(&ask) + "\n").as_bytes()).ok()?;
         let mut line = String::new();
         BufReader::new(socket.try_clone().ok()?).take(512).read_line(&mut line).ok()?;
@@ -240,8 +299,11 @@ pub fn ask_session(world: &World, params: &[String]) -> Res<Reply> {
         let own = js::parse(world.var("FLEDGENT_MCP_PIPE")?).ok()?;
         let port = own["endpoint"].as_u64()?.try_into().ok()?;
         let mut socket = TcpStream::connect(("127.0.0.1", port)).ok()?;
-        socket.set_read_timeout(Some(Duration::from_secs(120))).ok()?;
-        let ask = json!({ "token": own["token"], "params": params });
+        let member = world.var(super::members::SESSION_MEMBER);
+        let seconds = if member.is_some() { 325 } else { 120 };
+        socket.set_read_timeout(Some(Duration::from_secs(seconds))).ok()?;
+        let ask = json!({ "token": own["token"], "params": params, "member":member,
+            "agent":world.var("FLEDGENT_SESSION_AGENT"), "client":world.var("FLEDGENT_SESSION_CLIENT") });
         socket.write_all((js::text(&ask) + "\n").as_bytes()).ok()?;
         let mut all = vec![];
         socket.take(18 << 20).read_to_end(&mut all).ok()?;
@@ -277,7 +339,7 @@ mod tests {
         (desk, w, Arc::new(Mutex::new(vault)), route)
     }
     fn says_key() -> Call {
-        Box::new(|params, keys| {
+        Box::new(|params, keys, _| {
             let (_, value) = vault::pair(&keys["k"])?;
             Ok(Reply { text: format!("{} {value}", params.join(" ")), failed: false })
         })
@@ -309,15 +371,15 @@ mod tests {
         let (_desk, w, vault, route) = setup("ticket");
         let app = |vault: &Arc<Mutex<Vault>>| {
             let (agent, client) = ("ra-1".to_owned(), "codex".to_owned());
-            Some(ForApp { vault: vault.clone(), agent, client })
+            Some(ForApp { vault: vault.clone(), agent, client, member: None })
         };
         let s = start(&w, &[route.clone()], None, app(&vault), says_key()).unwrap();
         let ticket = s.ticket.clone().unwrap();
         // Nobody can call before the ticket was taken.
         assert!(ask_session(&inside(&w, &s.capability), &words(&["call"])).unwrap().failed);
-        assert!(claim(&ticket, "ra-1", "claude").is_err());
-        let claimed = claim(&ticket, "ra-1", "codex").unwrap();
-        assert!(claim(&ticket, "ra-1", "codex").is_err());
+        assert!(claim(&ticket, "ra-1", "claude", None).is_err());
+        let claimed = claim(&ticket, "ra-1", "codex", None).unwrap();
+        assert!(claim(&ticket, "ra-1", "codex", None).is_err());
         let within = inside(&w, &claimed.capability);
         assert!(!ask_session(&within, &words(&["call"])).unwrap().failed);
         // The session is over when the client is gone.
@@ -330,7 +392,7 @@ mod tests {
         assert!(left > 0);
 
         let s = start(&w, &[route.clone()], None, app(&vault), says_key()).unwrap();
-        let claimed = claim(&s.ticket.clone().unwrap(), "ra-1", "codex").unwrap();
+        let claimed = claim(&s.ticket.clone().unwrap(), "ra-1", "codex", None).unwrap();
         vault.lock().lock();
         assert!(ask_session(&inside(&w, &claimed.capability), &words(&["call"])).is_err());
         assert!(start(&w, &[route], None, app(&vault), says_key())

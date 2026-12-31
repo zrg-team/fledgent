@@ -79,15 +79,16 @@ impl Search {
         &self,
         app: &Arc<Service>,
         text: &str,
-        agent: Option<&str>,
+        // Which sessions are looked through.
+        mut query: Value,
         from: usize,
     ) -> Res<Page> {
         let (count, bytes) = if from > 0 { NEXT } else { FIRST };
         let ((done, running), own, start) = (channel(), app.clone(), Instant::now());
         thread::spawn(move || done.send(own.storage.running(&own).unwrap_or_default()));
-        let mut query = json!({ "own": true, "sort": "new", "from": from, "count": count });
-        if let Some(agent) = agent {
-            query["agent"] = agent.into();
+        let part = [("own", true.into()), ("sort", "new".into()), ("from", from.into())];
+        for (name, value) in part.into_iter().chain([("count", count.into())]) {
+            query[name] = value;
         }
         let page = app.storage.sessions(app, query)?;
         let mut size = 0.0;

@@ -18,7 +18,7 @@ export const Totals = memo(function Totals({
 }) {
   const { t, fmt } = useI18n()
   const all = wholeOf(live, sessions)
-  const { working, waiting, resting, kinds } = count(sessions)
+  const { working, waiting, resting, unknown, kinds } = count(sessions)
   return (
     <>
       <span className="rnLive" data-off={!!problem}>
@@ -26,8 +26,11 @@ export const Totals = memo(function Totals({
         {t(problem ? 'running.paused' : 'running.live')}
       </span>
       {waiting > 0 && <span className="rnAsk">{t('running.countWaiting', { count: waiting })}</span>}
-      {(working > 0 || !waiting) && <Fact>{t('running.countWorking', { count: working })}</Fact>}
+      {(working > 0 || (!waiting && !resting && !unknown)) && (
+        <Fact>{t('running.countWorking', { count: working })}</Fact>
+      )}
       {resting > 0 && <Fact>{t('running.countResting', { count: resting })}</Fact>}
+      {unknown > 0 && <Fact>{t('running.countUnknown', { count: unknown })}</Fact>}
       {all.count > 0 && <Fact>{t('running.processes', { count: all.count })}</Fact>}
       {all.count > 0 && <Fact>{fmt.bytes(all.memory)}</Fact>}
       {kinds.map((x) => (

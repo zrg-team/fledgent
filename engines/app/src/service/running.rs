@@ -1,6 +1,6 @@
 //! More about what runs in a project than one look shows: the work in its sessions, what is usual
 //! there, and how something is ended.
-use super::{asks::LiveAsk, nothing, storage::word, Service};
+use super::{asks::LiveAsk, files, nothing, storage::word, Service};
 use crate::{
     fault::Res,
     history::live::{end_programs, end_session, Maker},
@@ -9,6 +9,7 @@ use crate::{
     types::Agent,
 };
 use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 use serde_json::{
     json,
     value::{to_raw_value, RawValue},
@@ -25,6 +26,20 @@ const USUAL_FOR: Duration = Duration::from_secs(600);
 /// So many of the last sessions tell what is usual.
 const LAST: usize = 40;
 
+/// Keep the diff as raw JSON. A large patch can have thousands of rows.
+#[derive(Deserialize)]
+struct Change<'a> {
+    #[serde(borrow)]
+    file: Option<&'a RawValue>,
+    project: bool,
+}
+#[derive(Serialize)]
+struct Changed<'a> {
+    file: Option<&'a RawValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<files::Opened<'a>>,
+}
+
 pub struct Running {
     maker: Maker,
     usual: Mutex<HashMap<String, (Instant, Box<RawValue>)>>,
@@ -40,7 +55,15 @@ impl Running {
                 return self.work(app, a, json!({ "work": sessions }));
             }
             LiveAsk::LiveFile { sessions, path } => {
-                return self.work(app, a, json!({ "work": sessions, "file": path }));
+                let reply = self.work(app, a, json!({ "work": sessions, "file": path }))?;
+                let Change { file, project } = serde_json::from_str(reply.get())?;
+                // A deleted or hidden file can still have a useful patch.
+                let project = if project {
+                    files::changed(&a.root, &path, file.is_some()).ok()
+                } else {
+                    None
+                };
+                return Ok(to_raw_value(&Changed { file, project })?);
             }
             LiveAsk::LiveUsual => return self.usual(app, a),
             LiveAsk::LiveEndTask { session, task } => {

@@ -2,9 +2,8 @@ import type { Translated } from '../../types'
 
 export const costs: Translated<'costs'> = {
   title: 'Chi phí & sử dụng',
-  subtitle: 'Toàn bộ máy này · Cập nhật {time} · USD',
+  subtitle: 'Toàn bộ máy này',
   subtitleEmpty: 'Tổng hợp từ lịch sử của mọi agent trên máy.',
-  updated: 'Cập nhật {time}',
   costPer_day: 'Chi phí theo ngày',
   costPer_week: 'Chi phí theo tuần',
   costPer_month: 'Chi phí theo tháng',
@@ -12,7 +11,6 @@ export const costs: Translated<'costs'> = {
   tokensPer_week: 'Token theo tuần',
   tokensPer_month: 'Token theo tháng',
   subtitleAgentEmpty: 'Tổng hợp từ lịch sử của {name}.',
-  agentNote: 'Dữ liệu theo ngày trên máy. Ước tính theo giá API, không phải hóa đơn.',
   input: 'Đầu vào',
   output: 'Đầu ra',
   cacheRead: 'Đọc cache',

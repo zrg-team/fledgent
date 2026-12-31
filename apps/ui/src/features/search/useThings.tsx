@@ -12,6 +12,7 @@ import { useMemo } from 'react'
 import { isMain } from '../../app/context'
 import type { useController } from '../../app/useController'
 import { useI18n } from '../../i18n/I18nProvider'
+import { fromMark, within } from '../../lib/marks'
 import { useLocal } from '../../lib/useLocal'
 import { finder, memory, storage, terminal } from '../../services/api'
 import { kindIcons } from '../memory/kinds'
@@ -22,7 +23,7 @@ import { StoredMark } from '../terminals/Mark'
 import { keyOf } from '../terminals/model'
 import { isWord } from '../terminals/useChats'
 import { openFile, openSession } from './open'
-import { rank, settle, shorten, within, type Group } from './rank'
+import { rank, settle, shorten, type Group } from './rank'
 import { gap, says, useKnown, type Known } from './useKnown'
 import { useTyped } from './useTyped'
 
@@ -180,11 +181,14 @@ export function useThings(
     }
     const own = (m: { place: string }) => Number(m.place === inAgent?.id)
     for (const m of memories.toSorted((x, y) => own(y) - own(x))) {
-      const Icon = kindIcons[m.kind]
+      const Icon = kindIcons[m.kind],
+        rest = goesOn(m.title, m.part)
+      const [part, partMarks] = fromMark(rest, within(m.partMarks, m.part.length - rest.length))
       rows.push({
-        ...{ group: 'memory', key: 'memory:' + m.id, face: <Icon />, score: 0 },
-        text: m.title,
-        part: hasWords(m.title, words) ? undefined : goesOn(m.title, m.part),
+        ...{ group: 'memory', key: 'memory:' + m.id, face: <Icon />, score: 0, loose: m.near },
+        ...{ text: m.title, marks: m.marks },
+        part: hasWords(m.title, words) ? undefined : part,
+        partMarks,
         note: only ? undefined : placeOf(m.place, home?.places, db, t),
         run() {
           askFor({ open: m.id })

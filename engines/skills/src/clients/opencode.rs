@@ -16,8 +16,9 @@ impl Own for Opencode {
         &[".opencode/skills", ".claude/skills", ".agents/skills"]
     }
     fn of_user(&self, homes: &Homes) -> Vec<PathBuf> {
-        let of = |client| homes.of(client).join("skills");
-        vec![of(Client::Opencode), of(Client::Claude), homes.shared()]
+        // It looks in the usual folder of Claude Code, also when Claude Code itself uses another one.
+        let claude = Path::new(&homes.home).join(".claude").join("skills");
+        vec![homes.of(Client::Opencode).join("skills"), claude, homes.shared()]
     }
     fn adds_server(&self) -> Option<&'static str> {
         Some("`opencode mcp add notes -- node servers/notes/server.mjs notes`, in the folder of the project")

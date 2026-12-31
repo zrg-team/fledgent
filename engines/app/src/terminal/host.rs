@@ -91,6 +91,8 @@ pub fn host(world: &World, task: Run) -> Res<Address> {
 /// What `fledgent-term` says, one line at a time.
 #[derive(Deserialize, Default, Debug)]
 pub struct Line {
+    /// Read-only sample of the most recent rows for Team chat.
+    pub preview: Option<String>,
     /// All that can be seen now, as output for an empty terminal of this size.
     pub screen: Option<String>,
     /// This picture does not follow what was said before it.

@@ -40,6 +40,7 @@ export function eventDetail({ kind, detail }: Entry, t: Translator, fmt: Format,
     case 'memory':
       return t(detail === 'set' ? 'activity.instructionsSet' : 'activity.instructionsCleared')
     case 'sleepAuto':
+    case 'autoProfiles':
     case 'syncShare':
     case 'syncAuto':
       return t(detail === 'on' ? 'app.auto_on' : 'app.auto_off')
@@ -72,6 +73,8 @@ export function eventDetail({ kind, detail }: Entry, t: Translator, fmt: Format,
         .filter(Boolean)
         .join(' · ')
     }
+    case 'serverInstalled':
+      return Object.hasOwn(names, second) ? first + ' · ' + names[second as Client] : detail
     case 'route': {
       const route = detail.match(/^(.*) · (on|off|bật|tắt)$/)
       return route

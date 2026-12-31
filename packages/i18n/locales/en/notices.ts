@@ -28,7 +28,7 @@ export const notices = {
   title_clean: 'Cleaning up storage',
   title_app: 'Setting up an app',
   title_checkSkills: 'Counting the uses of skills',
-  title_tidy: 'Comparing memories',
+  title_tidy: 'Optimizing memories',
   phase_finding: 'Finding the sessions of this repo',
   phase_reading: 'Reading sessions',
   phase_storage: 'Going through the files',

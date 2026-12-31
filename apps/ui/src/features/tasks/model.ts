@@ -1,4 +1,6 @@
 import { parseDocument, stringify } from 'yaml'
+import type { Translator } from '@fledgent/i18n'
+import { names } from '../../lib/clients'
 import {
   clients,
   type AgentTerminal,
@@ -67,6 +69,14 @@ export function moveColumn(columns: Column[], from: string, to: string) {
   return next
 }
 export const people = ['You', ...clients]
+export const owner = (id: string, tr: Translator) =>
+  id === 'You'
+    ? tr('tasks.you')
+    : id === 'Unassigned'
+      ? tr('tasks.unassigned')
+      : Object.hasOwn(names, id)
+        ? names[id as keyof typeof names]
+        : id
 export type Run = {
   id: string
   key?: string
@@ -153,7 +163,7 @@ export const reference = (r: Run): Run => ({
 export const sameSession = (a: Run, b: Run) =>
   a.client === b.client && (a.id === b.id || (!!a.key && a.key === b.key))
 export const sameRun = (a: Run, b: Run) => a.client === b.client && a.id === b.id
-export const ref = (r: Run) => r.client + '/' + r.id
+export const ref = (r: Pick<Run, 'client' | 'id'>) => r.client + '/' + r.id
 // A step follows its session across resumes. Before a client publishes its
 // session key, keep the terminal identity in a separate namespace.
 const pendingSession = (r: Run) => r.client + ':run:' + encodeURIComponent(r.id)
@@ -218,6 +228,25 @@ export function taskLinks(task: Task, items: Task[]) {
   }
   return { edges, missing: [...missing] }
 }
+/** What changes in one task, and how it was before. */
+export type Edit = { before: Task; after: Partial<Task> }
+/**
+ * What changes when two tasks let go of each other. The link can be in the file of either, or in
+ * both. `family` is the link between parent and child, which stands beside the others.
+ */
+export function unlinkTasks(task: Task, name: string, other?: Task, family = false): Edit[] {
+  const free = (before: Task, from: string): Edit[] => {
+    if (family) return before.parent === from ? [{ before, after: { parent: undefined } }] : []
+    const { needs, related } = before
+    if (!needs.includes(from) && !related.includes(from)) return []
+    const keep = (n: string) => n !== from
+    return [{ before, after: { needs: needs.filter(keep), related: related.filter(keep) } }]
+  }
+  return [...free(task, name), ...(other ? free(other, task.name) : [])]
+}
+export const unlinkRun = (before: Task, run: Run): Edit[] => [
+  { before, after: { runs: before.runs.filter((r) => !sameRun(r, run)) } },
+]
 // Runs are newest first. Number them once, from oldest to newest within each session.
 export function numberedRuns(runs: Run[]) {
   const counts = new Map<string, number>()
@@ -536,6 +565,39 @@ export function noteMarkdown(h: Handoff) {
     h.body,
   )
 }
+
+// Only remove known client framing at the edges of a preview. In particular,
+// quoted prompts, code samples and the actual handoff body must stay intact.
+export function handoffText(body: string) {
+  let text = body.trim()
+  const continuation = /^This session is being continued from a previous conversation that ran out of context\.\s*The summary below covers the earlier portion of the conversation\.\s*/i
+  const summaryPreamble = /^Another language model started to solve this problem and produced a summary of its thinking process\.[^\n]{0,300}Here is the summary produced by the other language model, use the information in this summary to assist with your own analysis:\s*/i
+  if (continuation.test(text) || text.startsWith('<system-reminder>')) {
+    text = text
+      .replace(continuation, '')
+      .replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\s*/, '')
+      .replace(/^Summary:\s*/i, '')
+      .replace(/\n+If you need specific details from before compaction[^\n]*\.jsonl?(?:\s+Continue the conversation from where it left off without asking the user any further questions\.[^\n]*)?\s*$/i, '')
+  }
+  return text.replace(summaryPreamble, '').trim() || body
+}
+
+// Its first lines as plain text. A link keeps only its words, and a list only a dot for each entry.
+export function handoffExcerpt(body: string) {
+  return handoffText(body)
+    .slice(0, 1200)
+    .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
+    .slice(0, 600)
+    .replace(/^(?:#{1,6}\s+)?(?:1\.\s*)?Primary Request and Intent:?\s+(?=\S)/i, '')
+    .replace(/^\*\*Latest request[^\n]*?\*\*\s*(?=>)/i, '')
+    .replace(/^#{1,6}\s+(.+)$/gm, '$1 ·')
+    .replace(/^>\s?/gm, '')
+    .replace(/^[ \t]*[-*+][ \t]+/gm, '· ')
+    .replace(/·\s+·/g, '·')
+    .replace(/^·\s+/, '')
+    .replace(/\*\*|`/g, '')
+}
+
 export function belongsToTask(h: Handoff, task: Task, path: string) {
   return (
     h.tasks.includes(path) ||
@@ -566,20 +628,22 @@ export function replaceSummary(note: Handoff, r: Run, rows: ViewRow[], saved: nu
   if (!next || next.sequence <= note.sequence) return
   return { ...note, ...next, run: reference(r), saved }
 }
+/** What a session has before anything is written about it. */
+export const emptyNote = (r: Run): Handoff => ({
+  name: stable(r),
+  run: reference(r),
+  body: '',
+  sequence: 0,
+  saved: 0,
+  tasks: [],
+  linked: [],
+  used: [],
+})
 // A compact is a read-only source for a handoff until an action needs a file.
 export function compactNote(r: Run, row: ViewRow): Handoff | undefined {
-  const name = stable(r)
   const next = summary([row])
-  if (!name || !next) return
-  return {
-    name,
-    run: reference(r),
-    ...next,
-    saved: row.at || r.at,
-    tasks: [],
-    linked: [],
-    used: [],
-  }
+  if (!stable(r) || !next) return
+  return { ...emptyNote(r), ...next, saved: row.at || r.at }
 }
 export function summary(rows: ViewRow[]) {
   let newest: { body: string; sequence: number } | undefined
@@ -588,14 +652,19 @@ export function summary(rows: ViewRow[]) {
       newest = { body: clean(row.summary), sequence: row.place + 1 }
   return newest
 }
+type Message = Extract<ViewRow, { kind: 'ask' | 'say' }>
+/** The last four messages, and the request they answer. That one can be a long way back. */
+export function recent(rows: ViewRow[]) {
+  const messages = rows.filter((r): r is Message => r.kind === 'ask' || r.kind === 'say')
+  const last = messages.slice(-4)
+  const asked = messages.findLast((r) => r.kind === 'ask')
+  return !asked || last.includes(asked) ? last : [asked, ...last]
+}
 export function draft(rows: ViewRow[]) {
   const latest = summary(rows)
-  const text = rows
-    .flatMap((r) =>
-      (r.kind === 'ask' || r.kind === 'say') && r.place >= (latest?.sequence ?? 0)
-        ? [(r.kind === 'ask' ? 'Request' : 'Response') + '\n' + clean(r.text).slice(-1600)]
-        : [],
-    )
-    .slice(-4)
+  const since = recent(rows.filter((r) => r.place >= (latest?.sequence ?? 0)))
+  const text = since.map(
+    (r) => (r.kind === 'ask' ? '## Request' : '## Response') + '\n\n' + clean(r.text).slice(-1600),
+  )
   return [latest?.body, ...text].filter(Boolean).join('\n\n')
 }

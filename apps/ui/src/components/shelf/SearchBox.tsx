@@ -10,7 +10,6 @@ export function SearchBox({
   clear,
   clearable = !!value,
   submit,
-  note,
   first,
   ref,
 }: {
@@ -22,8 +21,6 @@ export function SearchBox({
   clearable?: boolean
   /** Without it, the list follows every letter. */
   submit?: () => void
-  /** What is good to know before the first letter. */
-  note?: string
   /** It comes before the filters beside it when there is little room. */
   first?: boolean
   ref?: Ref<HTMLInputElement>
@@ -34,7 +31,6 @@ export function SearchBox({
       className="field shelfSearch"
       role="search"
       data-first={first || undefined}
-      data-tip={note}
       onSubmit={(e: FormEvent) => {
         e.preventDefault()
         submit?.()
@@ -44,7 +40,6 @@ export function SearchBox({
       <input
         ref={ref}
         aria-label={label}
-        aria-description={note}
         placeholder={placeholder}
         maxLength={400}
         value={value}

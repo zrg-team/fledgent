@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import type { Handoff, Run } from './model'
 
-type Dialog = {
+export type Dialog = {
   id: string
-  view: 'library' | 'generate' | 'compose' | 'read' | 'link' | 'run' | 'launch' | 'connect' | 'assign'
+  view: 'library' | 'compose' | 'read' | 'link' | 'run' | 'launch' | 'connect' | 'assign'
   task?: string
   raw?: boolean
   note?: string
-  /** Keep the exact preview the user opened through review and launch. */
+  /** Keep the exact preview the user opened through review, draft and launch. */
   preview?: Handoff
   run?: Run
 }

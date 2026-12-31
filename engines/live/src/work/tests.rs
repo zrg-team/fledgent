@@ -255,6 +255,45 @@ fn lists_what_each_session_has_changed() {
     assert!(file("../secret").is_null());
 }
 #[test]
+fn offers_project_views_only_for_the_sessions_own_checkout() {
+    let place = Place::new("views");
+    let other = place.0.join("other");
+    place.put("project/.git/worktrees/other/gitdir", &other.join(".git").to_string_lossy());
+    place.put("other/image.png", "\0other");
+    place.put("project/image.png", "\0primary");
+    place.put("project/large.html", &format!("<!doctype html>\n{}", "x".repeat(3 << 20)));
+    place.put("project/diagram.svg", "<svg/>");
+    place.put("project/paper.pdf", "%PDF-1.7\n");
+    place.put("project/data.bin", "data\0more");
+    let log = "claude/projects/p/one.jsonl";
+    place.add(log, &[says(0, "Go")]);
+    for name in ["large.html", "diagram.svg", "paper.pdf", "data.bin", "image.png"] {
+        let file = if name == "image.png" {
+            other.join(name).to_string_lossy().replace('\\', "/")
+        } else {
+            place.file(name)
+        };
+        let input = format!(r#"{{"file_path":"{file}"}}"#);
+        let result = format!(r#"{{"type":"create","filePath":"{file}","structuredPatch":[]}}"#);
+        place.add(log, &[calls(1, name, "Edit", &input, 1), answers(2, name, false, &result)]);
+    }
+    let mut works = Works::default();
+    let mut read = |path: &str| {
+        let q = place.ask("claude", &["one"], serde_json::json!({ "file": path }));
+        serde_json::to_value(works.tell(&q, 0)).unwrap()
+    };
+    for name in ["large.html", "paper.pdf", "data.bin"] {
+        assert_eq!(read(name), serde_json::json!({"file": null, "project": true}));
+    }
+    let svg = read("diagram.svg");
+    assert_eq!(svg["project"], true);
+    assert_eq!(svg["file"]["patch"][0], serde_json::json!([1, "+<svg/>"]));
+    assert_eq!(read("image.png"), serde_json::json!({"file": null, "project": false}));
+    place.put("project/unrelated.html", "<html/>");
+    assert_eq!(read("unrelated.html"), serde_json::json!({"file": null, "project": false}));
+}
+
+#[test]
 fn counts_the_work_of_codex() {
     let place = Place::new("codex");
     fs::create_dir_all(place.0.join("codex")).unwrap();

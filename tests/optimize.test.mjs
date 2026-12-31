@@ -219,7 +219,7 @@ test('only a session that the user started for it changes what its agent has', a
 })
 
 test(
-  'Optimize project starts a session with Freehand, also when it is off',
+  'Optimize project starts a session with both features, also when they are off',
   { timeout: 90000 },
   async (t) => {
     const h = await home(t, { claude })
@@ -232,6 +232,7 @@ test(
       version: await version(),
       enabled: false,
     })
+    await h.ask({ op: 'onDemand', id, version: await version(), enabled: false })
     await h.ask({
       op: 'install',
       id,
@@ -273,7 +274,7 @@ test(
       optimize: true,
     })
     assert.equal(card.optimize, true)
-    assert.match(guide, /\[Optimize project\][\s\S]*Freehand is off for this agent/)
+    assert.match(guide, /\[Optimize project\][\s\S]*MCP & Skills Optimization is off for this agent/)
     assert.doesNotMatch(guide, /Do not reconfigure servers/)
     assert.match(args[args.indexOf('--mcp-config') + 1], /"--optimize"/)
   },

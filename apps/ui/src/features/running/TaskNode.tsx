@@ -1,4 +1,4 @@
-import { Check, GitBranch } from 'lucide-react'
+import { Check, CircleX, GitBranch, Square } from 'lucide-react'
 import type { LiveTree } from '@fledgent/contracts'
 import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
@@ -7,7 +7,7 @@ import { elapsed } from '../../lib/elapsed'
 import { sign } from '../../lib/sign'
 import { Elapsed } from './Elapsed'
 import { iconOf } from './icons'
-import type { Task } from './model'
+import { endLabel, type Task } from './model'
 import { taskPort, type Open } from './nodes'
 import { Phases } from './Phases'
 import { SiteLink } from './SiteLink'
@@ -37,14 +37,22 @@ export const TaskNode = memo(function TaskNode({
   open,
 }: Props) {
   const { t, fmt } = useI18n()
-  const Icon = task.ended ? Check : iconOf(task)
+  const Icon = !task.ended
+    ? iconOf(task)
+    : task.failed
+      ? CircleX
+      : task.failed === false
+        ? Check
+        : Square
   const tree = task.tree && trees.find((x) => x.id === task.tree)
   const title = task.title || t(`running.one_${task.kind}`)
   return (
     <div
       className="node rnTask"
       data-kind={task.kind}
+      data-site={(!task.ended && !!task.port) || undefined}
       data-ended={!!task.ended}
+      data-failed={task.failed}
       style={depth ? { marginLeft: depth * 16 } : undefined}
       {...port(taskPort(session, task.id), kids)}
       data-move={depth === undefined ? undefined : taskPort(session, task.id)}
@@ -92,7 +100,7 @@ export const TaskNode = memo(function TaskNode({
 
 function Line({ task }: { task: Task }) {
   const { t } = useI18n()
-  if (task.ended) return <small>{t('running.ended')}</small>
+  if (task.ended) return <small>{t(endLabel(task))}</small>
   if (task.kind === 'agent') return <NowLine doing={task.doing} steps={task.steps} />
   if (task.kind === 'question') return <small>{t('running.answering')}</small>
   if (task.kind === 'workflow')

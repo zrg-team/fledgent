@@ -1,6 +1,7 @@
 //! What can be better: found, made, left as it is and taken back.
+mod words;
 use super::*;
-use crate::tidy::{Change, Due, Fate, Found, Next, Room, Think, What};
+use crate::tidy::{Change, Due, Fate, Found, Named, Next, Room, Think, What};
 use std::time::{Duration, SystemTime};
 
 const RUN: &str =
@@ -52,7 +53,8 @@ impl Desk {
         let q: Think = serde_json::from_value(q).unwrap();
         self.look();
         let proposals = serde_json::from_value(changes).unwrap();
-        match self.index.found(&q, Found { looked, missed, proposals }).unwrap() {
+        let found = Found { looked, missed, proposals };
+        match self.index.found(&q, found, Named::default()).unwrap() {
             Next::Taken { make, missed, .. } => (make, missed),
             Next::Ask { .. } => panic!("there is nothing left to ask"),
         }
@@ -199,6 +201,24 @@ fn a_repeated_note_goes_and_its_links_follow() {
     assert!(d.room("shop").changes.is_empty());
 }
 #[test]
+fn what_finds_a_note_that_goes_finds_the_one_that_stays() {
+    let (mut d, dir) = shop("found-by");
+    for (name, text, words) in [("run", RUN, "check, kiểm tra"), ("again", AGAIN, "Check, vitest")]
+    {
+        let text = note(name, "feedback", text);
+        let text = text.replace("\nmetadata:", &format!("\nsearch: {words}\nmetadata:"));
+        d.put(dir.join(name.to_owned() + ".md"), &text);
+    }
+    let before = d.files();
+    d.find("shop", json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]));
+    let open = d.room("shop").changes.remove(0);
+    let done = d.make("shop", &open);
+    assert!(d.get(dir.join("run.md")).contains("\nsearch: check, kiểm tra, vitest\nmetadata:"));
+    d.undo(&done).unwrap();
+    assert_eq!(d.files(), before);
+}
+
+#[test]
 fn a_link_that_was_repaired_does_not_block_the_way_back() {
     let (mut d, dir) = shop("near");
     d.find("shop", json!([change("merge", &["run.md", "again.md"], RUN, json!({}))]));
@@ -313,7 +333,7 @@ fn nobody_loses_a_memory_that_goes() {
     assert_eq!((done.tell.len(), done.untell.len()), (1, 0));
     let card = d.cards("shop").into_iter().find(|c| c.clients.len() == 3).unwrap();
     assert_eq!(
-        (&*card.title, d.index.text(&card)),
+        (&*card.title, &*d.index.text(&card)),
         ("Cents", "All prices are in cents, never floats.")
     );
     assert_eq!(d.at.told[0].text, "All prices are in cents, never floats.");

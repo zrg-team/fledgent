@@ -182,6 +182,7 @@ dependencies = [
  "fledgent-scan",
  "rayon",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "unicode-normalization",

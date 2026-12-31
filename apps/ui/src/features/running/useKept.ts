@@ -1,12 +1,14 @@
 import type { Live } from '@fledgent/contracts'
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { keepEnded, type Kept } from './model'
 
-/** The sessions of the newest picture, and for a moment those that just ended. */
+/** Always show processes, sessions and worktrees from the same scan. Only a committed
+ * picture can supply ended rows to the next one, even if React interrupted an update. */
 export function useKept(live: Live | undefined) {
-  const [sessions, keep] = useState<Kept[]>()
-  useEffect(() => {
-    if (live) keep((old) => keepEnded(old ?? [], live))
-  }, [live])
+  const previous = useRef<Kept[]>([])
+  const sessions = useMemo(() => live && keepEnded(previous.current, live), [live])
+  useLayoutEffect(() => {
+    previous.current = sessions ?? []
+  }, [sessions])
   return sessions
 }

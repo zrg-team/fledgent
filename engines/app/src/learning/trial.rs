@@ -215,7 +215,7 @@ mod tests {
     fn a_skill_that_helps_is_better_on_either_side() {
         let steps = AtomicUsize::new(0);
         let step = || _ = steps.fetch_add(1, Ordering::Relaxed);
-        let rivals = [Named { name: "other".into(), description: "x".into() }];
+        let rivals = [Named { name: "other".into(), description: "x".into(), ..Named::default() }];
         for side in [0.1, 0.9] {
             let done = try_skill(&skill(), &rivals, &answers, &step, &|| side).unwrap();
             let wanted = Outcome { tasks: 3.0, with: 1.0, without: 1.0 / 3.0, trigger: 1.0 };

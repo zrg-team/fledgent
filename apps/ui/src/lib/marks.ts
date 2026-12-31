@@ -1,4 +1,20 @@
-import { marksIn } from '@fledgent/contracts'
+import { marksIn, type Marks } from '@fledgent/contracts'
+
+/** The marks of a text that are in one piece of it, counted from the start of that piece. */
+export const within = (marks: Marks, from: number, to = Infinity): Marks =>
+  marks.flatMap(([a, b]): Marks => {
+    const [x, y] = [Math.max(a, from), Math.min(b, to)]
+    return x < y ? [[x - from, y - from]] : []
+  })
+
+/** The same text for a narrow line. It begins a few words before the first mark, so that one is seen. */
+export function fromMark(text: string, marks: Marks, before = 18): [string, Marks] {
+  const first = Math.min(...marks.map(([at]) => at))
+  if (!marks.length || first <= 2 * before) return [text, marks]
+  const word = text.indexOf(' ', first - before) + 1,
+    from = word && word <= first ? word : first
+  return ['…' + text.slice(from), within(marks, from - 1)]
+}
 
 const name = 'found'
 /** Colors the words in what is on the page, without changing the page itself. */

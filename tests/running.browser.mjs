@@ -1,0 +1,334 @@
+// Run against the standalone sample after building the UI.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { after, before, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+
+const { chromium } = createRequire(import.meta.url)('playwright')
+const preview = pathToFileURL(resolve('dist/preview.html')).href
+
+// Each page has its own browser context. Start Chromium only once, even during a release build.
+let browser
+before(async () => {
+  browser = await chromium.launch()
+})
+after(async () => browser?.close())
+
+async function open(t, options = {}) {
+  const errors = []
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  const page = await browser.newPage({
+    locale: 'en-US',
+    viewport: { width: 1366, height: 820 },
+    ...options,
+  })
+  page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
+  await page.goto(preview)
+  page.setDefaultTimeout(7500)
+  await page.locator('.sideAgents .sideItem').first().click()
+  await page.locator('#agentTab-running').click()
+  await page.locator('.rnBoard .wires path[data-wire][d]').first().waitFor({ state: 'attached' })
+  await page.locator('.rnRow').first().locator('[data-kind=files]').waitFor()
+  return page
+}
+
+test('Running traces a host across checkouts and a single task back to its owners', async (t) => {
+  const page = await open(t)
+  const board = page.locator('.rnBoard')
+  const host = board.locator('.rnHost[data-port="host:fledgent"]')
+  const cards = board.locator('.rnCard')
+  const lead = board.locator('.rnRow').first()
+  const ids = await cards.evaluateAll((els) => els.map((el) => el.dataset.port))
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(await board.locator('.rnGroup .rnPath').count(), 3)
+  assert.equal(await host.locator('span').textContent(), '3')
+  await host.click()
+  await page.mouse.move(0, 0)
+  assert.equal(await host.getAttribute('aria-pressed'), 'true')
+  assert.equal(await board.locator('.rnCard[data-lit]').count(), 3)
+  assert.equal(await board.locator('.rnCard[data-dim]').count(), 2)
+  assert.equal(await board.locator('.rnPath[data-port=runs][data-lit]').count(), 1)
+  assert.equal(await board.locator('.rnOutside[data-dim]').count(), 1)
+
+  // A child lights its ancestors without following their other outgoing wires.
+  await lead.locator('.rnKids .rnOpen').first().focus()
+  await lead.locator('.rnKids .rnTask[data-dim]').waitFor()
+  assert.equal(await lead.locator('[data-kind=workflow][data-lit]').count(), 1)
+  assert.equal(await lead.locator('.rnKids .rnTask[data-lit]').count(), 1)
+  assert.equal(await board.locator('.rnCard[data-lit]').count(), 1)
+  assert.equal(await board.locator('.rnHost[data-lit]').count(), 1)
+  assert.equal(await board.locator('.rnPlace[data-lit]').count(), 1)
+  await page.keyboard.press('Escape')
+  assert.equal(await host.getAttribute('aria-pressed'), 'false')
+  assert.equal(await board.locator('[data-dim]').count(), 0)
+})
+
+test('Running keeps session cards the same width with and without connected nodes', async (t) => {
+  const page = await open(t)
+  const standalone = page.locator('.rnRow > .rnCard:only-child').first()
+  const withFiles = page.locator('.rnRow').first().locator('.rnCard')
+  const width = (card) => card.evaluate((el) => el.offsetWidth)
+  assert.equal(await width(standalone), await width(withFiles))
+})
+
+test('Running expands tasks without hiding file changes or servers and opens session details', async (t) => {
+  const page = await open(t)
+  const row = page.locator('.rnRow').first()
+  const more = row.locator('.rnMore')
+  const tasks = row.locator('.rnBranch .rnTask')
+  const files = row.locator('[data-kind=files]')
+  assert.equal(await tasks.count(), 3)
+  assert.match(await more.textContent(), /3 more tasks/)
+  await more.click()
+  await row.locator('.rnMore[aria-expanded=true]').waitFor()
+  assert.equal(await tasks.count(), 6)
+  assert.match(await files.textContent(), /31 files changed/)
+  assert.match(await files.textContent(), /projects\.ts/)
+  assert.match(await row.locator('[data-kind=server]').textContent(), /3 MCP servers/)
+  await more.click()
+  await row.locator('.rnMore[aria-expanded=false]').waitFor()
+  assert.equal(await tasks.count(), 3)
+  const title = await row.locator('.rnWho b').textContent()
+  await row.locator('.rnCard .rnOpen').click()
+  const details = page.locator('.rnPane')
+  await details.locator('.rnHead h2').waitFor()
+  assert.equal(await details.locator('.rnHead h2').textContent(), title)
+  await row.locator('.rnCard[data-chosen]').waitFor()
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'detached' })
+})
+
+test('Vietnamese Running stacks tasks and keeps controls in view with reduced motion', async (t) => {
+  const page = await open(t, { locale: 'vi-VN', reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: 'Xem thêm 3 tác vụ' }).click()
+  const board = page.locator('.rnBoard')
+  await board.locator('.rnMore[aria-expanded=true]').waitFor()
+  for (const width of [940, 740, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    await page.waitForFunction(() => {
+      const box = document.querySelector('.rnBoard').getBoundingClientRect()
+      return box.left >= 0 && box.right <= innerWidth + 1
+    })
+    const overflow = await board
+      .locator('.rnHost, .rnPath, .rnMore, .rnCard, .rnTakes, .rnTask, .rnOutside')
+      .evaluateAll((els) =>
+        els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+      )
+    assert.deepEqual(overflow, [], String(width))
+  }
+  const lead = board.locator('.rnRow').first()
+  const card = await lead.locator('.rnCard').boundingBox()
+  const tasks = await lead.locator('.rnBranches').boundingBox()
+  assert.ok(tasks.y >= card.y + card.height)
+  const moving = await board.evaluate((el) =>
+    el
+      .getAnimations({ subtree: true })
+      .some((a) => a.playState === 'running' && a.effect.getTiming().iterations === Infinity),
+  )
+  assert.equal(moving, false)
+
+  // Keep navigation usable even when localized text and the counter share the toolbar.
+  await page.locator('.rnFind input[type=search]').fill('file:projects.ts')
+  await page
+    .locator('.rnFindCount')
+    .filter({ hasText: /^1\s*\/\s*2$/ })
+    .waitFor()
+  for (const control of ['input[type=search]', '.rnFindPrev', '.rnFindNext', '.rnFindClear']) {
+    const box = await page.locator('.rnFind').locator(control).boundingBox()
+    assert.ok(box && box.width > 0 && box.x >= 0 && box.x + box.width <= 321, control)
+  }
+  await page.locator('.rnFindNext').click()
+  await page
+    .locator('.rnFindCount')
+    .filter({ hasText: /^2\s*\/\s*2$/ })
+    .waitFor()
+})
+
+test('Running search cycles through matching files and drops old results when the query changes', async (t) => {
+  const page = await open(t)
+  const board = page.locator('.rnBoard')
+  const input = page.locator('.rnFind input[type=search]')
+  const current = board.locator('[data-kind=files][data-current-match]')
+  const counter = (text) => page.locator('.rnFindCount').filter({ hasText: text }).waitFor()
+
+  await page.keyboard.press('Control+f')
+  await page.locator('.rnFind input[type=search]:focus').waitFor()
+  await input.fill('file:projects.ts')
+  await counter(/^1\s*\/\s*2$/)
+  await current.waitFor()
+  await page
+    .locator('.rnFindPopover mark')
+    .filter({ hasText: /^projects\.ts$/i })
+    .first()
+    .waitFor()
+  assert.equal(await board.locator('[data-kind=files][data-match]').count(), 2)
+  assert.equal(await board.locator('.rnCard[data-match]').count(), 0)
+  const first = await current.getAttribute('data-port')
+  await input.press('Enter')
+  await counter(/^2\s*\/\s*2$/)
+  const second = await current.getAttribute('data-port')
+  assert.notEqual(second, first)
+  await input.press('Shift+Enter')
+  await counter(/^1\s*\/\s*2$/)
+  assert.equal(await current.getAttribute('data-port'), first)
+  await page.locator('.rnFindNext').click()
+  await counter(/^2\s*\/\s*2$/)
+  assert.equal(await current.getAttribute('data-port'), second)
+  await page.locator('.rnFindPrev').click()
+  await counter(/^1\s*\/\s*2$/)
+  assert.equal(await current.getAttribute('data-port'), first)
+
+  await input.fill('state:waiting file:projects.ts')
+  const waiting = board.locator('.rnRow').filter({ has: page.locator('.rnCard[data-state=waiting]') })
+  await waiting.locator('[data-kind=files][data-current-match]').waitFor()
+  assert.equal(await board.locator('[data-kind=files][data-match]').count(), 1)
+  await input.fill('file:no-such-file-in-this-project.xyz')
+  await counter(/^0$/)
+  assert.equal(await board.locator('[data-match], [data-current-match]').count(), 0)
+  await input.press('Escape')
+  assert.equal(await input.inputValue(), '')
+  await board.locator('[data-dim]').first().waitFor({ state: 'detached' })
+})
+
+test('Running search traces the right host and reveals a command in a folded task list', async (t) => {
+  const page = await open(t)
+  const board = page.locator('.rnBoard')
+  const input = page.locator('.rnFind input[type=search]')
+  const lead = board.locator('.rnRow').first()
+  await lead.locator('.rnMore[aria-expanded=false]').waitFor()
+  await input.fill('app:code')
+  await board.locator('.rnHost[data-port="app:code"][data-lit]').waitFor()
+  assert.equal(await board.locator('.rnCard[data-lit]').count(), 1)
+  assert.equal(await board.locator('.rnHost[data-port="host:fledgent"][data-dim]').count(), 1)
+  assert.equal(await board.locator('.rnOutside[data-dim]').count(), 1)
+
+  await input.fill('app:fledgent port:8080')
+  await page.locator('.rnFindCount').filter({ hasText: /^0$/ }).waitFor()
+  assert.equal(await board.locator('[data-match], [data-current-match]').count(), 0)
+  await input.fill('app:code port:8080')
+  await board.locator('[data-kind=program][data-current-match]').waitFor()
+  assert.equal(await board.locator('.rnHost[data-port="app:code"][data-lit]').count(), 1)
+  assert.equal(await lead.locator('.rnCard[data-dim]').count(), 1)
+  await input.fill('port:5173')
+  await lead.locator('.rnMore[aria-expanded=true]').waitFor()
+  await lead.locator('[data-kind=command][data-current-match]').waitFor()
+  assert.equal(await board.locator('[data-kind=program][data-match]').count(), 0)
+  assert.equal(await board.locator('.rnHost[data-port="app:code"][data-dim]').count(), 1)
+  assert.equal(await lead.locator('[data-kind=workflow][data-dim]').count(), 1)
+  await page.locator('.rnFindClear').click()
+  assert.equal(await input.inputValue(), '')
+  await board
+    .locator('[data-match], [data-current-match], [data-dim]')
+    .first()
+    .waitFor({ state: 'detached' })
+})
+
+test('Running finds a short word inside a conversation and opens the matching message', async (t) => {
+  const page = await open(t)
+  const board = page.locator('.rnBoard')
+  const input = page.locator('.rnFind input[type=search]')
+  const title = await board.locator('.rnRow').first().locator('.rnWho b').textContent()
+  // The name is only in the conversation, never in the session title or the task summaries.
+  assert.doesNotMatch(await board.innerText(), /\bwu\b/i)
+  await input.fill('wu')
+  const current = board.locator('.rnCard[data-current-match]')
+  const popover = page.locator('.rnFindPopover')
+  await popover.locator('mark').filter({ hasText: /^wu$/i }).waitFor()
+  assert.equal(await current.locator('.rnWho b').textContent(), title)
+  assert.equal(await board.locator('.rnCard[data-match]').count(), 1)
+  await page.locator('.rnFindConversation').click()
+  const pane = page.locator('.rnPane')
+  await pane.locator('.rnTalk .tkItemBox[data-hit]').filter({ hasText: /wu/i }).waitFor()
+  assert.equal(await pane.locator('.rnHead h2').textContent(), title)
+  const conversation = pane.getByRole('button', { name: 'Conversation', exact: true })
+  assert.equal(await conversation.getAttribute('aria-pressed'), 'true')
+  await page.locator('.detailsClose').click()
+  await pane.waitFor({ state: 'detached' })
+  await page.locator('.rnFindClear').click()
+  await popover.waitFor({ state: 'hidden' })
+  assert.equal(await input.inputValue(), '')
+  await board
+    .locator('[data-match], [data-current-match], [data-dim]')
+    .first()
+    .waitFor({ state: 'detached' })
+})
+
+test('Running scopes messages by app, browses older hits and distinguishes tool output', async (t) => {
+  const page = await open(t)
+  const input = page.locator('.rnFind input[type=search]')
+  const pop = page.locator('.rnFindPopover')
+  const counter = page.locator('.rnFindCount')
+  await input.fill('app:code message:wu')
+  await counter.filter({ hasText: /^0$/ }).waitFor()
+  await pop.waitFor({ state: 'hidden' })
+  await input.fill('app:fledgent message:wu')
+  await pop.locator('mark').filter({ hasText: /^wu$/i }).waitFor()
+  await input.fill('message:project')
+  await pop.locator('.rnFindSteps').waitFor()
+  const excerpt = pop.locator('p').first()
+  const first = await excerpt.textContent()
+  await pop.getByRole('button', { name: 'Older message' }).click()
+  await pop.locator('.rnFindSteps span').filter({ hasText: /^2\// }).waitFor()
+  assert.notEqual(await excerpt.textContent(), first)
+  await pop.getByRole('button', { name: 'Newer message' }).click()
+  assert.equal(await excerpt.textContent(), first)
+  await input.fill('message:214ms')
+  await counter.filter({ hasText: /^0$/ }).waitFor()
+  await input.fill('tools:214ms')
+  await pop.locator('mark').filter({ hasText: '214ms' }).waitFor()
+  assert.equal(await pop.locator('header b').textContent(), 'Tool output')
+  await page.setViewportSize({ width: 365, height: 760 })
+  await page.waitForFunction(() => {
+    const box = document.querySelector('.rnFindPopover')?.getBoundingClientRect()
+    return box && box.left >= 0 && box.right <= 365 && box.bottom <= 760
+  })
+  await pop.getByRole('button', { name: 'Hide match details' }).click()
+  await pop.waitFor({ state: 'detached' })
+  await input.fill('message:wu')
+  await input.fill('file:never-found-xyz')
+  await counter.filter({ hasText: /^0$/ }).waitFor()
+  await pop.waitFor({ state: 'hidden' })
+})
+
+test('Conversation excerpts lead when the same word also matches the map', async (t) => {
+  const page = await open(t)
+  const input = page.locator('.rnFind input')
+  const pop = page.locator('.rnFindPopover')
+  // "project" occurs in the root node's type and in several messages below that node.
+  await input.fill('project')
+  await page
+    .locator('.rnFindCount')
+    .filter({ hasText: /^1\/[2-9]\d*$/ })
+    .waitFor()
+  await pop.locator('.rnFindConversation').waitFor()
+  const board = page.locator('.rnBoard')
+  const first = await board.locator('[data-current-match]').getAttribute('data-port')
+  assert.notEqual(first, 'folder')
+  await pop.locator('p').first().locator('mark').first().waitFor()
+  assert.equal(
+    await pop.evaluate((el) => {
+      const box = getComputedStyle(el)
+      const arrow = getComputedStyle(el, '::before')
+      const icon = getComputedStyle(el.querySelector('header svg'))
+      return (
+        box.borderTopColor === icon.color &&
+        box.borderTopWidth === '2px' &&
+        arrow.borderRightColor === icon.color
+      )
+    }),
+    true,
+  )
+  await input.press('Shift+Enter')
+  await board.locator('[data-port="folder"][data-current-match]').waitFor()
+  await pop.locator('.rnFindRelated').click()
+  await pop.locator('.rnFindConversation').waitFor()
+  assert.equal(await board.locator('[data-current-match]').getAttribute('data-port'), first)
+  await input.fill('app:code')
+  await board.locator('[data-port="app:code"][data-current-match]').waitFor()
+  await pop.locator('mark').first().waitFor()
+  assert.equal(await pop.locator('.rnFindConversation,.rnFindRelated').count(), 0)
+})

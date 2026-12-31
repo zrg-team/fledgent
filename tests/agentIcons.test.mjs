@@ -96,6 +96,22 @@ test('work wakes only its own project and is shared wherever the same icon appea
   assert.equal(picturesOf(projects, [], {}, new Date(2026, 0, 1, 13)).get('b').scene, 'party')
 })
 
+test('the main menu animates working projects even with a custom working motion', () => {
+  const icon = { ...defaultIcon(0), working: 'dance' }
+  const agents = [{ id: 'a', icon }, { id: 'b' }, { id: 'c' }]
+  const jobs = { works: [{ id: 'b', phase: 'testing' }] }
+  const menu = (sessions) => {
+    const pictures = picturesOf(agents, sessions, jobs, night)
+    return [...pictures.values()].map((props) => renderToStaticMarkup(createElement(Bot, props)))
+  }
+  const [custom, testing, idle] = menu([working])
+  assert.match(custom, /data-working="true"/)
+  assert.match(custom, /data-motion="dance"/)
+  assert.match(testing, /data-working="true"/)
+  assert.doesNotMatch(idle, /data-working=/)
+  assert.doesNotMatch(menu([working, { agent: 'a', look: { state: 'waiting' } }])[0], /data-working=/)
+})
+
 test('scans, background tasks, notices and outside sessions are scoped to a project', () => {
   const from = (extra, sessions = []) =>
     Array.from(picturesOf(projects, sessions, extra, night).values(), (x) => x.scene)
@@ -112,6 +128,8 @@ test('scans, background tasks, notices and outside sessions are scoped to a proj
   const live = [{ state: 'working', tasks: [], doing: { act: 'web' } }]
   assert.deepEqual(from({ liveProject: 'c', live }), ['sleep', 'sleep', 'searching'])
   assert.deepEqual(from({ liveProject: 'c', live, outside: [] }), ['sleep', 'sleep', 'sleep'])
+  const background = ['b', 'c'].map((agent) => ({ agent, state: 'working' }))
+  assert.deepEqual(from({ liveProject: 'c', live, background }), ['sleep', 'working', 'searching'])
   assert.deepEqual(
     from(
       {

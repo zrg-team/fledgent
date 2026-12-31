@@ -1,15 +1,16 @@
 import type { AgentTerminal, Client } from '@fledgent/contracts'
 import { Columns2, LogIn, Plus, Square, SquareTerminal } from 'lucide-react'
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Choices } from '../../components/Choices'
 import { PageBar } from '../../components/PageBar'
 import { ToolButton } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { pageKey } from '../../lib/screen'
+import { part } from '../../lib/part'
 import { useNarrow } from '../../lib/useNarrow'
 import { useWanted } from '../../lib/wanted'
-import { BringIn } from './BringIn'
+import { against, factsAway, factsHere, factsStored, fitting, widened, type Filter } from './filter'
 import { type Find, FindContext } from './find'
 import { focusTerminal } from './focus'
 import { countsOf, inOrder, outsideMood } from './list'
@@ -17,12 +18,11 @@ import { NoSession } from './NoSession'
 import { beside, findWork, keyOf, moodOf, sortOf, sorts, worksOf, type Sort, type Spot } from './model'
 import { OutsidePane } from './OutsidePane'
 import { ownerHere, ownerOutside } from './owner'
-import { OwnRunPane, sourceOfRun } from './OwnRunPane'
 import { Pane } from './Pane'
 import { PaneTitle, PickerContext } from './Picker'
 import { wide } from './room'
 import { type ListHandle, SessionList } from './SessionList'
-import { nameOfSource } from './source'
+import { nameOfSource, sourceOfRun } from './source'
 import { StatusLine } from './StatusLine'
 import { StoredPane } from './StoredPane'
 import { TaskPane } from './TaskPane'
@@ -31,6 +31,10 @@ import { Beside, type Made, type Maker, useBeside } from './useMade'
 
 /** With the results beside the terminal, the list needs a page that is wider than this. */
 const wideWithResults = 1268
+
+const everything: Filter = {}
+const BringIn = part(() => import('./BringIn').then((m) => m.BringIn))
+const OwnRunPane = part(() => import('./OwnRunPane').then((m) => m.OwnRunPane))
 
 /**
  * Where the user works with agents: one at a time next to the list, or all side by side. Their
@@ -74,7 +78,14 @@ export function Terminals({
   const rows = useRef<ListHandle>(null)
   // In the grid only running sessions are visible, so the keyboard goes to one of those.
   const seen = all ? running : list
-  const active = seen.some((x) => x.id === chosen) ? chosen : seen[0]?.id
+  const [kept, keep] = useState<{ agent?: string; filter: Filter; list?: boolean }>({ filter: {} })
+  // What was chosen on the page of one project says nothing about another one.
+  const filter = kept.agent === agent ? kept.filter : everything
+  const narrowTo = useCallback((filter: Filter) => keep({ agent, filter }), [agent])
+  const fits = useMemo(() => fitting(filter), [filter])
+  const active = seen.some((x) => x.id === chosen)
+    ? chosen
+    : (seen.find((x) => fits(factsHere(x))) ?? seen[0])?.id
 
   const x = list.find((x) => x.id === active)
   const source = sourceOf(all ? undefined : spot, x),
@@ -87,9 +98,29 @@ export function Terminals({
     setView('one')
     setFind(find)
   })
+  useWanted('member', ({ id, list }) => {
+    setView('one')
+    keep({ agent, filter: { member: id }, list })
+  })
+  // A new session, or one that was found elsewhere, must not be missing in the list.
+  useEffect(() => {
+    const other = spot?.kind === 'outside' && ctx.outside.list.find((x) => keyOf(x) === spot.name)
+    const facts =
+      spot?.kind === 'stored'
+        ? factsStored(spot.session)
+        : other
+          ? factsAway(other)
+          : x && spot?.kind !== 'outside' && factsHere(x)
+    const no = facts ? against(filter, facts) : []
+    if (no.length) narrowTo(widened(filter, no))
+  }, [active, spot])
 
   // The list is done as soon as something else is on the page, or when it has its own place.
   useEffect(() => pick(false), [all, narrow, active, spot])
+  // Whoever asks for all sessions of a member wants to see them, also where the list has to open.
+  useEffect(() => {
+    if (kept.list && narrow) pick(true)
+  }, [kept])
   // A new view has the same terminals, so the keyboard goes back to the one that had it.
   useEffect(focusTerminal, [all, spot, !find])
   // A page without a terminal leaves the keyboard on the button that opens the list again.
@@ -119,12 +150,16 @@ export function Terminals({
         if (!typing) return focusTerminal()
         return narrow && !all ? pick(true) : rows.current?.focus()
       }
-      const next = beside(all ? seen : inOrder(seen), active, e.key === 'ArrowDown' ? 1 : -1)
+      const next = beside(
+        all ? seen : inOrder(seen.filter((x) => fits(factsHere(x)))),
+        active,
+        e.key === 'ArrowDown' ? 1 : -1,
+      )
       if (next) choose(next)
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
-  }, [list, active, all, named, narrow])
+  }, [list, active, all, named, narrow, fits])
 
   // One with a copy in the app goes on there, so nothing waits to be brought in.
   const others = ctx.outside.list.filter((x) => !x.copy).length
@@ -165,6 +200,8 @@ export function Terminals({
       ctx={ctx}
       ref={rows}
       agent={agent}
+      filter={filter}
+      narrow={narrowTo}
       all={tiles.length > 1 ? () => setView('all') : undefined}
       done={narrow ? leave : undefined}
     />
@@ -263,29 +300,31 @@ export function Terminals({
                         }}
                       />
                     ) : (
-                      <Pane
+                      <Beside
                         ctx={ctx}
-                        x={x}
-                        agent={agent}
-                        active={x.id === active}
+                        of={{
+                          agent: x.agent,
+                          terminal: x,
+                          session: x.resume ? { client: x.client, key: x.resume } : undefined,
+                          working: false,
+                        }}
+                        state={results}
                         enlarge={() => {
                           choose(x.id)
                           setView('one')
                         }}
-                        made={
-                          ctx.db.agents.some((a) => a.id === x.agent)
-                            ? {
-                                count: 0,
-                                open: false,
-                                toggle() {
-                                  choose(x.id)
-                                  setView('one')
-                                  results.change({ open: true })
-                                },
-                              }
-                            : undefined
-                        }
-                      />
+                      >
+                        {(made, enlarge) => (
+                          <Pane
+                            ctx={ctx}
+                            x={x}
+                            agent={agent}
+                            active={x.id === active}
+                            enlarge={enlarge}
+                            made={made}
+                          />
+                        )}
+                      </Beside>
                     )
                   }
                 </Tile>

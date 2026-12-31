@@ -13,7 +13,7 @@ import { Tool } from './Toolbar'
 import type { useResults } from './useResults'
 import { Viewer } from './Viewer'
 
-type Picked = { path?: string; line?: number }
+type Picked = { path?: string; line?: number; file?: Result }
 
 /** What one session has made, in the panel beside it: the list, or the chosen file in its place. */
 export function SessionResults({
@@ -39,7 +39,8 @@ export function SessionResults({
 }) {
   const { t } = useI18n()
   const [since] = useState(Date.now)
-  const file = results?.files.find((x) => x.path === picked?.path)
+  // A link can point to a file outside the list of changes.
+  const file = results?.files.find((x) => x.path === picked?.path) ?? picked?.file
   const site = picked?.path === website ? results?.site : undefined
   const panel = useRef<HTMLDivElement>(null)
   function back() {

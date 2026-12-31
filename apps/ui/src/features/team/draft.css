@@ -1,0 +1,162 @@
+/* Only the chat owns the heading. The preview and the adjoining session both
+   extend from the top to the bottom of the project workspace. */
+.teamPage.teamMain.draftChat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.teamPage.draftChat {
+  .teamBody {
+    display: contents;
+  }
+  .teamWork {
+    grid-area: 2 / 1;
+  }
+  .setupHeading {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 10px 16px;
+    gap: 10px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .setupHeading h2 {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+  }
+  .setupHeading h2 svg,
+  .draftExample svg {
+    color: var(--accent);
+    width: 18px;
+    height: 18px;
+  }
+  :where(.draftToggle, .setupNew) {
+    display: none;
+  }
+  .asks {
+    padding-top: 16px;
+  }
+  .questionStart h1 {
+    overflow-wrap: anywhere;
+  }
+  .questionStart p {
+    max-width: 530px;
+    text-wrap: balance;
+    line-height: 1.6;
+  }
+  :is(.whom, .askRow) .avatar,
+  :is(.whom, .askRow) .avatar .agentSprite {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+  .chatPortrait .avatar,
+  .chatPortrait .avatar .agentSprite {
+    width: calc(var(--size) * 0.75);
+    height: calc(var(--size) * 0.75);
+  }
+  [data-waiting] .chatPortrait .avatar * {
+    animation: none;
+  }
+  .draftExample {
+    max-width: 440px;
+    margin-top: 20px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    gap: 12px;
+    box-shadow: inset 0 0 0 1px var(--hair2);
+    background: var(--rest);
+    color: var(--body);
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .draftExample:hover {
+    background: var(--hov);
+    box-shadow: inset 0 0 0 1px var(--accent-edge);
+  }
+  .draftPreview {
+    grid-area: 1 / 2 / -1;
+    overflow-wrap: anywhere;
+    box-shadow: none;
+  }
+  .sideScroll {
+    padding-block: 14px;
+    scroll-padding-top: 12px;
+  }
+  .draftWho {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  .draftWho small {
+    margin-top: 6px;
+  }
+  .draftPicture {
+    position: relative;
+    width: 104px;
+    height: 104px;
+    border-radius: 12px;
+    background: var(--rest);
+  }
+  .draftPicture > svg:last-child {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    padding: 4px;
+    border-radius: 7px;
+    color: var(--muted);
+    background: var(--nav);
+  }
+  .draftPicture:hover {
+    background: var(--hov);
+  }
+  .draftSave {
+    display: grid;
+    gap: 10px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--hair);
+  }
+  .draftSave label {
+    flex-direction: row;
+    color: var(--caution);
+  }
+}
+@container work (max-width: 999px) {
+  .draftChat .asks .newQuestion {
+    display: flex;
+  }
+}
+@container teamLayout (max-width: 735px) {
+  .teamPage.draftChat .setupHeading {
+    padding: 6px;
+    gap: 4px;
+  }
+  .teamPage.draftChat .setupHeading h2 {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .teamPage.draftChat .draftToggle,
+  .teamPage.draftChat .setupNew {
+    display: inline-flex;
+  }
+  .draftChat .teamBody:not(.panelOpen) .draftPreview {
+    display: none;
+  }
+  .teamPage.draftChat .draftPreview {
+    grid-area: 2 / 1;
+  }
+  .teamPage.draftChat .draftWho {
+    gap: 10px;
+  }
+  .teamPage.draftChat .draftPicture,
+  .teamPage.draftChat .draftPicture .member {
+    width: 72px;
+    height: 72px;
+  }
+}

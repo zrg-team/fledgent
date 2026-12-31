@@ -1,6 +1,6 @@
 //! Texts the way they are compared, shown and named.
 use regex::Regex;
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
 /// Lower case and without accents, so that a search finds both spellings.
@@ -9,19 +9,29 @@ pub fn plain(text: &str) -> String {
     let marks = text.nfd().filter(|c| !is_combining_mark(*c));
     marks.map(same).flat_map(char::to_lowercase).collect()
 }
-/// A short name for a longer text. It stays the same between two runs of the program.
-pub fn hash(parts: &[&str]) -> String {
+/// A number for a longer text. It stays the same between two runs of the program.
+fn sum<'a>(parts: impl IntoIterator<Item = &'a str>) -> u64 {
     let mut sum = 0xcbf2_9ce4_8422_2325_u64;
     for part in parts {
         for b in part.bytes().chain([0]) {
             sum = (sum ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
         }
     }
+    sum
+}
+fn named(sum: u64) -> String {
     format!("{sum:016x}")
+}
+/// A short name for a longer text, in the same way.
+pub fn hash(parts: &[&str]) -> String {
+    named(sum(parts.iter().copied()))
 }
 /// The same for a text whose spaces and line breaks do not matter.
 pub fn same(text: &str) -> String {
-    hash(&text.split_whitespace().collect::<Vec<_>>())
+    named(same_sum(text))
+}
+pub fn same_sum(text: &str) -> u64 {
+    sum(text.split_whitespace())
 }
 /// The day of a time, where the user is.
 pub fn day(at: i64) -> String {
@@ -44,10 +54,20 @@ pub fn words(markdown: &str) -> String {
         if !line.is_empty() && line.bytes().all(|b| matches!(b, b'-' | b'=' | b'|' | b':' | b' ')) {
             continue;
         }
-        let line = LEAD.replace(line, "");
-        let line = LINK.replace_all(&line, "$1");
-        let line = NOTE.replace_all(&line, |c: &regex::Captures| title_of(&c[1]));
-        let line = line.replace("**", "").replace("__", "").replace('`', "");
+        // Most lines have none of these signs, and to look for one is much faster.
+        let is_led = |b: &u8| matches!(b, b'#' | b'>' | b'-' | b'*' | b'+' | b'|' | b'0'..=b'9');
+        let mut line = Cow::from(line);
+        if line.as_bytes().first().is_some_and(is_led) {
+            line = LEAD.replace(&line, "").into_owned().into();
+        }
+        if line.contains('[') {
+            let text = LINK.replace_all(&line, "$1");
+            line =
+                NOTE.replace_all(&text, |c: &regex::Captures| title_of(&c[1])).into_owned().into();
+        }
+        if line.contains(['*', '_', '`']) {
+            line = line.replace("**", "").replace("__", "").replace('`', "").into();
+        }
         for word in line.split_whitespace() {
             if !out.is_empty() {
                 out.push(' ');

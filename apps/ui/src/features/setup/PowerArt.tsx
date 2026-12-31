@@ -67,6 +67,18 @@ export function CleanArt() {
   )
 }
 
+/** Books in a shelf, and only the one that is needed comes out. */
+export function DemandArt() {
+  return (
+    <span className="artShelf">
+      <u />
+      {[34, 46, 38, 50, 42, 36, 48].map((tall, i) => (
+        <i key={i} style={nth(i, { '--x': i - 3, '--tall': tall + 'px' })} />
+      ))}
+    </span>
+  )
+}
+
 /** Many tools become one. */
 export function FreeArt() {
   return (

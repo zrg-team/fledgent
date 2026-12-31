@@ -10,9 +10,9 @@ export const atOnce = 3
 
 /** Why the tools of a server are not there yet, as a text key. */
 export function listState(r: Route, state: ListState | undefined, { db }: Ctx) {
-  if (state?.asking) return 'freehand.serverCounting'
-  if (state?.problem) return 'freehand.serverFailed'
-  return r.locked && !db.vault?.unlocked ? 'freehand.serverLocked' : 'freehand.serverUnknown'
+  if (state?.asking) return 'mcp.counting'
+  if (state?.problem) return 'mcp.noList'
+  return r.locked && !db.vault?.unlocked ? 'mcp.lockedList' : 'mcp.notCounted'
 }
 
 /** Starts a server that is on and asks for its tools, which also shows that it works. */

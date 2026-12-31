@@ -25,6 +25,23 @@ export const FindAsk = z.discriminatedUnion('op', [
       count,
     })
     .strict(),
+  /** Searchable facts and their owners on the Running map. Results index this snapshot only. */
+  z
+    .object({
+      op: z.literal('findRunning'),
+      text,
+      nodes: z
+        .array(
+          z
+            .object({
+              fields: z.record(z.string(), z.string()),
+              parents: z.array(z.number().int().min(0)).optional(),
+            })
+            .strict(),
+        )
+        .max(50000),
+    })
+    .strict(),
   /** Files by their name and folder. Without a word, those that were changed last. */
   z.object({ op: z.literal('findFiles'), text, project, count }).strict(),
   /** Files by their text. */

@@ -159,8 +159,7 @@ export const setup = {
   counts: 'This counts',
   leaveIt: 'Leave it as it is',
   stays: 'Your file stays as it is. Every session that you start in Fledgent goes by what counts here.',
-  routeHint:
-    'Every client reaches this server through Freehand. The settings of your clients stay as they are.',
+  routeHint: 'Every client gets this server. The settings of your clients stay as they are.',
   leftHint: 'Nothing changes. Each client goes on with what it has.',
   known: 'Known to',
   learnIt: 'Learn it',
@@ -197,12 +196,11 @@ export const setup = {
   cleanAbout: 'Merges what is said twice, and drops what is no longer true.',
   auto_grow: 'Grow',
   growAbout: 'Your project learns new skills from your sessions.',
-  auto_free: 'Freehand',
-  freeAbout: '{before} tools become {after}, and every client reaches every server.',
-  cut: {
-    one: '{count} server stays with the client that has it',
-    other: '{count} servers stay with the client that has them',
-  },
+  auto_demand: 'Load when needed',
+  demandAbout:
+    'MCP servers and skills come into a session when it needs them. Your clients keep theirs.',
+  auto_free: 'One Bash tool',
+  freeAbout: '{before} built-in tools of {client} become {after}. Commands run outside its sandbox.',
   noPlan: 'Nothing from your plan',
   perDay: 'Up to {count} questions a day',
   sum: 'Together: up to {count} short questions a day from your {client} plan',
@@ -237,9 +235,9 @@ export const setup = {
 
   askAt: '{at} of {total}',
   tourLabel: 'Tour',
-  tour_home: 'Your project is in the middle',
+  tour_home: 'Your project at a glance',
   tourText_home:
-    'On the left is what it learns from. On the right is who works with it, and what they get.',
+    'Use Summary to check progress and what needs attention. Switch to Map to see how your clients use what the project has learned.',
   tour_sessions: 'Here the work is done',
   tourText_sessions:
     'As many sessions at once as you like, with any client. Orange means that one waits for you.',

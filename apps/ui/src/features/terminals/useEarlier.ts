@@ -1,4 +1,4 @@
-import type { StoredSession } from '@fledgent/contracts'
+import type { SessionQuery, StoredSession } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocal } from '../../lib/useLocal'
@@ -13,31 +13,38 @@ const most = 500
 /** Letters that are typed fast ask only once. */
 const settle = 150
 
+/** Which sessions, for the list and for what was said in them. */
+export type Which = Pick<SessionQuery, 'agent' | 'member' | 'client' | 'after' | 'before'>
+/** The same words for the same sessions, although it is a new object each time. */
+export const nameOfWhich = (which: Which) =>
+  JSON.stringify([which.agent, which.member, which.client, which.after, which.before])
+
 /**
- * The sessions of a project on the disk that match `text`, newest first, read again when `changed`
- * does. Without an agent they are those of all projects.
+ * The sessions on the disk that match `text`, newest first, read again when `changed` does. Without
+ * an agent they are those of all projects. The old ones stay until the new ones are here.
  */
-export function useEarlier(agent: string | undefined, text: string, changed: string) {
-  const [found, setFound] = useState<{ list: StoredSession[]; total: number }>(),
+export function useEarlier(which: Which, text: string, changed: string) {
+  const [found, setFound] = useState<{ list: StoredSession[]; total: number; of: string }>(),
     [problem, fail] = useState<Text>('')
   const now = useRef(found),
     run = useRef(0),
     /** What the list was read for. */
     of = useRef(''),
     reading = useRef(false)
-  const words = text.trim()
+  const words = text.trim(),
+    wanted = nameOfWhich(which) + words
   const read = useCallback(
     async (from: number, count: number) => {
       const mine = run.current
       reading.current = true
       try {
-        const about = { agent, text: words || undefined, own: true, sort: 'new' } as const
+        const about = { ...which, text: words || undefined, own: true, sort: 'new' } as const
         const { list, total } = await storage.sessions({ ...about, from, count })
         if (mine !== run.current) return
-        const name = agent + ' ' + words,
-          old = of.current === name ? (now.current?.list ?? []) : []
-        of.current = name
+        const old = of.current === wanted ? (now.current?.list ?? []) : []
+        of.current = wanted
         now.current = {
+          of: wanted,
           list: from ? [...old.slice(0, from), ...list] : withRest(list, old, total),
           total,
         }
@@ -49,7 +56,7 @@ export function useEarlier(agent: string | undefined, text: string, changed: str
         if (mine === run.current) reading.current = false
       }
     },
-    [agent, words],
+    [wanted],
   )
   useEffect(() => {
     run.current++
@@ -62,9 +69,9 @@ export function useEarlier(agent: string | undefined, text: string, changed: str
   }, [read, changed])
   const more = useCallback(() => {
     const { list, total } = now.current ?? { list: [], total: 0 }
-    if (list.length < total && !reading.current) void read(list.length, further)
+    if (of.current === wanted && list.length < total && !reading.current) void read(list.length, further)
   }, [read])
-  return { found: useLocal(found), problem, more }
+  return { found: useLocal(found), current: found?.of === wanted, problem, more }
 }
 
 /** The newest ones as they are now, and after them what was read before. The reader can be down there. */

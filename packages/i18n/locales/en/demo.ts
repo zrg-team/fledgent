@@ -88,8 +88,12 @@ export const demo = {
   talkAsk:
     'Find every place that calls the projects API, and tell me which of them load the whole list.',
   talkStart: 'I will look for the calls first, and then read each file that has one.',
+  talkLead:
+    'Wu says the project list loads slowly. I’ll check which requests fetch the whole list.',
   talkFound:
     '`listProjects` asks for **every** project. Two pages use it:\n\n- the project list\n- the search',
+  talkCompact:
+    '## Request\n\nMake the project list load faster.\n\n## Findings\n\n- `listProjects` asks for every project at once\n- The project list and the search both call it\n\n## Next steps\n\nLoad the list in pages, then run the project tests.',
   storedHeader: 'Tidy up the page header',
   storedReview: 'Automatic review of a command',
   storedLogin: 'Fix the login on phones',

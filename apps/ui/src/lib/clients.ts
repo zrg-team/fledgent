@@ -15,3 +15,6 @@ export function originLabel(t: Translator, origin: Route['origin']) {
   if (origin === 'local' || origin === 'builtin') return t(`common.source_${origin}`)
   return origin === 'freehand' ? 'Freehand' : names[origin]
 }
+/** The client that has this server in its own settings. Empty when no client has. */
+export const clientOf = ({ origin }: Pick<Route, 'origin'>) =>
+  (clients as readonly string[]).includes(origin) ? names[origin as Client] : ''

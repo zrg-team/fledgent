@@ -14,6 +14,7 @@ export function Canvas({
   name,
   flow,
   dock,
+  overlay,
   children,
 }: {
   board: CanvasBoard
@@ -24,6 +25,8 @@ export function Canvas({
   flow?: (link: Link) => Flow | undefined
   /** What can be done on this page. It floats at the bottom, in the middle. */
   dock?: ReactNode
+  /** A layer kept at normal reading size even when the map is zoomed out. */
+  overlay?: ReactNode
   /** What carries `data-move` can be dragged. */
   children: ReactNode
 }) {
@@ -53,6 +56,7 @@ export function Canvas({
           <Lights board={board} flow={flow} />
         </div>
       </div>
+      {overlay}
       <div className="mapFoot">
         {dock}
         <CanvasTools board={board} />

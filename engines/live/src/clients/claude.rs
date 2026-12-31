@@ -7,7 +7,7 @@ use super::{Homes, Mark, Of, Own};
 use crate::{
     acts::{describe, Input},
     made::Said,
-    model::{Act, Host, Kind, Past, Phase, Session, State, Task},
+    model::{Act, Kind, Past, Phase, Session, State, Task},
     procs::Proc,
     text::{between, short, LONG},
     track::{millis, modified, Asked, Job, JobKind, Tail, Track},
@@ -38,6 +38,26 @@ const FRESH: i64 = 30_000;
 const PAST: usize = 60;
 
 pub struct Claude;
+
+/// Claude records a bracketed multiline paste with the same ID on both
+/// tags. It is a real user turn, unlike the client's XML notifications.
+fn prompt(text: &str) -> &str {
+    let text = text.trim();
+    let Some((id, body)) =
+        text.strip_prefix("<pasted_content id=\"").and_then(|s| s.split_once("\">"))
+    else {
+        return text;
+    };
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+        return text;
+    }
+    body.strip_suffix("\">")
+        .and_then(|s| s.strip_suffix(id))
+        .and_then(|s| s.strip_suffix("</pasted_content id=\""))
+        .or_else(|| body.strip_suffix("</pasted_content>"))
+        .map_or(text, str::trim)
+}
+
 #[derive(Deserialize)]
 struct Home {
     claude: PathBuf,
@@ -415,9 +435,10 @@ fn user(t: &mut Track, r: Line) {
     } else if !said.is_empty() && !r.meta.yes() {
         t.beat(r.timestamp.0);
         t.settle(at);
+        let said = prompt(&said);
         let stopped = said.starts_with("[Request interrupted");
         t.turn = Some((!stopped, at));
-        t.ask(&said);
+        t.ask(said);
     }
 }
 /// Remembers work that outlives its call.
@@ -587,9 +608,6 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Vec<Found> {
             s.since = entry.status_updated_at.unwrap_or(s.since);
             // Older versions do not say how they were started.
             s.closes = entry.entrypoint.as_deref().is_none_or(|e| e == "cli");
-            if let Some(place) = &mut s.place {
-                place.host = if s.closes { Host::Terminal } else { Host::App };
-            }
         }));
     }
     out

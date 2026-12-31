@@ -254,6 +254,7 @@ export class CanvasBoard {
     private readonly name: string,
     private readonly fixed?: Size,
     private readonly live = false,
+    private readonly minWidth = narrowest,
   ) {
     this.places = readPlaces(name)
     this.order = live ? readOrder(name) : []
@@ -403,7 +404,7 @@ export class CanvasBoard {
     // Points can be drawn larger than they are. Text in columns has the right size already.
     if (this.fixed)
       return between(0.53, Math.min(width / this.fixed.width, height / this.fixed.height), 2)
-    return between(readable, width / narrowest, 1)
+    return between(readable, width / this.minWidth, 1)
   }
   /** `calm` after a node has changed: what somebody has just clicked should not move away. */
   private homeView(calm = false) {
@@ -541,7 +542,7 @@ export class CanvasBoard {
     requestAnimationFrame(step)
   }
   /** Brings a node into view. */
-  private show(id: string) {
+  show(id: string) {
     const el = this.sheet?.querySelector(`[data-port="${CSS.escape(id)}"]`)
     this.coast.stop()
     if (el) this.look(reveal(this.view, this.size, this.boxOf(el)), true)
@@ -571,6 +572,13 @@ export class CanvasBoard {
       all.bottom = Math.max(all.bottom, bottom)
     }
     if (this.fixed) add(0, 0, this.fixed.width, this.fixed.height)
+    // A group heading can be a fixed port above the first movable row.
+    else
+      for (const { el, row } of this.ports) {
+        if (row || !el.hasAttribute('data-bounds')) continue
+        const { x, y } = this.slotOf(el)
+        add(x, y, x + el.offsetWidth, y + el.offsetHeight)
+      }
     for (const piece of this.pieces) {
       let { x, y } = piece.slot
       for (let p: Piece | undefined = piece; p; p = p.frame) {
@@ -609,7 +617,9 @@ export class CanvasBoard {
     if (!width || height <= 0) return
     const old = { ...this.size, home: this.homeZoom, fold: this.fold(), sheet: this.wide() }
     const resized = old.width !== width || old.height !== height
-    if (resized) {
+    // Returning from Summary mounts a new sheet in the same room. Restore its layout and camera.
+    const fresh = !sheet.style.transform
+    if (resized || fresh) {
       this.size = { width, height }
       if (!this.fixed) CanvasBoard.last = this.size
       const wide = this.wide()
@@ -638,7 +648,7 @@ export class CanvasBoard {
         x: width / 2 - part * sheet.offsetWidth * next,
         y: height / 2 - (down + this.fold() / 2) * next,
       })
-    }
+    } else if (fresh) this.look(this.view)
     this.draw()
     if (resized && this.chosen) this.show(this.chosen)
     this.away.show(this.view, this.view, this.size)
@@ -650,7 +660,7 @@ export class CanvasBoard {
     return room.clientHeight - parseFloat(getComputedStyle(room).paddingBottom)
   }
   private wide({ width } = this.size) {
-    return this.fixed?.width ?? between(narrowest, width, widest)
+    return this.fixed?.width ?? between(this.minWidth, width, widest)
   }
   /** The height of the first screen. Columns that are lower stand in its middle. */
   private fold(size = this.size) {

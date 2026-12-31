@@ -22,7 +22,9 @@ export const codex = {
   color: { dark: '#8a7bf0', light: '#6a5bd8' },
   program: 'codex',
   resume: 'resume',
-  guide: { names: ['AGENTS.md'] },
+  keepsServersFor: 'all',
+  readsSkills: true,
+  guide: { delivery: 'developer', names: ['AGENTS.md'] },
   memory: {
     page: 'https://learn.chatgpt.com/docs/customization/memories',
     writes: true,
@@ -70,12 +72,14 @@ export const codex = {
         ],
       },
     ],
-    // Plugins are off because they can bring in MCP servers that do not go through Freehand.
     off: {
-      args: ['--disable', 'shell_tool', '--disable', 'unified_exec', '-c', 'features.plugins=false'],
+      tools: { args: ['--disable', 'shell_tool', '--disable', 'unified_exec'] },
+      // Plugins can bring in MCP servers that do not go through Fledgent.
+      strict: { args: ['-c', 'features.plugins=false'] },
     },
   },
   look: {
+    imageLabel: 'Generated image',
     signs: { ask: '›', say: '•', step: '•', result: '└' },
     head: ({ act }) => ({ name: verbs[act] }),
     sums: true,

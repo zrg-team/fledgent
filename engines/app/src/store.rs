@@ -77,7 +77,7 @@ type Read = Arc<Mutex<HashMap<String, (String, Agent)>>>;
 
 pub struct Store {
     pub dir: String,
-    db: Connection,
+    pub(crate) db: Connection,
     /// All connections of a program share it.
     read: Read,
     /// A transaction in a transaction is part of the outer one.
@@ -129,6 +129,27 @@ impl Store {
  CREATE TABLE IF NOT EXISTS cost_report(agent TEXT PRIMARY KEY REFERENCES agents(id),body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS rates(client TEXT,model TEXT,body TEXT NOT NULL,PRIMARY KEY(client,model));
  CREATE TABLE IF NOT EXISTS works(key TEXT PRIMARY KEY,body TEXT NOT NULL,pulse INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS team_files(agent TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
+   digest TEXT NOT NULL, pending TEXT, PRIMARY KEY(agent,kind,id));
+ CREATE INDEX IF NOT EXISTS team_publication ON team_files(agent) WHERE pending IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS team_versions(agent TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,revision INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS members(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,id TEXT NOT NULL,position INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,id));
+ CREATE TABLE IF NOT EXISTS team_questions(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,id TEXT NOT NULL,at INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,id));
+ CREATE INDEX IF NOT EXISTS by_question_date ON team_questions(agent,at);
+ CREATE TABLE IF NOT EXISTS team_terminals(
+   agent TEXT NOT NULL,question TEXT NOT NULL,member TEXT NOT NULL,client TEXT NOT NULL,
+   terminal TEXT NOT NULL UNIQUE,seen TEXT,pending TEXT,offset INTEGER NOT NULL DEFAULT 0,
+   PRIMARY KEY(agent,question,member),
+   FOREIGN KEY(agent,question) REFERENCES team_questions(agent,id) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS team_deliveries(
+   agent TEXT NOT NULL, message TEXT NOT NULL, member TEXT NOT NULL, terminal TEXT NOT NULL,
+   offset INTEGER NOT NULL, preceding INTEGER NOT NULL DEFAULT 0,
+   PRIMARY KEY(agent,message,member),
+   FOREIGN KEY(agent,message) REFERENCES team_questions(agent,id) ON DELETE CASCADE);
+ CREATE INDEX IF NOT EXISTS by_delivery_terminal ON team_deliveries(terminal);
+ CREATE TABLE IF NOT EXISTS member_servers(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,member TEXT NOT NULL,route TEXT NOT NULL,local TEXT,PRIMARY KEY(agent,member,route));
+ CREATE TABLE IF NOT EXISTS member_sessions(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,client TEXT NOT NULL,session TEXT NOT NULL,member TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(agent,client,session));
+ CREATE UNIQUE INDEX IF NOT EXISTS by_member_session ON member_sessions(client,session);
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
         )?;
         Ok(store)
@@ -290,7 +311,8 @@ impl Store {
     }
     /// Its background process ends, because it finds no lease any more.
     pub fn remove(&self, id: &str) -> Res<()> {
-        self.transaction(|| {
+        crate::team::documents::transaction(self, || {
+            self.sql("UPDATE team_files SET pending='' WHERE agent=?")?.execute([id])?;
             for table in ["workers", "cache", "skill_usage", "cost_report", "evaluation"] {
                 self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
             }

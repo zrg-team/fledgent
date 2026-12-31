@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Resume } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { terminal } from '../../services/api'
@@ -24,22 +24,27 @@ type Cursor = { to: number; preview?: Handoff }
 // folder's write queue. Already saved handoffs still follow newer compacts.
 function useCompacts(notes: Folder<'handoffs'>, runs: Source[], watchAll = false) {
   const cursors = useMemo(() => new Map<string, Cursor>(), [notes])
-  const [, redraw] = useReducer((n) => n + 1, 0)
-  const sessions = new Map<string, Source>()
-  for (const r of runs) {
-    if (!r.key || !Resume.safeParse(r.key).success) continue
-    const name = stable(r)
-    if (!sessions.has(name) || active(r)) sessions.set(name, r)
-  }
+  const [revision, redraw] = useReducer((n) => n + 1, 0)
+  const [checked, finish] = useState('')
+  const sessions = useMemo(() => {
+    const map = new Map<string, Source>()
+    for (const r of runs) {
+      if (!r.key || !Resume.safeParse(r.key).success) continue
+      const name = stable(r)
+      if (!map.has(name) || active(r)) map.set(name, r)
+    }
+    return map
+  }, [runs])
   const current = useRef(sessions)
   current.current = sessions
   // Changes to titles or activity must not restart a scan of a long library.
-  const keys = [...sessions.keys()].sort().join('|')
+  const keys = useMemo(() => [...sessions.keys()].sort().join('|'), [sessions])
   useEffect(() => {
     if (!keys || !notes.loaded) return
     let stopped = false,
       busy = false
-    async function check(first = false) {
+    let first = true
+    async function check() {
       if (busy || document.hidden) return
       busy = true
       try {
@@ -78,11 +83,15 @@ function useCompacts(notes: Folder<'handoffs'>, runs: Source[], watchAll = false
           })
           if (changed) redraw()
         }
+        if (!stopped && first) {
+          first = false
+          finish(keys)
+        }
       } finally {
         busy = false
       }
     }
-    void check(true)
+    void check()
     const update = () => void check()
     const timer = window.setInterval(update, 12000)
     document.addEventListener('visibilitychange', update)
@@ -92,7 +101,7 @@ function useCompacts(notes: Folder<'handoffs'>, runs: Source[], watchAll = false
       document.removeEventListener('visibilitychange', update)
     }
   }, [notes, notes.loaded, cursors, keys, watchAll])
-  return { sessions, cursors }
+  return { sessions, cursors, revision, checking: !!keys && checked !== keys }
 }
 
 /** Read only the sessions relevant to this view, including ended and external runs. */
@@ -109,13 +118,19 @@ export function useSessionNotes(w: Work, forView?: Task | Run | 'library') {
         : 'runs' in forView
           ? [...forView.runs, ...saved.map((h) => h.run)].flatMap((r) => resolve(sources, r) ?? [])
           : [resolve(sources, forView) ?? forView]
-  const { sessions, cursors } = useCompacts(notes, runs, forView !== 'library')
-  const previews: Handoff[] = []
-  for (const name of sessions.keys()) {
-    const preview = cursors.get(name)?.preview
-    if (preview && !notes.get(name) && !notes.invalid.includes(name)) previews.push(preview)
-  }
-  return [...previews, ...saved]
+  const { sessions, cursors, revision, checking } = useCompacts(notes, runs, forView !== 'library')
+  const items = useMemo(() => {
+    const previews: Handoff[] = []
+    if (!sessions.size) return saved
+    const existing = new Set([...notes.items.map((h) => h.name), ...notes.invalid])
+    for (const name of sessions.keys()) {
+      const preview = cursors.get(name)?.preview
+      if (preview && !existing.has(name)) previews.push(preview)
+    }
+    return [...previews, ...saved]
+  }, [sessions, cursors, revision, saved, notes.items, notes.invalid])
+  const loading = !notes.error && (!notes.loaded || w.historyLoading || checking)
+  return { items, loading }
 }
 
 // Keep the existing background refresh for sessions with a private file.

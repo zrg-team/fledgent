@@ -2,15 +2,31 @@ import { type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 /**
- * Above a list and always one line, so that the list stays where it is when details open beside it:
- * at the left what narrows it, at the right what can be done with it. With less room the filters become
- * a select (see FitRow.tsx) and the buttons keep only their icons.
+ * Filters and search on the left, result count and actions on the right.
+ * With less room the filters become a select and the search can take its own line.
  */
-export function ToolRow({ children, tools }: { children: ReactNode; tools?: ReactNode }) {
+export function ToolRow({
+  children,
+  found,
+  tools,
+}: {
+  children: ReactNode
+  found?: string
+  tools?: ReactNode
+}) {
   return (
     <div className="toolRow">
       {children}
-      {tools && <div className="push">{tools}</div>}
+      {(found || tools) && (
+        <div className="push">
+          {found && (
+            <small className="shopCount" role="status">
+              {found}
+            </small>
+          )}
+          {tools}
+        </div>
+      )}
     </div>
   )
 }

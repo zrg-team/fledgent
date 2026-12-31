@@ -10,6 +10,7 @@ export const preview: Translated<'preview'> = {
   source: 'Mã nguồn',
   rendered: 'Xem trước',
   gallery: 'Xem ảnh trong thư mục này',
+  generated: 'Ảnh đã tạo',
   editorActions: 'Thao tác soạn thảo',
   saveAll: 'Lưu tất cả tệp',
   utf8: 'UTF-8',

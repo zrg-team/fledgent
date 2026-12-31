@@ -14,6 +14,9 @@ import {
   type Route,
   type Snapshot,
   type Request,
+  onDemand,
+  usesFreehand,
+  type OnDemand,
 } from '@fledgent/contracts'
 import { AppError } from '@fledgent/i18n'
 import { recent } from '../lib/dates'
@@ -170,8 +173,21 @@ function agent(
           description: '{{demo.githubServer}}',
           scope: 'user',
           origin: 'claude',
+          used: true,
           transport: 'http',
           enabled: !empty,
+        },
+        {
+          key: 'a'.repeat(32),
+          name: 'linear',
+          description: 'Linear',
+          scope: 'user',
+          origin: 'claude',
+          used: true,
+          native: { code: 'oauthRequired', text: '' },
+          transport: 'http',
+          enabled: false,
+          issue: { code: 'oauthRequired', text: '' },
         },
         {
           key: '2'.repeat(32),
@@ -179,6 +195,7 @@ function agent(
           description: '{{demo.playwrightServer}}',
           scope: 'user',
           origin: 'codex',
+          used: true,
           transport: 'stdio',
           enabled: !empty && n === 0,
         },
@@ -188,6 +205,7 @@ function agent(
           description: '{{demo.docsServer}}',
           scope: 'user',
           origin: 'opencode',
+          used: true,
           transport: 'http',
           enabled: false,
         },
@@ -198,7 +216,7 @@ function agent(
       state: !empty && (c === client || (n === 0 && c === 'codex')) ? 'ready' : 'absent',
     })),
     scan,
-    settings: { source: 'all', enabled, poll: scan.at, error: '', interval: 3600 },
+    settings: { source: 'all', enabled, poll: scan.at, error: '', interval: 3600, onDemand: 'all' },
     pending: [
       ...(n === 1 && !empty ? [noted] : []),
       ...(empty ? [] : samples).map(
@@ -247,6 +265,24 @@ const kept: Note = {
   },
   noted: Note = { id: 'n9', text: '{{demo.ruleNpm}}', source: 'agent', sessions: [] }
 
+/** Before one of the two features changes, both are written down as they count now. */
+function turn(a: View, change: { onDemand?: OnDemand; freehand?: boolean }) {
+  const now = { onDemand: onDemand(a), freehand: usesFreehand(a) }
+  a.settings = { ...a.settings, ...now, ...change }
+}
+/** What the sessions of this project do without. The clients keep it. */
+function useSample(a: View, r: Extract<Request, { op: 'serverUse' | 'skillUse' }>) {
+  if (r.op === 'skillUse') {
+    const others = a.unusedSkills?.filter((name) => !r.skills.includes(name)) ?? []
+    a.unusedSkills = r.used ? others : [...others, ...r.skills]
+    return r.skills.join(', ')
+  }
+  const route = a.freehand!.routes!.find((x) => x.key === r.key)!
+  route.used = r.used
+  if (!r.used) route.enabled = false
+  return route.name
+}
+
 let db: Snapshot | undefined
 // The first three ids belong to the sample projects, even after one is removed.
 let nextAgent = 3
@@ -280,6 +316,7 @@ export function simulate(r: Request) {
   if (r.op === 'create') {
     const newItem = agent(r.name, r.client ?? suggested(db.agents), nextAgent++, r.root, true)
     if (r.icon) newItem.icon = r.icon
+    newItem.settings = { ...newItem.settings, freehand: false, onDemand: 'all' }
     for (const route of db.agents[0]?.freehand?.routes || [])
       if (route.localId) newItem.freehand?.routes?.push({ ...route, enabled: false })
     db.agents.push(newItem)
@@ -318,6 +355,7 @@ export function simulate(r: Request) {
           scope: 'user',
           localId: key,
           locked: !!r.protect,
+          ...(r.protect && { bound: { code: 'mcpKeyOnDemand', text: '' } }),
           key,
           enabled: !!r.enable && arm.id === r.id,
         })
@@ -491,7 +529,22 @@ export function simulate(r: Request) {
       a.settings = { ...a.settings, source: r.source, enabled: r.enabled, interval: r.interval }
       a.running = r.enabled
     }
-    if (r.op === 'freehand') a.settings = { ...a.settings, freehand: r.enabled }
+    if (r.op === 'freehand') turn(a, { freehand: r.enabled })
+    if (r.op === 'onDemand') turn(a, { onDemand: r.enabled ? 'all' : 'off' })
+    const named = r.op === 'serverUse' || r.op === 'skillUse' ? useSample(a, r) : ''
+    if (r.op === 'autoProfiles') {
+      a.settings.autoProfiles = r.enabled
+      a.events.unshift({ at: Date.now(), rev: a.rev, kind: r.op, detail: r.enabled ? 'on' : 'off' })
+      if (r.enabled) {
+        for (const c of clients) {
+          if (a.profiles[c].state !== 'stale') continue
+          a.profiles[c].state = 'ready'
+          a.events.unshift({ at: Date.now(), rev: a.rev, kind: 'profileUpdated', detail: c })
+        }
+      }
+      a.version++
+      return structuredClone(db)
+    }
     if (r.op === 'route') {
       const row = a.freehand?.routes?.find((row) => row.key === r.key)
       if (row) row.enabled = r.enabled
@@ -540,9 +593,21 @@ export function simulate(r: Request) {
             ? r.enabled
               ? 'freehandOn'
               : 'freehandOff'
-            : r.op === 'review'
-              ? r.action
-              : r.op,
+            : r.op === 'onDemand'
+              ? r.enabled
+                ? 'onDemandOn'
+                : 'onDemandOff'
+              : r.op === 'serverUse'
+                ? r.used
+                  ? 'serverUsed'
+                  : 'serverUnused'
+                : r.op === 'skillUse'
+                  ? r.used
+                    ? 'skillsUsed'
+                    : 'skillsUnused'
+                  : r.op === 'review'
+                    ? r.action
+                    : r.op,
       detail:
         r.op === 'grow'
           ? r.sessions === undefined
@@ -554,7 +619,7 @@ export function simulate(r: Request) {
               ? r.text
                 ? 'set'
                 : 'cleared'
-              : '',
+              : named,
     })
     undo.set(a.id, stack)
     a.canUndo = !!stack.length

@@ -37,8 +37,12 @@
 .foundGlass[data-busy='false'] > svg:last-child {
   opacity: 0;
 }
-.palette input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
-.palette input:focus:not([type='checkbox'], [type='radio'], [type='range'], [type='color']) {
+/* A wheel that nobody sees would keep a whole processor core busy as long as the search is open. */
+.foundGlass[data-busy='false'] > .turning {
+  animation: none;
+}
+.foundBar input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+.foundBar input:focus:not([type='checkbox'], [type='radio'], [type='range'], [type='color']) {
   flex: 1;
   height: 100%;
   padding: 0;

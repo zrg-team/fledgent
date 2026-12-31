@@ -250,21 +250,37 @@ pub fn usage(
         clients.insert(client.name().into(), about.into());
     }
     let repos = store.roots()?.into_iter().map(|(id, root)| json!({ "id": id, "root": root }));
+    // Live team terminals are attributed by their project folder like other
+    // sessions. Only older installations have isolated logs to map by ID.
+    let legacy: bool = store.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_chats')",
+        [],
+        |row| row.get(0),
+    )?;
+    let mut chats = Vec::new();
+    if legacy {
+        let mut query = store.db.prepare_cached(
+            "SELECT client, native, agent FROM team_chats WHERE native IS NOT NULL",
+        )?;
+        let rows =
+            query.query_map([], |row| Ok([row.get::<_, String>(0)?, row.get(1)?, row.get(2)?]))?;
+        chats = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    }
     let request = json!({
         "op": "usage", "store": usage_store(store), "home": world.home, "neutral": places.neutral,
         "repos": repos.collect::<Vec<_>>(), "rates": store.rates()?, "clients": clients,
-        "scan": scan, "live": live
+        "scan": scan, "live": live, "chats":chats
     });
     ask(world, "meter", fields(request), report)
 }
-/// Notes what a model call by this app itself has used, and gives back the answer in it. These calls
-/// leave no log of a session, so nothing else counts them.
+/// Extract the answer and count usage only when no client log will count it.
 pub fn receipt(
     world: &World,
     dir: &str,
     agent: &str,
     client: Client,
     output: &str,
+    logged: bool,
 ) -> Res<Option<String>> {
     #[derive(Deserialize)]
     struct Told {
@@ -272,7 +288,7 @@ pub fn receipt(
     }
     let request = json!({
         "op": "receipt", "store": join(&[dir, "meter.db"]), "client": client, "agent": agent,
-        "output": output
+        "output": output, "logged":logged
     });
     Ok(ask::<Told>(world, "meter", fields(request), None)?.text)
 }

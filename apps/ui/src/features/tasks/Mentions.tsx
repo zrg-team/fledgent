@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { anchored } from '../../components/writing/anchored'
+import { kinds, type Kind, type Mention } from '../../components/writing/markdown'
 import { above } from '../../lib/above'
 import { Brain, FileText, Folder, GraduationCap, ListChecks, SquareTerminal } from 'lucide-react'
 import type { EditorView } from 'prosemirror-view'
@@ -12,7 +14,6 @@ import { useTyped } from '../search/useTyped'
 import { names } from '../../lib/clients'
 import { taskId, type Run } from './model'
 import { type Work, openSource } from './work'
-import { kinds, type Kind, type Mention } from './richText'
 
 const icons = {
   file: FileText,
@@ -72,27 +73,6 @@ export function trigger(view: EditorView): Trigger | undefined {
   return m ? { from: $from.pos - 1 - m[1].length, text: m[1] } : undefined
 }
 
-export function anchored(el: HTMLElement, view: EditorView, pos: number) {
-  function place() {
-    if (view.isDestroyed || pos > view.state.doc.content.size) return
-    const rect = view.coordsAtPos(pos)
-    const { offsetWidth: width, offsetHeight: height } = el
-    const top = rect.bottom + 7 + height <= innerHeight - 8 ? rect.bottom + 7 : rect.top - 7 - height
-    el.style.left = Math.max(8, Math.min(rect.left - 8, innerWidth - width - 8)) + 'px'
-    el.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + 'px'
-  }
-  place()
-  const watch = new ResizeObserver(place)
-  watch.observe(el)
-  window.addEventListener('resize', place)
-  document.addEventListener('scroll', place, true)
-  return () => {
-    watch.disconnect()
-    window.removeEventListener('resize', place)
-    document.removeEventListener('scroll', place, true)
-  }
-}
-
 export function Mentions({
   w,
   view,
@@ -132,10 +112,12 @@ export function Mentions({
   )
   const memories = useTyped(
     show('memory') ? scope : undefined,
-    async () =>
-      q
-        ? (await memory.find({ text: q, place: w.id, count: 24 })).list
-        : ((await memory.place(w.id))?.list.slice(0, 24) ?? []),
+    async () => {
+      if (!q) return (await memory.place(w.id))?.list.slice(0, 24) ?? []
+      const { list } = await memory.find({ text: q, place: w.id, count: 24 }),
+        full = list.filter((m) => !m.near)
+      return full.length ? full : list
+    },
     { wait: 70 },
   )
   const groups: Record<Kind, Item[]> = {

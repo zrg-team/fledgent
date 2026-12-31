@@ -1,7 +1,7 @@
 //! The user's own MCP servers, and the keys that some of them need. Each key is encrypted with
 //! the passcode of the user, and only this program ever holds it in the clear.
 use crate::{
-    contracts::FREEHAND,
+    contracts::OWN_SERVERS,
     fault,
     fault::{Fault, Res},
     home::{private, random, random_bytes, there, World},
@@ -89,8 +89,8 @@ pub fn catalog(world: &World) -> Res<Vec<Own>> {
     }
     let db = open(world, true)?;
     let sql = match has_keys(&db)? {
-        true => "SELECT c.id,c.body,k.id IS NOT NULL FROM catalog c LEFT JOIN credentials k ON k.id=c.id ORDER BY c.name",
-        false => "SELECT id,body,0 FROM catalog ORDER BY name",
+        true => "SELECT c.id,c.body,k.id IS NOT NULL FROM catalog c LEFT JOIN credentials k ON k.id=c.id WHERE c.name IS NOT NULL ORDER BY c.name",
+        false => "SELECT id,body,0 FROM catalog WHERE name IS NOT NULL ORDER BY name",
     };
     let mut ask = db.prepare(sql)?;
     let rows = ask.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?)))?;
@@ -99,6 +99,29 @@ pub fn catalog(world: &World) -> Res<Vec<Own>> {
         Ok(Own { id, locked, spec: schema::check("LocalSpec", js::parse(&body)?)? })
     })
     .collect()
+}
+
+/// Only a grant for this member can supply an ID. Private rows have no public
+/// catalog name, so they cannot change the names or keys of ordinary routes.
+pub(crate) fn member_catalog(world: &World, ids: &[String]) -> Res<Vec<Own>> {
+    if ids.is_empty() || !there(&location(world)) {
+        return Ok(vec![]);
+    }
+    let db = open(world, true)?;
+    let mut ask = db.prepare("SELECT c.body,k.id IS NOT NULL FROM catalog c LEFT JOIN credentials k ON k.id=c.id WHERE c.id=? AND c.name IS NULL")?;
+    let mut own = Vec::new();
+    for id in ids {
+        let row: Option<(String, bool)> =
+            ask.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        if let Some((body, locked)) = row {
+            own.push(Own {
+                id: id.clone(),
+                locked,
+                spec: schema::check("LocalSpec", js::parse(&body)?)?,
+            });
+        }
+    }
+    Ok(own)
 }
 
 fn seal(key: &Key, about: &str, plain: &[u8]) -> Vec<u8> {
@@ -294,6 +317,33 @@ pub fn write(
     protect: Option<&Value>,
     vault: Option<&mut Vault>,
 ) -> Res<Option<String>> {
+    write_entry(world, spec, replace, protect, vault, false)
+}
+
+/// A member-only server uses the same validation, protection and vault lifetime.
+pub(crate) fn write_member(
+    world: &World,
+    spec: &Value,
+    protect: Option<&Value>,
+    vault: &mut Vault,
+) -> Res<String> {
+    write_entry(world, Some(spec), None, protect, Some(vault), true)?
+        .ok_or_else(|| fault!("serverMissing"))
+}
+
+pub(crate) fn discard_member(world: &World, id: &str) -> Res<()> {
+    write_entry(world, None, Some(id), None, None, true)?;
+    Ok(())
+}
+
+fn write_entry(
+    world: &World,
+    spec: Option<&Value>,
+    replace: Option<&str>,
+    protect: Option<&Value>,
+    vault: Option<&mut Vault>,
+    member: bool,
+) -> Res<Option<String>> {
     if world.var("FLEDGENT_SESSION_AGENT").is_some() {
         return Err(fault!("catalogOutsideSession"));
     }
@@ -301,7 +351,7 @@ pub fn write(
         return Err(fault!("serverMissing"));
     }
     let spec = spec.map(|s| schema::check("LocalSpec", s.clone())).transpose()?;
-    if spec.as_ref().is_some_and(|s| s["name"] == FREEHAND) {
+    if spec.as_ref().is_some_and(|s| OWN_SERVERS.iter().any(|own| s["name"] == *own)) {
         return Err(fault!("reservedName"));
     }
     let protect = protect.map(|p| schema::check("Protection", p.clone())).transpose()?;
@@ -311,20 +361,23 @@ pub fn write(
     let mut db = open(world, false)?;
     let work = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     if let Some(id) = replace {
-        if work.execute("DELETE FROM catalog WHERE id=?", [id])? == 0 {
+        if work
+            .execute("DELETE FROM catalog WHERE id=? AND (name IS NULL)=?", params![id, member])?
+            == 0
+        {
             return Err(fault!("serverChanged"));
         }
     }
     let (mut fresh, mut saved) = (None, None);
     let mut vault = vault;
     if let Some(spec) = &spec {
-        let name = spec["name"].as_str().unwrap_or_default();
+        let name = spec["name"].as_str().filter(|_| !member);
         let taken = work.query_row("SELECT 1 FROM catalog WHERE name=?", [name], |_| Ok(()));
         if taken.optional()?.is_some() {
             return Err(fault!("nameTaken"));
         }
         let (id, body) = (random(16), js::text(spec));
-        work.execute("INSERT INTO catalog VALUES(?,?,?)", [&*id, name, &body])?;
+        work.execute("INSERT INTO catalog VALUES(?,?,?)", params![id, name, body])?;
         if let Some(protect) = &protect {
             let key = match (protect["passphrase"].as_str(), &mut vault) {
                 (Some(text), _) => fresh.insert(derive(&work, text, true)?).clone(),
@@ -400,7 +453,7 @@ mod tests {
         assert!(catalog(&w).unwrap().is_empty());
         let id = write(&w, Some(&server("a")), None, None, None).unwrap().unwrap();
         assert!(write(&w, Some(&server("a")), None, None, None).unwrap_err().is("nameTaken"));
-        assert!(write(&w, Some(&server(FREEHAND)), None, None, None)
+        assert!(write(&w, Some(&server(OWN_SERVERS[1])), None, None, None)
             .unwrap_err()
             .is("reservedName"));
         assert!(write(&w, Some(&json!({})), None, None, None).unwrap_err().is("invalidInput"));

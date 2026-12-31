@@ -153,6 +153,10 @@ test('results are listed by age, and a page is shown with its files', async (t) 
   put('models/cup.stl', 'solid cup\nendsolid cup')
   put('models/cup.step', 'ISO-10303-21;')
   const cup = await load(await open('models/cup.stl'))
+  // A STEP model is readable text but still needs an external model viewer.
+  const linked = await ask('filesOpen', { path: 'models/cup.step' })
+  assert.equal(linked.kind, 'file')
+  assert.equal(linked.external, true)
   assert.match(
     cup.text,
     /<canvas[^>]* data-src="\/models\/cup\.stl" data-end="stl" data-empty="[^"]+" data-unreadable="[^"]+">/,
@@ -307,6 +311,78 @@ test('session files keep their exact paths and default-app permissions', async (
     failed: 'resultGone',
   })
   assert.deepEqual((await ask('previewList', { session: { ...session, key: 'other' } })).files, [])
+})
+
+test('generated pictures are scoped to one session and only the opened image is served', async (t) => {
+  const { ask, base, open } = await setup(t, { 'index.html': page('Project') })
+  const session = { client: 'codex', key: 'thread-1' }
+  const dir = path.join(base, 'home/.codex/generated_images')
+  const put = (rel, data) => {
+    const file = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, data)
+    return file.replaceAll('\\', '/')
+  }
+  const first = put('thread-1/exec-first.png', png)
+  fs.utimesSync(first, 1, 1)
+  const second = put('thread-1/another picture.png', png)
+  const other = put('thread-2/other.png', png)
+  fs.symlinkSync(path.join(dir, 'thread-2'), path.join(dir, 'redirect'), 'junction')
+  const redirect = { ...session, key: 'redirect' }
+  assert.deepEqual((await ask('previewList', { session: redirect })).files, [])
+  assert.deepEqual(
+    await ask('previewOpen', { path: other.replace('thread-2', 'redirect'), generated: redirect }),
+    { failed: 'resultGone' },
+  )
+  const blocked = [
+    put('thread-1/.hidden.png', png),
+    put('thread-1/nested/deep.png', png),
+    put('thread-1/file.svg', '<svg/>'),
+    put('thread-1/file.cmd', 'echo test'),
+    put('thread-1/secret.txt', 'private'),
+  ]
+  const list = () => ask('previewList', { session })
+  const { files } = await list()
+  assert.deepEqual(
+    files.map((x) => x.path),
+    [second, first],
+  )
+  for (const x of files) {
+    assert.equal(x.kind, 'picture')
+    assert.deepEqual(x.generated, session)
+    assert.equal(x.external, true)
+    assert.equal(x.size, png.length)
+  }
+  assert.deepEqual(
+    (await ask('previewList')).files.map((x) => x.path),
+    ['index.html'],
+  )
+  assert.deepEqual((await ask('previewList', { session: { ...session, client: 'claude' } })).files, [])
+  const show = (path) => ask('previewOpen', { path, generated: session })
+  const gone = { failed: 'resultGone' }
+  for (const path of [other, ...blocked, second.replace('thread-1/', 'thread-1/../thread-1/')]) {
+    assert.deepEqual(await show(path), gone, path)
+    assert.deepEqual(await ask('previewShow', { path, generated: session, where: 'program' }), gone)
+  }
+  assert.deepEqual(await open(second), gone)
+  assert.deepEqual(await ask('previewRead', { path: second }), gone)
+  const url = await show(second)
+  const viewer = await load(url)
+  assert.equal(viewer.code, 200)
+  assert.doesNotMatch(viewer.text, /generated_images|thread-1/)
+  const src = new URL(viewer.text.match(/<img src="([^"]+)"/)[1], url)
+  const image = await load(src)
+  assert.equal(image.headers['content-type'], 'image/png')
+  assert.deepEqual(image.body, png)
+  assert.equal((await load(new URL('exec-first.png', src))).code, 404)
+  assert.equal((await load(new URL('/__fledgent/image/thread-1/exec-first.png', src))).code, 404)
+  fs.unlinkSync(second)
+  assert.equal((await load(src)).code, 404)
+  assert.deepEqual(await show(second), gone)
+  assert.deepEqual(
+    (await list()).files.map((x) => x.path),
+    [first],
+  )
 })
 
 test('an open page hears of changes, and a video is sent in parts', async (t) => {

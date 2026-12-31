@@ -8,24 +8,31 @@ import { groupIcons, serverIcon } from '../../lib/servers'
 import { toolCount } from '../../lib/toolCount'
 import { isOnline, itemAbout, itemTitle, type Item } from './items'
 
-/** One server to choose. One from another project shows its details before it is added. */
+/** The name opens details. The action chooses who gets the server. */
 export function ServerCard({
   item,
   on,
   open,
   toggle,
+  install,
 }: {
   item: Item
   /** Its details are open. */
   on: boolean
   open: () => void
   toggle: (r: Route) => void
+  install?: (button: HTMLButtonElement) => void
 }) {
   const { t } = useI18n()
   const { route: r, preset: p } = item
   const title = itemTitle(item, t),
     online = isOnline(item),
     count = r && toolCount(r)
+  const start = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (r?.enabled) toggle(r)
+    else if (install) install(e.currentTarget)
+    else open()
+  }
   return (
     <ShelfCard
       mark={
@@ -66,25 +73,21 @@ export function ServerCard({
               {p.command}
             </span>
           )}
-          {count !== undefined && <span>{t('freehand.serverTools', { count })}</span>}
+          {count !== undefined && <span>{t('mcp.toolCount', { count })}</span>}
         </>
       }
       action={
-        r ? (
-          <button
-            className="btn small"
-            aria-label={t(r.enabled ? 'mcp.turnOffNamed' : 'mcp.turnOnNamed', { name: title })}
-            onClick={() => toggle(r)}
-          >
-            {r.enabled ? <Unplug /> : <Plug />}
-            {t(r.enabled ? 'mcp.turnOff' : 'mcp.turnOn')}
-          </button>
-        ) : (
-          <button className="btn small" aria-label={t('mcp.addNamed', { name: title })} onClick={open}>
-            <CirclePlus />
-            {t('mcp.add')}
-          </button>
-        )
+        <button
+          className="btn small"
+          aria-label={t(r ? (r.enabled ? 'mcp.turnOffNamed' : 'mcp.turnOnNamed') : 'mcp.addNamed', {
+            name: title,
+          })}
+          aria-haspopup={install ? 'menu' : undefined}
+          onClick={start}
+        >
+          {r ? r.enabled ? <Unplug /> : <Plug /> : <CirclePlus />}
+          {t(r ? (r.enabled ? 'mcp.turnOff' : 'mcp.turnOn') : 'mcp.add')}
+        </button>
       }
       on={on}
       open={open}

@@ -85,6 +85,8 @@ pub struct Installed {
     pub grade: char,
     pub installed: i64,
     pub manual: bool,
+    /// Every session can read it as a text, because nothing in it is only for its client.
+    pub plain: bool,
     #[serde(rename = "use", skip_serializing_if = "Option::is_none")]
     pub used: Option<Used>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,6 +112,10 @@ pub struct Kit {
 }
 
 impl Installed {
+    /// What a client calls it. That can be another name than the one of its folder.
+    pub fn called(&self) -> &str {
+        self.header.name.as_deref().unwrap_or(&self.name)
+    }
     fn from(name: String, s: Skill) -> Self {
         Installed {
             id: String::new(),
@@ -129,6 +135,7 @@ impl Installed {
             grade: s.grade,
             installed: s.installed,
             manual: s.header.manual,
+            plain: !s.header.own,
             used: None,
             test: None,
             origin: None,

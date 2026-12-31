@@ -18,6 +18,14 @@ function doneKey(r: Request, sample: boolean): DoneKey {
       return r.sessions || r.documents ? 'app.done_growOn' : 'app.done_growOff'
     case 'freehand':
       return r.enabled ? 'app.done_freehandOn' : 'app.done_freehandOff'
+    case 'onDemand':
+      return r.enabled ? 'app.done_onDemandOn' : 'app.done_onDemandOff'
+    case 'serverUse':
+      return r.used ? 'app.done_serverUsed' : 'app.done_serverUnused'
+    case 'skillUse':
+      return r.used ? 'app.done_skillsUsed' : 'app.done_skillsUnused'
+    case 'autoProfiles':
+      return r.enabled ? 'app.done_autoProfilesOn' : 'app.done_autoProfilesOff'
     case 'drive':
       return sample ? 'app.done_driveSample' : 'app.done_drive'
     case 'launch':

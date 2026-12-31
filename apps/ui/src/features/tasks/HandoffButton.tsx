@@ -3,16 +3,26 @@ import type { Run } from './model'
 import { dialog } from './dialog'
 import { useI18n } from '../../i18n/I18nProvider'
 
-export function HandoffButton({ id, run, onOpen }: { id?: string | null; run?: Run; onOpen?: () => void }) {
+export function HandoffButton({
+  id,
+  run,
+  onOpen,
+  words,
+}: {
+  id?: string | null
+  run?: Run
+  onOpen?: () => void
+  words?: boolean
+}) {
   const { t: tr } = useI18n()
 
   if (!id) return null
   const label = run ? tr('tasks.handoff') : tr('tasks.handoffs')
   return (
     <button
-      className={run ? 'iconBtn' : 'slMore'}
+      className={!run ? 'slMore' : words ? 'btn' : 'iconBtn'}
       aria-label={label}
-      data-tip={run ? label : undefined}
+      data-tip={run && !words ? label : undefined}
       aria-haspopup="dialog"
       onClick={() => {
         onOpen?.()
@@ -20,7 +30,7 @@ export function HandoffButton({ id, run, onOpen }: { id?: string | null; run?: R
       }}
     >
       <ArrowRightLeft />
-      {!run && <span>{label}</span>}
+      {(!run || words) && <span>{label}</span>}
     </button>
   )
 }

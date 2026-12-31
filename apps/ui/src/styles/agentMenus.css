@@ -166,7 +166,7 @@
 .autoChoice .link {
   justify-self: start;
 }
-.autoChoice .link[data-asks] {
+.autoChoice :is(.link, small)[data-asks] {
   color: var(--caution);
 }
 .autoChoice select {

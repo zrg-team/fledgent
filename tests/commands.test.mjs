@@ -43,7 +43,7 @@ test('tool names follow each client', () => {
   assert.equal(bashTool('claude'), 'mcp__fledgent__Bash')
   assert.equal(bashTool('codex'), 'mcp__fledgent__bash')
   assert.equal(bashTool('opencode'), 'fledgent_bash')
-  const { permission } = clientFacts.opencode.freehand.off.config
+  const { permission } = clientFacts.opencode.freehand.off.tools.config
   assert.equal(permission[bashTool('opencode')], 'ask')
   assert.equal(commandLine(['--task', '', 'a b']), "--task '' 'a b'")
 })
@@ -57,27 +57,25 @@ test('each client tool is either replaced by Bash or kept', () => {
 
 test('the launch options remove the tools the page calls replaced, and no other', () => {
   const names = (client, part) => clientFacts[client].freehand[part].flatMap((x) => x.names)
-  const [, removed] = clientFacts.claude.freehand.off.args
-  assert.deepEqual(removed.split(','), names('claude', 'replaced'))
-  const { permission } = clientFacts.opencode.freehand.off.config
+  assert.deepEqual(clientFacts.claude.freehand.off.tools.names, names('claude', 'replaced'))
+  const { permission } = clientFacts.opencode.freehand.off.tools.config
   const denied = Object.keys(permission).filter((x) => permission[x] === 'deny')
   // OpenCode treats write and patch as edits.
   for (const tool of names('opencode', 'replaced'))
     assert.ok(denied.includes(['write', 'patch'].includes(tool) ? 'edit' : tool), tool)
   for (const tool of names('opencode', 'kept')) assert.ok(!denied.includes(tool), tool)
+  // Skills and MCP servers belong to the other feature, so nothing here takes them away.
+  for (const client of ['claude', 'codex', 'opencode'])
+    assert.doesNotMatch(
+      JSON.stringify(clientFacts[client].freehand.off.tools),
+      /skill|mcp_servers|strict/i,
+    )
 })
 
-test('another MCP server raises the tools before, never the tools after', () => {
-  const tools = [1, 2, 3].map((n) => ({ name: 'tool' + n, description: '', args: [] }))
-  const count = (...routes) => countTools({ freehand: { routes } }, 'claude')
-  const none = count({ key: 'a', enabled: false, tools })
-  assert.deepEqual([none.before, none.after, none.mcp], [28, 16, 0])
-  const some = count({ key: 'a', enabled: true, tools }, { key: 'b', enabled: true })
-  assert.deepEqual([some.before, some.after, some.mcp], [31, 16, 3])
-  assert.deepEqual(
-    some.unknown.map((r) => r.key),
-    ['b'],
-  )
-  // Whatever is not replaced is kept, so the numbers on the page add up.
-  assert.equal(some.before - some.replaced - some.mcp + 1, some.after)
+test('the numbers on the tool map add up', () => {
+  for (const client of ['claude', 'codex', 'opencode']) {
+    const { before, after, replaced, kept } = countTools(client)
+    assert.ok(replaced > 0 && kept > 0)
+    assert.deepEqual([before, after], [replaced + kept, kept + 1])
+  }
 })

@@ -3,7 +3,7 @@ export const command = {
   openLink: 'Open the link above in your browser.',
   passcode: 'Unlock MCP for this session · Passcode: ',
   memory_none: 'There are no notes yet.',
-  memory_noHit: 'No note has all of these words.',
+  memory_noHit: 'No note has any of these words.',
   memory_more: {
     one: 'And {count} more. Use other words to find it.',
     other: 'And {count} more. Use other words to find them.',
@@ -41,6 +41,10 @@ export const command = {
   help_docs_test: 'Test the drafts and add those that help. Uses the plan of your client',
   help_docs_accept: 'Add a draft without a test, or drop it',
   help_grow: 'Let the project write, update and delete what it learns by itself',
+  help_on_demand:
+    'Load the MCP servers and skills of this project only when a session needs them, or let the clients load them. A running session keeps what it has',
+  help_freehand:
+    'Give new sessions one Bash tool in place of most tools of the client, or give them back',
   help_distill: 'Draft a skill from one document',
   help_sleep: 'Draft a skill from sessions, or show how far the draft is',
   help_sleep_drive:
@@ -62,11 +66,15 @@ export const command = {
   help_apps_use: 'Set up an app in this project. --allow-risk ignores warnings about its skills',
   help_apps_remove: 'Take an app out. --keep leaves its skills and tools',
   help_mcp: 'List the MCP servers of this project, or turn one on or off',
+  help_mcp_use:
+    'Whether the sessions of this project use a server from the settings of a client. The settings stay as they are',
+  help_mcp_install: 'Has a client take a server of Fledgent into its own settings, where it stays',
   help_mcp_add: 'Add an MCP server of your own as JSON, or remove it',
   help_memory: 'List what is remembered, read one note, or search them',
-  help_memory_add: 'Write a note. KIND is user, feedback, project or reference',
-  help_memory_change:
-    'Give a note another text, or delete it. The Memory page can restore it for 30 days',
+  help_memory_add:
+    'Write a note. KIND is user, feedback, project or reference. WORDS are other names to find it by',
+  help_memory_change: 'Give a note another text, or more words to find it by',
+  help_memory_remove: 'Delete a note. The Memory page can restore it for 30 days',
   help_sync: 'List what your clients do not have in common in this project, or show one such mismatch',
   help_sync_solve: 'Solve one mismatch. --with 2 says that the second side counts',
   help_sync_all: 'Solve everything that is safe. --rest also decides where nothing shows the right side',

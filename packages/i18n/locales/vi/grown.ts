@@ -42,7 +42,7 @@ export const grown: Translated<'grown'> = {
   lineNumbers: 'Dòng {lines}',
   approvedIn: 'Bạn đã duyệt ở v{rev}',
   approved: 'Bạn đã duyệt',
-  viewMap: 'Xem ở Tổng quan',
+  viewMap: 'Xem trên Sơ đồ',
 
   teaches: 'Skill này dạy gì',
   fromLine: 'Dòng {line} trong {file}',

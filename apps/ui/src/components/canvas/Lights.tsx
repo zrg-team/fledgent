@@ -39,6 +39,7 @@ export function Lights({
       {links.map((link) => {
         const way = flow?.(link),
           shown = lit.has(link.source) && lit.has(link.target)
+        if (pointing.filtered && !shown) return null
         const why = way ? 'works' : shown ? 'shown' : opens && !link.planned ? 'once' : undefined
         return why && <Light key={keyOf(link) + why + way} name={keyOf(link)} {...{ board, why, way }} />
       })}
@@ -56,9 +57,10 @@ function Light({ board, name, why, way }: { board: CanvasBoard; name: string; wh
       /** It goes on where it was after its wire was measured again. */
       started: CSSNumberish | null = null
     function begin() {
-      const light = ref.current!,
+      const light = ref.current,
         link = board.links.get(name)
-      if (!link) return
+      // A delayed light can outlive its wire when a search folds tasks or changes the trace.
+      if (!light || !link) return
       const { stops, long } = courseOf(link, way === 'back')
       const frames = stops.map(({ x, y, turn, offset }, i) => ({
         offset,

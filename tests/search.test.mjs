@@ -97,3 +97,27 @@ test('names come back in the order of their fit', { timeout: 60000 }, async (t) 
   const { ok } = await w.reply({ op: 'findNames', text: 'a', names, count: 0 })
   assert.equal(ok, false, 'a question that nobody can answer')
 })
+
+test('Running finds a node by its own details and its related app, session and branch', async (t) => {
+  const w = await home(t)
+  w.start()
+  const nodes = [
+    { fields: { app: 'Wu' } },
+    { fields: { branch: 'fix/search' } },
+    { fields: { session: 'Sửa tìm kiếm', state: 'waiting' }, parents: [0, 1] },
+    { fields: { file: 'src/api/SearchBar.tsx' }, parents: [0, 1, 2] },
+    { fields: { task: 'Preview', port: '5173' }, parents: [0, 1, 2] },
+    { fields: { app: 'VS Code' } },
+    { fields: { file: 'src/api/SearchBar.tsx' }, parents: [5] },
+  ]
+  const find = (text) => w.ask({ op: 'findRunning', text, nodes })
+  assert.deepEqual(await find('app:wu'), [0])
+  assert.deepEqual(await find('app:wu branch:fix'), [2])
+  assert.deepEqual(await find('state:waiting file:searchbar'), [3])
+  assert.deepEqual(await find('tim kiem port:5173'), [4])
+  assert.deepEqual(await find('app:code port:5173'), [])
+  assert.deepEqual(await find('path:src/api'), [3, 6])
+  assert.deepEqual(await find('port:517'), [])
+  const invalid = await w.reply({ op: 'findRunning', text: 'wu', nodes: [{ fields: { app: 3 } }] })
+  assert.equal(invalid.ok, false)
+})

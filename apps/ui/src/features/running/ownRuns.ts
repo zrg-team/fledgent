@@ -25,7 +25,8 @@ const tasks = {
 } as const satisfies Partial<Record<LiveRun['op'], string>>
 const isTask = (op: LiveRun['op']): op is keyof typeof tasks => op in tasks
 /** What the client is asked for. */
-const taskOf = (op: LiveRun['op'], t: Translator) => (isTask(op) ? t(tasks[op]) : titleOf(op)(t))
+const taskOf = ({ op, title }: LiveRun, t: Translator) =>
+  op === 'teamAsk' ? title || t('app.page_team') : isTask(op) ? t(tasks[op]) : titleOf(op)(t)
 
 /** One of its questions, by its number and what it is about. */
 export const questionName = ({ id, about }: LiveQuestion, t: Translator) =>
@@ -58,13 +59,11 @@ export function sessionOf(run: LiveRun, t: Translator, now = Date.now()): LiveSe
   const none = { parent: null, detail: null, until: null, model: null, context: 0, tree: null }
   return {
     ...{ id, client, since, load, terminal: id, started: since, state: 'working' },
-    ...{ title: taskOf(run.op, t), name: 'Fledgent', prompt: null, key: null, pid: null },
+    ...{ title: taskOf(run, t), name: run.memberName ?? 'Fledgent', prompt: null, key: null, pid: null },
     ...{ model: null, effort: null, context: 0, window: null },
     ...{ branch: null, folder: null, tree: null, past: [], closes: true },
-    // Its programs come and go with each question, so they are one line.
-    processes: load.count
-      ? [{ ...load, pid: 0, parent: null, name: client, command: client, task: null }]
-      : [],
+    // Only the aggregate load is known. No individual process IDs are available.
+    processes: [],
     doing: doingIn(run, t),
     steps: answered.map((q) => ({
       ...{ act: 'ask', label: questionName(q, t), at: q.since },
@@ -109,7 +108,7 @@ export function useOwnRuns(now: LiveState): LiveState {
     { live } = now
   const shown = useMemo(() => {
     if (!live?.runs.length) return live
-    const runs = live.runs.map((run) => sessionOf(run, t, live.at))
+    const runs = live.runs.filter((r) => !r.ended).map((run) => sessionOf(run, t, live.at))
     return { ...live, sessions: [...live.sessions, ...runs] }
   }, [live, t])
   return shown === live ? now : { ...now, live: shown }

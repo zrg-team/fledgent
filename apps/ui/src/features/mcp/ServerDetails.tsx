@@ -1,21 +1,21 @@
 import type { Route } from '@fledgent/contracts'
-import { ArrowRight, CirclePlus, ExternalLink, Plug, Unplug } from 'lucide-react'
+import { ArrowRight, ExternalLink, Unplug } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { DetailsPanel } from '../../components/details/DetailsPanel'
 import { DetailsTitle } from '../../components/details/DetailsTitle'
 import { Facts } from '../../components/details/Facts'
-import { Notice } from '../../components/Notice'
 import { CheckList, worstFirst } from '../../components/shelf/CheckList'
 import { ShelfMark } from '../../components/shelf/ShelfMark'
 import { useI18n } from '../../i18n/I18nProvider'
 import { commandLine } from '../../lib/commands'
 import { groupIcons, serverIcon } from '../../lib/servers'
+import { AddToMember } from '../team/AddToMember'
 import { presetChecks, routeChecks } from './checks'
 import { Command } from './Command'
 import { isOnline, itemAbout, itemTitle, versionOf, type Item } from './items'
+import { AddPreset, EnableServer } from './EnableServer'
 import { ServerCommands } from './ServerCommands'
 import { standingOf } from './standing'
-import { useAdd } from './useAdd'
 
 /** Everything there is to know before a server is added or turned on. */
 export function ServerDetails({
@@ -35,7 +35,6 @@ export function ServerDetails({
 }) {
   const { t } = useI18n()
   const { route: r, preset: p } = item
-  const add = useAdd(ctx, p, added)
   return (
     <DetailsPanel of={item.id} close={close}>
       <DetailsTitle
@@ -55,6 +54,13 @@ export function ServerDetails({
           {t('mcp.openSource')} <ExternalLink />
         </a>
       )}
+      {r &&
+        !r.issue &&
+        (r.enabled ? (
+          <AddToMember ctx={ctx} kind="servers" name={r.name} />
+        ) : (
+          <EnableServer ctx={ctx} r={r} />
+        ))}
       <Facts
         rows={[
           [t('mcp.task'), t(`toolGroup.${item.group}`)],
@@ -81,51 +87,23 @@ export function ServerDetails({
           <Command
             ctx={ctx}
             label={t('mcp.startCommand')}
-            text={commandLine([p.command, ...p.args]) + (add.asks ? ' …' : '')}
+            text={commandLine([p.command, ...p.args]) + ('folder' in p && p.folder ? ' …' : '')}
           />
         )
       )}
-      <form
-        className="installBar"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (r) toggle(r)
-          else void add.start()
-        }}
-      >
-        {!r && add.asks && (
-          <label>
-            {t('mcp.folder')}
-            <input
-              required
-              maxLength={512}
-              placeholder={ctx.a.root}
-              value={add.folder}
-              onChange={(e) => add.setFolder(e.target.value)}
-            />
-          </label>
-        )}
-        {!r && add.missing && <Notice kind="warn">{t('mcp.missingRunner', add.missing)}</Notice>}
-        {add.error && <Notice kind="warn">{add.error}</Notice>}
-        {p && !r?.enabled && <small>{t('mcp.trustNote')}</small>}
-        {r?.enabled && (
+      {r?.enabled && (
+        <div className="installBar">
           <button className="btn" type="button" onClick={() => reveal(r.key)}>
             {t('mcp.openRow')}
             <ArrowRight />
           </button>
-        )}
-        {r ? (
-          <button className={r.enabled ? 'btn' : 'btn primary'} disabled={!!r.issue}>
-            {r.enabled ? <Unplug /> : <Plug />}
-            {t(r.enabled ? 'mcp.turnOffFor' : 'mcp.turnOnFor', { name: ctx.a.name })}
+          <button className="btn" disabled={!!r.issue} onClick={() => toggle(r)}>
+            <Unplug />
+            {t('mcp.turnOffFor', { name: ctx.a.name })}
           </button>
-        ) : (
-          <button className="btn primary" disabled={!!add.missing || add.pending}>
-            <CirclePlus />
-            {t(add.pending ? 'mcp.adding' : 'mcp.addOn')}
-          </button>
-        )}
-      </form>
+        </div>
+      )}
+      {!r && p && <AddPreset ctx={ctx} preset={p} added={added} />}
     </DetailsPanel>
   )
 }

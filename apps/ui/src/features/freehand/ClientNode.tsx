@@ -1,27 +1,49 @@
-import { clients } from '@fledgent/contracts'
+import { clients, type Client } from '@fledgent/contracts'
 import { BookOpen, ChevronRight, Play, SlidersHorizontal } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { Logo } from '../../components/Logo'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { countTools } from './counts'
+import { amount, lookups, unknown, type Session } from './counts'
 import type { Open } from './nodes'
 
-/** Where everything ends up: the client with its short tool list. */
-export function ClientNode({ ctx, port, open }: { ctx: Ctx; port: Port; open: Open }) {
-  const { t } = useI18n()
-  const { client } = ctx
-  const { after, kept, mcp } = countTools(ctx.a, client)
+/** Where everything ends up: the client with the tools that its session starts with. */
+export function ClientNode({
+  ctx,
+  client,
+  now: { bash, looksUp, own, direct, later, total },
+  port,
+  open,
+}: {
+  ctx: Ctx
+  client: Client
+  now: Session
+  port: Port
+  open: Open
+}) {
+  const { t, fmt } = useI18n()
+  const parts = [
+    bash && t('freehand.partBash'),
+    looksUp && t('freehand.partLook', { count: lookups.length }),
+    t('freehand.partOwn', { count: own }),
+    unknown(direct)
+      ? t('freehand.partSome')
+      : direct.count > 0 && t('freehand.partDirect', { count: amount(fmt, direct) }),
+  ].filter(Boolean)
   return (
     <div className="nodeStack" data-move="client">
-      <div className="node hub" {...port('client')}>
+      <div className="node hub toolHub" {...port('client')}>
         <Logo index={clients.indexOf(client)} />
         <b>{names[client]}</b>
-        <strong>{after}</strong>
+        <strong>{amount(fmt, total)}</strong>
         <small>{t('freehand.tools')}</small>
-        <small>{t('freehand.bashAndKept', { kept })}</small>
-        {mcp > 0 && <small>{t('freehand.viaBash', { count: mcp })}</small>}
+        <small>{parts.join(' + ')}</small>
+        <small>
+          {later.count > 0 || later.more
+            ? t('freehand.later', { count: amount(fmt, later) })
+            : t('freehand.noneLater')}
+        </small>
       </div>
       <button className="btn primary" onClick={() => ctx.run(ctx.a.id, client)}>
         <Play />

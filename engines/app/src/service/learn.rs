@@ -114,6 +114,10 @@ impl Service {
                 x.settings.error = Text::default();
             }
             if rev == x.rev {
+                // The folder may have been unavailable when the app started.
+                if matches!(mode, Mode::Open | Mode::Watch) {
+                    crate::clients::profile::auto_refresh(&self.world, x);
+                }
                 return Ok(());
             }
             self.refresh(x)?;

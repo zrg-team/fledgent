@@ -30,7 +30,6 @@ export function EffortPart({ s, usual }: { s: Session; usual?: Usual }) {
       value={
         <>
           <Level level={level} />
-          {t(`running.level_${level}`)}
           <small>{t('running.score', { score })}</small>
         </>
       }

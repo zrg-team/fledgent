@@ -13,11 +13,16 @@ mod ui;
 
 use crate::{
     clients::{
-        calls, own,
+        broker::ask_session,
+        calls,
+        calls::Of,
+        direct,
+        members::{self, Member, SESSION_MEMBER},
+        own,
         profile::guide,
         routes::{routing, Seen},
         start::{needs_keys, run, Asked, Done, Going},
-        task,
+        supply, task,
     },
     contracts::english,
     fault,
@@ -30,8 +35,9 @@ use crate::{
     say::Say,
     service::{learn::Noted, Service},
     skills,
+    skills::Named,
     store::skill_version,
-    types::{Agent, Client, Origin},
+    types::{Agent, Client, OnDemand, Origin},
 };
 use fledgent_js as js;
 use options::{client, usage, Options};
@@ -153,6 +159,15 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
         c.args(&line).stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
         return Ok(c.status()?.code().unwrap_or(1));
     }
+    if line.first().is_some_and(|word| word == direct::START) {
+        return serve(world, &line);
+    }
+    if line.first().is_some_and(|word| word == crate::team::setup::START) {
+        return crate::team::setup::serve(&world, &line[1..]);
+    }
+    if line == [crate::team::pass::START] {
+        return crate::team::pass::serve(&world);
+    }
     let o = Options::read(line)?;
     let op = o.word(0);
     if op.is_empty() || o.is("help") {
@@ -168,6 +183,9 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     // The list of servers refuses every session. The user has opened this one to change it.
     let agent = world.var("FLEDGENT_SESSION_AGENT").map(str::to_owned);
     let session = world.var("FLEDGENT_SESSION_CLIENT").map(str::to_owned);
+    if world.var(SESSION_MEMBER).is_some() && o.is("optimize") {
+        return Err(fault!("optimizeOnly"));
+    }
     if o.is("optimize") && manage::changes(&tokens) {
         world = world.without("FLEDGENT_SESSION_AGENT");
     }
@@ -223,72 +241,181 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     let d = Desk { app, a };
     let own = agent.as_deref() == Some(&*d.a.id);
     let session = session.as_deref().filter(|_| own).and_then(Client::of);
+    let member = d.app.world.var(SESSION_MEMBER);
+    if let Some(id) = member {
+        if session.is_none() || ask_session(world, &["identify".to_owned()])?.failed {
+            return Err(fault!("wrongSession"));
+        }
+        crate::team::member(world, &d.a.id, id)?;
+    }
     if op == "_gateway" {
-        if o.text("agent") != Some(&d.a.id)
+        if o.text("member") != member
+            || o.text("agent") != Some(&d.a.id)
             || !own
             || o.client()?.is_none_or(|c| session != Some(c))
         {
             return Err(fault!("wrongSession"));
         }
-        return gateway(&d, &tokens, o.is("optimize"), session);
+        // A session from before an update does not say it. It had what was turned on for all clients.
+        let set = o.some("on-demand").and_then(OnDemand::of).unwrap_or(OnDemand::Chosen);
+        let of = (session.ok_or_else(|| fault!("wrongSession"))?, set);
+        // It can keep a server open for the whole session, and only asks which one.
+        if let (true, None, [cmd, params @ ..]) = (o.is("keeps"), member, &tokens[..]) {
+            if cmd == "mcp" {
+                if let Some(said) = calls::kept(&d.app.world, &d.a, params, of)? {
+                    put(&js::text(&said));
+                    return Ok(KEPT);
+                }
+            }
+        }
+        return gateway(&d, &tokens, o.is("optimize"), of);
     }
     of_project(world, d, &o, session)
+}
+/// The code that says so. What a server says never comes with it, see `engines/tools/src/demand.rs`.
+const KEPT: i32 = 4;
+/// A client or a session starts one of the servers of a project.
+fn serve(world: World, line: &[String]) -> Res<i32> {
+    let [_, id, key, session @ ..] = line else { return Err(fault!("commandInvalid")) };
+    let of = direct::session(session)?;
+    let app = Service::new(world)?;
+    let _open = Open(app.clone());
+    let plan = direct::plan(&app.world, &app.pool.get()?.get(id)?, key, of)?;
+    if app.world.var("FLEDGENT_PLAN").is_none() {
+        return direct::run(&plan);
+    }
+    put(&js::text(&plan));
+    Ok(0)
 }
 /// The words that the Bash of Freehand passes on. Each one ends with a zero.
 fn gateway_words(text: &str) -> Res<Vec<String>> {
     let text = text.strip_suffix('\0').ok_or_else(|| fault!("commandInvalid"))?;
     Ok(text.split('\0').map(str::to_owned).collect())
 }
-fn gateway(d: &Desk, tokens: &[String], optimize: bool, session: Option<Client>) -> Res<i32> {
+/// `of`: the client of the session, and how it gets servers and skills since it began.
+fn gateway(d: &Desk, tokens: &[String], optimize: bool, of: Of) -> Res<i32> {
+    let session = Some(of.0);
     if manage::manages(tokens) {
         return print(&d.app.world, manage::manage(d, tokens, optimize)?);
     }
     let (cmd, params) = tokens.split_first().ok_or_else(|| fault!("commandInvalid"))?;
     match (&**cmd, params) {
-        ("mcp", params) => invoke(d, params),
+        ("mcp", params) => invoke(d, params, of),
         ("profile", []) => print_guide(d, optimize),
+        ("team", []) => team_messages(d, of.0),
         ("memory", words) => {
             put(&memory::memory(d, words, session)?);
             Ok(0)
         }
-        ("skills", []) => print_skills(d, session),
-        ("skill", [name]) => print_skill(d, name, session),
-        _ => Err(usage("freehand profile | skills | skill NAME | memory | mcp | instructions")),
+        ("skills", []) => print_skills(d, Some(of)),
+        ("skill", [name]) => print_skill(d, name, Some(of)),
+        _ => Err(usage(
+            "freehand profile | skills | skill NAME | memory | team | mcp | instructions",
+        )),
     }
 }
 /// A session calls a server. What it says goes to the session as it is.
-fn invoke(d: &Desk, params: &[String]) -> Res<i32> {
-    let reply = calls::execute(&d.app.world, &d.a, params, None)?;
+fn invoke(d: &Desk, params: &[String], of: Of) -> Res<i32> {
+    let reply = calls::execute(&d.app.world, &d.a, params, None, of)?;
     let mut out = std::io::stdout();
     let _ = out.write_all(reply.text.as_bytes()).and_then(|()| out.flush());
     Ok(reply.failed.into())
 }
+fn team_messages(d: &Desk, client: Client) -> Res<i32> {
+    let world = &d.app.world;
+    let member = world.var(SESSION_MEMBER).ok_or_else(|| fault!("wrongSession"))?;
+    let terminal = ask_session(world, &["chat-terminal".into()])?;
+    if terminal.failed {
+        return Err(fault!("wrongSession"));
+    }
+    put(&crate::team::live_replies(&d.app, &d.a.id, member, client, &terminal.text)?);
+    Ok(0)
+}
 fn print_guide(d: &Desk, optimize: bool) -> Res<i32> {
+    if let Some(id) = d.app.world.var(SESSION_MEMBER) {
+        let client = d
+            .app
+            .world
+            .var("FLEDGENT_SESSION_CLIENT")
+            .and_then(Client::of)
+            .ok_or_else(|| fault!("wrongSession"))?;
+        put(&members::preview(&d.app, &d.a, client, id)?);
+        return Ok(0);
+    }
     let known = d.app.known(&d.a, None);
     put(&guide(&d.app.world, &d.a, optimize, None, known.as_ref()));
     Ok(0)
 }
-fn print_skills(d: &Desk, session: Option<Client>) -> Res<i32> {
-    let own = d.a.policy.skills().iter().map(|s| {
+/// A command that a session runs in the shell of its client. It can read what the user can.
+fn in_terminal(client: Client) -> Of {
+    (client, OnDemand::Chosen)
+}
+/// The skills of the clients that a session may read, or the user in a terminal.
+fn readable(d: &Desk, session: Option<Of>) -> Vec<Named> {
+    match session {
+        Some((client, set)) => supply::skills(&d.app.world, &d.a, client, set),
+        None => skills::names(&d.app.world, &d.a, d.a.client).unwrap_or_default(),
+    }
+}
+fn print_skills(d: &Desk, session: Option<Of>) -> Res<i32> {
+    let member = active_member(d)?;
+    let allowed = |name: &str| member.as_ref().is_none_or(|m| m.skills.from_project(name));
+    let own = d.a.policy.skills().iter().filter(|s| allowed(&s.name)).map(|s| {
         json!({
             "name": s.name, "description": s.description, "body": s.body,
             "source_trajectories": s.source_trajectories, "scripts": [], "references": []
         })
     });
-    let named = skills::names(&d.app.world, &d.a, session.unwrap_or(d.a.client));
-    let named = named.unwrap_or_default().into_iter();
-    let named = named.map(|s| json!({ "name": s.name, "description": s.description }));
+    let named = readable(d, session).into_iter();
+    let named = named
+        .filter(|s| allowed(&s.name))
+        .map(|s| json!({ "name": s.name, "description": s.description }));
+    let packages = member
+        .iter()
+        .flat_map(|m| crate::team::skills::listed(&d.app.world, &d.a.id, m))
+        .map(|p| json!({"name":p.info.name, "description":p.info.description}));
+    let private = member.iter().flat_map(|m| m.skills.own()).map(|(name, body)| {
+        json!({
+            "name": name, "description": body.lines().next().unwrap_or_default(), "body": body,
+            "source_trajectories": [], "scripts": [], "references": []
+        })
+    });
     print(
         &d.app.world,
         json!({
-            "skills": own.collect::<Vec<_>>(), "extraction_method": "fledgent",
-            "extractor_model": "handoff", "installed": named.collect::<Vec<_>>()
+            "skills": private.chain(own).collect::<Vec<_>>(), "extraction_method": "fledgent",
+            "extractor_model": "handoff", "installed": packages.chain(named).collect::<Vec<_>>()
         }),
     )
 }
-fn print_skill(d: &Desk, name: &str, session: Option<Client>) -> Res<i32> {
+fn active_member(d: &Desk) -> Res<Option<Member>> {
+    d.app.world.var(SESSION_MEMBER).map(|id| members::load(&d.app.world, &d.a.id, id)).transpose()
+}
+fn print_skill(d: &Desk, name: &str, session: Option<Of>) -> Res<i32> {
+    if let Some(m) = active_member(d)? {
+        if !m.skills.selection.includes(name) {
+            return Err(fault!("skillNotFound"));
+        }
+        if m.skills.packages.contains_key(name) {
+            let package = crate::team::skills::open(&d.app.world, &d.a.id, &m, name)?;
+            put(&format!("{}\n\nFiles of this skill: {}", package.text()?, package.dir.display()));
+            return Ok(0);
+        }
+        if let Some((_, body)) = m.skills.own().find(|(n, _)| *n == name) {
+            put(body);
+            return Ok(0);
+        };
+    }
     let Some(skill) = d.a.policy.skills().iter().find(|s| s.name == name) else {
-        // Sessions with Freehand can not load the skills of the client, so they read them here.
+        // A session does not get those of another client here, or one that its own client keeps.
+        let open = match session {
+            Some((_, OnDemand::Off)) => return Err(fault!("skillNative")),
+            Some((_, OnDemand::All)) => readable(d, session).iter().any(|s| s.name == name),
+            _ => true,
+        };
+        if !open {
+            return Err(fault!("skillNotFound"));
+        }
         let found = skills::open(&d.app.world, &d.a, name)?;
         let more = match found.files > 1.0 {
             true => format!("\n\nFiles of this skill: {}", found.dir),
@@ -298,7 +425,7 @@ fn print_skill(d: &Desk, name: &str, session: Option<Client>) -> Res<i32> {
         return Ok(0);
     };
     put(&skill.body);
-    let caller = session.map_or("cli", Client::name);
+    let caller = session.map_or("cli", |(client, _)| client.name());
     d.app.pool.get()?.count(&d.a.id, &[skill_version(skill)], "read", caller)?;
     Ok(0)
 }
@@ -379,10 +506,17 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
         "mcp" => return mcp(world, &d, o),
         "sleep" => return sleep(&d, o),
         "kit" => return print(world, kit::kit(&d, o)?),
-        "skills" => return print_skills(&d, session),
-        "skill" => return print_skill(&d, what, session),
+        "skills" => return print_skills(&d, session.map(in_terminal)),
+        "skill" => return print_skill(&d, what, session.map(in_terminal)),
+        "team" if what.is_empty() => {
+            return team_messages(&d, session.ok_or_else(|| fault!("wrongSession"))?)
+        }
         "memory" => {
-            put(&memory::memory(&d, &o.words[1..], session)?);
+            let mut args = o.words[1..].to_vec();
+            if let Some(search) = o.text("search") {
+                args.extend(["--search".to_owned(), search.to_owned()]);
+            }
+            put(&memory::memory(&d, &args, session)?);
             return Ok(0);
         }
         "sync" => {
@@ -396,6 +530,17 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
                 return Err(usage("grow sessions | documents on | off"));
             }
             d.ask("grow", json!({ what: o.word(2) == "on" }))?;
+        }
+        "freehand" | "on-demand" => {
+            // This decides about the tools and servers of new sessions. No session does that itself.
+            if world.var("FLEDGENT_SESSION_AGENT").is_some() {
+                return Err(fault!("catalogOutsideSession"));
+            }
+            if !matches!(what, "on" | "off") {
+                return Err(usage(format!("{op} on | off")));
+            }
+            let name = if op == "freehand" { "freehand" } else { "onDemand" };
+            d.ask(name, json!({ "enabled": what == "on" }))?;
         }
         "distill" => {
             let query = o.text("query");
@@ -457,6 +602,10 @@ fn mcp(world: &World, d: &Desk, o: &Options) -> Res<i32> {
     let (a, what, name) = (&d.a, o.word(1), o.word(2));
     let all = routing(world, a, &mut Seen::default()).shown;
     if matches!(what, "" | "list") {
+        if d.app.world.var(SESSION_MEMBER).is_some() {
+            // The program that holds the rights of a member answers, and it knows its session.
+            return invoke(d, &[], in_terminal(a.client));
+        }
         return print(
             world,
             json!({
@@ -480,12 +629,27 @@ fn mcp(world: &World, d: &Desk, o: &Options) -> Res<i32> {
             return print(world, json!({ "removed": row.name }));
         }
     }
+    if let (Some(row), "install") = (row, what) {
+        let client = o.client()?.ok_or_else(|| usage("mcp install NAME --client CLIENT"))?;
+        d.ask("installServer", json!({ "key": row.key, "client": client }))?;
+        return print(world, json!({ "name": row.name, "installed": client }));
+    }
+    if let (Some(row), "use" | "leave") = (row, what) {
+        d.ask("serverUse", json!({ "key": row.key, "used": what == "use" }))?;
+        return print(world, json!({ "name": row.name, "used": what == "use" }));
+    }
     let (Some(row), "enable" | "disable") = (row, what) else {
-        return Err(usage("mcp list | mcp enable NAME | mcp disable NAME"));
+        return Err(usage(
+            "mcp list | mcp enable NAME | mcp disable NAME | mcp use NAME | mcp leave NAME",
+        ));
     };
     let on = what == "enable";
     d.ask("route", json!({ "key": row.key, "enabled": on }))?;
-    print(world, json!({ "name": row.name, "enabled": on }))
+    let needs = (on && row.bound.is_some() && a.on_demand() == OnDemand::Off)
+        .then(|| Value::from("fledgent on-demand on"));
+    let said =
+        [("name", Some(row.name.clone().into())), ("enabled", Some(on.into())), ("needs", needs)];
+    print(world, js::row(said))
 }
 fn sleep(d: &Desk, o: &Options) -> Res<i32> {
     let (a, what) = (&d.a, o.word(1));
@@ -533,13 +697,43 @@ fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
     let client = o.client()?.unwrap_or(d.a.client);
     let planned = world.var("FLEDGENT_PLAN").filter(|how| !how.is_empty());
     // Before the task is taken, because it can be read only once.
-    if planned.is_some() && needs_keys(world, &d.a, o.is("optimize")) {
+    let member_id = o.some("member");
+    if let Some(key) = o.some("resume") {
+        // The UI resolves "last" to a concrete session for projects with members.
+        // Outside it, a caller cannot safely infer the authority of a prior session.
+        if key == "last" {
+            if crate::team::bindings_for(world, &d.a.id)?.keys().any(|(_, c, _)| c == client.name())
+            {
+                return Err(fault!("wrongSession"));
+            }
+        } else {
+            let bound = crate::team::binding(world, &d.a.id, client, key)?;
+            if bound.as_ref().map(|(id, _)| id.as_str()) != member_id {
+                return Err(fault!("wrongSession"));
+            }
+        }
+    }
+    if member_id.is_some() && (o.some("app-session").is_none() || o.is("optimize")) {
+        return Err(fault!("wrongSession"));
+    }
+    if planned.is_some()
+        && (o.some("app-session").is_some() || needs_keys(world, &d.a, client, o.is("optimize")))
+    {
         put("{}");
         return Ok(0);
     }
     let a = &d.app.alike(&d.a);
     let given = |name: &str| o.text(name).map(str::to_owned);
+    let member = member_id.map(|id| members::load(world, &a.id, id)).transpose()?;
+    let (known, told) = match &member {
+        Some(member) => {
+            let (known, told) = member.context(&d.app, a, client)?;
+            (Some(known), told)
+        }
+        None => (d.app.known(a, Some(client)), d.app.told(a, client)),
+    };
     let going = Going {
+        member: given("member"),
         task: match o.some("task-id") {
             Some(id) => Some(task::take(world, id)?),
             None => given("task"),
@@ -548,8 +742,8 @@ fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
         folder: given("folder"),
         fork: o.is("fork"),
         optimize: o.is("optimize"),
-        known: d.app.known(a, Some(client)),
-        told: d.app.told(a, client),
+        known,
+        told,
     };
     let asked = match planned {
         Some(how) => Asked::ForPlan { terminal: how == "terminal" },
@@ -557,7 +751,10 @@ fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
     };
     // Only count explicitly delivered instructions after client success.
     let read = own(client).has_read(going.task.is_some());
-    let learned = a.policy.skills().iter().filter(|s| read && s.origin == Origin::Sleep);
+    let learned = a.policy.skills().iter().filter(|s| {
+        read && s.origin == Origin::Sleep
+            && member.as_ref().is_none_or(|m| m.skills.from_project(&s.name))
+    });
     let versions: Vec<String> = learned.map(skill_version).collect();
     let (app, id) = (d.app.clone(), a.id.clone());
     let current = Box::new(move || app.pool.get()?.get(&id));
