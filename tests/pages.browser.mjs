@@ -135,6 +135,27 @@ describe('The landing page', { concurrency: 3 }, () => {
       assert.equal(await page.evaluate(() => Fl.page.stage.pointer.at), null)
     }))
 
+  test('argues in the field, and agrees with a project', async (t) => {
+    const listen = async (page) => {
+      const voices = (what) => page.waitForFunction((what) => window.eval(what)([...document.querySelectorAll('#air .ask ~ .say:not(.gone) span')].map((s) => s.textContent)), what)
+      // Somebody starts, and somebody else has another opinion. Nobody talks over the words of the page.
+      await page.waitForFunction(() => document.querySelectorAll('#air .say:not(.gone, .good)').length > 1)
+      const covered = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect(),
+          words = [...document.querySelectorAll('.hero h1, .hero p, .hero .cta')].map(box)
+        return [...document.querySelectorAll('#air .say:not(.gone) span')].filter((s) => words.some((w) => box(s).left < w.right && box(s).right > w.left && box(s).top < w.bottom && box(s).bottom > w.top)).map((s) => s.textContent)
+      })
+      assert.deepEqual(covered, [])
+      // One question, before and after.
+      await to(page, 'apart')
+      await voices('(said) => new Set(said).size > 1')
+      await to(page, 'together')
+      await voices('(said) => said.length > 1 && new Set(said).size === 1')
+    }
+    await visit(t, listen)
+    await visit(t, listen, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  })
+
   test('brings order when one scrolls down, and takes it back on the way up', (t) =>
     visit(t, async (page) => {
       const field = () => page.waitForFunction(() => window.eval('Fl.page.stage.wave.far < 12 && !Fl.page.stage.state.project'))

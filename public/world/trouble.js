@@ -8,18 +8,18 @@ Fl.trouble = ({ army, crowd, ground, mess, talk, sparks, state, wave, flag, land
   const { site } = land,
     r = random(33)
   const quarrels = [
-    ['Tests go next to the code.', 'No. In /tests.'],
-    ['That wall was mine!', 'It was in the way.'],
-    ['I fixed that yesterday.', 'I just fixed it back.'],
-    ['Who is in charge here?', 'My harness.', 'No, mine.'],
-    ['What are we building?', 'A shop.', 'I heard a ship.'],
-    ['Did you read CLAUDE.md?', 'I only read AGENTS.md.'],
     ['Who took my bricks?', 'What bricks? New session.'],
     ['Is this the roof?', 'It was the cellar this morning.'],
     ['Nobody told me!', 'It was in my other session.'],
     ['We use npm.', 'We use pnpm.', 'We use a stone.'],
     ['Done!', 'With what?', 'I forgot. But done!'],
     ['I built it twice, to be safe.', 'I tore it down twice, to be safe.'],
+    ['Tests go next to the code.', 'No. In /tests.'],
+    ['That wall was mine!', 'It was in the way.'],
+    ['I fixed that yesterday.', 'I just fixed it back.'],
+    ['Who is in charge here?', 'My harness.', 'No, mine.'],
+    ['What are we building?', 'A shop.', 'I heard a ship.'],
+    ['Did you read CLAUDE.md?', 'I only read AGENTS.md.'],
   ]
   const joins = ['Oh! Now I get it.', 'Finally, somebody with a plan.', 'Wait for me!', 'So THAT is the plan.', 'Follow the flag!', 'You could have said so.'],
     loses = ['Wait. What was I doing?', 'And … it is gone.', 'New session, who dis?', 'Come back! I had a question.', 'Where did everybody go?'],
@@ -28,32 +28,50 @@ Fl.trouble = ({ army, crowd, ground, mess, talk, sparks, state, wave, flag, land
       'One list. For all of us.', 'We want the same thing!', 'Hello, other harness.', 'So the roof goes on top.',
     ]
   const mixed = (list) => [...list].sort(() => r() - 0.5)
+  /** One line after the other, so that two never say the same at once. */
+  function one(list, b, more) {
+    const said = talk.say(() => head(b, more.high), list[0], { sign: b.sign, ...more })
+    if (said) list.push(list.shift())
+    return said
+  }
 
   // ---- Two who cannot agree ----------------------------------------------------------------------------------------
   let next = 1.6,
-    at = Math.floor(r() * quarrels.length),
+    at = 0,
     queue = []
   const later = (s, fn) => queue.push({ at: state.seconds + s, fn })
-  const lost = (b) => !b.knows && b.led < 0 && b.shown === 1
+  const lost = (b) => !b.knows && b.led < 0 && b.shown >= 1
   function quarrel() {
-    const lines = quarrels[at++ % quarrels.length]
+    const lines = quarrels[at % quarrels.length],
+      narrow = where.size()[0] < 700,
+      by = narrow ? 1 : 0
     for (const [x, z] of mixed(mess.fights)) {
-      if (Math.hypot(x - site.x, z - site.z) < wave.far + 2 || Math.hypot(x - flag.x, z - flag.z) < flag.reach) continue
-      const near = army.list.filter((b) => lost(b) && Math.hypot(b.x - x, b.z - z) < 5.5)
+      // Around the flag and on the plot nobody argues.
+      if (Math.hypot(x - site.x, z - site.z) < wave.far + 2 || Math.hypot(x - flag.x, z - flag.z) < flag.reach + 4) continue
+      // Only those who stay there. Whoever carries something past is on the next roof before the answer comes.
+      const near = army.list.filter((b) => lost(b) && (b.squad.kind === 'fight' || b.squad.kind === 'stand') && Math.hypot(b.x - x, b.z - z) < 5.5)
       if (near.length < 6) continue
-      // The second one stands on the other side, so that both can be read.
-      const seen = near.map((b) => ({ b, p: where(head(b)) })).filter((o) => o.p)
+      // A line goes up when an answer comes below it. Whoever has no room for that lets the others talk.
+      const more = 54 * (narrow ? lines.length - 1 : 1),
+        seen = near.map((b) => ({ b, p: where(head(b)) })).filter(({ p }) => p && !where.busy?.(p[0], p[1] - 44 - more, 200))
       if (seen.length < 4) continue
-      seen.sort((a, b) => a.p[0] - b.p[0])
-      const who = [seen[0].b, seen.at(-1).b, seen[seen.length >> 1].b]
-      if (!talk.say(() => head(who[0]), lines[0], { sign: who[0].sign, ms: 3300 })) continue
+      // They stand far apart, so that everybody can be read, and it goes on the way one reads: from top to bottom, and in
+      // a row from left to right.
+      seen.sort((a, b) => a.p[by] - b.p[by])
+      const row = (o) => Math.round(o.p[1] / 44),
+        who = (lines.length > 2 ? [seen[0], seen[seen.length >> 1], seen.at(-1)] : [seen[0], seen.at(-1)]).sort((a, b) => row(a) - row(b) || a.p[0] - b.p[0]).map((o) => o.b)
+      if (!talk.say(() => head(who[0]), lines[0], { sign: who[0].sign, ms: 3300, still: () => !who[0].knows })) continue
       who[0].hop = 1
+      at++
       lines.slice(1).forEach((text, i) =>
         later(0.85 + i * 0.85, () => {
-          const b = who[i + 1]
-          if (!lost(b)) return
-          talk.say(() => head(b), text, { sign: b.sign === who[0].sign ? (b.sign + 5) % 17 : b.sign, ms: 2900 })
-          b.hop = 1
+          // The answer is the joke. When this one has no room for it, somebody beside them says it. And when nobody has,
+          // it comes from the front, and what was said before makes room.
+          const say = (b, close) => b !== who[0] && lost(b) && talk.say(() => head(b), text, { sign: b.sign === who[0].sign ? (b.sign + 5) % 17 : b.sign, ms: 2900, close, still: () => !b.knows }),
+            others = [who[i + 1], ...mixed(near)],
+            front = narrow ? others : [...seen].sort((a, b) => b.p[1] - a.p[1]).map((o) => o.b),
+            b = (narrow ? null : others.find((b) => say(b))) ?? front.find((b) => say(b, true))
+          if (b) b.hop = 1
         }),
       )
       return true
@@ -127,8 +145,9 @@ Fl.trouble = ({ army, crowd, ground, mess, talk, sparks, state, wave, flag, land
   }
 
   // ---- Every picture -----------------------------------------------------------------------------------------------
+  // The first thing one hears is that they do not agree. Only then somebody understands.
   let hired = 0,
-    spoken = 0,
+    spoken = 4.6,
     crowdWas = 0,
     left = 0
   function frame({ t, dt }) {
@@ -148,14 +167,14 @@ Fl.trouble = ({ army, crowd, ground, mess, talk, sparks, state, wave, flag, land
     // Dust behind those who run.
     if (flag.speed > 9 && !calm && r() < 0.5) {
       const b = (army.led.length ? army.led : army.list)[Math.floor(r() * (army.led.length || army.list.length))]
-      if (b && b.stride > 0.8 && b.shown === 1) sparks.smoke(b.x, b.y + 0.1, b.z)
+      if (b && b.stride > 0.8 && b.shown >= 1) sparks.smoke(b.x, b.y + 0.1, b.z)
     }
     if (state.quiet || calm) return
     const id = document.documentElement.dataset.at
     if (wave.runs && wave.far > 14 && state.seconds > spoken) {
       // They have just understood it.
       const b = mixed(army.squads.filter((s) => !s.islet && s.bearer.knows && state.seconds - s.bearer.since < 1.4))[0]?.bearer
-      if (b && talk.say(() => head(b, 1), wakes[Math.floor(r() * wakes.length)], { sign: b.sign, cls: 'good', ms: 2500 })) spoken = state.seconds + 0.34
+      if (b && one(wakes, b, { cls: 'good', ms: 2500, high: 1 })) spoken = state.seconds + 0.34
       return
     }
     if (wave.far > 14 || (id !== 'top' && id !== 'apart') || state.building) return
@@ -163,16 +182,15 @@ Fl.trouble = ({ army, crowd, ground, mess, talk, sparks, state, wave, flag, land
     if (state.seconds > spoken && flag.speed > 2) {
       const more = army.led.length - crowdWas,
         b = more > 0 ? army.led.at(-1) : null
-      if (b && r() < 0.5 && talk.say(() => head(b), joins[Math.floor(r() * joins.length)], { sign: b.sign, cls: 'good', ms: 1900 })) spoken = state.seconds + 1.7
+      if (b && r() < 0.5 && one(joins, b, { cls: 'good', ms: 1900 })) spoken = state.seconds + 1.7
       else if (more < 0) {
         const gone = army.list.find((o) => lost(o) && o.until > t + 0.6 && r() < 0.2)
-        if (gone && talk.say(() => head(gone), loses[Math.floor(r() * loses.length)], { sign: gone.sign, ms: 2100 })) spoken = state.seconds + 1.9
+        if (gone && one(loses, gone, { ms: 2100 })) spoken = state.seconds + 1.9
       }
     }
     crowdWas = army.led.length
     if (id === 'top' && state.seconds > next) {
-      quarrel()
-      next = state.seconds + (phone ? 3.6 : 2.4) + r()
+      next = state.seconds + (quarrel() ? (phone ? 3.6 : 2.4) + r() : 0.3)
     }
   }
   return { frame, quarrel, more: () => later(0, quarrel) }

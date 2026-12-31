@@ -74,7 +74,7 @@
     clearTimeout(typing)
     const text = word.value.trim(),
       n = story?.write(text)
-    $('#wrote').replaceChildren(...(n && text ? [`${n} Bits wrote “${text.toUpperCase()}”.`, h('span.more', ' Nobody asked why.')] : []))
+    $('#wrote').replaceChildren(...(n && text ? [`${n} Bits wrote “${stage.air.word.toUpperCase()}”.`, h('span.more', ' Nobody asked why.')] : []))
     share.hidden = !n || !text
   }
   /** A link that brings the word with it. It stays in the address of the page and is sent to nobody. */

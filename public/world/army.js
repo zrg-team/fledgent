@@ -354,7 +354,8 @@ Fl.army = ({ land, team, ground, mess, size, islets, phone }) => {
       s.workAt = (s.workAt + 8.6 * dt) % s.work.length
       if (post) flag.ago(post.far * 0.017, was)
       for (const b of s.list) {
-        if (b.shown < 1) {
+        // It pops up a little too big and then settles, so more than 1 is not the end yet.
+        if (b.shown !== 1) {
           b.shown = clock > b.born + 0.4 ? 1 : clock > b.born ? back((clock - b.born) / 0.4) : 0
           if (!b.shown) continue
         }
@@ -571,7 +572,7 @@ Fl.army = ({ land, team, ground, mess, size, islets, phone }) => {
       c = Math.cos(a),
       n = Math.sin(a)
     for (const b of s.list) {
-      if (b.shown < 1) b.shown = clock > b.born + 0.4 ? 1 : clock > b.born ? back((clock - b.born) / 0.4) : 0
+      if (b.shown !== 1) b.shown = clock > b.born + 0.4 ? 1 : clock > b.born ? back((clock - b.born) / 0.4) : 0
       b.x = islet.now[0] + c * b.ox + n * b.oz
       b.y = islet.now[1]
       b.z = islet.now[2] + c * b.oz - n * b.ox

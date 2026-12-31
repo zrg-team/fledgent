@@ -1,7 +1,9 @@
 /** What the Bits say, and the names that hang in the air. Both are normal text on top of the picture. */
 Fl.talk = (layer, where) => {
-  const bubbles = [],
+  const { clamp } = Fl.math,
+    bubbles = [],
     labels = new Map()
+  let last = 0
   const make = (cls, sign, text) => {
     const el = document.createElement('div')
     el.className = cls
@@ -18,18 +20,57 @@ Fl.talk = (layer, where) => {
     layer.append(el)
     return el
   }
-  /** `at` is a place, or a function for somebody who moves. Two bubbles never cover each other. */
-  function say(at, text, { sign, ms = 2900, who, force, cls = '' } = {}) {
+  /** How far words move to one side to stay inside the picture. The tail stays with the one who speaks. */
+  function aside(x, w) {
+    const most = Math.max(0, w / 2 - 20)
+    return clamp(Math.min(Math.max(x, w / 2 + 8), where.size()[0] - w / 2 - 8) - x, -most, most)
+  }
+  /** Names and questions that can be read right now, with some room around. Nobody covers them, not even somebody who runs past. */
+  const names = (room = 0) =>
+    [...labels.values()]
+      .filter((l) => l.x != null && !l.el.classList.contains('gone'))
+      .map((l) => ({ x: l.x, w: l.half * 2 - 14 + room * 2, h: l.high + room * 2, foot: l.y - 2 + room }))
+  const meets = (o, x, foot, w, h) => Math.abs(o.x - x) < (o.w + w) / 2 + 6 && foot > o.foot - o.h - 5 && foot - h < o.foot + 5
+  /**
+   * The ones in front first, and new ones before older ones, like in a chat. The order changes only when it is clear:
+   * two at the same height would swap with every hop.
+   */
+  function line(list) {
+    for (let i = 1; i < list.length; i++) for (let k = i; k && list[k].y - list[k - 1].y > 34; k--) [list[k - 1], list[k]] = [list[k], list[k - 1]]
+    return list
+  }
+  /**
+   * Where all the words go when something moves and bubbles come closer to each other or to a name: the ones further
+   * back in the line make room upwards.
+   */
+  function pile(list, room) {
+    const there = names(room)
+    return list.map((b) => {
+      const side = aside(b.x, b.w),
+        x = b.x + side
+      let foot = b.y
+      for (const o of there.sort((p, q) => q.foot - p.foot)) if (meets(o, x, foot, b.w, b.h)) foot = o.foot - o.h - 5
+      there.push({ x, w: b.w, h: b.h, foot })
+      // Up there may be the words of the page. Those come first.
+      return { b, side, foot, lost: b.y - foot > 12 && !!where.busy?.(x, foot - 30, b.w) }
+    })
+  }
+  /** `at` is a place, or a function for somebody who moves. Two bubbles never cover each other, but a `close` one may push others up. */
+  function say(at, text, { sign, ms = 2900, who, force, close, still, cls = '' } = {}) {
     const p = where(typeof at === 'function' ? at() : at)
     if (!p) return false
     const w = Math.min(230, 40 + text.length * 7.4),
-      [W, H] = where.size()
+      [W, H] = where.size(),
+      x = p[0] + aside(p[0], w)
     if (!force) {
-      if (p[0] < w / 2 + 8 || p[0] > W - w / 2 - 8 || p[1] < 78 || p[1] > H - 40) return false
-      if (where.busy?.(p[0], p[1] - 30, w)) return false
-      for (const b of bubbles) if (!b.over && Math.abs(b.x - p[0]) < (b.w + w) / 2 + 8 && Math.abs(b.y - p[1]) < 64) return false
-      // Names and questions stay readable, too.
-      for (const l of labels.values()) if (l.x != null && Math.abs(l.x - p[0]) < l.half + w / 2 && p[1] > l.y - 52 && p[1] < l.y + 58) return false
+      // In a narrow window the words may hang to one side, or hardly anybody could say something.
+      const edge = W < 700 ? 24 : w / 2 + 8
+      if (p[0] < edge || p[0] > W - edge || p[1] < 78 || p[1] > H - 40) return false
+      // Some room around it, too: whoever speaks may be walking.
+      if (where.busy?.(x, p[1] - 44, w + 20) || where.busy?.(x, p[1] - 16, w + 20)) return false
+      if (names(14).some((l) => meets(l, x, p[1], w, 50))) return false
+      const open = bubbles.filter((b) => !b.over)
+      if (close ? pile(line([{ x: p[0], y: p[1], w, h: 50 }, ...open]), 14).some((o) => o.lost) : open.some((b) => Math.abs(b.x + b.side - x) < (b.w + w) / 2 + 8 && Math.abs(b.y - b.up - p[1]) < 64)) return false
     }
     const el = make('say ' + cls, sign, text),
       words = el.querySelector('span')
@@ -40,31 +81,26 @@ Fl.talk = (layer, where) => {
     }
     const real = words.offsetWidth
     el.style.setProperty('--half', real / 2 + 'px')
-    const b = { el, at, stays: force, end: performance.now() + ms, x: p[0], y: p[1], w: real, h: words.offsetHeight + 13, up: 0, side: 0 }
-    bubbles.push(b)
+    const b = { el, at, still, stays: force, end: performance.now() + ms, x: p[0], y: p[1], w: real, h: words.offsetHeight + 13, up: 0, gap: 0, side: 0 }
+    bubbles.unshift(b)
     put(b)
     return true
   }
   const put = (b) => (b.el.style.transform = `translate(${b.x.toFixed(1)}px, ${(b.y - b.up).toFixed(1)}px)`)
-  /** When the camera moves, bubbles come closer to each other: the ones further back make room upwards. */
-  function space() {
-    const [W] = where.size(),
-      there = []
-    // Nobody covers a question, not even somebody who runs past it.
-    for (const l of labels.values()) if (l.first && l.x != null) there.push({ x: l.x, w: l.half * 2 - 14, h: 50, foot: l.y - 2 })
-    for (const b of [...bubbles].sort((p, q) => q.y - p.y)) {
-      // Words stay inside the picture, and the tail stays with the one who speaks.
-      const most = Math.max(0, b.w / 2 - 20),
-        side = Math.max(-most, Math.min(most, Math.min(Math.max(b.x, b.w / 2 + 8), W - b.w / 2 - 8) - b.x)),
-        x = b.x + side
-      let foot = b.y
-      for (const o of there.sort((p, q) => q.foot - p.foot))
-        if (Math.abs(o.x - x) < (o.w + b.w) / 2 + 6 && foot > o.foot - o.h - 5 && foot - b.h < o.foot + 5) foot = o.foot - o.h - 5
-      there.push({ x, w: b.w, h: b.h, foot })
-      // A new one starts where there is room, only later it glides.
+  function space(now) {
+    // Without movement there is only one picture now and then. In that one everybody is already in their place.
+    const gone = now - last,
+      soft = gone > 120 ? 1 : 1 - Math.exp(-0.02 * gone)
+    last = now
+    // Whoever goes away needs no room any more.
+    for (const { b, side, foot, lost } of pile(line(bubbles).filter((b) => !b.over))) {
+      // It stays right above what moves below it. Only when it has to jump over something it glides there.
       const up = b.y - foot
-      b.up = b.set ? b.up + (up - b.up) * 0.2 : up
-      b.set = true
+      if (Math.abs(up - (b.need ?? up)) > 12) b.gap += b.need - up
+      b.gap *= 1 - soft
+      b.need = up
+      b.up = up + b.gap
+      if (lost && !b.stays) b.end = Math.min(b.end, now)
       if (Math.abs(side - b.side) > 0.5) {
         b.side = side
         b.el.style.setProperty('--side', side.toFixed(1) + 'px')
@@ -78,7 +114,7 @@ Fl.talk = (layer, where) => {
       old.at = at
       return old
     }
-    const l = { el: make('tag ' + cls, sign, text), at, shy, first: cls === 'ask' }
+    const l = { el: make('tag ' + cls, sign, text), at, shy }
     labels.set(id, l)
     return l
   }
@@ -96,7 +132,8 @@ Fl.talk = (layer, where) => {
     const now = performance.now()
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i]
-      if (!b.over && now > b.end) {
+      // Some words are over as soon as they are not true any more.
+      if (!b.over && (now > b.end || b.still?.() === false)) {
         b.over = now
         b.el.classList.add('gone')
       }
@@ -109,22 +146,23 @@ Fl.talk = (layer, where) => {
       if (!p) continue
       b.x = p[0]
       b.y = p[1]
-      // Whoever walks behind the words of the page stops talking.
-      if (!b.over && !b.stays && where.busy?.(b.x, b.y - 30, b.w * 0.6)) b.end = Math.min(b.end, now)
+      // Whoever walks behind the words of the page or out of the picture stops talking.
+      if (!b.over && !b.stays && (b.x < 22 || b.x > where.size()[0] - 22 || where.busy?.(b.x, b.y - 30, b.w * 0.94))) b.end = Math.min(b.end, now)
     }
-    space()
-    bubbles.forEach(put)
     for (const l of labels.values()) {
       const p = where(typeof l.at === 'function' ? l.at() : l.at)
       l.el.style.visibility = p ? '' : 'hidden'
-      l.x = p?.[0]
-      l.y = p?.[1]
+      l.x = null
       if (!p) continue
       l.half ??= l.el.lastChild.offsetWidth / 2 + 10
+      l.high ??= l.el.lastChild.offsetHeight + 8
       if (l.shy) l.el.classList.toggle('gone', !!where.busy?.(p[0], p[1] - 22, l.half * 2))
-      const W = where.size()[0]
-      l.el.style.transform = `translate(${Math.min(Math.max(p[0], l.half), W - l.half).toFixed(1)}px, ${p[1].toFixed(1)}px)`
+      l.x = Math.min(Math.max(p[0], l.half), where.size()[0] - l.half)
+      l.y = p[1]
+      l.el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`
     }
+    space(now)
+    bubbles.forEach(put)
   }
   return { say, label, drop, hush, frame, get count() { return bubbles.length } }
 }

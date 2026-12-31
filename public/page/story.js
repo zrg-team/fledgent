@@ -241,19 +241,23 @@ Fl.story = (stage, { phone, calm }) => {
   const mixed = (list) => [...list].sort(() => Math.random() - 0.5)
   /** Everybody who holds up a sign, in any order. */
   const bearers = () => mixed(army.squads.filter((s) => !s.islet)).map((s) => s.bearer)
+  /** Those who may say something. In a narrow window only few signs are in the picture, so there it is everybody. */
+  const voices = () => (tall ? mixed(army.list.filter((b) => b.shown && !b.squad.islet)).slice(0, 260) : bearers())
   const above = (b) => () => stage.head(b, 1)
   /** The same question before and after. First everybody has another answer. */
   function question(good) {
     const q = asks[round++ % asks.length]
     talk.drop('ask')
     later(0.15, () => talk.label('ask', () => [flag.x, flag.y + 4.1, flag.z], q.ask, { cls: 'ask', shy: tall }))
-    let n = 0
-    const most = phone ? 4 : 8
-    bearers().forEach((b, i) =>
+    // Each answer comes from another harness.
+    const most = phone ? 4 : 8,
+      heard = new Set()
+    voices().forEach((b, i) =>
       later(0.8 + (i % 26) * 0.07, () => {
-        if (n >= most || !talk.say(above(b), good ? q.right : q.wrong[n % q.wrong.length], { sign: b.sign, ms: 3700, cls: good ? 'good' : '' })) return
+        const n = heard.size
+        if (n >= most || heard.has(b.sign) || !talk.say(above(b), good ? q.right : q.wrong[n % q.wrong.length], { sign: b.sign, ms: 3700, cls: good ? 'good' : '', close: good && tall })) return
         b.hop = 1
-        n++
+        heard.add(b.sign)
       }),
     )
     next = state.seconds + 6
@@ -288,13 +292,13 @@ Fl.story = (stage, { phone, calm }) => {
   /** Many voices, one sentence. */
   function chorus(text, most = phone ? 4 : 9) {
     talk.hush()
-    let n = 0
-    const everybody = now?.id === 'team' ? [...mixed(meet.here), ...bearers()] : bearers()
+    const heard = new Set(),
+      everybody = now?.id === 'team' ? [...mixed(meet.here), ...voices()] : voices()
     everybody.forEach((b, i) =>
       later(0.1 + (i % 30) * 0.06, () => {
-        if (n >= most || !talk.say(above(b), text, { sign: b.sign, cls: 'good', ms: 3600 })) return
+        if (heard.size >= most || heard.has(b.sign) || !talk.say(above(b), text, { sign: b.sign, cls: 'good', ms: 3600, close: tall })) return
         b.hop = 1.2
-        n++
+        heard.add(b.sign)
       }),
     )
     army.cheer(flag.x, flag.z, state.seconds)
@@ -331,9 +335,9 @@ Fl.story = (stage, { phone, calm }) => {
   function cry() {
     next = state.seconds + 2.3
     const text = cries[cried % cries.length]
-    for (const b of bearers()) {
+    for (const b of voices()) {
       // Not right beside the flag, where the name of the visitor is.
-      if (Math.abs(b.x - flag.x) > 8 && talk.say(above(b), text, { sign: b.sign, ms: 3200 })) return cried++
+      if (Math.abs(b.x - flag.x) > (tall ? 2 : 8) && talk.say(above(b), text, { sign: b.sign, ms: 3200 })) return cried++
     }
   }
   /** The word of the visitor. Without one they go on with their own. */

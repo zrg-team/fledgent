@@ -153,6 +153,10 @@ main *,
   height: 0;
   will-change: transform;
 }
+/* The name of the visitor can always be read, also while words make room for it. */
+.tag {
+  z-index: 1;
+}
 .say > span {
   position: absolute;
   bottom: 13px;
