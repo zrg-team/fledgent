@@ -1,11 +1,16 @@
-import { TaskSetup, useTaskLocation } from '../features/tasks/location'
+import { useTaskLocation } from '../features/tasks/location'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { Live, View } from '@fledgent/contracts'
 import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
-import { warm } from '../lib/part'
+import { part, warm } from '../lib/part'
 import { agentTabs, panelId, tabGroups, tabId, type AgentTab } from './tabs'
+
+const TaskSetup = part(
+  () => import('../features/tasks/TaskSetup').then((m) => m.TaskSetup),
+  'taskSetup',
+)
 
 /** A number next to the name of a tab. `ask` and `live` are about this moment. */
 type Count = { count: number; tone?: 'live' | 'ask'; says?: string }
@@ -98,7 +103,7 @@ export function AgentTabs({
         aria-selected={id === chosen}
         aria-controls={panelId}
         tabIndex={id === entry ? 0 : -1}
-        onPointerEnter={() => warm(id)}
+        onPointerEnter={() => warm(off ? 'taskSetup' : id)}
         onClick={() => open(id)}
       >
         <Icon />

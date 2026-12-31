@@ -888,6 +888,10 @@ test('a Codex chat stays in one interactive rollout', { timeout: 45000 }, async 
   assert.equal(second.text, first.text.replace('Ready', 'Continued'))
   const [before] = await w.ask({ op: 'terminalList' })
   await w.ask({ op: 'terminalClose', id: second.session })
+  // The new process may write to the rollout before the thread index is refreshed.
+  const index = new DatabaseSync(path.join(w.env.CODEX_HOME, 'state_5.sqlite'))
+  index.prepare('UPDATE threads SET updated_at = 0 WHERE id = ?').run(before.resume)
+  index.close()
   const resumed = await send('q-back', 'q-start')
   assert.match(resumed.text, /^Continued in \d+$/)
   assert.notEqual(resumed.text, second.text)

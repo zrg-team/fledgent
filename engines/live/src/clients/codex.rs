@@ -19,9 +19,10 @@ use aho_corasick::AhoCorasick;
 use fledgent_clients::Client;
 use fledgent_scan::lenient::{Num, Obj, Str, When};
 use regex::Regex;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
 use std::{
+    collections::BTreeSet,
     fs,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -297,23 +298,30 @@ impl Look {
 struct Last {
     look: Option<Look>,
     since: i64,
+    resumed: BTreeSet<String>,
     list: Rc<Vec<Thread>>,
 }
 impl Last {
-    /// Only reads the database when somebody has written to it. It is not kept open, because then
-    /// Codex could not replace it.
-    fn threads(&mut self, path: &Path, since: i64) -> rusqlite::Result<Rc<Vec<Thread>>> {
+    /// Reads the database when its contents or the active process filter changes. Do not keep it
+    /// open because Codex may replace it.
+    fn threads(
+        &mut self,
+        path: &Path,
+        since: i64,
+        resumed: &BTreeSet<String>,
+    ) -> rusqlite::Result<Rc<Vec<Thread>>> {
         // Looked at first, so that a change while it is read is seen the next time.
         let look = Look::at(path);
-        if look.is_none() || look != self.look || since != self.since {
+        if look.is_none() || look != self.look || since != self.since || resumed != &self.resumed {
             self.look = None;
-            self.list = Rc::new(threads(path, since)?);
+            self.list = Rc::new(threads(path, since, resumed)?);
             (self.look, self.since) = (look, since);
+            self.resumed.clone_from(resumed);
         }
         Ok(self.list.clone())
     }
 }
-fn threads(path: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
+fn threads(path: &Path, since: i64, resumed: &BTreeSet<String>) -> rusqlite::Result<Vec<Thread>> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let db = Connection::open_with_flags(path, flags)?;
     db.busy_timeout(std::time::Duration::from_millis(400))?;
@@ -332,10 +340,10 @@ fn threads(path: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
     } else {
         "NULL"
     };
-    // With the plus sign it looks for the time first. Else it would go through all threads there are.
-    let sql = format!(
+    // With the plus sign it looks for the time or thread ID before checking whether it is archived.
+    let select = format!(
         "SELECT id,rollout_path,cwd,{},title,{},{},{},{},{},{},created_at,source,{parent}
-         FROM threads WHERE +archived=0 AND updated_at>=? ORDER BY updated_at DESC LIMIT 400",
+         FROM threads WHERE +archived=0",
         col("name"),
         col("first_user_message"),
         col("model"),
@@ -344,8 +352,7 @@ fn threads(path: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
         col("agent_nickname"),
         col("agent_role"),
     );
-    let mut rows = db.prepare(&sql)?;
-    let list = rows.query_map([since / 1000], |r| {
+    let read = |r: &rusqlite::Row<'_>| {
         let text = |i: usize| -> rusqlite::Result<Option<String>> {
             Ok(r.get::<_, Option<String>>(i)?.filter(|s| !s.trim().is_empty()))
         };
@@ -370,8 +377,27 @@ fn threads(path: &Path, since: i64) -> rusqlite::Result<Vec<Thread>> {
                 from.split('"').next().map(str::to_owned)
             }),
         })
-    })?;
-    list.collect()
+    };
+
+    // The log can already be in use when an explicitly resumed thread still has an old timestamp.
+    let mut list = Vec::new();
+    if !resumed.is_empty() {
+        let mut exact = db.prepare(&format!("{select} AND id=?"))?;
+        for id in resumed {
+            if let Some(thread) = exact.query_row([id], read).optional()? {
+                list.push(thread);
+            }
+        }
+    }
+    let mut recent =
+        db.prepare(&format!("{select} AND updated_at>=? ORDER BY updated_at DESC LIMIT 400"))?;
+    for thread in recent.query_map([since / 1000], read)? {
+        let thread = thread?;
+        if !resumed.contains(&thread.id) {
+            list.push(thread);
+        }
+    }
+    Ok(list)
 }
 fn follow(w: &mut Watch, path: &Path) -> Option<Track> {
     let size = fs::metadata(path).ok()?.len();
@@ -389,6 +415,13 @@ fn follow(w: &mut Watch, path: &Path) -> Option<Track> {
     Some(far)
 }
 
+/// The explicit thread ID follows the resume options, before any prompt.
+fn resumed_thread(p: &Proc) -> Option<&str> {
+    let mut args = p.args.iter().take_while(|a| *a != "--");
+    args.find(|a| *a == "resume")?;
+    args.last().filter(|a| !a.starts_with('-')).map(String::as_str)
+}
+
 /// The program that shows a thread, and whether it can be stopped for it. `by` are the programs that
 /// have its log open. The desktop app of Codex has several programs of the same name, and they run
 /// beside the one in a terminal. So the folder only counts when nobody says who has the log.
@@ -404,12 +437,7 @@ fn shows(w: &Watch, programs: &[u32], by: &[u32], thread: &Thread) -> (Option<u3
         };
         by.iter().any(|b| b == pid || get(b).is_some_and(below))
     };
-    // Fledgent passes the thread ID after the options of "resume", before any prompt.
-    let resumed = |pid: &u32| {
-        let mut args = get(pid)?.args.iter().take_while(|a| *a != "--");
-        args.find(|a| *a == "resume")?;
-        args.last().filter(|a| !a.starts_with('-'))
-    };
+    let resumed = |pid: &u32| resumed_thread(get(pid)?);
     let possible = |pid: &u32| {
         if !by.is_empty() {
             return has(pid);
@@ -432,7 +460,8 @@ fn shows(w: &Watch, programs: &[u32], by: &[u32], thread: &Thread) -> (Option<u3
     let first = terminals.next();
     if terminals.next().is_some() {
         // Several terminals in one folder are common. Their order says nothing about ownership.
-        let mut exact = list.iter().filter(|pid| own(pid) && resumed(pid) == Some(&thread.id));
+        let mut exact =
+            list.iter().filter(|pid| own(pid) && resumed(pid) == Some(thread.id.as_str()));
         let one = exact.next().copied().filter(|_| exact.next().is_none());
         return (one, false);
     }
@@ -467,7 +496,11 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         let dirs: Vec<PathBuf> = pids.iter().filter_map(|p| w.procs.all[p].cwd.clone()).collect();
         return if dirs.iter().any(|d| w.inside(d)) { Err(()) } else { Ok(vec![]) };
     };
-    let list = w.shared.of::<Last>().threads(&base, oldest).map_err(|_| ())?;
+    let resumed: BTreeSet<String> = shown
+        .iter()
+        .filter_map(|pid| resumed_thread(&w.procs.all[pid]).map(str::to_owned))
+        .collect();
+    let list = w.shared.of::<Last>().threads(&base, oldest, &resumed).map_err(|_| ())?;
     let list: Vec<Thread> = list.iter().filter(|t| w.inside(&t.cwd)).take(MOST).cloned().collect();
     let mut out: Vec<Found> = Vec::new();
     let mut children: Vec<(Option<String>, Task)> = Vec::new();
@@ -475,7 +508,8 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
     for x in list {
         // Written before any running program started, so its program is gone.
         let written = modified(&x.log);
-        if written < oldest {
+        let explicit = resumed.contains(&x.id);
+        if written < oldest && !explicit {
             continue;
         }
         let Some(t) = follow(w, &x.log) else { continue };
@@ -493,7 +527,7 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         let by = w.holders(&x.log, &pids);
         // On Windows other programs can also be reading the log.
         let open = |by: &[u32]| by.iter().any(|pid| pids.contains(pid));
-        if !by.as_deref().map_or(now - written < 1_800_000, open) {
+        if !by.as_deref().map_or(explicit || now - written < 1_800_000, open) {
             w.keep(x.log, t);
             continue;
         }
@@ -691,8 +725,12 @@ mod tests {
         )
         .unwrap();
         drop(db);
-        let list = threads(&database(&dir).unwrap(), 5000).unwrap();
+        let list = threads(&database(&dir).unwrap(), 5000, &BTreeSet::new()).unwrap();
         assert_eq!(list.len(), 2);
+        let resumed = ["c".to_owned(), "a".to_owned()].into();
+        let with_resumed = threads(&database(&dir).unwrap(), 5000, &resumed).unwrap();
+        let ids: Vec<_> = with_resumed.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["a", "c", "b"]);
         let b = list.iter().find(|t| t.id == "b").unwrap();
         assert_eq!(
             (b.child, b.parent.as_deref(), b.nick.as_deref()),
@@ -715,7 +753,7 @@ mod tests {
             };
             let mut last = Last::default();
             let mut ids = |since| {
-                let list = last.threads(&path, since).unwrap();
+                let list = last.threads(&path, since, &BTreeSet::new()).unwrap();
                 let ids: Vec<_> = list.iter().map(|t| t.id.clone()).collect();
                 (Rc::as_ptr(&list), ids.join(" "))
             };
@@ -737,7 +775,7 @@ mod tests {
             assert_eq!(ids(0).1.len(), 3, "{mode}");
             // And nobody else is kept from replacing it.
             fs::remove_file(&path).unwrap();
-            assert!(last.threads(&path, 0).is_err(), "{mode}");
+            assert!(last.threads(&path, 0, &BTreeSet::new()).is_err(), "{mode}");
         }
         fs::remove_dir_all(dir).unwrap();
     }

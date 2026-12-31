@@ -1,4 +1,6 @@
 //! Claude Code. Sources: code.claude.com/docs/en/memory, and what version 2.1.358 reads and writes.
+mod screen;
+
 use super::{
     guides::{
         below_home, is_file, markdown, place, read, says, upward, without_code, Found, Kind::*,
@@ -40,6 +42,9 @@ const ASK: [&str; 9] = [
 
 pub struct Claude;
 impl Own for Claude {
+    fn screen_reply(&self) -> Option<fn(&str, &str) -> Option<String>> {
+        Some(screen::assistant)
+    }
     fn home(&self, world: &World) -> String {
         world.folder("CLAUDE_CONFIG_DIR", ".claude")
     }

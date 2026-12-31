@@ -118,6 +118,11 @@ const inCode = [
   ['engines/app/src/skills.rs', /^\\nInstalled skills\./, 'only agents read it'],
   ['engines/app/src/clients/start.rs', /^\[(See freehand profile|The rest is)/, 'only agents read it'],
   ['engines/app/src/clients/shelf.rs', /^Skills of this project$/, 'only a client reads it'],
+  [
+    'engines/app/src/team/pass.rs',
+    /^(?:End your own group turn silently\b|No change\. This requires your current group turn\b|Method not found$)/,
+    'the teammate receives these tool instructions and protocol replies',
+  ],
   ['engines/app/src/service/sync/guides.rs', sentence, 'only agents read it'],
   ['engines/app/src/service/sync/skills.rs', sentence, 'only agents read it'],
   ['packages/contracts/builtins.ts', /^Xin chào Fledgent$/, 'an example for a tool that counts words'],

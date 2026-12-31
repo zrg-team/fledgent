@@ -100,25 +100,24 @@ function watch(run) {
 
 // A push triggers Check Fledgent. Updates launch automatically when their files change.
 async function waitForChecks(commit) {
-  const missing = new Set(['Check Fledgent', 'Try an update'])
-  console.log(`Waiting for GitHub to check ${commit}.`)
+  const names = ['Try an update', 'Check Fledgent']
+  let missing = names
+  console.log('Waiting for GitHub to check ' + commit + '.')
   for (let i = 0; i < 40; i++) {
     const checks = runs(['--commit', commit, '--branch', 'main'])
-    if (
-      i === 3 &&
-      missing.has('Try an update') &&
-      !checks.some((x) => x.workflowName === 'Try an update')
-    ) {
+    const expected = names.map((name) => checks.find((run) => run.workflowName === name))
+    missing = names.filter((_, index) => !expected[index])
+    if (!missing.length) {
+      for (const run of expected) watch(run)
+      return
+    }
+    if (i === 3 && missing.includes('Try an update')) {
       if (remoteMain() !== commit) throw Error('main changed before the update trial could start.')
       tryUpdate()
     }
-    for (const run of checks) {
-      if (missing.delete(run.workflowName)) watch(run)
-    }
-    if (!missing.size) return
     await sleep(3000)
   }
-  throw Error(`Waiting for ${[...missing].join(' and ')}. Run npm run release:publish again later.`)
+  throw Error('Waiting for ' + missing.join(' and ') + '. Run npm run release:publish again later.')
 }
 
 const remoteMain = () => git('ls-remote', 'origin', 'refs/heads/main').split('\t')[0]

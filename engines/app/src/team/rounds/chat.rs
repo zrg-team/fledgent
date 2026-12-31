@@ -559,6 +559,7 @@ pub(super) fn deliver(app: &Arc<Service>, a: &Agent, job: &Job) -> Res<()> {
 fn observe(app: &Service, a: &Agent, job: &Job, id: &str, pos: Position) -> Res<()> {
     let mut from = pos.from;
     let mut turn = crate::team::stream::Turn::new(pos.preceding);
+    let screen_reply = crate::clients::own(job.client).screen_reply();
     let mut preview = None;
     // Clear a stale waiting hint if an approval happened while the app was closed.
     let mut attention = if job.reconnect.is_some() { None } else { Some(false) };
@@ -646,16 +647,15 @@ fn observe(app: &Service, a: &Agent, job: &Job, id: &str, pos: Position) -> Res<
                 if more {
                     continue;
                 }
-                if latest && state == "working" && job.client == crate::types::Client::Claude {
-                    if let Some(prompt) = &turn.prompt {
-                        if let Some(frame) = app.terminals.tail(id, start) {
-                            if let Some(text) = crate::team::screen::assistant(&frame, prompt) {
-                                if preview.as_ref() != Some(&text) {
-                                    preview = Some(text);
-                                    super::progress(app, job, preview.clone());
-                                }
-                            }
-                        }
+                if latest && state == "working" {
+                    let text =
+                        screen_reply.zip(turn.prompt.as_deref()).and_then(|(render, prompt)| {
+                            let frame = app.terminals.tail(id, start)?;
+                            render(&frame, prompt)
+                        });
+                    if let Some(text) = text.filter(|text| preview.as_ref() != Some(text)) {
+                        preview = Some(text);
+                        super::progress(app, job, preview.clone());
                     }
                 }
                 if preview.is_some() && (turn.prompt.is_none() || state == "waiting") {
