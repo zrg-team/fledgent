@@ -621,6 +621,28 @@ button.card:hover:not(:disabled) {
   font-weight: 435;
   color: var(--body);
 }
+.tip[data-list] {
+  display: flex;
+  flex-direction: column;
+  width: min(296px, calc(100vw - 16px));
+  padding: 12px 14px;
+  border-radius: 11px;
+}
+.tip[data-list]::after {
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.tip[data-list]::before {
+  content: attr(data-list);
+  order: 1;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair2);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 520;
+  white-space: pre-wrap;
+}
 .tip[data-from='left'] {
   translate: -4px 0;
 }

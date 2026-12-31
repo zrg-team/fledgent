@@ -56,7 +56,19 @@ test('project tabs reveal names inside their own buttons and keep primary tabs l
   const name = await label('memory').boundingBox()
   assert.ok(Math.abs(after.x - before.x) < 1)
   assert.ok(name.x > after.x + after.width)
-  assert.equal(await memory.getAttribute('data-tip'), null)
+  const info = page.locator('.tip[data-on="true"][data-list]')
+  await info.waitFor()
+  assert.equal(await info.textContent(), 'Agent context')
+  assert.match(await info.getAttribute('data-detail'), /memories, learned skills, and tools/)
+  assert.deepEqual((await info.getAttribute('data-list')).split(/\s*·\s*/), [
+    'Memory',
+    'Grown',
+    'Freehand',
+  ])
+  assert.match(await memory.getAttribute('aria-description'), /Agent context/)
+  assert.ok(await label('memory').isVisible())
+  await page.keyboard.press('Escape')
+  await info.waitFor({ state: 'detached' })
   for (const id of ['free', 'skills', 'mcp']) {
     await tab(id).hover()
     await label(id).waitFor()
@@ -91,7 +103,12 @@ test('project tabs reveal names inside their own buttons and keep primary tabs l
         button.closest('.tabShortcuts').getBoundingClientRect().right + 1
     )
   })
+  await info.waitFor()
+  assert.equal(await info.textContent(), 'Project usage')
+  const bounds = await info.boundingBox()
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320)
   await page.keyboard.press('Enter')
+  await info.waitFor({ state: 'detached' })
   await tab('storage').and(page.locator('[aria-selected=true]')).waitFor()
   await assertPrimary()
 })

@@ -65,9 +65,7 @@ export function AgentTabs({
     e.preventDefault()
     tabs[(to + tabs.length) % tabs.length].focus()
   }
-  function tab([id, Icon]: (typeof agentTabs)[number], section: (typeof tabGroups)[number]['name']) {
-    if (id === 'tasks' && (!location || location.mode === 'off')) return null
-    if (id === 'agentApps' && !hasApps) return null
+  function tab([id, Icon]: (typeof agentTabs)[number], context: string) {
     const name = t(`app.page_${id}`)
     const detail = t(`app.tab_${id}`)
     const { count, tone, says } = counts[id] ?? {}
@@ -77,7 +75,7 @@ export function AgentTabs({
         id={tabId(id)}
         role="tab"
         aria-label={count ? name + ' · ' + (says || count) : name}
-        aria-description={t(`app.${section}`) + ' · ' + detail}
+        aria-description={detail + ' · ' + context}
         aria-selected={id === chosen}
         aria-controls={panelId}
         tabIndex={id === entry ? 0 : -1}
@@ -97,9 +95,25 @@ export function AgentTabs({
     )
   }
   function group({ name, tabs }: (typeof tabGroups)[number]) {
+    const visible = tabs.filter(([id]) => {
+      if (id === 'tasks') return location && location.mode !== 'off'
+      if (id === 'agentApps') return hasApps
+      return true
+    })
+    if (!visible.length) return null
+    const title = t(`app.${name}`)
+    const purpose = t(`app.group_${name}`)
     return (
-      <div key={name} className="tabGroup" role="presentation" data-section={name}>
-        {tabs.map((item) => tab(item, name))}
+      <div
+        key={name}
+        className="tabGroup"
+        role="presentation"
+        data-section={name}
+        data-tip={title}
+        data-tip-detail={purpose}
+        data-tip-list={visible.map(([id]) => t(`app.page_${id}`)).join('  ·  ')}
+      >
+        {visible.map((item) => tab(item, title + ' · ' + purpose))}
       </div>
     )
   }

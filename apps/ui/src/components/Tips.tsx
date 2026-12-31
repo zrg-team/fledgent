@@ -10,6 +10,7 @@ const row = 260
  * the window and above everything. With `data-side="right"` it stands beside the button, with
  * `data-side="top"` above it, and with `data-when="icon"` it only shows while the button has no
  * room for its name. Optional data-tip-group and data-tip-detail give an icon more context.
+ * A group can share one explanation across its buttons and list them with data-tip-list.
  */
 export function Tips() {
   const box = useRef<HTMLDivElement>(null)
@@ -18,7 +19,16 @@ export function Tips() {
     let of: HTMLElement | null = null,
       timer = 0,
       seen = -row
-    function hide() {
+    function hide(event?: Event) {
+      // The row scrolls an expanding tab into view before its group tip is due.
+      if (
+        event?.type === 'scroll' &&
+        of?.dataset.tipList &&
+        el.dataset.on !== 'true' &&
+        event.target instanceof Element &&
+        event.target.contains(of)
+      )
+        return
       clearTimeout(timer)
       if (el.dataset.on === 'true') seen = performance.now()
       el.dataset.on = 'false'
@@ -29,11 +39,14 @@ export function Tips() {
       // What it opened is there to read now.
       if (!of?.isConnected || !text || of.getAttribute('aria-expanded') === 'true') return hide()
       if (of.dataset.when === 'icon' && of.innerText.trim()) return hide()
+      if (of.dataset.tipList && !of.matches(':hover, :focus-within')) return hide()
       el.textContent = text
       if (of.dataset.tipGroup) el.dataset.group = of.dataset.tipGroup
       else delete el.dataset.group
       if (of.dataset.tipDetail) el.dataset.detail = of.dataset.tipDetail
       else delete el.dataset.detail
+      if (of.dataset.tipList) el.dataset.list = of.dataset.tipList
+      else delete el.dataset.list
       const at = of.getBoundingClientRect(),
         w = el.offsetWidth,
         h = el.offsetHeight
@@ -50,7 +63,9 @@ export function Tips() {
       hide()
       of = next
       const late = next.dataset.side === 'right' ? 100 : next.dataset.tipDetail ? 180 : wait
-      timer = window.setTimeout(show, performance.now() - seen < row ? 0 : late)
+      // Let inline names appear first. Only explain a group after the user pauses there.
+      const delay = next.dataset.tipList ? 450 : performance.now() - seen < row ? 0 : late
+      timer = window.setTimeout(show, delay)
     }
     const over = (e: PointerEvent) => {
       const next = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tip]') : null
@@ -59,7 +74,9 @@ export function Tips() {
       else hide()
     }
     const focus = (e: FocusEvent) => {
-      if (e.target instanceof HTMLElement && e.target.matches('[data-tip]:focus-visible')) soon(e.target)
+      if (!(e.target instanceof HTMLElement) || !e.target.matches(':focus-visible')) return
+      const next = e.target.closest<HTMLElement>('[data-tip]')
+      if (next === e.target || next?.dataset.tipList) soon(next)
     }
     const ends = ['pointerdown', 'focusout', 'keydown', 'scroll'] as const
     document.addEventListener('pointerover', over)
