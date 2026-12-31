@@ -20,7 +20,7 @@ export const tasks = {
   parentOf: 'Parent of',
   childOf: 'Child of',
   circularChild: 'Already a descendant',
-  linkExisting: 'Link existing',
+  linkChildTask: 'Link child task',
   hasParent: 'Already has a parent',
   circularParent: 'Already an ancestor',
   parentTask: 'Parent task',

@@ -1926,6 +1926,9 @@ input.ftAdd:focus {
 .ftChildren > .ftBetween {
   flex-wrap: wrap;
 }
+.ftChildren .ftActions {
+  column-gap: 16px;
+}
 .ftChildren .ftChildEntry {
   margin: 5px 0;
   padding: 4px;

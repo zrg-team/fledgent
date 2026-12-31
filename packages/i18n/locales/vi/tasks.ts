@@ -21,7 +21,7 @@ export const tasks: Translated<'tasks'> = {
   parentOf: 'Là cha của',
   childOf: 'Là con của',
   circularChild: 'Đã là cấp dưới',
-  linkExisting: 'Liên kết việc có sẵn',
+  linkChildTask: 'Liên kết công việc con',
   hasParent: 'Đã có công việc cha',
   circularParent: 'Đã là cấp trên',
   parentTask: 'Công việc cha',

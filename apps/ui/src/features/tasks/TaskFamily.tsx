@@ -126,10 +126,12 @@ export function ChildTasks({
             </small>
           </h3>
         )}
-        {adding && <LinkTaskButton w={w} t={task} startWithChild />}
-        <button className="ftText" ref={open} hidden={adding} onClick={() => show(true)}>
-          {children.length ? <Plus /> : <ListPlus />} {t('tasks.addChildTask')}
-        </button>
+        <div className="ftActions">
+          <button className="ftText" ref={open} hidden={adding} onClick={() => show(true)}>
+            {children.length ? <Plus /> : <ListPlus />} {t('tasks.addChildTask')}
+          </button>
+          <LinkTaskButton w={w} t={task} startWithChild />
+        </div>
       </div>
       {adding && <ChildEntry w={w} task={task} close={close} />}
       {children.map((child) => {

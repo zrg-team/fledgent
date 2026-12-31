@@ -26,7 +26,7 @@ export function LinkTaskButton(props: Props) {
     <>
       <button className="ftText" onClick={() => show(true)}>
         {props.startWithChild ? <Link2 /> : <Plus />}
-        {t(props.startWithChild ? 'tasks.linkExisting' : 'tasks.linkTask')}
+        {t(props.startWithChild ? 'tasks.linkChildTask' : 'tasks.linkTask')}
       </button>
       {open && <Picker {...props} close={() => show(false)} />}
     </>
