@@ -196,7 +196,7 @@ fn pattern(word: &str) -> String {
 fn said(row: &Row, tools: bool) -> Option<(&'static str, String)> {
     match &row.part {
         Part::Ask { text } => Some(("ask", text.clone())),
-        Part::Say { text } => Some(("say", text.clone())),
+        Part::Say { text, .. } => Some(("say", text.clone())),
         Part::Step { label, detail, patch, .. } if tools => {
             let mut text = label.clone();
             for more in detail.iter().chain(patch.iter().map(|l| &l.1)) {

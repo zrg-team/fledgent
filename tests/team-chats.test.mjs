@@ -191,14 +191,26 @@ test(
       locale: 'en',
     })
     const [other] = await finish()
-    await ask('q-direct', 'Pause now', [members[0]])
+    await ask('q-direct', 'Needs approval', [members[0]])
     await until(() => log().length === 6, 'working on the direct turn', 10000)
     await leave('q-follow')
     assert.equal((await terminals()).length, 3)
     await leave('q-direct')
     await leave('q-direct')
-    const [stopped] = await finish()
-    assert.equal(stopped.answers[0].state, 'stopped')
+    const waiting = await until(
+      async () => {
+        const a = (await read()).questions[0].answers[0]
+        return a.waiting && a
+      },
+      'permission survives navigation',
+      10000,
+    )
+    assert.equal((await terminals()).length, 3)
+    await w.ask({ op: 'terminalWrite', id: waiting.session, text: 'y' })
+    const [saved] = await finish()
+    assert.equal(saved.answers[0].state, 'done')
+    assert.equal(saved.answers[0].text, members[0].name + ' turn 3')
+    await until(async () => (await terminals()).length === 1, 'other chat remains open', 8000)
     assert.deepEqual(
       (await terminals()).map((x) => x.id),
       [other.answers[0].session],
@@ -210,7 +222,7 @@ test(
     for (const m of log().slice(6)) {
       assert.equal(m.sessionId, first.get(m.name).sessionId)
       assert.notEqual(m.pid, first.get(m.name).pid)
-      assert.doesNotMatch(m.input, /Other chat|Pause now|Count to 100|rồi ai thắng/)
+      assert.doesNotMatch(m.input, /Other chat|Needs approval|Count to 100|rồi ai thắng/)
     }
     await leave('q-back')
     assert.deepEqual(
@@ -277,6 +289,129 @@ test(
       for (const m of members)
         assert.equal(sent.input.includes(m.name + ' opened'), m.name !== sent.name)
     }
+  },
+)
+
+test(
+  'idle between tools keeps streaming, and leaving waits for every final answer',
+  { timeout: 55000 },
+  async (t) => {
+    const { w, id, ask, read, finish, log } = await chat(t, 2)
+    await ask('q-start', 'Remaining tasks')
+    const replies = async () => (await read()).questions[0].answers
+    const live = async (text) => {
+      const answers = await replies()
+      return answers.every((a) => a.partial === text && a.state === 'working') && answers
+    }
+    const pair = await until(() => live('Checking 13 tasks.'), 'progress before tools', 16000)
+    const advance = (a) => w.ask({ op: 'terminalWrite', id: a.session, text: 'y' })
+    await Promise.all(pair.map(advance))
+    await until(
+      () => live('Checking 13 tasks.\n\n9 tasks remain'),
+      'terminal text after tools',
+      10000,
+    )
+    await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-start' })
+    await advance(pair[0])
+    await until(async () => (await replies())[0].state === 'done', 'first member done', 8000)
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 2)
+    await advance(pair[1])
+    const [saved] = await finish()
+    for (const a of saved.answers) {
+      assert.equal(a.state, 'done')
+      assert.equal(
+        a.text,
+        'Checking 13 tasks.\n\n9 tasks remain.\n\n' +
+          Array.from({ length: 9 }, (_, i) => '- Task ' + (i + 1) + ' needs review.').join('\n'),
+      )
+      assert.equal(a.partial, undefined)
+    }
+    await until(
+      async () => !(await w.ask({ op: 'terminalList' })).length,
+      'both terminals close',
+      8000,
+    )
+    // Recreate an old session whose terminal continued beyond the saved message.
+    const file = path.join(w.env.FLEDGENT_HOME, 'teams', id, 'chats', 'chat-q-start.json')
+    const expected = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const a = expected.messages[0].answers[0]
+    const session = expected.participants.find((p) => p.agentId === a.member).sessionId
+    const native = path.join(w.env.CLAUDE_CONFIG_DIR, 'projects', 'demo', session + '.jsonl')
+    const transcript = fs
+      .readFileSync(native, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    const last = transcript.at(-1)
+    last.message.stop_reason = 'tool_use'
+    const final = 'The review is complete.'
+    transcript.push({
+      ...last,
+      message: {
+        role: 'assistant',
+        stop_reason: 'end_turn',
+        content: [{ type: 'text', text: final }],
+      },
+    })
+    fs.writeFileSync(native, transcript.map((row) => JSON.stringify(row) + '\n').join(''))
+    a.text += '\n\n' + final
+    const enter = () => w.ask({ op: 'teamEnter', id, key: 'q-start' })
+    assert.equal((await enter()).repaired, true)
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected)
+    assert.equal((await enter()).repaired, false)
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 0)
+    assert.equal(log().length, 2)
+  },
+)
+
+test(
+  'returning before approval cancels the deferred close without submitting a new message',
+  { timeout: 45000 },
+  async (t) => {
+    const { w, id, ask, read, finish, log } = await chat(t)
+    await ask('q-start', 'Needs approval')
+    const waiting = await until(
+      async () => {
+        const a = (await read()).questions[0].answers[0]
+        return a.waiting && a
+      },
+      'permission prompt',
+      15000,
+    )
+    const leave = () => w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-start' })
+    await leave()
+    await w.ask({ op: 'teamEnter', id, key: 'q-start' })
+    await w.ask({ op: 'terminalWrite', id: waiting.session, text: 'y' })
+    const [saved] = await finish()
+    assert.equal(saved.answers[0].state, 'done')
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 1)
+    await leave()
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 0)
+    assert.equal(log().length, 1)
+  },
+)
+
+test(
+  'leaving waits for work typed directly in an otherwise idle team terminal',
+  { timeout: 35000 },
+  async (t) => {
+    const { w, id, ask, finish, log } = await chat(t)
+    await ask('q-start', 'Hello')
+    const [saved] = await finish()
+    const session = saved.answers[0].session
+    const write = (text) => w.ask({ op: 'terminalWrite', id: session, text })
+    const terminals = () => w.ask({ op: 'terminalList' })
+    await write('\x1b[200~Needs approval\x1b[201~\r')
+    await until(
+      async () => (await terminals())[0]?.look?.state === 'waiting',
+      'terminal approval',
+      12000,
+    )
+    await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-start' })
+    assert.equal((await terminals()).length, 1)
+    await write('y')
+    await until(async () => !(await terminals()).length, 'terminal work finished', 8000)
+    assert.equal(log().length, 2)
   },
 )
 
@@ -378,7 +513,7 @@ test(
   'all four members receive input immediately and a busy member accepts a direct follow-up',
   { timeout: 55000 },
   async (t) => {
-    const { w, ask, read, finish, log, members } = await chat(t, 4)
+    const { w, id, ask, read, finish, log, members } = await chat(t, 4)
     await ask('q-start', 'Group kickoff')
     await until(() => log().length === 4, 'all terminals before any reply', 15000)
     const started = log()
@@ -395,6 +530,9 @@ test(
       'direct answer',
       12000,
     )
+    // Leaving after the direct answer still has to account for older recipients.
+    await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-focus' })
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 4)
     for (const { name } of started) fs.writeFileSync(w.env.OPENCODE_DB + '.go-' + name, 'go')
     const [update, first] = await finish()
     assert.equal(update.answers[0].text, 'Member 3 turn 2')
@@ -403,6 +541,7 @@ test(
       ['done', 'done', 'done', 'continued'],
     )
     assert.equal(log().length, 5)
+    await until(async () => !(await w.ask({ op: 'terminalList' })).length, 'all four close', 8000)
   },
 )
 

@@ -222,11 +222,113 @@ pub(super) fn open_setup(
     Ok(id)
 }
 
-/// Release just this chat's processes. Keep the native session IDs and each
-/// member's read position so their next message can resume without a replay.
-/// A delayed cleanup must never close a newer turn or another project terminal.
-pub(super) fn leave(app: &Service, s: &Store, agent: &str, root: &str, turn: &str) -> Res<()> {
-    let mut state = app.team.0.lock();
+/// Reopening a chat or submitting another message revokes its pending close,
+/// including one requested by another app window.
+pub(super) fn stay(s: &Store, agent: &str, root: &str) -> Res<()> {
+    s.db.execute("DELETE FROM team_departures WHERE agent=? AND question=?", params![agent, root])?;
+    Ok(())
+}
+
+/// Called on leave and when the last observer for a turn finishes. Keep the
+/// native session links and each member's read position for the next visit.
+pub(super) fn close_if_left(app: &Arc<Service>, s: &Store, agent: &str, root: &str) -> Res<()> {
+    let Some(turn) = departure(s, agent, root)? else { return Ok(()) };
+    {
+        let state = app.team.0.lock();
+        if state.closed || departure(s, agent, root)?.as_ref() != Some(&turn) {
+            return Ok(());
+        }
+        // Read the file and its index at the same revision while another
+        // member can be publishing a reply in a different window.
+        let chat = s.transaction(|| documents::Chat::read(s, agent, root))?;
+        if !chat.messages.last().is_some_and(|r| r["id"] == turn) {
+            return Ok(());
+        }
+        for round in &chat.messages {
+            let id = round["id"].as_str().ok_or(js::Wrong)?;
+            // An early pass can still be learning a native session ID.
+            if state.open.contains_key(&(agent.to_owned(), id.to_owned())) {
+                return Ok(());
+            }
+            // A different window may still be submitting input or recording
+            // a reply. The newest turn alone does not cover earlier members.
+            let pending = round["answers"]
+                .as_array()
+                .ok_or(js::Wrong)?
+                .iter()
+                .any(|a| matches!(a["state"].as_str(), Some("sending" | "queued" | "working")));
+            if pending
+                && (Dispatch::alive(s, agent, id)?
+                    || s.db.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM team_deliveries WHERE agent=? AND message=?)",
+                        params![agent, id],
+                        |r| r.get::<_, bool>(0),
+                    )?)
+            {
+                return Ok(());
+            }
+        }
+    }
+    // The last chat observer is gone. A user may still be running a command
+    // in the side panel. Do not hold the team lock or a write transaction
+    // while asking the client whether that work has finished.
+    if !release_if_idle(app, s, agent, root, &turn)? {
+        let weak = Arc::downgrade(app);
+        let (agent, root) = (agent.to_owned(), root.to_owned());
+        thread::spawn(move || loop {
+            thread::sleep(Duration::from_secs(1));
+            let Some(app) = weak.upgrade() else { break };
+            if app.team.0.lock().closed {
+                break;
+            }
+            let Ok(s) = app.pool.get() else { break };
+            if release_if_idle(&app, &s, &agent, &root, &turn).unwrap_or(false) {
+                break;
+            }
+        });
+    }
+    Ok(())
+}
+
+fn departure(s: &Store, agent: &str, root: &str) -> Res<Option<String>> {
+    Ok(s.db
+        .query_row(
+            "SELECT turn FROM team_departures WHERE agent=? AND question=?",
+            params![agent, root],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+fn release_if_idle(app: &Service, s: &Store, agent: &str, root: &str, turn: &str) -> Res<bool> {
+    if departure(s, agent, root)?.as_deref() != Some(turn) {
+        return Ok(true);
+    }
+    let terminals = owned(s, agent, root)?;
+    let all = app.terminals.agents()?;
+    let active: Vec<_> = all
+        .iter()
+        .filter(|t| {
+            t.agent == agent && t.ended.is_none() && terminals.iter().any(|(id, _, _)| t.id == *id)
+        })
+        .collect();
+    if app.chat_busy(&s.get(agent)?.root, &active)? {
+        return Ok(false);
+    }
+    // A concurrent enter or send cancels this departure, even in another window.
+    s.transaction(|| {
+        if departure(s, agent, root)?.as_deref() == Some(turn) {
+            release(app, agent, terminals)?;
+            stay(s, agent, root)?;
+        }
+        Ok(true)
+    })
+}
+
+/// Navigation lets Team replies finish. Member setup has its own explicit
+/// cancellation policy because its draft tools belong to the open editor.
+pub(super) fn leave(app: &Arc<Service>, s: &Store, agent: &str, root: &str, turn: &str) -> Res<()> {
+    let state = app.team.0.lock();
     let terminals = documents::transaction(s, || {
         let exists = s.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM team_questions WHERE agent=? AND id=?)",
@@ -238,6 +340,14 @@ pub(super) fn leave(app: &Service, s: &Store, agent: &str, root: &str, turn: &st
         }
         let mut chat = documents::Chat::read(s, agent, root)?;
         if !chat.messages.last().is_some_and(|r| r["id"] == turn) {
+            return Ok(Vec::new());
+        }
+        if chat.setup.is_none() && chat.messages[0]["mode"] != "describe" {
+            s.db.execute(
+                "INSERT INTO team_departures(agent,question,turn) VALUES(?,?,?)
+                 ON CONFLICT(agent,question) DO UPDATE SET turn=excluded.turn",
+                params![agent, root, turn],
+            )?;
             return Ok(Vec::new());
         }
         let mut changed = false;
@@ -256,7 +366,7 @@ pub(super) fn leave(app: &Service, s: &Store, agent: &str, root: &str, turn: &st
             if !stopped {
                 continue;
             }
-            if let Some(submission) = state.open.get_mut(&(agent.to_owned(), id.clone())) {
+            if let Some(submission) = state.open.get(&(agent.to_owned(), id.clone())) {
                 submission.stop.now();
             }
             s.db.execute("DELETE FROM team_deliveries WHERE agent=? AND message=?", [agent, &id])?;
@@ -271,7 +381,9 @@ pub(super) fn leave(app: &Service, s: &Store, agent: &str, root: &str, turn: &st
         }
         owned(s, agent, root)
     })?;
-    release(app, agent, terminals)
+    drop(state);
+    release(app, agent, terminals)?;
+    close_if_left(app, s, agent, root)
 }
 
 type ChatTerminal = (String, String, Option<String>);
@@ -632,8 +744,7 @@ fn observe(app: &Service, a: &Agent, job: &Job, id: &str, pos: Position) -> Res<
                     return finish(app, job, "continued", None);
                 }
                 let more = !turn.next && page["more"] == true;
-                let done = !more
-                    && (turn.next || state == "idle" || (about.is_none() && turn.ends_in_reply));
+                let done = !more && turn.finished(&state, about.is_none());
                 if done && !turn.empty() {
                     return match turn.reply(job.group, true) {
                         Some(reply) => finish(app, job, "done", Some(&reply)),
@@ -647,20 +758,24 @@ fn observe(app: &Service, a: &Agent, job: &Job, id: &str, pos: Position) -> Res<
                 if more {
                     continue;
                 }
-                if latest && state == "working" {
+                if latest && !waiting && !turn.confirmed {
                     let text =
                         screen_reply.zip(turn.prompt.as_deref()).and_then(|(render, prompt)| {
                             let frame = app.terminals.tail(id, start)?;
-                            render(&frame, prompt)
+                            render(&frame, prompt, turn.blocks())
                         });
                     if let Some(text) = text.filter(|text| preview.as_ref() != Some(text)) {
+                        let combined = match turn.reply(job.group, false) {
+                            Some(previous) => format!("{previous}\n\n{text}"),
+                            None => text.clone(),
+                        };
+                        super::progress(app, job, Some(combined));
                         preview = Some(text);
-                        super::progress(app, job, preview.clone());
                     }
                 }
-                if preview.is_some() && (turn.prompt.is_none() || state == "waiting") {
+                if preview.is_some() && (waiting || !latest || turn.confirmed) {
                     preview = None;
-                    super::progress(app, job, None);
+                    super::progress(app, job, turn.reply(job.group, false));
                 }
             }
         }

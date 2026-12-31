@@ -136,7 +136,12 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
             let part = match p["role"].as_str() {
                 Some("user") => request(&text).map(|text| Part::Ask { text }),
                 Some("assistant") if !text.trim().is_empty() => {
-                    Some(Part::Say { text: text.trim().to_owned() })
+                    let complete = match p["phase"].as_str() {
+                        Some("commentary") => Some(false),
+                        Some("final_answer") => Some(true),
+                        _ => None,
+                    };
+                    Some(Part::Say { text: text.trim().to_owned(), complete })
                 }
                 _ => None,
             };

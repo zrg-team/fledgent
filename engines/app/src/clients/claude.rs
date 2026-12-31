@@ -42,7 +42,7 @@ const ASK: [&str; 9] = [
 
 pub struct Claude;
 impl Own for Claude {
-    fn screen_reply(&self) -> Option<fn(&str, &str) -> Option<String>> {
+    fn screen_reply(&self) -> Option<fn(&str, &str, usize) -> Option<String>> {
         Some(screen::assistant)
     }
     fn home(&self, world: &World) -> String {

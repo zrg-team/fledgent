@@ -159,12 +159,24 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
             }
         }
         Some("assistant") => {
+            // Text and tools from one response can be on separate lines.
+            // Keep the stop reason even if the tool row has not arrived yet.
+            let complete = match v["message"]["stop_reason"].as_str() {
+                Some("tool_use" | "pause_turn") => Some(false),
+                Some("end_turn" | "stop_sequence" | "max_tokens" | "refusal") => Some(true),
+                _ => None,
+            };
             for (i, b) in blocks.iter().enumerate() {
                 match b["type"].as_str() {
                     Some("text") => {
                         let text = b["text"].as_str().unwrap_or_default().trim().to_owned();
                         if !text.is_empty() {
-                            rows.push(Row { id: id(i), at, place: line, part: Part::Say { text } });
+                            rows.push(Row {
+                                id: id(i),
+                                at,
+                                place: line,
+                                part: Part::Say { text, complete },
+                            });
                         }
                     }
                     Some("tool_use") => {
@@ -217,6 +229,22 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn text_can_announce_more_tools_before_their_rows_arrive() {
+        let mut rows = Vec::new();
+        for (n, reason) in ["tool_use", "end_turn"].into_iter().enumerate() {
+            row(
+                &json!({"type":"assistant","message":{"stop_reason":reason,
+                "content":[{"type":"text","text":"A message"}]}}),
+                n as u64,
+                &mut rows,
+            );
+        }
+        let view = json!(rows);
+        assert_eq!(view[0]["complete"], false);
+        assert_eq!(view[1]["complete"], true);
+    }
+
+    #[test]
     fn pasted_group_follow_up_is_one_real_prompt_before_the_tool_and_reply() {
         let text = "[Teammate replies · context only]\n> A\n> 1 2 3\n[Team] rồi ai thắng";
         let paste =
@@ -241,7 +269,7 @@ mod tests {
             );
             assert_eq!(rows.len(), 4);
             assert_eq!(rows[0].part, Part::Ask { text: text.into() });
-            assert_eq!(rows[3].part, Part::Say { text: "Both finished.".into() });
+            assert_eq!(rows[3].part, Part::Say { text: "Both finished.".into(), complete: None });
         }
         let mut rows = Vec::new();
         row(&json!({"type":"user","isMeta":true,"message":{"content":paste}}), 1, &mut rows);

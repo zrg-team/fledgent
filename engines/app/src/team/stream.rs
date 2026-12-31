@@ -11,9 +11,10 @@ pub(super) struct Turn {
     pub asked: bool,
     pub next: bool,
     pub prompt: Option<String>,
-    /// A disconnected client may have finished while the app was closed.
-    /// A message before a tool call alone is still an unfinished turn.
-    pub ends_in_reply: bool,
+    // A client can briefly report idle while its tools are running.
+    // Only a trailing answer can finish a turn on an idle signal.
+    ends_in_reply: bool,
+    pub confirmed: bool,
     text: IndexMap<String, String>,
 }
 
@@ -24,6 +25,14 @@ impl Turn {
 
     pub fn empty(&self) -> bool {
         self.text.is_empty()
+    }
+
+    pub fn finished(&self, state: &str, detached: bool) -> bool {
+        self.next || (self.ends_in_reply && (state == "idle" || detached))
+    }
+
+    pub fn blocks(&self) -> usize {
+        self.text.len()
     }
 
     // Tool arguments, output, permissions and reasoning are never message text.
@@ -42,10 +51,10 @@ impl Turn {
                     break;
                 }
                 Some("say") if self.asked => {
-                    self.prompt = None;
                     let id = row["id"].as_str().ok_or(js::Wrong)?;
                     let Some(text) = row["text"].as_str() else { continue };
-                    self.ends_in_reply = !text.trim().is_empty();
+                    self.ends_in_reply = !text.trim().is_empty() && row["complete"] != false;
+                    self.confirmed = self.ends_in_reply && row["complete"] == true;
                     if text.trim().is_empty() {
                         changed |= self.text.shift_remove(id).is_some();
                     } else if self.text.get(id).map(String::as_str) != Some(text) {
@@ -54,8 +63,8 @@ impl Turn {
                     }
                 }
                 _ if self.asked => {
-                    self.prompt = None;
                     self.ends_in_reply = false;
+                    self.confirmed = false;
                 }
                 _ => {}
             }
@@ -100,6 +109,26 @@ pub(super) fn preview(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn idle_is_not_a_turn_boundary_during_tools() {
+        let mut turn = Turn::new(0);
+        turn.push(&json!({"rows":[{"kind":"ask","text":"Remaining tasks"}]})).unwrap();
+        for row in [
+            json!({"kind":"say","id":"a","text":"Checking.","complete":false}),
+            json!({"kind":"step"}),
+            json!({"kind":"result"}),
+        ] {
+            turn.push(&json!({"rows":[row]})).unwrap();
+            assert!(!turn.finished("idle", false));
+            assert!(!turn.finished("ended", true));
+        }
+        turn.push(&json!({"rows":[{"kind":"say","id":"b","text":"Nine tasks.","complete":true}]}))
+            .unwrap();
+        assert!(turn.finished("idle", false));
+        assert!(turn.finished("ended", true));
+        assert_eq!(turn.reply(true, true).as_deref(), Some("Checking.\n\nNine tasks."));
+    }
 
     #[test]
     fn revised_blocks_are_replaced_and_other_turns_and_tools_stay_out() {

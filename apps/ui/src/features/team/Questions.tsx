@@ -18,7 +18,7 @@ import { part } from '../../lib/part'
 import { useDismiss } from '../../lib/useDismiss'
 import { Skipped, StopReply, useQuestionActions, type QuestionProps } from './Composer'
 import { QuestionHistory } from './QuestionHistory'
-import { leaveChat, transferChat } from './store'
+import { enterChat, leaveChat, transferChat } from './store'
 import {
   activeReplies,
   choices,
@@ -68,15 +68,15 @@ function Thread({
   const latestRound = useRef(rounds[0])
   const transferred = useRef(false)
   latestRound.current = rounds.at(-1)!
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (root.live && root.mode !== 'describe') enterChat(base.ctx, root.id)
+    return () => {
       const turn = latestRound.current
       if (!turn.live) return
       if (transferred.current) transferChat(base.ctx, root.id, turn.id)
       else leaveChat(base.ctx, root.id, turn.id)
-    },
-    [base.ctx.a.id, root.id],
-  )
+    }
+  }, [base.ctx.a.id, root.id])
   const last = rounds.findLast((x) => x.mode !== 'summary') ?? root
   const active = rounds.some((x) => x.answers.some(pending))
   const latest = useRef<HTMLDivElement>(null)

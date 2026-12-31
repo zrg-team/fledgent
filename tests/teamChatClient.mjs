@@ -20,9 +20,9 @@ const file=path.join(home,'projects','demo',sessionId+'.jsonl')
 const status=status=>fs.writeFileSync(path.join(home,'sessions',pid+'.json'),JSON.stringify({
   pid,sessionId,cwd,startedAt,status,statusUpdatedAt:Date.now(),entrypoint:'cli'
 }))
-function row(type,content){
+function row(type,content,stop_reason){
   fs.appendFileSync(file,JSON.stringify({type,sessionId,cwd,timestamp:new Date().toISOString(),
-      message:{role:type,content}})+'\n')
+      message:{role:type,content,stop_reason}})+'\n')
 }
 let count=resume ? fs.readFileSync(db+'.turns','utf8').trim().split('\n').filter(line=>JSON.parse(line).sessionId===sessionId).length : 0
 let buffer='',pending,tag,previous
@@ -100,6 +100,24 @@ function accept(input) {
   }
   if(input.endsWith('Steer this turn')) clearTimeout(pending)
   if(input.endsWith('Pause now')) return
+  // Claude can report idle between MCP calls, and can render the final
+  // answer in the terminal before flushing the corresponding JSONL line.
+  if(input.endsWith('Remaining tasks')) {
+    process.stdout.write('❯ '+input+'\r\n\r\n  Called fledgent 12 times\r\n\r\n● Checking 13 tasks.\r\n')
+    row('assistant',[{type:'text',text:'Checking 13 tasks.'}],'tool_use')
+    status('idle')
+    pending=()=>{
+      row('assistant',[{type:'tool_use',name:'Read',id:'tasks',input:{message:'secret-input'}}],'tool_use')
+      row('user',[{type:'tool_result',tool_use_id:'tasks',content:'secret-output'}])
+      process.stdout.write('  Called fledgent 2 times\r\n\r\n● 9 tasks remain')
+      pending=()=>{
+        const text='9 tasks remain.\n\n'+Array.from({length:9},(_,i)=>'- Task '+(i+1)+' needs review.').join('\n')
+        row('assistant',[{type:'text',text}],'end_turn')
+        status('idle')
+      }
+    }
+    return
+  }
   // Interactive clients can paint text before they append an assistant record.
   if(input.endsWith('Count on screen')) {
     process.stdout.write('❯ '+input+'\r\n\r\n● 1, 2, 3')

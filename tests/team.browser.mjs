@@ -1335,7 +1335,9 @@ test(
     assert.equal(sessions[0].look.state, 'waiting')
     await terminal.focus()
     await page.keyboard.press('y')
-    await l('.answerText').getByText('Rivet turn 1').waitFor({ timeout: 15000 })
+    // The first text can appear before the permission state settles.
+    const finished = l('.asked[data-s=done] .answerText')
+    await finished.getByText('Rivet turn 1').waitFor({ timeout: 15000 })
     assert.equal(await l('.typingMember').count(), 0)
     assert.equal(await panel.isVisible(), true)
     await page.keyboard.press('Escape')
@@ -1357,7 +1359,7 @@ test(
     assert.ok(!after[0].ended)
     await w.ask({ op: 'terminalClose', id: sessions[0].id })
     await l('.ask textarea').press('Enter')
-    await l('.answerText').getByText('Rivet turn 2').waitFor({ timeout: 15000 })
+    await finished.getByText('Rivet turn 2').waitFor({ timeout: 15000 })
     const [resumed] = await w.ask({ op: 'terminalList' })
     assert.notEqual(resumed.id, sessions[0].id)
     assert.equal(resumed.resume, sessions[0].resume)
@@ -1495,6 +1497,74 @@ test(
 )
 
 test(
+  'reopening the live chat shows the complete reply after a progress report and tools',
+  { timeout: 45000 },
+  async (t) => {
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const w = await home(t, { claude: chatClient })
+    const id = w.init('alpha', 'claude')
+    w.start()
+    const { l, page, errors } = await openProject(browser, w)
+    await l('#agentTab-team').click()
+    await l('.first .set').first().click()
+    await l('.ask textarea').fill('@Rivet Remaining tasks')
+    await l('.ask button[type=submit]:enabled').waitFor()
+    await l('.ask textarea').press('Enter')
+    const busy = l('.asked[aria-busy=true] .answerText')
+    await busy.getByText('Checking 13 tasks.').waitFor({ timeout: 16000 })
+    const [chat] = (await w.ask({ op: 'teamRead', id, history: true })).questions
+    const advance = () => w.ask({ op: 'terminalWrite', id: chat.answers[0].session, text: 'y' })
+    const rpc = (op) =>
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/rpc') &&
+          r.request().method() === 'POST' &&
+          r.request().postDataJSON().op === op,
+      )
+    // Reopen before the leave reaches the app. Late navigation must not
+    // retire the terminal when the user is back reading the streaming reply.
+    const leaving = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    await page.route('**/rpc', async (route) => {
+      if (route.request().postDataJSON().op !== 'teamLeave') return route.fallback()
+      leaving.resolve()
+      await release.promise
+      return route.fallback()
+    })
+    const returned = rpc('teamEnter')
+    try {
+      await l('.newQuestion').click()
+      await leaving.promise
+      await l('.askRow').filter({ hasText: 'Remaining tasks' }).click()
+      await busy.getByText('Checking 13 tasks.').waitFor()
+    } finally {
+      release.resolve()
+    }
+    await returned
+    await advance()
+    await busy.getByText('9 tasks remain').waitFor()
+    assert.doesNotMatch(await busy.innerText(), /secret-input|secret-output|Called fledgent/)
+    await advance()
+    const done = l('.asked[data-s=done] .answerText')
+    await done.getByText('Task 9 needs review.').waitFor()
+    const visible = await done.innerText()
+    assert.equal(visible.match(/Task \d needs review\./g)?.length, 9)
+    assert.equal(visible.match(/Checking 13 tasks\./g)?.length, 1)
+    assert.doesNotMatch(visible, /secret-input|secret-output|Called fledgent/)
+    assert.equal(await done.locator('.typingDots').count(), 0)
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 1)
+    await l('.newQuestion').click()
+    await until(
+      async () => !(await w.ask({ op: 'terminalList' })).length,
+      'idle terminal released',
+      8000,
+    )
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
   'group streaming follows a terminal-only reply into Sessions before a client saves it',
   { timeout: 45000 },
   async (t) => {
@@ -1542,11 +1612,27 @@ test(
     assert.equal(await peers.locator('.teamFeedMessage').count(), 2)
     assert.equal(await peers.locator('.teamFeedMessage[aria-busy=true]').count(), 1)
     await l('#agentTab-home').click()
+    assert.equal((await w.ask({ op: 'terminalList' })).length, 3)
+    const others = round.answers.filter((a) => a.name !== 'Rivet')
+    const resume = () =>
+      Promise.all(others.map((a) => w.ask({ op: 'terminalWrite', id: a.session, text: 'y' })))
+    await resume()
     await until(
-      async () => !(await w.ask({ op: 'terminalList' })).length,
-      'closing the transferred chat on leaving Sessions',
+      async () => {
+        const [chat] = (await w.ask({ op: 'teamRead', id, history: true })).questions
+        return chat.answers.filter((a) => a.partial === '1, 2, 3, 4, 5').length === 2
+      },
+      'remaining members keep working outside Sessions',
       10000,
     )
+    await resume()
+    await until(
+      async () => !(await w.ask({ op: 'terminalList' })).length,
+      'closing the transferred chat after the last answer',
+      10000,
+    )
+    const [saved] = (await w.ask({ op: 'teamRead', id, history: true })).questions
+    assert.ok(saved.answers.every((a) => a.state === 'done' && a.text === '1, 2, 3, 4, 5, 6'))
     assert.deepEqual(errors, [])
   },
 )
@@ -1674,7 +1760,7 @@ test('a rejected direct send restores the draft and its recipient', async (t) =>
 })
 
 test(
-  'leaving during a send closes its terminals and preserves the new chat draft',
+  'leaving during a send saves the reply before closing and preserves the new chat draft',
   { timeout: 35000 },
   async (t) => {
     const browser = await chromium.launch()
@@ -1696,7 +1782,7 @@ test(
       return route.fulfill({ json: await w.reply(q) })
     })
     try {
-      await input.fill('@Lens Pause now')
+      await input.fill('@Rivet Group kickoff')
       await l('.ask button[type=submit]:enabled').waitFor()
       await input.press('Enter')
       await until(() => saving, 'first message sent', 5000)
@@ -1708,14 +1794,26 @@ test(
     }
     await until(
       async () => {
+        const [chat] = (await w.ask({ op: 'teamRead', id, history: true })).questions
+        return chat?.id === saving && chat.answers[0].state === 'working'
+      },
+      'original chat keeps working',
+      13000,
+    )
+    assert.equal(await input.inputValue(), 'Next topic')
+    assert.equal(await l('.round').count(), 0)
+    fs.writeFileSync(w.env.OPENCODE_DB + '.go-Rivet', 'go')
+    await until(
+      async () => {
         const book = await w.ask({ op: 'teamRead', id, history: true })
         return (
           book.questions[0]?.id === saving &&
-          book.questions[0]?.answers[0].state === 'stopped' &&
+          book.questions[0]?.answers[0].state === 'done' &&
+          book.questions[0]?.answers[0].text === 'Rivet opened' &&
           !book.active
         )
       },
-      'old chat stopped after its message reached the app',
+      'the answer was saved in the old chat',
       13000,
     )
     await until(

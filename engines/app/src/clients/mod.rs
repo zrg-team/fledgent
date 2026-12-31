@@ -119,7 +119,7 @@ pub trait Own: Sync {
     /// The options and the input that start a session.
     fn start(&self, s: &mut Making) -> Res<Made>;
     /// Extract a live assistant preview from a terminal frame before the transcript catches up.
-    fn screen_reply(&self) -> Option<fn(&str, &str) -> Option<String>> {
+    fn screen_reply(&self) -> Option<fn(&str, &str, usize) -> Option<String>> {
         None
     }
     /// Whether a session has surely read its instructions. `task`: it began with a request.

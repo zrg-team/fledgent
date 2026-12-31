@@ -1,5 +1,5 @@
 //! Some interactive Claude builds paint the reply before flushing an assistant
-//! record. Preview only a plain first reply immediately below this exact prompt.
+//! record. Preview the next plain assistant block below this exact prompt.
 //! The structured transcript always owns final text, history and model input.
 use regex::Regex;
 use std::sync::LazyLock;
@@ -17,7 +17,7 @@ fn visible(row: &str) -> String {
     ANSI.replace_all(&row[..end], "").into_owned()
 }
 
-pub(super) fn assistant(screen: &str, prompt: &str) -> Option<String> {
+pub(super) fn assistant(screen: &str, prompt: &str, recorded: usize) -> Option<String> {
     // Match the latest submitted prompt, including any quoted team context.
     // The input box below the divider is a draft, not a submitted prompt.
     let start = screen.rmatch_indices('❯').find_map(|(at, _)| {
@@ -41,11 +41,26 @@ pub(super) fn assistant(screen: &str, prompt: &str) -> Option<String> {
             }
         }
     }
-    let line = lines.find(|line| !visible(line).trim().is_empty())?.trim_start();
-    // Colored/bold bullets are operations. Unknown styles are left to the
-    // transcript parser. Never consume tool trees or the rest of the screen.
-    let plain = line.strip_prefix("● ").or_else(|| line.strip_prefix("⏺ "))?;
-    let first = visible(plain);
+    // Claude interleaves collapsed tool summaries with plain assistant
+    // bullets. Skip the already logged blocks. Never start a preview from
+    // an indented tool result, a colored operation or the input box.
+    let first = lines
+        .by_ref()
+        .map_while(|line| {
+            let shown = visible(line);
+            let start = shown.trim_start();
+            (!start.starts_with('❯') && !start.starts_with("────")).then_some(line)
+        })
+        .filter_map(|line| {
+            let line = line
+                .strip_prefix("\x1b[m")
+                .or_else(|| line.strip_prefix("\x1b[0m"))
+                .unwrap_or(line);
+            let plain = line.strip_prefix("● ").or_else(|| line.strip_prefix("⏺ "))?;
+            let first = visible(plain);
+            (!CALL.is_match(first.trim_start())).then_some(first)
+        })
+        .nth(recorded)?;
     let first = first.trim();
     if first.is_empty()
         || first.starts_with('⎿')
@@ -90,6 +105,7 @@ mod tests {
 
     #[test]
     fn plain_reply_only_under_the_current_prompt() {
+        let assistant = |screen: &str, prompt: &str| super::assistant(screen, prompt, 0);
         let first = "❯ [Team] Count\r\n\r\n● 1 2 3\r\n  4 5 6\r\n\r\n✳ Working";
         assert_eq!(assistant(first, "[Team] Count").as_deref(), Some("1 2 3\n4 5 6"));
         assert_eq!(assistant(first, "Something else"), None);
@@ -110,5 +126,14 @@ mod tests {
         ] {
             assert_eq!(assistant(&format!("❯ Check\r\n{text}"), "Check"), None);
         }
+    }
+    #[test]
+    fn preview_after_tools_skips_previous_assistant_and_nested_output() {
+        let screen = "❯ [Team ab123456] Tasks\n  Called fledgent 12 times\n\n● Checking 13 tasks.\n\n  Called fledgent 2 times\n  ⎿ output\n    ● private result\n\x1b[32m●\x1b[m Read file\n\n● 9 tasks remain\n  including 3 for review\n─────\n❯ Draft";
+        assert_eq!(
+            assistant(screen, "[Team ab123456] Tasks", 1).as_deref(),
+            Some("9 tasks remain\nincluding 3 for review")
+        );
+        assert_eq!(assistant(screen, "[Team ab123456] Tasks", 2), None);
     }
 }

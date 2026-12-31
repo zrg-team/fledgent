@@ -164,8 +164,22 @@ impl Service {
         Ok(Some((key.clone(), live.state.clone())))
     }
     pub(crate) fn chat_page(&self, client: Client, key: &str, from: u64) -> Res<Value> {
-        let page = self.watcher.view(json!({"client":client,"key":key,"from":from}))?;
+        let page = self.watcher.view(json!({"client":client,"key":key,"from":from,"chat":true}))?;
         Ok(serde_json::from_str(page.get())?)
+    }
+
+    /// Work typed directly in Sessions has no Team delivery to wait for.
+    pub(crate) fn chat_busy(&self, root: &str, terminals: &[&About]) -> Res<bool> {
+        if terminals.is_empty() {
+            return Ok(false);
+        }
+        let seen = self.watcher.looks(&[root.to_owned()])?;
+        Ok(seen.first().and_then(Option::as_ref).is_some_and(|live| {
+            terminals.iter().any(|t| {
+                in_terminal(t, &live.sessions)
+                    .is_some_and(|s| matches!(s.state.as_str(), "working" | "waiting"))
+            })
+        }))
     }
 }
 /// Where a session of another window is.

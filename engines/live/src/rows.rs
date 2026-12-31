@@ -43,7 +43,7 @@ impl Row {
     /// Leaves out what is too much to show.
     pub fn shorten(&mut self) {
         match &mut self.part {
-            Part::Ask { text } | Part::Say { text } => *text = cut(text.trim(), TEXT),
+            Part::Ask { text } | Part::Say { text, .. } => *text = cut(text.trim(), TEXT),
             Part::Result { text, .. } => {
                 if let Some((i, _)) = text.char_indices().nth(RESULT) {
                     text.truncate(i);
@@ -58,11 +58,12 @@ impl Row {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Part {
     /// From the user, or from the agent that started this one.
-    Ask {
-        text: String,
-    },
+    Ask { text: String },
     Say {
         text: String,
+        /// Some clients distinguish progress from the final assistant response.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        complete: Option<bool>,
     },
     Step {
         act: Act,
@@ -196,7 +197,7 @@ pub mod tests {
     pub fn said(rows: &[Row]) -> Vec<String> {
         let one = |r: &Row| match &r.part {
             Part::Ask { text } => format!("> {text}"),
-            Part::Say { text } => text.clone(),
+            Part::Say { text, .. } => text.clone(),
             Part::Compact { .. } => "compact".into(),
             Part::Step { act, label, detail, .. } => {
                 format!("{act:?} {label} {}", detail.as_deref().unwrap_or("-"))

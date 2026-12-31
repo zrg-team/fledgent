@@ -1,6 +1,7 @@
 //! Dispatch Team messages to persistent interactive project terminals.
 //! Member setup uses the project client and its own preview tools.
 mod chat;
+mod recovery;
 use super::{
     documents::{self, Chat},
     member, read, setup,
@@ -263,7 +264,16 @@ fn run(app: &Arc<Service>, job: &Job) {
     if work(app, job).is_err() && !app.team.0.lock().closed {
         let _ = finish(app, job, "failed", None);
     }
-    complete(&mut app.team.0.lock(), &job.key);
+    let last = {
+        let mut state = app.team.0.lock();
+        complete(&mut state, &job.key);
+        !state.closed && !state.open.contains_key(&job.key)
+    };
+    if last && job.role().is_some() {
+        if let Ok(s) = app.pool.get() {
+            let _ = chat::close_if_left(app, &s, &job.key.0, &job.parent);
+        }
+    }
 }
 /// A slow tool or a permission dialog in one session must never occupy
 /// another member's slot. Each observer stops when its own message resolves.
@@ -280,6 +290,11 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
     let round_key = (a.id.clone(), key.to_owned());
     let ok = json!({"ok":true});
     match q["op"].as_str().ok_or(js::Wrong)? {
+        "teamEnter" => {
+            chat::stay(s, &a.id, key)?;
+            let repaired = recovery::repair(app, s, &a.id, key)?;
+            return Ok(json!({"ok":true,"repaired":repaired}));
+        }
         "teamOpenSetup" => {
             let terminal = chat::open_setup(app, s, a, key, q["turn"].as_str().ok_or(js::Wrong)?)?;
             return Ok(json!({"terminal":terminal}));
@@ -468,7 +483,10 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
             params![a.id, key, at, documents::index(&round)?],
         )?;
         let mut chat = match parent {
-            Some(id) => Chat::read(s, &a.id, id)?,
+            Some(id) => {
+                chat::stay(s, &a.id, id)?;
+                Chat::read(s, &a.id, id)?
+            }
             None => Chat::new(&a.id, key),
         };
         if creating {

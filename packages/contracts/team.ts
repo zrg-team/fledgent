@@ -247,6 +247,7 @@ export const TeamAsk = z.discriminatedUnion('op', [
     })
     .strict(),
   z.object({ op: z.literal('teamStop'), id, key }).strict(),
+  z.object({ op: z.literal('teamEnter'), id, key }).strict(),
   z.object({ op: z.literal('teamLeave'), id, key, turn: key }).strict(),
   z.object({ op: z.literal('teamOpenSetup'), id, key, turn: key }).strict(),
   z.object({ op: z.literal('teamForget'), id, key }).strict(),

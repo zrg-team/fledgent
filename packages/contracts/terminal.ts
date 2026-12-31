@@ -225,7 +225,7 @@ export type TerminalPage = {
 }
 /** A later row with the same ID and kind takes the place of an earlier one. */
 export type ViewRow = { id: string; at: number; place: number } & (
-  | { kind: 'ask' | 'say'; text: string }
+  | { kind: 'ask' | 'say'; text: string; complete?: boolean }
   | {
       kind: 'step'
       act: LiveStep['act']

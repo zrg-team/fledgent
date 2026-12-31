@@ -22,6 +22,7 @@ class Team {
   pending?: Promise<void>
   // Messages already dispatched to the app, but not yet seen in a read.
   sending = new Map<string, Promise<unknown>>()
+  private visits = new Map<string, Promise<void>>()
   history = false
   timer?: ReturnType<typeof setTimeout>
   constructor(readonly id: string) {}
@@ -41,6 +42,23 @@ class Team {
   changed(next: Partial<Snapshot>) {
     this.current = { ...this.current, ...next }
     for (const fn of this.listeners) fn()
+  }
+  // Keep navigation RPCs in order for this thread only. An enter can supersede
+  // a leave still waiting for an optimistic send. Sends never wait here.
+  async visit(key: string, action: (current: () => boolean) => Promise<void>) {
+    const previous = this.visits.get(key)
+    const current = (): boolean => this.visits.get(key) === visit
+    const visit = Promise.resolve(previous)
+      .catch(() => {}) // The previous caller reports its own error.
+      .then(async () => {
+        if (current()) await action(current)
+      })
+    this.visits.set(key, visit)
+    try {
+      await visit
+    } finally {
+      if (current()) this.visits.delete(key)
+    }
   }
   read(history: boolean, progress = false): Promise<void> {
     if (!this.id) return Promise.resolve()
@@ -211,28 +229,48 @@ export function useTransferredChat(ctx: Ctx) {
   }, [ctx.a.id])
 }
 
+/** Returning to a live chat cancels cleanup even without sending another message. */
+export function enterChat(ctx: Ctx, key: string) {
+  if (demo) return
+  const id = ctx.a.id
+  const team = entry(id)
+  void team
+    .visit(key, async () => {
+      if (team.sending.has(key)) return
+      const { repaired } = await teamRequest<{ ok: true; repaired: boolean }>({
+        op: 'teamEnter',
+        id,
+        key,
+      })
+      if (!repaired) return
+      await team.pending
+      await team.read(true)
+    })
+    .catch(ctx.fail)
+}
+
 /** The server checks the last turn so slow cleanup cannot close a new conversation. */
 export function leaveChat(ctx: Ctx, key: string, turn: string) {
   if (demo) return
   const id = ctx.a.id
   // A new bubble may be visible before its terminal has been registered.
   // Close against the saved turn, even when the user leaves immediately.
-  const team = teams.get(id)
-  const posting = team?.sending.get(turn)
+  const team = entry(id)
+  const posting = team.sending.get(turn)
   const previous =
-    posting && team?.current.questions.find((q) => q.id !== turn && (q.parent ?? q.id) === key)
-  const close = (turn: string) => teamRequest({ op: 'teamLeave', id, key, turn })
-  const closed = posting
-    ? posting.then(
-        () => close(turn),
-        () => previous && close(previous.id),
-      )
-    : close(turn)
-  void closed
-    .then(async () => {
+    posting && team.current.questions.find((q) => q.id !== turn && (q.parent ?? q.id) === key)
+  void team
+    .visit(key, async (current) => {
+      const saved = posting
+        ? await posting.then(
+            () => turn,
+            () => previous?.id,
+          )
+        : turn
+      if (!saved || !current()) return
+      await teamRequest({ op: 'teamLeave', id, key, turn: saved })
       void ctx.terminals.refresh()
-      const team = teams.get(id)
-      if (!team?.listeners.size) return
+      if (!team.listeners.size || !current()) return
       await team.pending
       await team.read(true)
     })

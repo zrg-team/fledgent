@@ -45,6 +45,10 @@ pub struct View {
     /// Where the last answer ended.
     #[serde(default)]
     from: u64,
+    /// Team persists the actual assistant reply. The Sessions preview limit
+    /// still applies to tool results and all ordinary views.
+    #[serde(default)]
+    chat: bool,
     /// Another part than the end.
     #[serde(default)]
     at: Option<At>,
@@ -140,7 +144,11 @@ pub fn view(q: &Ask) -> Result<Page, String> {
     };
     let talks = own(v.client).talks(&q.homes, &[of]);
     let mut page = talks.into_iter().flatten().find_map(read).ok_or_else(gone)?;
-    page.rows.iter_mut().for_each(Row::shorten);
+    for row in &mut page.rows {
+        if !v.chat || !matches!(row.part, crate::rows::Part::Say { .. }) {
+            row.shorten();
+        }
+    }
     Ok(page)
 }
 
@@ -343,6 +351,7 @@ mod tests {
             run: None,
             output: None,
             from,
+            chat: false,
             at: None,
         };
         let homes = serde_json::json!({
@@ -352,6 +361,22 @@ mod tests {
         });
         Ask { view, homes: serde_json::from_value(homes).unwrap() }
     }
+    #[test]
+    fn chat_keeps_the_full_assistant_message_beyond_the_session_preview() {
+        let home = folder("long-chat");
+        let dir = home.join("projects/-x");
+        fs::create_dir_all(&dir).unwrap();
+        let text = "Công việc ".repeat(2400) + "Finished.";
+        let line = serde_json::json!({"type":"assistant","message":{"stop_reason":"end_turn",
+            "content":[{"type":"text","text":text}]}});
+        fs::write(dir.join("s-1.jsonl"), format!("{line}\n")).unwrap();
+        let mut q = ask(&home, Client::Claude, None, 0);
+        assert!(said(&view(&q).unwrap().rows)[0].ends_with('…'));
+        q.view.chat = true;
+        assert_eq!(said(&view(&q).unwrap().rows), [text]);
+        fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn follows_a_sub_agent() {
         let home = folder("claude");

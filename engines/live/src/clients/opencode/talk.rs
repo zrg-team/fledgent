@@ -253,7 +253,7 @@ fn row(role: &str, id: &str, at: i64, place: u64, b: &Value, rows: &mut Vec<Row>
                 id: id.to_owned(),
                 at,
                 place,
-                part: Part::Say { text: text.trim().to_owned() },
+                part: Part::Say { text: text.trim().to_owned(), complete: None },
             });
         }
         (_, Some("tool")) => {

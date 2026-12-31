@@ -217,7 +217,7 @@ pub fn run_row(v: &Value, line: u64, rows: &mut Vec<Row>) {
     let text = v["text"].as_str().unwrap_or_default().trim();
     let (kind, part) = match v["kind"].as_str() {
         Some("ask") => ("ask", Part::Ask { text: text.to_owned() }),
-        Some("say" | "fail") => ("say", Part::Say { text: readable(text) }),
+        Some("say" | "fail") => ("say", Part::Say { text: readable(text), complete: None }),
         _ => return,
     };
     if !text.is_empty() {
