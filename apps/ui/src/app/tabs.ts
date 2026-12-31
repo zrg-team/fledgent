@@ -38,6 +38,8 @@ export const tabGroups = [
   {
     name: 'resources',
     tabs: [
+      ['mcp', Cable],
+      ['skills', GraduationCap],
       ['results', FileCheck],
       ['files', FolderTree],
     ],
@@ -51,12 +53,8 @@ export const tabGroups = [
     ],
   },
   {
-    name: 'integrations',
-    tabs: [
-      ['skills', GraduationCap],
-      ['mcp', Cable],
-      ['agentApps', Blocks],
-    ],
+    name: 'projectApps',
+    tabs: [['agentApps', Blocks]],
   },
   {
     name: 'tracking',

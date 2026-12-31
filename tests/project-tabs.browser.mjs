@@ -69,13 +69,26 @@ test('project tabs reveal names inside their own buttons and keep primary tabs l
   assert.ok(await label('memory').isVisible())
   await page.keyboard.press('Escape')
   await info.waitFor({ state: 'detached' })
-  for (const id of ['free', 'skills', 'mcp']) {
+  for (const id of ['free', 'mcp', 'skills', 'results', 'files']) {
     await tab(id).hover()
     await label(id).waitFor()
     await tabs.evaluate(async (el) => {
       await Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished))
     })
     assert.equal(await tab(id).evaluate((el) => el.matches(':hover')), true)
+  }
+  await info.waitFor()
+  assert.equal(await info.textContent(), 'Resources')
+  assert.deepEqual((await info.getAttribute('data-list')).split(/\s*·\s*/), [
+    'MCP',
+    'Skills',
+    'Results',
+    'Files',
+  ])
+  await tab('mcp').focus()
+  for (const id of ['skills', 'results', 'files']) {
+    await page.keyboard.press('ArrowRight')
+    assert.ok(await tab(id).evaluate((el) => el === document.activeElement))
   }
   await memory.click()
   // The pointer stays on Memory as the keyboard moves to the next tab.

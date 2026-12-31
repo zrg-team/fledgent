@@ -90,12 +90,14 @@ The main menu is on the left. The button beside the logo collapses it to its ico
 
 Select the project name to search by name or folder, switch projects without leaving the current tab, or return to **All projects**. The header shows the project name and keeps folder paths in the switcher.
 
-**Overview** stands on its own. The other tabs are grouped by what you want to do. Hover over an icon or focus it with the arrow keys to see its name and group. Press Enter to open it.
+**Overview**, **Running** and **Sessions** always show their names. Hover over another icon or focus it with the arrow keys to see its name. Pause to see what its group is for and which tabs are available. Press Enter to open the focused tab.
 
-- **Running** includes **Sessions** and **Running**.
-- **Enhance** includes **Memory**, **Grown** and **Freehand**.
-- **Resources** includes **Results**, **Files**, **Skills**, **MCP** and **Apps** when the project has apps.
-- **Tracking** includes **Costs** and **Storage**.
+- **Project activity** includes **Overview**, **Running** and **Sessions**.
+- **Collaboration** shows **Tasks** when enabled.
+- **Resources** includes **MCP**, **Skills**, **Results** and **Files**.
+- **Agent context** includes **Memory**, **Grown** and **Freehand**.
+- **Project apps** shows **Apps** when the project has apps.
+- **Project usage** includes **Costs** and **Storage**.
 
 At the top right, the clock opens **Activity** and the gear opens project **Settings**. **Auto learn** has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and for Freehand. It says whether the project does any of this by itself.
 
