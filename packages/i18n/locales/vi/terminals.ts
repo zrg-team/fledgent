@@ -21,11 +21,13 @@ export const terminals: Translated<'terminals'> = {
   chooseOne: 'Chọn một phiên',
   otherProject: 'Dự án đã xóa',
   runDefaults: 'Mặc định khi chạy',
-  defaultsHint: 'Phiên mới dùng client bạn đã lưu. Mỗi client có mô hình và mức suy luận riêng.',
+  defaultsHint:
+    'Phiên mới chạy bằng client mặc định. Mỗi client dùng mô hình và mức suy luận ở dòng của mình.',
   defaultsFallback:
-    'Hiện không thể dùng {saved}. Phiên mới tạm dùng {fallback}. Chọn Lưu để đổi client mặc định.',
+    'Hiện không thể dùng {saved} nên phiên mới tạm dùng {fallback}. Chọn một client bên dưới để đặt làm mặc định.',
   runOptions: 'Mô hình và mức suy luận',
   clientDefault: 'Theo ứng dụng',
+  modelFirst: 'Cần chọn mô hình',
   otherModel: 'Mô hình khác…',
   modelId: 'Mã mô hình',
   invalidModel: 'Nhập mã mô hình hợp lệ, không có khoảng trắng.',

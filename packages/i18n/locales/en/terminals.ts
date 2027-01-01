@@ -18,11 +18,13 @@ export const terminals = {
   chooseOne: 'Choose a session',
   otherProject: 'Removed project',
   runDefaults: 'Run defaults',
-  defaultsHint: 'New sessions start with the saved client. Each client keeps its own model and reasoning effort.',
+  defaultsHint:
+    'New sessions start with the default client. Every client uses the model and effort in its own row.',
   defaultsFallback:
-    '{saved} is unavailable. New sessions use {fallback} for now. Save to change your default.',
+    '{saved} is unavailable, so new sessions use {fallback} for now. Select a client below to make it the default.',
   runOptions: 'Model and effort',
   clientDefault: 'Client default',
+  modelFirst: 'Needs a model',
   otherModel: 'Other model…',
   modelId: 'Model ID',
   invalidModel: 'Enter a valid model ID without spaces.',

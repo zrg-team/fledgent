@@ -12,15 +12,88 @@
 .settings .card > p {
   margin-top: 3px;
 }
-.runDefaults > .between {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: end;
-  gap: 14px;
-  margin: 14px 0;
+/* One line for each client, with the names of the fields only once at the top. */
+.runTable {
+  container: runs / inline-size;
+  margin-top: 14px;
 }
-.runDefaults > .between .btn {
-  justify-self: end;
+.runRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 0;
+}
+[role='group'].runRow {
+  border-top: 1px solid var(--hair);
+}
+.runRow:last-child {
+  padding-bottom: 0;
+}
+.runHead {
+  padding: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.runRow .runFields {
+  display: contents;
+}
+.runRow .runFields > :nth-child(n + 3) {
+  grid-column: 2 / -1;
+}
+.runRow .runFields label {
+  position: relative;
+}
+.runRow .runFields label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.runPick,
+.runClient {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.runPick {
+  gap: 11px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.runClient {
+  flex-wrap: wrap;
+  row-gap: 1px;
+  color: var(--ink);
+  font-weight: 550;
+  font-size: 13px;
+}
+.runClient small {
+  flex-basis: 100%;
+  font-weight: 400;
+}
+/* The client gets a line of its own, and each field its name. */
+@container runs (max-width: 470px) {
+  .runHead {
+    display: none;
+  }
+  .runRow {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    padding: 12px 0;
+  }
+  .runRow > :first-child,
+  .runRow .runFields > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .runRow .runFields label > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
 }
 .settings .rowList {
   margin-top: 14px;

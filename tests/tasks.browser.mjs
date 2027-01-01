@@ -1826,11 +1826,10 @@ test(
     await l('.first .set').first().click()
     await l('.person').first().waitFor()
     await b('Project settings').click()
-    const client = p.getByRole('combobox', { name: 'Default client' })
-    assert.equal(await client.inputValue(), 'claude')
-    await client.selectOption('codex')
-    await b('Save', '.runDefaults').click()
-    await l('.runDefaults button:disabled').waitFor()
+    const starts = (name) => p.getByRole('radiogroup', { name: 'Default client' }).getByRole('radio', { name })
+    assert.equal(await starts('Claude Code').isChecked(), true)
+    await starts('Codex').click()
+    await l('.runPick:has-text("Codex") :checked').waitFor()
     const saved = (await w.ask({ op: 'list' })).agents.find((a) => a.id === id)
     assert.equal(saved.client, 'codex')
     assert.equal(saved.settings.runDefaults?.codex, undefined)
@@ -1841,7 +1840,7 @@ test(
     assert.equal(await selected.innerText(), 'Codex')
     await b('Cancel', '.startDialog').click()
     await b('Project settings').click()
-    assert.equal(await client.inputValue(), 'codex')
+    assert.equal(await starts('Codex').isChecked(), true)
     await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
     await openTasks(p)
     await b('Run', '.ftCardFoot').click()
@@ -1873,11 +1872,18 @@ test('task runs honor local model choices and override this project only once', 
   w.put('atlas-demo/.tasks/t-001.md', '---\ntype: task\ntitle: Review the roster\n---\n')
   await b('Project settings').click()
   const fields = (area) => l(area + ' .runFields select')
-  const defaults = fields('.runDefaults')
+  const defaults = fields('.runDefaults .runRow:has-text("Codex")')
   await defaults.first().selectOption('one')
   await defaults.last().selectOption('high')
-  await b('Save', '.runDefaults').click()
-  await l('.runDefaults button:disabled').waitFor()
+  // Each choice saves itself, and the second one waits for the first.
+  await until(
+    async () => {
+      const { settings } = (await w.ask({ op: 'list' })).agents[0]
+      return settings.runDefaults?.codex?.model === 'one' && settings.runDefaults.codex.effort === 'high'
+    },
+    'both choices are saved',
+    15000,
+  )
   await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
   await openTasks(p)
   await b('Run', '.ftCardFoot').click()

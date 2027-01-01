@@ -40,8 +40,15 @@ export function useRunOptions(a: View | undefined, client: Client, session = '')
 }
 type Selection = ReturnType<typeof useRunOptions>
 
+type Props = {
+  run: Selection
+  disabled?: boolean
+  /** Where nothing else saves: gets each finished choice, and an ID only once it is written. */
+  keep?: (value: RunOptions) => void
+}
+
 /** Include the IDs used in this project and allow models the client has yet to list. */
-export function RunFields({ run, disabled }: { run: Selection; disabled?: boolean }) {
+export function RunFields({ run, disabled, keep }: Props) {
   const { t } = useI18n()
   const { a, client, choices, saved, value, custom, change } = run
   const [cache, setCache] = useState<{ client: Client; models: RunModel[] }>()
@@ -80,13 +87,20 @@ export function RunFields({ run, disabled }: { run: Selection; disabled?: boolea
   const select = (id: string) => {
     const custom = id === '*'
     const model = custom ? '' : id || undefined
-    change({ model, effort: effort && levels(model).includes(effort) ? effort : undefined }, custom)
+    const next = { model, effort: effort && levels(model).includes(effort) ? effort : undefined }
+    change(next, custom)
+    if (!custom) keep?.(next)
+  }
+  const written = () => {
+    if (!model || model === saved.model) run.reset()
+    else if (!run.invalid) keep?.(value)
   }
   const own = t('terminals.clientDefault')
+  const needsModel = choices.provider && !model
   return (
     <div className="runFields">
       <label>
-        {t('common.model')}
+        <span>{t('common.model')}</span>
         <select
           value={custom ? '*' : (model ?? '')}
           disabled={disabled}
@@ -102,13 +116,17 @@ export function RunFields({ run, disabled }: { run: Selection; disabled?: boolea
         </select>
       </label>
       <label>
-        {t('terminals.effort')}
+        <span>{t('terminals.effort')}</span>
         <select
           disabled={disabled || !available.length || run.invalid}
           value={effort ?? ''}
-          onChange={(e) => change({ model, effort: e.target.value || undefined }, custom)}
+          onChange={(e) => {
+            const next = { model, effort: e.target.value || undefined }
+            change(next, custom)
+            keep?.(next)
+          }}
         >
-          <option value="">{own}</option>
+          <option value="">{needsModel ? t('terminals.modelFirst') : own}</option>
           {effort && !available.includes(effort) && <option value={effort}>{effort}</option>}
           {available.map((id) => (
             <option key={id} value={id}>
@@ -119,7 +137,7 @@ export function RunFields({ run, disabled }: { run: Selection; disabled?: boolea
       </label>
       {custom && (
         <label>
-          {t('terminals.modelId')}
+          <span>{t('terminals.modelId')}</span>
           <input
             autoFocus
             spellCheck={false}
@@ -130,16 +148,19 @@ export function RunFields({ run, disabled }: { run: Selection; disabled?: boolea
             value={model ?? ''}
             aria-invalid={run.invalid}
             onChange={(e) => change({ model: e.target.value.trim(), effort }, true)}
+            onBlur={keep && written}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
                 e.stopPropagation()
-              }
+                // Leaving the field saves it.
+                if (keep) e.currentTarget.closest('.runFields')?.querySelector('select')?.focus()
+              } else if (e.key === 'Escape' && keep) run.reset()
             }}
           />
         </label>
       )}
-      {choices.provider && (!model || run.invalid) ? (
+      {choices.provider && run.invalid ? (
         <small>{t('terminals.providerModel')}</small>
       ) : run.invalid && model ? (
         <small role="alert">{t('terminals.invalidModel')}</small>
