@@ -1,4 +1,7 @@
 /* Only for browsers without JavaScript: the same words in front of a picture of the star system. */
+#sky {
+  display: none;
+}
 body {
   background: #0b1030 url(../system.webp) center / cover fixed;
 }

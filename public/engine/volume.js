@@ -19,8 +19,9 @@ Fl.volume = (kit, { min, size, cell }) => {
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, nx, ny, nz, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
 
   let latest = null
-  return {
+  const volume = {
     tex, min, size, cell,
+    lit: false, // whether its first light is there
     /** Asks for the light of these boxes and lamps. A `first` one does not wait for the others. */
     light(lists, lamps, first) {
       const corners = []
@@ -35,10 +36,12 @@ Fl.volume = (kit, { min, size, cell }) => {
         then(bytes) {
           gl.bindTexture(gl.TEXTURE_3D, tex)
           gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, nx, ny, nz, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
+          volume.lit = true
         },
       })
     },
   }
+  return volume
 }
 /** All jobs, one after the other. */
 Fl.volume.line = (() => {

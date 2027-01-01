@@ -23,7 +23,7 @@
   }
   const story = stage && Fl.story(stage, { phone, calm }),
     flight = Fl.flight({ stage, story, phone, calm })
-  if (!stage) root.classList.add('still', 'go')
+  if (!stage) root.classList.add('still')
   root.dataset.side = 'top'
   root.dataset.at ??= 'top'
 
@@ -172,7 +172,12 @@
   document.fonts?.ready.then(resize)
   new ResizeObserver(resize).observe($('main'))
   top()
-  if (!stage) return
+  /** Somebody was faster than this page. */
+  const catchUp = () => {
+    removeEventListener('click', early.keep)
+    early.button?.click()
+  }
+  if (!stage) return catchUp()
 
   // ---- Words are never covered -----------------------------------------------------------------------------------------
   let solid = []
@@ -230,14 +235,14 @@
         x = p.x + p.side,
         box = { left: x - p.half - gap, right: x + p.half + gap, top: p.foot - gap, bottom: p.foot + 32 + gap },
         over = (b) => box.right > b.left && box.left < b.right && box.bottom > b.top && box.top < b.bottom
-      hide(p, p.spot === document.activeElement ? '' : words.some(over) ? 'off' : taken.some(over) ? 'quiet' : '')
+      hide(p, p.spot === document.activeElement ? '' : words.some(over) ? 'off' : taken.some(over) ? 'shy' : '')
       if (!p.off) taken.push(box)
     }
   }
   function hide(p, how) {
     if (how === p.off) return
     p.off = how
-    for (const k of ['off', 'quiet']) p.spot.classList.toggle(k, k === how)
+    for (const k of ['off', 'shy']) p.spot.classList.toggle(k, k === how)
   }
   function place() {
     const { far, shift } = stage.camera.now,
@@ -384,19 +389,19 @@
 
   // The browser stops for a moment when it has to draw something of a new kind. So everything that comes further below
   // is drawn once right away, where nobody sees it, and is gone before anybody scrolls.
-  const early = h('div.early', { 'aria-hidden': 'true', inert: '' })
+  const copies = h('div.early', { 'aria-hidden': 'true', inert: '' })
   for (const el of $$('.issues, .tool, .cuts, .answers article:first-child, .last footer')) {
-    if (el.matches('.issues') && early.querySelector('.issues')) continue
+    if (el.matches('.issues') && copies.querySelector('.issues')) continue
     const copy = el.cloneNode(true)
     for (const e of [copy, ...copy.querySelectorAll('[id]')]) e.removeAttribute('id')
     const faces = el.querySelectorAll('canvas')
     copy.querySelectorAll('canvas').forEach((c, i) => c.getContext('2d').drawImage(faces[i], 0, 0))
     copy.querySelector('button')?.setAttribute('aria-pressed', 'true')
-    early.append(copy)
+    copies.append(copy)
   }
-  early.append(...flight.copies())
-  document.body.append(early)
-  setTimeout(() => early.remove(), 1600)
+  copies.append(...flight.copies())
+  document.body.append(copies)
+  setTimeout(() => copies.remove(), 1600)
 
   // Whoever comes with a link to a chapter sees it at once.
   const link = location.hash.length > 1 && story.named(location.hash.slice(1))
@@ -412,7 +417,7 @@
     stage.tire()
   })
   stage.on('tired', () => {
-    root.classList.add('still', 'go')
+    root.classList.add('still')
     root.classList.remove('live', 'ship')
     // The names stand below each other now, and no longer at their planets.
     spots.classList.remove('off')
@@ -420,8 +425,8 @@
     for (const p of stops) p.spot.removeAttribute('style')
   })
   document.addEventListener('visibilitychange', run)
-  // The star system appears as soon as the graphics card is ready for it, and the headline is built with it.
-  const show = () => root.classList.add('live', 'go')
+  // Until the graphics card is ready there is a picture, and now it comes alive.
+  const show = () => root.classList.add('live')
   if (calm) {
     // Without movement: everything is in its place, and a new picture comes only when something changes.
     stage.state.clock = 60
@@ -431,9 +436,7 @@
     once()
   } else run()
   if (stage.awake) requestAnimationFrame(show)
-  else {
-    stage.on('awake', show)
-    setTimeout(() => root.classList.add('go'), 1400)
-  }
+  else stage.on('awake', show)
   Object.assign(Fl, { page: { stage, story, flight, panel } })
+  catchUp()
 })()

@@ -28,9 +28,104 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="bit.svg" type="image/svg+xml" />
     <link rel="preload" href="inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="page/page.css" />
-    <link rel="stylesheet" href="window/app.css" />
-    <link rel="stylesheet" href="window/setup.css" />
+    <!-- The sky comes with the first bytes, and in it the solar system as a drawing. Then there is a picture of it, and then
+         the system itself. All of them are in the same place: --x and --y say where the sun is, and --unit how big
+         everything is. scripts/pages-stills.mjs makes the drawings, the clouds in here and both pictures. -->
+    <style>
+      html {
+        background: #0b1030;
+      }
+      #sky {
+        --x: calc(52.3vw + 254px);
+        --y: 51vh;
+        --unit: calc(100vh / 185);
+        position: fixed;
+        inset: 0;
+        height: 100lvh;
+        overflow: hidden;
+        background: linear-gradient(115deg, #10154a, #1c1650 55%, #0a1b44);
+      }
+      #sky > div {
+        position: absolute;
+        left: var(--x);
+        top: var(--y);
+        width: calc(var(--unit) * 504);
+        aspect-ratio: 1720 / 820;
+        --glow: #ff9d3c70 calc(var(--unit) * 16), #ff8f362b calc(var(--unit) * 44), #0000 calc(var(--unit) * 96);
+        background:
+          radial-gradient(circle at 63.6% 50.5%, var(--glow)),
+          center / 100% 100% /* sky */ url(data:image/webp;base64,UklGRmICAABXRUJQVlA4WAoAAAAgAAAAGQAACwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggdAAAAFAEAJ0BKhoADAA+UR6MRCOhoRgEADgFBLMATplCO5vJQDCPHiJ81laksGAA/v3qLFaidNo6714GrRH3HVo9fiy1yxEgnzAX+dUsQVpWcd0sDlXwDMd/5EraWLTf9zexCOBsHKnzOBi6EchiZGkAxpW2wAAA);
+        transform: translate(-63.6%, -50.5%);
+      }
+      #sky :is(svg, img) {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+      }
+      #sky .tall {
+        display: none;
+      }
+      #sky g {
+        fill: none;
+        stroke: #a9bcff;
+        stroke-width: 1.5;
+        stroke-dasharray: 58 9 23 9;
+        opacity: 0.36;
+      }
+      #sky circle {
+        opacity: 0.42;
+      }
+      #sky .sun {
+        fill: #fdb64c;
+        opacity: 1;
+      }
+      #sky path {
+        fill: #c9f55c;
+      }
+      #sky img {
+        opacity: 0;
+        transition: opacity 0.6s;
+      }
+      #sky .here {
+        opacity: 1;
+      }
+      /* Darker behind the words and in the corners, as the system itself has it. */
+      #sky::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(90deg, #060d1dd6 8%, #060d1dcf 15%, #060d1db8 22%, #060d1d99 30%, #060d1d66 39%, #060d1d2e 48%, #060d1d0d 55%, #060d1d00 63%),
+          linear-gradient(#060d1d60, #060d1d28 15%, #060d1d00 30%),
+          radial-gradient(farthest-corner, #0000 20%, #00000013 50%, #0000002b 75%, #0000004d);
+      }
+      @media (max-width: 1100px) and (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 561px) {
+        #sky {
+          --x: 50vw;
+          --y: 76vh;
+          --unit: calc(100vw / 180);
+        }
+        #sky > div {
+          width: calc(var(--unit) * 180);
+          aspect-ratio: 640 / 1700;
+          background-image:
+            radial-gradient(circle at 50% 72%, var(--glow)),
+            /* sky-tall */ url(data:image/webp;base64,UklGRlYCAABXRUJQVlA4WAoAAAAgAAAACwAAHwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggaAAAANADAJ0BKgwAIAA+UR6MRCOhoRgEADgFBLIATplBksYhLfun++gmAAD+5vlsdXoTyfPQ7Bt8acBXar4n+Zk9bFPpv/YeOf4p/wKtEO/5s4sb4qq34ZPlfaG+6JcV4ZUsFS250syY00AA);
+          transform: translate(-50%, -72%);
+        }
+        #sky .tall {
+          display: block;
+        }
+        #sky .wide {
+          display: none;
+        }
+        #sky::after {
+          background:
+            linear-gradient(#060d1d9f, #060d1d80 20%, #060d1d38 42%, #060d1d00 64%, #060d1d00 66%, #060d1d30 82%, #060d1d73),
+            radial-gradient(farthest-corner, #0000 20%, #00000013 50%, #0000002b 75%, #0000004d);
+        }
+      }
+    </style>
     <noscript><link rel="stylesheet" href="page/plain.css" /></noscript>
     <!-- Plain scripts in this order, without a build step. engine: graphics. world and planets: the star system.
          window: the simulated app. page: everything around them. -->
@@ -74,7 +169,6 @@
     <script defer src="window/powers.js"></script>
     <script defer src="window/picker.js"></script>
     <script defer src="window/flow.js"></script>
-    <script defer src="page/title.js"></script>
     <script defer src="page/planets.js"></script>
     <script defer src="page/sound.js"></script>
     <script defer src="page/play.js"></script>
@@ -84,6 +178,37 @@
     <script defer src="page/main.js"></script>
   </head>
   <body>
+    <div id="sky" aria-hidden="true">
+      <div>
+        <svg class="wide" viewBox="0 0 1720 820"><g><ellipse cx="1100.3" cy="564.2" rx="264.3" ry="842.1" transform="rotate(87.6,1100.3,564.2)"/><ellipse cx="1101" cy="554.6" rx="288.9" ry="703.3" transform="rotate(87.1,1101,554.6)"/><ellipse cx="1092.6" cy="485.1" rx="165.8" ry="577.8" transform="rotate(-88.9,1092.6,485.1)"/><ellipse cx="1096.5" cy="466.1" rx="157.9" ry="437.4" transform="rotate(87.2,1096.5,466.1)"/><ellipse cx="1091.2" cy="443.1" rx="126.1" ry="305.2" transform="rotate(-84.7,1091.2,443.1)"/><ellipse cx="1092.9" cy="427.3" rx="68" ry="243.6" transform="rotate(-85.6,1092.9,427.3)"/><ellipse cx="1094.7" cy="420.2" rx="41.9" ry="179.4" transform="rotate(82.4,1094.7,420.2)"/><ellipse cx="1094.1" cy="419.2" rx="54.3" ry="123.4" transform="rotate(87.6,1094.1,419.2)"/></g><circle cx="978.9" cy="274.9" r="23.4" fill="#c3a2ff"/><circle cx="1357.5" cy="302.5" r="23.4" fill="#63e6d6"/><circle cx="1218.2" cy="325.4" r="28.6" fill="#ffdf8f"/><circle cx="1351.6" cy="397.7" r="24.2" fill="#ff9d7d"/><circle cx="1093.9" cy="414.1" r="61.2" class="sun"/><circle cx="1216.6" cy="421.3" r="22.6" fill="#9fe8ff"/><circle cx="975.3" cy="466.6" r="31.5" fill="#ffb9a8"/><circle cx="1234.2" cy="492.8" r="38.4" fill="#b6f58c"/><circle cx="806.7" cy="596.9" r="66.2" fill="#8cc8ff"/><path d="M1083.5 285.2h20.8v56.1h-20.8zM1065.8 302.9h56.1v20.8h-56.1z"/></svg>
+        <svg class="tall" viewBox="0 0 640 1700"><g><ellipse cx="326.8" cy="1371.1" rx="389.6" ry="779.7" transform="rotate(87.3,326.8,1371.1)"/><ellipse cx="327" cy="1347.7" rx="393.3" ry="674.3" transform="rotate(86.8,327,1347.7)"/><ellipse cx="318.4" cy="1302.2" rx="274.5" ry="567.5" transform="rotate(-88.8,318.4,1302.2)"/><ellipse cx="322.9" cy="1275.9" rx="242.4" ry="440.5" transform="rotate(86.8,322.9,1275.9)"/><ellipse cx="317.1" cy="1251.4" rx="187" ry="312.7" transform="rotate(-84,317.1,1251.4)"/><ellipse cx="318.7" cy="1239.5" rx="120.6" ry="251" transform="rotate(-85.2,318.7,1239.5)"/><ellipse cx="321.1" cy="1231.9" rx="81.4" ry="185.8" transform="rotate(81.8,321.1,1231.9)"/><ellipse cx="320.2" cy="1228.7" rx="80.1" ry="128.2" transform="rotate(87.2,320.2,1228.7)"/></g><circle cx="627.9" cy="1001" r="27.4" fill="#63e6d6"/><circle cx="185" cy="968.1" r="27.5" fill="#c3a2ff"/><circle cx="463.3" cy="1038.9" r="32.9" fill="#ffdf8f"/><circle cx="595.3" cy="1185.6" r="25.8" fill="#ff9d7d"/><circle cx="320" cy="1224" r="63.8" class="sun"/><circle cx="446.9" cy="1237" r="23.4" fill="#9fe8ff"/><circle cx="201.7" cy="1308.3" r="31.4" fill="#ffb9a8"/><circle cx="456.6" cy="1349.4" r="37.4" fill="#b6f58c"/><circle cx="57.5" cy="1479.7" r="60.5" fill="#8cc8ff"/><path d="M309.1 1099.5h21.8v58.8h-21.8zM290.6 1118h58.8v21.8h-58.8z"/></svg>
+        <picture>
+          <source media="(max-width: 1100px) and (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 561px)" srcset="sky-tall.webp" />
+          <img src="sky.webp" alt="" fetchpriority="high" decoding="async" onload="this.className = 'here'" />
+        </picture>
+      </div>
+    </div>
+    <!-- Down here, so that nobody waits for it before the sky is there. -->
+    <link rel="stylesheet" href="page/page.css" fetchpriority="high" />
+    <script>
+      // Where the sun is in the first picture: beside the words, or below them in an upright window. `unit` says how many
+      // pixels one step in the system has. page/story.js puts the camera where it shows exactly the same.
+      const upright = matchMedia('(max-width: 1100px) and (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 561px)')
+      // A click that comes before anything can answer it is not lost: page/main.js does it as soon as it can.
+      const early = { button: null, keep: (e) => (early.button = e.target.closest('[data-create], [data-solve]')) }
+      addEventListener('click', early.keep)
+      function firstSun() {
+        const words = document.querySelector('#top .words')
+        if (upright.matches) {
+          const foot = Math.min(innerHeight * 0.68, words.offsetTop + words.offsetHeight)
+          return { x: innerWidth / 2, y: (innerHeight + foot) / 2 - 15, unit: innerWidth / 180 }
+        }
+        const ends = [...words.querySelectorAll('h1 > span, p, .acts > *')].map((el) => el.offsetLeft + el.offsetWidth),
+          edge = Math.min(innerWidth * 0.66, 20 + words.offsetLeft + Math.max(...ends))
+        // In a narrow window everything is further away, so that it fits beside the words.
+        return { x: innerWidth / 2 + edge * 0.43, y: innerHeight * 0.51, unit: Math.min(innerHeight / 185, Math.max(innerWidth / 292, innerHeight / 277)) }
+      }
+    </script>
     <a class="skip" href="#sync">Skip to the content</a>
     <canvas id="world" aria-hidden="true"></canvas>
     <div id="air" aria-hidden="true"></div>
@@ -113,7 +238,11 @@
     <main>
       <section id="top" class="hero" aria-label="Fledgent">
         <div class="words">
-          <h1 aria-label="Put your project in the center."><span>Put your project</span> <span class="pixel">in the center.</span></h1>
+          <h1 aria-label="Put your project in the center.">
+            <span>Put your project</span>
+            <!-- Laid by scripts/pages-title.mjs. -->
+            <span class="pixel" data-text="in the center."><b>in the center.</b><i><svg viewBox="0 0 2 10" style="--i:0"><path d="M0 0h2v1h-2zM0 1h2v1h-2zM0 3h2v1h-2zM0 4h2v1h-2zM0 5h2v1h-2zM0 6h2v1h-2zM0 7h2v1h-2zM0 8h2v1h-2zM0 9h2v1h-2z"/><path fill="#bff04e" d="M0 0h1v1h-1zM1 9h1v1h-1z"/><path fill="#e2ff96" d="M1 0h1v1h-1z"/></svg><svg viewBox="0 0 7 10" style="--i:1"><path d="M0 3h6v1h-6zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h2v1h-2zM5 6h2v1h-2zM0 7h2v1h-2zM5 7h2v1h-2zM0 8h2v1h-2zM5 8h2v1h-2zM0 9h2v1h-2zM5 9h2v1h-2z"/><path fill="#bff04e" d="M4 3h1v1h-1zM6 5h1v1h-1zM6 7h1v1h-1zM5 9h1v1h-1z"/><path fill="#e2ff96" d="M2 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 6h1v1h-1zM1 9h1v1h-1z"/></svg></i><i><svg viewBox="0 0 6 10" style="--i:2"><path d="M1 1h2v1h-2zM1 2h2v1h-2zM0 3h6v1h-6zM0 4h6v1h-6zM1 5h2v1h-2zM1 6h2v1h-2zM1 7h2v1h-2zM1 8h5v1h-5zM2 9h4v1h-4z"/><path fill="#e2ff96" d="M1 2h1v1h-1zM3 4h1v1h-1zM2 7h1v1h-1z"/></svg><svg viewBox="0 0 7 10" style="--i:3"><path d="M0 0h2v1h-2zM0 1h2v1h-2zM0 2h2v1h-2zM0 3h6v1h-6zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h2v1h-2zM5 6h2v1h-2zM0 7h2v1h-2zM5 7h2v1h-2zM0 8h2v1h-2zM5 8h2v1h-2zM0 9h2v1h-2zM5 9h2v1h-2z"/><path fill="#bff04e" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM1 5h1v1h-1zM6 5h1v1h-1zM0 6h1v1h-1zM6 8h1v1h-1zM1 9h1v1h-1z"/><path fill="#e2ff96" d="M0 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 7h1v1h-1zM5 8h1v1h-1zM5 9h1v1h-1z"/></svg><svg viewBox="0 0 7 10" style="--i:4"><path d="M1 3h5v1h-5zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h7v1h-7zM0 7h2v1h-2zM0 8h7v1h-7zM1 9h5v1h-5z"/><path fill="#bff04e" d="M2 3h1v1h-1zM6 4h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM6 6h1v1h-1z"/><path fill="#e2ff96" d="M1 3h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM0 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM6 8h1v1h-1zM4 9h1v1h-1z"/></svg></i><i><svg viewBox="0 0 7 10" style="--i:5"><path d="M1 3h5v1h-5zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h2v1h-2zM0 7h2v1h-2zM5 7h2v1h-2zM0 8h7v1h-7zM1 9h5v1h-5z"/><path fill="#bff04e" d="M6 5h1v1h-1zM3 9h1v1h-1z"/><path fill="#e2ff96" d="M3 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM1 7h1v1h-1z"/></svg><svg viewBox="0 0 7 10" style="--i:6"><path d="M1 3h5v1h-5zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h7v1h-7zM0 7h2v1h-2zM0 8h7v1h-7zM1 9h5v1h-5z"/><path fill="#bff04e" d="M1 4h1v1h-1zM1 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM2 8h1v1h-1z"/><path fill="#e2ff96" d="M4 4h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM1 6h1v1h-1zM0 8h1v1h-1zM1 9h1v1h-1z"/></svg><svg viewBox="0 0 7 10" style="--i:7"><path d="M0 3h6v1h-6zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h2v1h-2zM5 6h2v1h-2zM0 7h2v1h-2zM5 7h2v1h-2zM0 8h2v1h-2zM5 8h2v1h-2zM0 9h2v1h-2zM5 9h2v1h-2z"/><path fill="#bff04e" d="M1 3h1v1h-1zM5 3h1v1h-1zM2 4h1v1h-1zM6 4h1v1h-1zM1 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1z"/><path fill="#e2ff96" d="M4 3h1v1h-1zM0 4h1v1h-1zM0 6h1v1h-1zM1 8h1v1h-1zM5 9h1v1h-1z"/></svg><svg viewBox="0 0 6 10" style="--i:8"><path d="M1 1h2v1h-2zM1 2h2v1h-2zM0 3h6v1h-6zM0 4h6v1h-6zM1 5h2v1h-2zM1 6h2v1h-2zM1 7h2v1h-2zM1 8h5v1h-5zM2 9h4v1h-4z"/><path fill="#bff04e" d="M2 6h1v1h-1zM4 9h1v1h-1z"/><path fill="#e2ff96" d="M1 4h1v1h-1zM3 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM2 7h1v1h-1zM3 8h1v1h-1zM5 9h1v1h-1z"/></svg><svg viewBox="0 0 7 10" style="--i:9"><path d="M1 3h5v1h-5zM0 4h7v1h-7zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h7v1h-7zM0 7h2v1h-2zM0 8h7v1h-7zM1 9h5v1h-5z"/><path fill="#bff04e" d="M4 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM1 8h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1z"/><path fill="#e2ff96" d="M6 5h1v1h-1zM6 6h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1z"/></svg><svg viewBox="0 0 6 10" style="--i:10"><path d="M0 3h2v1h-2zM3 3h3v1h-3zM0 4h6v1h-6zM0 5h3v1h-3zM0 6h2v1h-2zM0 7h2v1h-2zM0 8h2v1h-2zM0 9h2v1h-2z"/><path fill="#bff04e" d="M4 3h1v1h-1zM2 5h1v1h-1zM0 6h1v1h-1z"/><path fill="#e2ff96" d="M1 4h1v1h-1z"/></svg><svg viewBox="0 0 2 10" style="--i:11"><path d="M0 8h2v1h-2zM0 9h2v1h-2z"/><path fill="#bff04e" d="M1 9h1v1h-1z"/><path fill="#e2ff96" d="M0 9h1v1h-1z"/></svg></i></span><!-- /pixel -->
+          </h1>
           <p>
             Today you work around your tools: Claude Code, Codex and the one that comes out next week. Fledgent unifies
             them. Same rules, same memory, same skills and MCP servers, all around what you want to build.
@@ -141,6 +270,16 @@
           <a class="spot" href="#tools" data-after="Plugged in"><span>Which database?</span></a>
         </nav>
       </section>
+      <script>
+        {
+          const sky = document.querySelector('#sky'),
+            place = () => Object.entries(firstSun()).forEach(([k, v]) => sky.style.setProperty('--' + k, v.toFixed(2) + 'px'))
+          place()
+          addEventListener('resize', place)
+          // With its own font the words have another width.
+          document.fonts?.ready.then(place)
+        }
+      </script>
 
       <section id="sync" class="chapter planet" data-side="left">
         <div class="words">
@@ -525,6 +664,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /><path class="off" d="M8 5v14m8-14v14" stroke-width="3.5" /></svg>
       </button>
     </div>
+    <!-- The small window is further below, so the first picture does not wait for its looks. -->
+    <link rel="stylesheet" href="window/app.css" />
+    <link rel="stylesheet" href="window/setup.css" />
     <noscript><p class="noscript">The solar system needs JavaScript. Everything about Fledgent is here to read without it.</p></noscript>
   </body>
 </html>

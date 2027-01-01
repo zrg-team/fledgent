@@ -156,7 +156,7 @@ Fl.play = (() => {
 
   function beats(out, rule) {
     out.innerHTML =
-      '<div class="beats"><div class="keys"></div><div class="transport"><button class="btn small">Play</button><button class="text">Clear</button><label>Tempo <input type="range" min="70" max="165" value="108"><output>108 BPM</output></label></div></div>'
+      '<div class="beats"><div class="keys"></div><div class="transport"><button class="btn small">Play</button><button class="text">Clear</button><label>Tempo <input type="range" name="tempo" min="70" max="165" value="108"><output>108 BPM</output></label></div></div>'
     const pad = out.querySelector('.keys'),
       bpm = out.querySelector('input'),
       [play, clear] = out.querySelectorAll('button')

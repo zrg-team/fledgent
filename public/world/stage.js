@@ -135,9 +135,11 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       else c.now = e < via.part ? blendShot(from, via.shot, e / via.part, wide) : blendShot(via.shot, to, (e - via.part) / (1 - via.part), wide)
       if (t >= 1) c.tween = null
     } else c.now = blendShot(c.now, c.goal, 1 - Math.exp(-c.speed * dt))
+    // While the system comes it stands where the picture before it has it, and only then it follows the pointer.
+    const follows = 3 * smooth(1, 3, state.clock)
     for (let i = 0; i < 2; i++) {
       c.turnBy[i] = ease(c.turnBy[i], c.turnGoal[i], 7, dt)
-      c.look[i] = ease(c.look[i], c.lookGoal[i], 3, dt)
+      c.look[i] = ease(c.look[i], c.lookGoal[i], follows, dt)
     }
     c.zoom = ease(c.zoom, c.zoomGoal, 6, dt)
   }
@@ -331,12 +333,13 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     }
     return [blocks, p ? TAU / space.orbits[g.on].year : 0]
   }
-  let pace = 1
+  // It begins to move as softly as it can, because until then there was only a picture of it.
+  let pace = 0
   function movePlanets(dt) {
     const t = state.seconds,
       goal = camera.goal
     // Time goes slowly for whoever reads about a planet, and even more for whoever points at one to click it.
-    pace = ease(pace, planets.some((p) => p.pointed) ? 0.08 : planets[goal.on] ? 0.3 : 1, 4, dt)
+    pace = ease(pace, planets.some((p) => p.pointed) ? 0.08 : planets[goal.on] ? 0.3 : 1, state.clock < 4 ? 1.1 : 4, dt)
     if (!calm) space.run(dt * pace, dt, ...free())
     for (const p of planets) {
       const o = space.orbits[p.i],
@@ -613,11 +616,16 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     stop()
     tell('tired')
   }
-  /** The browser has things to prepare, too. The flight begins as soon as one picture follows the other. */
+  /**
+   * The browser has things to prepare, too. The system comes as soon as one picture follows the other and every planet
+   * has its light. Until then the page shows a picture of it, so there is no hurry.
+   */
   function warmUp(real) {
+    line.work(6)
     paint()
     warming.good = real < 0.02 ? warming.good + 1 : 0
-    if (warming.good < 4 && performance.now() - warming.since < 900) return
+    const ready = warming.good > 3 && planets.every((p) => p.mess.lit)
+    if (!ready && performance.now() - warming.since < 1500) return
     warming = null
     awake = true
     tell('awake')

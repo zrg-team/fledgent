@@ -58,7 +58,7 @@ describe('The landing page', { concurrency: 3 }, () => {
    * The page in a window of its own. Every mistake and every missing file counts at the end. Without a graphics card
    * there is a still picture instead of the star system, and nothing to check in it.
    */
-  async function visit(t, use, { live = true, from = browser, first, ...options } = {}) {
+  async function visit(t, use, { live = true, from = browser, first, route, ...options } = {}) {
     const context = await from.newContext({ viewport: { width: 1366, height: 768 }, ...options }),
       page = await context.newPage(),
       errors = []
@@ -67,7 +67,8 @@ describe('The landing page', { concurrency: 3 }, () => {
     page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`))
     try {
       if (first) await page.addInitScript(first)
-      await page.goto(home)
+      if (route) await page.route(...route)
+      await page.goto(home, { waitUntil: live ? 'load' : 'commit' })
       if (live) await page.locator('html:is(.live, .still)').waitFor()
       if (live && (await page.locator('html.still').count())) return t.skip('needs a graphics card')
       await use(page)
@@ -85,16 +86,27 @@ describe('The landing page', { concurrency: 3 }, () => {
     await page.locator('#solved h2', { hasText: heading }).waitFor()
     assert.equal(await page.locator('#hud .bar span').textContent(), `${count} of 8`)
   }
+  /** Whatever one can press or fill in says what it is, also where a small screen leaves only a sign of it. */
+  async function named(page, where) {
+    const lines = (await page.locator('body').ariaSnapshot()).split('\n')
+    assert.ok(lines.length > 5, `there is something to check: ${where}`)
+    const mute = lines.filter((l) => /^\s*- (button|link|textbox|searchbox|checkbox|switch|combobox|slider|tab|radio)(:| \[|$)/.test(l))
+    assert.deepEqual(mute, [], `has no name: ${where}`)
+  }
   /** Through the simulated window with a new project. */
   async function create(page, name, idea) {
     await button(page, 'Start a new one').click()
     await page.locator('dialog.win .obBig').fill(name)
+    await named(page, 'what it is called')
     await button(page, 'Continue').click()
     if (idea) {
       await page.locator('dialog.win .obTell textarea').fill(idea)
+      await named(page, 'what they should know')
       await button(page, 'Tell them').click()
     } else await button(page, 'Skip').click()
     await button(page, 'Continue').click()
+    await button(page, 'Finish setup').waitFor()
+    await named(page, 'the last step')
     await button(page, 'Finish setup').click()
     await page.locator('#hud').waitFor()
   }
@@ -114,12 +126,78 @@ describe('The landing page', { concurrency: 3 }, () => {
     }
   })
 
+  // Whoever comes sees the sky at once, then the words and a picture of the system, and never an empty page.
+  for (const [name, options] of [['a desk', {}], ['a phone', phone]])
+    test(`shows the sky, the words and the system on ${name} before any script is there`, (t) =>
+      visit(
+        t,
+        async (page) => {
+          await page.locator('#sky img.here').waitFor()
+          const { covers, letters, planets } = await page.evaluate(() => {
+            const b = document.querySelector('#sky > div').getBoundingClientRect(),
+              drawing = [...document.querySelectorAll('#sky svg')].find((s) => s.getBoundingClientRect().width)
+            return {
+              covers: b.left <= 0 && b.top <= 0 && b.right >= innerWidth && b.bottom >= innerHeight,
+              letters: [...document.querySelectorAll('.pixel svg')].filter((s) => s.getBoundingClientRect().height > 20).length,
+              planets: drawing.querySelectorAll('circle:not(.sun)').length,
+            }
+          })
+          assert.ok(covers, 'the picture is as big as the window')
+          assert.equal(letters, 'inthecenter.'.length)
+          assert.equal(planets, 8)
+          assert.ok(await page.locator('h1').isVisible())
+          assert.ok(await page.locator('.hero [data-create]').isVisible())
+        },
+        { live: false, route: [/\.js$/, () => {}], ...options },
+      ))
+
+  for (const [name, options] of [['a desk', {}], ['a small window', { viewport: { width: 1000, height: 800 } }], ['a phone', phone], ['a tablet', { viewport: { width: 768, height: 1024 } }]])
+    test(`comes alive in the same place on ${name} where its picture was`, (t) =>
+      visit(
+        t,
+        async (page) => {
+          const far = await page.evaluate(() => {
+            const { stage } = Fl.page,
+              drawing = [...document.querySelectorAll('#sky svg')].find((s) => s.getBoundingClientRect().width),
+              b = drawing.getBoundingClientRect(),
+              k = b.width / drawing.viewBox.baseVal.width
+            stage.stop()
+            for (const o of stage.space.orbits) o.angle = Fl.orbits[o.id].from
+            stage.still(0)
+            return [{ id: 'sun', at: [0, 0, 0] }, ...stage.planets].map((p) => {
+              const circle = drawing.querySelector(p.air ? `[fill="${p.air}"]` : '.sun'),
+                [x, y] = stage.where(p.at) ?? []
+              // A phone does not show all of them.
+              return [p.id ?? p.air, x == null ? 0 : Math.round(Math.hypot(b.left + circle.cx.baseVal.value * k - x, b.top + circle.cy.baseVal.value * k - y))]
+            })
+          })
+          for (const [who, pixels] of far) assert.ok(pixels <= 2, `${who} is ${pixels} pixels beside its picture`)
+        },
+        options,
+      ))
+
+  test('answers a click that was faster than the scripts', (t) => {
+    let go
+    const waits = new Promise((ok) => (go = ok))
+    return visit(
+      t,
+      async (page) => {
+        await page.locator('.hero [data-create]').click()
+        assert.equal(await page.locator('dialog.win').count(), 0)
+        go()
+        await page.locator('dialog.win', { hasText: 'Start a new one' }).waitFor()
+      },
+      { live: false, route: [/main\.js$/, async (r) => (await waits, r.continue())] },
+    )
+  })
+
   test('fits every window', (t) =>
     visit(t, async (page) => {
       for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1366, 650], [1920, 1080]]) {
         await page.setViewportSize({ width, height })
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width} wide`)
-        const wide = await page.evaluate(() => [...document.querySelectorAll('.tool, .same, .tabs, .issues, .chapter .acts')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className))
+        // Not the copies that the page draws at the start where nobody sees them.
+        const wide = await page.evaluate(() => [...document.querySelectorAll(':is(.tool, .same, .tabs, .issues, .chapter .acts):not(.early *)')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className))
         assert.deepEqual(wide, [], `wider than its place, ${width} wide`)
         await page.evaluate(() => scrollTo({ top: 1e6, behavior: 'instant' }))
         const last = await page.locator('#get .cta').first().boundingBox()
@@ -196,15 +274,18 @@ describe('The landing page', { concurrency: 3 }, () => {
           ])
         }, what)
       // The planets move, so now and then one of the names has to make room.
-      await page.waitForFunction((least) => document.querySelectorAll('#spots:not(.off) .spot:not(.off, .quiet)').length >= least, width < 700 ? 4 : 5)
+      await page.waitForFunction((least) => document.querySelectorAll('#spots:not(.off) .spot:not(.off, .shy)').length >= least, width < 700 ? 4 : 5)
       await page.waitForTimeout(400)
-      assert.deepEqual(await covered('#spots .spot:not(.off, .quiet) span'), [], `the names of the planets, ${width} wide`)
+      assert.deepEqual(await covered('#spots .spot:not(.off, .shy) span'), [], `the names of the planets, ${width} wide`)
       // They talk about their problems, and never in front of the words of the page.
       for (let i = 0; i < 3; i++) {
         await page.locator('#air .say:not(.gone) span').first().waitFor()
         assert.deepEqual(await covered('#air .say:not(.gone) span'), [], `what they say, ${width} wide`)
         await page.waitForTimeout(700)
       }
+      // A name without room is hidden from the eye only. A screen reader still says where each link leads.
+      await page.evaluate(() => document.querySelectorAll('.spot').forEach((s) => s.classList.add('shy')))
+      assert.equal(await page.locator('#spots').getByRole('link', { name: /\w/ }).count(), 8, `planets with a name, ${width} wide`)
     }
     await visit(t, read)
     await visit(t, read, { viewport: { width: 1024, height: 768 } })
@@ -369,6 +450,42 @@ describe('The landing page', { concurrency: 3 }, () => {
         await button(page, 'Solve all', '#hud').tap()
         await page.locator('#ready').waitFor()
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      },
+      phone,
+    ))
+
+  test('says on a phone what everything is that one can press', (t) =>
+    visit(
+      t,
+      async (page) => {
+        await named(page, 'the first picture')
+        await page.locator('.hero [data-create]').tap()
+        await button(page, 'Choose folder').waitFor()
+        await named(page, 'the first step')
+        await button(page, 'Choose folder').tap()
+        await page.locator('dialog.win .osItem', { hasText: 'support-bot' }).tap()
+        await named(page, 'the folders')
+        await button(page, 'Select Folder').tap()
+        await button(page, /^Fix/).waitFor()
+        await named(page, 'what was found')
+        await button(page, /^Fix/).tap()
+        await button(page, 'Continue').tap()
+        await button(page, 'Finish setup').tap()
+        await page.locator('#hud').waitFor()
+        await named(page, 'the ship')
+        await page.locator('#hud li button').first().tap()
+        await page.locator('#solved h2').waitFor()
+        await named(page, 'a solved planet')
+        await button(page, 'All planets', '#solved').tap()
+        await button(page, 'Solve all', '#hud').tap()
+        await page.locator('#ready').waitFor()
+        await named(page, 'the project is ready')
+        await button(page, 'Show me the window', '#ready').tap()
+        await at(page, 'see')
+        for (const tab of await page.locator('#panel .tabs button').all()) {
+          await tab.tap()
+          await named(page, await tab.textContent())
+        }
       },
       phone,
     ))
