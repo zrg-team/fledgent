@@ -29,11 +29,13 @@ import {
   reference,
   runOf,
   sameRun,
+  taskPrompt,
   taskId,
   toggleTask,
   type Handoff,
   type Task,
 } from './model'
+import { inProject } from './location'
 import { taskPath } from './store'
 
 const HandoffReview = part(() => import('./HandoffReview').then((m) => m.HandoffReview), 'handoff')
@@ -139,16 +141,7 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
           )}
         </Modal>
       )
-    const prompt =
-      task &&
-      [
-        task.title,
-        task.description,
-        ...task.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text),
-        location.mode === 'project' && tr('tasks.taskFile') + ': .tasks/' + task.name,
-      ]
-        .filter(Boolean)
-        .join('\n')
+    const local = inProject(location)
     const owner = task?.owners.find((id): id is (typeof clients)[number] =>
       clients.some((c) => c === id),
     )
@@ -161,7 +154,8 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
           id,
           client: owner,
           owners: task?.owners,
-          prompt,
+          prompt:
+            task && taskPrompt(task, tr('tasks.taskFile'), local ? undefined : taskPath(tasks, task)),
           task: task?.name,
           handoff: h && selection(w, h, task?.name),
           source: [project.name, task && taskTitle(task)].filter(Boolean).join('  /  '),

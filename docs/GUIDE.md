@@ -399,9 +399,18 @@ To see only the sessions of one team member, you can also open **Team**. The car
 
 Turn on **Tasks** when you create a project or open a folder. For an existing project, click the dimmed **Tasks** icon in the header, choose the **Task folder** and select **Turn on Tasks**. The board opens at once. The same switch and folder are in **Project settings**, where a change saves immediately.
 
-- **In project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
-- **Private** keeps the files in Fledgent’s data folder under `tasks/<project-key>/`.
+- **In this project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
+- **Excluded from source control** keeps tasks and board settings in the same `.tasks/` folder. Agents can still edit the files. Open the menu to see whether Fledgent can verify the exclusion.
+- **Fledgent’s private folder** keeps files outside the project in Fledgent’s data folder under `tasks/<project-key>/`.
 - **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
+
+For Git projects, Fledgent can add a local rule in Git’s `info/exclude`. Linked worktrees share that file. This is the default when you enable Tasks while creating a Git project. If Git already tracks anything in `.tasks/`, the option is unavailable. Turning Tasks off or choosing a different folder keeps the rule in place. Selecting **In this project** again removes only the rule Fledgent added.
+
+For Subversion (SVN), the folder must already exist and the local SVN client must report it as ignored. Fledgent leaves SVN properties and global settings alone. If the check fails or your system is unsupported, choose **Fledgent’s private folder** to keep tasks outside the project.
+
+Fledgent checks again before writing tasks.
+
+Each new session receives the task folder path. Agents can search, read and edit Markdown files there with their usual file tools and permissions. Project searches often skip hidden or ignored folders. To search the tasks directly, use a command such as `rg --hidden --no-ignore -g 't-*.md' 'release' .tasks/`. A client restricted to the project may need permission to access a private or custom folder.
 
 Switching folders changes which files you see. It leaves the old files in place. Turning Tasks off dims its icon in the header and keeps the files. Turning it back on restores the same folder.
 
@@ -625,7 +634,7 @@ For a project named `shop`:
 
 To refresh all outdated profiles for this project, open **Auto learn** and turn on **Auto-update client profiles** under **New sessions**. It checks now, when Fledgent opens and during automatic session scans. It skips files you edited or removed. The switch starts off. Turning it off leaves the usual updates in place when you change project instructions or start a session.
 
-When you enable Tasks and choose **In project**, task files also appear under `.tasks/`. See [Tasks and runs](#tasks-and-runs).
+When you enable Tasks and choose either project option, task files also appear under `.tasks/`. See [Tasks and runs](#tasks-and-runs).
 
 Fledgent never commits for you. Review the diff first, because a profile can contain private conventions and local paths.
 

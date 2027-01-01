@@ -74,6 +74,18 @@ test('headings and code samples stay in the description before the actual checkl
   assert.deepEqual(parsed.checks, task.checks)
 })
 
+test('task runs name the Markdown file in the project or the chosen folder', () => {
+  const lines = [task.title, task.description, '- [x] Verify the count']
+  assert.equal(
+    model.taskPrompt(task, 'Task file'),
+    [...lines, 'Task file: .tasks/t-043.md'].join('\n'),
+  )
+  assert.equal(
+    model.taskPrompt(task, 'Task file', '/my tasks/t-043.md'),
+    [...lines, 'Task file: /my tasks/t-043.md'].join('\n'),
+  )
+})
+
 test('one stable file per client session, readable compacts only, links survive refresh', () => {
   assert.equal(model.stable({ ...source, id: 'run-2' }), note.name)
   assert.notEqual(model.stable({ ...source, client: 'claude' }), note.name)

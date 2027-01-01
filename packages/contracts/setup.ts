@@ -54,4 +54,8 @@ export type FolderLook = {
   guides: Pick<Guides['files'][number], 'label' | 'clients' | 'scope'>[]
   sync: SyncLook
 }
-export type SetupAsk = { op: 'setupFound' } | { op: 'setupLook'; root: string }
+export type TaskExclusion = 'git' | 'svn' | 'tracked' | 'svnRequired' | 'unavailable'
+export type SetupAsk =
+  | { op: 'setupFound' }
+  | { op: 'setupLook'; root: string }
+  | ({ op: 'setupTaskExclusion' } & ({ root: string } | { id: string }))

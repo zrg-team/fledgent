@@ -167,6 +167,12 @@ export const errors: Translated<'errors'> = {
   skillStoreFailed: 'Không đọc hoặc lưu được dữ liệu skill. {detail}',
   folderNotEmpty: 'Thư mục này đã có tệp. Hãy chọn tên khác, hoặc thêm nó như một dự án có sẵn.',
   folderNotMade: 'Không tạo được thư mục. {detail}',
+  taskGitTracked:
+    'Git đang theo dõi tệp trong .tasks/. Hãy chọn Thư mục riêng của Fledgent hoặc ngừng theo dõi các tệp đó trong Git trước khi thử lại.',
+  taskExclusionUnavailable:
+    'Fledgent không xác nhận được hệ thống quản lý phiên bản có bỏ qua .tasks/ hay không. Hãy chọn Thư mục riêng của Fledgent hoặc kiểm tra quy tắc bỏ qua.',
+  taskGitUnavailable:
+    'Git không thể bỏ qua .tasks/. Hãy kiểm tra đây là kho Git, bạn có quyền ghi tệp loại trừ cục bộ và không có quy tắc bỏ qua nào xung đột.',
   gitFailed: 'Git không khởi tạo được repo trong thư mục mới. {detail}',
   runnerMissing: 'Máy này chưa cài {name} nên không khởi động được máy chủ này.',
   appMissing: 'Phiên bản Fledgent này không có ứng dụng đó.',

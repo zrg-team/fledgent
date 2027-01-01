@@ -520,6 +520,13 @@ export function taskMarkdown(t: Task) {
     : ''
   return markdown(t.raw, meta, [t.description, list, t.suffix].filter(Boolean).join('\n\n'))
 }
+/** Project tasks use a relative path. Give other task folders their full path. */
+export function taskPrompt(t: Task, file: string, externalPath?: string) {
+  const checks = t.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text)
+  const text = [t.title, t.description, ...checks].filter(Boolean).join('\n')
+  if (externalPath) return text + '\n' + file + ': ' + externalPath
+  return text + '\n' + file + ': .tasks/' + t.name
+}
 export function readNote({ name, text }: WorkFile): Handoff {
   const { meta: m, body } = parts(text)
   const source = run({

@@ -63,6 +63,7 @@ import { FileProblem } from './FileProblem'
 import { TaskMap } from './TaskMap'
 import { WholeMap } from './WholeMap'
 import { ChildTasks, ParentTask } from './TaskFamily'
+import { inProject } from './location'
 import { nextTaskName, taskPath } from './store'
 
 const views = [
@@ -581,7 +582,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
           >
             <FolderOpen />
             <span className="cut">
-              {location?.mode === 'project' ? '.tasks/' : location?.folder || 'Fledgent'}
+              {inProject(location) ? '.tasks/' : location?.folder || 'Fledgent'}
             </span>
           </button>
           {!manage && (
@@ -858,7 +859,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                   <Connections w={w} t={current} actions={actions} onMap={map} />
                   <Checklist w={w} t={current} change={change} actions={actions} />
                   <TaskFile
-                    path={location?.mode === 'project' ? '.tasks' : tasks.path}
+                    path={inProject(location) ? '.tasks' : tasks.path}
                     t={current}
                     open={() => tab('Markdown')}
                   />

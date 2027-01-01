@@ -34,7 +34,7 @@ export function Open({
   /** How much differs in those that were compared already. */
   counts: Record<string, number>
   machine?: Machine
-  tasks: import('react').ReactNode
+  tasks: (git?: boolean) => import('react').ReactNode
   taken?: Taken
   choose: (root: string) => void
   /** Makes a new folder in this one. */
@@ -99,7 +99,7 @@ export function Open({
             <FolderPick label={t('agents.folder')} path={typed} choose={type} failed={() => {}} />
           </form>
         )}
-        {tasks}
+        {tasks()}
         <div className="obActs">
           <button
             className="btn primary obLarge"
@@ -185,7 +185,7 @@ function Making({
   fail,
 }: {
   machine?: Machine
-  tasks: import('react').ReactNode
+  tasks: (git?: boolean) => import('react').ReactNode
   art: RefObject<HTMLDivElement | null>
   turn: (e: PointerEvent) => void
   create: (folder: string, name: string, git: boolean) => void
@@ -261,7 +261,7 @@ function Making({
           />
           {t('setup.git')}
         </label>
-        {tasks}
+        {tasks(git && !noGit)}
         <div className="obActs">
           <button type="button" className="btn ghost obLarge" onClick={back}>
             {t('setup.back')}

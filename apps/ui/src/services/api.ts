@@ -343,6 +343,8 @@ const finds = {
 export let finder: typeof finds = finds
 
 export const workFiles = {
+  exclusion: (project: { root: string } | { id: string }) =>
+    ask<import('@fledgent/contracts').TaskExclusion>({ op: 'setupTaskExclusion', ...project }),
   read: (id: string, area: 'tasks' | 'handoffs' | 'settings', since?: string) =>
     ask<import('@fledgent/contracts').WorkFolder>({ op: 'filesWorkspace', id, area, since }),
   configure: (id: string, location: import('@fledgent/contracts').TaskLocation) =>

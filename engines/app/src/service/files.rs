@@ -1,13 +1,23 @@
 //! Project files are only read over the authenticated app channel. The preview server keeps
 //! its own allowlist, even when a file has both a source and a rendered view.
 mod lines;
+mod task_exclusion;
+mod task_git;
+mod task_svn;
+pub(super) use task_exclusion::availability;
 mod workspace;
+pub(crate) use workspace::task_folder;
 
 use super::{
     preview::files::{can_open, default_only, end_of, hidden, kind_of, Kind},
     told,
 };
-use crate::{fault, fault::Res, home::random, project::hash};
+use crate::{
+    fault,
+    fault::Res,
+    home::{random, World},
+    project::hash,
+};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -47,7 +57,7 @@ pub struct Files {
     writing: Mutex<()>,
 }
 impl Files {
-    pub fn ask(&self, data: &str, id: &str, root: &str, q: FilesAsk) -> Res<String> {
+    pub fn ask(&self, world: &World, id: &str, root: &str, q: FilesAsk) -> Res<String> {
         if matches!(
             &q,
             FilesAsk::FilesTaskSettings { .. }
@@ -55,7 +65,7 @@ impl Files {
                 | FilesAsk::FilesWriteNote { .. }
         ) {
             let _guard = self.writing.lock();
-            return workspace::request(data, id, root, q);
+            return workspace::request(world, id, root, q);
         }
         let root = fs::canonicalize(root).map_err(|_| fault!("folderUnavailable"))?;
         match q {

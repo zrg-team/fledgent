@@ -5,6 +5,7 @@ The part of a version is shown in the app before people update to it, so it is a
 ## 0.21.0
 
 - **The window opens without a flash.** It has the colors of your theme from its first moment, and the page appears in it softly. Nothing is white and nothing jumps any more, also when you open it with the icon beside the clock.
+- **Keep tasks out of source control.** Agents can still edit files in `.tasks/`. Fledgent can set up a local Git exclusion or check an existing SVN rule. The menu explains when this option is unavailable.
 
 ## 0.20.0
 

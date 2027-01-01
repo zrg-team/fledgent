@@ -1,5 +1,6 @@
 import { demo } from '../../services/api'
-import { TaskChoice, configure } from '../tasks/location'
+import { configure, useTaskExclusion } from '../tasks/location'
+import { TaskChoice } from '../tasks/TaskSetup'
 import { clients as every, type Client, type TaskLocation } from '@fledgent/contracts'
 import { languages } from '@fledgent/i18n'
 import { ArrowLeft, X } from 'lucide-react'
@@ -46,7 +47,10 @@ export function Setup({
   const { t, locale } = useI18n()
   const { machine } = useMachine(),
     { folders, counts } = useFolders()
-  const [tasks, setTasks] = useState<TaskLocation>({ mode: 'off' })
+  // When first enabled, follow the Git checkbox until a folder is explicitly chosen.
+  const [choice, setTasks] = useState<TaskLocation | undefined>({ mode: 'off' })
+  const [taskError, showChoice] = useState(false)
+  const tasksFor = (git?: boolean): TaskLocation => choice ?? { mode: git ? 'ignored' : 'project' }
   const [plan, set] = useState<Plan>(),
     /** What was settled with the last request. */
     [saved, keep] = useState<Plan>(),
@@ -114,6 +118,29 @@ export function Setup({
     )
   }, [])
 
+  // An existing folder is not known until the user chooses it. Check just that folder.
+  const existing = plan && plan.git === undefined && !plan.from.looking && !back && !plan.done
+  const exclusion = useTaskExclusion(
+    taskError && made ? made : undefined,
+    existing && choice?.mode !== 'off' ? plan.from.root : undefined,
+  )
+  const taskChoice = (git?: boolean) => (
+    <TaskChoice
+      value={tasksFor(git)}
+      exclusion={
+        taskError || git === undefined
+          ? exclusion
+          : !machine
+            ? 'checking'
+            : git && machine.programs.git
+              ? 'git'
+              : 'noGit'
+      }
+      enable={() => setTasks(undefined)}
+      change={setTasks}
+      fail={ctx.fail}
+    />
+  )
   const steps = plan ? stepsOf(plan) : [],
     at = plan ? steps.indexOf(plan.step) : 0
   function go(step: Step) {
@@ -129,18 +156,26 @@ export function Setup({
   /** Makes the project when there is none yet. */
   async function project({ from, name, icon, git }: Plan) {
     const old = agents.find((x) => x.id === made)
-    if (old) {
-      if (!back && tasks.mode !== 'off') await configure(old.id, tasks)
-      return old
-    }
     const root = git === undefined ? from.root : joined(from.root, name)
-    const a = await ctx.addProject({
-      ...{ op: 'create', root, name, client },
-      ...(icon && { icon }),
-      ...(git !== undefined && { make: { git } }),
-    })
-    make(a.id)
-    if (tasks.mode !== 'off' || demo) await configure(a.id, tasks)
+    const a =
+      old ??
+      (await ctx.addProject({
+        ...{ op: 'create', root, name, client },
+        ...(icon && { icon }),
+        ...(git !== undefined && { make: { git } }),
+      }))
+    if (!old) make(a.id)
+    const tasks = tasksFor(git)
+    if (!back && (tasks.mode !== 'off' || (!old && demo))) {
+      try {
+        await configure(a.id, tasks)
+        showChoice(false)
+      } catch (e) {
+        // The project already exists. Let the user retry or choose a different folder here.
+        showChoice(true)
+        throw e
+      }
+    }
     return a
   }
   async function during<T>(work: () => Promise<T>) {
@@ -255,6 +290,7 @@ export function Setup({
           )}
         </header>
         {error}
+        {taskError && taskChoice(plan?.git)}
         {plan && listed ? (
           <Check
             {...{ plan, lone, clients, busy, change, pick, open, next }}
@@ -266,7 +302,7 @@ export function Setup({
           <div className="obMain">
             {step === 'folder' && !back && (
               <Open
-                tasks={<TaskChoice value={tasks} change={setTasks} fail={ctx.fail} />}
+                tasks={taskChoice}
                 {...{ folders, counts, machine, taken, choose, openProject: ctx.openProject }}
                 create={(folder, name, git) =>
                   set(start({ ...nothing(folder), fresh: true, clients: [...clients] }, name, git))
@@ -288,7 +324,12 @@ export function Setup({
               <Powers
                 {...same}
                 {...{ client, busy }}
-                what={!made && <Identity {...same} {...{ index, machine, client }} />}
+                what={
+                  <>
+                    {!made && <Identity {...same} {...{ index, machine, client }} />}
+                    {existing && !taskError && taskChoice()}
+                  </>
+                }
               />
             )}
             {step === 'ready' && (

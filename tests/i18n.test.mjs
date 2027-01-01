@@ -117,6 +117,11 @@ const inCode = [
   ['engines/app/src/service/attachments.rs', /use freehand look FILE/, 'only agents read it'],
   ['engines/app/src/skills.rs', /^\\nInstalled skills\./, 'only agents read it'],
   ['engines/app/src/clients/start.rs', /^\[(See freehand profile|The rest is)/, 'only agents read it'],
+  [
+    'engines/app/src/clients/start.rs',
+    /^(To find a task, search that folder|You can read and edit these files|Keep filenames and unrelated YAML)/,
+    'task folder instructions for the agent starting a session',
+  ],
   ['engines/app/src/clients/shelf.rs', /^Skills of this project$/, 'only a client reads it'],
   [
     'engines/app/src/team/pass.rs',

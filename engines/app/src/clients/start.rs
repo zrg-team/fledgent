@@ -234,6 +234,26 @@ pub(super) fn instructions(
 ) -> Res<String> {
     let known = going.known.as_ref();
     let mut text = compose(world, a, going.optimize, supply.ways, Some(client), known, member);
+    // Read this at launch. The project profiles built by compose can be shared through Git.
+    if let Some(folder) = crate::service::task_folder(&world.data, &a.id, &a.root) {
+        // A resumed session can have a different working directory.
+        let folder = match going.folder.as_deref() {
+            Some(cwd) if cwd != a.root && !is_absolute(&folder) => join(&[&a.root, &folder]),
+            _ => folder,
+        };
+        #[cfg(windows)]
+        let folder = folder.replace('\\', "/");
+        text += &format!(
+            concat!(
+                "\nProject tasks are Markdown files (t-*.md) in {}. ",
+                "To find a task, search that folder including hidden and ignored files ",
+                "(rg --hidden --no-ignore --max-depth 1 -g 't-*.md' -- PATTERN FOLDER). ",
+                "You can read and edit these files within your permissions. ",
+                "Keep filenames and unrelated YAML fields intact."
+            ),
+            js::text(&folder)
+        );
+    }
     if let Some(m) = member {
         text += "\n";
         text += &m.team(world, &a.id)?;
@@ -583,6 +603,37 @@ pub(super) mod tests {
     }
     pub fn has(plan: &Plan, words: &[&str]) -> bool {
         plan.run.windows(words.len()).any(|part| part == words)
+    }
+    #[test]
+    fn each_session_gets_the_current_task_folder_but_project_profiles_do_not() {
+        let desk = Desk::new("session-tasks");
+        let w = crate::testing::world(&desk, &[]);
+        let mut a = crate::testing::agent(&desk);
+        let client = Client::Codex;
+        crate::clients::profile::install(&w, &mut a, client).unwrap();
+        let supply = supply(&w, &a, client, false, None).unwrap();
+        let start = |going: &Going| instructions(&w, &a, client, going, None, &supply).unwrap();
+        let session = Going::default();
+        let without = start(&session);
+        let key = crate::project::short(&a.id);
+        let settings = format!(".fledgent/task-settings/{key}.json");
+        for mode in ["project", "ignored"] {
+            desk.write(&settings, &js::text(&serde_json::json!({"mode": mode})));
+            let text = start(&session);
+            assert!(text.contains(".tasks/") && text.contains("--hidden --no-ignore"));
+            assert!(text.contains("t-*.md"));
+            let other = Going { folder: Some(w.home.clone()), ..Going::default() };
+            assert!(start(&other).contains("/project/.tasks"));
+        }
+        desk.write(&settings, r#"{"mode":"private"}"#);
+        assert!(start(&session).contains(&format!("/.fledgent/tasks/{key}")));
+        let folder = desk.at("My tasks");
+        std::fs::create_dir(&folder).unwrap();
+        desk.write(&settings, &js::text(&serde_json::json!({"mode":"custom", "folder":folder})));
+        assert!(start(&session).contains(&folder.replace('\\', "/")));
+        assert_eq!(crate::clients::profile::status(&w, &a, client).state, "ready");
+        desk.write(&settings, r#"{"mode":"off","previous":"private"}"#);
+        assert_eq!(start(&session), without);
     }
     #[test]
     fn each_feature_works_without_the_other() {

@@ -1,10 +1,54 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { TaskLocation, WorkFolder } from '@fledgent/contracts'
-import { FolderOpen } from 'lucide-react'
-import { demo, workFiles, canPick, folder } from '../../services/api'
-import { Setting } from '../../components/Setting'
-import { Toggle } from '../../components/Toggle'
+import type { TaskExclusion, TaskLocation, WorkFolder } from '@fledgent/contracts'
+import { toText } from '@fledgent/i18n'
+import { demo, workFiles } from '../../services/api'
 import { useI18n } from '../../i18n/I18nProvider'
+
+export function inProject(location?: TaskLocation) {
+  return location?.mode === 'project' || location?.mode === 'ignored'
+}
+
+export type Exclusion = TaskExclusion | 'checking' | 'chooseFolder' | 'noGit'
+
+export function canExclude(status: Exclusion) {
+  return status === 'git' || status === 'svn'
+}
+
+/** Probe only for the current picker, never for all projects in the list. */
+export function useTaskExclusion(id?: string, root?: string): Exclusion {
+  const [result, set] = useState<{ id?: string; root?: string; status: TaskExclusion }>()
+  useEffect(() => {
+    if (demo || (!id && !root)) return
+    let latest = 0
+    const check = () => {
+      const request = ++latest
+      const project = id ? { id } : { root: root! }
+      void workFiles.exclusion(project).then(
+        (status) => request === latest && set({ id, root, status }),
+        () => request === latest && set({ id, root, status: 'unavailable' }),
+      )
+    }
+    check()
+    window.addEventListener('focus', check)
+    return () => {
+      latest++
+      window.removeEventListener('focus', check)
+    }
+  }, [id, root])
+  if (!id && !root) return 'chooseFolder'
+  if (demo) return 'git'
+  return result && result.id === id && result.root === root ? result.status : 'checking'
+}
+
+export function exclusionProblem(error: unknown) {
+  const detail = toText(error)
+  if (typeof detail !== 'string') {
+    if (detail.code === 'taskExclusionUnavailable') return 'errors.taskExclusionUnavailable' as const
+    if (detail.code === 'taskGitTracked') return 'errors.taskGitTracked' as const
+    if (detail.code === 'taskGitUnavailable') return 'errors.taskGitUnavailable' as const
+  }
+  return undefined
+}
 
 const locations = new Map<string, WorkFolder>()
 const listeners = new Set<() => void>()
@@ -48,7 +92,8 @@ export async function configure(id: string, location: TaskLocation) {
   await loading.get(id)
   if (demo) {
     const old = locations.get(id)?.location
-    const previous = old?.mode === 'private' || old?.mode === 'custom' ? old.mode : undefined
+    const previous =
+      old?.mode === 'ignored' || old?.mode === 'private' || old?.mode === 'custom' ? old.mode : undefined
     locations.set(id, {
       location: location.mode === 'off' ? { mode: 'off', previous, folder: old?.folder } : location,
       path: location.folder || (location.mode === 'private' ? '~/.fledgent/tasks/' + id : '.tasks'),
@@ -62,101 +107,16 @@ export async function configure(id: string, location: TaskLocation) {
   await locationOf(id)
 }
 
-type FolderProps = {
-  value: TaskLocation
-  change: (value: TaskLocation) => void
-  fail: (e: unknown) => void
-}
-
-function TaskFolder({ value, change, fail, disabled }: FolderProps & { disabled?: boolean }) {
-  const { t } = useI18n()
-  async function pick() {
-    try {
-      const path = await folder()
-      if (path) change({ mode: 'custom', folder: path })
-    } catch (e) {
-      fail(e)
-    }
-  }
-  return (
-    <>
-      <select
-        aria-label={t('tasks.taskFolder')}
-        value={value.mode}
-        disabled={disabled}
-        onChange={(e) => {
-          const mode = e.target.value
-          if (mode === 'custom') void pick()
-          else if (mode === 'project' || mode === 'private') change({ mode })
-        }}
-      >
-        <option value="project">{t('tasks.inProject')}</option>
-        <option value="private">{t('tasks.private')}</option>
-        <option value="custom" disabled={!canPick}>
-          {value.mode === 'custom' ? t('tasks.customFolder') : t('tasks.chooseAnotherFolder') + '…'}
-        </option>
-      </select>
-      {value.mode === 'custom' && (
-        <button
-          type="button"
-          className="btn small"
-          disabled={!canPick || disabled}
-          title={value.folder}
-          aria-label={t('tasks.chooseAnotherFolder')}
-          onClick={pick}
-        >
-          <FolderOpen />
-          <span className="cut">{value.folder}</span>
-        </button>
-      )}
-    </>
-  )
-}
-
-export function Destination(props: FolderProps & { disabled?: boolean }) {
-  const { t } = useI18n()
-  const { mode } = props.value
-  return (
-    <div className="ftDest">
-      <TaskFolder {...props} />
-      {mode !== 'custom' && (
-        <small>
-          {t(mode === 'private' ? 'tasks.outsideTheProjectFolder' : 'tasks.commitWithYourCodeWhen')}
-        </small>
-      )}
-    </div>
-  )
-}
-
-export function TaskChoice(props: FolderProps) {
-  const { t } = useI18n()
-  const { value, change } = props
-  const enabled = value.mode !== 'off'
-  return (
-    <div className="ftChoice">
-      <label>
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={() => change({ mode: enabled ? 'off' : 'project' })}
-        />
-        {t('app.page_tasks')}
-        <small>{t('tasks.oneMarkdownFilePerTask')}</small>
-      </label>
-      {enabled && <Destination {...props} />}
-    </div>
-  )
-}
-
 /** Tasks of one project: whether it is on, the folder it had last, and how to change both. */
 export function useTaskSettings(id: string) {
   const [busy, wait] = useState(false)
-  const [error, failed] = useState(false)
+  const { t } = useI18n()
+  const [error, failed] = useState<boolean | ReturnType<typeof exclusionProblem>>(false)
   const value = useTaskLocation(id, failed)
   const enabled = !!value && value.mode !== 'off'
   const destination: TaskLocation = enabled
     ? value
-    : { mode: value?.previous ?? 'project', folder: value?.folder }
+    : { mode: value?.previous ?? value?.suggested ?? 'project', folder: value?.folder }
 
   /** Says whether it worked. */
   async function apply(next?: TaskLocation) {
@@ -166,48 +126,13 @@ export function useTaskSettings(id: string) {
       if (next) await configure(id, next)
       else await locationOf(id)
       return true
-    } catch {
-      failed(true)
+    } catch (e) {
+      failed(exclusionProblem(e) ?? true)
       return false
     } finally {
       wait(false)
     }
   }
-  return { value, enabled, destination, busy, error, failed, apply }
-}
-
-export function TaskSettings({ id }: { id: string }) {
-  const { t } = useI18n()
-  const { value, enabled, destination, busy, error, failed, apply } = useTaskSettings(id)
-
-  if (!value && error)
-    return (
-      <section className="card pad ftSetting">
-        <Setting title={t('app.page_tasks')} body={t('tasks.readError')}>
-          <button className="btn small" onClick={() => void apply()}>
-            {t('tasks.retry')}
-          </button>
-        </Setting>
-      </section>
-    )
-  return (
-    <section className="card pad ftSetting" aria-busy={busy || !value}>
-      <Setting title={t('app.page_tasks')} body={t('tasks.settingsHint')}>
-        <Toggle
-          label={t('app.page_tasks')}
-          on={enabled}
-          disabled={busy || !value}
-          flip={() => void apply(enabled ? { mode: 'off' } : destination)}
-        />
-      </Setting>
-      {(enabled || error) && (
-        <Setting title={t('tasks.taskFolder')} body={t('tasks.changingTheFolderOrTurning')}>
-          <div className="ftFolder">
-            <TaskFolder value={destination} change={apply} fail={() => failed(true)} disabled={busy} />
-          </div>
-        </Setting>
-      )}
-      {error && <p role="alert">{t('tasks.couldNotOpenThisFolder')}</p>}
-    </section>
-  )
+  const problem = !error ? undefined : t(error === true ? 'tasks.couldNotOpenThisFolder' : error)
+  return { value, enabled, destination, busy, error: problem, failed, apply }
 }

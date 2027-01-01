@@ -561,6 +561,13 @@ button.card:hover:not(:disabled) {
 .pickName small {
   font-size: 12px;
 }
+/* Keep the reason readable when an option is unavailable. */
+.pickMenu button:disabled {
+  opacity: 1;
+}
+.pickMenu button:disabled .pickName > .cut {
+  opacity: 0.5;
+}
 .pickMenu em {
   color: var(--muted);
   font-size: 12px;

@@ -172,6 +172,12 @@ export const errors = {
   folderNotEmpty:
     'This folder already has files. Choose another name, or add it as an existing project.',
   folderNotMade: 'The folder could not be created. {detail}',
+  taskGitTracked:
+    'Git already tracks files in .tasks/. Choose Fledgent’s private folder or stop tracking those files in Git before trying again.',
+  taskExclusionUnavailable:
+    'Fledgent could not verify that source control skips .tasks/. Choose Fledgent’s private folder or check your ignore rules.',
+  taskGitUnavailable:
+    'Git could not exclude .tasks/. Check that this is a Git repository and its local exclude file is writable. Check for conflicting ignore rules.',
   gitFailed: 'Git could not start a repository in the new folder. {detail}',
   runnerMissing: '{name} is not installed on this computer, so this server can not start.',
   appMissing: 'This app is not part of this version of Fledgent.',

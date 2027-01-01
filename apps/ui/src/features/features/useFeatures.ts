@@ -70,9 +70,7 @@ export function useFeatures({ a, send }: Ctx): Feature[] {
       brief: t('tasks.settingsHint'),
       on: tasks.value && tasks.enabled,
       busy: tasks.busy,
-      problem: tasks.error
-        ? t(tasks.value ? 'tasks.couldNotOpenThisFolder' : 'tasks.readError')
-        : undefined,
+      problem: tasks.error && !tasks.value ? t('tasks.readError') : tasks.error,
       // It comes back with the folder that it had last. An unread setting is only read again.
       set: (on) => void tasks.apply(tasks.value && (on ? tasks.destination : { mode: 'off' })),
     },

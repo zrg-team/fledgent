@@ -5,6 +5,7 @@ import { Popover } from './Popover'
 export type PickItem<Id extends string> = {
   id: Id
   name: string
+  disabled?: boolean
   /** A picture before the name, in the list and on the button. */
   mark?: ReactNode
   /** A few words about it, only in the list. */
@@ -70,11 +71,12 @@ export function Pick<Id extends string>({
           role="menu"
           name={now ? 'pickMenu hasPick' : 'pickMenu'}
         >
-          {items.map(({ id, name, mark, about, count }) => (
+          {items.map(({ id, name, mark, about, count, disabled: unavailable }) => (
             <button
               key={id}
               type="button"
               role="menuitemradio"
+              disabled={unavailable}
               aria-checked={id === chosen}
               autoFocus={id === chosen}
               onClick={() => {

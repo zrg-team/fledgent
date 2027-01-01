@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { TaskLocation, WorkFile } from '@fledgent/contracts'
 import { demo, workFiles } from '../../services/api'
-import { locationOf, useTaskLocation } from './location'
+import { exclusionProblem, inProject, locationOf, useTaskLocation } from './location'
 import {
   blocked,
   boardFile,
@@ -42,7 +42,7 @@ export class Folder<A extends Area> {
   private loading = false
   private timer?: number
   private serial = 0
-  error: '' | 'tasks.readError' | 'tasks.saveError' = ''
+  error: '' | 'tasks.readError' | 'tasks.saveError' | NonNullable<ReturnType<typeof exclusionProblem>> = ''
   invalid: string[] = []
   loaded = false
 
@@ -231,8 +231,8 @@ export class Folder<A extends Area> {
         }
         this.stamp = undefined
       }
-    } catch {
-      this.error = 'tasks.saveError'
+    } catch (e) {
+      this.error = exclusionProblem(e) ?? 'tasks.saveError'
     } finally {
       this.busy = false
       this.emit()
@@ -241,7 +241,9 @@ export class Folder<A extends Area> {
 }
 const folders = new Map<string, Folder<Area>>()
 export function filesFor<A extends Area>(id: string, area: A, location?: TaskLocation): Folder<A> {
-  const key = JSON.stringify([id, area, area === 'tasks' ? location : null])
+  // The two project modes share files, pending edits and conflict detection.
+  const destination = inProject(location) ? 'project' : location
+  const key = JSON.stringify([id, area, area === 'tasks' ? destination : null])
   if (!folders.has(key)) folders.set(key, new Folder(id, area))
   return folders.get(key) as Folder<A>
 }

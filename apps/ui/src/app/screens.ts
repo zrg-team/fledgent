@@ -4,7 +4,6 @@ import { Documents } from '../features/documents/Documents'
 import { Inbox } from '../features/inbox/Inbox'
 import { Library } from '../features/library/Library'
 import { Mcp } from '../features/mcp/Mcp'
-import { Settings } from '../features/settings/Settings'
 import { Skills } from '../features/skills/Skills'
 import { part, warm } from '../lib/part'
 import type { AgentPage, Ctx } from './context'
@@ -22,6 +21,7 @@ const Features = part(
   () => warm('free'),
 )
 // Few visits lead to these, and the first page is there sooner without them.
+const Settings = part(() => import('../features/settings/Settings').then((m) => m.Settings), 'settings')
 const Activity = part(() => import('../features/activity/Activity').then((m) => m.Activity), 'log')
 const Studio = part(() => import('../features/studio/Studio').then((m) => m.Studio), 'studio')
 

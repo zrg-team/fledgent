@@ -1,4 +1,4 @@
-import { TaskSettings } from '../tasks/location'
+import { TaskSettings } from '../tasks/TaskSetup'
 import { clients } from '@fledgent/contracts'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import type { Ctx } from '../../app/context'

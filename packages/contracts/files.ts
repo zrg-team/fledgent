@@ -27,10 +27,11 @@ const id = z.string().min(1).max(100)
 const path = z.string().max(32_767)
 const stamp = z.string().max(100)
 const offset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
-export type TaskLocation = { mode: 'off' | 'project' | 'private' | 'custom'; folder?: string }
+const taskModes = ['off', 'project', 'ignored', 'private', 'custom'] as const
+export type TaskLocation = { mode: (typeof taskModes)[number]; folder?: string }
 export type WorkFile = { name: string; revision: string; text: string }
 export type WorkFolder = {
-  location: TaskLocation & { previous?: 'private' | 'custom' }
+  location: TaskLocation & { previous?: 'ignored' | 'private' | 'custom'; suggested?: 'ignored' }
   path: string
   handoffs: string
   files?: WorkFile[]
@@ -41,7 +42,7 @@ export const FilesAsk = z.discriminatedUnion('op', [
     .object({
       op: z.literal('filesTaskSettings'),
       id,
-      mode: z.enum(['off', 'project', 'private', 'custom']),
+      mode: z.enum(taskModes),
       folder: path.optional(),
     })
     .strict(),

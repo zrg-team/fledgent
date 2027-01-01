@@ -71,7 +71,6 @@
 .ftProps,
 .ftEdge,
 .ftChoice label,
-.ftDest,
 .ftFeedback {
   display: flex;
   align-items: center;
@@ -1574,23 +1573,19 @@ input.ftAdd:focus {
 .ftModal .dialogBody > * {
   flex-shrink: 0;
 }
-.ftActions,
-.ftDest {
+.ftActions {
   flex-wrap: wrap;
 }
 .ftSetting .setting:first-child {
   flex-wrap: nowrap;
 }
 .ftSetting .ftFolder {
-  display: grid;
-  flex: none;
-  gap: 8px;
-  min-width: 0;
-  max-width: min(240px, 100%);
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: baseline;
 }
-.ftFolder :is(select, button) {
-  min-width: min(160px, 100%);
-  max-width: 100%;
+.ftFolder .ftDest {
+  width: min(320px, 100%);
 }
 .ftSetting [role='alert'] {
   color: var(--danger);
@@ -1608,21 +1603,29 @@ input.ftAdd:focus {
   font-weight: 550;
   cursor: pointer;
 }
-.ftChoice small {
+.ftChoice small,
+.ftDest small {
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.45;
 }
 .ftDest {
-  justify-content: center;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
-.ftDest :is(select, button) {
-  max-width: 265px;
+.ftChoice .ftDest {
+  justify-items: center;
+  text-align: center;
 }
-.ftSetup .ftDest {
-  justify-content: flex-start;
+.ftDest button {
+  min-width: 0;
+  max-width: min(265px, 100%);
 }
-.ftSetup .ftDest small {
-  flex-basis: 100%;
+.ftDest .pick {
+  width: min(230px, 100%);
 }
 @container taskWork (max-width:1000px) {
   .ftFilter span,

@@ -5,6 +5,7 @@ pub mod asks;
 mod attachments;
 mod changes;
 pub mod files;
+pub(crate) use files::task_folder;
 mod find;
 pub mod learn;
 mod memory;
@@ -506,6 +507,22 @@ impl Service {
                 };
             }
             "setupFound" => return told(&self.setup_found()?),
+            "setupTaskExclusion" => {
+                // Only the open picker asks. Do not start source control programs when
+                // preloading the recent folders or drawing the Tasks tab.
+                let root = if id.is_empty() {
+                    let path = raw["root"].as_str().ok_or_else(|| fault!("invalidInput"))?;
+                    let root = crate::agent::create(path, "tasks", Client::ALL[0])?.root;
+                    if inside(&root, &self.pool.dir) || inside(&self.pool.dir, &root) {
+                        return Err(fault!("folderOverlap"));
+                    }
+                    root
+                } else {
+                    self.agent(&id)?.root
+                };
+                crate::project::check_root(&root)?;
+                return told(&files::availability(&self.world, &root));
+            }
             "setupLook" => {
                 let root = raw["root"].as_str().unwrap_or_default();
                 return told(&self.setup_look(root)?);
@@ -523,7 +540,7 @@ impl Service {
         }
         if op.starts_with("files") {
             let (q, _): (files::FilesAsk, _) = asks::read("FilesAsk", raw)?;
-            return self.files.ask(&self.world.data, &id, &self.agent(&id)?.root, q);
+            return self.files.ask(&self.world, &id, &self.agent(&id)?.root, q);
         }
         if op.starts_with("preview") {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;
