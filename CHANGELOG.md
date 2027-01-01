@@ -9,13 +9,15 @@ The part of a version is shown in the app before people update to it, so it is a
 - **Use the AI you already have, at no extra AI cost and without an API key.** If your computer has no client yet, **Add project** sets one up: OpenCode, Claude Code or Codex. Each has a link to the page of its maker. Fledgent installs it with the official command, which you see before it runs. You sign in with your own account in your own terminal, and Fledgent goes on by itself. You can also do it right there.
 - **Only the clients that you have.** Wherever you choose a client, only those on this computer are in the list, and with a single one you are not asked at all. Filters still show a client that has left sessions, costs or memories.
 - **The picture for a new project shows real names.** GitHub Copilot, pi, Cursor and goose stand where made-up clients were, as examples of what could be next.
-- **Keep tasks out of source control.** Agents can still edit files in `.tasks/`. Fledgent can set up a local Git exclusion or check an existing SVN rule. The menu explains when this option is unavailable.
 - **Answer your agents in Running.** When a session asks you something, the question opens right at its place on the map, with all options and a field for your own words. This also works for permissions, with the whole command, and for plans. Open the whole conversation beside it, and answer there if you like.
 - **See the Docker containers of your project in Running.** The ones from Compose, dev containers, Supabase, and those that an agent has started are all in one place, and each one says why it is listed. Read what a container writes, open its page, and stop it or start it again.
 - **See your CI runs in Running.** After a push you see there how the runs on GitHub are doing: what runs, what failed and at which step. It shows the branches that you have here. It uses the GitHub CLI (`gh`) that you are signed in with, and only asks GitHub while the page is open. A switch turns that off.
 - **See what your project uses.** A database, a local model or a browser that an agent steers is listed in Running as soon as a program of the project is connected to it, with who uses it.
 - **Terminals in Files.** Open one or more terminals right below your files, in the folder of the project: PowerShell, Command Prompt, Git Bash, WSL, zsh, bash, fish and whatever else is on your computer. They keep running when you leave the page or close the app. Click a path in the output to open the file. Ctrl+` shows and hides them.
+- **Keep tasks out of source control.** Agents can still edit files in `.tasks/`. Fledgent can set up a local Git exclusion or check an existing SVN rule. The menu explains when this option is unavailable.
+- **Images in tasks.** Paste a screenshot into the description or a step of a task, and it is shown right there. Click it to see it in full size. It is saved as a file beside the task, and the agent that works on the task can look at it. When you take it out, its file goes too, and undo brings it back.
 - **OpenCode works while it works.** A session of OpenCode was shown as resting while a command ran or a question was open. Now it says what it does, and that it waits for you.
+- **Mention files in the steps of a task.** **@** now works there as in the description, and so do bold, code and links.
 
 ## 0.20.0
 

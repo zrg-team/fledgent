@@ -1,5 +1,6 @@
 import { maxFileBytes, maxFiles } from '@fledgent/contracts'
 import { useEffect, useRef, useState } from 'react'
+import { dataUrl, pastedFiles } from '../../lib/files'
 
 export type Attachment = {
   key: number
@@ -12,24 +13,11 @@ export type Attachment = {
 /** Why something was not attached: there is no room for it, or it could not be read. */
 type Problem = { kind: 'full' } | { kind: 'unreadable'; name: string }
 
-const read = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
-
-/** The files in the clipboard, unless it is text that was copied. */
-function pastedFiles({ clipboardData }: ClipboardEvent) {
-  const files = [...(clipboardData?.files ?? [])],
-    text = clipboardData?.getData('text/plain') ?? ''
-  // A table brings a picture of itself along. macOS adds the name of a copied file as text.
-  return text && !files.some((f) => text.includes(f.name)) ? [] : files
-}
-
-/** Files for the first task of a session. While the dialog is open, they can be pasted anywhere. */
-export function useAttachments() {
+/**
+ * Files for the first task of a session. While the dialog is open, they can be pasted anywhere. `first`
+ * are those that it starts with.
+ */
+export function useAttachments(first?: () => Promise<File[]>) {
   const [files, setFiles] = useState<Attachment[]>([]),
     [reading, setReading] = useState(0),
     [problem, setProblem] = useState<Problem>()
@@ -43,14 +31,14 @@ export function useAttachments() {
   const fits = (bytes: number) =>
     kept.current.length < maxFiles && kept.current.reduce((n, f) => n + f.bytes, bytes) <= maxFileBytes
 
-  async function add(chosen: File[]) {
-    if (!chosen.length) return
+  async function add(chosen: File[] | Promise<File[]>) {
+    if ('length' in chosen && !chosen.length) return
     setProblem(undefined)
     setReading((n) => n + 1)
-    for (const file of chosen) {
+    for (const file of await chosen) {
       const { name, size: bytes, type } = file
       try {
-        const url = fits(bytes) && (await read(file))
+        const url = fits(bytes) && (await dataUrl(file))
         if (url && fits(bytes))
           keep([
             ...kept.current,
@@ -66,12 +54,13 @@ export function useAttachments() {
   }
   useEffect(() => {
     function paste(e: ClipboardEvent) {
-      const found = pastedFiles(e)
+      const found = pastedFiles(e.clipboardData)
       if (!found.length) return
       e.preventDefault()
       void add(found)
     }
     document.addEventListener('paste', paste)
+    if (first) void add(first())
     return () => document.removeEventListener('paste', paste)
   }, [])
 
@@ -88,7 +77,7 @@ export function useAttachments() {
     /** What the request carries. */
     async sent(extra?: File) {
       const all = files.map(({ name, url }) => ({ name, data: url.split(',')[1] ?? '' }))
-      if (extra) all.push({ name: extra.name, data: (await read(extra)).split(',')[1] ?? '' })
+      if (extra) all.push({ name: extra.name, data: (await dataUrl(extra)).split(',')[1] ?? '' })
       return all
     },
   }

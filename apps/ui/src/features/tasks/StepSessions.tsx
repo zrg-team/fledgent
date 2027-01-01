@@ -3,6 +3,7 @@ import { clients } from '@fledgent/contracts'
 import { Check, ChevronDown, Link2, Link2Off, ListChecks } from 'lucide-react'
 import { Logo } from '../../components/Logo'
 import { Popover } from '../../components/Popover'
+import { plainLine } from '../../components/writing/markdown'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import type { Actions, Change } from './Editor'
@@ -222,7 +223,7 @@ export function LinkSteps({ w, t, change, runs, selected }: Props & { selected: 
               >
                 <span className="ftStepTick">{checked && <Check />}</span>
                 <span className="ftSessionName">
-                  {c.text}
+                  {plainLine(c.text)}
                   {other && (
                     <small>
                       {tr('tasks.moveFromSession')} {resolve(w.sources, other)?.title || other.title}

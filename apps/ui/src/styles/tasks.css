@@ -852,6 +852,44 @@ input.ftAdd:focus {
 .ftCreate .ftMention {
   cursor: text;
 }
+/* Above the text, beside the last line of the title, where it hides nothing. */
+.ftTextFields > .ftWriting {
+  position: relative;
+}
+.ftAddImage {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+.ftTextFields:is(:hover, :focus-within) .ftAddImage {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ftAddImage {
+    opacity: 1;
+  }
+}
+/* An image in its full size, as far as the window has room. */
+.ftImageView {
+  display: grid;
+  width: auto;
+  max-width: 100%;
+  overflow: hidden;
+}
+.ftImageView > img {
+  max-width: 100%;
+  max-height: calc(100vh - 64px);
+  object-fit: contain;
+}
+.ftImageView > .iconBtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--surface);
+  box-shadow: var(--float);
+}
 .ftPage .ftMention:hover {
   background: var(--selected);
 }
@@ -1199,9 +1237,19 @@ input.ftAdd:focus {
   font-size: 13px;
   line-height: 1.55;
 }
-.ftStep input:checked + textarea:not(:focus) {
+.ftStep > .ftWriting {
+  flex: 1;
+  min-width: 0;
+}
+.ftChecklist .ftDescription .ProseMirror {
+  min-height: 1lh;
+}
+.ftStep input:checked + .ftWriting:not(:focus-within) .ProseMirror {
   color: var(--muted);
   text-decoration: line-through;
+}
+.ftStep input:checked + .ftWriting:not(:focus-within) strong {
+  color: inherit;
 }
 .ftStep:not(:hover, :focus-within) > .iconBtn {
   opacity: 0;

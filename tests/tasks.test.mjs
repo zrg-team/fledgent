@@ -74,18 +74,32 @@ test('headings and code samples stay in the description before the actual checkl
   assert.deepEqual(parsed.checks, task.checks)
 })
 
-test('task runs name the Markdown file in the project or the chosen folder', () => {
-  const lines = [task.title, task.description, '- [x] Verify the count']
+test('a run gets the images of its task with a path that it can open', () => {
+  const images = {
+    ...task,
+    title: 'Fix it',
+    description:
+      'See\n![Image](images/t-043-0a1b2c3d.png)\n![a \\] b](./images/two.png "Title")\n![](../docs/x.png) ![](https://example.org/x.png)',
+    checks: [{ ok: false, text: 'Like ![](images/t-043-0a1b2c3d.png)' }],
+  }
+  assert.deepEqual(model.imagesIn(images), [
+    'images/t-043-0a1b2c3d.png',
+    './images/two.png',
+    '../docs/x.png',
+    'https://example.org/x.png',
+  ])
   assert.equal(
-    model.taskPrompt(task, 'Task file'),
-    [...lines, 'Task file: .tasks/t-043.md'].join('\n'),
+    model.taskPrompt(images, 'Task file'),
+    'Fix it\nSee\n![Image](.tasks/images/t-043-0a1b2c3d.png)\n![a \\] b](.tasks/images/two.png "Title")\n' +
+      '![](docs/x.png) ![](https://example.org/x.png)\n- [ ] Like ![](.tasks/images/t-043-0a1b2c3d.png)\n' +
+      'Task file: .tasks/t-043.md',
   )
+  // Elsewhere they go along as files.
   assert.equal(
-    model.taskPrompt(task, 'Task file', '/my tasks/t-043.md'),
-    [...lines, 'Task file: /my tasks/t-043.md'].join('\n'),
+    model.taskPrompt(images, 'Task file', '/my tasks/t-043.md'),
+    ['Fix it', images.description, '- [ ] ' + images.checks[0].text, 'Task file: /my tasks/t-043.md'].join('\n'),
   )
 })
-
 test('one stable file per client session, readable compacts only, links survive refresh', () => {
   assert.equal(model.stable({ ...source, id: 'run-2' }), note.name)
   assert.notEqual(model.stable({ ...source, client: 'claude' }), note.name)
@@ -160,6 +174,28 @@ test('task folders opt in, preserve conflicts and isolate local handoffs across 
   fs.writeFileSync(file, 'edited by another tool')
   assert.equal((await w.reply({ ...write, revision })).ok, false)
   assert.equal(fs.readFileSync(file, 'utf8'), 'edited by another tool')
+  const image = {
+    op: 'filesAddImage',
+    id,
+    path: folder.path,
+    name: 't-043-0a1b2c3d.png',
+    data: fs.readFileSync('docs/assets/tasks-board.png', 'base64'),
+  }
+  await w.ask(image)
+  assert.equal((await w.reply(image)).ok, false)
+  for (const name of ['../t-043-0a1b2c3d.png', 't-043.png', 't-043-0a1b2c3d.svg'])
+    assert.equal((await w.reply({ ...image, name })).ok, false)
+  const src = 'images/' + image.name
+  const url = 'data:image/png;base64,' + image.data
+  assert.equal(await w.ask({ op: 'filesImage', id, src }), url)
+  // It can be deleted, but no other file can.
+  const { data: _, ...gone } = { ...image, op: 'filesRemoveImage' }
+  for (const name of ['../t-043.md', 't-043.md', 'logo.png'])
+    assert.equal((await w.reply({ ...gone, name })).ok, false)
+  assert.equal(await w.ask(gone), url)
+  assert.equal(await w.ask(gone), null)
+  assert.equal((await w.reply({ op: 'filesImage', id, src })).ok, false)
+  assert.equal((await read('tasks')).files.length, 1)
   const store = await read('handoffs')
   const handoff = {
     ...write,

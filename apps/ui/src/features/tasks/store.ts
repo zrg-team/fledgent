@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { TaskLocation, WorkFile } from '@fledgent/contracts'
 import { demo, workFiles } from '../../services/api'
+import { clearAway, saveImages } from './images'
 import { exclusionProblem, inProject, locationOf, useTaskLocation } from './location'
 import {
   blocked,
@@ -8,6 +9,7 @@ import {
   boardMarkdown,
   initialColumns,
   filename,
+  imagesIn,
   taskId,
   orderedCards,
   readBoard,
@@ -37,6 +39,8 @@ export class Folder<A extends Area> {
   versions = new Map<string, string>()
   original = new Map<string, string>()
   pending = new Set<string>()
+  /** Images that an edit took out of a task. Their files go once everything is saved. */
+  private dropped = new Set<string>()
   private stamp?: string
   private busy = false
   private loading = false
@@ -165,8 +169,14 @@ export class Folder<A extends Area> {
     this.emit()
     void this.flush()
   }
+  private drop(before: RecordOf<A> | undefined, after: RecordOf<A>) {
+    if (!before || !('checks' in before && 'checks' in after)) return
+    const left = imagesIn(after)
+    for (const src of imagesIn(before)) if (!left.includes(src)) this.dropped.add(src)
+  }
   put = (item: RecordOf<A>, immediate = false) => {
     if (!this.loaded || this.invalid.includes(item.name)) return
+    this.drop(this.get(item.name), item)
     this.items = this.get(item.name)
       ? this.items.map((x) => (x.name === item.name ? item : x))
       : [item, ...this.items]
@@ -184,6 +194,7 @@ export class Folder<A extends Area> {
     this.items = this.items.map((item) => {
       const replacement = changed.get(item.name)
       if (!replacement) return item
+      this.drop(item, replacement)
       this.pending.add(item.name)
       return replacement
     })
@@ -209,9 +220,17 @@ export class Folder<A extends Area> {
     if (this.busy || this.error || !this.pending.size) return
     this.busy = true
     try {
-      while (this.pending.size) {
-        const name = this.pending.values().next().value!
+      while (this.pending.size || this.dropped.size) {
+        const name = this.pending.values().next().value
+        if (!name) {
+          // The files say now what still shows the image. One that cannot be deleted just stays.
+          const src = this.dropped.values().next().value!
+          this.dropped.delete(src)
+          await clearAway(this, src).catch(() => undefined)
+          continue
+        }
         const item = this.get(name)
+        if (item && 'checks' in item) await saveImages(this, item)
         const { columns, colors, order } = this
         const isBoard = name === boardFile
         const text = isBoard ? boardMarkdown(columns, this.boardText, colors, order) : this.text(item!)

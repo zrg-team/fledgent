@@ -395,6 +395,13 @@ export const workFiles = {
     path: string,
     file: import('@fledgent/contracts').WorkFile,
   ) => ask<string>({ op: 'filesWriteNote', id, area, path, ...file }),
+  addImage: (id: string, path: string, name: string, data: string) =>
+    ask<null>({ op: 'filesAddImage', id, path, name, data }),
+  /** The deleted image as a data URL. Nothing while a task still shows it. */
+  removeImage: (id: string, path: string, name: string) =>
+    ask<string | null>({ op: 'filesRemoveImage', id, path, name }),
+  /** As a data URL. */
+  image: (id: string, src: string) => ask<string>({ op: 'filesImage', id, src }),
 }
 const projectFiles = {
   list: (id: string, path: string, from = 0, around?: string, fresh?: boolean) =>

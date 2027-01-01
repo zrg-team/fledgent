@@ -59,6 +59,8 @@ export function StartAgent({
     task?: string
     handoff?: Selection
     source?: string
+    /** They go along with the prompt, unless somebody takes them out. */
+    files?: () => Promise<File[]>
     started?: (id: string, client: Client) => void
   }
   submit: (r: Request) => Promise<boolean>
@@ -80,7 +82,7 @@ export function StartAgent({
     form = useId(),
     taskId = useId(),
     optionsId = useId(),
-    attached = useAttachments()
+    attached = useAttachments(from.files)
   useEffect(() => {
     // Keep Project in view even when the keyboard is ready to type a task.
     field.current?.focus({ preventScroll: true })

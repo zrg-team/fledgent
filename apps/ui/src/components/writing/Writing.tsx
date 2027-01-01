@@ -3,7 +3,9 @@ import type { EditorState } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { pastedFiles } from '../../lib/files'
 import { boxes } from './boxes'
+import { image, insertImages, type Images } from './images'
 import { LinkEntry, selectLink, setLink } from './LinkEntry'
 import { markdownOf } from './markdown'
 import { paste } from './paste'
@@ -30,6 +32,7 @@ export type WritingProps = {
   /** Keys that mean something else where the text stands. */
   keys?: (e: KeyboardEvent, view: EditorView) => boolean
   clicked?: (node: Node) => boolean
+  images?: Images
   children?: ReactNode
 }
 const inTools = (el: unknown) => el instanceof Element && !!el.closest('.ftStyles, .ftLinkEntry')
@@ -53,8 +56,13 @@ export function Writing(props: WritingProps) {
   const styling = useRef(false)
   styling.current = !!chosen && !link
   const act = useRef<() => void>(undefined)
-  const names = useRef({ box: '' })
-  names.current.box = t('tasks.completeStep')
+  const names = useRef({ box: '', open: '', remove: '', gone: '' })
+  names.current = {
+    box: t('tasks.completeStep'),
+    open: t('tasks.openImage'),
+    remove: t('tasks.removeImage'),
+    gone: t('tasks.imageGone'),
+  }
 
   useLayoutEffect(() => {
     // The styles wait for the end of a selection with the mouse, so that they are not in its way.
@@ -77,7 +85,14 @@ export function Writing(props: WritingProps) {
       linking(true)
     }
     act.current = openLink
-    const view: EditorView = new EditorView(host.current!, {
+    function addFiles(v: EditorView, files: File[], at?: number) {
+      const { images } = current.current
+      if (!images || !files.length) return false
+      insertImages(v, files, images, line, at)
+      return true
+    }
+    // It joins the page when it is complete. Otherwise the browser lays out the page for each one.
+    const view: EditorView = new EditorView(null, {
       state: editorState(current.current.value, line),
       editable: () => !disabled,
       attributes: (state) => ({
@@ -92,7 +107,13 @@ export function Writing(props: WritingProps) {
             !state.doc.firstChild.content.size,
         ),
       }),
-      nodeViews: { list_item: boxes(() => names.current.box) },
+      nodeViews: {
+        list_item: boxes(() => names.current.box),
+        image: image(
+          () => current.current.images,
+          () => names.current,
+        ),
+      },
       dispatchTransaction(transaction) {
         const next = view.state.apply(transaction)
         // Something that is dropped into a single line can bring blocks of its own.
@@ -159,13 +180,23 @@ export function Writing(props: WritingProps) {
         }
         return false
       },
-      handlePaste: (v, e) => paste(v, e.clipboardData, (url) => setLink(v, url), line),
+      handlePaste: (v, e) =>
+        addFiles(v, pastedFiles(e.clipboardData)) ||
+        paste(v, e.clipboardData, (url) => setLink(v, url), line),
+      handleDrop: (v, e, _slice, moved) =>
+        !moved &&
+        addFiles(
+          v,
+          [...(e.dataTransfer?.files ?? [])],
+          v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos,
+        ),
       handleClickOn(_v, _pos, node, _start, event) {
         if (!current.current.clicked?.(node)) return false
         event.preventDefault()
         return true
       },
     })
+    host.current!.append(view.dom)
     const { editor, focus } = current.current
     own.current = view
     if (editor) editor.current = view

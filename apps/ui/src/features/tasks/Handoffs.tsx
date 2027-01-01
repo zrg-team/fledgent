@@ -35,6 +35,7 @@ import {
   type Handoff,
   type Task,
 } from './model'
+import { imageFiles } from './images'
 import { inProject } from './location'
 import { taskPath } from './store'
 
@@ -156,6 +157,7 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
           owners: task?.owners,
           prompt:
             task && taskPrompt(task, tr('tasks.taskFile'), local ? undefined : taskPath(tasks, task)),
+          files: task && !local ? () => imageFiles(w, task) : undefined,
           task: task?.name,
           handoff: h && selection(w, h, task?.name),
           source: task && taskTitle(task),

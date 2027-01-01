@@ -7,7 +7,8 @@ import { roleInstructions } from '../packages/i18n/locales/en/teamRoles.ts'
 const { outputFiles } = await build({
   stdin: {
     contents: `
-      export { markdownOf, readLine, readMarkdown } from './markdown'
+      export { markdownOf, plainLine, readLine, readMarkdown } from './markdown'
+      export { insertImages } from './images'
       export { editorState } from './typing'
       export { hasText, stylesOf, toggle } from './styles'
       export { AllSelection, TextSelection } from 'prosemirror-state'`,
@@ -25,6 +26,8 @@ const {
   markdownOf,
   readLine,
   readMarkdown,
+  plainLine,
+  insertImages,
   stylesOf,
   hasText,
   toggle,
@@ -216,6 +219,41 @@ test('a style meets only the selected lines, and goes off again', () => {
   whole.view.dispatch(whole.view.state.tr.setSelection(new AllSelection(whole.view.state.doc)))
   assert(hasText(whole.view.state))
   assert.equal(whole.use('bullets').text, '- # a\n- b')
+})
+
+test('an image gets a line of its own, wherever the caret is', async () => {
+  /** Without an ending, a file cannot be kept. With `lost`, this only turns out later. */
+  function add(it, names, line = false, lost = false) {
+    const files = names.map((name) => ({ name }))
+    const kept = lost ? Promise.reject(Error('full')) : Promise.resolve()
+    kept.catch(() => {})
+    const images = { add: ({ name }) => (name.includes('.') ? { src: 'images/' + name, alt: 'Image', kept } : undefined) }
+    it.view.focus = () => {}
+    insertImages(it.view, files, images, line)
+    return it
+  }
+  const img = (name) => `![Image](images/${name})`
+  assert.equal(add(editor(), ['a.png']).text, img('a.png'))
+  assert.equal(add(editor('- one'), ['a.png', 'b.png']).type('two').text, `- one\n  ${img('a.png')}\n  ${img('b.png')}\n  two`)
+  assert.equal(add(editor('one two').select('one'), ['a.png']).text, img('a.png') + '\n two')
+  assert.equal(add(editor('## One'), ['a.png']).text, '## One ' + img('a.png') + ' ')
+  assert.equal(add(editor('```\na = 1\n```'), ['a.png']).text, '```\na = 1\n```\n\n' + img('a.png'))
+  assert.equal(add(editor('Ship it', true), ['a.png'], true).type('now').text, 'Ship it ' + img('a.png') + ' now')
+  assert.equal(add(editor('one'), ['no image']).text, 'one')
+  // It is a step of its own for undo.
+  const typed = add(editor('one').type(' two'), ['a.png']).type('three')
+  for (const text of ['one two\n' + img('a.png'), 'one two', 'one']) {
+    typed.type('<Ctrl-z>')
+    assert.equal(typed.text, text)
+  }
+  // What could not be kept is taken out again.
+  const lost = add(editor('one'), ['a.png', 'b.png'], false, true)
+  await new Promise(setImmediate)
+  assert.equal(lost.text, 'one')
+  // A file keeps its images, and a list of steps shows their names.
+  for (const text of ['a\n' + img('a%20b.png') + '\nb', '![](../docs/x.png "Title")', '| ' + img('a.png') + ' |\n| --- |'])
+    assert.equal(editor(text).text, text)
+  assert.equal(plainLine('Use **[@a.ts](fledgent:file/a.ts)** ' + img('a.png') + ' `now`'), 'Use @a.ts Image now')
 })
 
 test('styles are offered for text, and not in code', () => {

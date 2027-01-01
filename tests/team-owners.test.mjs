@@ -25,13 +25,12 @@ const { outputFiles } = await build({
     {
       name: 'in-memory-task-folder',
       setup(build) {
-        build.onResolve({ filter: /^(\.\.\/\.\.\/services\/api|\.\/location)$/ }, ({ path }) => ({
+        build.onResolve({ filter: /^\.\.\/\.\.\/services\/api$/ }, ({ path }) => ({
           path,
           namespace: 'sample',
         }))
         build.onLoad({ filter: /.*/, namespace: 'sample' }, () => ({
-          contents:
-            "export const demo = true, workFiles = {}, useTaskLocation = () => undefined, locationOf = () => ({ location:{mode:'project'}, path:'.tasks' })",
+          contents: 'export const demo = true, workFiles = {}',
         }))
       },
     },

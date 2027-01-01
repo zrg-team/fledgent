@@ -55,8 +55,15 @@ test('ignored tasks share the project files and stay excluded until switching ba
   const write = { id: w.id, path: local.path, revision: '', area: 'tasks', op: 'filesWriteNote' }
   await w.ask({ ...write, name: 't-018.md', text: 'One task' })
   await w.ask({ ...write, name: 'fledgent-board.md', text: 'Board' })
-  const files = ['.tasks/fledgent-board.md', '.tasks/t-018.md']
-  assert.equal(w.git('check-ignore', '.tasks/images/shot.png'), '.tasks/images/shot.png')
+  const name = 't-018-12345678.png'
+  await w.ask({
+    op: 'filesAddImage',
+    id: w.id,
+    path: local.path,
+    name,
+    data: fs.readFileSync('docs/assets/tasks-board.png', 'base64'),
+  })
+  const files = ['.tasks/fledgent-board.md', '.tasks/images/' + name, '.tasks/t-018.md']
   assert.deepEqual(w.git('check-ignore', ...files).split(/\r?\n/), files)
   // A manual change to Git should never silently expose a new task.
   fs.writeFileSync(w.exclude, before)

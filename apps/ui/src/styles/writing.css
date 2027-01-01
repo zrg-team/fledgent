@@ -149,6 +149,59 @@
   color: var(--muted);
   font-style: italic;
 }
+.ftDescription .ftImage[data-gone] {
+  text-decoration: line-through;
+}
+/* It has a line of its own. In a single line of text it is small. */
+.ftDescription .ftImage[data-shown] {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0;
+  vertical-align: top;
+}
+.ftDescription .ftImage > button:first-child {
+  display: block;
+  cursor: zoom-in;
+}
+.ftDescription .ftImage img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border: 1px solid var(--hair2);
+  border-radius: 8px;
+}
+.ftDescription [aria-multiline='false'] .ftImage[data-shown],
+.ftDescription :is(td, th) .ftImage[data-shown] {
+  vertical-align: middle;
+}
+.ftDescription [aria-multiline='false'] .ftImage img,
+.ftDescription :is(td, th) .ftImage img {
+  max-height: 72px;
+}
+.ftDescription .ftImage > .iconBtn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--surface);
+  box-shadow: var(--float);
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+.ftDescription .ftImage > .iconBtn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.ftDescription .ftImage:is(:hover, :focus-within, .ProseMirror-selectednode) > .iconBtn {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ftDescription .ftImage > .iconBtn {
+    opacity: 1;
+  }
+}
 .ftMention {
   display: inline;
   background: var(--soft);

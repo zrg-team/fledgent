@@ -519,11 +519,22 @@ export function taskMarkdown(t: Task) {
     : ''
   return markdown(t.raw, meta, [t.description, list, t.suffix].filter(Boolean).join('\n\n'))
 }
-/** Project tasks use a relative path. Give other task folders their full path. */
+const imageLink = /!\[(?:\\.|[^\]\\\n])*\]\(([^()\s]+)(?:\s+"[^"\n]*")?\)/g
+/** Where the images of a task are, as its Markdown says it. */
+export function imagesIn(t: Task | string) {
+  const text = typeof t === 'string' ? t : [t.description, ...t.checks.map((c) => c.text)].join('\n')
+  return [...new Set(Array.from(text.matchAll(imageLink), ([, src]) => src))]
+}
+/** Tasks in the project use relative paths. Other folders send images as attachments. */
 export function taskPrompt(t: Task, file: string, externalPath?: string) {
   const checks = t.checks.map((c) => '- [' + (c.ok ? 'x' : ' ') + '] ' + c.text)
-  const text = [t.title, t.description, ...checks].filter(Boolean).join('\n')
+  let text = [t.title, t.description, ...checks].filter(Boolean).join('\n')
   if (externalPath) return text + '\n' + file + ': ' + externalPath
+  for (const src of imagesIn(t)) {
+    if (/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(src)) continue
+    const path = src.startsWith('../') ? src.slice(3) : '.tasks/' + src.replace(/^\.\//, '')
+    text = text.replaceAll('](' + src, '](' + path)
+  }
   return text + '\n' + file + ': .tasks/' + t.name
 }
 export function readNote({ name, text }: WorkFile): Handoff {

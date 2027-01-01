@@ -39,6 +39,9 @@ pub enum FilesAsk {
     FilesTaskSettings { mode: String, folder: Option<String> },
     FilesWorkspace { area: String, since: Option<String> },
     FilesWriteNote { area: String, path: String, name: String, revision: String, text: String },
+    FilesAddImage { path: String, name: String, data: String },
+    FilesRemoveImage { path: String, name: String },
+    FilesImage { src: String },
     FilesList { path: String, from: usize, around: Option<String>, fresh: Option<bool> },
     FilesOpen { path: String },
     FilesChanges { items: Vec<Check> },
@@ -64,15 +67,22 @@ impl Files {
             FilesAsk::FilesTaskSettings { .. }
                 | FilesAsk::FilesWorkspace { .. }
                 | FilesAsk::FilesWriteNote { .. }
+                | FilesAsk::FilesAddImage { .. }
+                | FilesAsk::FilesRemoveImage { .. }
+                | FilesAsk::FilesImage { .. }
         ) {
-            let _guard = self.writing.lock();
+            // A large image does not hold up what is saved meanwhile.
+            let _guard = (!matches!(q, FilesAsk::FilesImage { .. })).then(|| self.writing.lock());
             return workspace::request(world, id, root, q);
         }
         let root = fs::canonicalize(root).map_err(|_| fault!("folderUnavailable"))?;
         match q {
             FilesAsk::FilesTaskSettings { .. }
             | FilesAsk::FilesWorkspace { .. }
-            | FilesAsk::FilesWriteNote { .. } => unreachable!(),
+            | FilesAsk::FilesWriteNote { .. }
+            | FilesAsk::FilesAddImage { .. }
+            | FilesAsk::FilesRemoveImage { .. }
+            | FilesAsk::FilesImage { .. } => unreachable!(),
             FilesAsk::FilesList { path, from, around, fresh } => {
                 let (dir, meta) = resolve(&root, &path, true)?;
                 let folder = self.folder(dir, stamp(&meta)?, fresh == Some(true))?;

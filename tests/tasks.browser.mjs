@@ -699,7 +699,7 @@ test('everything that was added to a task can be taken off again', { timeout: 60
   await gone(related, /t-001/)
   await gone(next, /t-001/)
   // A mention goes with one key, like a letter.
-  await panel.locator('.ftDescription p').click({ position: { x: 2, y: 5 } })
+  await panel.locator('.ftTextFields .ftDescription p').click({ position: { x: 2, y: 5 } })
   await p.keyboard.press('Home')
   for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight')
   await p.keyboard.press('Backspace')
@@ -1509,6 +1509,169 @@ test('Markdown in a description is shown, typed, styled and saved as Markdown', 
   assert.deepEqual(errors, [])
 })
 
+test('images are pasted into a task, and a step can mention a file', { timeout: 60000 }, async (t) => {
+  const { w, p, l, b, errors } = await project(t, { rich: true })
+  const shot = fs.readFileSync('docs/assets/tasks-board.png')
+  const folder = path.join(w.base, 'atlas-demo/.tasks')
+  // A file that is being written has a name of its own for a moment.
+  const images = () =>
+    fs.existsSync(folder + '/images') ? fs.readdirSync(folder + '/images').filter((name) => name[0] !== '.') : []
+  const read = (name) => fs.readFileSync(path.join(folder, name), 'utf8')
+  const paste = (to, files) =>
+    to.evaluate(
+      async (el, files) => {
+        const data = new DataTransfer()
+        for (const { name, type, bytes } of files)
+          data.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], name, { type }))
+        el.focus()
+        // The browser tells the editor a moment later where the caret is.
+        await new Promise((next) => requestAnimationFrame(() => setTimeout(next)))
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+      },
+      files.map(([name, type = 'image/png']) => ({ name, type, bytes: shot.toString('base64') })),
+    )
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+
+  // A new task keeps its images only when it is created, and only those that are still in it.
+  await b('New task').click()
+  await l('dialog [aria-label="Task title"]').fill('Fix the board')
+  const draft = l('dialog [aria-label="Task description"]')
+  await draft.click()
+  await p.keyboard.type('It looks wrong')
+  await paste(draft, [['image.png'], ['two.png']])
+  const shown = draft.locator('.ftImage img')
+  await shown.nth(1).waitFor()
+  assert(await shown.first().evaluate((img) => img.naturalWidth > 100))
+  await p.keyboard.type('after both')
+  await draft.locator('.ftImage').nth(1).hover()
+  await draft.getByRole('button', { name: 'Remove image' }).nth(1).click()
+  await shown.nth(1).waitFor({ state: 'detached' })
+  // A click shows it in full size. The dialog comes back with everything in it.
+  await draft.getByRole('button', { name: 'Open image · Image' }).click()
+  const whole = l('.ftImageView img')
+  await whole.waitFor()
+  assert((await whole.boundingBox()).width > (await shown.boundingBox()).width)
+  await p.keyboard.press('Escape')
+  await whole.waitFor({ state: 'detached' })
+  await b('Add step', 'dialog').click()
+  await p.keyboard.type('Compare with @team.ts')
+  await l('.ftSuggestions [role=option]').filter({ hasText: 'src/team.ts' }).waitFor()
+  await p.keyboard.press('Enter')
+  await p.keyboard.type('first')
+  await p.keyboard.press('Enter')
+  await p.keyboard.type('Ship it')
+  assert.deepEqual(images(), [])
+  await b('Create task').click()
+  await until(() => fs.existsSync(folder + '/t-045.md'), 'the task', 5000)
+  const [image, ...more] = images()
+  assert.deepEqual(more, [])
+  assert.match(image, /^t-045-[0-9a-f]{8}\.png$/)
+  assert(fs.readFileSync(path.join(folder, 'images', image)).equals(shot))
+  assert(read('t-045.md').includes(`\nIt looks wrong\n![Image](images/${image})\n`), read('t-045.md'))
+  assert(read('t-045.md').includes('\nafter both\n'))
+  assert(
+    read('t-045.md').includes('- [ ] Compare with [@team.ts](fledgent:file/src/team.ts) first\n- [ ] Ship it'),
+  )
+
+  // It is read from the folder again, and a run gets its path.
+  await p.reload()
+  await l('.projectOpen').first().click()
+  await openTasks(p)
+  await l('.ftCardBody').filter({ hasText: 'Fix the board' }).click()
+  const d = l('.ftPanel [aria-label="Task description"]')
+  await d.locator('.ftImage img').waitFor()
+  assert.equal(await l('.ftStep .ftMention').innerText(), '@team.ts')
+  await b('New run', '.ftPanel > footer').click()
+  const prompt = await l('.startDialog textarea').inputValue()
+  assert(prompt.includes(`![Image](.tasks/images/${image})`), prompt)
+  assert.equal(await l('.startDialog .tmAttach li').count(), 0)
+  await p.keyboard.press('Escape')
+
+  // An existing task keeps an image at once. What is no image is refused, and nothing is added.
+  await d.focus()
+  await p.keyboard.press('Control+End')
+  await paste(d, [['notes.pdf', 'application/pdf']])
+  await l('.ftPanel .ftWriting').getByRole('status').filter({ hasText: 'PNG, JPEG' }).waitFor()
+  assert.equal(images().length, 1)
+  await paste(d, [['Login page.png']])
+  await until(() => images().length === 2, 'the second image', 5000)
+  await until(() => /!\[Login page\]\(images\/t-045-/.test(read('t-045.md')), 'its link', 5000)
+  // Backspace takes it out like a letter, and undo brings it back.
+  await p.keyboard.press('Backspace')
+  await p.keyboard.press('Backspace')
+  // Its file goes with it and comes back with it.
+  const [login] = images().filter((name) => name !== image)
+  await until(() => !read('t-045.md').includes('Login page'), 'without it', 5000)
+  await until(() => images().join() === image, 'without its file', 5000)
+  await p.keyboard.press('Control+z')
+  await until(() => read('t-045.md').includes('Login page'), 'with it again', 5000)
+  assert(fs.readFileSync(path.join(folder, 'images', login)).equals(shot))
+  await d.locator('.ftImage img').nth(1).waitFor()
+
+  // A step takes one too, and gets its old text back when it is left empty.
+  const step = l('.ftPanel [aria-label="Checklist step 2"]')
+  await step.focus()
+  await p.keyboard.press('End')
+  await paste(step, [['image.png']])
+  await step.locator('.ftImage img').waitFor()
+  await until(() => /- \[ \] Ship it !\[Image\]\(images\/t-045-\w{8}\.png\)/.test(read('t-045.md')), 'step', 5000)
+  await p.keyboard.press('Control+a')
+  await p.keyboard.press('Backspace')
+  await until(async () => !(await step.innerText()).trim(), 'an empty step', 5000)
+  await d.focus()
+  await until(() => read('t-045.md').endsWith('- [ ] Ship it\n'), 'the old step', 5000)
+  await until(() => images().length === 2, 'without the image that was pasted there', 5000)
+
+  // The file stays while another task shows it, also one that somebody else has just written.
+  w.put('atlas-demo/.tasks/t-046.md', '---\ntype: task\ntitle: Other\n---\n\n![Login page](images/' + login + ')\n')
+  const takeOut = (within) => within.locator('.ftImage').last().getByRole('button', { name: 'Remove image' }).click()
+  await takeOut(d)
+  await until(() => !read('t-045.md').includes(login), 'only in the other task', 5000)
+  // An unfinished step shows the paste without leaving a file behind on Escape.
+  const entry = l('.ftPanel [aria-label="New step"]')
+  const before = images().sort()
+  await b('Add step', '.ftPanel').click()
+  await paste(entry, [['cancel.png']])
+  await entry.locator('.ftImage img').waitFor()
+  assert.deepEqual(images().sort(), before)
+  await entry.press('Escape')
+  await entry.waitFor({ state: 'detached' })
+  assert.deepEqual(images().sort(), before)
+
+  // A step takes its image along.
+  await b('Add step', '.ftPanel').click()
+  await p.keyboard.type('Look at ')
+  await paste(entry, [['image.png']])
+  await p.keyboard.press('Enter')
+  await until(() => images().length === 3 && read('t-045.md').includes('Look at '), 'the new step', 5000)
+  const extra = images().find((name) => name !== image && name !== login)
+  assert(extra && read('t-045.md').includes(extra))
+  const last = l('.ftPanel .ftStep').filter({ hasText: 'Look at' })
+  await last.hover()
+  await last.getByRole('button', { name: 'Remove step' }).click()
+  await until(() => images().length === 2, 'without the image of the step', 5000)
+  assert(!images().includes(extra) && images().includes(login))
+  await b('Undo last edit', '.ftPanel').click()
+  await until(() => images().includes(extra) && read('t-045.md').includes(extra), 'the step again', 5000)
+
+  // Clients may have limited access outside the project. Include the file path and attach images.
+  fs.cpSync(folder, w.dir('elsewhere'), { recursive: true })
+  const agent = (await w.ask({ op: 'list' })).agents[0].id
+  await w.ask({ op: 'filesTaskSettings', id: agent, mode: 'custom', folder: w.dir('elsewhere') })
+  await p.reload()
+  await l('.projectOpen').first().click()
+  await openTasks(p)
+  await l('.ftCardBody').filter({ hasText: 'Fix the board' }).click()
+  await b('New run', '.ftPanel > footer').click()
+  await l('.startDialog .tmAttach li img').nth(1).waitFor()
+  assert.equal(await l('.startDialog .tmAttach li').count(), 2)
+  const external = w.dir('elsewhere').replaceAll('\\', '/') + '/t-045.md'
+  assert((await l('.startDialog textarea').inputValue()).includes('Task file: ' + external))
+  assert.deepEqual(errors, [])
+})
+
 test(
   'Main returns to the project default after an assigned task suggests another client',
   { timeout: 45000 },
@@ -2105,7 +2268,7 @@ test('step sessions link many checklist items without changing completion', { ti
   assert.equal(await manager.locator('.ftStepLink[data-current="true"]').count(), 2)
   await manager.locator('.ftRun').last().click()
   assert.equal(await manager.locator('.ftStepLink[data-current="true"]').count(), 1)
-  await rows.nth(0).locator('textarea').fill('Finish the team mockup')
+  await rows.nth(0).getByRole('textbox').fill('Finish the team mockup')
   await until(
     () => {
       const saved = fs.readFileSync(file, 'utf8')

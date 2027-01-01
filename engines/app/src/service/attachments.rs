@@ -34,7 +34,7 @@ fn sweep(home: &str) -> Res<()> {
     Ok(())
 }
 /// Reads Base64, and leaves out what is none.
-fn decoded(text: &str) -> Vec<u8> {
+pub(super) fn decoded(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut count) = (0_u32, 0);
     for b in text.bytes() {
@@ -52,6 +52,19 @@ fn decoded(text: &str) -> Vec<u8> {
         if count >= 8 {
             count -= 8;
             out.push((bits >> count) as u8);
+        }
+    }
+    out
+}
+pub(super) fn encoded(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let at = |i: usize| u32::from(three.get(i).copied().unwrap_or_default());
+        let bits = at(0) << 16 | at(1) << 8 | at(2);
+        for i in 0..4 {
+            let letter = LETTERS[(bits >> (18 - 6 * i) & 63) as usize];
+            out.push(if i <= three.len() { letter.into() } else { '=' });
         }
     }
     out
@@ -135,5 +148,9 @@ mod tests {
         let name = plain(&format!("{}.pdf", "đ".repeat(100)));
         assert_eq!((name.chars().count(), name.ends_with(".pdf")), (60, true));
         assert_eq!(decoded("_-8"), [0xff, 0xef]);
+        for (bytes, text) in [(&b"hello"[..], "aGVsbG8="), (b"hi", "aGk="), (b"a", "YQ==")] {
+            assert_eq!(encoded(bytes), text);
+        }
+        assert_eq!(encoded(&[0xff, 0xef, 0xbe]), "/+++");
     }
 }

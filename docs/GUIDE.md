@@ -433,7 +433,7 @@ To see only the sessions of one team member, you can also open **Team**. The car
 Turn on **Tasks** when you create a project or open a folder. For an existing project, click the dimmed **Tasks** icon in the header, choose the **Task folder** and select **Turn on Tasks**. The board opens at once. The same switch and folder are in **Project settings**, where a change saves immediately.
 
 - **In this project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
-- **Excluded from source control** keeps tasks and board settings in the same `.tasks/` folder. Agents can still edit the files. Open the menu to see whether Fledgent can verify the exclusion.
+- **Excluded from source control** keeps tasks, board settings and images in the same `.tasks/` folder. Agents can still edit the files. Open the menu to see whether Fledgent can verify the exclusion.
 - **Fledgent’s private folder** keeps files outside the project in Fledgent’s data folder under `tasks/<project-key>/`.
 - **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
 
@@ -441,7 +441,7 @@ For Git projects, Fledgent can add a local rule in Git’s `info/exclude`. Linke
 
 For Subversion (SVN), the folder must already exist and the local SVN client must report it as ignored. Fledgent leaves SVN properties and global settings alone. If the check fails or your system is unsupported, choose **Fledgent’s private folder** to keep tasks outside the project.
 
-Fledgent checks again before writing tasks.
+Fledgent checks again before writing tasks or adding images. Changing folders leaves existing files in place.
 
 Each new session receives the task folder path. Agents can search, read and edit Markdown files there with their usual file tools and permissions. Project searches often skip hidden or ignored folders. To search the tasks directly, use a command such as `rg --hidden --no-ignore -g 't-*.md' 'release' .tasks/`. A client restricted to the project may need permission to access a private or custom folder.
 
@@ -461,7 +461,11 @@ Write the description in Markdown. It turns into headings, lists, checklists, qu
 
 Select text to see its styles: bold, italic, strikethrough, code, link, three headings, lists, checklist and quote. Point at one for its shortcut, or press **Alt+F10** and use the arrow keys. Choose a style again to remove it. **Esc** closes the styles.
 
-Type **@** in the description to find a project file, folder, session, memory, task or skill. Type a folder name or a path such as `@src/pages/`. Selecting a saved folder mention expands it in **Files**. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
+Paste an image into the description or a checklist step with **Ctrl+V** (**Command+V** on a Mac), such as a screenshot or a file that you copied. To choose files, point at the description and select the image icon above it. In a browser, you can also drop them into the text. PNG, JPEG, GIF and WebP work, up to 10 MB each. Click an image to see it in full size. Point at it and select **×** to take it out, or press **Backspace** right after it. Fledgent saves each one in `images/` beside the task file, and the Markdown names it, for example `![Image](images/t-007-3f9a2c1b.png)`. A new task saves its images when you create it. When you take an image out of a task, or remove the step it is in, Fledgent deletes its file too. Undo brings back both as long as the window stays open. The file stays while another task in the folder shows the same image. If you edit the Markdown file in another program, no image is deleted. Images from the web are shown by their name and never loaded.
+
+A new run gets the images too. Both project options include relative image paths in the first message. Other folders send images as attachments. You can remove them there before you start.
+
+Type **@** in the description or a checklist step to find a project file, folder, session, memory, task or skill. Type a folder name or a path such as `@src/pages/`. Selecting a saved folder mention expands it in **Files**. Choose a category or keep typing to narrow the results. Use the arrow keys and **Enter** to insert a mention. Click the mention in a saved task to open the item. The Markdown file includes the label and target, so review them before sharing. Mentioning a task does not create a dependency.
 
 Choose **Add child task** in **Details** or **Manage**, or use the shortcut on a board or list card. Type a title and press **Enter** to save. Keep typing to add siblings. **Escape** closes the field. Children start with **No status** unless you choose a column. Each child stores its parent filename in `x-fledgent-parent` in its own Markdown file. A child does not block its parent.
 

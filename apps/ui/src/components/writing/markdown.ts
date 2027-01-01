@@ -60,10 +60,24 @@ export const schema = new Schema({
     })
     // `soft` is a line that simply goes on in the next one of the file. It stays like that there.
     .update('hard_break', { ...common.nodes.hard_break.spec, attrs: { soft: { default: false } } })
-    // A task file is untrusted. Opening the editor must not load remote resources.
+    // A task file is untrusted. Opening the editor must not load remote resources, so here an image is
+    // only its name. `images.ts` shows those that lie beside the task.
     .update('image', {
       ...common.nodes.image.spec,
-      toDOM: (n) => ['span', { class: 'ftImage' }, n.attrs.alt || n.attrs.src],
+      toDOM: (n) => [
+        'span',
+        { class: 'ftImage', 'data-src': n.attrs.src, 'data-alt': n.attrs.alt },
+        n.attrs.alt || n.attrs.src,
+      ],
+      parseDOM: [
+        {
+          tag: 'span.ftImage[data-src]',
+          getAttrs: ({ dataset: { src, alt } }) => ({ src, alt: alt ?? null }),
+        },
+        // The image itself has no place in the text.
+        { tag: 'img[src^="data:"]', ignore: true },
+        ...common.nodes.image.spec.parseDOM!,
+      ],
     })
     .addBefore('text', 'mention', {
       inline: true,
@@ -239,5 +253,10 @@ const lineWriter = new MarkdownSerializer(
   writer.marks,
 )
 export const readLine = (text: string) => lineParser.parse(text.trim().replace(/\s*[\r\n]\s*/g, ' '))
+/** A single line as people read it. An image is its name. */
+export function plainLine(text: string) {
+  const doc = readLine(text)
+  return doc.textBetween(0, doc.content.size, ' ', (n) => n.type.spec.leafText?.(n) ?? n.attrs.alt ?? '')
+}
 export const markdownOf = (doc: Node, line = false) =>
   line ? lineWriter.serialize(doc).replace(/\\?\n/g, ' ') : writer.serialize(doc)

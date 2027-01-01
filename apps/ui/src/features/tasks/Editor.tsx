@@ -17,6 +17,7 @@ import { clients } from '@fledgent/contracts'
 import { MemberIcon } from '../team/MemberIcon'
 import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
+import { Notice } from '../../components/Notice'
 import { names } from '../../lib/clients'
 import { clientsHere } from '../../lib/here'
 import { Popover } from '../../components/Popover'
@@ -27,7 +28,8 @@ import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
 import { SelectHandoff, type Selection } from './SelectHandoff'
 import type { EditorView } from 'prosemirror-view'
-import { Description } from './Description'
+import { keepDrafts, type Drafts } from './images'
+import { Description, NewStep, Step } from './TaskText'
 import { Linked } from './Linked'
 import { LinkTaskButton } from './LinkTask'
 import { LinkSteps, sessionRuns, StepSession } from './StepSessions'
@@ -128,11 +130,13 @@ export function TextFields({
   t,
   change,
   pick,
+  drafts,
 }: {
   w: Work
   t: Task
   change: Change
   pick?: (name: string) => void
+  drafts?: Drafts
 }) {
   const { t: tr } = useI18n()
   const editor = useRef<EditorView | null>(null)
@@ -155,6 +159,7 @@ export function TextFields({
         editor={editor}
         value={t.description}
         pick={pick}
+        drafts={drafts}
         change={(description, g) => change({ description }, g)}
       />
     </div>
@@ -261,29 +266,21 @@ export function Checklist({
   change,
   actions,
   selected,
+  drafts,
 }: {
   w: Work
   t: Task
   change: Change
   actions?: Actions
   selected?: Run
+  drafts?: Drafts
 }) {
   const { t: tr } = useI18n()
   const [adding, set] = useState(false)
-  const [text, write] = useState('')
-  const entry = useRef<HTMLInputElement>(null)
   const runs = sessionRuns(t, selected)
   const list = t.checks
   const done = list.filter((x) => x.ok).length
-  const add = () => {
-    write('')
-    set(true)
-  }
-  function finish(more = false) {
-    if (text.trim()) change({ checks: [...list, { text: text.trim(), ok: false }] })
-    write('')
-    set(more)
-  }
+  const add = () => set(true)
   return (
     <section className="ftSection ftChecklist">
       <div className="ftBetween">
@@ -308,10 +305,13 @@ export function Checklist({
             aria-label={tr('tasks.completeStep') + ' ' + (i + 1)}
             onChange={() => change({ checks: list.map((x, j) => (j === i ? { ...x, ok: !x.ok } : x)) })}
           />
-          <Field
+          <Step
+            w={w}
+            name={t.name}
+            drafts={drafts}
             value={c.text}
             label={tr('tasks.checklistStep') + ' ' + (i + 1)}
-            max={220}
+            pick={actions?.pick}
             change={(text, g) =>
               change({ checks: list.map((x, j) => (j === i ? { ...x, text } : x)) }, g)
             }
@@ -337,28 +337,12 @@ export function Checklist({
         </div>
       ))}
       {adding && (
-        <input
-          className="ftAdd"
-          aria-label={tr('tasks.newStep')}
-          ref={entry}
-          autoFocus
-          maxLength={220}
-          placeholder={tr('tasks.describeTheNextStep')}
-          value={text}
-          onChange={(e) => write(e.target.value)}
-          onBlur={() => finish()}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'Escape') {
-              e.stopPropagation()
-              set(false)
-              write('')
-            }
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              finish(!!text.trim())
-            }
-          }}
+        <NewStep
+          w={w}
+          name={t.name}
+          drafts={drafts}
+          add={(text) => change({ checks: [...list, { text, ok: false }] })}
+          close={() => set(false)}
         />
       )}
       <button className="ftText" onClick={add}>
@@ -568,6 +552,21 @@ export function NewTask({
   const { t: tr } = useI18n()
   const [t, set] = useState(task)
   const [handoff, choose] = useState<Selection>()
+  const [{ drafts }] = useState(() => ({ drafts: new Map() as Drafts }))
+  const [busy, wait] = useState(false),
+    [failed, fail] = useState(false)
+  const ready = !!t.title.trim() && !busy
+  async function create() {
+    fail(false)
+    wait(true)
+    try {
+      await keepDrafts(w, t, drafts)
+    } catch {
+      wait(false)
+      return fail(true)
+    }
+    save(t, handoff)
+  }
   const change: Change = (patch) => set((x) => ({ ...x, ...patch }))
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -577,19 +576,20 @@ export function NewTask({
         !e.isComposing &&
         e.key === 'Enter' &&
         (e.ctrlKey || e.metaKey) &&
-        t.title.trim()
+        ready
       )
-        save(t, handoff)
+        void create()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [t, save, handoff])
+  })
   return (
     <Modal title={tr('tasks.newTask')} name="ftModal ftCreate" close={close}>
-      <TextFields w={w} t={t} change={change} />
+      <TextFields w={w} t={t} change={change} drafts={drafts} />
       <Properties w={w} t={t} change={change} />
       <SelectHandoff ctx={w.ctx} value={handoff} choose={choose} />
-      <Checklist w={w} t={t} change={change} />
+      <Checklist w={w} t={t} change={change} drafts={drafts} />
+      {failed && <Notice kind="warn">{tr('tasks.imageFailed')}</Notice>}
       <div className="formEnd">
         <small>
           <FileText /> {task.name}
@@ -597,7 +597,7 @@ export function NewTask({
         <button className="btn" onClick={close}>
           {tr('tasks.cancel')}
         </button>
-        <button className="btn primary" disabled={!t.title.trim()} onClick={() => save(t, handoff)}>
+        <button className="btn primary" disabled={!ready} onClick={() => void create()}>
           <Check />
           {tr('tasks.createTask')}
         </button>

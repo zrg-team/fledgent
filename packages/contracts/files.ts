@@ -26,6 +26,8 @@ export type FileLines = {
 const id = z.string().min(1).max(100)
 const path = z.string().max(32_767)
 const stamp = z.string().max(100)
+/** An image that was pasted into a task. Only files with such a name are ever deleted. */
+const taskImage = z.string().regex(/^t-\d{1,12}-[0-9a-f]{8}\.(?:png|jpg|gif|webp)$/)
 const offset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const taskModes = ['off', 'project', 'ignored', 'private', 'custom'] as const
 export type TaskLocation = { mode: (typeof taskModes)[number]; folder?: string }
@@ -37,6 +39,9 @@ export type WorkFolder = {
   files?: WorkFile[]
   stamp?: string
 }
+/** An image of a task is a file in `images` beside the tasks. Clients can look at these types. */
+export const maxImageBytes = 10e6
+export const imageTypes = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 export const FilesAsk = z.discriminatedUnion('op', [
   z
     .object({
@@ -68,6 +73,27 @@ export const FilesAsk = z.discriminatedUnion('op', [
         .max(512 * 1024),
     })
     .strict(),
+  /** Keeps a new image. It never replaces one. */
+  z
+    .object({
+      op: z.literal('filesAddImage'),
+      id,
+      path,
+      name: taskImage,
+      /** In Base64, which takes four characters for three bytes. */
+      data: z
+        .string()
+        .min(1)
+        .max(Math.ceil(maxImageBytes / 3) * 4),
+    })
+    .strict(),
+  /**
+   * Deletes an image that was taken out of a task, and answers with it as a data URL, so that undo can
+   * keep it again. Nothing happens while any task still shows it.
+   */
+  z.object({ op: z.literal('filesRemoveImage'), id, path, name: taskImage }).strict(),
+  /** An image as a data URL. `src` is what the Markdown of a task says, without any escapes. */
+  z.object({ op: z.literal('filesImage'), id, src: path.min(1) }).strict(),
   z
     .object({
       op: z.literal('filesList'),

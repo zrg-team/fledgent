@@ -1,7 +1,10 @@
-//! File-only project tasks and private session handoffs. The caller supplies a single
+//! File-only project tasks, their images and private session handoffs. The caller supplies a single
 //! filename, never a path to write. A location change invalidates outstanding saves.
-use super::{bytes, hash, random, resolve, save, stamp, task_exclusion, task_git, told, FilesAsk};
-use crate::{fault, fault::Res, home::World, paths::shown, project::short};
+use super::{
+    super::attachments, bytes, hash, random, resolve, save, stamp, task_exclusion, task_git, told,
+    FilesAsk,
+};
+use crate::{contracts::limit, fault, fault::Res, home::World, paths::shown, project::short};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -11,6 +14,8 @@ use std::{
 };
 
 const LIMIT: usize = 512 * 1024;
+/// The folder for images, beside the tasks. Their Markdown names it, so other programs find them too.
+const IMAGES: &str = "images";
 
 #[derive(Serialize, Deserialize)]
 struct Location {
@@ -87,8 +92,43 @@ fn valid(area: &str, name: &str) -> bool {
                 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
         })
 }
+/// What an image really is, whatever its name says. Nothing else is ever sent to the page.
+fn image(data: &[u8]) -> Option<&'static str> {
+    Some(match data {
+        [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => "png",
+        [0xff, 0xd8, 0xff, ..] => "jpg",
+        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => "gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+        _ => return None,
+    })
+}
+fn data_url(file: &Path) -> Res<String> {
+    let most = limit("maxImageBytes");
+    let data = bytes(file, most + 1)?;
+    let kind = image(&data).filter(|_| data.len() <= most);
+    let kind = match kind.ok_or_else(|| fault!("resultGone"))? {
+        "jpg" => "jpeg",
+        kind => kind,
+    };
+    Ok(format!("data:image/{kind};base64,{}", attachments::encoded(&data)))
+}
+/// Deletes an image that was taken out of a task, and hands it back for undo. It stays as long as any
+/// text beside it names it: another task can show it too, and so can what somebody else just wrote.
+fn take_out(dir: &Path, name: &str) -> Res<Option<String>> {
+    let Ok((file, _)) = resolve(dir, &format!("{IMAGES}/{name}"), false) else { return Ok(None) };
+    for item in fs::read_dir(dir)? {
+        let path = item?.path();
+        let text = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("md"));
+        if text && path.is_file() && String::from_utf8_lossy(&fs::read(&path)?).contains(name) {
+            return Ok(None);
+        }
+    }
+    let url = data_url(&file)?;
+    fs::remove_file(file)?;
+    Ok(Some(url))
+}
 // Publish a complete file without ever replacing a competing creator.
-fn create(dir: &Path, name: &str, text: &str) -> Res<String> {
+fn create(dir: &Path, name: &str, data: &[u8]) -> Res<String> {
     let dest = dir.join(name);
     let tmp = dir.join(format!(".fledgent-{}", random(12)));
     let mut opts = OpenOptions::new();
@@ -96,7 +136,7 @@ fn create(dir: &Path, name: &str, text: &str) -> Res<String> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
     let mut out = opts.write(true).create_new(true).open(&tmp)?;
     let result = (|| {
-        out.write_all(text.as_bytes())?;
+        out.write_all(data)?;
         out.sync_all()?;
         drop(out);
         if fs::canonicalize(dir)? != dir {
@@ -109,7 +149,7 @@ fn create(dir: &Path, name: &str, text: &str) -> Res<String> {
                 e.into()
             }
         })?;
-        Ok(hash(text))
+        Ok(hash(data))
     })();
     let _ = fs::remove_file(tmp);
     result
@@ -177,7 +217,7 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
         let text = serde_json::to_string(&next)?;
         let result = match &old {
             Some(old) => save(&cfg, &name, &hash(old), &text).map(|v| v.revision),
-            None => create(&cfg, &name, &text),
+            None => create(&cfg, &name, text.as_bytes()),
         };
         if added && result.is_err() {
             task_git::disable(world, root)?;
@@ -198,6 +238,9 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
     let (area, write) = match &q {
         FilesAsk::FilesWorkspace { area, .. } => (area.as_str(), false),
         FilesAsk::FilesWriteNote { area, .. } => (area.as_str(), true),
+        FilesAsk::FilesAddImage { .. } => ("tasks", true),
+        FilesAsk::FilesRemoveImage { .. } => ("tasks", false),
+        FilesAsk::FilesImage { .. } => ("tasks", false),
         _ => unreachable!(),
     };
     let private = |name: &str, make: bool| directory(&directory(&home, name, make)?, &key, make);
@@ -243,11 +286,37 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
                 return Err(fault!("fileCannotSave"));
             }
             let revision = if revision.is_empty() {
-                create(&dir, &name, &text)?
+                create(&dir, &name, text.as_bytes())?
             } else {
                 save(&dir, &name, &revision, &text)?.revision
             };
             told(&revision)
+        }
+        FilesAsk::FilesAddImage { path, name, data } => {
+            let data = attachments::decoded(&data);
+            // The name has passed the contracts, so its ending is one of those that `image` knows.
+            if path != shown(&dir)
+                || data.len() > limit("maxImageBytes")
+                || image(&data) != name.rsplit_once('.').map(|(_, end)| end)
+            {
+                return Err(fault!("fileCannotSave"));
+            }
+            create(&directory(&dir, IMAGES, true)?, &name, &data)?;
+            told(&())
+        }
+        FilesAsk::FilesRemoveImage { path, name } => {
+            if path != shown(&dir) {
+                return Err(fault!("fileCannotSave"));
+            }
+            told(&take_out(&dir, &name)?)
+        }
+        FilesAsk::FilesImage { src } => {
+            // A task in the project can also show an image of the project itself.
+            let (base, name) = match src.strip_prefix("../") {
+                Some(name) if location.in_project() => (fs::canonicalize(root)?, name),
+                _ => (dir, &*src),
+            };
+            told(&data_url(&resolve(&base, name, false)?.0)?)
         }
         FilesAsk::FilesWorkspace { ref since, .. } => {
             let mut manifest = Vec::new();
@@ -335,5 +404,59 @@ mod tests {
         assert!(run("two", list()).is_err());
         assert!(valid("handoffs", "claude-session.md"));
         assert!(!valid("handoffs", "codex-..\\note.md"));
+    }
+    #[test]
+    fn an_image_lies_beside_the_tasks_and_is_shown_from_there_alone() {
+        const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
+        let d = Desk::new("task-images");
+        d.write("data/exists", "");
+        d.write("project/exists", "");
+        d.write("secret.png", "no");
+        let world = crate::testing::world(&d, &[("FLEDGENT_HOME", &d.at("data"))]);
+        let run = |q| request(&world, "one", &d.at("project"), q);
+        let to = |mode: &str| {
+            run(FilesAsk::FilesTaskSettings { mode: mode.into(), folder: None }).unwrap();
+            let q = FilesAsk::FilesWorkspace { area: "settings".into(), since: None };
+            let told: serde_json::Value = serde_json::from_str(&run(q).unwrap()).unwrap();
+            told["data"]["path"].as_str().unwrap().to_owned()
+        };
+        let show = |src: &str| run(FilesAsk::FilesImage { src: src.into() });
+        let add = |path: &str, name: &str, data: &[u8]| {
+            let data = attachments::encoded(data);
+            run(FilesAsk::FilesAddImage { path: path.into(), name: name.into(), data })
+        };
+        let name = "t-001-0a1b2c3d.png";
+        assert!(add("", name, PNG).is_err(), "Tasks is off");
+        let path = to("project");
+        add(&path, name, PNG).unwrap();
+        assert_eq!(fs::read(d.at(&format!("project/.tasks/images/{name}"))).unwrap(), PNG);
+        assert!(add(&path, name, PNG).is_err(), "an image is never replaced");
+        assert!(add(&path, "t-001-0a1b2c3e.jpg", PNG).is_err(), "it is no JPEG");
+        assert!(add(&path, "t-001-0a1b2c3e.png", b"<svg>").is_err());
+        let shown = show(&format!("images/{name}")).unwrap();
+        assert!(shown.contains("data:image/png;base64,iVBORw0KGgpyZXN0"), "{shown}");
+        // The project has images too, but nothing outside of it is read.
+        fs::write(d.at("project/logo.png"), PNG).unwrap();
+        show("../logo.png").unwrap();
+        for src in ["../exists", "../../secret.png", "../.tasks/../logo.png", "/logo.png", "images"]
+        {
+            assert!(show(src).is_err(), "{src}");
+        }
+        // It goes with the last text that names it, and comes back for undo.
+        let remove =
+            |path: &str| run(FilesAsk::FilesRemoveImage { path: path.into(), name: name.into() });
+        let there = || fs::exists(d.at(&format!("project/.tasks/images/{name}"))).unwrap();
+        d.write("project/.tasks/t-002.md", &format!("![Image](images/{name})"));
+        assert!(remove(&path).unwrap().contains("null") && there(), "another task shows it");
+        d.write("project/.tasks/t-002.md", "no image");
+        assert_eq!(remove(&path).unwrap(), shown);
+        assert!(!there() && remove(&path).unwrap().contains("null"));
+        add(&path, name, PNG).unwrap();
+        let other = to("private");
+        assert!(remove(&path).is_err() && there(), "the folder is another one now");
+        assert!(add(&path, "t-001-0a1b2c3e.png", PNG).is_err());
+        assert!(show("../logo.png").is_err() && show(&format!("images/{name}")).is_err());
+        add(&other, name, PNG).unwrap();
+        show(&format!("images/{name}")).unwrap();
     }
 }

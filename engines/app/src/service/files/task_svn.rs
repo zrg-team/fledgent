@@ -16,8 +16,12 @@ fn working_copy(root: &Path) -> Option<&Path> {
         return None;
     }
     // A working copy of its own could track files even inside an ignored directory.
-    if !fs::symlink_metadata(tasks.join(".svn")).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
-        return None;
+    for folder in [tasks.clone(), tasks.join("images")] {
+        if !fs::symlink_metadata(folder.join(".svn"))
+            .is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        {
+            return None;
+        }
     }
     root.ancestors().find(|p| p.join(".svn").is_dir())
 }
