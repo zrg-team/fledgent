@@ -1,4 +1,4 @@
-import type { LiveChanged, LiveFile, PatchLine } from '@fledgent/contracts'
+import type { LiveChanged, LiveFile, LiveOf, PatchLine } from '@fledgent/contracts'
 import { translateText, toText, type Text } from '@fledgent/i18n'
 import { ArrowLeft, ChevronDown, ChevronUp, ExternalLink, FolderOpen, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -29,12 +29,44 @@ export function FilePane({
   file,
   open,
 }: DetailsProps & { s: Session; file: LiveFile }) {
+  const { t } = useI18n()
+  const asked = useShared(fileList(s, sessions, file.path))
+  return (
+    <FileChange
+      ctx={ctx}
+      asked={asked}
+      files={s.files}
+      file={file}
+      other={file.also ? nameIn(sessions, file.also, t) : undefined}
+      back={() => open({ pane: 'files', session: s.id })}
+      go={(path) => open({ pane: 'file', session: s.id, path })}
+    />
+  )
+}
+
+/** Both the Running map and session results use the same file order and diff reader. */
+export function FileChange({
+  ctx,
+  asked,
+  files,
+  file,
+  other,
+  back,
+  go,
+}: {
+  ctx: DetailsProps['ctx']
+  /** The selected session first, then others whose edits need to be separated from its own. */
+  asked: LiveOf[]
+  files: LiveFile[]
+  file: LiveFile
+  other?: string
+  back: () => void
+  go: (path: string) => void
+}) {
   const { t, locale, fmt } = useI18n()
   const [chosen, show] = useState<View>()
   const [found, set] = useState<Found>({})
   const { id } = ctx.a
-  // The edits of the others tell which ones are those of this session.
-  const asked = useShared(fileList(s, sessions, file.path))
   useEffect(() => {
     let left = false
     if (!asked.length) return
@@ -47,10 +79,9 @@ export function FilePane({
     }
   }, [id, asked, file])
   // In the order of the list, so that people can read one after the other.
-  const order = useMemo(() => orderedFiles(s.files), [s.files])
-  const { title } = useMemo(() => fileSummary(s.files, t), [s.files, t])
+  const order = useMemo(() => orderedFiles(files), [files])
+  const { title } = useMemo(() => fileSummary(files, t), [files, t])
   const at = order.findIndex((f) => f.path === file.path)
-  const go = (f?: LiveFile) => f && open({ pane: 'file', session: s.id, path: f.path })
   const text = found.file
   const current = file.how === 'gone' ? undefined : found.project
   const source = current?.source
@@ -82,7 +113,7 @@ export function FilePane({
     <>
       <header className="rnHead">
         <div className="rnFileBar">
-          <button className="rnBack" onClick={() => open({ pane: 'files', session: s.id })}>
+          <button className="rnBack" onClick={back}>
             <ArrowLeft />
             <span className="cut">{title}</span>
           </button>
@@ -101,7 +132,7 @@ export function FilePane({
             data-tip={t('running.fileBefore')}
             aria-label={t('running.fileBefore')}
             disabled={at <= 0}
-            onClick={() => go(order[at - 1])}
+            onClick={() => go(order[at - 1]!.path)}
           >
             <ChevronUp />
           </button>
@@ -110,7 +141,7 @@ export function FilePane({
             data-tip={t('running.fileAfter')}
             aria-label={t('running.fileAfter')}
             disabled={at === order.length - 1}
-            onClick={() => go(order[at + 1])}
+            onClick={() => go(order[at + 1]!.path)}
           >
             <ChevronDown />
           </button>
@@ -143,7 +174,7 @@ export function FilePane({
         {file.also && (
           <p className="rnSign">
             <TriangleAlert />
-            {t('running.sign_clashWhy', { other: nameIn(sessions, file.also, t) })}
+            {t('running.sign_clashWhy', { other: other ?? t('running.anotherSession') })}
           </p>
         )}
         {modes.length > 1 && (

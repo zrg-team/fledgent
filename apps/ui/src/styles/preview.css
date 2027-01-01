@@ -438,6 +438,19 @@
 .pvBeside > .pvView {
   flex: 1;
 }
+.pvBeside > .seg {
+  margin: 10px 14px 0;
+}
+.pvBeside > .inspector {
+  min-height: 0;
+  border-radius: 0;
+}
+.pvBeside > .inspector > .pvChangeList {
+  padding: 0;
+}
+.pvBeside .rnFileBar {
+  padding-right: 0;
+}
 .pvBeside > .pvList {
   flex: 1;
   border: 0;

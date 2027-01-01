@@ -1,4 +1,5 @@
 import { maxLive, type LiveDone, type LiveOf, type LiveWorks } from '@fledgent/contracts'
+import { toText, type Text } from '@fledgent/i18n'
 import { startTransition, useEffect, useMemo, useState } from 'react'
 import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
@@ -18,7 +19,7 @@ const full = 0.9
 const nameOf = (s: { client: string; key: string | null }) => s.client + ':' + s.key
 
 /** A conversation can change position or appear in two windows without needing another log read. */
-export function workList(kept: Kept[]) {
+export function workList(kept: Pick<Kept, 'client' | 'key' | 'ended'>[]) {
   const byName = new Map<string, LiveOf>()
   for (const s of kept)
     if (s.key && !s.ended) byName.set(nameOf(s), { client: s.client, key: s.key, runs: true })
@@ -71,7 +72,6 @@ export function recordWork(old: State | undefined, id: string, asked: LiveOf[], 
 
 /** Adds to each session what its log says about the work in it. It rests while the window is hidden. */
 export function useWork(id: string, kept: Kept[] | undefined) {
-  const [state, set] = useState<State>()
   const asked = useShared(useMemo(() => workList(kept ?? []), [kept]))
   // Keep results just until the ended cards fade away, including when no other sessions remain.
   const visible = useSame(
@@ -80,6 +80,29 @@ export function useWork(id: string, kept: Kept[] | undefined) {
       .map(nameOf)
       .sort(),
   )
+  const { all } = useWorkRecords(id, asked, visible)
+  const sessions = useMemo(() => {
+    const active = new Set(asked.map((x) => x.key))
+    return kept?.map((s): Session => {
+      const done = s.key ? all?.get(nameOf(s)) : undefined
+      const signs: Sign[] = done?.signs.filter((x) => x.kind !== 'clash' || active.has(x.other)) ?? []
+      const share = s.window ? s.context / s.window : 0
+      if (share >= full) signs.push({ kind: 'full', share })
+      return {
+        ...{ ...s, signs, files: done?.files ?? [] },
+        work: done?.work ?? null,
+        partialComparison: asked.length > maxLive,
+        reading: !s.ended && !!s.key && done === undefined,
+      }
+    })
+  }, [all, kept, asked])
+  return useShared(sessions)
+}
+
+/** Read only the requested logs. Keep ended cards on the map until they fade away. */
+export function useWorkRecords(id: string, asked: LiveOf[], visible: readonly string[]) {
+  const [state, set] = useState<State>()
+  const [problem, fail] = useState<Text>()
   useEffect(() => {
     set((old) => {
       if (old?.id !== id) return undefined
@@ -106,12 +129,15 @@ export function useWork(id: string, kept: Kept[] | undefined) {
         let reply: LiveWorks
         try {
           reply = await running.work(id, batch)
+          if (stopped) return
+          fail(undefined)
           if (reply.more) wait = soon
-        } catch {
+        } catch (e) {
+          if (stopped) return
+          fail(toText(e))
           wait = later
           reply = { sessions: [], more: false }
         }
-        if (stopped) return
         startTransition(() => set((old) => recordWork(old, id, batch, reply)))
       }
       asking = false
@@ -129,23 +155,7 @@ export function useWork(id: string, kept: Kept[] | undefined) {
     }
   }, [id, asked])
 
-  const sessions = useMemo(() => {
-    const known = state?.id === id ? state : undefined
-    const active = new Set(asked.map((x) => x.key))
-    return kept?.map((s): Session => {
-      const done = s.key ? known?.all.get(nameOf(s)) : undefined
-      const signs: Sign[] = done?.signs.filter((x) => x.kind !== 'clash' || active.has(x.other)) ?? []
-      const share = s.window ? s.context / s.window : 0
-      if (share >= full) signs.push({ kind: 'full', share })
-      return {
-        ...{ ...s, signs, files: done?.files ?? [] },
-        work: done?.work ?? null,
-        partialComparison: asked.length > maxLive,
-        reading: !s.ended && !!s.key && done === undefined,
-      }
-    })
-  }, [state, id, kept, asked])
-  return useShared(sessions)
+  return { all: state?.id === id ? state.all : undefined, problem }
 }
 
 /** What is usual in a project. Undefined until it is known. */

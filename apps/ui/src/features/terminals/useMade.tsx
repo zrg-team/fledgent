@@ -160,7 +160,7 @@ export function Beside({
               key={name}
               ctx={{ ...ctx, a }}
               terminal={terminal}
-              known={!!session}
+              session={session}
               now={now}
               external={external}
               picked={picked?.of === name ? picked : undefined}

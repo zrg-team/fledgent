@@ -8,6 +8,8 @@ import type { Session } from '../model'
 import type { Open } from '../nodes'
 import { Part } from './parts'
 
+type Changed = Pick<Session, 'id' | 'files' | 'partialComparison'>
+
 /** So many groups are shown between the other parts of a session. */
 const few = 3
 const icons = { folder: Folder, same: Copy, made: Lock }
@@ -17,7 +19,7 @@ const keyOf = (group: FileGroup) => group.kind + ':' + group.key
  * What a session has changed. Many files stay easy to read: they are in their folders, the same small
  * change in many files is one line, and what a program has written comes last.
  */
-export function FileList({ s, open, short }: { s: Session; open: Open; short?: boolean }) {
+export function FileList({ s, open, short }: { s: Changed; open: Open; short?: boolean }) {
   const { t } = useI18n()
   const [text, find] = useState('')
   const words = text.trim().toLowerCase()
@@ -93,7 +95,7 @@ function Group({
   toggle,
 }: {
   g: FileGroup
-  s: Session
+  s: Changed
   open: Open
   shown: boolean
   toggle: () => void
@@ -121,7 +123,7 @@ function Group({
   )
 }
 
-function FileRow({ f, s, open, whole }: { f: LiveFile; s: Session; open: Open; whole?: boolean }) {
+function FileRow({ f, s, open, whole }: { f: LiveFile; s: Changed; open: Open; whole?: boolean }) {
   const { t } = useI18n()
   return (
     <li>
