@@ -76,6 +76,8 @@ export type MemoryFacts = {
   list?: true
   /** What somebody adds or corrects waits as a note until it works that in. */
   later?: true
+  /** One session can get another folder for its notes, so it keeps those of a team member by itself. */
+  folder?: true
 }
 
 /** The same thing on Windows, and on macOS and Linux. */

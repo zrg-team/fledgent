@@ -566,19 +566,31 @@ In **Team**, choose **Browse roles** for your first member or **Add member** for
 
 ### What a member remembers
 
-Each member has a memory of its own, which no other member reads. It starts empty and grows with the work. Every session of a member is told to write something down without being asked when you correct it, confirm a way of working, or tell it what it needs again in its role. It knows that in its next session, whichever client it works with. What everybody has to know goes into the memory of the project instead.
+A member writes down what it learns without being asked: when you correct it, confirm a way of working, or tell it what it needs again in its role. It knows that in its next session, whichever client it works with. Open the member and its **Memory** to choose where that goes:
 
-- **It is a graph.** Each note holds one fact and links to others that belong to it, also to notes of the project. Open the member and its **Memory** to see it, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
-- **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode always do it through Fledgent. The notes are the same for all of them.
+| | Notes of its own | Notes of the project |
+| --- | --- | --- |
+| **Off** | None | Does not know them |
+| **Private** | Reads and writes | Does not know them |
+| **Private, reads project** | Reads and writes | Only reads |
+| **Project** | None | Reads and writes |
+
+New members start with **Private, reads project**. No other member reads the notes of its own. **Private** is good for a second reviewer who should look without knowing the story, and **Project** for somebody whose lessons everybody needs. Fledgent checks this each time a member writes something, so a member never changes what it may only read.
+
+- **Nothing gets lost when you change it.** A member with **Off** or **Project** keeps its earlier notes, but does not use them. They are back as soon as you choose one of the other two. A session that is open gets its new rights at once, and Claude Code the right folder with its next session.
+- **It works the same in Claude Code, Codex and OpenCode,** with the same files, and none of them asks you before each note.
+- **What it needs.** The notes of the project need [One memory for all clients](#one-memory-for-all-clients). In Codex and OpenCode, a member needs one of the two optimizations under **Features** for its memory. If something is off, the panel says so and has a button that turns it on.
+
+- **It is a graph.** Each note of its own holds one fact and links to others that belong to it, also to notes of the project. You see it in its **Memory**, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
+- **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode have a small tool of Fledgent for that. The notes are the same for all of them.
 - **See all of them.** Use the button at the top right of the graph, or the [Memory](#memory) tab of the project. There, the filter and **Grouped by** have **Members** as soon as one of them has noted something. What nobody owns is under **Everyone**.
 - **Share it.** Only you can give a note of one member to all of them, with **Share with the project**.
-- **Keep a member apart.** Turn off **From the project** in its **Memory**. It then knows only its own notes, such as a second reviewer who should look without knowing the story.
 
 ### Create a member with AI
 
 In **Team**, choose **Create with AI** for your first member or open **Add member → Create with AI**. Describe the member in the chat. For example, “Create a reviewer named Sage with a blue cap. Always list risks first. Use read-only MCP tools and remember we release on Fridays.”
 
-Review the preview and ask for changes, such as “Give Sage the review-by-weight skill and turn off project memory.” You can edit the preview directly. Click the portrait to change clothes, accessories or expressions. The avatar keeps the project’s character and base color.
+Review the preview and ask for changes, such as “Give Sage the review-by-weight skill and keep its memory private.” You can edit the preview directly. Click the portrait to change clothes, accessories or expressions. The avatar keeps the project’s character and base color.
 
 - Your first message starts a client session in this project. Use **Add files** to point the client to project files. Leaving the chat stops its terminal. Reading the chat again leaves the terminal closed. Send a follow-up or click the terminal icon in the top right to resume the saved session. The icon opens the same panel as the one beside a live reply, where you can inspect the session or respond to approval prompts.
 - While the client is working, **Send** changes to **Stop**. You can type your next request while you wait. **Stop** interrupts the current reply and keeps your unsent text and session ready for the next message.

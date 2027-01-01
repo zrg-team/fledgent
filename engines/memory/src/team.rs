@@ -20,9 +20,11 @@ use std::{
 /// Stands before the name of a note where a member also sees those of its project.
 pub const OWN: &str = "own/";
 
+/// What the session of a member gets: its own notes, those of the project, both or none.
 #[derive(Deserialize)]
 pub struct Scope {
     pub member: String,
+    pub own: bool,
     pub project: bool,
 }
 

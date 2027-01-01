@@ -2,6 +2,7 @@
 //! writers across windows. It holds the next file only until the atomic rename
 //! succeeds, so a crash between committing a turn and renaming it loses nothing.
 use crate::{
+    clients::members::{for_earlier, renewed},
     fault,
     fault::Res,
     home::{private, random},
@@ -138,13 +139,24 @@ pub(crate) fn transaction<T>(s: &Store, work: impl FnOnce() -> Res<T>) -> Res<T>
 
 pub(super) fn agent(s: &Store, project: &str, id: &str, old: String) -> Res<Value> {
     let body = if old.is_empty() { load(s, project, AGENT, id)? } else { old };
-    let profile = js::parse(&body)?;
+    let mut profile = js::parse(&body)?;
     js::ensure(profile["id"] == id)?;
+    if let Some(memory) = profile.get_mut("memory") {
+        renewed(memory);
+    }
     Ok(profile)
 }
 
 pub(super) fn profile(s: &Store, project: &str, id: &str, profile: Option<&Value>) -> Res<()> {
-    let text = profile.map(serde_json::to_string_pretty).transpose()?.unwrap_or_default();
+    let text = match profile.cloned() {
+        Some(mut profile) => {
+            if let Some(memory) = profile.get_mut("memory") {
+                for_earlier(memory);
+            }
+            serde_json::to_string_pretty(&profile)?
+        }
+        None => String::new(),
+    };
     stage(s, project, AGENT, id, &text)
 }
 
@@ -181,8 +193,19 @@ impl Chat {
         }
     }
     pub fn read(s: &Store, project: &str, id: &str) -> Res<Self> {
-        let chat: Self = serde_json::from_str(&load(s, project, CHAT, id)?)?;
+        let mut chat: Self = serde_json::from_str(&load(s, project, CHAT, id)?)?;
         js::ensure(chat.version == 1 && chat.project == project && chat.id == id)?;
+        // The drafts of members in it can be from an earlier version.
+        for round in &mut chat.messages {
+            if let Some(memory) = round.pointer_mut("/initial/memory") {
+                renewed(memory);
+            }
+            for answer in round["answers"].as_array_mut().into_iter().flatten() {
+                if let Some(memory) = answer.pointer_mut("/suggestion/memory") {
+                    renewed(memory);
+                }
+            }
+        }
         Ok(chat)
     }
     pub fn push(&mut self, round: Value) -> Res<()> {

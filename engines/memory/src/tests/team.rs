@@ -4,7 +4,7 @@ use crate::{known::Known, team::Scope};
 use rusqlite::Connection;
 
 fn member(id: &str, project: bool) -> Scope {
-    Scope { member: id.to_owned(), project }
+    Scope { member: id.to_owned(), own: true, project }
 }
 fn team(d: &mut Desk, who: &str, request: Value) -> Result<Value, String> {
     d.look();
@@ -66,6 +66,39 @@ fn equal_notes_never_merge_between_owners_or_get_optimized_together() {
     assert!(known(&d, &a)[0].starts_with("- own/lens"));
     assert!(d.index.search("shop", "mute", 12).unwrap().lines.is_empty());
     assert!(d.index.noted("shop", "lens").is_none());
+}
+
+#[test]
+fn a_member_without_notes_of_its_own_knows_the_project_like_everybody() {
+    let mut d = Desk::new("member-modes");
+    d.at.projects[0].share = true;
+    add(&mut d, "m-1", "Lens", "Review only.");
+    d.save(new("shop", "Releases go out on Monday.", &EVERY)).unwrap();
+    let scope = |own, project| Scope { member: "m-1".into(), own, project };
+    let told = |d: &Desk, client, who: &Scope| {
+        d.index.known_for("shop", Some(client), 4800, Some(who)).unwrap()
+    };
+    let (ours, off) = (scope(false, true), scope(false, false));
+    assert!(known(&d, &ours).iter().all(|line| !line.contains("own/")));
+    assert_eq!(known(&d, &ours).len(), 1);
+    assert!(known(&d, &off).is_empty());
+    assert!(search(&d, &ours, "mute").is_empty() && search(&d, &off, "Monday").is_empty());
+    assert_eq!(search(&d, &ours, "Monday").len(), 1);
+    assert!(d.index.noted_for("shop", "own/lens", Some(&ours)).is_none());
+    // One that writes notes itself goes on with those of the project then, and gets no folder.
+    let k = told(&d, Client::Claude, &ours);
+    assert!(k.keeps && k.folder.is_none() && k.lines.is_empty());
+    let k = told(&d, Client::Claude, &off);
+    assert!(!k.keeps && k.folder.is_none());
+    let k = told(&d, Client::Claude, &scope(true, true));
+    assert!(k.keeps && k.folder.is_some());
+    // Nobody shares anything, so nobody keeps the notes of a project for it.
+    d.at.projects[0].share = false;
+    d.look();
+    let k = told(&d, Client::Claude, &ours);
+    assert!(!k.keeps && k.folder.is_none());
+    // Its notes are all there again with the next mode.
+    assert_eq!(known(&d, &scope(true, false)).len(), 1);
 }
 
 #[test]

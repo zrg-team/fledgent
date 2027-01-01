@@ -13,7 +13,7 @@ const person = (id, name, project) => ({
   title: 'Reviewer',
   prompt: 'Review changes.',
   always: [],
-  memory: { project: true },
+  memory: { mode: 'reads' },
   look: {},
   defaults: 'reviewer@1',
   skills: { project, own: [], off: [], texts: {} },

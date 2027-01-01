@@ -20,9 +20,9 @@ process.stdout.write('ready\r\n')
 process.stdin.on('data', (data) => String(data).includes('/exit') && process.exit(0))
 setInterval(() => {}, 1000)
 `
-const member = (id, project) => ({
+const member = (id, mode) => ({
   ...{ id, name: 'Member ' + id, client: 'claude', title: 'Reviewer', role: 'reviewer' },
-  ...{ defaults: 'reviewer@1', look: { hat: 'hat' }, memory: { project }, prompt: 'Role', always: [] },
+  ...{ defaults: 'reviewer@1', look: { hat: 'hat' }, memory: { mode }, prompt: 'Role', always: [] },
   skills: { project: false, own: [], off: [], texts: {} },
   servers: { project: false, own: [], off: [], right: 'ask', rights: {}, tools: {} },
 })
@@ -40,7 +40,12 @@ test(
       op: 'teamSave',
       id,
       revision: 0,
-      members: [member('m-knows', true), member('m-alone', false)],
+      members: [
+        member('m-knows', 'reads'),
+        member('m-alone', 'private'),
+        member('m-writes', 'project'),
+        member('m-off', 'off'),
+      ],
     })
     const change = async (request) => {
       const { version } = (await w.ask({ op: 'list' })).agents[0]
@@ -91,6 +96,24 @@ test(
       assert.equal(s.env[off], undefined)
     }
     assert.equal(settings(nobody).autoMemoryDirectory, undefined)
+    // One that works with the notes of the project goes on in their folder, and one without a memory
+    // has none at all.
+    const writes = await open('m-writes'),
+      without = await open('m-off')
+    assert.equal(settings(writes).autoMemoryDirectory, undefined)
+    assert.equal(settings(writes).autoMemoryEnabled, undefined)
+    assert.equal(settings(without).autoMemoryEnabled, false)
+    const told = ({ args }) => args.join(' ').includes('[Member memory]')
+    assert.deepEqual([knows, alone, writes, without].map(told), [true, true, true, false])
+    // Its own notes need no tool, because it keeps them itself.
+    const tool = ({ args }) => args.join(' ').includes('--notes')
+    assert.deepEqual([knows, alone, writes, without, nobody].map(tool), [
+      true,
+      false,
+      true,
+      false,
+      false,
+    ])
 
     knows.good('own', 'add', 'feedback', 'Short reviews', 'Only what is wrong, with the line.')
     alone.good('own', 'add', 'feedback', 'Long reviews', 'Everything that was looked at.')
@@ -101,7 +124,7 @@ test(
     assert.doesNotMatch(alone.good('find', 'reviews line'), /short-reviews/)
 
     // What a member writes for everyone goes where the notes of the project are, and not beside them.
-    knows.good('add', 'project', 'Prices in cents', 'Never floats.')
+    writes.good('add', 'project', 'Prices in cents', 'Never floats.')
     const notes = path.join(w.env.CLAUDE_CONFIG_DIR, 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'))
     assert.ok(
       fs.existsSync(path.join(notes, 'memory/prices-in-cents.md')),
@@ -109,9 +132,21 @@ test(
     )
     assert.ok(!fs.readdirSync(state).some((name) => name.endsWith('.md')), 'no second folder of notes')
     assert.match(nobody.good(), /prices-in-cents/)
-    const refused = alone.run(['memory', 'add', 'project', 'For all', 'Not allowed.'])
-    assert.notEqual(refused.status, 0)
+    assert.match(knows.good(), /prices-in-cents/)
     assert.doesNotMatch(alone.good(), /prices-in-cents/)
+    // Each of them writes to one place. What it may not do, it may not do with any words.
+    const refused = (who, ...words) => {
+      const { status, text } = who.run(['memory', ...words])
+      assert.notEqual(status, 0, words.join(' '))
+      assert.match(text, /set up so that it can not do this/)
+    }
+    refused(knows, 'change', 'prices-in-cents', 'Floats.')
+    refused(knows, 'remove', 'prices-in-cents')
+    refused(writes, 'own', 'add', 'user', 'Mine', 'Nobody reads it.')
+    refused(without, 'add', 'user', 'Mine', 'Nobody reads it.')
+    refused(without)
+    assert.match(writes.good('prices-in-cents'), /Never floats/)
+    assert.doesNotMatch(writes.good(), /short-reviews|long-reviews/)
 
     // The page tells whose they are.
     const page = await w.ask({ op: 'memoryPlace', place: id })
@@ -179,6 +214,23 @@ test(
     assert.match(again.good('own'), /own\/short-reviews/)
     await w.ask({ op: 'terminalClose', id: again.terminal })
     await until(() => again.run(['memory', 'own']).status !== 0, 'the end of the badge', 15000)
+
+    // With another mode the session has other rights at once, and nothing that it has noted is lost.
+    const set = async (who, mode) => {
+      const team = await w.ask({ op: 'teamRead', id })
+      await w.ask({
+        ...{ op: 'teamSave', id, revision: team.revision },
+        members: team.members.map((m) => (m.id === who ? { ...m, memory: { mode } } : m)),
+      })
+    }
+    await set('m-alone', 'off')
+    refused(alone, 'own')
+    await set('m-alone', 'project')
+    refused(alone, 'own')
+    assert.match(alone.good(), /prices-in-cents/)
+    await set('m-alone', 'private')
+    assert.match(alone.good(), /own\/language/)
+    assert.doesNotMatch(alone.good(), /prices-in-cents/)
 
     // One that has left the team keeps its notes, but no session reads them any more.
     const team = await w.ask({ op: 'teamRead', id })

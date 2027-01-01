@@ -76,6 +76,14 @@ const profile = {
     })
     .strict(),
 }
+/**
+ * Where a member keeps what it learns. It writes to one place at most, so that nobody has to guess where a
+ * note went: `private` and `reads` have notes of their own, and `reads` also knows those of the project but
+ * never changes them. `project` works with those alone.
+ */
+export const memoryModes = ['off', 'private', 'reads', 'project'] as const
+const memoryMode = z.enum(memoryModes)
+export type MemoryMode = z.infer<typeof memoryMode>
 export const TeamMember = z
   .object({
     id: key,
@@ -93,7 +101,7 @@ export const TeamMember = z
       .regex(/^[^\x00\r\n]*$/),
     ...profile,
     client: Client.optional(),
-    memory: z.object({ project: z.boolean() }).strict(),
+    memory: z.object({ mode: memoryMode }).strict(),
     look,
     defaults: name,
     base: z.object(profile).strict().optional(),
@@ -108,7 +116,7 @@ const draftSkills = profile.skills.omit({ packages: true })
 const draftServers = profile.servers.omit({ keys: true })
 const draftMemory = z
   .object({
-    project: z.boolean(),
+    mode: memoryMode,
     notes: z
       .array(
         z

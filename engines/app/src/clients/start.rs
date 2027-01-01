@@ -5,7 +5,7 @@ use super::{
     calls,
     members::{self, Member, SESSION_MEMBER},
     own,
-    profile::{compose, freehand_file, python, Known, Told},
+    profile::{compose, freehand_file, python, takes_notes, Known, Told},
     routes::Route,
     shelf,
     supply::{routed, supply, Supply},
@@ -132,14 +132,22 @@ pub fn executable(world: &World, root: &str, client: Client, folder: &str) -> Re
     found.ok_or_else(|| fault!("clientNotFound", client = client.name()))
 }
 
-/// An MCP server of Fledgent in a session: Bash, or the two tools of `ON_DEMAND`.
+/// An MCP server of Fledgent in a session: Bash, or the tools of `ON_DEMAND` and the one for notes.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Bridge {
     pub command: String,
     pub args: Vec<String>,
+    /// What it offers. The client asks the user only about one that is not in `FREE`.
+    #[serde(skip)]
+    pub tools: Vec<&'static str>,
 }
 /// A session looks something up with the first one and calls a server with the second.
 pub const ON_DEMAND: [&str; 2] = ["find", "call"];
+/// With this one a member reads and writes its notes. Fledgent decides which, with every question.
+pub const NOTES_TOOL: &str = "memory";
+/// Looking something up changes nothing. Notes can be taken back, and a memory that asks each time is
+/// one that nobody keeps.
+pub const FREE: [&str; 2] = [ON_DEMAND[0], NOTES_TOOL];
 /// How the servers and skills get into a session, for the programs that it starts.
 fn way(set: OnDemand) -> String {
     format!("--on-demand={}", set.name())
@@ -170,12 +178,26 @@ pub fn bridge(
     job.dir = Some(&a.root);
     let said = run_program(job).ok().filter(|said| said.ok() && said.out.trim() == "0.2.0");
     said.ok_or_else(|| fault!("freehandRequirements"))?;
-    Ok(Bridge { command, args })
+    Ok(Bridge { command, args, tools: vec![&facts(client).bash] })
 }
-fn loader(world: &World, a: &Agent, client: Client, set: OnDemand) -> Res<Bridge> {
+/// `servers` is whether the session loads servers and skills with it, and `notes` whether it has the tool
+/// for the notes of a member.
+fn loader(
+    world: &World,
+    a: &Agent,
+    client: Client,
+    set: OnDemand,
+    (servers, notes): (bool, bool),
+) -> Res<Bridge> {
     check_root_or(&a.root, || fault!("agentFolderChanged"))?;
     let args = ["_demand", &world.app, &a.root, &a.id, client.name(), &way(set)];
-    Ok(Bridge { command: world.sibling("tools"), args: args.map(str::to_owned).to_vec() })
+    let mut args = args.map(str::to_owned).to_vec();
+    let mut tools = if servers { ON_DEMAND.to_vec() } else { vec![] };
+    if notes {
+        args.push(if servers { "--notes" } else { "--notes=only" }.into());
+        tools.push(NOTES_TOOL);
+    }
+    Ok(Bridge { command: world.sibling("tools"), args, tools })
 }
 /// Folders with programs of the agent's apps that a terminal does not find by their name.
 fn app_folders(world: &World, a: &Agent) -> Vec<String> {
@@ -338,7 +360,9 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
     let set = supply.ways.on_demand;
     let ways = supply.ways;
     let bash = ways.bash.then(|| bridge(world, a, client, &cwd, going.optimize, set));
-    let loader = ways.looks_up().then(|| loader(world, a, client, set));
+    let notes = member.as_ref().is_some_and(|m| takes_notes(a, ways, m, going.known.as_ref()));
+    let parts = (ways.looks_up(), notes);
+    let loader = (parts.0 || parts.1).then(|| loader(world, a, client, set, parts));
     let (mut bash, mut loader) = (bash.transpose()?, loader.transpose()?);
     if let Some(member) = &member {
         for bridge in [&mut bash, &mut loader].into_iter().flatten() {

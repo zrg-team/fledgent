@@ -29,8 +29,10 @@ These fields are optional:
   "ask" (ask before changes, the default) or "all" (only upon explicit request).
   servers.rights maps server names to individual levels. servers.tools maps server names to
   maps of listed tool names to false for locked or true to unlock. Do not change access unless requested.
-- "memory" accepts "project" (use project memory, initially true) and "notes" (a list of private
-  note strings). Only put facts the user wants remembered in notes. Never include secrets.
+- "memory" accepts "mode" and "notes" (a list of private note strings). mode is "reads" (own notes, and
+  reads those of the project, the default), "private" (own notes only), "project" (reads and writes the
+  notes of the project, and has none of its own) or "off" (no memory). Only put facts the user wants
+  remembered in notes, and none with "project" or "off". Never include secrets.
 
 Arrays replace the whole list, so keep entries the user still wants. Maps update individual keys.
 If something is unavailable, explain it to the user.

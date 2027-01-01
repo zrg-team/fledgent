@@ -65,7 +65,7 @@ fn one_hundred_members_load_by_project_and_an_unsupported_client_never_starts() 
     s.add(&a).unwrap();
     let list:Vec<_>=(0..100).map(|n|json!({
         "name":format!("Lens {n}"),"id":format!("m-{n}"),"title":"Reviewer","role":"reviewer","defaults":"reviewer@1",
-        "look":{"hat":"hat"},"memory":{"project":true},"prompt":"Look","always":["Check"],
+        "look":{"hat":"hat"},"memory":{"mode":"reads"},"prompt":"Look","always":["Check"],
         "skills":{"project":true,"own":["read"],"off":[],"texts":{"read":"Read the diff."}},
         "servers":{"project":true,"own":[],"off":[],"right":"ask","rights":{},"tools":{}}
     })).collect();

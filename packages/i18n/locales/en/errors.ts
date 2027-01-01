@@ -205,6 +205,8 @@ export const errors = {
   memoryFixed: 'A client writes this memory itself, so it can not be changed here.',
   memoryNotShared:
     'The clients of this project do not share their memory. The user can turn it on with “fledgent sync memory on”.',
+  memoryMode:
+    'The memory of this member is set up so that it can not do this. Only the user can change that, in Team.',
   memorySecret: 'This looks like it has a password or key in it. Leave that out.',
   memoryHidden:
     'This memory has a password or key in it that a session does not see, so only the user can change it.',

@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 
 const member = (id, name, main) => ({
   ...{ id, name, client: 'claude', title: 'Reviewer', role: 'reviewer', defaults: 'reviewer@1' },
-  ...{ look: { hat: 'hat', main }, memory: { project: true }, prompt: 'Role', always: [] },
+  ...{ look: { hat: 'hat', main }, memory: { mode: 'reads' }, prompt: 'Role', always: [] },
   skills: { project: false, own: [], off: [], texts: {} },
   servers: { project: false, own: [], off: [], right: 'ask', rights: {}, tools: {} },
 })
@@ -158,4 +158,83 @@ test('the panel of a member shows its memory as the same graph', { timeout: 6000
   assert.deepEqual(await titles(), ['Order of a review', 'Short reviews', 'Third'])
   await p.waitForTimeout(shots ? 2500 : 0)
   await shot('from-panel')
+})
+
+test('where a member keeps what it learns is one choice', { timeout: 60000 }, async (t) => {
+  const { w, id, p, shot } = await project(t)
+  await p
+    .locator('#agentTab-team')
+    .or(p.getByRole('tab', { name: 'Team' }))
+    .first()
+    .click()
+  await p.locator('.person .open', { hasText: 'Lens' }).first().click()
+  const side = p.locator('.memberSide')
+  const line = side.locator('.memberPart .memberLine', { hasText: 'Memory' }).first()
+  await line.getByText('Private, reads project · 2 notes').waitFor()
+  await line.click()
+  const mode = side.getByRole('button', { name: /^What may this member remember/ })
+  const own = side.locator('.memberMap'),
+    need = side.locator('.need')
+  const change = async (name) => {
+    await mode.click()
+    await p.waitForTimeout(shots ? 300 : 0)
+    if (name === 'Project') await shot('modes')
+    await p
+      .getByRole('menuitemradio')
+      .filter({ has: p.getByText(name, { exact: true }) })
+      .click()
+    await mode.getByText(name, { exact: true }).waitFor()
+  }
+  const saved = async () => {
+    const { members } = await w.ask({ op: 'teamRead', id })
+    return members.find((m) => m.id === 'm-lens').memory
+  }
+  // Nobody shares a memory in this project yet. One click changes that.
+  await need.getByText('only has its own notes').waitFor()
+  await need.getByRole('button', { name: 'Turn on one memory for all clients' }).click()
+  await need.waitFor({ state: 'detached' })
+  await side.getByRole('button', { name: /^From the project/ }).waitFor()
+  await p.waitForTimeout(shots ? 2000 : 0)
+  await shot('mode-reads')
+
+  await change('Project')
+  await own.waitFor({ state: 'detached' })
+  await side.getByText('2 notes of its own are kept, but not used now.').waitFor()
+  assert.equal(await side.getByRole('button', { name: 'Add a note' }).count(), 0)
+  await side.getByRole('button', { name: /^From the project/ }).click()
+  await side.locator('.kitShared').getByText('Prices are in cents.').waitFor()
+  await shot('mode-project')
+  await change('Off')
+  await side.locator('.kitShared').waitFor({ state: 'detached' })
+  await shot('mode-off')
+  await change('Private')
+  await own.waitFor()
+  assert.equal(await side.locator('.memberNotes .memberNote').count(), 2)
+  assert.equal(await side.getByRole('button', { name: /^From the project/ }).count(), 0)
+  await p.waitForTimeout(500)
+  assert.deepEqual(await saved(), { mode: 'private' })
+
+  // Without both optimizations only a client that keeps the notes itself has some. The member here
+  // works with that one.
+  for (const op of ['freehand', 'onDemand']) {
+    const { version } = (await w.ask({ op: 'list' })).agents[0]
+    await w.ask({ op, id, version, enabled: false })
+  }
+  await p.reload()
+  await p.locator('.projectOpen[aria-label*="atlas-demo"]').click()
+  await p
+    .locator('#agentTab-team')
+    .or(p.getByRole('tab', { name: 'Team' }))
+    .first()
+    .click()
+  await p.locator('.person .open', { hasText: 'Lens' }).first().click()
+  await line.waitFor()
+  if ((await line.getAttribute('aria-expanded')) !== 'true') await line.click()
+  await mode.waitFor()
+  assert.equal(await need.getByText('Without Tool Optimization').count(), 0)
+  await change('Private, reads project')
+  await need.getByText('Claude Code only has the notes of the member itself').waitFor()
+  await shot('mode-needs')
+  await need.getByRole('button', { name: 'Turn on MCP & Skills Optimization' }).click()
+  await need.getByText('Without Tool Optimization').waitFor({ state: 'detached' })
 })

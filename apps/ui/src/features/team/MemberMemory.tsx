@@ -12,15 +12,16 @@ import { askFor } from '../memory/store'
 import { mostRules } from './Instructions'
 import { Menu } from './Menu'
 import type { Notes } from './notes'
-import { Find, FromProject, Part, Some, type SectionProps } from './Part'
+import { keepsOwn, knowsProject, MemoryChoice } from './MemoryMode'
+import { Find, Part, Some, type SectionProps } from './Part'
 
 const longList = 12,
   firstNotes = 12
 const fits = (query: string) => (n: TeamNote) => matches(query, n.title, n.text, n.search)
 
 /**
- * What a member has noted for itself, as a graph and as a list, and whether it also knows what the
- * project remembers.
+ * Where a member keeps what it learns, and all of it: its own notes as a graph and as a list, and those
+ * of the project as far as it knows them.
  */
 export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: Notes }) {
   const { t, fmt } = useI18n()
@@ -32,11 +33,14 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
     [find, look] = useState(''),
     /** The note that is open, on the graph and below it. */
     [chosen, choose] = useState('')
+  /** Those of the project are open. */
+  const [all, showAll] = useState(false)
   const list = useRef<HTMLDivElement>(null)
-  const own = data?.notes.filter((n) => n.own) ?? [],
-    shared = data?.notes.filter((n) => !n.own) ?? []
-  const { project } = m.memory
-  const known = project ? shared.length : 0
+  const { mode } = m.memory
+  const noted = data?.notes.filter((n) => n.own) ?? [],
+    // What it has noted stays while it does not use it, and is back with the mode.
+    own = keepsOwn(mode) ? noted : [],
+    shared = knowsProject(mode) ? (data?.notes.filter((n) => !n.own) ?? []) : []
   const writing = !!adding && adding === data
   // The map keeps what it calls, so that it is not drawn again for it.
   const now = useRef(data)
@@ -71,16 +75,17 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
         </span>
       </div>
     )
-  const said = fmt.list(
+  const counts = fmt.list(
     [
       own.length && t('team.notes', { count: own.length }),
-      known && t('team.projectCount', { count: known }),
+      shared.length && t('team.projectCount', { count: shared.length }),
     ].filter((x) => typeof x === 'string'),
   )
+  const said = [t(`team.memory_${mode}`), counts].filter(Boolean).join(' · ')
   const about = problem ? (
     <span data-tone="ask">{translateText(problem, t)}</span>
   ) : data ? (
-    said || t('team.nothingYet')
+    said
   ) : (
     t('team.load')
   )
@@ -91,6 +96,7 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
           {translateText(problem, t)}
         </small>
       )}
+      <MemoryChoice {...{ ctx, m, update }} />
       {!!own.length && (
         <MemberMap
           member={m.id}
@@ -109,10 +115,13 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
         {far && row(far)}
         <Some first={firstNotes}>{fitting.filter((n) => n !== far).map(row)}</Some>
       </div>
-      {data && !own.length && (
+      {data && keepsOwn(mode) && !own.length && (
         <small className="kitWord">{t('team.growsAlone', { name: m.name })}</small>
       )}
-      {writing ? (
+      {!keepsOwn(mode) && !!noted.length && (
+        <small className="kitWord">{t('team.keptNotes', { count: noted.length })}</small>
+      )}
+      {!keepsOwn(mode) ? null : writing ? (
         <div className="kitRow memberNote">
           <EditText
             value=""
@@ -132,20 +141,24 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
           {t('team.addNote')}
         </button>
       )}
-      <FromProject
-        of={t('team.memory')}
-        on={project}
-        change={(on) => void update({ memory: { project: on } })}
-        used={shared.length ? fmt.number(shared.length) : t('team.nothingYet')}
-      >
-        {!!shared.length && (
-          <>
-            {shared.length > longList && <Find value={find} set={look} />}
-            {shared.filter((n) => n !== far && fits(find)(n)).map(row)}
-          </>
-        )}
-      </FromProject>
-      {(!!own.length || data?.shared === false) && (
+      {!!shared.length && (
+        <div className="kitRow">
+          <button type="button" className="toolsOf" aria-expanded={all} onClick={() => showAll(!all)}>
+            <ChevronRight />
+            <span className="col">
+              <span>{t('team.fromProject')}</span>
+              <small>{fmt.number(shared.length)}</small>
+            </span>
+          </button>
+        </div>
+      )}
+      {all && !!shared.length && (
+        <div className="kitShared">
+          {shared.length > longList && <Find value={find} set={look} />}
+          {shared.filter((n) => n !== far && fits(find)(n)).map(row)}
+        </div>
+      )}
+      {!!own.length && (
         <small className="kitWord">{t(data?.shared === false ? 'team.shareOff' : 'team.private')}</small>
       )}
     </Part>

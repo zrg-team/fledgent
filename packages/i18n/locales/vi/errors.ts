@@ -199,6 +199,8 @@ export const errors: Translated<'errors'> = {
   memoryFixed: 'Client tự viết ghi nhớ này nên không sửa được ở đây.',
   memoryNotShared:
     'Các client của dự án này chưa dùng chung ghi nhớ. Bạn có thể bật bằng “fledgent sync memory on”.',
+  memoryMode:
+    'Cách ghi nhớ của thành viên này không cho phép việc này. Chỉ bạn mới đổi được, trong mục Nhóm.',
   memorySecret: 'Nội dung này có vẻ chứa mật khẩu hoặc khóa. Hãy bỏ phần đó đi.',
   memoryHidden: 'Ghi nhớ này có mật khẩu hoặc khóa mà phiên không được thấy, nên chỉ bạn mới sửa được.',
   syncOutsideSession: 'Chỉ bạn mới đổi được mục này, bên ngoài phiên chạy.',

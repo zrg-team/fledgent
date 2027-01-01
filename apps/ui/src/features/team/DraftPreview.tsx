@@ -10,7 +10,8 @@ import { Instructions } from './Instructions'
 import { Kit } from './Kit'
 import { dropped } from './kitItem'
 import { Works } from './MemberPanel'
-import { FromProject, Part, type SectionProps } from './Part'
+import { keepsOwn, MemoryChoice } from './MemoryMode'
+import { Part, type SectionProps } from './Part'
 import { Picture } from './Picture'
 import { Wardrobe } from './Wardrobe'
 
@@ -159,45 +160,50 @@ export function DraftPreview({
 }
 
 function DraftMemory({
+  ctx,
   m,
   update,
   notes,
   set,
 }: SectionProps & { notes: string[]; set: (notes: string[]) => void }) {
-  const { t, fmt } = useI18n()
+  const { t } = useI18n()
   const [adding, add] = useState(false)
-  const summary = fmt.list([
-    t(m.memory.project ? 'team.fromProject' : 'team.ownOnly'),
-    ...(notes.length ? [t('team.notes', { count: notes.length })] : []),
-  ])
+  // Without a place for them, they would wait where nobody reads them.
+  const own = keepsOwn(m.memory.mode)
+  const summary = [
+    t(`team.memory_${m.memory.mode}`),
+    ...(own && notes.length ? [t('team.notes', { count: notes.length })] : []),
+  ].join(' · ')
   return (
     <Part id="memory" name={t('team.memory')} icon={Brain} about={summary}>
-      {notes.map((text, i) => (
-        <div key={i} className="kitRow memberNote">
-          <EditText
-            label={t('team.note')}
-            value={text}
-            lines
-            styled
-            needed
-            max={16000}
-            save={async (next) => {
-              set(notes.toSpliced(i, 1, next))
-              return true
-            }}
-          />
-          <button
-            type="button"
-            className="iconBtn small"
-            aria-label={t('common.remove') + ' ' + (i + 1)}
-            data-tip={t('common.remove')}
-            onClick={() => set(notes.toSpliced(i, 1))}
-          >
-            <X />
-          </button>
-        </div>
-      ))}
-      {adding ? (
+      <MemoryChoice {...{ ctx, m, update }} />
+      {own &&
+        notes.map((text, i) => (
+          <div key={i} className="kitRow memberNote">
+            <EditText
+              label={t('team.note')}
+              value={text}
+              lines
+              styled
+              needed
+              max={16000}
+              save={async (next) => {
+                set(notes.toSpliced(i, 1, next))
+                return true
+              }}
+            />
+            <button
+              type="button"
+              className="iconBtn small"
+              aria-label={t('common.remove') + ' ' + (i + 1)}
+              data-tip={t('common.remove')}
+              onClick={() => set(notes.toSpliced(i, 1))}
+            >
+              <X />
+            </button>
+          </div>
+        ))}
+      {!own ? null : adding ? (
         <div className="kitRow memberNote">
           <EditText
             label={t('team.note')}
@@ -220,12 +226,6 @@ function DraftMemory({
           {t('team.addNote')}
         </button>
       )}
-      <FromProject
-        of={t('team.memory')}
-        on={m.memory.project}
-        used={t('team.useMemory')}
-        change={(project) => void update({ memory: { project } })}
-      />
     </Part>
   )
 }

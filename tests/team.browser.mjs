@@ -1176,7 +1176,7 @@ test('Create with AI saves a reviewed profile and retries only missing private n
       own: ['qa-check'],
       texts: { 'qa-check': 'Describe each failure.' },
     },
-    memory: { project: false, notes: ['Friday releases.', 'Monday reviews.'] },
+    memory: { mode: 'private', notes: ['Friday releases.', 'Monday reviews.'] },
   })
   await l('.ask textarea').fill('Design a QA reviewer')
   await l('.ask textarea').press('Enter')
@@ -1277,7 +1277,7 @@ test('Create with AI saves a reviewed profile and retries only missing private n
   assert.equal(m.skills.texts['qa-check'], 'Describe each failure.')
   assert.equal(m.servers.right, 'all')
   assert.deepEqual(m.servers.own, ['repo-links'])
-  assert.equal(m.memory.project, false)
+  assert.equal(m.memory.mode, 'private')
   const { notes } = await w.ask({
     op: 'teamMemory',
     id,

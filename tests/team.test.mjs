@@ -47,7 +47,7 @@ test('the role presets have distinct procedures, rules and outfits and a valid s
     assert.ok(m.skills.own.length, m.name)
     assert.equal(m.servers.right, 'ask')
     assert.equal(m.look.shape, undefined)
-    assert.equal(m.memory.project, true)
+    assert.equal(m.memory.mode, 'reads')
     assert.ok(m.always.length)
     for (const id of m.skills.own) {
       assert.ok(lesson(id).length > 70, id)
@@ -150,7 +150,7 @@ test('chat drafts keep project DNA and update only the requested member fields a
       rights: { graph: 'ask' },
       tools: { graph: { write: false } },
     },
-    memory: { project: false, notes: ['Friday releases.'] },
+    memory: { mode: 'private', notes: ['Friday releases.'] },
   })
   const { member } = first
   assert.equal(member.name, 'Lens 2')
@@ -179,7 +179,7 @@ test('chat drafts keep project DNA and update only the requested member fields a
   assert.equal(next.member.look.hat, 'cap')
   assert.equal(next.member.look.main, '#123abc')
   assert.deepEqual(next.member.always, member.always)
-  assert.deepEqual(next.member.memory, { project: false })
+  assert.deepEqual(next.member.memory, { mode: 'private' })
   assert.deepEqual(next.notes, ['Friday releases.'])
   assert.deepEqual(next.member.skills.texts, { 'test-it': 'Go again.' })
   assert.deepEqual(next.member.servers.tools.graph, {

@@ -52,7 +52,7 @@ export function draftContext(a: View, draft?: Draft, editing?: TeamDraft['editin
       look: clothes,
       skills: procedures,
       servers: access,
-      memory: { project: memory.project, notes: draft.notes },
+      memory: { mode: memory.mode, notes: draft.notes },
     },
   }
 }
@@ -180,7 +180,7 @@ export function propose(
     client: patch.client === undefined ? before.client : (patch.client ?? undefined),
     prompt: patch.prompt ?? before.prompt,
     always: patch.always ?? before.always,
-    memory: { project: patch.memory?.project ?? before.memory.project },
+    memory: { mode: patch.memory?.mode ?? before.memory.mode },
     look,
     skills,
     servers,
@@ -221,7 +221,7 @@ export function previewOf(round: TeamQuestion, a: View, members: TeamMember[], l
         servers: { ...initial.servers, keys: retained(target?.servers.keys, initial.servers.own) },
         id,
         client: client ?? undefined,
-        memory: { project: memory.project },
+        memory: { mode: memory.mode },
       },
       notes: memory.notes,
     }

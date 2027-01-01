@@ -178,7 +178,7 @@ mod tests {
     fn person() -> Value {
         json!({
             "id":"m-lens","name":"Lens","role":"reviewer","title":"","prompt":"","always":[],
-            "memory":{"project":true},"look":{},"defaults":"v1",
+            "memory":{"mode":"reads"},"look":{},"defaults":"v1",
             "skills":{"project":true,"own":[],"off":[],"texts":{}},
             "servers":{"project":false,"own":[],"off":["test"],"right":"ask",
                 "rights":{"test":"look"},"tools":{"test":{"locked":false}}}

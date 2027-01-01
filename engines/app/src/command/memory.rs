@@ -95,6 +95,12 @@ pub fn memory(d: &Desk, words: &[String], session: Option<Client>) -> Res<String
     let only = member.is_some() && words.first() == Some(&"own");
     let words = if only { &words[1..] } else { &words[..] };
     let mut scope = member.map(|id| d.app.memory.member_scope(&d.app, &d.a.id, id)).transpose()?;
+    // A member writes to one place at most: to its own notes, or to those of the project.
+    let may = |what: &str| scope.as_ref().is_none_or(|s| s[what] == true);
+    let (own_notes, writes) = (member.is_some() && may("own"), may("writes"));
+    if (only && !own_notes) || (!own_notes && !may("project")) {
+        return Err(fault!("memoryMode"));
+    }
     if let Some(s) = scope.as_mut().filter(|_| only) {
         s["project"] = false.into()
     }
@@ -116,8 +122,8 @@ pub fn memory(d: &Desk, words: &[String], session: Option<Client>) -> Res<String
             let result = d.app.memory.write_member(&d.app, &d.a.id, member, request)?;
             return Ok(result["id"].as_str().unwrap_or_default().into());
         }
-        if scope.as_ref().is_some_and(|s| s["project"] != true) {
-            return Err(fault!("memoryNotShared"));
+        if !writes {
+            return Err(fault!("memoryMode"));
         }
         let q = json!({
             "op": "save", "place": d.a.id, "clients": Client::ALL, "by": session, "session": talk
@@ -139,8 +145,9 @@ pub fn memory(d: &Desk, words: &[String], session: Option<Client>) -> Res<String
             let (text, search) = body(text)?;
             let text = text.ok_or_else(|| usage(USAGE))?;
             let q = json!({ "kind": kind, "title": title, "text": text, "search": search });
-            let made = note(&save(only, q)?)?;
-            Ok(say.say("command.memory_saved", json!({ "name": made.name })))
+            let made = note(&save(own_notes, q)?)?;
+            let said = if own_notes { "command.memory_savedOwn" } else { "command.memory_saved" };
+            Ok(say.say(said, json!({ "name": made.name })))
         }
         ["change", name, text @ ..] => {
             let (text, search) = body(text)?;
@@ -165,6 +172,8 @@ pub fn memory(d: &Desk, words: &[String], session: Option<Client>) -> Res<String
                 let member = member.ok_or_else(|| fault!("wrongSession"))?;
                 let request = json!({"op":"delete","id": old.id,"seen":old.seen});
                 d.app.memory.write_member(&d.app, &d.a.id, member, request)?;
+            } else if !writes {
+                return Err(fault!("memoryMode"));
             } else {
                 let q = json!({ "op": "remove", "id": old.id, "seen": old.seen, "place":d.a.id, "by":session });
                 d.app.memory.make(&d.app, q)?;
@@ -218,8 +227,8 @@ mod tests {
         let store = Store::open(&w).unwrap();
         store.add(&a).unwrap();
         let project = a.id.clone();
-        let save = |member: &str, shared: bool| {
-            let body = json!({"id":member,"memory":{"project":shared}});
+        let save = |member: &str, mode: &str| {
+            let body = json!({"id":member,"memory":{"mode":mode}});
             store
                 .db
                 .execute(
@@ -228,8 +237,8 @@ mod tests {
                 )
                 .unwrap();
         };
-        save("m-1", true);
-        save("m-2", true);
+        save("m-1", "project");
+        save("m-2", "reads");
         let d = Desk { app: Service::new(w).unwrap(), a };
         let call = |args: &[&str]| {
             let words = args.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -244,6 +253,13 @@ mod tests {
                 .join("\n")
         };
         assert!(memory(&d, &[], None).unwrap_err().is("wrongSession"));
+        // In this mode it writes for everybody, and has no notes of its own.
+        let said = call(&["add", "project", "Release", "Due Friday."]).unwrap();
+        assert!(said.contains("Saved as release") && said.contains("Every client"));
+        assert!(call(&["own", "add", "user", "No", "No."]).unwrap_err().is("memoryMode"));
+        assert!(call(&["own"]).unwrap_err().is("memoryMode"));
+        call(&["change", "release", "Due on Friday."]).unwrap();
+        save("m-1", "reads");
         call(&[
             "own",
             "add",
@@ -254,7 +270,14 @@ mod tests {
             "tắt tiếng",
         ])
         .unwrap();
-        call(&["add", "project", "Release", "Due Friday."]).unwrap();
+        // Without the word it is the same place, because there is only one.
+        let said = call(&["add", "feedback", "Lines", "One for each bug."]).unwrap();
+        assert!(said.contains("Saved as own/lines. Only you"));
+        call(&["remove", "own/lines"]).unwrap();
+        for words in [&["change", "release", "Monday."][..], &["remove", "release"]] {
+            assert!(call(words).unwrap_err().is("memoryMode"));
+        }
+        assert!(call(&["release"]).unwrap().contains("Due on Friday."));
         assert!(call(&["find", "tat tieng"]).unwrap().contains("own/chime"));
         assert!(call(&["own/chime"]).unwrap().contains("Review with sound off."));
         call(&["change", "own/chime", "Review twice."]).unwrap();
@@ -271,10 +294,16 @@ mod tests {
         assert!(!known("m-2").contains("chime"));
         assert!(known("m-2").contains("release"));
         assert!(call(&["own", "release"]).unwrap_err().is("memoryGone"));
-        save("m-1", false);
+        save("m-1", "private");
         assert!(!known("m-1").contains("release"));
         assert!(call(&["release"]).unwrap_err().is("memoryGone"));
-        assert!(call(&["add", "project", "No", "No."]).unwrap_err().is("memoryNotShared"));
+        // What it has written stays while it does not use it.
+        save("m-1", "off");
+        for words in [&[][..], &["own/chime"], &["add", "project", "No", "No."]] {
+            assert!(call(words).unwrap_err().is("memoryMode"));
+        }
+        assert!(known("m-1").is_empty());
+        save("m-1", "private");
         let panel = |q: Value| d.app.memory.team(&d.app, &project, "m-1", &q).unwrap();
         let id = panel(json!({"op":"list"}))["notes"][0]["id"].clone();
         let token = panel(json!({"op":"share","id":id}))["token"].clone();

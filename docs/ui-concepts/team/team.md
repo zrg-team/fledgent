@@ -67,7 +67,7 @@ A new version of the app never changes a member that you already have. If a role
 
 ### With what the project has, or without
 
-Skills, MCP servers and memory have the same switch, **From the project**:
+Skills and MCP servers have the same switch, **From the project**. Memory has [four modes](#memory) instead, because reading and writing are two questions there:
 
 | | On | Off |
 | --- | --- | --- |
@@ -188,28 +188,36 @@ With one try each, this is 240 runs. It costs a part of your plan, so I have not
 
 ## Memory
 
-**Both: the team shares one memory, and each member can have its own notes.**
+**Each member has one of four modes, and writes to one place at most.** The user asked for this on 2027-01-02.
+
+| Mode | Own notes | Notes of the project |
+| --- | --- | --- |
+| **Off** | – | – |
+| **Private** | Read and write | – |
+| **Private, reads project** (default) | Read and write | Only read |
+| **Project** | – | Read and write |
+
+Before that, a member with access to the project could write to both places and had to decide each time, and nobody could turn off its own notes. Now the user decides that once. There is no mode that writes to both. Own notes stay when the mode changes, and are only not used in **Off** and **Project**.
 
 ![The memory of one member: two own notes with the buttons Lock, Make it a rule and Share, and below them the notes of the project](team-memory.png)
 
 | | Notes of the project | Own notes |
 | --- | --- | --- |
-| Who reads them | Every member and every client | Only this member |
+| Who reads them | Every client, and members with **Project** or **Private, reads project** | Only this member |
 | What is in them | Facts about the project and about you: *npm, never yarn* | How this member should work: *Leave out remarks about line length* |
-| Who writes them | You, every member and every client | You and this member |
+| Who writes them | You, every client, and members with **Project** | You and this member |
 | Implementation | [Shared memory](../../plans/CLIENT-SYNC.md#4-shared-memory) | Markdown grouped by stable member ID |
 
-- **From the project** is on by default. What one member learns about the project, all others know in their next session.
-- Turn it off for somebody who should look without knowing the story, such as a second reviewer.
-- A member can write a project note directly when project sharing is enabled. A note saved as its own stays with that member.
+- What a member with **Project** learns, everybody who reads the project knows in their next session.
+- **Private** is for somebody who should look without knowing the story, such as a second reviewer.
 - Only your click on **Share with the project** moves a member’s own note into project memory. **Undo** returns it to the member. A session that already received the text keeps it.
 - You see all notes on the page Memory, as today. A note of a member shows its figure there, and in the tab of the project you can filter and group by member. Members do not read each other's own notes.
 - **Optimize** keeps identical notes from different members separate. Matching text, repeated corrections and automatic learning never make an own note public to the team.
 - When a member leaves, its notes stay on the page Memory until you delete them.
 
-Own notes are Markdown files in `~/.fledgent/memory/projects/<id>/members/<member>/`. Each folder has a `MEMORY.md` with a line for each note, as Claude Code writes it, and notes link to each other with `[[name]]`. Exclude `members/` from the shared scanner before saving the first own note. Use the member ID when listing, reading, searching, editing and deduplicating notes. A session gets its own notes first, then relevant project notes if enabled, within 4,800 characters. A member writes an own note with `freehand memory own add`.
+Own notes are Markdown files in `~/.fledgent/memory/projects/<id>/members/<member>/`. Each folder has a `MEMORY.md` with a line for each note, as Claude Code writes it, and notes link to each other with `[[name]]`. Exclude `members/` from the shared scanner before saving the first own note. Use the member ID when listing, reading, searching, editing and deduplicating notes. A session gets its own notes first, then relevant project notes if enabled, within 4,800 characters. A member writes with the tool `memory` of Fledgent, which needs no approval and only does what the mode allows.
 
-For member sessions, Claude Code keeps the own notes with its automatic memory, in the folder of the member, which Fledgent names at launch. Fledgent disables the automatic memory of Codex, and that of Claude Code where the user wants none, so a client cannot copy an own note into project memory. This leaves the user’s saved client settings unchanged. OpenCode has no separate automatic memory. With Freehand on, the member gets the eligible notes at launch and can use `freehand memory own add` for a private note or `freehand memory add` for a shared one when permitted. Ordinary sessions keep their current behavior. The launch settings and memory commands have local tests. A signed-in Claude Code wrote an own note by itself after a correction, and followed it in its next session ([the trial](../../../.tasks/t-036.md#trial-with-a-signed-in-client)). That was one time. How often it does, and what Codex and OpenCode do, is not known.
+For member sessions, Claude Code keeps the own notes with its automatic memory, in the folder of the member, which Fledgent names at launch. Fledgent disables the automatic memory of Codex, and that of Claude Code where the user wants none, so a client cannot copy an own note into project memory. This leaves the user’s saved client settings unchanged. OpenCode has no separate automatic memory. With one of the two optimizations on, the member gets the eligible notes at launch and the tool `memory` to work with them. With both off, Fledgent adds nothing to a session, and the panel says what that means for the memory. Ordinary sessions keep their current behavior. The launch settings and memory commands have local tests. A signed-in Claude Code wrote an own note by itself after a correction, and followed it in its next session ([the trial](../../../.tasks/t-036.md#trial-with-a-signed-in-client)). That was one time. How often it does, and what Codex and OpenCode do, is not known.
 
 **What went wrong at first.** On 2027-01-02, after 15 sessions with three members, none of them had an own note. There were three reasons, and all are repaired:
 
@@ -423,7 +431,7 @@ The table is new in [store.rs](../../../engines/app/src/store.rs), with one row 
     "rights": {},
     "tools": { "browser": { "upload-file": false } }
   },
-  "memory": { "project": true },
+  "memory": { "mode": "reads" },
   "client": "codex",
   "defaults": "tester@1",
   "look": {

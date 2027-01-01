@@ -16,13 +16,14 @@ Correct a member once, and it notes that down by itself for the next time. Its n
 
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
-- 🧠 **What everyone has to know goes to the whole project.** Members write it into the shared memory and not into their own.
+- 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. One that only reads the project never changes its notes. This is the same in Claude Code, Codex and OpenCode, and none of them asks you before each note.
 
 ### Fixed
 
 - ⚡ **The project list loads faster.** In a Windows test with 12 existing projects, an unchanged check took 78.5% less time and a full response took 62.4% less.
 - 📁 **One unreadable project no longer hides the others.** Its card shows the folder and what went wrong.
 - 🤖 **Members can also take notes after a restart.** Until now that failed when Fledgent was closed or updated while their session went on.
+- 🔌 **Members with OpenCode reach their MCP servers and skills again.** That failed while only MCP & Skills Optimization was on.
 
 ## 0.21.0
 

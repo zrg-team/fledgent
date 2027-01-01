@@ -13,6 +13,7 @@ export const command: Translated<'command'> = {
   memory_back: 'Được nhắc trong: {names}',
   memory_hidden: 'Mật khẩu hoặc khóa trong ghi chú này không được hiện.',
   memory_saved: 'Đã lưu thành {name}. Từ giờ mọi client của dự án này đều biết.',
+  memory_savedOwn: 'Đã lưu thành {name}. Chỉ mình bạn đọc được, dù chạy bằng client nào.',
   memory_changed: 'Đã sửa {name}. Bản trước được giữ 30 ngày.',
   memory_removed: 'Đã gỡ {name}. Bạn có thể khôi phục trong 30 ngày.',
   help_init: 'Thêm một thư mục làm dự án',
