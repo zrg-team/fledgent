@@ -32,10 +32,12 @@ export type Group = { by: By; id: string }
 /** With more than this nobody can see anything any more. The best connected ones stay. */
 const mostOnMap = 600
 /** So much of its edges belongs to what floats there. With little room, that is in two rows below. */
-const frames: Record<'roomy' | 'tight', Frame> = {
+const frames = {
   roomy: { pad: [70, 26, 96, 26] },
   tight: { pad: [70, 18, 130, 18] },
-}
+  // A part of a panel, which the wheel scrolls.
+  inside: { pad: [18, 20, 18, 20], scrolls: true },
+} satisfies Record<string, Frame>
 
 /** The last maps, so that one looks the same when somebody comes back to it. */
 const boards = new Map<string, GraphBoard>()
@@ -78,7 +80,7 @@ export type MemoryPicture = {
 /** All memories of a page as dots around what they have in common. */
 export function usePicture(
   of: string,
-  page: MemoryPage | undefined,
+  page: Pick<MemoryPage, 'list' | 'links'> | undefined,
   by: By,
   /** The names of all places. They stay the same object while none of them changes. */
   places: ReadonlyMap<string, string>,
@@ -87,6 +89,8 @@ export function usePicture(
   /** The colors that the user has chosen for the figures of projects. */
   figures: ReadonlyMap<string, string>,
   owners: Owners,
+  /** The member whose memory it is. The others then hang on it. */
+  middle?: string,
 ): MemoryPicture | undefined {
   const { t, fmt } = useI18n()
   const theme = useTheme()
@@ -119,16 +123,18 @@ export function usePicture(
           : ((by === 'member' ? owners.names : places).get(id) ?? '')
     // Projects hang on what counts in all of them, and the members on what all of them know. Kinds hang
     // on the project, or on all of them.
-    const root = { place: everywhere, member: everyone, kind: '', client: undefined }[by]
+    const all = { place: everywhere, member: everyone, kind: '', client: undefined }[by],
+      root = middle ?? all
     const own = order.filter((id) => count.has(id) && id !== root)
     const ids = root === undefined ? own : [root, ...own],
       index = new Map(ids.map((id, i) => [id, i]))
     /* The colors: a hue for each group, and what is linked with each other has almost the same one. */
     const scheme = document.documentElement.dataset.scheme === 'light' ? 'light' : 'dark',
       chosen = by === 'place' ? figures : by === 'member' ? owners.colors : undefined,
-      hues = chosen && placeHues(new Map(own.map((id) => [id, count.get(id)!])), chosen)
+      dyed = ids.filter((id) => id !== all),
+      hues = chosen && placeHues(new Map(dyed.map((id) => [id, count.get(id) ?? 0])), chosen)
     const hueOf = (id: string) =>
-      id === root
+      id === all
         ? accentHue()
         : by === 'client'
           ? clientHue(id as Client)
@@ -161,7 +167,7 @@ export function usePicture(
       scale: [-1, 0, 1].map((tone) => ink(hueOf(largest), scheme, tone)),
       more: page.list.length - shown.length,
     }
-  }, [of, page, by, places, whole, figures, owners, theme, t, fmt])
+  }, [of, page, by, places, whole, figures, owners, middle, theme, t, fmt])
 }
 
 /**
@@ -172,7 +178,7 @@ export function usePicture(
 export function MemoryGraph({
   board,
   drawn: { picture, groups, byId, colors },
-  tight,
+  room,
   project,
   matches,
   chosen,
@@ -181,8 +187,8 @@ export function MemoryGraph({
 }: {
   board: GraphBoard
   drawn: MemoryPicture
-  /** There is little room. */
-  tight: boolean
+  /** How much there is around it. */
+  room: keyof typeof frames
   /** The project whose memories these are. Without one they are from all of them. */
   project?: View
   /** Those that the filters leave. Missing while there are none. */
@@ -220,7 +226,7 @@ export function MemoryGraph({
       board={board}
       picture={picture}
       face={face}
-      frame={frames[tight ? 'tight' : 'roomy']}
+      frame={frames[room]}
       matches={matches}
       chosen={chosen}
       label={t('memory.mapLabel')}

@@ -74,7 +74,7 @@ export function MemoryStage({
         <MemoryGraph
           board={board}
           drawn={drawn}
-          tight={tight}
+          room={tight ? 'tight' : 'roomy'}
           project={project}
           matches={matches}
           chosen={chosen}

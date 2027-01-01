@@ -77,8 +77,8 @@ pub struct Whose {
     pub place: String,
     /// Every client of the project reads them.
     pub all: bool,
-    /// All member folders in a project share one text cache.
-    pub team: bool,
+    /// The member of the team that keeps them.
+    pub member: Option<String>,
 }
 /// The notes in one folder, without their texts, and the list of them. `texts` are those of the files.
 pub fn list(
@@ -94,6 +94,7 @@ pub fn list(
     let blank = |name: &Path| {
         let mut item = Item::new(how, clients, dir.join(name), &own.place);
         item.by = own.by.clone();
+        item.member = own.member.clone();
         item
     };
     let done = |mut item: Item, text: &str| {
@@ -117,20 +118,6 @@ pub fn list(
     let pointers = index::pointers(&list);
     let note = |(file, text): (&File, String)| {
         let (mut item, note, body) = read(&text, file.at, stem(&file.name), blank(&file.name))?;
-        if own.team {
-            let (id, file) = item.name.split_once('/')?;
-            if !crate::team::valid_id(id)
-                || file.contains('/')
-                || file.eq_ignore_ascii_case("MEMORY")
-            {
-                return None;
-            }
-            item.member = Some(id.to_owned());
-            item.name = file.to_owned();
-            item.gist.listed = Listed::Start;
-            return Some(done(item, &body));
-        }
-        let own = body;
         let name = note.get("name");
         let named = |p: &&index::Pointer| {
             alike(&p.name, &item.name) || name.as_deref().is_some_and(|n| alike(&p.name, n))
@@ -145,7 +132,7 @@ pub fn list(
             item.head.title = line.title.clone().or(item.head.title.take());
         }
         item.gist.listed = listed(&pointers, &item.name);
-        Some(done(item, &own))
+        Some(done(item, &body))
     };
     let mut out: Vec<Item> = notes.into_par_iter().filter_map(note).collect();
     // Before there were single notes, everything was written into the list itself.

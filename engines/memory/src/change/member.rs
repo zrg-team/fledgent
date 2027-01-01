@@ -1,5 +1,5 @@
 //! The same undo log as project memory records the two sides of a Share.
-//! Member files have no MEMORY.md. The session's list is built from the notes.
+//! A member has a list of its notes like a client, because one of them may keep these notes itself.
 use super::*;
 
 impl Index {
@@ -9,7 +9,8 @@ impl Index {
             q.id.as_ref()
                 .map(|id| self.owned_card(&q.place, member, id, q.seen.as_deref()))
                 .transpose()?;
-        let text = q.text.replace("\r\n", "\n");
+        // In its own folder a note has only the name of its file.
+        let text = q.text.replace("\r\n", "\n").replace("[[own/", "[[");
         let text = text.trim();
         let title = q
             .title
@@ -44,12 +45,12 @@ impl Index {
         };
         let changed = if let Some(c) = old {
             c.items.iter().try_for_each(|i| {
-                work.change(&self.items[*i], &want, c.title != want.head(), false)
+                let item = &self.items[*i];
+                let lost = item.gist.listed == Listed::No;
+                work.change(item, &want, c.title != want.head(), lost)
             })
         } else {
-            let (name, path) = free(&dir, &want.head());
-            let raw = work.compose(&name, &want);
-            work.create(path, &raw)
+            work.add_note(&dir, &want)
         };
         let back = work.back.clone();
         let token = work.finish(kept, changed)?;

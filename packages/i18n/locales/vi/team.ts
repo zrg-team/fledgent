@@ -106,6 +106,8 @@ export const team: Translated<'team'> = {
   addSkill: 'Thêm kỹ năng',
   addServer: 'Thêm máy chủ',
   addNote: 'Thêm ghi chú',
+  growsAlone: '{name} tự ghi lại những gì học được khi làm việc.',
+  openMemory: 'Xem trong Bộ nhớ',
   notes: '{count} ghi chú',
   noteWords: 'Tiêu đề và từ để tìm',
   askRight: '{name} được làm gì?',

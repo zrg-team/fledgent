@@ -5,7 +5,7 @@ use crate::{
     block::{self, Entry},
     clients, files, index,
     kept::{self, Back, Kept},
-    model::{Card, Done, Head, How, Item, Kind, Place, Reach, Save, Told, Way},
+    model::{Card, Done, Head, How, Item, Kind, Listed, Place, Reach, Save, Told, Way},
     note::Note,
     notes::{self, Writer},
     now,
@@ -644,7 +644,7 @@ impl Work<'_> {
                     None => {}
                 }
                 let new = changed && (titled || other);
-                if item.member.is_some() || item.how == How::Rule || !(new || lost) {
+                if item.how == How::Rule || !(new || lost) {
                     return Ok(());
                 }
                 let Some(dir) = item.dir() else { return Ok(()) };
@@ -753,9 +753,6 @@ impl Work<'_> {
         match item.how {
             How::Note | How::Helper => {
                 self.delete(&item.path)?;
-                if item.member.is_some() {
-                    return Ok(());
-                }
                 item.dir().map_or(Ok(()), |dir| self.list(dir, &item.name, None))
             }
             How::Rule | How::Later => {

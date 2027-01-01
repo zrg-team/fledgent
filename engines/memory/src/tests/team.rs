@@ -1,6 +1,6 @@
 //! Team memory is scoped to the member, not the client used to launch a session.
 use super::*;
-use crate::team::Scope;
+use crate::{known::Known, team::Scope};
 use rusqlite::Connection;
 
 fn member(id: &str, project: bool) -> Scope {
@@ -17,7 +17,7 @@ fn search(d: &Desk, who: &Scope, query: &str) -> Vec<String> {
     d.index.search_for("shop", query, 12, Some(who)).unwrap().lines
 }
 fn known(d: &Desk, who: &Scope) -> Vec<String> {
-    d.index.known_for("shop", Some(Client::Claude), 4800, Some(who)).unwrap().lines
+    d.index.known_for("shop", Some(Client::Codex), 4800, Some(who)).unwrap().lines
 }
 
 #[test]
@@ -239,4 +239,86 @@ fn memory_page_ranks_any_word_and_all_owners_without_expanding_session_reads() {
     d.look();
     assert_eq!(d.index.find("audio", 12, Some("shop")).total, 2);
     assert!(d.index.search("shop", "audio helper", 12).unwrap().lines.is_empty());
+}
+
+#[test]
+fn a_member_has_a_graph_of_its_own_that_leads_to_notes_of_the_project() {
+    let mut d = Desk::new("member-graph");
+    d.at.projects[0].share = true;
+    d.put(d.notes("shop").join("MEMORY.md"), "- [Old](old.md) — x\n");
+    d.put(d.notes("shop").join("releases.md"), &note("releases", "project", "See [[chime]]."));
+    add(&mut d, "m-1", "Chime", "Mute it. Read [[releases]] and [[own/pace]] and [[later]].");
+    add(&mut d, "m-1", "Pace", "One review each day.");
+    add(&mut d, "m-2", "Pace", "Two reviews each day.");
+    let members = d.base.join("kept/projects/shop/members");
+    let list = |id: &str| fs::read_to_string(members.join(id).join("MEMORY.md")).unwrap();
+    assert_eq!(list("m-1"), "- [Chime](chime.md) — Mute it. Read Releases and Pace and Later\n- [Pace](pace.md) — One review each day\n");
+    assert_eq!(list("m-2"), "- [Pace](pace.md) — Two reviews each day\n");
+
+    let page = d.index.page("shop").unwrap();
+    let who = |i: usize| (page.list[i].member.as_deref(), &*page.list[i].title);
+    let mut links: Vec<_> = page.links.iter().map(|l| (who(l.0), who(l.1))).collect();
+    links.sort_unstable();
+    let chime = (Some("m-1"), "Chime");
+    // Nothing leads from the project to what only a member knows, and nothing to another member.
+    assert_eq!(links, [(chime, (None, "Releases")), (chime, (Some("m-1"), "Pace"))]);
+    let of = |title: &str| page.list.iter().find(|c| c.title == title).unwrap();
+    assert_eq!((of("Chime").reach, of("Releases").reach), (Some(Reach::Start), Some(Reach::Lost)));
+    assert_eq!(d.index.full(&of("Chime").id).unwrap().missing, ["later"]);
+
+    let noted = |project: bool| {
+        d.index.noted_for("shop", "own/chime", Some(&member("m-1", project))).unwrap().links
+    };
+    assert_eq!(noted(true), ["releases", "own/pace"]);
+    assert_eq!(noted(false), ["own/pace"]);
+    assert!(d.index.noted("shop", "releases").unwrap().back.is_empty());
+
+    // Another title is also one on the list, and a note that goes leaves it.
+    let id = of("Chime").id.clone();
+    let edit = json!({"op":"edit","id":id,"title":"Sound","text":"Mute it."});
+    team(&mut d, "m-1", edit).unwrap();
+    assert!(list("m-1").starts_with("- [Sound](chime.md) — Mute it\n"));
+    let out = team(&mut d, "m-1", json!({"op":"delete","id":id})).unwrap();
+    assert!(!list("m-1").contains("chime"));
+    team(&mut d, "m-1", json!({"op":"undo","token":out["token"]})).unwrap();
+    assert!(list("m-1").contains("(chime.md)"));
+}
+
+#[test]
+fn a_client_that_keeps_the_notes_of_a_member_itself_hears_only_of_the_others() {
+    let mut d = Desk::new("member-native");
+    d.at.projects[0].share = true;
+    d.put(d.notes("shop").join("MEMORY.md"), "- [Releases](releases.md) — x\n");
+    d.put(d.notes("shop").join("releases.md"), &note("releases", "project", "Due Friday."));
+    let dir = d.base.join("kept/projects/shop/members/m-1");
+    d.put(dir.join("MEMORY.md"), "- [Short reviews](short.md) — Only what is wrong\n");
+    d.put(dir.join("short.md"), &note("short", "feedback", "Only what is wrong. See [[old]]."));
+    // It was written before there was a list.
+    d.put(dir.join("old.md"), &note("old", "feedback", "With the line."));
+    d.look();
+    let a = member("m-1", true);
+    let of = |d: &Desk, client: Option<Client>| {
+        d.index.known_for("shop", client, 4800, Some(&a)).unwrap()
+    };
+    let names = |k: &Known| {
+        let name = |l: &String| l[2..].split(' ').next().unwrap().to_owned();
+        k.lines.iter().map(name).collect::<Vec<_>>()
+    };
+    let claude = of(&d, Some(Client::Claude));
+    assert_eq!((claude.keeps, claude.folder.as_deref()), (true, Some(dir.as_path())));
+    assert_eq!(names(&claude), ["own/old", "releases"]);
+    // The command lists all of them, and the others keep them through Fledgent.
+    for client in [None, Some(Client::Codex)] {
+        let k = of(&d, client);
+        assert_eq!((k.keeps, &k.folder, names(&k).len()), (false, &None, 3), "{client:?}");
+    }
+    // Also where all notes of the user are in one folder, but not where the user wants none.
+    let dir = d.base.join("mem");
+    d.set("claudeDir", dir.to_string_lossy());
+    d.look();
+    assert!(of(&d, Some(Client::Claude)).keeps);
+    d.set("claudeOn", false);
+    d.look();
+    let k = of(&d, Some(Client::Claude));
+    assert!(!k.keeps && k.folder.is_none() && k.lines.len() == 3);
 }

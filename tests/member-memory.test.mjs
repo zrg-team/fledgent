@@ -81,12 +81,16 @@ test(
       alone = await open('m-alone'),
       nobody = await open()
 
-    // Claude Code must not keep notes for a member as well. The programs of the session do not hear of it.
-    for (const s of [knows, alone]) {
-      assert.equal(settings(s).autoMemoryEnabled, false)
+    // Claude Code keeps the notes of a member itself, in a folder that only this session has.
+    const state = path.join(w.env.FLEDGENT_HOME, 'memory/projects', id)
+    const own = (who) => path.join(state, 'members', who)
+    for (const [who, s] of Object.entries({ 'm-knows': knows, 'm-alone': alone })) {
+      assert.equal(settings(s).autoMemoryEnabled, true)
+      assert.equal(path.resolve(settings(s).autoMemoryDirectory), path.resolve(own(who)))
+      assert.ok(fs.existsSync(own(who)))
       assert.equal(s.env[off], undefined)
     }
-    assert.equal(settings(nobody).autoMemoryEnabled, undefined)
+    assert.equal(settings(nobody).autoMemoryDirectory, undefined)
 
     knows.good('own', 'add', 'feedback', 'Short reviews', 'Only what is wrong, with the line.')
     alone.good('own', 'add', 'feedback', 'Long reviews', 'Everything that was looked at.')
@@ -103,7 +107,6 @@ test(
       fs.existsSync(path.join(notes, 'memory/prices-in-cents.md')),
       'in the notes of Claude Code',
     )
-    const state = path.join(w.env.FLEDGENT_HOME, 'memory/projects', id)
     assert.ok(!fs.readdirSync(state).some((name) => name.endsWith('.md')), 'no second folder of notes')
     assert.match(nobody.good(), /prices-in-cents/)
     const refused = alone.run(['memory', 'add', 'project', 'For all', 'Not allowed.'])
@@ -120,6 +123,24 @@ test(
         ['Prices in cents', undefined],
       ]),
     )
+
+    // It writes like this itself: a note that names others, and a line on its list. Both ways are one
+    // memory, and a note can also lead to one of the project.
+    fs.writeFileSync(
+      path.join(own('m-knows'), 'money.md'),
+      '---\nname: money\ndescription: How to check prices\nmetadata:\n  type: feedback\n---\n\n' +
+        'Look for floats. See [[prices-in-cents]] and [[short-reviews]].\n',
+    )
+    const list = path.join(own('m-knows'), 'MEMORY.md')
+    assert.match(fs.readFileSync(list, 'utf8'), /^- \[Short reviews\]\(short-reviews\.md\) — /m)
+    fs.appendFileSync(list, '- [Money](money.md) — look for floats\n')
+    assert.match(knows.good(), /own\/money/)
+    const lines = async () => {
+      const { list: all, links } = await w.ask({ op: 'memoryPlace', place: id })
+      return links.map((pair) => pair.map((i) => all[i].title).join(' > ')).sort()
+    }
+    await until(async () => (await lines()).length === 2, 'the links of the note')
+    assert.deepEqual(await lines(), ['Money > Prices in cents', 'Money > Short reviews'])
 
     // The sessions go on without the app, and so does their memory.
     await new Promise((done) => {
@@ -152,7 +173,9 @@ test(
     await w.ask({ op: 'terminalClose', id: knows.terminal })
     fs.rmSync(path.join(w.env.CLAUDE_CONFIG_DIR, 'started-m-knows.json'))
     const again = await open('m-knows')
-    assert.match(again.args.join(' '), /own\/short-reviews/)
+    // Its own list is there from the start, so Fledgent only tells it where that is.
+    assert.match(again.args.join(' '), /memory folder belongs to you alone/)
+    assert.doesNotMatch(again.args.join(' '), /own\/short-reviews/)
     assert.match(again.good('own'), /own\/short-reviews/)
     await w.ask({ op: 'terminalClose', id: again.terminal })
     await until(() => again.run(['memory', 'own']).status !== 0, 'the end of the badge', 15000)

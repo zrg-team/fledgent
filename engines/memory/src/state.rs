@@ -14,6 +14,7 @@ use crate::{
     now,
     places::{repos, Map, ALL},
     search::{self, Question},
+    team,
     text::{below, cut, hash, lead, same, words},
     texts::Texts,
 };
@@ -215,11 +216,11 @@ impl Index {
             at.projects.iter().filter(|p| p.share).map(|p| p.id.as_str()).collect();
         let whose = |(client, n): (Option<Client>, Notes)| {
             let all = n.by.is_none() && share.contains(n.place.as_str());
-            (Whose { client, by: n.by.clone(), place: n.place.clone(), all, team: false }, n)
+            (Whose { client, by: n.by.clone(), place: n.place.clone(), all, member: None }, n)
         };
         let mut own: Vec<_> = own.into_iter().map(whose).collect();
         own.extend(
-            at.projects.par_iter().filter_map(|p| crate::team::folder(&at, p)).collect::<Vec<_>>(),
+            at.projects.par_iter().flat_map_iter(|p| team::folders(&at, p)).collect::<Vec<_>>(),
         );
         let files = found.iter().flat_map(|(_, f)| &f.files);
         let stamp = |(whose, n): &(Whose, Notes)| (n.dir.clone(), whose.clone(), number(&n.files));
@@ -378,13 +379,7 @@ impl Index {
         for (i, item) in items.iter().enumerate() {
             match &item.text {
                 Some(text) => out.push((i, make(i, text))),
-                None => {
-                    let mut dir = item.dir().unwrap_or(&item.path);
-                    if item.member.is_some() {
-                        dir = dir.parent().unwrap_or(dir);
-                    }
-                    dirs.entry(dir).or_default().push(i)
-                }
+                None => dirs.entry(item.dir().unwrap_or(&item.path)).or_default().push(i),
             }
         }
         let read = |(dir, own): (&Path, Vec<usize>)| {
@@ -558,21 +553,36 @@ impl Index {
                 named.entry((dir, i.name.to_lowercase())).or_default().push(c);
             }
         }
+        // Only a member also knows those of its project, so its notes can name them, too.
+        let teams: HashSet<&str> =
+            self.cards.iter().filter(|c| c.member.is_some()).map(|c| &*c.place).collect();
+        let mut common: HashMap<(&str, String), usize> = HashMap::new();
+        for (c, card) in self.cards.iter().enumerate() {
+            if card.member.is_none() && card.by.is_none() && teams.contains(&*card.place) {
+                for i in &notes[c] {
+                    common.entry((&card.place, i.name.to_lowercase())).or_insert(c);
+                }
+            }
+        }
         for (c, card) in self.cards.iter().enumerate() {
             let (Some(dir), Some(item)) = (dirs[c], notes[c].first()) else { continue };
             if item.name == "MEMORY" {
                 continue;
             }
+            let member = card.member.is_some();
             for name in &item.gist.names {
-                let to = named.get(&(dir, name.to_lowercase()));
-                let to =
-                    to.and_then(|all| all.iter().find(|t| self.cards[**t].place == card.place));
-                match to {
+                // A list for a member says whose a note is before its name.
+                let name = name.strip_prefix(team::OWN).filter(|_| member).unwrap_or(name);
+                let own = named.get(&(dir, name.to_lowercase()));
+                let own =
+                    own.and_then(|all| all.iter().find(|t| self.cards[**t].place == card.place));
+                let of_all = || common.get(&(&*card.place, name.to_lowercase()));
+                match own.or_else(|| member.then(of_all)?) {
                     Some(t) if *t != c && !links[c].contains(t) => {
                         links[c].push(*t);
                         back[*t].push(c);
                     }
-                    None if !missing[c].contains(name) => missing[c].push(name.clone()),
+                    None if missing[c].iter().all(|n| n != name) => missing[c].push(name.into()),
                     _ => {}
                 }
             }
@@ -585,8 +595,13 @@ impl Index {
                 false => notes::listed(&index::pointers(self.list_of(dir)), &i.name),
             };
             let listed = notes[c].iter().map(listed).max().unwrap_or_default();
-            let start = listed == Listed::Start || notes[c].iter().any(|i| i.name == "MEMORY");
-            Some(match (start, listed == Listed::No && back[c].is_empty()) {
+            // Fledgent tells a member those that its own list does not have.
+            let member = |c: usize| self.cards[c].member.is_some();
+            let start =
+                listed == Listed::Start || member(c) || notes[c].iter().any(|i| i.name == "MEMORY");
+            // What only a member has noted leads nobody else there.
+            let alone = back[c].iter().all(|b| member(*b));
+            Some(match (start, listed == Listed::No && alone) {
                 (true, _) => Reach::Start,
                 (_, false) => Reach::Linked,
                 _ => Reach::Lost,
@@ -701,6 +716,11 @@ impl Index {
         let there = |dir: &Path| dir.parent().is_some_and(Path::is_dir);
         own.keeps(&self.at).filter(|(dir, on)| *on && own.notes() && there(dir))?;
         own.way(self, place).filter(|(way, _)| *way == Way::Note).map(|(_, dir)| dir)
+    }
+    /// The folder in which a session of this client itself keeps the notes of a member.
+    pub fn keeps_own(&self, client: Client, place: &str, member: &str) -> Option<PathBuf> {
+        let moves = own(client).moves(&self.at, place);
+        moves.then(|| self.member_dir(place, member).ok()).flatten()
     }
     /// The folder with the memory of a project, for all clients. None when it is not shared.
     pub fn base(&self, place: &Place) -> Option<PathBuf> {

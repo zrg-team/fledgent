@@ -238,7 +238,7 @@ mod tests {
         let known = |member: &str| {
             d.app
                 .memory
-                .known_for_member(&d.app, &project, member, Client::Claude)
+                .known_for_member(&d.app, &project, member, Client::Codex)
                 .unwrap()
                 .lines
                 .join("\n")

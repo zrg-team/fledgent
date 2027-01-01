@@ -243,9 +243,15 @@ impl Own for Claude {
         if !skills.is_empty() {
             set.insert("skillOverrides".into(), skills.into());
         }
-        if s.going.member.is_some() {
-            // A member has notes of its own. A variable would turn these off as well, but the programs of
-            // the session get that too, and Fledgent would take it for the wish of the user there.
+        if let Some(dir) = s.going.known.as_ref().and_then(|known| known.folder.as_deref()) {
+            // A member has a memory of its own, and it is kept like the one of the project: with links, a
+            // list, and without being asked. It tells the session that the folder is already there.
+            std::fs::create_dir_all(dir)?;
+            set.insert("autoMemoryEnabled".into(), true.into());
+            set.insert("autoMemoryDirectory".into(), dir.into());
+        } else if s.going.member.is_some() {
+            // Fledgent keeps the notes of this member. A variable would turn the others off as well, but the
+            // programs of the session get that too, and Fledgent would take it for the wish of the user.
             set.insert("autoMemoryEnabled".into(), false.into());
             if !never_notes(s.world) {
                 // With another value than 1, it counts more than the setting.

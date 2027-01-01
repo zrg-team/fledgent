@@ -8,7 +8,7 @@ Your team learns from you now, and each member remembers its own lessons.
 
 ### 🧠 Every member has its own memory
 
-Correct a member once, and it notes that down by itself for the next time. In **Memory**, group by **Members** to see who remembers what.
+Correct a member once, and it notes that down by itself for the next time. Its notes link to each other and to those of the project, and its panel shows them as a graph. Claude Code keeps them the way it keeps its own. In **Memory**, group by **Members** to see who remembers what.
 
 ![The Memory page grouped by members: each one has its own notes around it](docs/assets/releases/0.22.0/memory.webp)
 
