@@ -20,6 +20,8 @@ import {
   columnId,
   columnOf,
   stages,
+  taskId,
+  type Task,
   unplaced,
   type Column,
   type Stage,
@@ -230,6 +232,39 @@ export function ColumnButton({
         </Popover>
       )}
     </>
+  )
+}
+
+/** Short choice inside a list, without opening a second popover. */
+export function StatusSelect({
+  columns,
+  task,
+  value,
+  select,
+  disabled,
+}: {
+  columns: Column[]
+  task: Task
+  value: string
+  select: (state: string) => void
+  disabled?: boolean
+}) {
+  const { t } = useI18n()
+  return (
+    <select
+      className="ftStatusSelect"
+      aria-label={t('tasks.status') + ' · #' + taskId(task.name) + ' ' + task.title}
+      value={value}
+      title={statusName(columnOf(columns, value), t)}
+      onChange={(e) => select(e.target.value)}
+      disabled={disabled}
+    >
+      {columns.map((c) => (
+        <option key={c.id} value={c.id}>
+          {statusName(c, t)}
+        </option>
+      ))}
+    </select>
   )
 }
 

@@ -42,8 +42,8 @@ export class Folder<A extends Area> {
   /** Images that an edit took out of a task. Their files go once everything is saved. */
   private dropped = new Set<string>()
   private stamp?: string
-  private busy = false
-  private loading = false
+  private busy?: Promise<void>
+  private loading?: Promise<void>
   private timer?: number
   private serial = 0
   error: '' | 'tasks.readError' | 'tasks.saveError' | NonNullable<ReturnType<typeof exclusionProblem>> = ''
@@ -71,9 +71,13 @@ export class Folder<A extends Area> {
     if (!samples.has(key)) samples.set(key, new Map())
     return samples.get(key)!
   }
+  // Status prompts can arrive during a background refresh or a save. Join the current request.
   async load(force = false) {
-    if (this.loading || this.pending.size || this.busy || (this.error && !force)) return
-    this.loading = true
+    if (this.loading) return this.loading
+    if (this.pending.size || this.busy || (this.error && !force)) return
+    return (this.loading = this.read(force))
+  }
+  private async read(force: boolean) {
     const start = this.serial
     try {
       const settings = await locationOf(this.id)
@@ -132,7 +136,7 @@ export class Folder<A extends Area> {
       this.error = 'tasks.readError'
       this.emit()
     } finally {
-      this.loading = false
+      this.loading = undefined
     }
   }
   get = (name?: string) => this.items.find((x) => x.name === name)
@@ -217,8 +221,11 @@ export class Folder<A extends Area> {
     }
   }
   async flush() {
-    if (this.busy || this.error || !this.pending.size) return
-    this.busy = true
+    if (this.busy) return this.busy
+    if (this.error || !this.pending.size) return
+    return (this.busy = Promise.resolve().then(() => this.write()))
+  }
+  private async write() {
     try {
       while (this.pending.size || this.dropped.size) {
         const name = this.pending.values().next().value
@@ -253,7 +260,7 @@ export class Folder<A extends Area> {
     } catch (e) {
       this.error = exclusionProblem(e) ?? 'tasks.saveError'
     } finally {
-      this.busy = false
+      this.busy = undefined
       this.emit()
     }
   }

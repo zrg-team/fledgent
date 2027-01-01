@@ -77,13 +77,13 @@ function encryptedThread(w, key, title) {
 
 async function project(
   t,
-  { rich = false, history = 0, anotherProject = false, icon, prepare, twoClients = false } = {},
+  { rich = false, history = 0, anotherProject = false, icon, prepare, twoClients = false, claude } = {},
 ) {
   // After hooks run in registration order. Stop browser polling before home closes the RPC pipe.
   const browser = await chromium.launch({ headless: true })
   t.after(() => browser.close())
   const w = await home(t, {
-    ...(twoClients && { claude: 'console.log("[]")' }),
+    ...(twoClients || claude ? { claude: claude ?? 'console.log("[]")' } : {}),
     codex: `
 const fs=require('fs')
 if(process.argv.includes('mcp')){console.log('[]'); process.exit(0)}
@@ -503,6 +503,435 @@ test('a session lists its tasks at one button and opens them', { timeout: 60000 
   )
   assert.deepEqual(errors, [])
 })
+
+/** Two real terminals with a local client whose reported activity can change during a confirmation. */
+async function taskSessions(t) {
+  const claude = `
+    if (process.argv.includes('mcp') || process.argv.includes('--version')) return console.log('[]')
+    const fs = require('node:fs'), path = require('node:path')
+    const dir = path.join(process.env.CLAUDE_CONFIG_DIR, 'sessions')
+    fs.mkdirSync(dir, { recursive: true })
+    const old = process.argv.indexOf('--resume')
+    const sessionId = old < 0 ? require('node:crypto').randomUUID() : process.argv[old + 1]
+    fs.writeFileSync(path.join(dir, process.pid + '.json'), JSON.stringify({
+      pid: process.pid, sessionId,
+      cwd: process.cwd(), startedAt: Date.now(), status: 'idle',
+    }))
+    process.stdin.resume()
+  `
+  const ui = await project(t, { claude })
+  const { w, p, id, l } = ui
+  p.setDefaultTimeout(12000)
+  const [a] = (await w.ask({ op: 'list' })).agents
+  await w.ask({ op: 'install', id, version: a.version, client: 'claude' })
+  await w.ask({ op: 'filesTaskSettings', id, mode: 'project' })
+  const list = () => w.ask({ op: 'terminalList' })
+  for (const task of ['Review the layout', 'Check the copy'])
+    await w.ask({ op: 'terminalStart', agent: id, client: 'claude', task })
+  await until(
+    async () => (await list()).filter((x) => x.look?.state === 'idle').length === 2,
+    'idle clients',
+    15000,
+  )
+  const runs = (await list()).map((x) => ({
+    id: x.id,
+    client: x.client,
+    key: x.resume,
+    title: x.task,
+    at: x.since,
+  }))
+  const folder = 'atlas-demo/.tasks/'
+  w.put(
+    folder + 'fledgent-board.md',
+    [
+      '---',
+      'type: task-board',
+      'columns:',
+      '  - {id: todo, stage: todo}',
+      '  - {id: in-progress, stage: in-progress}',
+      '  - {id: review, title: Review, stage: in-progress}',
+      '  - {id: shipped, title: Shipped, stage: done}',
+      '---',
+      '',
+    ].join('\n'),
+  )
+  const file = w.put(
+    folder + 't-001.md',
+    [
+      '---',
+      'type: task',
+      'title: Publish the new page',
+      'x-fledgent-status: in-progress',
+      'x-fledgent-run-details: ' + JSON.stringify(runs),
+      'custom: keep',
+      '---',
+      '',
+      'Keep this text.',
+      '',
+    ].join('\n'),
+  )
+  const read = () => fs.readFileSync(file, 'utf8')
+  await p.reload()
+  await l('.projectOpen').first().click()
+  await l('#agentTab-agentTerminals').click()
+  await l('.slEntry[data-mood="idle"]').nth(1).waitFor()
+  const shot = async (name) => {
+    if (process.env.TASK_SHOTS)
+      await p.screenshot({
+        animations: 'disabled',
+        path: path.join(process.env.TASK_SHOTS, name + '.png'),
+      })
+  }
+  return { ...ui, list, read, shot }
+}
+
+test(
+  'a session can check its own and shared steps without affecting another session',
+  { timeout: 60000 },
+  async (t) => {
+    const { p, w, l, b, list, read, shot, errors } = await taskSessions(t)
+    const sessions = await list()
+    const steps = sessions.map(
+      (s, i) => '- [ ] Step ' + i + ' <!-- fledgent:session claude:' + s.resume + ' -->',
+    )
+    const before = read() + '\n## Checklist\n\n' + steps.join('\n') + '\n- [ ] Shared step\n'
+    w.put('atlas-demo/.tasks/t-001.md', before)
+    await p.reload()
+    await l('.projectOpen').first().click()
+    await l('#agentTab-agentTerminals').click()
+    await b('Linked tasks (1)', '.tmPane').click()
+    const checks = l('.ftSessionSteps input')
+    await checks.nth(1).waitFor()
+    assert.equal(await checks.count(), 2)
+    const index = Number((await l('.ftSessionSteps label').first().innerText()).match(/Step (\d)/)[1])
+    await checks.first().check()
+    await checks.nth(1).check()
+    await shot('session-steps')
+    await until(() => read().includes('- [x] Shared step'), 'shared check', 5000)
+    assert(read().includes(steps[index].replace('[ ]', '[x]')))
+    assert(read().includes(steps[1 - index]))
+    assert.match(read(), /status: in-progress/)
+    await checks.first().uncheck()
+    await until(() => read().includes(steps[index]), 'unchecked linked step', 5000)
+    await p.keyboard.press('Escape')
+    await openTasks(p)
+    await l('.ftCardBody').first().click()
+    assert.equal(await l('.ftChecklist input[type=checkbox]:checked').count(), 1)
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'resuming completed work offers to reopen once and keeps past runs',
+  { timeout: 60000 },
+  async (t) => {
+    const { p, w, id, l, b, list, read, shot, errors } = await taskSessions(t)
+    const sessions = await list()
+    for (const s of sessions) w.talk(s.resume, w.dir('atlas-demo'), [s.task])
+    const original = read().replace('status: in-progress', 'status: shipped')
+    w.put('atlas-demo/.tasks/t-001.md', original)
+    await p.reload()
+    await l('.projectOpen').first().click()
+    await l('#agentTab-agentTerminals').click()
+    await b('Linked tasks (1)', '.tmPane').waitFor()
+    const prompt = l('.ftAfterSession')
+    for (const s of sessions) await w.ask({ op: 'terminalStop', id: s.id })
+    await until(async () => (await list()).every((x) => x.ended), 'both sessions ended', 10000)
+    await l('.slEntry[data-mood=idle]').first().waitFor({ state: 'detached' })
+    assert.equal(await prompt.count(), 0)
+    const resume = async (s) => {
+      const next = await w.ask({ op: 'terminalStart', agent: id, client: 'claude', resume: s.resume })
+      await prompt.waitFor()
+      return next
+    }
+    await resume(sessions[0])
+    await b('Keep done', '.ftAfterSession').click()
+    await prompt.waitFor({ state: 'detached' })
+    assert.equal(read(), original)
+    const next = await resume(sessions[1])
+    assert.equal(await prompt.locator('select').inputValue(), 'in-progress')
+    await prompt.locator('select').selectOption('review')
+    await shot('reopen')
+    await b('Reopen', '.ftAfterSession').click()
+    await until(() => read().includes('status: review'), 'reopened in Review', 6000)
+    assert(read().includes(next))
+    for (const s of sessions) assert(read().includes(s.id))
+    assert.match(read(), /custom: keep/)
+    await prompt.waitFor({ state: 'detached' })
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'pending questions take precedence over Review and lead to the matching reply form',
+  { timeout: 60000 },
+  async (t) => {
+    const { p, w, l, b, list, read, shot, errors } = await taskSessions(t)
+    const [first, second] = await list()
+    const before = read()
+    const text = 'Which headline should we use?'
+    const { reply } = w
+    w.reply = async (request) => {
+      const result = await reply(request)
+      if (request.op === 'live' && result.ok) {
+        const target = result.data.sessions.find((s) => s.terminal === second.id)
+        if (target)
+          target.asks = {
+            id: 'ask-test',
+            kind: 'question',
+            title: null,
+            text: null,
+            about: null,
+            questions: [{ text, header: null, own: true, many: false, options: [] }],
+          }
+      }
+      return result
+    }
+    await p.reload()
+    await l('.projectOpen').first().click()
+    await openTasks(p)
+    const question = l('.ftCard .ftQuestion').filter({ hasText: text })
+    await question.waitFor()
+    assert.equal(await l('.ftCardFoot [data-mood=review]').count(), 0)
+    await l('.ftFilter select').selectOption('waiting')
+    await question.waitFor()
+    await l('.ftCardBody').click()
+    await l('.ftPanel .ftQuestion').filter({ hasText: text }).waitFor()
+    await shot('task-question')
+    await b('Mark done', '.ftPanel').click()
+    await l('.ftPage [role=alert]').waitFor()
+    assert.equal(await l('.ftFinish').count(), 0)
+    assert.equal(read(), before)
+    await question.click()
+    await l('.rnPane .rnAskPart').filter({ hasText: text }).waitFor()
+    assert(!(await l('.rnPane').innerText()).includes(first.task))
+    await shot('task-answer')
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'a client without a question form opens the waiting terminal from the task list',
+  { timeout: 60000 },
+  async (t) => {
+    const { p, w, l, b, list, errors } = await taskSessions(t)
+    const [waiting] = await list()
+    const folder = path.join(w.env.CLAUDE_CONFIG_DIR, 'sessions')
+    for (const name of fs.readdirSync(folder)) {
+      const file = path.join(folder, name)
+      const client = JSON.parse(fs.readFileSync(file, 'utf8'))
+      if (client.sessionId === waiting.resume)
+        fs.writeFileSync(file, JSON.stringify({ ...client, status: 'waiting' }))
+    }
+    const { reply } = w
+    w.reply = async (request) => {
+      const response = await reply(request)
+      if (request.op === 'live' && response.ok)
+        for (const session of response.data.sessions) delete session.asks
+      return response
+    }
+    await l('.slEntry[data-mood=waiting]').waitFor()
+    await openTasks(p)
+    await b('List', '.ftTabs').click()
+    await l('.ftEntry .ftCardFoot [data-mood=waiting]').click()
+    await l('#agentTab-agentTerminals[aria-selected=true]').waitFor()
+    await l('.tmPane header').getByText(waiting.task, { exact: true }).first().waitFor()
+    assert.deepEqual(errors, [])
+  },
+)
+
+test('session status edits and the last exit use the project board', { timeout: 60000 }, async (t) => {
+  const { p, l, b, list, read, shot, errors } = await taskSessions(t)
+  await b('Linked tasks (1)', '.tmPane').click()
+  const picker = l('.ftSessionTasks select')
+  await picker.waitFor()
+  await shot('choose-status')
+  await picker.selectOption('review')
+  await until(() => read().includes('x-fledgent-status: review'), 'custom status from Sessions', 5000)
+  await p.keyboard.press('Escape')
+  await b('End session', '.tmPane').click()
+  await until(async () => (await list()).filter((x) => x.ended).length === 1, 'first exit', 10000)
+  const remaining = l('.slEntry[data-mood="idle"] .slRow')
+  await remaining.click()
+  assert.equal(await l('.ftAfterSession').count(), 0)
+  await b('End session', '.tmPane').click()
+  const after = l('.ftAfterSession')
+  assert.equal(await after.locator('select').inputValue(), 'review')
+  await shot('last-session')
+  await after.locator('select').selectOption('shipped')
+  assert.match(read(), /x-fledgent-status: review/)
+  await b('Save', '.ftAfterSession').click()
+  await until(() => read().includes('x-fledgent-status: shipped'), 'status after last session', 5000)
+  assert.match(read(), /custom: keep/)
+  assert.match(read(), /Keep this text\./)
+  assert.deepEqual(errors, [])
+})
+
+test(
+  'Review keeps each session’s files separate and leaves the task status alone',
+  { timeout: 60000 },
+  async (t) => {
+    const { p, w, l, b, list, read, shot, errors } = await taskSessions(t)
+    const original = read()
+    const cwd = w.dir('atlas-demo')
+    for (const [i, x] of (await list()).entries()) {
+      const file = 'src/work-' + i + '.ts'
+      const content = 'export const task = ' + i
+      const input = { file_path: path.join(cwd, file), content }
+      w.put('atlas-demo/' + file, content)
+      const log = w.talk(x.resume, cwd, [x.task])
+      for (const [type, part] of [
+        ['assistant', { type: 'tool_use', id: 'write', name: 'Write', input }],
+        ['user', { type: 'tool_result', tool_use_id: 'write', content: '' }],
+      ]) {
+        const message = { role: type, content: [part] }
+        const row = { sessionId: x.resume, cwd, timestamp: new Date().toISOString(), type, message }
+        if (type === 'user')
+          row.toolUseResult = { type: 'create', filePath: input.file_path, structuredPatch: [] }
+        fs.appendFileSync(log, JSON.stringify(row) + '\n')
+      }
+    }
+    await openTasks(p)
+    await l('.ftFilter select').selectOption('review')
+    await b('Review', '.ftCardFoot').click()
+    const picker = l('.ftResultSession select')
+    await picker.waitFor()
+    assert.equal(await picker.locator('option').count(), 2)
+    const files = l('.ftPanel .pvList')
+    await files.locator('[title="src/work-0.ts"]').waitFor()
+    await shot('task-review')
+    await files.locator('[title="src/work-0.ts"]').click()
+    await l('.ftPanel .pvCode').waitFor()
+    await picker.selectOption({ index: 1 })
+    await files.locator('[title="src/work-1.ts"]').waitFor()
+    assert.equal(await files.locator('[title="src/work-0.ts"]').count(), 0)
+    await b('Agent changes', '.ftPanel').click()
+    await l('.ftPanel .rnFile').filter({ hasText: 'work-1.ts' }).waitFor()
+    await shot('task-changes')
+    await p.setViewportSize({ width: 420, height: 770 })
+    await b('Details', '.ftPanel').click()
+    await b('Results', '.ftPanel').click()
+    await picker.waitFor()
+    assert(await l('.ftPanel > header').evaluate((e) => e.clientWidth >= e.scrollWidth))
+    await shot('task-review-small')
+    await b('Mark done', '.ftPanel').click()
+    await b('Cancel', '.ftFinish').click()
+    assert.equal(read(), original)
+    await b('Open run', '.ftPanel').click()
+    await l('.ftViewer .tmPane').waitFor()
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'Running can change a task and Manage checks sessions outside its own pane',
+  { timeout: 60000 },
+  async (t) => {
+    const { p, l, b, list, read, errors } = await taskSessions(t)
+    await l('#agentTab-running').click()
+    const card = l('.rnCard[data-state=idle] .rnOpen').first()
+    await card.press('Enter')
+    await b('Linked tasks (1)', '.rnPane').click()
+    const status = l('.ftSessionTasks select')
+    await status.selectOption('review')
+    await until(() => read().includes('x-fledgent-status: review'), 'status from Running', 5000)
+    await p.keyboard.press('Escape')
+    await openTasks(p)
+    await b('Manage', '.ftTabs').click()
+    await b('Linked tasks (1)', '.tmPane').click()
+    assert.equal(await status.inputValue(), 'review')
+    await status.selectOption('shipped')
+    const ask = l('.ftFinish')
+    await ask.waitFor()
+    assert.equal(await ask.locator('li').count(), 2)
+    await b('Cancel', '.ftFinish').click()
+    assert.equal((await list()).filter((x) => !x.ended).length, 2)
+    assert.match(read(), /x-fledgent-status: review/)
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'last-session prompt respects new links on disk and can be dismissed',
+  { timeout: 60000 },
+  async (t) => {
+    const { w, l, b, list, read, errors } = await taskSessions(t)
+    await b('Linked tasks (1)', '.tmPane').waitFor()
+    const previous = read()
+    const other = previous.replace('Publish the new page', 'Review the launch')
+    const file = w.put('atlas-demo/.tasks/t-002.md', other)
+    const done = other.replace('status: in-progress', 'status: shipped')
+    w.put('atlas-demo/.tasks/t-003.md', done)
+    for (const x of await list()) await w.ask({ op: 'terminalStop', id: x.id })
+    const after = l('.ftAfterSession')
+    await after.locator('select').nth(1).waitFor()
+    assert.equal(await after.locator('select').count(), 2)
+    await after.locator('select').first().selectOption('review')
+    await b('Keep current status').click()
+    await after.waitFor({ state: 'detached' })
+    assert.equal(read(), previous)
+    assert.equal(fs.readFileSync(file, 'utf8'), other)
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'Done checks resting sessions again on confirmation and keeps their history',
+  { timeout: 60000 },
+  async (t) => {
+    const { w, p, l, b, list, read, shot, errors } = await taskSessions(t)
+    await b('Linked tasks (1)', '.tmPane').click()
+    await l('.ftSessionTasks select').selectOption('shipped')
+    const ask = l('.ftFinish')
+    await ask.waitFor()
+    assert.equal(await ask.locator('li').count(), 2)
+    await b('Cancel', '.ftFinish').click()
+    assert.equal((await list()).filter((x) => !x.ended).length, 2)
+    assert.match(read(), /x-fledgent-status: in-progress/)
+    await openTasks(p)
+    await l('.ftCard').dragTo(l('[data-column=shipped] header'))
+    await b('Cancel', '.ftFinish').click()
+    await l('[data-column=in-progress] .ftCardBody').click()
+    await b('Mark done').click()
+    await ask.waitFor()
+    await shot('confirm-done')
+    const dir = path.join(w.env.CLAUDE_CONFIG_DIR, 'sessions')
+    const file = path.join(
+      dir,
+      fs.readdirSync(dir).find((name) => name.endsWith('.json')),
+    )
+    const client = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const activity = async (status, state) => {
+      fs.writeFileSync(file, JSON.stringify({ ...client, status }))
+      await until(
+        async () => (await list()).some((x) => x.resume === client.sessionId && x.look?.state === state),
+        state,
+        10000,
+      )
+    }
+    await activity('busy', 'working')
+    await l('.ftCardFoot [data-mood=review]').waitFor({ state: 'detached' })
+    await b('End and mark done').click()
+    await ask.getByRole('alert').waitFor()
+    assert.equal((await list()).filter((x) => !x.ended).length, 2)
+    assert.match(read(), /x-fledgent-status: in-progress/)
+    await b('Cancel', '.ftFinish').click()
+    await b('Mark done').click()
+    await l('.ftPage [role="alert"]').waitFor()
+    assert.equal(await ask.count(), 0)
+    await activity('idle', 'idle')
+    await b('Review', '.ftCardFoot').waitFor()
+    await b('Mark done').click()
+    await b('End and mark done').click()
+    await until(() => read().includes('x-fledgent-status: shipped'), 'done after confirmed exits', 10000)
+    assert.equal((await list()).filter((x) => x.ended?.stopped).length, 2)
+    await l('[data-column=shipped] .ftCard').waitFor()
+    assert.equal(await l('.ftAfterSession').count(), 0)
+    assert.match(read(), /x-fledgent-run-details/)
+    assert.deepEqual(errors, [])
+  },
+)
+
 test('switching projects drops the private handoff and keeps the request', async (t) => {
   const { w, id, compact, l, b, errors } = await project(t, { anotherProject: true })
   compact('For the first project only.')

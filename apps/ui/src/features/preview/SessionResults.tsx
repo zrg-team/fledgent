@@ -29,7 +29,10 @@ export function SessionResults({
   pick,
   external,
   close,
+  embedded,
 }: {
+  /** Task results already have a title and a close button. */
+  embedded?: boolean
   ctx: Ctx
   /** Where the session runs, if that is in the app. It gets the requests. */
   terminal?: AgentTerminal
@@ -80,20 +83,22 @@ export function SessionResults({
         <SiteView {...view} site={site} run={results?.run} refresh={refresh} />
       ) : (
         <>
-          <header className="pvTop">
-            <span className="tmTitle">
-              <b className="cut">{t('app.page_results')}</b>
-              <small className="cut">{t('preview.ofSession')}</small>
-            </span>
-            <span className="tmTools">
-              <Tool
-                icon={Maximize2}
-                label={t('preview.ofProject')}
-                act={() => ctx.openResults(ctx.a.id)}
-              />
-              <Tool icon={X} label={t('preview.close')} act={close} />
-            </span>
-          </header>
+          {!embedded && (
+            <header className="pvTop">
+              <span className="tmTitle">
+                <b className="cut">{t('app.page_results')}</b>
+                <small className="cut">{t('preview.ofSession')}</small>
+              </span>
+              <span className="tmTools">
+                <Tool
+                  icon={Maximize2}
+                  label={t('preview.ofProject')}
+                  act={() => ctx.openResults(ctx.a.id)}
+                />
+                <Tool icon={X} label={t('preview.close')} act={close} />
+              </span>
+            </header>
+          )}
           <Choices
             name="wide"
             label={t('app.page_results')}

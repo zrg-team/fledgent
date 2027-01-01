@@ -41,7 +41,11 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
   const queued = useMemo(() => queuedAnswers(team.questions), [team.questions])
   const scanned = useWork(id, useKept(live)),
     usual = useUsual(id)
-  const [sel, open] = useState<Selection>()
+  const [sel, open] = useState<Selection | undefined>(() =>
+    ctx.tab.startsWith('question/')
+      ? { pane: 'session', id: ctx.tab.slice('question/'.length) }
+      : undefined,
+  )
   const members = useShared(
     useMemo(
       () => withMembers(scanned, ctx.terminals.list, live?.runs ?? [], id, icon, team.members),

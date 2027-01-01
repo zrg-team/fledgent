@@ -1,13 +1,18 @@
 import { Link2, ListChecks } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { plainLine } from '../../components/writing/markdown'
 import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
+import { changeStatus } from './changeStatus'
+import { StatusSelect } from './Columns'
+import { FileProblem } from './FileProblem'
 import { Linked } from './Linked'
 import { useTaskLocation } from './location'
 import { columnOf, reference, sameSession, type Run, type Task } from './model'
 import { useFiles } from './store'
 import { byStage, TaskPalette } from './TaskPalette'
+import { sessionSteps } from './taskSessions'
 import { TaskRow } from './TaskRow'
 import { TaskSetup } from './TaskSetup'
 
@@ -18,7 +23,11 @@ export function SessionTasks({ ctx, id, run }: { ctx: Ctx; id: string; run: Run 
   const off = useTaskLocation(id)?.mode === 'off'
   const button = useRef<HTMLButtonElement>(null)
   const [open, show] = useState<'list' | 'link' | 'setup'>()
-  const close = () => show(undefined)
+  const [problem, report] = useState('')
+  const close = () => {
+    report('')
+    show(undefined)
+  }
   const isLinked = useCallback(
     (task: Task) => task.runs.some((r) => sameSession(r, run)),
     [run.client, run.id, run.key],
@@ -48,26 +57,85 @@ export function SessionTasks({ ctx, id, run }: { ctx: Ctx; id: string; run: Run 
       {open === 'list' && (
         <Popover at={button} close={close} label={label} align="right" name="ftSessionTasks">
           <h3>{label}</h3>
-          {linked.map((task) => (
-            <Linked
-              key={task.name}
-              label={t('tasks.removeLink')}
-              unlink={() =>
-                tasks.put({ ...task, runs: task.runs.filter((r) => !sameSession(r, run)) }, true)
-              }
-            >
-              <TaskRow
-                w={{ tasks }}
-                task={task}
-                open={() => {
-                  close()
-                  ctx.openTasks(id, 'details/' + task.name)
-                }}
-              />
-            </Linked>
-          ))}
-          {!linked.length && (
-            <p>{t(tasks.error || (tasks.loaded ? 'tasks.noLinkedTask' : 'common.reading'))}</p>
+          <FileProblem files={tasks} />
+          {problem && (
+            <p className="ftProblem" role="alert">
+              {problem}
+            </p>
+          )}
+          {linked.map((task) => {
+            const steps = sessionSteps(task, run)
+            return (
+              <Fragment key={task.name}>
+                <Linked
+                  label={t('tasks.removeLink')}
+                  unlink={() =>
+                    tasks.put({ ...task, runs: task.runs.filter((r) => !sameSession(r, run)) }, true)
+                  }
+                >
+                  <TaskRow
+                    w={{ tasks }}
+                    task={task}
+                    open={() => {
+                      close()
+                      ctx.openTasks(id, 'details/' + task.name)
+                    }}
+                  />
+                  <StatusSelect
+                    columns={tasks.columns}
+                    task={task}
+                    value={task.state}
+                    disabled={!!tasks.error}
+                    select={(state) => {
+                      report('')
+                      void changeStatus(tasks, task, state, t, report, (latest) =>
+                        tasks.put({ ...latest, state }, true),
+                      )
+                    }}
+                  />
+                </Linked>
+                {!!steps.length && (
+                  <div
+                    className="ftSessionSteps"
+                    role="group"
+                    aria-label={task.title + ' · ' + t('tasks.checklist')}
+                  >
+                    {steps.map(({ step, index }) => (
+                      <label key={index}>
+                        <input
+                          type="checkbox"
+                          checked={step.ok}
+                          disabled={!!tasks.error}
+                          onChange={() =>
+                            tasks.put(
+                              {
+                                ...task,
+                                checks: task.checks.map((x, i) =>
+                                  i === index ? { ...x, ok: !x.ok } : x,
+                                ),
+                              },
+                              true,
+                            )
+                          }
+                        />
+                        <span>
+                          {plainLine(step.text) || t('tasks.checklistStep') + ' ' + (index + 1)}
+                        </span>
+                        {step.session && (
+                          <Link2
+                            aria-label={t('tasks.linkedSteps')}
+                            data-tip={t('tasks.linkedSteps')}
+                          />
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            )
+          })}
+          {!linked.length && !tasks.error && (
+            <p>{t(tasks.loaded ? 'tasks.noLinkedTask' : 'common.reading')}</p>
           )}
           <button className="btn ghost small" disabled={!tasks.loaded} onClick={() => show('link')}>
             <Link2 /> {t('tasks.linkToTask')}

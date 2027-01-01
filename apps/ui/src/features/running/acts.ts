@@ -1,9 +1,10 @@
 import type { LiveAnswer } from '@fledgent/contracts'
 import { createContext, use, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Ctx } from '../../app/context'
+import { want } from '../../lib/wanted'
 import { running, terminal } from '../../services/api'
 import { showLive } from '../terminals/seen'
-import type { Kept, Task } from './model'
+import { titleOf, type Kept, type Task } from './model'
 
 /** What can be done with something that runs. Whoever does it hears of a problem from the page. */
 export type Acts = {
@@ -50,8 +51,17 @@ export function useMakeActs(ctx: Ctx, lookAgain: () => Promise<void>): Acts {
         }
       },
       async endSession(s) {
-        if (!s.terminal) await running.endSession(a.id, s.client, s.key!)
-        else {
+        if (!s.terminal) {
+          await running.endSession(a.id, s.client, s.key!)
+          want('endedOutside', {
+            agent: a.id,
+            client: s.client,
+            id: s.client + ':' + s.key,
+            key: s.key!,
+            title: titleOf(s) ?? s.key!,
+            at: s.since || s.started,
+          })
+        } else {
           await terminal.stop(s.terminal)
           await refresh()
         }

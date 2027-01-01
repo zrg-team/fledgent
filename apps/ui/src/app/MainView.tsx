@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import { DetailsFrame } from '../components/details/Beside'
 import { Projects } from '../features/projects/Projects'
-import { Terminals } from '../features/terminals/Terminals'
 import { part } from '../lib/part'
 import type { Ctx, MainPage } from './context'
 import { PageFrame } from './PageFrame'
@@ -9,6 +8,10 @@ import { Welcome } from './Welcome'
 
 /** Its pictures alone are as large as all other pages. */
 const Apps = part(() => import('../features/apps/Apps').then((m) => m.Apps), 'apps')
+const Terminals = part(
+  () => import('../features/terminals/Terminals').then((m) => m.Terminals),
+  'terminals',
+)
 const AppSettings = part(
   () => import('../features/settings/AppSettings').then((m) => m.AppSettings),
   'appSettings',

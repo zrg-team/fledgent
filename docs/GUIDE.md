@@ -333,7 +333,7 @@ The **Results** tab of a project shows what came out of the work: pages, picture
 
 ### What one session has made
 
-On the **Sessions** pages, the **Linked tasks** icon above a session shows how many tasks it belongs to. Select it for the list and click a task to open it. You can also link another task there, or point at one and remove its link. If Tasks is off in the project, the icon is dimmed and helps you set it up.
+In **Sessions** and in the session details on **Running**, **Linked tasks** shows how many tasks the session belongs to. Open the list and choose a status beside a task to move it on its board without leaving the conversation. Select a task title to open its details. You can also link another task there, or point at one and remove its link. If Tasks is off in the project, the icon is dimmed and helps you set it up.
 
 On the **Sessions** pages, the **Results** icon above a session shows only what this session has made or changed, right beside it. This also works for sessions in other windows and for earlier ones. The list has their code as well, which you can read with colors and line numbers, but not change.
 
@@ -457,6 +457,16 @@ Switching folders changes which files you see. It leaves the old files in place.
 
 **No status** holds tasks without a status. Choose **Add column** on the board or in a task's status menu. Drag a card within a column to reorder it or to another column to change its status. The highlighted space shows where the card will land. Press **Esc** to cancel a drag. Status headers stay visible as you scroll in **Board** and **List**. Drag a column header to reorder it. **No status** stays first. Use the **…** menu on any other column to rename, move or remove it. Removing a column moves its tasks to **No status**. **Counts as** determines whether tasks are ready, in progress or done. Only completed tasks unblock dependent work. Fledgent saves the column layout and card order in `fledgent-board.md` in the task folder after the first customization.
 
+A question on a task card takes you to the session that asked it. Choose **Needs you** in the filter to find tasks waiting for an answer. If a client supplies a question or an approval form, it opens in **Running**. If the client only signals that it is waiting, the conversation opens directly.
+
+On the board or list, **Review** appears when an unfinished task has no blockers and all its open sessions are resting in Fledgent. Use the **Ready for review** filter to find these tasks. Select **Review** to open the task’s **Results** tab. Choose a session to see its files and agent changes, or use **Open run** to return to the conversation. You can also open **Results** from any task with linked runs. Reviewing leaves the task in its current column.
+
+When you resume a session linked to completed tasks, choose **Reopen** to move them back to work. You can choose a different column for each task, including its current column to leave it done. **Keep done** dismisses the prompt without changing any task. Reopening keeps earlier runs in the task history.
+
+When you end the last open session of an unfinished task, Fledgent offers to update the status. Choose a column and **Save**, or select **Keep current status**. If the session was the last one for several tasks, you can update them together.
+
+When you move a task to **Done** or a custom column that counts as done, Fledgent checks its linked sessions. If they are all resting in Fledgent, review the list and choose **End and mark done**. Cancel to keep both the sessions and the task as they are. Saved conversations and task links stay available. Finish any work still running, answer pending questions and end sessions in other windows before completing the task.
+
 Click **Unassigned** or the names on a task card or list row. Check any combination of yourself, clients and team members. Uncheck a name to remove it or choose **Unassigned** to clear everyone.
 
 **New run** suggests the first assigned team member and their preferred client, or the first assigned client if the member has no preference. You can change either choice. Switching back to **Main** restores the project’s preferred client. Starting a run adds the chosen member to the task. If you run as **Main**, it adds the client instead. Everyone already assigned stays on the task. Linking an existing session leaves the assignees unchanged.
@@ -487,7 +497,7 @@ Use **Link run** to find an existing session by name, member or ID. Sessions tha
 
 Choose **New run** to review a first message and choose a client. A task can have several runs. In **Manage**, select a run to use its existing terminal. You can reply there while the terminal is running in Fledgent. A saved conversation opens in the session viewer.
 
-Use the link icon beside a checklist step to choose a session. Choosing another project session also links its run to the task. In **Manage**, select a run and choose **Link steps** to assign several steps to its session. Each step can point to one session. Click its name to open it or use the arrow to change or remove the link. Checking off a step keeps the link.
+Use the link icon beside a checklist step to choose a session. Choosing another project session also links its run to the task. In **Manage**, select a run and choose **Link steps** to assign several steps to its session. Each step can point to one session. Click its name to open it or use the arrow to change or remove the link. Checking off a step keeps the link. In the session, open **Linked tasks** to check or uncheck steps assigned to that conversation and shared steps that have no assignment. A link icon identifies the steps assigned to this session. Checking the final step leaves the task status up to you.
 
 Everything you add to a task can be taken off again. In **Details** and **Manage**, the broken link icon beside a run, child task, parent or linked task removes only the link. On the map, point at a row to see it. The session keeps running and the other task keeps its file. **Undo last edit** brings the link back for five seconds. Each run of a session has its own link, and a checklist step keeps its session until you choose **Unlink session** there. **Remove from task** takes off a handoff but keeps the summary in the store. Tags, assignees and steps are removed where you added them, and a mention with **Backspace**.
 

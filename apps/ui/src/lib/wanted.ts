@@ -1,8 +1,11 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { Run } from '../features/tasks/model'
 import type { Find } from '../features/terminals/find'
 
 /** What the search of the app leads to: one entry of a page, by its key or its ID. */
 export type Wanted = {
+  /** A session ended from Running, in a terminal outside Fledgent. */
+  endedOutside: Run & { agent: string }
   skill: string
   server: string
   rule: string

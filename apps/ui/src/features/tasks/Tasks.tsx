@@ -1,10 +1,11 @@
 import { useI18n } from '../../i18n/I18nProvider'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
   Check,
   Columns3,
   Copy,
+  FileCheck,
   FileCode,
   FileText,
   FolderOpen,
@@ -23,10 +24,15 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react'
+import type { LiveSession } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { Terminals } from '../terminals/Terminals'
 import { useOwn } from '../terminals/own'
 import { keyOf } from '../terminals/model'
+import { TaskResults } from './TaskResults'
+import { reply, TaskQuestions } from './TaskQuestions'
+import { openSessions, questionIndex, reviewIndex, type Pending } from './taskSessions'
+import { changeStatus } from './changeStatus'
 import { useBoardDrag } from './useBoardDrag'
 import { PriorityIcon, tagTint } from './Labels'
 import { ColumnButton, statusIcon, statusName } from './Columns'
@@ -72,7 +78,7 @@ const views = [
   ['Map', Network],
   ['Manage', SquareTerminal],
 ] as const
-const filters = ['all', 'ready', 'blocked', 'waiting', 'session', 'high', 'modified'] as const
+const filters = ['all', 'ready', 'review', 'blocked', 'waiting', 'session', 'high', 'modified'] as const
 const done = (t: Task) => t.checks.filter((c) => c.ok).length
 function Viewer({ ctx, source }: { ctx: Ctx; source: Source }) {
   const own = useOwn(ctx)
@@ -108,6 +114,8 @@ function TaskCard({
   pick,
   change,
   addChild,
+  review,
+  pending,
   selected,
   list = false,
 }: {
@@ -116,6 +124,8 @@ function TaskCard({
   pick: () => void
   change: Change
   addChild: () => void
+  review?: () => void
+  pending: Pending[]
   selected: boolean
   list?: boolean
 }) {
@@ -128,8 +138,12 @@ function TaskCard({
     finished = completed(t, w.tasks.columns),
     waiting = w.tasks.blocked(t),
     active = working(w, t)
-  const run = active.find((r) => status(resolve(w.sources, r)) === 'waiting') || active[0] || t.runs[0]
-  const mood = run && status(resolve(w.sources, run))
+  const run =
+    active.find((r) => status(resolve(w.sources, r)) === 'waiting') ||
+    active.find((r) => status(resolve(w.sources, r)) === 'working') ||
+    active[0] ||
+    t.runs[0]
+  const mood = pending.length ? 'waiting' : run && status(resolve(w.sources, run))
   const children = childTasks(w.tasks.items, t.name)
   const mark = (
     <small className="ftMark">
@@ -165,17 +179,19 @@ function TaskCard({
       {done(t)}/{t.checks.length}
     </small>
   )
-  const action = run
-    ? mood === 'waiting'
-      ? tr('tasks.needsYou')
-      : active.length && mood
-        ? tr(`terminals.mood_${mood === 'unknown' ? 'open' : mood}`)
-        : tr('tasks.viewRun')
-    : waiting.length
-      ? tr('tasks.blockedBy') + taskId(waiting[0])
-      : finished
-        ? tr('tasks.Done')
-        : tr('tasks.run')
+  const action = review
+    ? tr('tasks.review')
+    : run
+      ? mood === 'waiting'
+        ? tr('tasks.needsYou')
+        : active.length && mood
+          ? tr(`terminals.mood_${mood === 'unknown' ? 'open' : mood}`)
+          : tr('tasks.viewRun')
+      : waiting.length
+        ? tr('tasks.blockedBy') + taskId(waiting[0])
+        : finished
+          ? tr('tasks.Done')
+          : tr('tasks.run')
   const priority = <PriorityIcon value={t.priority} />
   const choose = () =>
     run
@@ -216,6 +232,7 @@ function TaskCard({
           </>
         )}
       </button>
+      {!list && !!pending.length && <TaskQuestions ctx={w.ctx} pending={pending} />}
       <div className="ftCardFoot">
         <Assignees w={w} t={t} change={change} card />
         <button
@@ -226,8 +243,15 @@ function TaskCard({
         >
           <ListPlus />
         </button>
-        <button disabled={!run && !waiting.length && finished} onClick={choose} data-mood={mood}>
-          {run ? (
+        <button
+          disabled={!run && !waiting.length && finished}
+          onClick={pending.length ? () => reply(w.ctx, pending[0]) : (review ?? choose)}
+          data-mood={review ? 'review' : mood}
+          data-tip={review && tr('tasks.readyForReview')}
+        >
+          {review ? (
+            <FileCheck />
+          ) : run ? (
             <SquareTerminal />
           ) : waiting.length ? (
             <LockKeyhole />
@@ -237,6 +261,7 @@ function TaskCard({
             <Play />
           )}
           {action}
+          {pending.length > 1 && ' · ' + pending.length}
         </button>
       </div>
     </article>
@@ -250,7 +275,7 @@ function Empty({ children }: { children: ReactNode }) {
     </div>
   )
 }
-export function Tasks({ ctx }: { ctx: Ctx }) {
+export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] }) {
   const { t: tr } = useI18n()
   const w = useWork(ctx, ctx.a.id),
     { id, tasks, location } = w
@@ -279,6 +304,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
   const filterNames = [
     tr('tasks.allTasks'),
     tr('tasks.readyToRun'),
+    tr('tasks.readyForReview'),
     tr('tasks.blocked'),
     tr('tasks.needsYou'),
     tr('tasks.inASession'),
@@ -288,19 +314,39 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
   const all = tasks.items,
     manage = view === 'Manage',
     map = view === 'Map'
+  const open = useMemo(
+    () => openSessions(id, ctx.terminals.list, ctx.outside.list),
+    [id, ctx.terminals.list, ctx.outside.list],
+  )
+  const questions = useMemo(() => questionIndex(open, sessions ?? []), [open, sessions])
+  const restingRun = useMemo(
+    () => reviewIndex([...open, ...w.sources.filter((s) => s.stored?.runs)]),
+    [open, w.sources],
+  )
+  const review = (task: Task) =>
+    !completed(task, cols) && !tasks.blocked(task).length && !questions(task).length
+      ? restingRun(task)
+      : undefined
   const current = tasks.get(selected) ?? (manage ? all[0] : undefined)
   // On the map without one, all tasks are in view.
   const focused = current ?? (map ? tasks.get(focus) : undefined)
   const page = useRef<HTMLDivElement>(null)
   const live = current && working(w, current)
+  const pending = current ? questions(current) : []
   const isDone = current && completed(current, cols)
   const doneCount = all.filter((t) => completed(t, cols)).length
   const r =
     current?.runs.find((x) => x.id === run) ||
     live?.find((x) => status(resolve(w.sources, x)) === 'waiting') ||
+    live?.find((x) => status(resolve(w.sources, x)) === 'working') ||
     live?.[0] ||
     current?.runs[0]
   const source = r && resolve(w.sources, r)
+  const reviewing = pane === 'Results' && r
+  function leaveResults(next = 'Details') {
+    if (reviewing) showRun('')
+    tab(next)
+  }
   const pick = (name: string) => {
     trail([])
     showChild(false)
@@ -383,7 +429,9 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
       if (
         e.key !== 'Escape' ||
         document.querySelector('dialog[open], .popAt, .ftStyles, [data-dragging]') ||
-        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable],.tmMain')
+        (e.target as HTMLElement)?.closest?.(
+          'input,textarea,select,[contenteditable],.tmMain,.pvBeside',
+        )
       )
         return
       e.stopPropagation()
@@ -398,12 +446,18 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     const before = tasks.get(t.name)
     if (!before) return
     if (patch.state !== undefined && patch.state !== before.state) {
-      const lock = tasks.blocked(before)[0]
-      const stage = columnOf(cols, patch.state).stage
-      if (stage !== 'todo' && lock)
-        return alert(tr('tasks.finish') + taskId(lock) + ' ' + tr('tasks.first'))
-      if (stage === 'done' && working(w, before).length) return alert(tr('tasks.finishOrStopTheActive'))
-    }
+      void changeStatus(
+        tasks,
+        before,
+        patch.state,
+        tr,
+        alert,
+        (latest) => save(latest, patch, group, order),
+        w.sources,
+      )
+    } else save(before, patch, group, order)
+  }
+  function save(before: Task, patch: Partial<Task>, group?: object, order?: string[]) {
     const changedTask = Object.entries(patch).some(([k, v]) => before[k as keyof Task] !== v)
     if (!changedTask && !order) return
     const oldOrder = order && tasks.order
@@ -463,10 +517,12 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         return (
           columnOf(cols, t.state).stage === 'todo' && !tasks.blocked(t).length && !working(w, t).length
         )
+      case 'review':
+        return !!review(t)
       case 'blocked':
         return !!tasks.blocked(t).length
       case 'waiting':
-        return working(w, t).some((r) => status(resolve(w.sources, r)) === 'waiting')
+        return !!questions(t).length
       case 'session':
         return !!t.runs.length
       case 'high':
@@ -542,6 +598,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
     )
   const fields = current && (
     <>
+      <TaskQuestions ctx={ctx} pending={pending} />
       <ParentTask w={w} task={current} pick={pick} change={change} />
       <TextFields w={w} t={current} change={change} pick={actions.pick} />
       <Properties w={w} t={current} change={change} />
@@ -735,21 +792,33 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                         <Plus />
                       </button>
                     </header>
-                    {group.map((t) => (
-                      <TaskCard
-                        key={t.name}
-                        w={w}
-                        t={t}
-                        selected={t === current}
-                        list={view === 'List'}
-                        pick={() => pick(t.name)}
-                        change={(patch) => update(t, patch)}
-                        addChild={() => {
-                          pick(t.name)
-                          showChild(true)
-                        }}
-                      />
-                    ))}
+                    {group.map((t) => {
+                      const ready = review(t)
+                      return (
+                        <TaskCard
+                          pending={questions(t)}
+                          review={
+                            ready &&
+                            (() => {
+                              pick(t.name)
+                              showRun(ready.id)
+                              tab('Results')
+                            })
+                          }
+                          key={t.name}
+                          w={w}
+                          t={t}
+                          selected={t === current}
+                          list={view === 'List'}
+                          pick={() => pick(t.name)}
+                          change={(patch) => update(t, patch)}
+                          addChild={() => {
+                            pick(t.name)
+                            showChild(true)
+                          }}
+                        />
+                      )
+                    })}
                     {view === 'Board' && !group.length && (
                       <button className="ftText ftHere" onClick={() => add(i)}>
                         <Plus />
@@ -802,13 +871,27 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
         ) : (
           <aside className="ftPanel" aria-label={tr('tasks.taskDetails')}>
             <header>
-              <div className="ftTabs">
+              <div className="ftTabs" data-results={!!r}>
                 {['Details', 'Markdown'].map((key, i) => (
-                  <button key={key} aria-pressed={pane === key} onClick={() => tab(key)}>
+                  <button key={key} aria-pressed={pane === key} onClick={() => leaveResults(key)}>
                     {i ? <FileCode /> : <ListChecks />}
                     {key === 'Details' ? tr('tasks.details') : key}
                   </button>
                 ))}
+                {r && (
+                  <button
+                    aria-pressed={!!reviewing}
+                    aria-label={tr('app.page_results')}
+                    data-tip={tr('app.page_results')}
+                    onClick={() => {
+                      showRun(r.id)
+                      tab('Results')
+                    }}
+                  >
+                    <FileCheck />
+                    <span>{tr('app.page_results')}</span>
+                  </button>
+                )}
               </div>
               <div className="ftSpacer" />
               {feedback}
@@ -835,8 +918,16 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                 <X />
               </button>
             </header>
-            <div className="ftBody" ref={scroll} key={current.name}>
-              {pane === 'Details' ? (
+            <div className={reviewing ? 'ftResults' : 'ftBody'} ref={scroll} key={current.name}>
+              {reviewing ? (
+                <TaskResults
+                  w={w}
+                  task={current}
+                  run={reviewing}
+                  choose={showRun}
+                  close={() => leaveResults()}
+                />
+              ) : pane !== 'Markdown' ? (
                 <>
                   {history.length > 0 && (
                     <button
@@ -881,7 +972,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               {doneColumn && (
                 <button
                   className="btn"
-                  disabled={!!live?.length || (!!tasks.blocked(current).length && !isDone)}
+                  disabled={!!tasks.blocked(current).length && !isDone}
                   onClick={() => change({ state: isDone ? reopenColumn.id : doneColumn.id })}
                 >
                   <Check />
@@ -890,14 +981,22 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
               )}
               <button
                 className="btn primary"
-                onClick={() => (live?.length ? actions.manage(current, r) : launch())}
+                onClick={() =>
+                  !reviewing && pending.length
+                    ? reply(ctx, pending[0])
+                    : reviewing || live?.length
+                      ? actions.manage(current, r)
+                      : launch()
+                }
               >
-                {live?.length ? <ArrowUpRight /> : <Play />}
-                {live?.length
-                  ? status(source) === 'waiting'
-                    ? tr('tasks.reply')
-                    : tr('tasks.openRun')
-                  : tr('tasks.newRun')}
+                {pending.length || reviewing || live?.length ? <ArrowUpRight /> : <Play />}
+                {!reviewing && pending.length
+                  ? tr('tasks.reply')
+                  : reviewing || live?.length
+                    ? status(source) === 'waiting'
+                      ? tr('tasks.reply')
+                      : tr('tasks.openRun')
+                    : tr('tasks.newRun')}
               </button>
             </footer>
           </aside>

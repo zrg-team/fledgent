@@ -18,6 +18,7 @@ import { part, warm } from '../../lib/part'
 import { StartAgent } from '../terminals/StartAgent'
 import { close, dialog, openSource, resolve, useDialog, useWork, type Dialog, type Work } from './work'
 import { useLatestNotes, useSessionNotes } from './compacts'
+import { FinishSessions, SessionEvents } from './SessionStatus'
 import { FileProblem } from './FileProblem'
 import { HandoffNote, taskTitle, toggle } from './HandoffNote'
 import { selection } from './selection'
@@ -58,7 +59,12 @@ export function Handoffs({ ctx }: { ctx: Ctx }) {
       {[...ids].map((id) => (
         <Watch key={id} ctx={ctx} id={id} />
       ))}
-      {d && <Picker key={[d.id, d.view, d.run?.id, d.note, d.task].join()} ctx={ctx} d={d} />}
+      <SessionEvents ctx={ctx} paused={!!d} />
+      {d?.view === 'finish' ? (
+        <FinishSessions ctx={ctx} choice={d} />
+      ) : (
+        d && <Picker key={[d.id, d.view, d.run?.id, d.note, d.task].join()} ctx={ctx} d={d} />
+      )}
     </>
   )
 }

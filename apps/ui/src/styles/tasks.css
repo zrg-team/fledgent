@@ -719,6 +719,40 @@
   text-transform: capitalize;
   white-space: nowrap;
 }
+.ftQuestion {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 0;
+  gap: 8px;
+  color: var(--caution);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ftQuestion svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.ftQuestion span {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ftCard .ftQuestion {
+  padding: 0 13px 10px;
+}
+.ftCard .ftQuestion b {
+  display: none;
+}
+.ftQuestion:hover span {
+  text-decoration: underline;
+}
+.ftCardFoot button[data-mood='review'],
 .ftCardFoot button[data-mood='waiting'],
 .ftRun[data-mood='waiting'] em {
   color: var(--caution);
@@ -795,6 +829,38 @@
   width: 38px;
   height: 38px;
   color: var(--accent);
+}
+.ftResults {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.ftResultSession {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 6px;
+  min-width: 0;
+}
+.ftResultSession strong {
+  min-width: 0;
+}
+@container taskPanel (max-width: 510px) {
+  .ftTabs[data-results='true'] svg {
+    display: none;
+  }
+  .ftTabs[data-results='true'] ~ .ftFeedback {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@container taskPanel (max-width: 370px) {
+  .ftTabs[data-results='true'] button span {
+    display: none;
+  }
+  .ftTabs[data-results='true'] button[aria-label] svg {
+    display: block;
+  }
 }
 .ftPanel > header {
   padding: 14px 16px 15px 20px;
@@ -2165,8 +2231,44 @@ input.ftAdd:focus {
 /* The tasks of a session, at its button. */
 .ftSessionTasks {
   display: grid;
-  width: min(340px, calc(100vw - 16px));
+  grid-template-columns: minmax(0, 1fr);
+  width: min(440px, calc(100vw - 16px));
   padding: 8px;
+}
+.ftStatusSelect {
+  flex: none;
+  width: min(144px, 39%);
+  min-width: 0;
+  height: 30px;
+  padding-block: 3px;
+  padding-left: 8px;
+  font-size: 12px;
+}
+.ftSessionTasks .ftLinked {
+  padding-block: 2px;
+}
+.ftSessionTasks .ftChild > svg,
+.ftSessionTasks .ftChild > small {
+  flex: none;
+}
+.ftFinish,
+.ftAfterSession {
+  width: min(470px, 94vw);
+  overflow-wrap: anywhere;
+}
+.ftFinish ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ftFinish li,
+.ftAfterSession .ftBetween {
+  padding-block: 6px;
+  border-top: 1px solid var(--hair);
+}
+.ftFinish .ftActions,
+.ftAfterSession .ftActions {
+  justify-content: flex-end;
 }
 .ftSessionTasks h3 {
   padding: 5px 6px 6px;
@@ -2182,6 +2284,36 @@ input.ftAdd:focus {
   .ftSessionTasks .ftLinked:not(:hover, :focus-within) > .ftUnlink {
     opacity: 0;
   }
+}
+.ftSessionSteps {
+  padding: 0 8px 6px 26px;
+}
+.ftSessionSteps label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 5px;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ftSessionSteps input {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.ftSessionSteps input:checked + span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.ftSessionSteps svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 3px 0 0 auto;
+  color: var(--muted);
 }
 .ftSessionTasks > p {
   padding: 2px 6px 8px;

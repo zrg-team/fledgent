@@ -3,7 +3,6 @@ import { Grown } from '../features/grown/Grown'
 import { Overview } from '../features/overview/Overview'
 import { Preview } from '../features/preview/Preview'
 import { FolderGone } from '../features/projects/FolderGone'
-import { AgentTerminals } from '../features/terminals/AgentTerminals'
 import { runningIn } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import type { LiveState } from '../lib/useLive'
@@ -19,6 +18,10 @@ import { useNews } from './useNews'
 import { ScreenFrame } from './ScreenFrame'
 import { ViewBar } from './ViewBar'
 
+const AgentTerminals = part(
+  () => import('../features/terminals/AgentTerminals').then((m) => m.AgentTerminals),
+  'agentTerminals',
+)
 const Running = part(() => import('../features/running/Running').then((m) => m.Running), 'running')
 const Team = part(() => import('../features/team/Team').then((m) => m.Team), 'team')
 const Tasks = part(() => import('../features/tasks/Tasks').then((m) => m.Tasks), 'tasks')
@@ -41,7 +44,7 @@ const Shown = memo(function Shown({
     return <Overview key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} now={live} />
   if (page === 'agentTerminals') return <AgentTerminals ctx={ctx} />
   if (page === 'team') return <Team key={ctx.a.id} ctx={ctx} />
-  if (page === 'tasks') return <Tasks key={ctx.a.id} ctx={ctx} />
+  if (page === 'tasks') return <Tasks key={ctx.a.id} ctx={ctx} sessions={live.live?.sessions} />
   if (page === 'running') return <Running ctx={ctx} now={live} />
   if (page === 'results') return <Preview ctx={ctx} />
   if (page === 'files') return <Files ctx={ctx} />

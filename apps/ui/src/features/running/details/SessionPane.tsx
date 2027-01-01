@@ -13,6 +13,7 @@ import { More } from '../../../components/More'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { resumeCommand } from '../../../lib/commands'
+import { TasksButton } from '../../tasks/TasksButton'
 import { HandoffButton } from '../../tasks/HandoffButton'
 import { sourceOfRun } from '../../terminals/source'
 import { canClose, useActs } from '../acts'
@@ -48,6 +49,13 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
   const from = run && !match ? sourceOfRun(run) : key ? { client: s.client, key } : undefined
   const talks = !!run || !!from
   const linked = !!s.terminal || !!s.key
+  const session = {
+    client: s.client,
+    key: s.key ?? undefined,
+    id: s.terminal || s.client + ':' + s.key,
+    title,
+    at: s.since || s.started,
+  }
   const asker = s.asks && !s.ended ? (s as Asker) : undefined
   const ask = asker && (
     <section className="rnAskPart" aria-label={t(askName(asker.asks), { client: names[s.client] })}>
@@ -80,6 +88,7 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
               {names[s.client]} · {originOf(s, t).name}
             </small>
           </div>
+          {linked && !isOwnRun(s) && <TasksButton ctx={ctx} id={ctx.a.id} run={session} />}
         </div>
         {talks && (
           <Choices
@@ -121,19 +130,7 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
               words
             />
           )}
-          {!run && (
-            <HandoffButton
-              words
-              id={ctx.a.id}
-              run={{
-                client: s.client,
-                key: s.key ?? undefined,
-                id: s.terminal || s.client + ':' + s.key,
-                title,
-                at: s.since || s.started,
-              }}
-            />
-          )}
+          {!run && <HandoffButton words id={ctx.a.id} run={session} />}
           {!s.ended && (
             <button className={asker ? 'btn' : 'btn primary'} onClick={() => openSession(s)}>
               {t('running.openInSessions')}

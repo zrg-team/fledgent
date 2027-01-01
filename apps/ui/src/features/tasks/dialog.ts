@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { Handoff, Run } from './model'
+import type { Handoff, Run, Source, Task } from './model'
+import type { Folder } from './store'
 
 export type Dialog = {
   id: string
@@ -11,9 +12,17 @@ export type Dialog = {
   preview?: Handoff
   run?: Run
 }
-let shown: Dialog | undefined
+export type Finish = {
+  view: 'finish'
+  tasks: Folder<'tasks'>
+  task: Task
+  state: string
+  sessions: Source[]
+  apply: (current: Task) => void
+}
+let shown: Dialog | Finish | undefined
 const observers = new Set<() => void>()
-export function dialog(value?: Dialog) {
+export function dialog(value?: Dialog | Finish) {
   shown = value
   observers.forEach((fn) => fn())
 }
