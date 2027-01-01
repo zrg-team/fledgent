@@ -107,5 +107,27 @@ Fl.ui = (() => {
     }
     requestAnimationFrame(step)
   }
-  return { calm, beat, h, from, icon, number, bit, folder, logo, logos, typed, count }
+  /** A dialog scrolls one screenful at a time, without moving the page behind it.
+   * Measure the remaining content without the button so it can disappear at the end. */
+  function scrollHint(page) {
+    const more = h('button.scroll-more', {
+      type: 'button', hidden: true,
+      onclick: () => page.scrollBy({ top: page.clientHeight * 0.8, behavior: calm() ? 'instant' : 'smooth' }),
+    }, matchMedia('(hover: none)').matches ? 'Swipe up for more' : 'Scroll for more', icon('arrow-up'))
+    page.after(more)
+    const showMore = () => {
+      const left = page.scrollHeight - page.clientHeight - page.scrollTop
+      more.hidden = left <= more.offsetHeight + 2
+    }
+    const observer = new ResizeObserver(() => requestAnimationFrame(showMore))
+    const watch = () => {
+      observer.disconnect()
+      observer.observe(page)
+      for (const child of page.children) observer.observe(child)
+    }
+    new MutationObserver(watch).observe(page, { childList: true })
+    watch()
+    page.addEventListener('scroll', showMore, { passive: true })
+  }
+  return { calm, beat, scrollHint, h, from, icon, number, bit, folder, logo, logos, typed, count }
 })()
