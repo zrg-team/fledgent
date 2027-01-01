@@ -11,7 +11,7 @@ import {
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
-import { useTaskLocation } from '../tasks/location'
+import { folderProblem, useTaskLocation } from '../tasks/location'
 import { owner } from '../tasks/model'
 import { useFiles } from '../tasks/store'
 import { useTeam } from '../team/store'
@@ -27,17 +27,14 @@ export function TaskSummary({ ctx }: { ctx: Ctx }) {
   const tasks = useFiles(a.id, 'tasks')
   const team = useTeam(a.id)
   const { members } = team
-  const progress = useMemo(
-    () => progressOf(tasks.items, tasks.columns),
-    [tasks.items, tasks.columns],
-  )
+  const progress = useMemo(() => progressOf(tasks.items, tasks.columns), [tasks.items, tasks.columns])
   const { done, total, working, todo, blocked, first } = progress
   const off = location?.mode === 'off'
   const warning = tasks.error || (failed && !location ? 'tasks.readError' : '')
   const status = off
     ? t('tasks.tasksIsOff')
     : warning
-      ? t(warning)
+      ? folderProblem(warning, t)
       : !tasks.loaded
         ? t('tasks.readingTasks')
         : ''

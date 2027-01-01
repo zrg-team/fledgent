@@ -1,5 +1,6 @@
 export const errors = {
-  skillCompatibility: 'Adding a 13th skill will prevent Fledgent 0.21.0 from listing any projects in this home. Update all open copies before continuing.',
+  skillCompatibility:
+    'Adding a 13th skill will prevent Fledgent 0.21.0 from listing any projects in this home. Update all open copies before continuing.',
   projectJson: 'The saved project contains incomplete or invalid JSON.',
   projectName: 'The saved project name is missing or invalid.',
   projectData: 'The saved project data does not match the expected format.',
@@ -183,12 +184,15 @@ export const errors = {
   folderNotEmpty:
     'This folder already has files. Choose another name, or add it as an existing project.',
   folderNotMade: 'The folder could not be created. {detail}',
-  taskGitTracked:
-    'Git already tracks files in .tasks/. Choose Fledgent’s private folder or stop tracking those files in Git before trying again.',
-  taskExclusionUnavailable:
-    'Fledgent could not verify that source control skips .tasks/. Choose Fledgent’s private folder or check your ignore rules.',
-  taskGitUnavailable:
-    'Git could not exclude .tasks/. Check that this is a Git repository and its local exclude file is writable. Check for conflicting ignore rules.',
+  controlFollowed:
+    '{system} already follows files in {folder}/. Stop that there first, or choose Fledgent’s private folder.',
+  controlRefused:
+    'Fledgent could not confirm that {system} leaves {folder}/ out. Check its ignore rules, or choose Fledgent’s private folder.',
+  controlMissing:
+    'The program of {system} is not installed on this computer, so nobody can confirm the rule. Install it, or choose Fledgent’s private folder.',
+  controlAsk:
+    'The rule for {system} counts for more than this project, so Fledgent only adds {folder} to it when you agree.',
+  controlNone: 'This project is not in source control yet, so {folder}/ can’t be left out of it.',
   gitFailed: 'Git could not start a repository in the new folder. {detail}',
   runnerMissing: '{name} is not installed on this computer, so this server can not start.',
   appMissing: 'This app is not part of this version of Fledgent.',

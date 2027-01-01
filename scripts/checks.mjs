@@ -31,6 +31,7 @@ const same = RegExp(
     '^(apps|packages|tests|evals|docs)/',
     '^engines/(app/contracts|tools/tools)\\.json$',
     '^scripts/(contracts|cover|notes|notes-look|notices|picture|publish|release|tools|ui|version|try-\\w+)\\.mjs$',
+    '^scripts/source-control\\.sh$',
     '^tsconfig\\.json$',
   ].join('|'),
 )

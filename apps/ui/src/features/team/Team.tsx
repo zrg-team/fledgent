@@ -5,6 +5,7 @@ import type { Ctx } from '../../app/context'
 import { teamRequest, demo } from '../../services/api'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useSteady } from '../../lib/useSteady'
+import { folderProblem } from '../tasks/location'
 import { useTeamTasks } from '../tasks/team'
 import { StartAgent } from '../terminals/StartAgent'
 import { useTeam, saveTeam, refreshTeam, teamOf } from './store'
@@ -110,12 +111,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
     })
   }
   /** Tasks follow the name. The member that it was before comes back with Undo. */
-  function replace(
-    id: string,
-    next: (m: TeamMember) => TeamMember,
-    undoing = false,
-    expected?: number,
-  ) {
+  function replace(id: string, next: (m: TeamMember) => TeamMember, undoing = false, expected?: number) {
     let was: TeamMember | undefined
     return save(
       (list) => {
@@ -247,15 +243,11 @@ export function Team({ ctx }: { ctx: Ctx }) {
   // The cards are only drawn again when something about their member is new.
   const now = useRef(ctx)
   now.current = ctx
-  const openOne = useCallback<OpenSession>(
-    (...which) => openMemberSession(now.current, ...which),
-    [],
-  )
+  const openOne = useCallback<OpenSession>((...which) => openMemberSession(now.current, ...which), [])
   const free = tasks.ready ? tasks.open.filter((t) => !t.owners.length) : []
   const [designer, design] = useState(() => openSetups.get(a.id))
   const [starter, prefill] = useState<string | { member: string; returnTo?: string }>('')
-  const quick =
-    typeof starter === 'string' ? undefined : members.find((m) => m.id === starter.member)
+  const quick = typeof starter === 'string' ? undefined : members.find((m) => m.id === starter.member)
   const initialPrompt = typeof starter === 'string' ? starter : quick && '@' + quick.name + ' '
   function setup(id = '', prompt: typeof starter = '') {
     close()
@@ -288,9 +280,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
         })
         .catch(() => {
           if (!gone)
-            verify(
-              Object.fromEntries(clients.map((c) => [c, false])) as NonNullable<View['available']>,
-            )
+            verify(Object.fromEntries(clients.map((c) => [c, false])) as NonNullable<View['available']>)
         })
     }
     check()
@@ -384,7 +374,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
           )}
           {tasks.error && (
             <div className="teamMessage bad">
-              {t(tasks.error)}
+              {folderProblem(tasks.error, t)}
               <button className="link" onClick={tasks.retry}>
                 {t('team.retry')}
               </button>
@@ -547,12 +537,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
         />
       )}
       {dialog?.kind === 'run' && editing && (
-        <StartAgent
-          ctx={ctx}
-          from={{ id: a.id, member: editing.id }}
-          close={close}
-          submit={ctx.submit}
-        >
+        <StartAgent ctx={ctx} from={{ id: a.id, member: editing.id }} close={close} submit={ctx.submit}>
           {null}
         </StartAgent>
       )}

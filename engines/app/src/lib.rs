@@ -3,6 +3,7 @@ pub mod agent;
 pub mod clients;
 pub mod command;
 pub mod contracts;
+pub mod control;
 pub mod desktop;
 pub mod fault;
 pub mod helpers;

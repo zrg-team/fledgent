@@ -1,6 +1,7 @@
 import type { Translator } from '@fledgent/i18n'
 import { live, terminal } from '../../services/api'
 import { dialog } from './dialog'
+import { folderProblem } from './location'
 import { columnOf, resolve, taskId, type Source, type Task } from './model'
 import type { Folder } from './store'
 import { linkedSessions, openSessions, questionIndex, resting } from './taskSessions'
@@ -14,7 +15,7 @@ export async function currentSessions(id: string) {
 }
 
 export function statusProblem(tasks: Tasks, task: Task, state: string, t: Translator) {
-  if (tasks.error) return t(tasks.error)
+  if (tasks.error) return folderProblem(tasks.error, t)
   const column = tasks.columns.find((c) => c.id === state)
   if (!column) return t('tasks.statusChanged')
   const lock = column.stage !== 'todo' && tasks.blocked(task)[0]

@@ -3,8 +3,8 @@
 //! The `gh` of the user asks, as it is signed in, and nobody sees its token here. Only the Running
 //! page wants to know this, while it is open, and a switch of the project turns it off. The page can
 //! ask as often as it likes: whether GitHub is asked again is decided here.
-use super::files::Git;
 use crate::{
+    control::Git,
     fault::Res,
     home::World,
     paths::shown,

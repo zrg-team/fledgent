@@ -49,6 +49,8 @@ test('only the systems and programs that a change can break are checked', () => 
   // Programs, and those that use them
   assert.deepEqual(found(page, 'engines/live/src/main.rs'), [all, 'live'])
   assert.deepEqual(found('engines/meter/src/lib.rs'), [all, 'live meter'])
+  assert.deepEqual(found('engines/files/src/lib.rs'), [all, 'app files'])
+  assert.deepEqual(found('scripts/source-control.sh'), [linux, ''])
   assert.deepEqual(found('engines/js/src/lib.rs'), [all, 'app find js tools'])
   assert.deepEqual(found('engines/freehand/router.py'), [all, 'app'])
   assert.deepEqual(found('scripts/python.mjs'), [all, ''])

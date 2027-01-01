@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { TaskExclusion, TaskLocation, WorkFolder } from '@fledgent/contracts'
-import { toText } from '@fledgent/i18n'
+import { toText, translateText, type Translator } from '@fledgent/i18n'
 import { demo, workFiles } from '../../services/api'
 import { useI18n } from '../../i18n/I18nProvider'
 
@@ -8,15 +8,29 @@ export function inProject(location?: TaskLocation) {
   return location?.mode === 'project' || location?.mode === 'ignored'
 }
 
-export type Exclusion = TaskExclusion | 'checking' | 'chooseFolder' | 'noGit'
+/** What the systems around a project say, or why nobody asked them. */
+export type Exclusion = TaskExclusion | 'checking' | 'chooseFolder' | 'noGit' | 'failed'
 
-export function canExclude(status: Exclusion) {
-  return status === 'git' || status === 'svn'
-}
+/** The systems whose rule counts for more than this project, so the user has to agree first. */
+export const asking = (status: Exclusion) =>
+  typeof status === 'string' ? [] : status.filter((x) => x.state === 'computer' || x.state === 'team')
+/** The first system that can't leave the folder out. */
+export const blocking = (status: Exclusion) =>
+  typeof status === 'string'
+    ? undefined
+    : status.find((x) => x.state === 'followed' || x.state === 'missing' || x.state === 'refused')
+export const canExclude = (status: Exclusion) =>
+  typeof status !== 'string' && status.length > 0 && !blocking(status)
+/** Whether a choice still waits for that yes. */
+export const unanswered = (value: TaskLocation, status: Exclusion) =>
+  value.mode === 'ignored' && asking(status).some((x) => !value.agreed?.includes(x.name))
+
+/** A new project with a repository of its own, before it is there. */
+export const gitAlone: TaskExclusion = [{ name: 'git', title: 'Git', state: 'ready' }]
 
 /** Probe only for the current picker, never for all projects in the list. */
 export function useTaskExclusion(id?: string, root?: string): Exclusion {
-  const [result, set] = useState<{ id?: string; root?: string; status: TaskExclusion }>()
+  const [result, set] = useState<{ id?: string; root?: string; status: Exclusion }>()
   useEffect(() => {
     if (demo || (!id && !root)) return
     let latest = 0
@@ -25,7 +39,7 @@ export function useTaskExclusion(id?: string, root?: string): Exclusion {
       const project = id ? { id } : { root: root! }
       void workFiles.exclusion(project).then(
         (status) => request === latest && set({ id, root, status }),
-        () => request === latest && set({ id, root, status: 'unavailable' }),
+        () => request === latest && set({ id, root, status: 'failed' }),
       )
     }
     check()
@@ -36,18 +50,22 @@ export function useTaskExclusion(id?: string, root?: string): Exclusion {
     }
   }, [id, root])
   if (!id && !root) return 'chooseFolder'
-  if (demo) return 'git'
+  if (demo) return gitAlone
   return result && result.id === id && result.root === root ? result.status : 'checking'
 }
 
+/** What source control said against a choice. Everything else is a folder that can't be opened. */
 export function exclusionProblem(error: unknown) {
   const detail = toText(error)
-  if (typeof detail !== 'string') {
-    if (detail.code === 'taskExclusionUnavailable') return 'errors.taskExclusionUnavailable' as const
-    if (detail.code === 'taskGitTracked') return 'errors.taskGitTracked' as const
-    if (detail.code === 'taskGitUnavailable') return 'errors.taskGitUnavailable' as const
-  }
-  return undefined
+  return typeof detail !== 'string' && detail.code.startsWith('control') ? detail : undefined
+}
+
+/** What a folder of tasks or handoffs says when it could not be read or saved. */
+export function folderProblem(
+  error: 'tasks.readError' | 'tasks.saveError' | NonNullable<ReturnType<typeof exclusionProblem>>,
+  t: Translator,
+) {
+  return typeof error === 'string' ? t(error) : translateText(error, t)
 }
 
 const locations = new Map<string, WorkFolder>()
@@ -133,6 +151,6 @@ export function useTaskSettings(id: string) {
       wait(false)
     }
   }
-  const problem = !error ? undefined : t(error === true ? 'tasks.couldNotOpenThisFolder' : error)
-  return { value, enabled, destination, busy, error: problem, failed, apply }
+  const problem = error === true ? t('tasks.couldNotOpenThisFolder') : error && translateText(error, t)
+  return { value, enabled, destination, busy, error: problem || undefined, failed, apply }
 }

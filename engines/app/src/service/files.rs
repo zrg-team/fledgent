@@ -1,11 +1,6 @@
 //! Project files are only read over the authenticated app channel. The preview server keeps
 //! its own allowlist, even when a file has both a source and a rendered view.
 mod lines;
-mod task_exclusion;
-mod task_git;
-mod task_svn;
-pub(super) use task_git::Git;
-pub(super) use task_exclusion::availability;
 mod workspace;
 pub(crate) use workspace::task_folder;
 
@@ -36,7 +31,12 @@ const PAGE: usize = 1024;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum FilesAsk {
-    FilesTaskSettings { mode: String, folder: Option<String> },
+    FilesTaskSettings {
+        mode: String,
+        folder: Option<String>,
+        #[serde(default)]
+        agreed: Vec<String>,
+    },
     FilesWorkspace { area: String, since: Option<String> },
     FilesWriteNote { area: String, path: String, name: String, revision: String, text: String },
     FilesAddImage { path: String, name: String, data: String },

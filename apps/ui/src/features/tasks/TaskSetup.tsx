@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { TaskLocation } from '@fledgent/contracts'
-import { FolderOpen, ListChecks, LoaderCircle } from 'lucide-react'
+import { Check, FolderOpen, ListChecks, LoaderCircle } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { Notice } from '../../components/Notice'
 import { Pick, type PickItem } from '../../components/Pick'
@@ -8,18 +8,43 @@ import { Setting } from '../../components/Setting'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { canPick, folder } from '../../services/api'
-import { canExclude, useTaskExclusion, useTaskSettings, type Exclusion } from './location'
+import {
+  asking,
+  blocking,
+  canExclude,
+  unanswered,
+  useTaskExclusion,
+  useTaskSettings,
+  type Exclusion,
+} from './location'
 
-const exclusionHint = {
-  git: 'tasks.ignoredHint',
-  svn: 'tasks.svnHint',
-  tracked: 'tasks.exclusionTracked',
-  svnRequired: 'tasks.exclusionSvn',
-  unavailable: 'tasks.exclusionUnavailable',
-  checking: 'tasks.exclusionChecking',
-  chooseFolder: 'tasks.exclusionChoose',
-  noGit: 'tasks.exclusionNoGit',
+const waiting = {
+  checking: 'tasks.controlChecking',
+  chooseFolder: 'tasks.controlChoose',
+  noGit: 'tasks.controlNoGit',
+  failed: 'tasks.controlFailed',
 } as const
+const states = {
+  computer: 'tasks.controlComputer',
+  team: 'tasks.controlTeam',
+  followed: 'tasks.controlFollowed',
+  missing: 'tasks.controlMissing',
+  refused: 'tasks.controlRefused',
+} as const
+
+/** What the systems around the project need, in one sentence. What stops the choice comes first. */
+function useControlHint(exclusion: Exclusion, value: TaskLocation) {
+  const { t, fmt } = useI18n()
+  if (typeof exclusion === 'string') return t(waiting[exclusion])
+  const one =
+    blocking(exclusion) ??
+    (unanswered(value, exclusion) || value.mode !== 'ignored' ? asking(exclusion)[0] : undefined)
+  if (one && one.state !== 'ignored' && one.state !== 'ready')
+    return t(states[one.state], { system: one.title })
+  if (!exclusion.length) return t('tasks.controlNone')
+  const systems = fmt.list(exclusion.map((x) => x.title))
+  return t(exclusion.length > 1 ? 'tasks.ignoredHintMany' : 'tasks.ignoredHint', { systems })
+}
 
 type FolderProps = {
   value: TaskLocation
@@ -30,12 +55,17 @@ type FolderProps = {
 
 function TaskFolder({ value, change, fail, disabled, exclusion }: FolderProps & { disabled?: boolean }) {
   const { t } = useI18n()
+  // A rule that counts for more than this project waits here for a yes.
+  const [asked, ask] = useState(false)
+  const mode = asked ? 'ignored' : value.mode
+  const waits = mode === 'ignored' && (asked || unanswered(value, exclusion)) && canExclude(exclusion)
+  const hint = useControlHint(exclusion, asked ? { mode: 'ignored' } : value)
   const items: PickItem<TaskLocation['mode']>[] = [
     { id: 'project', name: t('tasks.inProject'), about: t('tasks.projectHint') },
     {
       id: 'ignored',
       name: t('tasks.ignored'),
-      about: t(exclusionHint[exclusion]),
+      about: hint,
       disabled: !canExclude(exclusion),
     },
     { id: 'private', name: t('tasks.private'), about: t('tasks.privateHint') },
@@ -59,14 +89,16 @@ function TaskFolder({ value, change, fail, disabled, exclusion }: FolderProps & 
       <Pick
         label={t('tasks.taskFolder')}
         items={items}
-        chosen={value.mode}
+        chosen={mode}
         disabled={disabled}
         choose={(mode) => {
+          ask(mode === 'ignored' && asking(exclusion).length > 0)
           if (mode === 'custom') void pick()
+          else if (mode === 'ignored' && asking(exclusion).length) return
           else if (mode !== value.mode) change({ mode })
         }}
       />
-      {value.mode === 'custom' && (
+      {mode === 'custom' && (
         <button
           type="button"
           className="btn small"
@@ -79,7 +111,39 @@ function TaskFolder({ value, change, fail, disabled, exclusion }: FolderProps & 
           <span className="cut">{value.folder}</span>
         </button>
       )}
-      <small>{items.find((item) => item.id === value.mode)?.about}</small>
+      {waits ? (
+        <div className="ftAsk" role="group">
+          {asking(exclusion).map((x) => (
+            <small key={x.name}>
+              {t(x.state === 'team' ? 'tasks.askTeam' : 'tasks.askComputer', {
+                file: x.file ?? x.title,
+                system: x.title,
+              })}
+            </small>
+          ))}
+          <div>
+            <button
+              type="button"
+              className="btn small"
+              disabled={disabled}
+              onClick={() => {
+                ask(false)
+                change({ mode: 'ignored', agreed: asking(exclusion).map((x) => x.name) })
+              }}
+            >
+              <Check />
+              {t('tasks.askAdd')}
+            </button>
+            {asked && (
+              <button type="button" className="btn small ghost" onClick={() => ask(false)}>
+                {t('common.cancel')}
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <small>{items.find((item) => item.id === mode)?.about}</small>
+      )}
     </div>
   )
 }
@@ -153,7 +217,7 @@ export function TaskSetup({ id, close, done }: { id: string; close: () => void; 
   const [chosen, choose] = useState<TaskLocation>()
   const exclusion = useTaskExclusion(id)
   const value = chosen ?? destination
-  const blocked = value.mode === 'ignored' && !canExclude(exclusion)
+  const blocked = value.mode === 'ignored' && (!canExclude(exclusion) || unanswered(value, exclusion))
   async function turnOn() {
     if (!(await apply(value))) return
     close()

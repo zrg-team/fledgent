@@ -57,7 +57,7 @@ import {
   type SyncDone,
   type SyncLook,
 } from './sync'
-import { SetUp, type FolderLook, type FoundFolder, type SetupAsk } from './setup'
+import { SetUp, type FolderLook, type FoundFolder, type SetupAsk, type TaskExclusion } from './setup'
 import type { WrittenAsk, WrittenFiles } from './written'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
@@ -811,6 +811,7 @@ export type AskReply = {
     | FileLines
     | string[]
     | FoundName[]
+    | TaskExclusion
     | number[]
     | FoundFiles
     | FoundLines

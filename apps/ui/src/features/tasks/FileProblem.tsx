@@ -1,5 +1,6 @@
 import { useI18n } from '../../i18n/I18nProvider'
 import { noteMarkdown, taskMarkdown } from './model'
+import { folderProblem } from './location'
 import type { Folder } from './store'
 
 /** Says that a folder could not be read or saved, and what can be done about it. */
@@ -9,7 +10,7 @@ export function FileProblem({ files }: { files: Folder<'tasks'> | Folder<'handof
     <>
       {files.error && (
         <div role="alert" className="ftProblem">
-          {tr(files.error)}{' '}
+          {folderProblem(files.error, tr)}{' '}
           <button className="btn small" onClick={files.retry}>
             {tr('tasks.retry')}
           </button>

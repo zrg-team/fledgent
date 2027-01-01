@@ -21,7 +21,10 @@ export const SetUp = {
   /** One memory for all clients, and the rule also settles what differs later. */
   alike: z.boolean().optional(),
   /** Its memories are put in order without a question, in this language. */
-  tidy: z.object({ client: Client.optional(), language: z.string().min(1).max(40) }).strict().optional(),
+  tidy: z
+    .object({ client: Client.optional(), language: z.string().min(1).max(40) })
+    .strict()
+    .optional(),
   /** It learns from its sessions. */
   sessions: z.boolean().optional(),
   /** The two features that make requests smaller. */
@@ -54,7 +57,10 @@ export type FolderLook = {
   guides: Pick<Guides['files'][number], 'label' | 'clients' | 'scope'>[]
   sync: SyncLook
 }
-export type TaskExclusion = 'git' | 'svn' | 'tracked' | 'svnRequired' | 'unavailable'
+/** `computer` and `team`: the rule counts for more than this project, so the user has to agree. */
+export type ControlState = 'ignored' | 'ready' | 'computer' | 'team' | 'followed' | 'missing' | 'refused'
+/** What each source control system around a project says about `.tasks/`. `file` gets the rule. */
+export type TaskExclusion = { name: string; title: string; state: ControlState; file?: string }[]
 export type SetupAsk =
   | { op: 'setupFound' }
   | { op: 'setupLook'; root: string }

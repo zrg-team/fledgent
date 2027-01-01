@@ -15,6 +15,8 @@ Correct a member once, and it notes that down by itself for the next time. Its n
 ### Also new
 
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
+- 🗂️ **Keep tasks out of more than Git.** **Excluded from source control** now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each system needs, and asks before it adds a rule that counts for all your projects.
+- 📄 **Your instructions, rules and skills are also files.** Open their folder in **Project settings** to read or copy them. Keep editing in Fledgent: changes in the files do not count yet.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
 - 🧠 **What everyone has to know goes to the whole project.** Members write it into the shared memory and not into their own.
 

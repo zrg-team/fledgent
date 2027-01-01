@@ -1760,6 +1760,17 @@ input.ftAdd:focus {
   justify-items: center;
   text-align: center;
 }
+.ftAsk {
+  display: grid;
+  gap: 8px;
+  justify-items: inherit;
+  overflow-wrap: anywhere;
+}
+.ftAsk div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .ftDest button {
   min-width: 0;
   max-width: min(265px, 100%);

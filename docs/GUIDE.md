@@ -453,9 +453,20 @@ Turn on **Tasks** when you create a project or open a folder. For an existing pr
 - **Fledgent’s private folder** keeps files outside the project in Fledgent’s data folder under `tasks/<project-key>/`.
 - **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
 
-For Git projects, Fledgent can add a local rule in Git’s `info/exclude`. Linked worktrees share that file. This is the default when you enable Tasks while creating a Git project. If Git already tracks anything in `.tasks/`, the option is unavailable. Turning Tasks off or choosing a different folder keeps the rule in place. Selecting **In this project** again removes only the rule Fledgent added.
+**Excluded from source control** works with the system that your project is in. Fledgent adds a rule, and the system itself has to confirm it before the choice is saved. If your project is in two systems, both get a rule.
 
-For Subversion (SVN), the folder must already exist and the local SVN client must report it as ignored. Fledgent leaves SVN properties and global settings alone. If the check fails or your system is unsupported, choose **Fledgent’s private folder** to keep tasks outside the project.
+| Your project is in | The rule is in | What you need |
+| --- | --- | --- |
+| Git, Jujutsu | `.tasks/.gitignore` | Nothing |
+| Mercurial, darcs | The folder of the system (`.hg`, `_darcs`), which is never shared | Its command line program |
+| Fossil | The settings of this repository | Its command line program, and no shared `.fossil-settings/ignore-glob` |
+| Perforce | `.tasks/.p4ignore` | `p4`, version 2023.2 or later |
+| SVN, Breezy | Your own settings. It counts for all your projects with this system, so Fledgent asks first | Its command line program |
+| TFVC, Unity Version Control | `.tasks/.tfignore`, `ignore.conf`. The second can be shared, so Fledgent asks first | Its command line program. These two were never tried with a real project |
+
+The menu says what each system needs. Another system, or files in `.tasks/` that are followed already, make the option unavailable. Choose **Fledgent’s private folder** then.
+
+This is the default when you enable Tasks while creating a Git project. Turning Tasks off or choosing a different folder keeps the rule while there are tasks in `.tasks/`. Selecting **In this project** again removes only what Fledgent added.
 
 Fledgent checks again before writing tasks or adding images. Changing folders leaves existing files in place.
 
@@ -777,6 +788,14 @@ To refresh all outdated profiles for this project, open **Auto learn** and turn 
 When you enable Tasks and choose either project option, task files also appear under `.tasks/`. See [Tasks and runs](#tasks-and-runs).
 
 Fledgent never commits for you. Review the diff first, because a profile can contain private conventions and local paths.
+
+### Files outside your repo
+
+Fledgent also keeps the instructions, rules and skills of each project as files in `~/.fledgent/projects/<id>/files/`. **Project settings** opens the folder, and `fledgent files` names it.
+
+- **Read and copy them without Fledgent.** They are Markdown and JSON.
+- **Edit them in Fledgent for now.** A change in a file does not count yet. **Project settings** shows it with its file and line, and **Write again** puts the text of Fledgent back. Your edit is kept in `kept/` beside the files.
+- **You can delete the folder.** Nothing is lost, and Fledgent writes the files again.
 
 ## How client sessions work
 

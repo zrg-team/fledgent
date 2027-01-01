@@ -36,7 +36,7 @@ export const settings = {
   filesRestoreHint: 'Writes the text of Fledgent. The other text is put into the folder “kept”.',
   filesFolder: 'The folder',
   fileLine: '{file}, line {line}',
-  file_changed: 'Has another text',
+  file_changed: 'The text is different',
   file_missing: 'Is missing',
   file_added: 'Fledgent does not know this file',
   file_link: 'Is a link to another place, so it is not read',

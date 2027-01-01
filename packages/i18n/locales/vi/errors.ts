@@ -1,7 +1,8 @@
 import type { Translated } from '../../types'
 
 export const errors: Translated<'errors'> = {
-  skillCompatibility: 'Khi dự án có skill thứ 13, Fledgent 0.21.0 sẽ không liệt kê được bất kỳ dự án nào trong cùng thư mục dữ liệu. Hãy cập nhật tất cả các bản đang mở trước khi tiếp tục.',
+  skillCompatibility:
+    'Khi dự án có skill thứ 13, Fledgent 0.21.0 sẽ không liệt kê được bất kỳ dự án nào trong cùng thư mục dữ liệu. Hãy cập nhật tất cả các bản đang mở trước khi tiếp tục.',
   projectJson: 'Dữ liệu JSON của dự án đã lưu bị thiếu hoặc không hợp lệ.',
   projectName: 'Tên dự án đã lưu bị thiếu hoặc không hợp lệ.',
   projectData: 'Dữ liệu dự án đã lưu không đúng định dạng.',
@@ -178,12 +179,15 @@ export const errors: Translated<'errors'> = {
   skillStoreFailed: 'Không đọc hoặc lưu được dữ liệu skill. {detail}',
   folderNotEmpty: 'Thư mục này đã có tệp. Hãy chọn tên khác, hoặc thêm nó như một dự án có sẵn.',
   folderNotMade: 'Không tạo được thư mục. {detail}',
-  taskGitTracked:
-    'Git đang theo dõi tệp trong .tasks/. Hãy chọn Thư mục riêng của Fledgent hoặc ngừng theo dõi các tệp đó trong Git trước khi thử lại.',
-  taskExclusionUnavailable:
-    'Fledgent không xác nhận được hệ thống quản lý phiên bản có bỏ qua .tasks/ hay không. Hãy chọn Thư mục riêng của Fledgent hoặc kiểm tra quy tắc bỏ qua.',
-  taskGitUnavailable:
-    'Git không thể bỏ qua .tasks/. Hãy kiểm tra đây là kho Git, bạn có quyền ghi tệp loại trừ cục bộ và không có quy tắc bỏ qua nào xung đột.',
+  controlFollowed:
+    '{system} đang theo dõi tệp trong {folder}/. Hãy ngừng theo dõi trước, hoặc chọn Thư mục riêng của Fledgent.',
+  controlRefused:
+    'Fledgent không xác nhận được {system} có bỏ qua {folder}/ hay không. Hãy kiểm tra quy tắc bỏ qua, hoặc chọn Thư mục riêng của Fledgent.',
+  controlMissing:
+    'Máy này chưa cài chương trình của {system} nên không xác nhận được quy tắc. Hãy cài nó, hoặc chọn Thư mục riêng của Fledgent.',
+  controlAsk:
+    'Quy tắc của {system} áp dụng cho nhiều dự án hơn, nên Fledgent chỉ thêm {folder} khi bạn đồng ý.',
+  controlNone: 'Dự án này chưa nằm trong hệ thống quản lý phiên bản nào, nên chưa thể bỏ qua {folder}/.',
   gitFailed: 'Git không khởi tạo được repo trong thư mục mới. {detail}',
   runnerMissing: 'Máy này chưa cài {name} nên không khởi động được máy chủ này.',
   appMissing: 'Phiên bản Fledgent này không có ứng dụng đó.',

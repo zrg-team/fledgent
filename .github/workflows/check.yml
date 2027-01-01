@@ -102,10 +102,19 @@ jobs:
             engines/sync
       - if: steps.old.outputs.cache-hit != 'true'
         run: cargo build --release --locked --manifest-path trial/source-0.21.0/engines/app/Cargo.toml --target-dir trial/compat
+      # Only the real programs know whether a rule for Tasks works. On Linux none of them may be missing.
+      - if: runner.os == 'Linux'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/source-control
+          key: source-control-${{ hashFiles('scripts/source-control.sh') }}
+      - if: runner.os == 'Linux'
+        run: bash scripts/source-control.sh
       # On Windows the usual folder has a short name (RUNNER~1), which is not its real path.
       - run: node --test tests/*.test.mjs
         env:
           FLEDGENT_021: ${{ github.workspace }}/trial/compat/release/fledgent-app${{ runner.os == 'Windows' && '.exe' || '' }}
+          FLEDGENT_SOURCE_CONTROL: ${{ runner.os == 'Linux' && '1' || '' }}
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
   rust:

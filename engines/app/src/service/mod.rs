@@ -619,7 +619,7 @@ impl Service {
                     self.agent(&id)?.root
                 };
                 crate::project::check_root(&root)?;
-                return told(&files::availability(&self.world, &root));
+                return told(&crate::control::look(&self.world, &root, ".tasks"));
             }
             "setupLook" => {
                 let root = raw["root"].as_str().unwrap_or_default();

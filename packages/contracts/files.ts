@@ -30,7 +30,8 @@ const stamp = z.string().max(100)
 const taskImage = z.string().regex(/^t-\d{1,12}-[0-9a-f]{8}\.(?:png|jpg|gif|webp)$/)
 const offset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const taskModes = ['off', 'project', 'ignored', 'private', 'custom'] as const
-export type TaskLocation = { mode: (typeof taskModes)[number]; folder?: string }
+/** `agreed`: systems whose rule may count for more than this project. Only a change sends it. */
+export type TaskLocation = { mode: (typeof taskModes)[number]; folder?: string; agreed?: string[] }
 export type WorkFile = { name: string; revision: string; text: string }
 export type WorkFolder = {
   location: TaskLocation & { previous?: 'ignored' | 'private' | 'custom'; suggested?: 'ignored' }
@@ -49,6 +50,7 @@ export const FilesAsk = z.discriminatedUnion('op', [
       id,
       mode: z.enum(taskModes),
       folder: path.optional(),
+      agreed: z.array(z.string().max(40)).max(20).optional(),
     })
     .strict(),
   z

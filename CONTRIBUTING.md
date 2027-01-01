@@ -9,7 +9,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find`, `engines/sync` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search, the comparison of clients and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account and no Python is needed: the build brings its own, see [Python and Bash](#python-and-bash). On Node 22, set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
+`npm run check` type-checks, builds and runs the tests in temporary folders. `cargo test --manifest-path engines/scan/Cargo.toml` runs the unit tests of the history scanner, and the same command with `engines/clients`, `engines/meter`, `engines/skills`, `engines/live`, `engines/memory`, `engines/disk`, `engines/term`, `engines/wait`, `engines/tools`, `engines/find`, `engines/sync`, `engines/files` or `engines/app` those of the list of clients, the usage report, the skill program, the **Running** page, the **Memory** page, the **Storage** page, the built-in terminal, the program that waits, the built-in MCP servers, the search, the comparison of clients, the files of a project and the app itself. For `engines/app`, run `cargo build --examples` with the same path first: its tests use a small stand-in for a client. No client account and no Python is needed: the build brings its own, see [Python and Bash](#python-and-bash). On Node 22, set `NODE_NO_WARNINGS=1`, because Node's SQLite warning otherwise makes some tests fail and the run hang on Windows.
 
 ```sh
 # macOS and Linux
@@ -37,6 +37,7 @@ $env:NODE_NO_WARNINGS = "1"
 - **A release is checked completely.** A new version number is in the files of every program, so that push checks everything.
 - **The window of the app** is built by **Try an update**, on each system, whenever it changes. So the check does not build it again.
 - **What is kept between runs:** the finished programs, which are small and change often, the compiled libraries, which are large and change only with a `Cargo.lock`, and Python and Bash. GitHub deletes what was not used for the longest time once it is more than 10 GB, so keep large things out of what changes often.
+- **Every source control system** is installed for the tests on Linux (`scripts/source-control.sh`), because only the real program knows whether a rule works. A missing one fails the check. On your computer, a test without its program is skipped.
 - **The programs in the check** are compiled faster than those that go out, without the slowest optimizations. **Try an update** and the release build the real ones.
 
 ### Desktop app
@@ -134,6 +135,7 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `engines/app` | Rust program behind the window, the web interface and the command line, see [Background program](#background-program) |
 | `engines/js` | Rust library for texts, numbers and patterns that have to come out exactly as in JavaScript, because the page or saved data have them in that form |
 | `engines/clients` | Rust library with the list of clients, which all programs share, see [Clients](#clients) |
+| `engines/files` | Rust library that writes instructions, rules and skills as files, reads them back and compares them |
 | `engines/sync` | Rust library that finds what the clients of a project are told differently, see [the plan](docs/plans/CLIENT-SYNC.md) |
 | `engines/scan` | Rust library and program that finds and reads session history |
 | `engines/meter` | Rust program that counts and prices usage and checks plan limits |

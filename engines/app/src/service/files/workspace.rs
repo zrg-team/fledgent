@@ -1,10 +1,15 @@
 //! File-only project tasks, their images and private session handoffs. The caller supplies a single
 //! filename, never a path to write. A location change invalidates outstanding saves.
-use super::{
-    super::attachments, bytes, hash, random, resolve, save, stamp, task_exclusion, task_git, told,
-    FilesAsk,
+use super::{super::attachments, bytes, hash, random, resolve, save, stamp, told, FilesAsk};
+use crate::{
+    contracts::limit,
+    control::{self, Rule},
+    fault,
+    fault::Res,
+    home::World,
+    paths::shown,
+    project::short,
 };
-use crate::{contracts::limit, fault, fault::Res, home::World, paths::shown, project::short};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -27,14 +32,42 @@ struct Location {
     previous: Option<String>,
 }
 
-/// Only this installation knows if it added an exclusion. Never send that flag to the UI
-/// or remove a user's own ignore rule when the project is shared again.
+/// Only this installation knows which rules it added. Never send them to the UI, and never remove a
+/// rule of the user when the project is shared again.
 #[derive(Serialize, Deserialize)]
 struct Settings {
     #[serde(flatten)]
     location: Location,
+    /// An earlier version said only this, and only about Git. It still reads it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     managed: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rules: Vec<Rule>,
+}
+impl Settings {
+    fn rules(&self, root: &str) -> Vec<Rule> {
+        let old = self.managed && self.rules.is_empty();
+        let git = || Rule { system: "git".into(), of: shown(&Path::new(root).join(".tasks")) };
+        self.rules.iter().cloned().chain(old.then(git)).collect()
+    }
+}
+/// The rules that other projects need. Some count for more than one project.
+fn elsewhere(cfg: &Path, name: &str) -> Vec<Rule> {
+    let files = fs::read_dir(cfg).into_iter().flatten().flatten();
+    let others = files.filter(|item| item.file_name().to_string_lossy() != name);
+    let read = |item: fs::DirEntry| -> Option<Settings> {
+        serde_json::from_slice(&fs::read(item.path()).ok()?).ok()
+    };
+    others.filter_map(read).flat_map(|other| other.rules).collect()
+}
+/// Whether there is nothing in the folder that somebody could miss.
+fn bare(dir: &Path) -> bool {
+    let ours = |item: fs::DirEntry| {
+        let name = item.file_name();
+        [".gitignore", ".p4ignore", ".tfignore"].iter().any(|own| name == *own)
+            || name == "images" && fs::remove_dir(item.path()).is_ok()
+    };
+    fs::read_dir(dir).is_ok_and(|all| all.flatten().all(ours))
 }
 
 impl Location {
@@ -182,14 +215,17 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
     let cfg = directory(&home, "task-settings", matches!(q, FilesAsk::FilesTaskSettings { .. }))?;
     let name = format!("{key}.json");
     let old = read_settings(&cfg, &name)?;
-    let Settings { location, managed } = match &old {
+    let before: Settings = match &old {
         Some(data) => serde_json::from_slice(data)?,
         None => Settings {
             location: Location { mode: "off".into(), folder: None, previous: None },
             managed: false,
+            rules: vec![],
         },
     };
-    if let FilesAsk::FilesTaskSettings { mode, folder } = q {
+    let rules = before.rules(root);
+    let location = before.location;
+    if let FilesAsk::FilesTaskSettings { mode, folder, agreed } = q {
         let folder = if mode == "custom" {
             Some(shown(&custom(folder.as_deref().unwrap_or(""))?))
         } else {
@@ -211,26 +247,44 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
         }
         // Only an explicit switch to sharing can expose local tasks. Switching off or
         // choosing another directory leaves the files and their protection in place.
-        let release = managed && loc.mode == "project";
-        let added = loc.mode == "ignored" && task_exclusion::enable(world, root)?;
-        let next = Settings { location: loc, managed: (managed || added) && !release };
-        let text = serde_json::to_string(&next)?;
+        let dir = fs::canonicalize(root)?.join(".tasks");
+        let leaves = matches!(loc.mode.as_str(), "private" | "custom") && !rules.is_empty();
+        let release = loc.mode == "project" || leaves && bare(&dir);
+        let others = elsewhere(&cfg, &name);
+        let (next, gone) = if loc.mode == "ignored" {
+            let known: Vec<_> = others.iter().chain(&rules).cloned().collect();
+            (control::leave_out(world, root, ".tasks", &agreed, &known)?, vec![])
+        } else if release {
+            (vec![], rules.iter().filter(|rule| !others.contains(rule)).cloned().collect())
+        } else {
+            (rules.clone(), vec![])
+        };
+        let added: Vec<_> =
+            next.iter().filter(|r| !rules.contains(r) && !others.contains(r)).collect();
+        let managed = next.iter().any(|rule| rule.system == "git");
+        let text =
+            serde_json::to_string(&Settings { location: loc, managed, rules: next.clone() })?;
         let result = match &old {
             Some(old) => save(&cfg, &name, &hash(old), &text).map(|v| v.revision),
             None => create(&cfg, &name, text.as_bytes()),
         };
-        if added && result.is_err() {
-            task_git::disable(world, root)?;
+        if result.is_err() && !added.is_empty() {
+            let added: Vec<_> = added.into_iter().cloned().collect();
+            control::take_back(world, root, ".tasks", &added)?;
         }
         let revision = result?;
-        if release {
-            if let Err(e) = task_git::disable(world, root) {
-                // The exclusion is still in place. Restore the previous setting unless
+        if !gone.is_empty() {
+            if let Err(e) = control::take_back(world, root, ".tasks", &gone) {
+                // A rule is still in place. Restore the previous setting unless
                 // another writer has already changed it again.
                 if let Some(old) = &old {
                     save(&cfg, &name, &revision, &String::from_utf8_lossy(old))?;
                 }
                 return Err(e);
+            }
+            if leaves {
+                // Without tasks, nobody needs the folder any more. It only goes when it is empty.
+                let _ = fs::remove_dir(&dir);
             }
         }
         return told(&());
@@ -250,7 +304,7 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
     if area == "settings" {
         // A first-use hint only. The picker checks availability and saving verifies it again.
         let project = Path::new(root);
-        if old.is_none() && !project.join(".tasks").exists() && task_exclusion::suggest(project) {
+        if old.is_none() && !project.join(".tasks").exists() && control::suggested(world, root) {
             reply["location"]["suggested"] = json!("ignored");
         }
         return told(&reply);
@@ -261,7 +315,7 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
         match location.mode.as_str() {
             "project" | "ignored" => {
                 if write && location.mode == "ignored" {
-                    task_exclusion::verify(world, root)?;
+                    control::verify(world, root, ".tasks")?;
                 }
                 directory(&fs::canonicalize(root)?, ".tasks", write)?
             }
@@ -387,7 +441,11 @@ mod tests {
         let run = |id: &str, q| request(&world, id, &d.at("project"), q);
         let list = || FilesAsk::FilesWorkspace { area: "tasks".into(), since: None };
         assert!(run("one", list()).is_err());
-        run("one", FilesAsk::FilesTaskSettings { mode: "project".into(), folder: None }).unwrap();
+        run(
+            "one",
+            FilesAsk::FilesTaskSettings { mode: "project".into(), folder: None, agreed: vec![] },
+        )
+        .unwrap();
         let write = |name: &str, revision: String| FilesAsk::FilesWriteNote {
             area: "tasks".into(),
             name: name.into(),
@@ -415,7 +473,8 @@ mod tests {
         let world = crate::testing::world(&d, &[("FLEDGENT_HOME", &d.at("data"))]);
         let run = |q| request(&world, "one", &d.at("project"), q);
         let to = |mode: &str| {
-            run(FilesAsk::FilesTaskSettings { mode: mode.into(), folder: None }).unwrap();
+            run(FilesAsk::FilesTaskSettings { mode: mode.into(), folder: None, agreed: vec![] })
+                .unwrap();
             let q = FilesAsk::FilesWorkspace { area: "settings".into(), since: None };
             let told: serde_json::Value = serde_json::from_str(&run(q).unwrap()).unwrap();
             told["data"]["path"].as_str().unwrap().to_owned()

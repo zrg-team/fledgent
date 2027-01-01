@@ -1,5 +1,5 @@
 import { demo } from '../../services/api'
-import { configure, useTaskExclusion } from '../tasks/location'
+import { configure, gitAlone, useTaskExclusion } from '../tasks/location'
 import { TaskChoice } from '../tasks/TaskSetup'
 import { clients as every, type Client, type TaskLocation } from '@fledgent/contracts'
 import { languages } from '@fledgent/i18n'
@@ -141,7 +141,7 @@ export function Setup({
           : !machine
             ? 'checking'
             : git && machine.programs.git
-              ? 'git'
+              ? gitAlone
               : 'noGit'
       }
       enable={() => setTasks(undefined)}
