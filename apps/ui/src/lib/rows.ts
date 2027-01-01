@@ -304,9 +304,9 @@ export class Rows {
     }
     return Math.max(0, low)
   }
-  /** The first row that can be seen. */
-  first() {
-    return this.rowAt(this.top - this.lead - this.drift)
+  /** The first row that can be seen, optionally below a given offset in the viewport. */
+  first(offset = 0) {
+    return this.rowAt(this.top - this.lead - this.drift + offset)
   }
   /** Chooses other rows to draw when those on the page are not enough. */
   private cover() {

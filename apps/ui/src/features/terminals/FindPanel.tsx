@@ -27,9 +27,8 @@ export function FindPanel({ from, find, bare }: { from: Source; find: FindIn; ba
   const { text, hit } = find.find!
   const [tools, setTools] = useState(hit?.kind === 'step' || hit?.kind === 'result')
   const [speaker, choose] = useState<Speaker>('messages')
-  const browse = !text.trim()
-  const canSearchTools = !bare && !browse && speaker === 'messages'
-  const { found, asking, problem } = useHits(from, text, speaker, canSearchTools && tools)
+  const canSearchTools = !bare && speaker === 'messages'
+  const { hasQuery, found, asking, problem } = useHits(from, text, speaker, canSearchTools && tools)
   const hits = found?.hits ?? []
   const names = useMemo(() => hits.map(nameOf), [found])
   const list = useRows(names, () => 62)
@@ -81,36 +80,38 @@ export function FindPanel({ from, find, bare }: { from: Source; find: FindIn; ba
           <X />
         </button>
       </header>
-      <Choices<Speaker>
-        name="wide"
-        label={t('terminals.jumpTo')}
-        chosen={speaker}
-        choose={(next) => {
-          if (speaker !== next) {
-            choose(next)
-            find.change({ hit: undefined })
-          }
-          field.current?.focus()
-        }}
-        items={[
-          { id: 'messages', name: t('terminals.everyone') },
-          { id: 'ask', name: t('terminals.yours') },
-          { id: 'say', name: t('terminals.answers') },
-        ]}
-      />
+      {hasQuery && (
+        <Choices<Speaker>
+          name="wide"
+          label={t('terminals.speaker')}
+          chosen={speaker}
+          choose={(next) => {
+            if (speaker !== next) {
+              choose(next)
+              find.change({ hit: undefined })
+            }
+            field.current?.focus()
+          }}
+          items={[
+            { id: 'messages', name: t('terminals.everyone') },
+            { id: 'ask', name: t('terminals.yours') },
+            { id: 'say', name: t('terminals.answers') },
+          ]}
+        />
+      )}
       <div className="tmFindBar">
         <span role="status">
-          {asking && !found ? (
+          {asking ? (
             <LoaderCircle className="turning" size={14} />
           ) : !found ? (
             t('terminals.findHint')
           ) : at >= 0 ? (
             t('terminals.placeOf', { n: at + 1, count: fmt.number(count) })
           ) : (
-            t(browse ? 'terminals.messages' : 'terminals.places', { count })
+            t('terminals.places', { count })
           )}
         </span>
-        {canSearchTools && (
+        {hasQuery && canSearchTools && (
           <button
             className="iconBtn small"
             aria-pressed={tools}

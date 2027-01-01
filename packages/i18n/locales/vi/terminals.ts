@@ -206,7 +206,7 @@ export const terminals: Translated<'terminals'> = {
   everyone: 'Tất cả',
   yours: 'Bạn',
   answers: 'Trả lời',
-  messages: '{count} tin nhắn',
+  speaker: 'Lọc theo người nói',
   findHint: 'Nhập một từ đã được nói tới',
   places: '{count} chỗ',
   placeOf: '{n}/{count}',

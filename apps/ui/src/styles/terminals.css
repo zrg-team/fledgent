@@ -1251,6 +1251,10 @@ button.tmId:is(:hover, :focus-visible) {
   .tmHits {
     grid-column: 1 / -1;
   }
+  .tmFindIn > header + .tmFindBar {
+    grid-column: 1 / -1;
+    padding-left: 14px;
+  }
   .tmFindBar {
     padding: 0 8px 4px 0;
     border: 0;

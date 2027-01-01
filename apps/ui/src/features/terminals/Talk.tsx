@@ -1,4 +1,4 @@
-import { clientFacts, wordsOf } from '@fledgent/contracts'
+import { clientFacts, type Hit, wordsOf } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { ArrowDown } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -14,6 +14,8 @@ import { guessOf, itemsOf, keyOfItem, type ResultRow, type Source } from './sour
 import type { Find } from './find'
 import { groupKey, Item } from './Item'
 import { commandKey } from './look'
+import { MessageRail } from './MessageRail'
+import { messagesOf } from './messages'
 import { useCell } from './room'
 import { useConversation } from './useConversation'
 
@@ -30,6 +32,7 @@ export function Talk({
   ended,
   works,
   find,
+  jump,
 }: {
   from: Source
   ended?: boolean
@@ -37,6 +40,7 @@ export function Talk({
   works?: number
   /** Its words are marked, and its row is shown. */
   find?: Find
+  jump?: (hit: Hit) => void
 }) {
   const { t } = useI18n()
   const { client } = source,
@@ -47,6 +51,10 @@ export function Talk({
     /** Commands and results switched individually, relative to the current expansion mode. */
     [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const visible = useVisible(box)
+  useEffect(() => {
+    // Coming from a live terminal, its marker has just left the page.
+    if (find?.jumpOnly) box.current?.focus({ preventScroll: true })
+  }, [])
   const follows = useRef(true)
   const { part, ready, problem, more, reach, end } = useConversation(source, {
     ended,
@@ -61,6 +69,9 @@ export function Talk({
     for (const r of shown) if (r.kind === 'result') results.set(r.id, r)
     return { items, results, keys: items.map(keyOfItem) }
   }, [client, shown])
+  const messages = useMemo(() => (jump ? messagesOf(shown) : []), [shown, !!jump])
+  const [position, setPosition] = useState<Hit | number>()
+  const hit = find?.hit
   const cell = useCell()
   const [letters, setLetters] = useState(100)
   useLayoutEffect(() => {
@@ -77,6 +88,17 @@ export function Talk({
       follows.current = list.follows
       setAway(!list.follows || !part.live)
       if (!ready || !visible) return
+      if (jump && items.length) {
+        const placeAt = (i: number) => {
+          const item = items[i]!
+          return item.kind === 'steps' ? item.steps[0]!.place : item.place
+        }
+        const first = placeAt(list.first())
+        const last = placeAt(list.first(list.box!.clientHeight - 1))
+        // Keep the selected mark bright while its message is in view.
+        const selected = hit && hit.place >= first && hit.place <= last
+        setPosition(selected ? hit : list.follows && part.live ? undefined : first)
+      }
       const left = list.left()
       if (left.start < soon && part.start) void more('before')
       else if (left.end < soon && !part.live) void more('after')
@@ -99,8 +121,7 @@ export function Talk({
     [],
   )
   /** The row of a search. It is shown as soon as it is here. */
-  const hit = find?.hit,
-    wanted = useRef<typeof hit>(undefined)
+  const wanted = useRef<typeof hit>(undefined)
   useEffect(() => {
     wanted.current = hit
     void reach(hit)
@@ -184,6 +205,15 @@ export function Talk({
           </p>
         )}
       </div>
+      {jump && (
+        <MessageRail
+          from={source}
+          messages={messages}
+          partial={!!part.start || !part.live}
+          position={position}
+          jump={jump}
+        />
+      )}
       {away && (
         <button
           className="tmLatest"

@@ -20,9 +20,9 @@ export function FindButton({
       className="iconBtn"
       aria-label={label}
       data-tip={label + (mac ? ' (⌘ F)' : ' (Ctrl+Shift+F)')}
-      aria-pressed={!!find.find}
+      aria-pressed={find.searching}
       onClick={() => {
-        if (find.find) return find.close()
+        if (find.searching) return find.close()
         before?.()
         find.open()
       }}

@@ -227,7 +227,7 @@ export function Terminals({
     }
   return (
     <FindContext value={looks}>
-      <div className="tmPage" data-finding={!!find} ref={page}>
+      <div className="tmPage" data-finding={!!find && !find.jumpOnly} ref={page}>
         {/* A project says most of this around the page, and its list has the rest. A terminal needs the room. */}
         {(!agent || all) && (
           <PageBar

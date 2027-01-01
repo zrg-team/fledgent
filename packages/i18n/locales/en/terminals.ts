@@ -217,7 +217,7 @@ export const terminals = {
   everyone: 'All',
   yours: 'You',
   answers: 'Answers',
-  messages: { one: '{count} message', other: '{count} messages' },
+  speaker: 'Filter by speaker',
   findHint: 'Type a word that was said',
   places: { one: '{count} place', other: '{count} places' },
   placeOf: '{n} of {count}',

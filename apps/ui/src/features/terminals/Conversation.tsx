@@ -18,9 +18,17 @@ export function Conversation({
   bare?: boolean
 }) {
   return (
-    <div className="tmBoth">
-      <Talk {...talk} find={find.find} />
-      {find.find && <FindPanel from={talk.from} find={find} bare={bare} />}
+    <div
+      className="tmBoth"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && find.find?.jumpOnly) {
+          e.stopPropagation()
+          find.close()
+        }
+      }}
+    >
+      <Talk {...talk} find={find.find} jump={find.jump} />
+      {find.searching && <FindPanel from={talk.from} find={find} bare={bare} />}
     </div>
   )
 }

@@ -348,6 +348,35 @@ test('how complicated a session is, compared with the others of its project', as
   assert.deepEqual([few.scores, few.turns > 0], [[], true])
 })
 
+test('session markers skip tool calls, results, compact summaries and progress reports', async () => {
+  const { messagesOf, mergeMessages, markerAt } = await load('features/terminals/messages')
+  const row = (place, kind, text) => ({ kind, place, text, id: String(place), at: place })
+  const page = messagesOf([
+    row(1, 'ask', 'Which **file**?'),
+    { ...row(2, 'say', 'Checking'), complete: false },
+    row(3, 'step', 'Read'),
+    row(4, 'result', 'Tool output'),
+    row(5, 'compact', 'A summary'),
+    row(6, 'say', 'The updated file'),
+  ])
+  assert.deepEqual(
+    page.map((h) => h.text),
+    ['Which file?', 'The updated file'],
+  )
+  const history = messagesOf([row(6, 'say', 'The file'), row(7, 'ask', 'Next')])
+  const all = mergeMessages(history, page)
+  assert.deepEqual(
+    all.map((h) => h.place),
+    [1, 6, 7],
+  )
+  assert.equal(all[1].text, 'The updated file')
+  const other = { ...page[1], id: 'second' }
+  assert.equal(markerAt([...page, other], page[1]), 1)
+  assert.equal(markerAt([...page, other], 6), 2)
+  assert.equal(markerAt(all, 4), 0)
+  assert.equal(markerAt(all), 2)
+})
+
 test('an ended session shows its conversation, and its terminal only after an error', async () => {
   const { leavesTalk } = await load('features/terminals/model')
   const session = { id: 'a', client: 'claude', since: 0, resume: 'key' }
