@@ -521,6 +521,26 @@ A poll now reads the project rows once and shares unchanged projects. It checks 
 
 To repeat after building the current app, set `FLEDGENT_021` to the absolute path of the saved 0.21.0 app beside its helper programs and `FLEDGENT_TIME_LIST=1`. Run `node --test --test-name-pattern="time the complete" tests/upgrade.test.mjs`. The last two columns of each `list-ms` line give the old and new times in milliseconds.
 
+### Files beside the database
+
+Since January 2, 2027, each save also writes the changed instructions, rules or skills as files and compares all files of the project, see [Engines](ENGINES.md). Measured on Windows with 40 rules and 12 skills, while other agents were building:
+
+| One save in the store | Before | With files |
+| --- | ---: | ---: |
+| No text has changed | 1.1 to 2.4 ms | 1.4 to 2.6 ms |
+| One rule has changed | 1.1 to 2.4 ms | 9.8 to 20.3 ms |
+| One skill has changed | 1.1 to 1.9 ms | 10.9 to 24.6 ms |
+| The whole request in the app, instructions changed | 172 ms | 160 ms |
+| The whole request in the app, no text changed | 137 ms | 137 ms |
+
+- **Where the time goes:** 9.3 ms for the new file, its way to the disk, the exchange and reading once more what was replaced. 3.5 ms for reading and comparing all 14 files. 0.5 ms for the note beside them.
+- **Nobody waits for the files.** They are written after the transaction, so the database is free again after the same time as before.
+- **The limit is 20 ms for one changed rule.** The middle of six rounds is 13.8 ms. Only one round, on a very busy computer, was slightly above it.
+
+The first rows are the lowest and highest medians of six rounds of 60 saves, with both versions in turns. Build `time_save` in `engines/app/examples` in both versions to repeat them. For the last rows, set `FLEDGENT_TIME_SAVE` to the program of the earlier version and run `node --test --test-name-pattern="time a save" tests/written.test.mjs`.
+
+**One save of an editor is over in 10 ms.** On Linux, from the first to the last change of the file: `sed -i` 0.4, Emacs 0.8, Neovim 3.7 and Vim 10.5 ms at most. Node writes in one step. So a pause of 2 seconds before an edit is read is far more than one save needs. It only helps when somebody, or an agent, saves several times in a row. Editors on Windows were not measured.
+
 ### Databases
 
 - **Open once.** A connection belongs to the program, not to a request. The app keeps a few open and lends them to its threads (`Pool` in `store.rs`).
