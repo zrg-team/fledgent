@@ -32,7 +32,8 @@ export function useConversation(
     /** The end is wanted again. */
     [anew, setAnew] = useState(0)
   const now = useRef(part),
-    reading = useRef(false)
+    reading = useRef(false),
+    jump = useRef(0)
   const put = (next: Part) => {
     now.current = next
     setPart(next)
@@ -41,7 +42,7 @@ export function useConversation(
   const pace = !visible || !part.live ? 0 : ended ? far : near
   useEvery(pace, [client, key, task, anew].join(), async (current) => {
     for (;;) {
-      const from = now.current.to
+      const { to: from, n } = now.current
       let page: TerminalPage
       try {
         page = await terminal.view({ ...what, from })
@@ -49,7 +50,7 @@ export function useConversation(
         if (current()) setProblem(toText(e))
         return setReady(true)
       }
-      if (!current() || !now.current.live) return
+      if (!current() || !now.current.live || now.current.n !== n) return
       setProblem('')
       setReady(true)
       // Something else took the place of what was read before.
@@ -84,17 +85,24 @@ export function useConversation(
     [client, key, agent, task],
   )
   /** Makes sure that the row of a search is here. */
-  async function reach({ place, kind, id }: Hit) {
+  async function reach(hit?: Hit) {
+    // A second click can land on a row already here before the first page has arrived.
+    const mine = ++jump.current
+    if (!hit) return
+    const { place, kind, id } = hit
     if (now.current.rows.some((r) => r.id === id && r.kind === kind)) return
     try {
       const page = await terminal.view({ ...what, from: 0, at: { place, side: 'near' } })
+      if (mine !== jump.current) return
       put(instead(now.current, page, false))
+      setProblem('')
       setReady(true)
     } catch (e) {
-      setProblem(toText(e))
+      if (mine === jump.current) setProblem(toText(e))
     }
   }
   function end() {
+    jump.current++
     if (now.current.live) return
     put({ ...now.current, live: true, to: 0 })
     setAnew((n) => n + 1)

@@ -134,15 +134,22 @@ export function Terminals({
     function key(e: KeyboardEvent) {
       if (embedded && !page.current?.contains(document.activeElement)) return
       const inside = document.activeElement?.closest('.terminalBox')
-      // In a terminal this key belongs to the client.
-      const finds = e.code === 'KeyF' && (e.ctrlKey || e.metaKey) && !e.altKey && (e.shiftKey || !inside)
+      // Keep plain Ctrl+F for the terminal client. Cmd+F always searches the session.
+      const finds =
+        e.code === 'KeyF' && !e.altKey && (e.metaKey || (e.ctrlKey && (e.shiftKey || !inside)))
       if (!(finds || pageKey(e)) || document.querySelector('dialog[open]')) return
       e.preventDefault()
       e.stopPropagation()
       if (finds) {
         if (!named) return
         if (all) setView('one')
-        return setFind((old) => ({ of: named, text: '', ...old }))
+        const field = page.current?.querySelector<HTMLInputElement>('.tmFindIn input')
+        if (field) {
+          field.focus()
+          field.select()
+          return
+        }
+        return setFind({ of: named, text: '' })
       }
       if (embedded) return
       if (e.key === 'F6') {
@@ -220,7 +227,7 @@ export function Terminals({
     }
   return (
     <FindContext value={looks}>
-      <div className="tmPage" ref={page}>
+      <div className="tmPage" data-finding={!!find} ref={page}>
         {/* A project says most of this around the page, and its list has the rest. A terminal needs the room. */}
         {(!agent || all) && (
           <PageBar

@@ -4,7 +4,7 @@ pub mod compacts;
 use crate::{
     clients::{self, own, Homes},
     rows::{Part, Row},
-    runs::run_row,
+    runs::{is_of, run_row},
     view::{self, is_packed, Fold, Open, Talk},
 };
 use fledgent_clients::Client;
@@ -28,10 +28,19 @@ const PIECE: u64 = 8 << 20;
 const BEFORE: usize = 50;
 const AFTER: usize = 170;
 
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Role {
+    Ask,
+    Say,
+    Messages,
+}
 #[derive(Deserialize)]
 pub struct Find {
     text: String,
     sessions: Vec<Of>,
+    /// Browse or search only messages. With no words, each message is a jump target.
+    role: Option<Role>,
     /// Also in what tools were given and gave back.
     #[serde(default)]
     tools: bool,
@@ -110,7 +119,7 @@ pub struct Words {
     first: Option<Regex>,
 }
 impl Words {
-    fn new(text: &str) -> Option<Self> {
+    fn new(text: &str) -> Self {
         let plain = Plain::new(text).text;
         let mut all: Vec<String> = plain.split_whitespace().map(str::to_owned).collect();
         all.sort_by_key(|w| std::cmp::Reverse(w.chars().count()));
@@ -119,16 +128,20 @@ impl Words {
         let parts = all.iter().flat_map(|w| w.split(['"', '\\']));
         let longest = parts.max_by_key(|p| p.chars().count()).unwrap_or_default();
         let first = (!longest.is_empty()).then(|| Regex::new(&pattern(longest)).ok()).flatten();
-        (!all.is_empty()).then_some(Words { all, first })
+        Words { all, first }
     }
     /// `marked` text has signs for code and strong words, which are not shown.
     fn hit(&self, text: &str, marked: bool) -> Option<(String, Vec<(usize, usize)>)> {
-        let plain = Plain::new(text);
-        if !self.all.iter().all(|w| plain.text.contains(w.as_str())) {
-            return None;
-        }
-        let at = plain.text.find(self.all[0].as_str())?;
-        let at = plain.from[at] as usize;
+        let at = if let Some(first) = self.all.first() {
+            let plain = Plain::new(text);
+            if !self.all.iter().all(|w| plain.text.contains(w.as_str())) {
+                return None;
+            }
+            plain.from[plain.text.find(first.as_str())?] as usize
+        } else {
+            // Browsing only needs the opening words, even for a very long message.
+            0
+        };
         let start = text[..at].char_indices().rev().nth(BEFORE).map_or(0, |(i, _)| i);
         let end = text[at..].char_indices().nth(AFTER).map_or(text.len(), |(i, _)| at + i);
         let part: String = text[start..end]
@@ -142,7 +155,7 @@ impl Words {
         ]
         .concat();
         let part = if marked { part.replace("**", "").replace('`', "") } else { part };
-        let marks = self.marks(&part);
+        let marks = if self.all.is_empty() { vec![] } else { self.marks(&part) };
         Some((part, marks))
     }
     fn marks(&self, text: &str) -> Vec<(usize, usize)> {
@@ -193,39 +206,44 @@ fn pattern(word: &str) -> String {
 }
 
 /// What a row says, if it is one that is searched.
-fn said(row: &Row, tools: bool) -> Option<(&'static str, String)> {
-    match &row.part {
-        Part::Ask { text } => Some(("ask", text.clone())),
-        Part::Say { text, .. } => Some(("say", text.clone())),
+fn said(part: Part, q: &Find) -> Option<(&'static str, String)> {
+    let tools = q.tools && q.role.is_none();
+    match part {
+        Part::Ask { text } if q.role != Some(Role::Say) => Some(("ask", text)),
+        // Some clients identify progress updates separately from the answer. They
+        // remain searchable in a regular text search, but are not jump targets.
+        Part::Say { complete: Some(false), .. } if q.role.is_some() => None,
+        Part::Say { text, .. } if q.role != Some(Role::Ask) => Some(("say", text)),
         Part::Step { label, detail, patch, .. } if tools => {
-            let mut text = label.clone();
+            let mut text = label;
             for more in detail.iter().chain(patch.iter().map(|l| &l.1)) {
                 text = text + "\n" + more;
             }
             Some(("step", text))
         }
-        Part::Result { text, .. } if tools => Some(("result", text.clone())),
+        Part::Result { text, .. } if tools => Some(("result", text)),
         _ => None,
     }
 }
-/// The hits of a part of a log, oldest first.
-#[derive(Default)]
-struct Hits {
-    count: usize,
-    list: Vec<Hit>,
-}
-impl Hits {
+/// Within each piece of a log the hits are oldest first.
+impl Found {
     fn take(&mut self, rows: Vec<Row>, words: &Words, q: &Find) {
+        // A run stores all questions in one log. Only the selected one is in the viewer.
+        let session = &q.sessions[self.of];
+        let question = session.run.as_ref().and(session.task.as_deref());
         for row in rows {
-            let Some((kind, text)) = said(&row, q.tools) else { continue };
+            if question.is_some_and(|id| !is_of(&row, id)) {
+                continue;
+            }
+            let Some((kind, text)) = said(row.part, q) else { continue };
             let marked = matches!(kind, "ask" | "say");
             let Some((text, marks)) = words.hit(&text, marked) else { continue };
             self.count += 1;
-            self.list.push(Hit { id: row.id, place: row.place, at: row.at, kind, text, marks });
+            self.hits.push(Hit { id: row.id, place: row.place, at: row.at, kind, text, marks });
         }
         // Only the newest ones are needed, and there can be very many.
-        if self.list.len() > q.most * 2 {
-            self.list.drain(..self.list.len() - q.most);
+        if self.hits.len() > q.most * 2 {
+            self.hits.drain(..self.hits.len() - q.most);
         }
     }
     fn block(&mut self, bytes: &[u8], start: u64, read: Fold, words: &Words, q: &Find) {
@@ -254,8 +272,8 @@ enum Log {
     Packed(PathBuf, Fold),
     Base(PathBuf, String, Open),
 }
-fn search(log: &Log, words: &Words, q: &Find) -> Option<Hits> {
-    let mut hits = Hits::default();
+fn search(of: usize, log: &Log, words: &Words, q: &Find) -> Option<Found> {
+    let mut hits = Found { of, ..Default::default() };
     match log {
         Log::Piece(path, from, to, read) => {
             let (bytes, start) = whole_lines(path, *from, *to)?;
@@ -321,7 +339,21 @@ fn talks(homes: &Homes, list: &[Of]) -> Vec<Vec<Talk>> {
 }
 pub fn find(q: &Ask) -> Vec<Found> {
     let f = &q.find;
-    let Some(words) = Words::new(&f.text) else { return vec![] };
+    let mut words = Words::new(&f.text);
+    if words.all.is_empty() {
+        if !f.text.trim().is_empty() {
+            return vec![];
+        }
+        // Skip large tool outputs before decoding JSON. The client readers still
+        // decide what is visible, including in logs that record tool results as users.
+        let candidates = match f.role {
+            Some(Role::Ask) => r#""(user|ask)""#,
+            Some(Role::Say) => r#""(assistant|say|fail)""#,
+            Some(Role::Messages) => r#""(user|assistant|ask|say|fail)""#,
+            None => return vec![],
+        };
+        words.first = Regex::new(candidates).ok();
+    }
     let mut work: Vec<(usize, Log)> = Vec::new();
     let talks = talks(&q.homes, &f.sessions).into_iter().enumerate();
     for (i, talk) in talks.flat_map(|(i, talks)| talks.into_iter().map(move |talk| (i, talk))) {
@@ -343,17 +375,17 @@ pub fn find(q: &Ask) -> Vec<Found> {
         });
         work.extend(pieces);
     }
-    let parts: Vec<(usize, Hits)> =
-        work.par_iter().filter_map(|(i, log)| Some((*i, search(log, &words, f)?))).collect();
+    let parts: Vec<Found> =
+        work.par_iter().filter_map(|(i, log)| search(*i, log, &words, f)).collect();
     let mut out: Vec<Found> = Vec::new();
     // They are in the order of the question, and those of one session in the order of its log.
-    for (i, hits) in parts.into_iter().filter(|(_, h)| h.count > 0) {
-        if out.last().is_none_or(|last| last.of != i) {
-            out.push(Found { of: i, ..Default::default() });
+    for part in parts.into_iter().filter(|part| part.count > 0) {
+        if let Some(found) = out.last_mut().filter(|last| last.of == part.of) {
+            found.count += part.count;
+            found.hits.extend(part.hits);
+        } else {
+            out.push(part);
         }
-        let found = out.last_mut().unwrap();
-        found.count += hits.count;
-        found.hits.extend(hits.list);
     }
     for found in &mut out {
         found.hits.reverse();
@@ -378,6 +410,7 @@ mod tests {
             find: Find {
                 text: text.into(),
                 sessions: vec![of("a"), of("b"), of("c")],
+                role: None,
                 tools,
                 most,
             },
@@ -391,6 +424,26 @@ mod tests {
         let block = serde_json::json!({ "type": "text", "text": text });
         serde_json::json!({ "type": "assistant", "message": { "content": [block] } }).to_string()
             + "\n"
+    }
+    #[test]
+    fn jumps_stay_in_the_selected_question_of_a_run() {
+        let log = concat!(
+            r#"{"kind":"ask","id":"7","text":"Selected question"}"#,
+            "\n",
+            r#"{"kind":"say","id":"7","text":"Selected answer"}"#,
+            "\n",
+            r#"{"kind":"ask","id":"8","text":"Another question"}"#,
+            "\n",
+        );
+        let mut q = ask(Path::new("."), "", true, 9).find;
+        q.role = Some(Role::Messages);
+        q.sessions[0].run = Some("run.jsonl".into());
+        q.sessions[0].task = Some("7".into());
+        let mut found = Found::default();
+        found.block(log.as_bytes(), 0, run_row, &Words::new(""), &q);
+        assert_eq!(found.count, 2);
+        assert_eq!(found.hits[0].id, "7-ask");
+        assert_eq!(found.hits[1].id, "7-say");
     }
     #[test]
     fn finds_words_whatever_their_accents() {

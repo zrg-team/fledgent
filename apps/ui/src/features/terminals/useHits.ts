@@ -1,41 +1,48 @@
-import type { Matches } from '@fledgent/contracts'
+import type { Matches, TerminalAsk } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { terminal } from '../../services/api'
 import type { Source } from './source'
 import { isWord } from './useChats'
 
-/** The next letter mostly comes sooner than this. */
-const settle = 180
+export type Speaker = NonNullable<Extract<TerminalAsk, { op: 'terminalFind' }>['role']>
+type Reply = { query: string; role?: Speaker; found?: Matches; problem?: Text }
 
-/** Where the words of `text` are in a conversation. The old hits stay until the new ones are here. */
-export function useHits({ client, key, agent, task }: Source, text: string, tools: boolean) {
-  const [found, setFound] = useState<Matches>(),
-    [asking, setAsking] = useState(false),
-    [problem, fail] = useState<Text>('')
-  const wanted = isWord(text.trim()) ? text.trim() : ''
+/** Browse the conversation without a query. Restrict by speaker before the engine limits the list. */
+export function useHits({ client, key, task }: Source, text: string, speaker: Speaker, tools: boolean) {
+  const [reply, setReply] = useState<Reply>()
+  const wanted = text.trim()
+  const query = wanted && !isWord(wanted) ? '' : JSON.stringify([client, key, task, wanted, tools])
+  // Switching speakers is instant when the entire message list fits in one response.
+  // Otherwise the engine must filter before it keeps the newest matches.
+  const same = reply?.query === query ? reply : undefined
+  const all = same?.role === 'messages' ? same.found : undefined
+  const complete = all && all.count === all.hits.length
+  const role = complete ? 'messages' : wanted && speaker === 'messages' ? undefined : speaker
   useEffect(() => {
-    if (!wanted) {
-      setFound(undefined)
-      return setAsking(false)
-    }
+    if (!query) return
     let current = true
-    setAsking(true)
-    const timer = window.setTimeout(async () => {
-      try {
-        const next = await terminal.find({ client, key, task, text: wanted, tools })
-        if (!current) return
-        setFound(next)
-        fail('')
-      } catch (e) {
-        if (current) fail(toText(e))
-      }
-      if (current) setAsking(false)
-    }, settle)
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const found = await terminal.find({ client, key, task, text: wanted, role, tools })
+          if (current) setReply({ query, role, found })
+        } catch (e) {
+          if (current) setReply({ query, role, problem: toText(e) })
+        }
+      },
+      wanted ? 180 : 0,
+    )
     return () => {
       current = false
       clearTimeout(timer)
     }
-  }, [client, key, agent, task, wanted, tools])
-  return { found, asking, problem }
+  }, [query, role])
+  const active = same?.role === role ? same : undefined
+  const found = useMemo(() => {
+    if (!complete || speaker === 'messages') return active?.found
+    const hits = all.hits.filter((hit) => hit.kind === speaker)
+    return { hits, count: hits.length }
+  }, [active, speaker, all, complete])
+  return { found, asking: !!query && !active, problem: active?.problem }
 }

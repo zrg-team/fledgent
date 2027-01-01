@@ -230,17 +230,20 @@ function sampleTalk(from: number, key = '', first?: string, state?: string, last
 /** The words of the user are in their language, so the sample has to be, too. */
 const inLanguage = () => createTranslator(matchLocale([document.documentElement.lang]))
 const allRows = () => Array.from({ length: long() }, (_, n) => rowsOf(n)).flat()
-function sampleFind(text: string, tools = false, rows = allRows()): Matches {
+type Find = Omit<Extract<TerminalAsk, { op: 'terminalFind' }>, 'op'>
+function sampleFind(text: string, tools = false, rows = allRows(), role?: Find['role']): Matches {
   const words = wordsOf(text)
   const hits = localizeSample(rows, inLanguage()).flatMap((r): Hit[] => {
-    if (r.kind === 'compact' || (!tools && r.kind !== 'ask' && r.kind !== 'say')) return []
-    const said = r.kind === 'step' ? r.label : r.text
+    if (r.kind === 'compact' || ((!tools || role) && r.kind !== 'ask' && r.kind !== 'say')) return []
+    if (role && role !== 'messages' && r.kind !== role) return []
+    if (role && r.kind === 'say' && r.complete === false) return []
     const { id, place, at, kind } = r
-    return hasWords(said, words)
-      ? [{ id, place, at, kind, text: said, marks: marksIn(said, words) }]
-      : []
+    const said = r.kind === 'step' ? r.label : r.text
+    if (!hasWords(said, words)) return []
+    const snippet = kind === 'ask' || kind === 'say' ? said.replace(/\*\*|`/g, '') : said
+    return [{ id, place, at, kind, text: snippet, marks: marksIn(snippet, words) }]
   })
-  return { hits: hits.reverse(), count: hits.length }
+  return { hits: hits.reverse().slice(0, 500), count: hits.length }
 }
 const lines = [
   '\x1b[32mGET\x1b[0m /projects \x1b[90m200 in 14ms\x1b[0m',
@@ -415,10 +418,10 @@ export const sampleTerminals = {
       }
     })
   },
-  async find({ client, key, task, text, tools }: Omit<Extract<TerminalAsk, { op: 'terminalFind' }>, 'op'>) {
+  async find({ client, key, task, text, tools, role }: Find) {
     // A hit must have the same ID and position as the message that opens in the reader.
     const page = await sampleTerminals.view({ client, key, task, from: 0 })
-    return sampleFind(text, tools, page.rows)
+    return sampleFind(text, tools, page.rows, role)
   },
   async search({ text, from, ...which }: Omit<Extract<TerminalAsk, { op: 'terminalSearch' }>, 'op'>) {
     const page = await sampleStorage.sessions({ ...which, own: true, sort: 'new', from, count: 100 })

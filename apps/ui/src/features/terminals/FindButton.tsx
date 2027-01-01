@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { mac } from '../../lib/keys'
 import type { FindIn } from './find'
 
 /** Opens the search in a conversation, or closes it. */
@@ -18,7 +19,7 @@ export function FindButton({
     <button
       className="iconBtn"
       aria-label={label}
-      data-tip={label + ' (Ctrl+Shift+F)'}
+      data-tip={label + (mac ? ' (⌘ F)' : ' (Ctrl+Shift+F)')}
       aria-pressed={!!find.find}
       onClick={() => {
         if (find.find) return find.close()

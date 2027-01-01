@@ -30,6 +30,7 @@ pub struct Find {
     pub task: Option<String>,
     pub text: String,
     pub tools: Option<bool>,
+    pub role: Option<String>,
 }
 /// Goes on with a session of any window or of an earlier day.
 #[derive(Deserialize, Clone)]

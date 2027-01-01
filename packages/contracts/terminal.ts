@@ -141,14 +141,16 @@ export const TerminalAsk = z.discriminatedUnion('op', [
         .max(32),
     })
     .strict(),
-  /** Where the words of `text` are in a conversation, newest first. */
+  /** Find words, or browse a speaker's messages with empty text, newest first. */
   z
     .object({
       op: z.literal('terminalFind'),
       client: Client,
       key: Resume,
       task: z.string().min(1).max(200).optional(),
-      text: z.string().trim().min(1).max(200),
+      text: z.string().trim().max(200),
+      /** Restrict the search to messages, optionally from just one speaker. */
+      role: z.enum(['messages', 'ask', 'say']).optional(),
       /** Also in what its tools were given and gave back. */
       tools: z.boolean().optional(),
     })
@@ -293,7 +295,7 @@ export type ViewRow = { id: string; at: number; place: number } & (
 )
 /** A missing conversation returns null. The cursor can advance even without a summary. */
 export type CompactPage = { to: number; row?: Extract<ViewRow, { kind: 'compact' }> } | null
-/** A row with the words of a search, and the text around them. `marks` are the words in it. */
+/** A jump target with a snippet. A blank search returns messages with no marks. */
 export type Hit = {
   id: string
   place: number

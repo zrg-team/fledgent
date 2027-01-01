@@ -102,9 +102,9 @@ export function Talk({
   const hit = find?.hit,
     wanted = useRef<typeof hit>(undefined)
   useEffect(() => {
-    if (!hit) return
     wanted.current = hit
     void reach(hit)
+    if (!hit) return
     // A step can be inside a line that sums up several, and the words far down in its result.
     if (hit.kind === 'step' || hit.kind === 'result')
       setOpened((old) => {

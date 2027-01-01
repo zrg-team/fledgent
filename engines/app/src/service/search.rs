@@ -68,7 +68,9 @@ impl Search {
             session["task"] = task.as_str().into();
         }
         let mut find = json!({ "text": q.text, "sessions": [session], "most": MANY });
-        if let Some(tools) = q.tools {
+        if let Some(role) = &q.role {
+            find["role"] = role.as_str().into();
+        } else if let Some(tools) = q.tools {
             find["tools"] = tools.into();
         }
         let found = self.0.find::<Vec<Found>>(find)?.into_iter().next();

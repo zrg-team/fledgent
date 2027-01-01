@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { age, home, until } from './home.mjs'
 
 const id = (n) => `bbbbbbbb-0000-4000-8000-00000000000${n}`
@@ -45,7 +46,17 @@ test('a long conversation is read in parts without gaps', { timeout: 120000 }, a
     Array.from({ length: 3000 }, (_, i) => i),
   )
 
-  const found = await w.ask({ op: 'terminalFind', client: 'claude', key: id(1), text: 'WALRUS purple' })
+  const find = (text, role) => w.ask({ op: 'terminalFind', client: 'claude', key: id(1), text, role })
+  const questions = await find('', 'ask')
+  assert.equal(questions.count, long.length)
+  assert.equal(questions.hits.length, 500)
+  assert.ok(questions.hits.every((h) => h.kind === 'ask' && !h.marks.length && h.text.endsWith('…')))
+  assert.match(questions.hits[0].text, /^question 2999 /)
+  assert.match(questions.hits.at(-1).text, /^question 2500 /)
+  const answers = await find('WALRUS purple', 'say')
+  assert.equal(answers.count, 1)
+  const found = await find('WALRUS purple')
+  assert.deepEqual(answers.hits, [found.hits[0]])
   assert.equal(found.count, 2, 'the question and its answer')
   const hit = found.hits.at(-1)
   assert.deepEqual(
@@ -62,6 +73,98 @@ test('a long conversation is read in parts without gaps', { timeout: 120000 }, a
   fs.appendFileSync(file, fs.readFileSync(file, 'utf8').split('\n').slice(-2).join('\n'))
   const more = await view({ from: end.to })
   assert.deepEqual([more.from, more.rows.length], [end.to, 1])
+})
+
+test('message jumps use the same rows as the reader and skip tools and summaries', async (t) => {
+  const w = await home(t)
+  const file = w.talk(id(1), w.dir('shop'), ['First question'])
+  const used = { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'echo walrus' } }
+  const output = { type: 'tool_result', tool_use_id: 't', content: 'walrus' }
+  const rows = [
+    { type: 'user', message: { content: 'Another walrus' } },
+    {
+      type: 'assistant',
+      message: { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Checking walrus' }, used] },
+    },
+    { type: 'user', message: { content: [output] } },
+    { type: 'user', isCompactSummary: true, message: { content: 'Summary of the walrus' } },
+    { type: 'assistant', message: { content: [{ type: 'text', text: 'The walrus is here' }] } },
+  ]
+  fs.appendFileSync(file, rows.map((row) => JSON.stringify(row) + '\n').join(''))
+  w.start()
+  const source = { client: 'claude', key: id(1) }
+  const find = (role, text = '') => w.ask({ op: 'terminalFind', ...source, text, role, tools: true })
+  const page = await w.ask({ op: 'terminalView', ...source, from: 0 })
+  const messages = page.rows
+    .filter((r) => ['ask', 'say'].includes(r.kind) && r.complete !== false)
+    .reverse()
+  assert.deepEqual(
+    messages.map((r) => r.kind),
+    ['say', 'ask', 'say', 'ask'],
+  )
+  for (const role of ['messages', 'ask', 'say']) {
+    const selected = messages.filter((r) => role === 'messages' || r.kind === role)
+    const { hits, count } = await find(role)
+    assert.equal(count, selected.length)
+    assert.deepEqual(
+      hits,
+      selected.map(({ kind, at, place, text, id }) => ({ kind, at, place, text, id, marks: [] })),
+    )
+    const matched = await find(role, 'walrus')
+    assert.deepEqual(
+      matched.hits.map((h) => h.id),
+      selected.filter((r) => r.text.includes('walrus')).map((r) => r.id),
+    )
+  }
+  assert.deepEqual(
+    (await find(undefined, 'walrus')).hits.map((h) => h.kind),
+    ['say', 'result', 'step', 'say', 'ask'],
+  )
+})
+
+test('archived Codex and database-backed OpenCode jumps land on the original messages', async (t) => {
+  const w = await home(t)
+  const key = id(2)
+  const message = (role, text, phase) =>
+    JSON.stringify({
+      type: 'response_item',
+      payload: { type: 'message', role, phase, content: [{ text }] },
+    })
+  w.put(
+    `codex/archived_sessions/rollout-2026-12-31-${key}.jsonl`,
+    [
+      message('user', 'Which file?'),
+      message('assistant', 'Checking.', 'commentary'),
+      message('assistant', 'One file.', 'final_answer'),
+      '',
+    ].join('\n'),
+  )
+  const db = new DatabaseSync(w.env.OPENCODE_DB)
+  db.exec(
+    'CREATE TABLE session_v2(id TEXT);' +
+      'CREATE TABLE session_message(id TEXT,session_id TEXT,type TEXT,seq INT,time_created INT,time_updated INT,data TEXT);' +
+      'CREATE TABLE session_part(message_id TEXT,session_id TEXT,ordinal INT,time_updated INT,data TEXT);',
+  )
+  db.prepare('INSERT INTO session_v2 VALUES(?)').run(key)
+  const add = db.prepare('INSERT INTO session_message VALUES(?,?,?,?,1,1,?)')
+  add.run('one', key, 'user', 1, JSON.stringify({ text: 'Which file?' }))
+  add.run('two', key, 'compaction', 2, JSON.stringify({ text: 'Summary' }))
+  add.run('three', key, 'assistant', 3, JSON.stringify({ text: 'One file.' }))
+  db.close()
+  w.start()
+
+  for (const client of ['codex', 'opencode']) {
+    const { hits } = await w.ask({ op: 'terminalFind', client, key, text: '', role: 'messages' })
+    assert.deepEqual(
+      hits.map((h) => h.text),
+      ['One file.', 'Which file?'],
+    )
+    for (const { id, place, text } of hits) {
+      const at = { place, side: 'near' }
+      const page = await w.ask({ op: 'terminalView', client, key, from: 0, at })
+      assert.equal(page.rows.find((row) => row.id === id && row.place === place)?.text, text)
+    }
+  }
 })
 
 test('all conversations are searched', { timeout: 120000 }, async (t) => {
