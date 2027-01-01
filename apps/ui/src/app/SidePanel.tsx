@@ -1,6 +1,7 @@
 import {
   Blocks,
   Brain,
+  ChartNoAxesCombined,
   ChartNoAxesColumn,
   ChevronRight,
   HardDrive,
@@ -116,6 +117,7 @@ export const SidePanel = memo(function SidePanel({
         {item('terminals', SquareTerminal, count)}
         {item('machineMemory', Brain)}
         {item('apps', Blocks)}
+        {item('machineProductivity', ChartNoAxesCombined)}
         {item('machineCosts', ChartNoAxesColumn)}
         {item('machineStorage', HardDrive)}
       </div>

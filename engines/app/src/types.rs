@@ -69,6 +69,23 @@ pub struct Check {
     pub fails: f64,
     pub sessions: Vec<String>,
 }
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct CheckCount {
+    pub passes: u32,
+    pub fails: u32,
+}
+/// Sessions with recognized checks or cross-folder work, grouped without keeping session IDs.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Verification {
+    pub client: Client,
+    pub day: String,
+    pub clean: u32,
+    pub mixed: u32,
+    pub failed: u32,
+    pub limited: u32,
+    /// Passing and failing sessions for each recognized command.
+    pub commands: IndexMap<String, CheckCount>,
+}
 /// How many sessions of each client.
 pub type Totals = Each<f64>;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -94,6 +111,8 @@ pub struct Scan {
     /// Why the other sessions of this folder cannot.
     pub gaps: Option<Gaps>,
     pub candidates: Vec<Check>,
+    /// Absent until a new scan has retained the client behind each result.
+    pub verification: Option<Vec<Verification>>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Reference {

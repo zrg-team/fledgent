@@ -18,7 +18,7 @@ import type { Work } from './work'
 
 type PropertyProps = { w: Work; t: Task; change: Change }
 
-const priorityKeys = {
+export const priorityKeys = {
   Lowest: 'tasks.lowest',
   Low: 'tasks.low',
   Medium: 'tasks.medium',

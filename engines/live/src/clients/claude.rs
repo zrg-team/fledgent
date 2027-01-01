@@ -8,7 +8,7 @@ use crate::{
     acts::{describe, Input},
     asks::{Asks, AsksKind},
     made::Said,
-    model::{Act, Kind, Past, Phase, Session, State, Task},
+    model::{Act, Kind, Past, Phase, Schedule, Session, State, Task},
     procs::Proc,
     text::{between, short, LONG},
     track::{millis, modified, Asked, Job, JobKind, Tail, Track},
@@ -323,6 +323,12 @@ struct Outcome<'a> {
     scheduled_for: When,
     #[serde(borrow, default)]
     human_schedule: Str<'a>,
+    #[serde(default)]
+    next_fire_at: When,
+    #[serde(default)]
+    recurring: Flag,
+    #[serde(default)]
+    max_age_ms: Num,
     #[serde(borrow, default)]
     id: Str<'a>,
     /// Named this way by the tool that stops a task.
@@ -492,7 +498,12 @@ fn keep_going(t: &mut Track, call: &str, at: i64, asked: Asked, r: Outcome) {
         job.until = Some(due);
     } else if let (Some(id), Some(when)) = (r.id.get(), r.human_schedule.get()) {
         job.id = id.to_owned();
-        job.what = JobKind::Timer;
+        let recurring = r.recurring.0.unwrap_or(true);
+        let first = r.next_fire_at.0;
+        let age = r.max_age_ms.count() as i64;
+        let expires = (age > 0).then(|| at.saturating_add(age));
+        job.until = if recurring { expires } else { first.or(expires) };
+        job.what = JobKind::Schedule(Schedule { cron: asked.cron, recurring, first, expires });
         job.detail = Some(short(when, LONG));
     } else {
         return;
@@ -706,12 +717,21 @@ fn running(
                 }
                 JobKind::Command => Kind::Command,
                 JobKind::Monitor => Kind::Monitor,
-                JobKind::Timer => Kind::Timer,
+                JobKind::Timer | JobKind::Schedule(_) => Kind::Timer,
             };
             let mut task = Task::new(&j.id, kind, &j.title, j.at);
             task.parent = owner.clone();
             task.detail = j.detail.clone();
-            task.until = j.until.filter(|_| kind == Kind::Timer);
+            match &j.what {
+                JobKind::Timer => task.until = j.until,
+                JobKind::Schedule(schedule) => {
+                    if !schedule.recurring {
+                        task.until = schedule.first;
+                    }
+                    task.schedule = Some(schedule.clone());
+                }
+                _ => {}
+            }
             task.line = j.output.as_ref().and_then(|p| w.last_line(Path::new(p)));
             task.output = j.output.clone();
             jobs.push(Start { task: Some(j.id.clone()), at: j.at, script: j.script.clone() });
@@ -792,7 +812,7 @@ fn past(w: &mut Watch, main: &Track, folder: &Path, tasks: &[Task]) -> Vec<Past>
                 Kind::Workflow
             }
             // Sub-agents have a log, and a timer leaves nothing to read.
-            JobKind::Agent | JobKind::Timer => continue,
+            JobKind::Agent | JobKind::Timer | JobKind::Schedule(_) => continue,
         };
         let Some((at, failed)) = end else { continue };
         let mut one = Past::new(job.id.clone(), kind, job.title.clone(), job.at, at);
@@ -1088,6 +1108,21 @@ mod tests {
             [("m1", "Watch CI"), ("a1", "Look around"), ("w1", "ship"), ("wakeup", "check CI")]
         );
         assert_eq!(t.jobs[3].until, Some(1798420000000));
+    }
+    #[test]
+    fn distinguishes_a_first_call_from_the_end_of_a_schedule() {
+        let t = read(&[
+            call("a", "CronCreate", r#"{"cron":"*/15 * * * *","prompt":"Check CI"}"#, 1),
+            result("a", r#"{"id":"c","humanSchedule":"Every 15 minutes","recurring":true,"nextFireAt":1798834483726.8894,"maxAgeMs":2592000000}"#, 2),
+            call("b", "CronCreate", r#"{"cron":"0 9 * * *"}"#, 3),
+            result("b", r#"{"id":"once","humanSchedule":"At nine","recurring":false,"nextFireAt":1798834500000}"#, 4),
+        ]);
+        let JobKind::Schedule(s) = &t.jobs[0].what else { panic!() };
+        assert_eq!(s.cron.as_deref(), Some("*/15 * * * *"));
+        assert_eq!(s.first, Some(1798834483726));
+        assert!(s.recurring);
+        assert_eq!(t.jobs[0].until, Some(t.jobs[0].at + 2592000000));
+        assert_eq!(t.jobs[1].until, Some(1798834500000));
     }
     #[test]
     fn reads_workflow_progress() {

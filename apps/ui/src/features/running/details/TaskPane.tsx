@@ -14,6 +14,7 @@ import { iconOf } from '../icons'
 import { endLabel, type Session, type Task } from '../model'
 import { Phases } from '../Phases'
 import { groupsOf } from '../resources'
+import { ScheduleView } from '../ScheduleView'
 import { SiteLink } from '../SiteLink'
 import { NowLine } from '../StepLine'
 import { canStop, StopTask } from '../StopTask'
@@ -40,6 +41,7 @@ export function TaskPane({
   const kids = s.tasks.filter((x) => !x.ended && x.parent === task.id && x.id !== task.id)
   const group = groupsOf(s).find((g) => g.id === task.id)
   const inside = !canStop(task) && !task.ended && !task.load && task.kind !== 'question'
+  const timer = task.kind === 'timer' && !task.ended
   const tree = live.trees.find((x) => x.id === task.tree)
   return (
     <>
@@ -53,12 +55,8 @@ export function TaskPane({
             <h2 title={title}>{title}</h2>
             <small>
               {t(task.port ? 'running.one_site' : `running.one_${task.kind}`)}
-              {' · '}
-              {task.ended ? (
-                t(endLabel(task))
-              ) : (
-                <Elapsed since={task.since} until={task.kind === 'timer' ? task.until : null} />
-              )}
+              {!timer && ' · '}
+              {task.ended ? t(endLabel(task)) : !timer && <Elapsed since={task.since} />}
             </small>
           </div>
         </div>
@@ -123,8 +121,12 @@ export function TaskPane({
               </div>
             </Part>
           )}
-          {!writes && task.detail && task.kind !== 'agent' && (
-            <CopyLine text={task.detail} copy={ctx.copy} />
+          {timer ? (
+            <ScheduleView task={task} copy={ctx.copy} />
+          ) : (
+            !writes &&
+            task.detail &&
+            task.kind !== 'agent' && <CopyLine text={task.detail} copy={ctx.copy} />
           )}
           {!task.ended && !group && task.load && <Aggregate sum={task.load} />}
           {!task.ended && group && (
@@ -144,6 +146,10 @@ export function TaskPane({
               [t('running.context'), task.context > 0 && fmt.compact(task.context)],
               [t('running.worktree'), tree?.branch ?? task.tree],
               [t('running.started'), !!task.since && fmt.time(task.since)],
+              [
+                t('running.expires'),
+                !!task.schedule?.expires && task.schedule.recurring && fmt.time(task.schedule.expires),
+              ],
             ]}
           />
           {inside && (

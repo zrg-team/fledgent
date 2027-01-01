@@ -40,6 +40,8 @@ pub struct Input<'a> {
     #[serde(borrow, default)]
     pub reason: Str<'a>,
     #[serde(borrow, default)]
+    pub cron: Str<'a>,
+    #[serde(borrow, default)]
     pub id: Str<'a>,
     /// What a tool that asks the user wants to know. Each client has other names in it.
     #[serde(default)]
@@ -101,7 +103,8 @@ pub fn describe(tool: &str, input: &Input, root: &str) -> (Act, String, Asked) {
     let whole = input.command.get().or(input.cmd.get());
     let script = whole.map(|s| s.chars().take(SCRIPT).collect()).unwrap_or_default();
     let (tool, id) = (name.to_owned(), input.id.owned());
-    (act, label, Asked { tool, title, command, script, id, asks })
+    let cron = text(&input.cron);
+    (act, label, Asked { tool, title, command, script, id, asks, cron })
 }
 
 #[cfg(test)]

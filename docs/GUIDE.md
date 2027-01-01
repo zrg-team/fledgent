@@ -89,6 +89,7 @@ The main menu is on the left. The button beside the logo collapses it to its ico
 - **Memory** shows what your clients remember, for all projects and for each of them. See [Memory](#memory).
 - **Apps** makes a project ready for one kind of work, such as short videos, slides or sprite stacks. See [Apps](#apps).
 - **Cost** shows the subscriptions on this machine and what every folder on it used. See [Usage and costs](#usage-and-costs).
+- **[Productivity](PRODUCTIVITY.md)** compares project sessions, checks and harness performance. It works with Tasks off. With a board, select **Task outcomes** to inspect solves by agent or client.
 - **Storage** shows how much room the sessions and programs of your clients take on this computer. See [Storage](#storage).
 - **Notifications**, at the bottom, shows what is running in every project, also what a project learns by itself in the background. The ring around the bell and the number show how far it is. Select it for the list, and a task for its details: which step it is at, what it has found and how long it has been running. When a client is asked for it, **Questions and answers** shows [what is asked and answered](#what-fledgent-itself-asks). Finished and failed work stays in the list until you clear it or close the app. Different projects can work at the same time.
 - **Settings**, at the bottom, has the language, the MCP key vault, [new versions](#new-versions) and the theme. Choose one of the dark or light themes, let it follow your system, or make your own from a background and an accent color. On a light theme you can keep the terminals dark.
@@ -102,7 +103,7 @@ Select the project name to search by name or folder, switch projects without lea
 - **Resources** includes **MCP**, **Skills**, **Results** and **Files**.
 - **Agent context** includes **Memory**, **Grown** and [**Features**](#features).
 - **Project apps** shows **Apps** when the project has apps.
-- **Project usage** includes **Costs** and **Storage**.
+- **Project usage** includes **Productivity**, **Costs** and **Storage**.
 
 At the top right, the clock opens **Activity** and the gear opens project **Settings**. **Auto learn** has the switches for [learning](#learning-automatically) and [optimizing memories](#optimize-memories) automatically, and at the end those of the [features](#features), which are closed at first. It says whether the project does any of this by itself.
 

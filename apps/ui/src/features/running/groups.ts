@@ -1,7 +1,7 @@
 import type { LiveSession, LiveTree } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { programOf } from '../terminals/model'
-import { branches, servers, type Branch, type Session } from './model'
+import { branches, servers, type Branch, type Session, type Task } from './model'
 import { filesPort, serversPort, taskPort } from './nodes'
 import { isOwnRun } from './ownRuns'
 
@@ -45,6 +45,8 @@ export function* acrossTrees(sessions: Session[]) {
     }
   }
 }
+
+const activeTimer = (task: Task) => task.kind === 'timer' && !task.ended
 
 /** Group by checkout identity. A run of our own uses a private folder. */
 export function groupSessions(
@@ -95,7 +97,7 @@ export function groupSessions(
       host.working ||= s.state === 'working'
     }
   }
-  // Large checkouts open quickly. Never fold a session that needs the user or has open details.
+  // Leave timers, requests for attention and open details visible in large checkouts.
   const byId = new Map(sessions.map((s) => [s.id, s]))
   const hidden = new Map<string, string>()
   for (const place of places.values()) {
@@ -109,6 +111,7 @@ export function groupSessions(
         visible.length < 6 ||
         s.ended ||
         s.state === 'waiting' ||
+        s.tasks.some(activeTimer) ||
         id === selected ||
         revealed?.has(id)
       if (!keep) place.more++
@@ -155,16 +158,35 @@ export type Row = {
 export function rowOf(s: Session, expanded: boolean, selected?: string): Row {
   const all = branches(s)
   const total = all.reduce((n, b) => n + 1 + b.kids.length, 0)
-  const more = total > limit + 1
+  // A live timer and the tasks connecting it to its session are always on the map.
+  // Keep the usual preview of other work, including when a timer is added or removed.
+  const timers = s.tasks.filter(activeTimer)
+  const pinned = new Set<string>()
+  if (timers.length) {
+    const byId = new Map(s.tasks.map((task) => [task.id, task]))
+    for (let task of timers) {
+      while (!pinned.has(task.id)) {
+        pinned.add(task.id)
+        const parent = task.parent && byId.get(task.parent)
+        if (!parent || parent.kind === 'server') break
+        task = parent
+      }
+    }
+    all.sort((a, b) => Number(pinned.has(b.task.id)) - Number(pinned.has(a.task.id)))
+  }
+  const hidden = total - pinned.size - limit
+  const more = hidden > 1
   const first: Branch[] = []
   if (more) {
     let left = limit
-    for (const branch of all) {
-      if (!left) break
+    const keep = (task: Task) => {
+      if (pinned.has(task.id)) return true
+      if (!left) return false
       left--
-      const kids = branch.kids.slice(0, left)
-      first.push({ task: branch.task, kids })
-      left -= kids.length
+      return true
+    }
+    for (const { task, kids } of all) {
+      if (keep(task)) first.push({ task, kids: kids.filter((kid) => keep(kid.task)) })
     }
   }
   const selectedBeyondLimit =
@@ -188,7 +210,7 @@ export function rowOf(s: Session, expanded: boolean, selected?: string): Row {
     hasServers,
     to,
     selectedBeyondLimit,
-    more: more ? total - limit : 0,
+    more: more ? hidden : 0,
     expanded: open,
   }
 }

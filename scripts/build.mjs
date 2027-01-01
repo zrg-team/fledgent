@@ -48,6 +48,7 @@ const licenseNames = {
 }
 const notices = [
   ...editor,
+  'croner',
   'markdown-it',
   'entities',
   'linkify-it',

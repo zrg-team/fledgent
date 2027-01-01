@@ -249,7 +249,9 @@ export type LiveTask = {
   title: string
   detail: string | null
   since: number
-  /** When a timer goes off. */
+  /** The first call can differ from the repeating rule. All times are in milliseconds. */
+  schedule?: { cron: string | null; recurring: boolean; first: number | null; expires: number | null }
+  /** When a one-time timer goes off. */
   until: number | null
   model: string | null
   context: number

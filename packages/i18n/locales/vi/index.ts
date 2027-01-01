@@ -45,6 +45,7 @@ import { skills } from './skills'
 import { mcp } from './mcp'
 import { presetAbout } from './presetAbout'
 import { vault } from './vault'
+import { productivity } from './productivity'
 import { costs } from './costs'
 import { storage } from './storage'
 import { report } from './report'
@@ -111,6 +112,7 @@ export const vi = {
     mcp,
     presetAbout,
     vault,
+    productivity,
     costs,
     storage,
     report,

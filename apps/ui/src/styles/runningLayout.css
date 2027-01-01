@@ -342,6 +342,14 @@
   .rnTask > .tile {
     display: none;
   }
+  .rnTimes,
+  .rnRate {
+    column-gap: 3px;
+    font-size: 11.5px;
+  }
+  .rnTimes .rnFollowing time::before {
+    margin-right: 3px;
+  }
   .rnTask[data-site] > .rnActs {
     margin-left: 0;
   }

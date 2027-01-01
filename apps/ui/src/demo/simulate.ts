@@ -78,6 +78,18 @@ function agent(
       for (const c of clients) scan.totals[c] += scan.daily[date][c]
     }
   }
+  // The sample's two automatic checks share their first three session IDs.
+  // Only the demo knows which days to assign to those example sessions.
+  scan.verification = Object.keys(scan.daily)
+    .filter((date) => scan.daily[date][client] > 0)
+    .slice(-4)
+    .map((day, i) => {
+      const commands: Record<string, { passes: number; fails: number }> = {
+        'pnpm test': { passes: 1, fails: 0 },
+      }
+      if (i < 3) commands['pnpm lint'] = { passes: 1, fails: 0 }
+      return { day, client, clean: 1, mixed: 0, failed: 0, limited: 0, commands }
+    })
   const samples =
     [[], ['{{demo.ruleIntegration}}', '{{demo.ruleApiShape}}'], ['{{demo.ruleSeparateData}}']][n] || []
   const primary = structuredClone(atlas)
