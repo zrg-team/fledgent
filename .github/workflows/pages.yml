@@ -20,12 +20,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Prepare the page
         run: |
           for file in public/{engine,world,planets,window,page}/*.js; do node --check "$file"; done
           node scripts/pages.mjs
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: public
   deploy:
@@ -41,4 +41,4 @@ jobs:
     steps:
       - name: Publish to GitHub Pages
         id: publish
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

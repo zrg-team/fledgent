@@ -44,7 +44,7 @@
     "desktop:dev": "npm run build && node scripts/stage.mjs --dev && npm run tauri -w @fledgent/desktop -- dev",
     "desktop:build": "npm run desktop:prepare && npm run tauri -w @fledgent/desktop -- build --config bundle.json && node scripts/mac-window.mjs",
     "desktop:release": "node scripts/publish.mjs desktop",
-    "release:publish": "node scripts/publish.mjs publish",
+    "release": "node scripts/publish.mjs release",
     "release:try": "node scripts/publish.mjs try",
     "engine": "node scripts/engine.mjs"
   },

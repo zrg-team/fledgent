@@ -241,9 +241,20 @@ impl View {
         self.changed.notify_all();
     }
     fn reach(&self, seen: &mut Seen, at: u64) {
-        seen.read = seen.read.max(at);
+        if at > seen.read {
+            seen.read = at;
+            // Also when nothing new comes after it.
+            self.make_room(seen);
+        }
         if seen.out.last().saturating_sub(seen.read) <= PLENTY {
             self.wire.hold(false);
+        }
+    }
+    /// Lets go of what was read, apart from a little for a second window.
+    fn make_room(&self, seen: &mut Seen) {
+        let old = seen.read.min(seen.out.last()).saturating_sub(KEPT);
+        if !self.all && old.saturating_sub(seen.out.start) > KEPT {
+            seen.out.forget(old);
         }
     }
     pub fn hear(&self, line: &Line) {
@@ -275,12 +286,8 @@ impl View {
             seen.picture = None;
             seen.out.add(line.data.as_deref().unwrap_or(RESIZED), size);
             self.wake(&mut seen);
-            let last = seen.out.last();
-            let old = seen.read.min(last).saturating_sub(KEPT);
-            if old.saturating_sub(seen.out.start) > KEPT {
-                seen.out.forget(old);
-            }
-            if last.saturating_sub(seen.read) > PLENTY && !seen.asked {
+            self.make_room(&mut seen);
+            if seen.out.last().saturating_sub(seen.read) > PLENTY && !seen.asked {
                 self.wire.hold(true);
             }
         }
@@ -434,6 +441,7 @@ mod tests {
         view.read(all.to, true);
         assert!(!wire.is_held());
         // What was read makes room, and never cuts a sign in half.
+        assert!(view.kept() <= KEPT as usize + 8, "{}", view.kept());
         hear(&view, json!({ "data": "." }));
         assert!(view.kept() <= KEPT as usize + 8, "{}", view.kept());
         assert!(view.read(all.to - KEPT + 1, false).text.starts_with('ầ'));

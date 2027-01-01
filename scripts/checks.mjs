@@ -12,7 +12,8 @@ const has = (file) => (name) => existsSync(`engines/${name}/${file}`)
 const crates = readdirSync('engines').filter(has('Cargo.toml'))
 
 /** GitHub starts nothing when only other files changed. So the list is in the workflow. */
-const paths = readFileSync('.github/workflows/check.yml', 'utf8').match(/^ {4}paths:\n((?: {6}.*\n)+)/m)
+const workflow = readFileSync('.github/workflows/check.yml', 'utf8').replaceAll('\r', '')
+const paths = workflow.match(/^ {4}paths:\n((?: {6}.*\n)+)/m)
 const rules = [...paths[1].matchAll(/^ {6}- '(!?)(.+)'$/gm)].map(([, not, glob]) => {
   const parts = glob.split('**').map((part) => part.replace(/[.+]/g, '\\$&').replaceAll('*', '[^/]*'))
   return { counts: !not, files: RegExp(`^${parts.join('.*')}$`) }

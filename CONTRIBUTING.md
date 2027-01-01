@@ -54,14 +54,17 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 
 ### Publishing a version
 
-Set the version in the root `package.json` and write its notes under a matching heading such as `## 0.20.0` in `CHANGELOG.md`. Commit both files and the app changes on `main`. Sign in with the [GitHub CLI](https://cli.github.com) using `gh auth login`.
+1. Set the version in the root `package.json`. It is the only place to change by hand: every build and every release writes it into the packages, the desktop app and the Rust programs (`scripts/version.mjs`).
+2. Write what is new under a heading with the same number, such as `## 0.22.0`, in `CHANGELOG.md`.
+3. Commit the changes of the app on `main`, and run `npm run release`. It needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run release:publish` | Synchronizes and commits the version files, pushes `main`, and waits for **Check Fledgent** and **Try an update**. It starts the one that did not start by itself. After they pass, GitHub builds and signs the Windows, macOS (Apple silicon and Intel), and Linux installers and publishes them with `latest.json`. |
+| `npm run release` | Commits the version and its notes, pushes `main`, and waits for **Check Fledgent** and **Try an update**. It starts the one that did not start by itself. Then it sets the tag, and GitHub builds and signs the installers for Windows, macOS (Apple silicon and Intel) and Linux and publishes them with `latest.json`. It ends when the version is online. |
+| `npm run release -- --look` | Shows what would go out, also what is not committed and stays behind. It changes nothing. |
 | `npm run release:try` | Builds and tests updating the Windows, Linux, and both Mac installers from GitHub's `main` branch. |
 
-If you stop waiting before the tag goes out, run the publish command again to resume. If a check fails, resolve it on GitHub first. After the tag goes out, GitHub continues on its own.
+**Run the same command again** when it has stopped, wherever that was. It goes on from there, and failed jobs get another try. A job for which GitHub found no machine starts again by itself. Work on `main` can go on in the meantime, because exactly the commit that was checked goes out. But do not push before the checks are over, because a newer push stops them. When a version has its tag and a mistake in the app keeps it from being built, take the next number.
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
 

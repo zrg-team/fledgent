@@ -154,8 +154,11 @@ pub fn signed_in(world: &World, client: Client) -> Res<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{stand_in, world, Desk};
-    use std::{path::Path, thread::sleep};
+    use crate::{
+        programs::look_again,
+        testing::{stand_in, world, Desk},
+    };
+    use std::path::Path;
 
     /// The same as `reach`, but the other tests keep their PATH.
     fn reached(mut w: World) -> World {
@@ -164,8 +167,6 @@ mod tests {
         w
     }
 
-    /// What is in a folder is remembered for less than this.
-    const MOMENT: Duration = Duration::from_millis(400);
     fn file_in(dir: &str, client: Client) -> String {
         join(&[dir, &format!("{client}{}", std::env::consts::EXE_SUFFIX)])
     }
@@ -179,12 +180,12 @@ mod tests {
             let dir = facts(client).get.as_ref().unwrap().folder.here();
             let dir = dir.replace("{home}", &desk.0).replace("{local}", &desk.at("AppData/Local"));
             stand_in(&file_in(&dir, client));
-            sleep(MOMENT);
+            look_again();
             let found = program(&w, client).unwrap();
             assert!(Path::new(&found[0]).starts_with(&dir));
             // What a terminal finds first stays the first.
             stand_in(&file_in(&desk.at("first"), client));
-            sleep(MOMENT);
+            look_again();
             assert!(Path::new(&program(&w, client).unwrap()[0]).starts_with(desk.at("first")));
         }
     }
@@ -206,7 +207,7 @@ mod tests {
             let dir = get.folder.here().replace("{home}", &desk.0);
             let file = file_in(&dir.replace("{local}", &desk.at("AppData/Local")), client);
             stand_in(&file);
-            sleep(MOMENT);
+            look_again();
             let line = sign_in_line(&w, client, &get.services[0].id).unwrap();
             let login = get.services[0].login.join(" ");
             assert_eq!(line, format!("{} {login}", written(&w, &file)));
@@ -237,7 +238,7 @@ mod tests {
             assert!(get.install.here().contains("https://"));
             // Somebody has to be able to sign in, and only with an account that the client names.
             stand_in(&file_in(&desk.at("usr"), client));
-            sleep(MOMENT);
+            look_again();
             let w = world(&desk, &[("PATH", &desk.at("usr"))]);
             let account = &get.services[0];
             let run = sign_in(&w, client, &account.id).unwrap().run;

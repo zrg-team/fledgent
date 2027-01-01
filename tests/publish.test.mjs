@@ -1,11 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { versionFiles } from '../scripts/version.mjs'
 import { remove } from './program.mjs'
 
+const desktop = 'apps/desktop/src-tauri'
+const manifests = [
+  'package.json',
+  'package-lock.json',
+  'apps/desktop/package.json',
+  'packages/example/package.json',
+  `${desktop}/tauri.conf.json`,
+  `${desktop}/Cargo.toml`,
+  `${desktop}/Cargo.lock`,
+  'engines/example/Cargo.toml',
+  'engines/example/Cargo.lock',
+]
+
+/** A project in which somebody has just set the next version and written its notes. */
 function project(t) {
   mkdirSync('trial', { recursive: true })
   const base = mkdtempSync(path.resolve('trial/publish-'))
@@ -22,33 +37,38 @@ function project(t) {
     writeFileSync(path.join(cwd, file), text)
   }
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env }).trim()
-  const release = (command, trial, ...args) => {
-    const result = spawnSync(
-      process.execPath,
-      [
-        '--import',
-        pathToFileURL('tests/publish-github.mjs').href,
-        path.resolve('scripts/publish.mjs'),
-        command,
-        ...args,
-      ],
-      { cwd, encoding: 'utf8', env: { ...env, TRIAL: trial }, timeout: 30000 },
-    )
+  const call = (good, args, more) => {
+    const result = spawnSync(process.execPath, args, {
+      ...{ cwd, encoding: 'utf8', env: { ...env, ...more }, timeout: 30000 },
+    })
     assert.ifError(result.error)
-    assert.equal(result.status, trial === 'ok' ? 0 : 1, result.stdout + result.stderr)
+    assert.equal(result.status, good ? 0 : 1, result.stdout + result.stderr)
     return result.stdout + result.stderr
   }
+  const github = ['--import', pathToFileURL('tests/publish-github.mjs').href]
+  const script = path.resolve('scripts/publish.mjs')
+  /** Runs a command that has to work, or one that has to fail. */
+  const works = (command, TRIAL, ...args) => call(true, [...github, script, command, ...args], { TRIAL })
+  const fails = (command, TRIAL, ...args) =>
+    call(false, [...github, script, command, ...args], { TRIAL })
+  const sync = () => call(true, ['scripts/version.mjs'])
+  const pushed = (ref) => git('ls-remote', 'origin', ref).split('\t')[0]
+
   put('CHANGELOG.md', '## 1.0.0\n\nFirst\n')
   put('other.txt', 'unchanged')
-  for (const file of ['package.json', 'apps/desktop/package.json', 'apps/desktop/tauri.conf.json'])
-    put(file, '{"version":"1.0.0"}\n')
-  put('package-lock.json', '{"version":"1.0.0","packages":{}}\n')
-  put('engines/example/Cargo.toml', 'version = "1.0.0"\n')
-  put('engines/example/Cargo.lock', 'name = "fledgent-example"\nversion = "1.0.0"\n')
-  for (const script of ['scripts/version.mjs', 'scripts/release.mjs']) {
-    mkdirSync(path.join(cwd, 'scripts'), { recursive: true })
-    copyFileSync(script, path.join(cwd, script))
+  put('package.json', '{"version":"1.0.0"}\n')
+  put('apps/desktop/package.json', '{"version":"1.0.0"}\n')
+  put('packages/example/package.json', '{"version":"1.0.0","dependencies":{"@fledgent/a":"1.0.0"}}\n')
+  const packages = { '': { version: '1.0.0' }, 'node_modules/other': { version: '1.0.0' } }
+  put('package-lock.json', JSON.stringify({ version: '1.0.0', packages }, null, 2) + '\n')
+  put(`${desktop}/tauri.conf.json`, '{"version":"1.0.0"}\n')
+  for (const dir of [desktop, 'engines/example']) {
+    put(`${dir}/Cargo.toml`, 'version = "1.0.0"\n\n[dependencies]\nother = { version = "1.0.0" }\n')
+    const other = 'name = "other"\nversion = "1.0.0"\n'
+    put(`${dir}/Cargo.lock`, `name = "fledgent-example"\nversion = "1.0.0"\n\n${other}`)
   }
+  mkdirSync(path.join(cwd, 'scripts'), { recursive: true })
+  copyFileSync('scripts/version.mjs', path.join(cwd, 'scripts/version.mjs'))
   git('init', '--quiet', '-b', 'main')
   git('config', 'user.name', 'Trial')
   git('config', 'user.email', 'trial@example.org')
@@ -59,82 +79,122 @@ function project(t) {
   git('push', '--quiet', '-u', 'origin', 'main')
   put('CHANGELOG.md', '## 1.1.0\n\nSecond\n\n## 1.0.0\n\nFirst\n')
   put('package.json', '{"version":"1.1.0"}\n')
-  git('add', 'package.json', 'CHANGELOG.md')
-  git('commit', '-qm', 'Choose the release version')
-  const publish = (trial, ...args) => release('publish', trial, ...args)
-  const tryUpdate = () => release('try', 'ok')
-  return { git, put, publish, tryUpdate }
+  const read = (file) => readFileSync(path.join(cwd, file), 'utf8')
+  return { git, put, read, works, fails, sync, pushed }
 }
 
-test('preview and publish only the release notes and versions, then tag the checked commit', (t) => {
-  const { git, put, publish } = project(t)
+test('a build takes the version of package.json into every file that has one', (t) => {
+  const { read, sync, git } = project(t)
+  assert.match(sync(), /version 1\.1\.0 into 8 files/)
+  for (const file of manifests) assert.match(read(file), /1\.1\.0/, file)
+  // What belongs to others stays.
+  assert.equal(JSON.parse(read('package-lock.json')).packages['node_modules/other'].version, '1.0.0')
+  assert.match(read('engines/example/Cargo.toml'), /other = \{ version = "1\.0\.0"/)
+  assert.match(read('engines/example/Cargo.lock'), /name = "other"\nversion = "1\.0\.0"/)
+  assert.equal(JSON.parse(read('packages/example/package.json')).dependencies['@fledgent/a'], '1.1.0')
+  assert.equal(sync(), '')
+  assert.equal(git('status', '--short').split('\n').length, manifests.length + 1)
+  // A new program or package is never forgotten.
+  const all = execFileSync('git', ['ls-files', 'apps', 'engines', 'packages'], { encoding: 'utf8' })
+  const has =
+    /^(apps|packages|engines)\/[^/]+(\/src-tauri)?\/(package\.json|Cargo\.(toml|lock)|tauri\.conf\.json)$/
+  const files = all.split('\n').filter((file) => has.test(file))
+  assert.deepEqual(
+    files.filter((file) => !versionFiles().includes(file)),
+    [],
+  )
+  assert.match(readFileSync('scripts/build.mjs', 'utf8'), /^syncVersions\(\)$/m)
+})
+
+test('one command commits the version and its notes, pushes, waits and tags', (t) => {
+  const { git, put, works, fails, pushed } = project(t)
   put('other.txt', 'staged')
   git('add', 'other.txt')
   put('other.txt', 'also unstaged')
   const before = git('status', '--short')
-  assert.match(publish('ok', '--look'), /Nothing was changed or pushed/)
+  const preview = works('release', 'ok', '--look')
+  assert.match(preview, /not committed:\nMM other\.txt/)
+  assert.match(preview, /tauri\.conf\.json[\s\S]*Nothing was changed or pushed/)
   assert.equal(git('status', '--short'), before)
-  assert.equal(git('rev-list', '--count', 'HEAD'), '2')
-  assert.match(publish('ok'), /Try an update/)
+  assert.equal(git('rev-list', '--count', 'HEAD'), '1')
+
+  const said = works('release', 'ok')
+  assert.match(said, /passed: Try an update, two/)
+  assert.match(said, /Online: \S+v1\.1\.0/)
   const commit = git('rev-parse', 'HEAD')
-  assert.equal(git('rev-parse', 'origin/main'), commit)
-  assert.equal(git('ls-remote', 'origin', 'refs/tags/v1.1.0').split('\t')[0], commit)
+  assert.equal(git('log', '-1', '--format=%s'), 'Release Fledgent 1.1.0')
+  assert.equal(git('rev-list', '--count', 'HEAD'), '2')
+  for (const ref of ['refs/heads/main', 'refs/tags/v1.1.0']) assert.equal(pushed(ref), commit)
+  assert.equal(git('rev-parse', 'v1.1.0'), commit)
+  for (const file of manifests) assert.match(git('show', 'HEAD:' + file), /1\.1\.0/, file)
+  assert.match(git('show', 'HEAD:CHANGELOG.md'), /Second/)
+  // The work of others stays as it was.
   assert.equal(git('status', '--short'), 'MM other.txt')
   assert.equal(git('show', 'HEAD:other.txt'), 'unchanged')
   assert.equal(git('show', ':other.txt'), 'staged')
-  assert.match(git('show', 'HEAD:CHANGELOG.md'), /Second/)
-  for (const file of [
-    'package.json',
-    'package-lock.json',
-    'apps/desktop/package.json',
-    'apps/desktop/tauri.conf.json',
-    'engines/example/Cargo.toml',
-    'engines/example/Cargo.lock',
-  ])
-    assert.match(git('show', 'HEAD:' + file), /1\.1\.0/, file)
-  assert.match(publish('duplicate'), /exists already/)
+
+  // The tag is there, but its build was not online yet when somebody stopped waiting.
+  assert.match(works('release', 'ok', '--look'), /on its way, and not online/)
+  assert.match(works('release', 'ok'), /on its way[\s\S]*Online/)
+  assert.equal(git('rev-parse', 'HEAD'), commit)
+  assert.match(fails('release', 'online'), /v1\.1\.0 is online[\s\S]*next version/)
 })
 
-test('a failed or missing check prevents the tag and the same command can resume', (t) => {
-  const { git, publish } = project(t)
-  assert.match(publish('fail'), /ended with failure/)
+test('a check that failed prevents the tag, and the same command tries it again', (t) => {
+  const { git, works, fails, pushed } = project(t)
+  assert.match(fails('release', 'fail'), /"Check Fledgent" ended with failure/)
   const commit = git('rev-parse', 'HEAD')
-  assert.equal(git('tag'), '')
-  assert.match(
-    publish('missing'),
-    /Try an update was queued on main[\s\S]*Waiting for Try an update/,
-  )
-  assert.equal(git('ls-remote', '--tags', 'origin'), '')
-  publish('ok')
-  assert.equal(git('rev-parse', 'v1.1.0'), commit)
+  assert.match(fails('release', 'cancelled'), /ended with cancelled[\s\S]*newer push/)
+  assert.match(fails('release', 'missing'), /Try an update was queued[\s\S]*Waiting for Try an update/)
+  assert.equal(pushed('refs/tags/v1.1.0'), '')
+  assert.match(works('release', 'failed-before'), /ended with failure\. Its failed jobs start again/)
+  assert.equal(pushed('refs/tags/v1.1.0'), commit)
+})
+
+test('no free machine and no network for a moment stop nothing', (t) => {
+  const again = project(t).works('release', 'no-machine')
+  assert.equal(again.match(/"Check Fledgent" ended with cancelled/g).length, 2)
+  assert.doesNotMatch(project(t).works('release', 'offline'), /start again/)
 })
 
 test('a check that did not start with the push is started', (t) => {
   process.env.QUIET = '1'
   t.after(() => delete process.env.QUIET)
-  const { git, publish } = project(t)
-  assert.match(publish('ok'), /Try an update was queued on main[\s\S]*Check Fledgent was queued on main/)
-  assert.equal(git('rev-parse', 'v1.1.0'), git('rev-parse', 'origin/main'))
+  const { git, works, pushed } = project(t)
+  const said = works('release', 'ok')
+  assert.match(said, /Try an update was queued on main[\s\S]*Check Fledgent was queued on main/)
+  assert.equal(pushed('refs/tags/v1.1.0'), git('rev-parse', 'HEAD'))
 })
 
-test('no version changes on bad input or dirty manifests, no tag when main moves', (t) => {
-  const { git, put, publish } = project(t)
+test('what was checked goes out, also when somebody goes on working on main', (t) => {
+  const { git, works, pushed } = project(t)
+  works('release', 'moved')
+  assert.equal(git('log', '-1', '--format=%s', 'v1.1.0'), 'Release Fledgent 1.1.0')
+  assert.equal(pushed('refs/tags/v1.1.0'), pushed('refs/heads/main'))
+  assert.equal(git('log', '-1', '--format=%s'), 'A later change')
+})
+
+test('nothing is committed or pushed when something is missing', (t) => {
+  const { git, put, fails, pushed } = project(t)
   const first = git('rev-parse', 'HEAD')
-  assert.match(publish('invalid', '--anyway'), /Usage/)
+  assert.match(fails('release', 'ok', '--anyway'), /Usage/)
   put('package.json', '{"version":"1.1.0","local":"keep"}\n')
-  assert.match(publish('dirty'), /changes to version files/)
-  assert.equal(git('rev-parse', 'HEAD'), first)
+  assert.match(fails('release', 'ok'), /more changes than the version[\s\S]*package\.json/)
   put('package.json', '{"version":"1.1.0"}\n')
-  assert.match(publish('moved'), /main changed/)
+  put('CHANGELOG.md', '## 1.0.0\n\nFirst\n')
+  assert.match(fails('release', 'ok'), /what is new under "## 1\.1\.0"/)
+  put('package.json', '{"version":"next"}\n')
+  assert.match(fails('release', 'ok'), /Set a version/)
+  assert.equal(git('rev-parse', 'HEAD'), first)
+  assert.equal(pushed('refs/heads/main'), first)
   assert.equal(git('ls-remote', '--tags', 'origin'), '')
 })
 
 test('the update-only command watches its trial without pushing or tagging', (t) => {
-  const { git, tryUpdate } = project(t)
-  const local = git('rev-parse', 'HEAD')
-  const remote = git('rev-parse', 'origin/main')
-  assert.match(tryUpdate(), /Try an update was queued on main[\s\S]*Try an update/)
-  assert.equal(git('rev-parse', 'HEAD'), local)
-  assert.equal(git('rev-parse', 'origin/main'), remote)
+  const { git, works, pushed } = project(t)
+  const before = git('status', '--short')
+  assert.match(works('try', 'ok'), /Try an update was queued on main[\s\S]*passed: Try an update/)
+  assert.equal(git('status', '--short'), before)
+  assert.equal(pushed('refs/heads/main'), git('rev-parse', 'HEAD'))
   assert.equal(git('ls-remote', '--tags', 'origin'), '')
 })

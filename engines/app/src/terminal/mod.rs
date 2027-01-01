@@ -524,6 +524,8 @@ mod tests {
         assert!((500_000..700_000).contains(&kept), "{kept}");
         let rest = read_to(&all, &id, first.to, "!");
         assert_eq!(rest.text.len(), 2000 * 1024 + 1);
+        // The page has it all as soon as it asks for more.
+        assert_eq!(all.read(&id, rest.to, true).unwrap().text, "");
         assert!(all.get(&id).unwrap().view.kept() < 200_000);
         assert_eq!(all.read(&id, first.to, true).unwrap().text, "!");
         all.end(&id);

@@ -21,12 +21,12 @@ runs:
       env:
         NAME: ${{ inputs.cache }}
     - if: inputs.programs != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ fromJSON(steps.caches.outputs.programs).path }}
         key: ${{ fromJSON(steps.caches.outputs.programs).key }}
     - if: inputs.programs != 'true' && inputs.libraries != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ fromJSON(steps.caches.outputs.libraries).path }}
         key: ${{ fromJSON(steps.caches.outputs.libraries).key }}

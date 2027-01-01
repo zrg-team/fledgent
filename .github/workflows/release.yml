@@ -17,7 +17,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
@@ -27,7 +27,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           cache: app-${{ matrix.os }}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ fromJSON(steps.setup.outputs.window).path }}
           key: ${{ fromJSON(steps.setup.outputs.window).key }}
@@ -39,7 +39,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
       - run: node scripts/release.mjs gather
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ runner.os }}-${{ runner.arch }}
           path: release
@@ -52,17 +52,21 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
       - run: node scripts/release.mjs list
       # Nobody sees a draft. So the installed apps find either the old version or all of the new one.
       - run: |
+          # What is left when this has failed before. It is only a draft, so nobody has it.
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$GITHUB_REF_NAME" --yes
+          fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Fledgent ${GITHUB_REF_NAME#v}" --notes-file release-notes.md release/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
         env:

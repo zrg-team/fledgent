@@ -49,7 +49,7 @@ jobs:
       systems: ${{ steps.plan.outputs.systems }}
       crates: ${{ steps.plan.outputs.crates }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: plan
         run: node scripts/checks.mjs plan >> "$GITHUB_OUTPUT"
         env:
@@ -69,7 +69,7 @@ jobs:
       CARGO_PROFILE_RELEASE_LTO: 'off'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: setup
         uses: ./.github/actions/setup
         with:
@@ -104,12 +104,12 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: caches
         run: node scripts/checks.mjs caches tests-${{ matrix.os }} >> "$GITHUB_OUTPUT"
         shell: bash
       - id: libraries
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ fromJSON(steps.caches.outputs.tests).path }}
           key: ${{ fromJSON(steps.caches.outputs.tests).key }}
@@ -121,7 +121,7 @@ jobs:
       - run: node scripts/checks.mjs rust ${{ needs.plan.outputs.crates }}
       # The programs with a made-up client. That is the same on every system.
       - if: runner.os == 'Linux'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -133,7 +133,7 @@ jobs:
           FLEDGENT_TEST_RUST: '1'
       # Also after a failed test, so that the next run does not compile everything again.
       - if: ${{ !cancelled() && steps.all.outcome == 'success' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ fromJSON(steps.caches.outputs.tests).path }}
           key: ${{ fromJSON(steps.caches.outputs.tests).key }}

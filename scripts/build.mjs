@@ -9,6 +9,8 @@ import { place } from './place.mjs'
 import { buildRust } from './rust.mjs'
 import { writeTools } from './tools.mjs'
 import { buildUi } from './ui.mjs'
+import { syncVersions } from './version.mjs'
+syncVersions()
 mkdirSync('dist/ui', { recursive: true })
 const bash = await buildBash()
 if (bash) placeAll(bash, 'dist/bash')

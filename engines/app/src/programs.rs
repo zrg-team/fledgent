@@ -36,14 +36,18 @@ fn read_names(dir: &str) -> Names {
     };
     Some(Arc::new(names))
 }
+type Known = HashMap<String, (Instant, Names)>;
+static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Default::default);
 /// One answer asks for several programs and for several agents. What it has read stays only for a
 /// moment: a client that was installed just now has to be the one that starts.
 fn names_in(dir: &str) -> Names {
-    type Known = HashMap<String, (Instant, Names)>;
-    static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Default::default);
     let mut known = KNOWN.lock();
     known.retain(|_, (at, _)| at.elapsed() < Duration::from_millis(300));
     known.entry(dir.to_owned()).or_insert_with(|| (Instant::now(), read_names(dir))).1.clone()
+}
+/// For a question right after something was installed, when even that moment is too long.
+pub fn look_again() {
+    KNOWN.lock().clear();
 }
 /// Windows puts names such as python3 in place for programs of its store. Behind such a name there
 /// may be no program at all, only the offer to get one.

@@ -38,13 +38,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: setup
         uses: ./.github/actions/setup
         with:
           cache: app-${{ matrix.os }}
       - id: window
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ fromJSON(steps.setup.outputs.window).path }}
           key: ${{ fromJSON(steps.setup.outputs.window).key }}
@@ -60,12 +60,12 @@ jobs:
       - run: node scripts/try-update.mjs
       # Also when the trial fails, but only when the first version was built and all of it is there.
       - if: ${{ !cancelled() && steps.window.outputs.cache-hit != 'true' && hashFiles('trial/0.0.0-*') != '' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ fromJSON(steps.setup.outputs.window).path }}
           key: ${{ fromJSON(steps.setup.outputs.window).key }}
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pictures-${{ matrix.os }}
           path: |

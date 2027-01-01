@@ -17,7 +17,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: '24'
         cache: npm
@@ -28,19 +28,19 @@ runs:
       shell: bash
       env:
         NAME: ${{ inputs.cache }}
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: ${{ fromJSON(steps.caches.outputs.parts).path }}
         key: ${{ fromJSON(steps.caches.outputs.parts).key }}
     - id: programs
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ fromJSON(steps.caches.outputs.programs).path }}
         key: ${{ fromJSON(steps.caches.outputs.programs).key }}
         restore-keys: ${{ fromJSON(steps.caches.outputs.programs).start }}
     - id: libraries
       if: steps.programs.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ fromJSON(steps.caches.outputs.libraries).path }}
         key: ${{ fromJSON(steps.caches.outputs.libraries).key }}

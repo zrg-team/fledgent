@@ -14,7 +14,7 @@ use crate::{
     helpers::{fields, Follow},
     home::{there, World},
     paths::{dirname, inside, is_absolute, join, resolve, WINDOWS},
-    programs::{run, Job},
+    programs::{look_again, run, Job},
     skills::{install as install_skill, surroundings},
     types::{now, Agent, AppPart, AppUse, Client, Missed},
 };
@@ -25,8 +25,9 @@ use serde::Deserialize;
 use serde_json::{json, value::RawValue, Map, Value};
 use std::{collections::HashSet, fs, thread, time::Duration};
 
-/// What a new project and the apps can count on here.
+/// What a new project and the apps can count on here. The page asks when an installer has just ended.
 pub fn machine(world: &World, dir: &str, agents: &[Agent]) -> Res<Value> {
+    look_again();
     let here = present(world, dir);
     let roots: Vec<String> = agents.iter().map(|a| a.root.clone()).collect();
     let mut found = surroundings(world, &roots)?;
