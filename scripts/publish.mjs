@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { notesOf } from './release.mjs'
+import { fillNotes, folder, notesChanges, notesOf, problemsOf } from './notes.mjs'
 import {
   currentVersion,
   isReleaseVersion,
@@ -223,16 +223,20 @@ function prepare() {
     git('merge', '--ff-only', '--no-autostash', 'origin/main')
   }
   if (currentVersion() !== version) throw Error('The version changed on main. Run the command again.')
-  const notes = notesOf(version)
-  if (!notes) throw Error(`Write what is new under "## ${version}" in CHANGELOG.md first.`)
+  const missing = problemsOf(version)
+  if (missing.length)
+    throw Error(
+      `The notes are not ready. Look at them with npm run release:notes.\n- ${missing.join('\n- ')}`,
+    )
   const others = otherChanges()
   if (others.length)
     throw Error(
       `These files have more changes than the version. Commit them first:\n${others.join('\n')}`,
     )
 
-  console.log(`Release ${tag} from main:\n${notes}\n`)
-  const own = ['CHANGELOG.md', ...versionFiles()]
+  console.log(`Release ${tag} from main:\n${notesOf(version)}\n`)
+  const pictures = folder(version),
+    own = ['CHANGELOG.md', pictures, ...versionFiles()]
   const ahead = git('log', '--oneline', 'origin/main..HEAD')
   if (ahead) console.log(`Commits that go out with it:\n${ahead}\n`)
   const left = lines(git('status', '--short', '--', '.', ...own.map((file) => `:(exclude)${file}`)))
@@ -244,12 +248,20 @@ function prepare() {
     )
   const changed = () => lines(git('diff', '--name-only', 'HEAD', '--', ...own))
   if (look) {
-    const files = new Set([...changed(), ...versionChanges(version).keys()])
+    const files = new Set([
+      ...changed(),
+      ...lines(git('ls-files', '--others', '--exclude-standard', '--', pictures)),
+      ...notesChanges(version).keys(),
+      ...versionChanges(version).keys(),
+    ])
     if (files.size) console.log(`Files to commit:\n${[...files].join('\n')}\n`)
     console.log('Then push main, wait for both checks, and publish. Nothing was changed or pushed.')
     return
   }
   syncVersions(version)
+  fillNotes(version)
+  // The page of the release takes its pictures from the commit.
+  git('add', '--', pictures)
   const files = changed()
   if (files.length) git('commit', '--only', '-m', `Release Fledgent ${version}`, '--', ...files)
   const commit = git('rev-parse', 'HEAD')

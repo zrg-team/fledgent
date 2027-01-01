@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fledgent {version}: how the notes will look</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d1d9e0, #3d444d); --link: light-dark(#0969da, #4493f8); }
+  body { display: grid; grid-template-columns: minmax(0, 940px) 300px; gap: 32px; justify-content: center; align-items: start; margin: 32px 20px; background: light-dark(#fff, #0d1117); color: light-dark(#1f2328, #f0f6fc); font: 16px/1.5 -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+  @media (max-width: 900px) { body { grid-template-columns: minmax(0, 1fr); } }
+  main, aside { padding: 24px; border: 1px solid var(--line); border-radius: 6px; }
+  aside { position: sticky; top: 24px; font-size: 14px; }
+  small { color: light-dark(#59636e, #9198a1); }
+  h2 { margin: 24px 0 16px; padding-bottom: .3em; border-bottom: 1px solid var(--line); font-size: 24px; line-height: 1.25; }
+  h3 { margin: 24px 0 12px; font-size: 20px; line-height: 1.25; }
+  img { max-width: 100%; }
+  a { color: var(--link); }
+  ul { padding-left: 2em; }
+  li + li { margin-top: .25em; }
+  aside ul { padding: 0; list-style: none; }
+  code { padding: .2em .4em; border-radius: 6px; background: light-dark(#818b981f, #656c7633); font-size: 85%; }
+</style>
+<main><small>The page on GitHub</small>{page}</main>
+<aside><small>In the app, under What is new</small>{app}</aside>
+</html>

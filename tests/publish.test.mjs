@@ -20,6 +20,9 @@ const manifests = [
   'engines/example/Cargo.lock',
 ]
 
+const picture = 'docs/assets/releases/1.1.0/map.webp'
+const highlight = `### The map\n\nIt is better.\n\n![A map](${picture})`
+
 /** A project in which somebody has just set the next version and written its notes. */
 function project(t) {
   mkdirSync('trial', { recursive: true })
@@ -77,7 +80,8 @@ function project(t) {
   git('add', '.')
   git('commit', '-qm', 'First')
   git('push', '--quiet', '-u', 'origin', 'main')
-  put('CHANGELOG.md', '## 1.1.0\n\nSecond\n\n## 1.0.0\n\nFirst\n')
+  put('CHANGELOG.md', `## 1.1.0\n\nSecond\n\n${highlight}\n\n## 1.0.0\n\nFirst\n`)
+  put(picture, 'picture')
   put('package.json', '{"version":"1.1.0"}\n')
   const read = (file) => readFileSync(path.join(cwd, file), 'utf8')
   return { git, put, read, works, fails, sync, pushed }
@@ -93,7 +97,7 @@ test('a build takes the version of package.json into every file that has one', (
   assert.match(read('engines/example/Cargo.lock'), /name = "other"\nversion = "1\.0\.0"/)
   assert.equal(JSON.parse(read('packages/example/package.json')).dependencies['@fledgent/a'], '1.1.0')
   assert.equal(sync(), '')
-  assert.equal(git('status', '--short').split('\n').length, manifests.length + 1)
+  assert.equal(git('diff', '--name-only').split('\n').length, manifests.length + 1)
   // A new program or package is never forgotten.
   const all = execFileSync('git', ['ls-files', 'apps', 'engines', 'packages'], { encoding: 'utf8' })
   const has =
@@ -115,6 +119,8 @@ test('one command commits the version and its notes, pushes, waits and tags', (t
   const preview = works('release', 'ok', '--look')
   assert.match(preview, /not committed:\nMM other\.txt/)
   assert.match(preview, /tauri\.conf\.json[\s\S]*Nothing was changed or pushed/)
+  const banner = 'docs/assets/releases/1.1.0/cover.svg'
+  for (const file of [picture, banner]) assert.ok(preview.split('\n').includes(file), file)
   assert.equal(git('status', '--short'), before)
   assert.equal(git('rev-list', '--count', 'HEAD'), '1')
 
@@ -127,7 +133,10 @@ test('one command commits the version and its notes, pushes, waits and tags', (t
   for (const ref of ['refs/heads/main', 'refs/tags/v1.1.0']) assert.equal(pushed(ref), commit)
   assert.equal(git('rev-parse', 'v1.1.0'), commit)
   for (const file of manifests) assert.match(git('show', 'HEAD:' + file), /1\.1\.0/, file)
-  assert.match(git('show', 'HEAD:CHANGELOG.md'), /Second/)
+  assert.match(git('show', 'HEAD:CHANGELOG.md'), /Second[\s\S]*### 📡 The map/)
+  // The page of the version takes them from there.
+  assert.equal(git('show', 'HEAD:' + picture), 'picture')
+  assert.match(git('show', 'HEAD:' + banner), /Fledgent 1\.1\.0/)
   // The work of others stays as it was.
   assert.equal(git('status', '--short'), 'MM other.txt')
   assert.equal(git('show', 'HEAD:other.txt'), 'unchanged')
@@ -183,6 +192,9 @@ test('nothing is committed or pushed when something is missing', (t) => {
   put('package.json', '{"version":"1.1.0"}\n')
   put('CHANGELOG.md', '## 1.0.0\n\nFirst\n')
   assert.match(fails('release', 'ok'), /what is new under "## 1\.1\.0"/)
+  put('CHANGELOG.md', '## 1.1.0\n\nSecond\n\n### The map\n\nIt is better.\n\n## 1.0.0\n\nFirst\n')
+  assert.match(fails('release', 'ok', '--look'), /not ready[\s\S]*The map: It needs a picture/)
+  assert.match(fails('release', 'ok'), /The map: It needs a picture/)
   put('package.json', '{"version":"next"}\n')
   assert.match(fails('release', 'ok'), /Set a version/)
   assert.equal(git('rev-parse', 'HEAD'), first)

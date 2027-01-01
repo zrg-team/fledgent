@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { build } from 'esbuild'
-import { answerOf, downloadsOf, notesOf, partsOf } from '../scripts/release.mjs'
+import { notesOf } from '../scripts/notes.mjs'
+import { answerOf, downloadsOf, partsOf } from '../scripts/release.mjs'
 import { remove } from './program.mjs'
 
 const window = 'apps/desktop/src-tauri'
@@ -49,13 +50,13 @@ test('the page of a release says which file is for whom', () => {
   const all = systems.map(([platform, arch]) => partsOf({ platform, arch, version: '1.2.3' }))
   const files = all.flatMap(({ update, more }) => [update.to ?? update.from, ...more])
   const text = downloadsOf('1.2.3', [...files.map((x) => path.basename(x)), 'latest.json'])
-  const rows = text.split('\n').filter((line) => line.includes('/releases/download/v1.2.3/'))
-  assert.equal(rows.length, systems.length)
+  const links = [...text.matchAll(/\[([^\]]+)\]\(([^)]+\/releases\/download\/v1\.2\.3\/[^)]+)\)/g)]
   // The one for somebody new, and not what the updates of a Mac take.
   const names = ['x64-setup.exe', 'aarch64.dmg', 'x64.dmg', 'amd64.deb']
-  rows.forEach((row, i) => {
-    assert.ok(row.startsWith(`| ${systems[i][2]}`), row)
-    assert.ok(row.endsWith(`_${names[i]}) |`), row)
+  assert.equal(links.length, systems.length)
+  links.forEach(([, who, file], i) => {
+    assert.ok(who.startsWith(systems[i][2]), who)
+    assert.ok(file.endsWith('_' + names[i]), file)
   })
 })
 

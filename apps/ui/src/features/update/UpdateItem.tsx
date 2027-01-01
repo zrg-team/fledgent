@@ -2,6 +2,7 @@ import { ChevronDown, Download, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { goesOn, problemOf, share, titleOf, type AppNews } from './model'
 import { UpdateButton } from './UpdateButton'
+import { UpdateNotes } from './UpdateNotes'
 
 /** The new version in the list of the notifications. It stays there until it is installed. */
 export function UpdateItem({ news, busy }: { news: AppNews; busy: number }) {
@@ -56,23 +57,9 @@ export function UpdateItem({ news, busy }: { news: AppNews; busy: number }) {
             {t('update.notes')}
             <ChevronDown size={14} />
           </summary>
-          <Notes text={notes} />
+          <UpdateNotes text={notes} version={news.version} />
         </details>
       )}
     </section>
-  )
-}
-
-/** The notes of a release are a list, or a few lines. */
-function Notes({ text }: { text: string }) {
-  const lines = text.split('\n').map((line) => line.trim())
-  return (
-    <div className="updateNotes">
-      {lines.filter(Boolean).map((line, i) => (
-        <p key={i} data-point={/^[-*] /.test(line) || undefined}>
-          {line.replace(/^[-*#]+ /, '').replace(/\*\*|`/g, '')}
-        </p>
-      ))}
-    </div>
   )
 }

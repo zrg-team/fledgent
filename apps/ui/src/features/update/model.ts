@@ -43,3 +43,24 @@ export const problemOf = ({ failed }: AppNews, t: Translator) =>
         ? 'update.failedLoading'
         : 'update.failedPlacing',
   )
+
+/** Where everything about a version is, with pictures. */
+export const pageOf = (version: string) =>
+  `https://github.com/zrg-team/fledgent/releases/tag/v${encodeURIComponent(version)}`
+
+const picture =
+  /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{FE0F}\u{200D}]*/u
+/** The lines of the notes. One in a list has the icon of its change, or a dot. */
+export const noteLines = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const words = line.replace(/^[-*#]+ /, '').replace(/\*\*|`/g, ''),
+        icon = words.match(picture)?.[0]
+      return {
+        icon: icon ?? (/^[-*] /.test(line) ? '•' : undefined),
+        words: icon ? words.slice(icon.length).trim() : words,
+      }
+    })

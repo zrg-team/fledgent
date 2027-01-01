@@ -1,11 +1,24 @@
 # What is new
 
-The part of a version is shown in the app before people update to it, so it is a short list for users.
+The next version is at the top. Add what users notice as one short line below **Also new** or **Fixed**, and run `npm run release:notes` to give it an icon and see how it will look. The rest is in [Release notes](CONTRIBUTING.md#release-notes).
 
 ## 0.22.0
 
-- **Each team member builds up its own memory.** Members are now told to note down by themselves what you correct and how you like things done, and they know it next time. This also works when Fledgent was closed or updated while the session went on. What everybody has to know goes into the memory of the project.
-- **See who remembers what.** In the **Memory** tab of a project, filter and group by **Members**.
+Your team learns from you now, and each member remembers its own lessons.
+
+### 🧠 Every member has its own memory
+
+Correct a member once, and it notes that down by itself for the next time. In **Memory**, group by **Members** to see who remembers what.
+
+![The Memory page grouped by members: each one has its own notes around it](docs/assets/releases/0.22.0/memory.webp)
+
+### Also new
+
+- 🧠 **What everyone has to know goes to the whole project.** Members write it into the shared memory and not into their own.
+
+### Fixed
+
+- 🤖 **Members can also take notes after a restart.** Until now that failed when Fledgent was closed or updated while their session went on.
 
 ## 0.21.0
 

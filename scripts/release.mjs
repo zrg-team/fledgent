@@ -3,20 +3,11 @@
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { home, notesOf, pageOf, shortOf } from './notes.mjs'
 
 const out = 'release',
-  home = 'https://github.com/zrg-team/fledgent/releases/download'
+  downloads = home + '/releases/download'
 
-/** What is new in a version, from CHANGELOG.md. */
-export function notesOf(version, text = readFileSync('CHANGELOG.md', 'utf8')) {
-  const parts = text.replaceAll('\r', '').split(/^## /m)
-  return parts
-    .find((part) => part.split('\n')[0].trim() === version)
-    ?.split('\n')
-    .slice(1)
-    .join('\n')
-    .trim()
-}
 /** The parts of a build that people download, and the one that an installed app takes. */
 export function partsOf({ platform, arch, version }) {
   const cpu = { x64: 'x86_64', arm64: 'aarch64' }[arch]
@@ -38,28 +29,36 @@ export function partsOf({ platform, arch, version }) {
   const deb = { x64: 'amd64', arm64: 'arm64' }[arch]
   return { target: `linux-${cpu}-deb`, update: { from: `deb/Fledgent_${version}_${deb}.deb` }, more: [] }
 }
+/** The names that these files have in a version, for a look at its page before they are built. */
+export const sampleFiles = (version) =>
+  [
+    ['win32', 'x64'],
+    ['darwin', 'arm64'],
+    ['darwin', 'x64'],
+    ['linux', 'x64'],
+  ].flatMap(([platform, arch]) => {
+    const { update, more } = partsOf({ platform, arch, version })
+    return [update.to ?? update.from, ...more].map((file) => path.basename(file))
+  })
 /** Which file is for whom. Only the page of the release has it, because an installed app knows. */
-export function downloadsOf(version, files, base = `${home}/v${version}`) {
+export function downloadsOf(version, files, base = `${downloads}/v${version}`) {
   const kinds = [
     ['Windows', /setup\.exe$/],
     ['Mac with an Apple chip', /aarch64\.dmg$/],
     ['Mac with an Intel chip', /x64\.dmg$/],
-    ['Ubuntu, Debian and other Linux systems with `.deb` packages', /\.deb$/],
+    ['Ubuntu and Debian', /\.deb$/],
   ]
-  const rows = kinds.flatMap(([who, name]) =>
-    files
-      .filter((x) => name.test(x))
-      .map((x) => `| ${who} | [${x}](${base}/${encodeURIComponent(x)}) |`),
+  const links = kinds.flatMap(([who, name]) =>
+    files.filter((x) => name.test(x)).map((x) => `**[${who}](${base}/${encodeURIComponent(x)})**`),
   )
-  const guide = `https://github.com/zrg-team/fledgent/blob/v${version}/docs/GUIDE.md#install`
+  const guide = `${home}/blob/v${version}/docs/GUIDE.md#install`
   return [
-    '## Download\n\n| Your computer | File |\n| --- | --- |',
-    ...rows,
-    `\nWindows and macOS ask once whether you trust the app. On a Mac, select **Done** and not **Move to Trash**. [What to select then](${guide}). The other files are for apps that are installed already and update themselves.`,
-  ].join('\n')
+    `⬇️ ${links.join(' · ')}`,
+    `<sub>Already have Fledgent? It updates itself. The first time, Windows and macOS ask once whether you trust the app. On a Mac, select **Done** and not **Move to Trash**. [What to select then](${guide})</sub>`,
+  ].join('\n\n')
 }
 /** The answer to every installed app that asks for a new version. */
-export function answerOf(version, notes, found, base = `${home}/v${version}`) {
+export function answerOf(version, notes, found, base = `${downloads}/v${version}`) {
   const platforms = Object.fromEntries(
     found.map(({ target, file, signature }) => [
       target,
@@ -88,8 +87,11 @@ export function list(base) {
   if (other) throw Error(`${other.target} is version ${other.version} and not ${version}.`)
   const notes = notesOf(version)
   if (!notes) throw Error(`CHANGELOG.md does not say what is new in ${version}.`)
-  writeFileSync(`${out}/latest.json`, JSON.stringify(answerOf(version, notes, found, base), null, 2))
-  writeFileSync('release-notes.md', `${notes}\n\n${downloadsOf(version, readdirSync(out), base)}\n`)
+  writeFileSync(
+    `${out}/latest.json`,
+    JSON.stringify(answerOf(version, shortOf(notes), found, base), null, 2),
+  )
+  writeFileSync('release-notes.md', pageOf(version, downloadsOf(version, readdirSync(out), base)) + '\n')
   for (const name of parts) rmSync(`${out}/${name}`)
   console.log(readdirSync(out).join('\n'))
 }

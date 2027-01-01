@@ -408,10 +408,19 @@
 }
 .updateNotes p[data-point] {
   position: relative;
-  padding-left: 14px;
+  padding-left: 22px;
 }
 .updateNotes p[data-point]::before {
   position: absolute;
-  left: 2px;
-  content: '•';
+  left: 0;
+  width: 16px;
+  content: attr(data-point);
+  text-align: center;
+}
+.updateNotes .link {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  width: fit-content;
+  margin-top: 3px;
 }

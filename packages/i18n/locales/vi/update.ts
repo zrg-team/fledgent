@@ -14,6 +14,7 @@ export const update: Translated<'update'> = {
   again: 'Thử lại',
   look: 'Kiểm tra ngay',
   notes: 'Có gì mới',
+  page: 'Xem mọi điểm mới, kèm hình ảnh',
   looking: 'Đang tìm phiên bản mới.',
   newest: 'Đây là phiên bản mới nhất. Đã kiểm tra lúc {time}.',
   each: 'Tìm phiên bản mới mỗi lần bạn mở ứng dụng.',

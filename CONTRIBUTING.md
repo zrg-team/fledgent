@@ -55,13 +55,15 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 ### Publishing a version
 
 1. Set the version in the root `package.json`. It is the only place to change by hand: every build and every release writes it into the packages, the desktop app and the Rust programs (`scripts/version.mjs`).
-2. Write what is new under a heading with the same number, such as `## 0.22.0`, in `CHANGELOG.md`.
+2. Write what is new in `CHANGELOG.md`, see [Release notes](#release-notes). `npm run release:notes` says when it is ready.
 3. Commit the changes of the app on `main`, and run `npm run release`. It needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
 
 | Command | What it does |
 | --- | --- |
 | `npm run release` | Commits the version and its notes, pushes `main`, and waits for **Check Fledgent** and **Try an update**. It starts the one that did not start by itself. Then it sets the tag, and GitHub builds and signs the installers for Windows, macOS (Apple silicon and Intel) and Linux and publishes them with `latest.json`. It ends when the version is online. |
 | `npm run release -- --look` | Shows what would go out, also what is not committed and stays behind. It changes nothing. |
+| `npm run release:notes` | Gives every change an icon, draws the banner, shows how the notes will look, and says what is missing. With a number, such as `npm run release:notes -- 0.23.0`, it begins the notes of that version. |
+| `npm run release:picture -- running` | Takes a picture of a tab of the demo for the notes. |
 | `npm run release:try` | Builds and tests updating the Windows, Linux, and both Mac installers from GitHub's `main` branch. |
 
 **Run the same command again** when it has stopped, wherever that was. It goes on from there, and failed jobs get another try. A job for which GitHub found no machine starts again by itself. Work on `main` can go on in the meantime, because exactly the commit that was checked goes out. But do not push before the checks are over, because a newer push stops them. When a version has its tag and a mistake in the app keeps it from being built, take the next number.
@@ -73,6 +75,37 @@ Installed apps find the new version the next time they are opened. A mistake in 
 - **Programs that keep running.** `fledgent-term`, `fledgent-wait` and `fledgent-tray` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
 
 How it works and why is in [APP-UPDATE.md](docs/plans/APP-UPDATE.md).
+
+### Release notes
+
+People should see in a few seconds why a version is worth it. So its page on GitHub begins with a banner, one sentence and the downloads. Then come up to three highlights with a picture, and one line for everything else. The app shows only the sentence, the titles of the highlights and a link to the page.
+
+```markdown
+## 0.23.0
+
+Answer your agents without leaving the map.
+
+### Running is your control room
+
+A question opens right on the map, and you answer it there.
+
+![A question on the map with its answers](docs/assets/releases/0.23.0/running.webp)
+
+### Also new
+
+- **Paste images into tasks.** Agents see them too.
+
+### Fixed
+
+- **OpenCode shows that it works.** It was shown as resting while a command ran.
+```
+
+- **With each change of the app**, add one line below **Also new** or **Fixed**. Start with what people can do now, in bold. How it works belongs in the guide.
+- **Before a release**, write the sentence, and turn the one to three best changes into highlights. Put changes that belong together into one.
+- **Icons and the banner come by themselves** with `npm run release:notes` and with the release. An icon follows from the words, and the Bits on the banner from the first changes. To choose an icon yourself, write it in front. Only ✨ is looked up again, because it means that nothing fitted. The list is `areas` in `scripts/notes.mjs`.
+- **Pictures** are in `docs/assets/releases/<version>` and show sample data only. `npm run release:picture -- team "Small app" --as members` opens the **Team** tab of the demo, clicks on **Small app** and saves `members.webp`. It needs a build and Playwright. The release commits them, and they stay as they are, because the page of a version shows them from there.
+
+A release does not start while the sentence or a picture is missing, or when a text is too long.
 
 ### Python and Bash
 

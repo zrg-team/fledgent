@@ -15,6 +15,7 @@ export const update = {
   again: 'Try again',
   look: 'Check now',
   notes: 'What is new',
+  page: 'Everything new, with pictures',
   looking: 'Looking for a new version.',
   newest: 'This is the newest version. Checked at {time}.',
   each: 'Looks for a new version each time you open the app.',

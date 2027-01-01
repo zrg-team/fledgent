@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 388" shape-rendering="crispEdges" role="img" aria-labelledby="title description">
+  <title id="title">Fledgent {version}</title>
+  <desc id="description">Three Fledgent Bits stand in a pixel-art landscape.</desc>
+
+  <defs>
+    <clipPath id="frame">
+      <path d="M16 0h1248v8h8v8h8v356h-8v8h-8v8H16v-8H8v-8H0V16h8V8h8z"/>
+    </clipPath>
+    <clipPath id="sun">
+      <path d="M932 71h84v8h24v12h18v16h14v19h10v25h6v56h-6v24h-10v20h-14v16h-18v12h-24v8h-84v-8h-24v-12h-18v-16h-14v-20h-10v-24h-6v-56h6v-25h10v-19h14V91h18V79h24z"/>
+    </clipPath>
+
+    <path id="star" d="M-1-7h2v6h6v2H1v6h-2V1h-6v-2h6z"/>
+
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <path fill="{sky}" d="M0 0h1280v388H0z"/>
+    <path fill="{glow}" d="M854 29h254v16h36v24h25v27h24v32h16v142H767V128h16V96h24V69h25V45h22z"/>
+    <path fill="{near}" d="M889 57h181v14h32v22h24v26h18v117H819V119h18V93h24V71h28z"/>
+
+    <g fill="{stars}" opacity=".56">
+      <use href="#star" x="650" y="119"/>
+      <use href="#star" x="801" y="65"/>
+      <use href="#star" x="1044" y="43"/>
+      <use href="#star" x="1220" y="181"/>
+      <path d="M566 68h3v3h-3zM721 86h4v4h-4zM757 157h3v3h-3zM883 62h3v3h-3zM1178 51h4v4h-4zM1232 84h3v3h-3z"/>
+    </g>
+    <g fill="{bright}">
+      <use href="#star" transform="translate(846 112) scale(1.45)"/>
+      <use href="#star" transform="translate(1210 119) scale(1.65)"/>
+      <use href="#star" x="1169" y="214"/>
+    </g>
+
+    <g clip-path="url(#sun)">
+      <path fill="{sun1}" d="M860 71h228v216H860z"/>
+      <path fill="{sun2}" d="M860 139h228v148H860z"/>
+      <path fill="{sun3}" d="M860 179h228v108H860z"/>
+      <path fill="{sun4}" d="M860 209h228v78H860z"/>
+      <path fill="{sun5}" d="M860 222h228v7H860zM860 237h228v8H860zM860 255h228v9H860z"/>
+    </g>
+
+    <g fill="{clouds}" opacity=".32">
+      <path d="M663 173h31v-7h29v7h34v5h-94zM1018 110h21v-5h20v5h46v5h-87zM1135 193h22v-8h32v8h49v5h-103z"/>
+      <path d="M746 135h44v3h-44zM1168 152h45v3h-45z"/>
+    </g>
+
+    <path fill="{hill1}" d="M543 333v-16h39v-18h37v-26h35v-15h42v-20h38v-17h38v18h35v25h38v18h60v-25h33v-27h36v-19h49v-19h35v22h40v22h41v18h40v-22h33v-23h28v-17h40v196H543z"/>
+    <path fill="{hill2}" d="M590 344v-21h56v-19h41v-16h39v-12h46v12h38v19h73v-14h35v-20h49v-17h45v-13h44v16h49v23h37v14h54v-18h34v-19h50v129H590z"/>
+    <path fill="{hill3}" d="M525 368h41v-20h49v-15h61v-13h38v15h44v15h108v-9h57v-18h53v-12h47v11h71v-17h51v-15h48v15h51v16h36v67H525z"/>
+
+    <!-- The terrain steps down beneath the team. -->
+    <path fill="#38314e" d="M609 302h208v10h28v11h242v-13h150v12h43v66H609z"/>
+    <path fill="#519d78" d="M609 302h208v10h28v11h242v-13h150v12h43v12h-49v-12h-138v13H839v-11h-28v-10H609z"/>
+    <path fill="#98d983" d="M609 302h208v10h28v11h242v-13h150v12h43v4h-47v-12h-142v13H841v-11h-28v-10H609z"/>
+    <path fill="#5e4968" d="M628 331h38v6h-38zM677 350h20v5h-20zM734 323h24v6h-24zM780 353h27v6h-27zM819 340h49v6h-49zM904 350h28v6h-28zM966 362h48v7h-48zM1032 344h24v5h-24zM1103 337h29v6h-29zM1180 328h38v6h-38zM1224 354h44v5h-44z"/>
+    <path fill="#adf095" d="M637 302v-8h4v4h4v4zM829 312v-7h4v4h6v3zM1050 323v-9h4v5h5v4zM1208 310v-7h5v4h4v3z"/>
+
+    {bits}
+    {letters}
+  </g>
+</svg>
