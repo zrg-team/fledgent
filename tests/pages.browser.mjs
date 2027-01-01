@@ -126,30 +126,44 @@ describe('The landing page', { concurrency: 3 }, () => {
     }
   })
 
-  // Whoever comes sees the sky at once, then the words and a picture of the system, and never an empty page.
+  // Whoever comes sees the sky, the words and the system at once, and never an empty page.
   for (const [name, options] of [['a desk', {}], ['a phone', phone]])
-    test(`shows the sky, the words and the system on ${name} before any script is there`, (t) =>
-      visit(
+    test(`needs nothing but the page itself for the first picture on ${name}`, (t) => {
+      let go
+      const waits = new Promise((ok) => (go = ok))
+      return visit(
         t,
         async (page) => {
-          await page.locator('#sky img.here').waitFor()
-          const { covers, letters, planets } = await page.evaluate(() => {
+          const buttons = page.locator('.hero [data-create]')
+          await buttons.waitFor()
+          const { covers, planets, letters } = await page.evaluate(() => {
             const b = document.querySelector('#sky > div').getBoundingClientRect(),
               drawing = [...document.querySelectorAll('#sky svg')].find((s) => s.getBoundingClientRect().width)
             return {
               covers: b.left <= 0 && b.top <= 0 && b.right >= innerWidth && b.bottom >= innerHeight,
-              letters: [...document.querySelectorAll('.pixel svg')].filter((s) => s.getBoundingClientRect().height > 20).length,
               planets: drawing.querySelectorAll('circle:not(.sun)').length,
+              letters: [...document.querySelectorAll('.pixel svg')].filter((s) => s.getBoundingClientRect().height > 20).length,
             }
           })
-          assert.ok(covers, 'the picture is as big as the window')
-          assert.equal(letters, 'inthecenter.'.length)
+          assert.ok(covers, 'the sky is as big as the window')
           assert.equal(planets, 8)
+          assert.equal(letters, 'inthecenter.'.length)
           assert.ok(await page.locator('h1').isVisible())
-          assert.ok(await page.locator('.hero [data-create]').isVisible())
+          // Everything has its place and its colors already.
+          assert.equal(await buttons.evaluate((e) => getComputedStyle(e).backgroundColor), 'rgb(209, 254, 105)')
+          const { x, y, height } = await buttons.boundingBox()
+          const places = () => page.evaluate(() => ['h1', '.hero p', '.hero .acts', '.top .cta'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)))
+          assert.ok(x > 0 && y > 200 && y + height < 600)
+          const before = await places()
+          go()
+          await page.locator('#sky img.here').waitFor()
+          await page.waitForFunction(() => document.fonts.status === 'loaded' && [...document.styleSheets].some((s) => /page\.css/.test(s.href)))
+          // And nothing jumps when the rest of it arrives.
+          for (const [i, top] of (await places()).entries()) assert.ok(Math.abs(top - before[i]) <= 3, `${top} and ${before[i]}`)
         },
-        { live: false, route: [/\.js$/, () => {}], ...options },
-      ))
+        { live: false, route: [/\/fledgent\/.+/, async (r) => r.request().url().endsWith('.js') || (await waits, r.continue())], ...options },
+      )
+    })
 
   for (const [name, options] of [['a desk', {}], ['a small window', { viewport: { width: 1000, height: 800 } }], ['a phone', phone], ['a tablet', { viewport: { width: 768, height: 1024 } }]])
     test(`comes alive in the same place on ${name} where its picture was`, (t) =>
