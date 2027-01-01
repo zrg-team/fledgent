@@ -178,14 +178,14 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fledgent-clients"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "fledgent-live"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "aho-corasick",
  "fledgent-clients",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-meter"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "chrono",
  "fledgent-clients",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "fledgent-scan"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "aho-corasick",
  "fledgent-clients",

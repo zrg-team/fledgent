@@ -1,6 +1,6 @@
 {
   "name": "@fledgent/ui",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "type": "module",
   "dependencies": {
@@ -11,8 +11,8 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
-    "@fledgent/contracts": "0.20.0",
-    "@fledgent/i18n": "0.20.0",
+    "@fledgent/contracts": "0.21.0",
+    "@fledgent/i18n": "0.21.0",
     "@lezer/highlight": "1.2.5",
     "@tanstack/react-virtual": "3.15.5",
     "@tauri-apps/api": "2.11.1",

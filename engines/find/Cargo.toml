@@ -1,6 +1,6 @@
 [package]
 name = "fledgent-find"
-version = "0.20.0"
+version = "0.21.0"
 edition = "2021"
 license = "MIT"
 description = "Finds files of a project by their name and by their text, and ranks everything else that has a name"

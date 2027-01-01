@@ -1,6 +1,6 @@
 [package]
 name = "fledgent-skills"
-version = "0.20.0"
+version = "0.21.0"
 edition = "2021"
 license = "MIT"
 description = "Finds, checks, installs and removes agent skills, and counts how often they are used"
