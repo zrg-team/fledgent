@@ -9,6 +9,8 @@ Fl.plans.push({
   seed: 11,
   air: '#63e6d6',
   heart: [0, 13.4, 1],
+  // Where Fledgent comes down, and with what.
+  help: { x: 7.5, z: 7.0, tool: 'rules' },
   // A canyon goes through it from behind to the front.
   dig: (x, y, z) => y > 5.6 && Math.abs(x - Math.sin(z * 0.28) * 0.9) < 3.3 + Math.max(0, Math.abs(z) - 6) * 0.16,
   paint(t) {

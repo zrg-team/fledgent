@@ -8,6 +8,8 @@ Fl.plans.push({
   seed: 61,
   air: '#b6f58c',
   heart: [1.6, 13, 1.4],
+  // Where Fledgent comes down, and with what.
+  help: { x: -2.5, z: 9.6, tool: 'book' },
   // A pond.
   dig: (x, y, z) => y > 9.3 && ((x + 4.6) / 2.5) ** 2 + ((z - 4.7) / 1.9) ** 2 < 1,
   paint(t) {
@@ -108,37 +110,29 @@ Fl.plans.push({
       for (let k = 0; k < 3; k++) for (const [a, b] of [[-0.3, 0.1], [-0.15, -0.06], [0, 0.1], [0.15, 0.26], [0.3, 0.42]]) m.box(-1.6 + k * 1.6 + a, 2.2 + b, 0.5, 0.19, 0.19, 0.12, C.lime, 'flat', { glow: 0.6 })
     }), 4)
 
-    // ---- Does this skill help? Two beds, one with it and one without ---------------------------------------------------------------
+    // ---- Whose rule is that? ------------------------------------------------------------------------------------------------------
     const GX = -6.9,
       GZ = -0.8,
       gy = top(GX, GZ)
-    m.at({ x: GX, y: gy, z: GZ, angle: 0.42 }, () => {
-      m.box(0, -0.4, 0, 4.3, 0.7, 3, '#d9cfc6', 'stone')
-      for (const s of [-1, 1]) m.box(s * 1, 0.3, 0.1, 1.5, 0.3, 2.2, '#6b4530')
-    })
-    t.was((o) => o.at({ x: GX, y: gy, z: GZ, angle: 0.42 }, () => {
-      // A box with many stars on it. That is all one knows.
-      o.box(0, 0.4, 0.3, 1.9, 1.3, 1.4, '#ffc84a', 'plain', { shine: 1 })
-      o.box(0, 1.7, 0.3, 2.1, 0.3, 1.6, '#ffe08a', 'plain', { shine: 1 })
-      for (let i = -1; i <= 1; i++) {
-        o.box(i * 0.56, 0.9, 1.02, 0.4, 0.14, 0.08, '#ffffff', 'flat', { glow: 0.5 })
-        o.box(i * 0.56, 0.77, 1.02, 0.14, 0.4, 0.08, '#ffffff', 'flat', { glow: 0.5 })
-      }
-      text(o, '?', 0, 2.5, 0.4, 0.26, '#ffe27a', { glow: 0.5, look: 'flat' })
+    m.at({ x: GX, y: gy, z: GZ, angle: 0.3 }, () => m.box(0, -0.4, 0, 4.3, 0.7, 2.4, '#d9cfc6', 'stone'))
+    t.was((o) => o.at({ x: GX, y: gy, z: GZ, angle: 0.3 }, () => {
+      // An old stone. Something is written on it, and nobody knows by whom.
+      o.box(0, 0.3, 0, 3, 2.9, 0.9, '#8d90a3', 'stone')
+      o.box(-0.2, 3.2, 0, 2, 0.5, 0.8, '#8d90a3', 'stone')
+      for (const [x, y, w] of [[-0.3, 2.6, 1.7], [0.1, 2.1, 1.9], [-0.5, 1.6, 1.2], [0.2, 1.1, 1.5]]) o.box(x, y, 0.47, w, 0.16, 0.08, '#4d5068', 'flat')
+      for (const [x, y] of [[-1.3, 0.3], [1.2, 0.3], [1.4, 1.1], [-0.9, 3.5]]) o.box(x, y, 0.3, 0.7, 0.34, 0.7, '#6aa850', 'leaves')
+      text(o, '?', 0, 4.3, 0.2, 0.3, '#ffe27a', { glow: 0.6, look: 'flat' })
     }))
-    t.grows(() => m.at({ x: GX, y: gy, z: GZ, angle: 0.42 }, () => {
-      for (let i = 0; i < 4; i++) {
-        const z = -0.7 + i * 0.5
-        m.box(-1, 0.6, z, 0.1, 0.5, 0.1, '#8fae5c')
-        m.box(-1, 1, z, 0.3, 0.16, 0.24, '#a5b96a', 'leaves')
-        m.box(1, 0.6, z, 0.14, 1.5, 0.14, '#4f9f4c')
-        m.box(1, 1.3, z, 0.8, 0.34, 0.4, '#7ecb5c', 'leaves', { wind: 0.1 })
-        m.box(1, 2, z, 0.46, 0.46, 0.46, i & 1 ? '#ffd45c' : '#ff8fbd', 'flat', { glow: 0.3 })
-      }
-      for (const s of [-1, 1]) for (const z of [-1.2, 1.3]) m.box(s * 1.95, 0.3, z, 0.16, 3.2, 0.16, '#f6fbff')
-      for (const z of [-1.2, 1.3]) m.box(0, 3.5, z, 4.1, 0.16, 0.16, '#f6fbff')
-      for (const s of [-1, 1]) m.box(s * 1.95, 3.5, 0.05, 0.16, 0.16, 2.6, '#f6fbff')
-      for (const s of [-1, 1]) m.box(s * 1, 3.96, 0.05, 2.2, 0.12, 2.8, '#c4f2ff', 'flat', { turn: turn(Z, -s * 0.42), glow: 0.14 })
+    t.grows(() => m.at({ x: GX, y: gy, z: GZ, angle: 0.3 }, () => {
+      for (const s of [-1, 1]) m.box(s * 1.7, 0.3, 0, 0.26, 4.4, 0.3, '#8c5a3a', 'planks')
+      m.box(0, 1, 0, 3.9, 3.2, 0.36, '#8c5a3a', 'planks')
+      m.box(0, 1.15, 0.16, 3.6, 2.9, 0.2, '#fff8e8', 'flat', { glow: 0.14 })
+      Fl.letters.write(m, 'RULE 7', { y: 3.16, z: 0.28, size: 0.088, deep: 0.08, color: '#2b2740' })
+      for (const [y, w] of [[2.72, 2.8], [2.36, 2.2]]) m.box((w - 2.9) / 2, y, 0.28, w, 0.15, 0.06, '#9d93b8', 'flat')
+      // Where it comes from, and since when.
+      m.box(0, 1.2, 0.26, 3.4, 0.94, 0.1, C.lime, 'flat', { glow: 0.3 })
+      Fl.letters.write(m, 'MONDAY', { y: 1.38, z: 0.34, size: 0.082, deep: 0.08, color: '#14240a' })
+      m.box(0, 4.3, 0, 4.3, 0.3, 0.7, '#a8703f', 'planks')
     }), 5)
     lamp(GX + 1.4, gy + 2.4, GZ + 1.6, '#c4ffe0', 4.5, 0.6)
 
@@ -184,7 +178,7 @@ Fl.plans.push({
       { at: [-7.6, top(-7.6, 1.9), 1.9], sign: 0, act: 'stand', look: 1, then: { act: 'cheer' } },
     )
     t.spots.wall = [WX - 0.6, wy + 4.6, WZ + 1]
-    t.spots.skill = [GX + 0.4, gy + 4.6, GZ + 0.6]
+    t.spots.rule = [GX + 0.4, gy + 4.2, GZ + 0.6]
     t.spots.voice = [VX, vy + 4.6, VZ]
     return { voice: [VX, vy + 4.4, VZ + 0.6], moves: (s) => [[76, { turn: spin(turn(Z, 0.2), turn(Y, s * 0.16 + 1)) }], [56, { turn: turn(Y, Math.sin(s * 0.8) * 0.24 + 1.02), size: 1 + Math.max(0, Math.sin(s * 9)) * 0.03, pivot: [VX, vy + 3.4, VZ] }]] }
   },

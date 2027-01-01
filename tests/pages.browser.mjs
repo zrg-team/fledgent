@@ -19,7 +19,7 @@ const types = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 }
-const planets = ['sync', 'memory', 'tasks', 'running', 'credits', 'grow', 'skills', 'tools']
+const planets = ['sync', 'memory', 'tasks', 'running', 'credits', 'grow', 'skills', 'nest']
 const chapters = ['top', ...planets, 'center', 'see', 'home', 'film', 'faq', 'get']
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 
@@ -147,7 +147,7 @@ describe('The landing page', { concurrency: 3 }, () => {
           })
           assert.ok(covers, 'the sky is as big as the window')
           assert.equal(planets, 8)
-          assert.equal(letters, 'inthecenter.'.length)
+          assert.equal(letters, 'needsasun.'.length)
           assert.ok(await page.locator('h1').isVisible())
           // Everything has its place and its colors already.
           assert.equal(await buttons.evaluate((e) => getComputedStyle(e).backgroundColor), 'rgb(209, 254, 105)')
@@ -326,8 +326,8 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.locator('#map a').nth(8).click()
       await at(page, 'center')
       // From what all of them share one gets to the planet about it.
-      await page.locator('.same a', { hasText: 'MCP servers' }).click()
-      await at(page, 'tools')
+      await page.locator('.same a', { hasText: 'MCP' }).click()
+      await at(page, 'skills')
       // With the keyboard one goes on reading there.
       await to(page, 'top')
       await page.locator('#spots:not(.off)').waitFor()
@@ -343,7 +343,7 @@ describe('The landing page', { concurrency: 3 }, () => {
   test('brings order as far as one has scrolled, and takes it back on the way up', (t) =>
     visit(t, async (page) => {
       const heading = page.locator('#sync h2')
-      await to(page, 'tools')
+      await to(page, 'nest')
       await good(page, 0)
       await to(page, 'center')
       await good(page, 8)
@@ -369,6 +369,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       const [x, y] = await page.evaluate(() => Fl.page.stage.where(Fl.page.stage.planets[0].at))
       await page.mouse.click(x, y)
       await solved(page, 1, 'One set of rules.')
+      assert.equal(await page.locator('#solved .eyebrow').textContent(), 'Fledgent helps corner-bakery')
       assert.equal(await page.locator('#solved .checks li').count(), 3)
       await button(page, 'Next planet', '#solved').click()
       await solved(page, 2, 'Told once. Known by all.')
@@ -388,6 +389,30 @@ describe('The landing page', { concurrency: 3 }, () => {
       await button(page, 'Show me the window', '#ready').click()
       await at(page, 'see')
       assert.equal(await page.locator('#panel .bar b').textContent(), 'corner-bakery')
+    }))
+
+  test('has Fledgent in the middle, and a world for the project', (t) =>
+    visit(t, async (page) => {
+      await page.locator('.hero [data-create]').click()
+      await create(page, 'corner-bakery', 'A bakery that takes orders for Fridays.')
+      // The project gets a world beside the sun. Its name is below it, like the ones of the planets.
+      await page.waitForFunction(() => {
+        const { center, project } = window.eval('Fl.page.stage')
+        return center.state.lit > 0.95 && center.state.here > 0.95 && project.state.there > 0.95
+      })
+      assert.equal(await page.locator('.spot.mine').textContent(), 'corner-bakery')
+      const [x, y] = await page.evaluate(() => Fl.page.stage.where(Fl.page.stage.project.at))
+      await page.mouse.click(x, y)
+      await page.locator('#hud b', { hasText: 'It grows with every planet' }).waitFor()
+      // Whoever is close to something else sees Fledgent there and not in the middle.
+      await page.waitForFunction(() => window.eval('Fl.page.stage').center.state.here < 0.05)
+      await page.keyboard.press('Escape')
+      await page.locator('#hud li button').nth(7).click()
+      await solved(page, 1, 'It learned to fly.')
+      await page.waitForFunction(() => window.eval('Fl.page.stage').planets[7].helps > 0.95)
+      // The middle hears about it, and the project has one more part.
+      await page.waitForFunction(() => window.eval('Fl.page.stage').project.state.parts >= 1)
+      assert.equal(await page.evaluate(() => Math.round(window.eval('Fl.page.stage').center.state.parts)), 1)
     }))
 
   test('opens a folder, begins where one clicked and goes on in the chapters', (t) =>

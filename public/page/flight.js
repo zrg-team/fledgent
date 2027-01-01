@@ -51,13 +51,15 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     goal.dim = goal.blur = 0
     if (stage) stage.state.lazy = 0
   }
+  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t),
+    short = (name) => cut(name, 26)
   const ends = (el) => new Promise((ok) => el.finished.then(ok, ok))
 
   async function done(p, window_, end) {
     plan = p
     leaving = true
     begin()
-    Fl.planets.own()
+    Fl.planets.own(short(p.name))
     Fl.page?.panel.call(p.name)
     if (!lives() || stands()) {
       await beat(300)
@@ -128,7 +130,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   const touch = matchMedia('(hover: none)').matches
   function tell() {
     const n = count()
-    title.textContent = n === ALL ? `All ${NUMBER} are solved` : at != null ? stops[at].name : n ? 'And now the next one' : touch || !lives() ? 'Tap a planet to solve it' : 'Your ship is here. Click a planet'
+    title.textContent = n === ALL ? `All ${NUMBER} are solved` : at === ALL ? 'It grows with every planet' : at != null ? stops[at].name : n ? 'And now the next one' : touch || !lives() ? 'Tap a planet to solve it' : 'Your ship is here. Click a planet'
     figures.textContent = `${n} of ${ALL}`
     action.textContent = n === ALL ? 'See your project' : 'Solve all'
     action.classList.toggle('call', n === ALL)
@@ -211,6 +213,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     const p = stops[i],
       left = stops.map((_, k) => (i + k) % ALL).filter((k) => k !== i && !solved(k))
     tell()
+    card.querySelector('.eyebrow').textContent = `Fledgent helps ${short(plan.name)}`
     card.querySelector('h2').textContent = p.heading[1]
     card.querySelector('ul').replaceChildren(...p.answers.map((text, k) => h('li', { style: `--i:${k}` }, text)))
     card.querySelector('.acts').replaceChildren(
@@ -245,6 +248,23 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     }
     next()
     tell()
+  }
+
+  /** To the world of the project: when everything is solved it is ready, and before that one sees how far it is. */
+  function visit() {
+    if (leaving || !plan || !lives()) return
+    if (count() === ALL) return finale()
+    if (busy()) mine++
+    else begin()
+    at = ALL
+    card.hidden = ready.hidden = true
+    root.classList.remove('carded')
+    hud.hidden = false
+    stage.talk.hush()
+    stage.ship.drop()
+    stage.look(view({ shift: [0, story.tall ? 0.12 : 0.04], far: story.tall ? 120 : 92 }), stands() ? { cut: true } : { seconds: 1.6, wide: 0.5 })
+    tell()
+    later(stands() ? 0 : 1700, () => stage.say(ALL, 0, count() ? 'One more part, please!' : 'We are ready. Send us something!', { force: true, ms: 3800 }))
   }
 
   // ---- In a chapter ----------------------------------------------------------------------------------------------------
@@ -300,7 +320,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
 
   // ---- When all of it is done ---------------------------------------------------------------------------------------------
   /** The project from close by, aside from the card. */
-  const view = (more) => ({ at: [0, 21, 0], yaw: 0.5, pitch: 0.2, far: story.tall ? 192 : 144, shift: story.tall ? [0, 0.3] : [-0.28, 0], blur: 1, clear: true, ...more })
+  const view = (more) => ({ on: stage.OWN, at: [0, 12.6, 0], aside: story.behind, pitch: 0.16, far: story.tall ? 104 : 78, shift: story.tall ? [0, 0.3] : [-0.28, 0], blur: 1, ...more })
   function finale() {
     begin()
     const kind = Fl.works.choose(plan.name, plan.idea)
@@ -309,9 +329,9 @@ Fl.flight = ({ stage, story, phone, calm }) => {
       return ask(kind)
     }
     stage.talk.hush()
-    stage.look(view({ shift: [0, story.tall ? 0.1 : -0.04], far: story.tall ? 222 : 170 }), { seconds: 2 })
+    stage.look(view({ shift: [0, story.tall ? 0.1 : -0.04], far: story.tall ? 120 : 92 }), { seconds: 2, wide: 0.6 })
     const wait = () => {
-      if (!stage.center.state.project?.done) return later(120, wait)
+      if (!stage.project.now?.done) return later(120, wait)
       stage.party(phone ? 7 : 11)
       sound.play('done')
       later(phone ? 2600 : 2300, () => {
@@ -331,7 +351,6 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     'We release on Tuesday': 'When do we release?',
     'Ask before you add a package': 'May I add a package?',
   }
-  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t)
   function ask(kind) {
     ready.querySelector('h2').textContent = `${plan.name} is ready`
     const said = ready.querySelector('.said'),
@@ -370,11 +389,10 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     ready.hidden = false
   }
   function launch() {
-    const c = stage.center.state
-    if (!c.project) return
-    c.lift = stage.state.seconds + 0.2
+    if (!stage.project.now) return
+    stage.project.state.lift = stage.state.seconds + 0.2
     lifting = ready.hidden = true
-    stage.look(view({ at: [0, 37, 0], far: story.tall ? 278 : 207, shift: [0, 0] }), { seconds: 1.6 })
+    stage.look(view({ at: [0, 20, 0], far: story.tall ? 150 : 112, shift: [0, 0] }), { seconds: 1.6 })
     sound.play('fly')
     later(7300, () => {
       stage.look(view(), { seconds: 2 })
@@ -436,7 +454,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     else release()
   })
   return {
-    create, fly, solve, board, release, finale,
+    create, fly, solve, board, release, finale, visit,
     copies: () => window_().copies(),
     get busy() {
       return leaving || busy()
@@ -447,6 +465,10 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     },
     get own() {
       return !!plan
+    },
+    /** The name of the visitor's project, as it fits below its world. */
+    get name() {
+      return plan && short(plan.name)
     },
   }
 }
