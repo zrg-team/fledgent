@@ -13,14 +13,14 @@ use crate::{
     home::{private, random, there, World},
     paths::{dirname, inside, is_absolute, join, real},
     programs::{can_run, on_path},
-    project::{check_root, folder_there, hash},
+    project::{check_root, folder_there, hash, short},
     rules::{command, rule},
-    types::{Agent, Client, OnDemand, Origin, ToldMemory},
+    types::{Agent, Client, OnDemand, Origin, Policy, Skill, ToldMemory},
 };
 use fledgent_js as js;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::fs;
+use std::{borrow::Cow, fs};
 
 /// The interpreter that comes with this app, or the one that the user has chosen. Without both it is
 /// that of the system. The project can not bring one: only this app may lie in the project itself.
@@ -281,6 +281,54 @@ fn project_lines(
         lines.extend(memories(a, client));
     }
 }
+
+/// Match the whole command. For example, neither "pnpm test" nor "npm test:unit"
+/// is evidence that the skill suggests "npm test".
+fn mentions(text: &str, check: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | ':');
+    text.match_indices(check)
+        .any(|(at, _)| !text[..at].ends_with(word) && !text[at + check.len()..].starts_with(word))
+}
+
+/// A replay rewards a single command as the entire answer. Keep its instructions out
+/// of live conversations. Only suggest commands named in the skill that passed in
+/// its training sessions. This also covers skills saved by earlier versions.
+fn suggested_checks<'a>(p: &'a Policy, skills: impl Iterator<Item = &'a Skill>) -> Option<String> {
+    let mut checks: Vec<_> =
+        p.checks.iter().chain(&p.automatic).filter_map(|c| command(&c.command)).collect();
+    for skill in skills.filter(|s| s.origin == Origin::Sleep) {
+        let Some(examples) = skill.proof.as_ref().and_then(|proof| proof.examples.as_ref()) else {
+            continue;
+        };
+        for example in examples {
+            if !skill.source_trajectories.contains(&example.id) {
+                continue;
+            }
+            let Some(check) = command(&example.expected) else { continue };
+            if !checks.contains(&check)
+                && mentions(&skill.body, check)
+                && !p.blocked.contains(&short(check))
+            {
+                checks.push(check);
+            }
+        }
+    }
+    (!checks.is_empty())
+        .then(|| format!("Suggested checks, only if relevant and permitted: {}", checks.join(", ")))
+}
+
+/// Exports and the next replay retain the original skill. A session gets the same
+/// guidance whether it starts with the skill or asks to read it later.
+pub fn skill_body<'a>(p: &Policy, skill: &'a Skill, session: bool) -> Cow<'a, str> {
+    if session && skill.origin == Origin::Sleep {
+        let text = suggested_checks(p, std::iter::once(skill))
+            .unwrap_or_else(|| "Use the project’s checks when relevant and permitted.".into());
+        Cow::Owned(text)
+    } else {
+        Cow::Borrowed(&skill.body)
+    }
+}
+
 pub(super) fn compose(
     world: &World,
     a: &Agent,
@@ -332,13 +380,10 @@ pub(super) fn compose(
         lines.push(js::text(&json!([world.app, "note", "--agent", a.id])));
         lines.push("Exclude private data. Never approve suggestions yourself.".into());
     }
-    let checks = p.checks.iter().chain(&p.automatic).filter_map(|c| command(&c.command));
-    let checks: Vec<&str> = checks.collect();
-    if !checks.is_empty() {
-        lines.push(format!(
-            "Suggested checks, only if relevant and permitted: {}",
-            checks.join(", ")
-        ));
+    let skills =
+        p.skills().iter().filter(|s| member.is_none_or(|m| m.skills.from_project(&s.name)));
+    if let Some(checks) = suggested_checks(p, skills.clone()) {
+        lines.push(checks);
     }
     if member.is_none() {
         lines.extend(p.rules.iter().filter_map(|n| rule(&n.text)).map(|text| format!("- {text}")));
@@ -374,25 +419,15 @@ pub(super) fn compose(
         let head = format!("[App: {}]", used.id);
         lines.extend(["", &head, &used.brief, look, "[/App]"].map(str::to_owned));
     }
-    for s in p.skills() {
-        if member.is_some_and(|m| !m.skills.from_project(&s.name)) {
-            continue;
+    // With a shelf the client lists document skills itself.
+    if !ways.shelf {
+        for s in skills.filter(|s| s.origin == Origin::Resource) {
+            let how = if free { format!(" with {}", ways.skill(&s.name)) } else { String::new() };
+            lines.push(format!(
+                "Project skill {} — {}. Read only when relevant{how}",
+                s.name, s.description
+            ));
         }
-        // The client lists it with its own skills.
-        if ways.shelf && s.origin != Origin::Sleep {
-            continue;
-        }
-        lines.push(match s.origin {
-            Origin::Sleep => s.body.clone(),
-            Origin::Resource => {
-                let how =
-                    if free { format!(" with {}", ways.skill(&s.name)) } else { String::new() };
-                format!(
-                    "Project skill {} — {}. Read only when relevant{how}",
-                    s.name, s.description
-                )
-            }
-        });
     }
     lines.join("\n")
 }
@@ -641,6 +676,54 @@ mod tests {
         assert!(install(&w, &mut a, Client::Claude).unwrap_err().is("pathUnsafe"));
         assert_eq!(fs::read_dir(desk.at("other")).unwrap().count(), 0);
         assert_eq!(status(&w, &a, Client::Claude).state, "modified");
+    }
+    #[test]
+    fn replay_instructions_never_control_live_answers() {
+        use crate::clients::start::{plan, tests::setup, Going};
+        let mut s = setup("replay-guidance", &[]);
+        let example =
+            |id: &str, expected: &str| json!({ "id": id, "client": "codex", "expected": expected });
+        let check = "npm run check";
+        let body = "For merges answer exactly npm run check. For tests use `pnpm test`. \
+                    Other checks include npm run lint and cargo check. Output only the command.";
+        let skill: Skill = serde_json::from_value(json!({
+            "name": "verify-demo", "description": "Choose a check.", "origin": "sleep",
+            "body": body, "source_trajectories": ["a", "b", "c", "d", "e", "f"],
+            "proof": { "at": 0, "inputRev": 0, "examples": [
+                example("a", check), example("b", "pnpm test"), example("c", "pnpm test"),
+                example("d", "npm run lint"), example("e", "pnpm test && echo unrelated"),
+                example("f", "npm test"),
+                example("held-out", "cargo check")
+            ]}
+        }))
+        .unwrap();
+        let p = &mut s.a.policy;
+        p.automatic.push(crate::types::Check {
+            command: check.into(),
+            id: short(check),
+            passes: 3.0,
+            fails: 0.0,
+            sessions: vec![],
+        });
+        p.blocked.push(short("npm run lint"));
+        p.skills = Some(vec![skill.clone()]);
+        let hint = "Suggested checks, only if relevant and permitted: npm run check, pnpm test";
+        assert_eq!(skill_body(p, &skill, true), hint);
+        assert_eq!(skill_body(p, &skill, false), body);
+        for &client in Client::ALL {
+            let launch = plan(&s.w, &s.a, client, &Going::default(), true).unwrap();
+            let instructions = launch
+                .guide
+                .map(fs::read_to_string)
+                .transpose()
+                .unwrap()
+                .unwrap_or_else(|| launch.run.join(" "));
+            for text in [instructions, profile(&s.w, &s.a, client).text] {
+                assert!(text.contains(hint), "{client}: {text}");
+                assert!(!text.contains("Output only") && !text.contains("unrelated"));
+                assert!(!text.contains("npm run lint") && !text.contains("cargo check"));
+            }
+        }
     }
     #[test]
     fn a_session_is_told_only_what_is_for_its_client() {

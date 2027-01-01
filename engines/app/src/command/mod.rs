@@ -19,7 +19,7 @@ use crate::{
         direct, get,
         members::{self, Member, SESSION_MEMBER},
         own,
-        profile::guide,
+        profile::{guide, skill_body},
         routes::{routing, Seen},
         start::{needs_keys, run, Asked, Done, Going},
         supply, task,
@@ -366,7 +366,8 @@ fn print_skills(d: &Desk, session: Option<Of>) -> Res<i32> {
     let allowed = |name: &str| member.as_ref().is_none_or(|m| m.skills.from_project(name));
     let own = d.a.policy.skills().iter().filter(|s| allowed(&s.name)).map(|s| {
         json!({
-            "name": s.name, "description": s.description, "body": s.body,
+            "name": s.name, "description": s.description,
+            "body": skill_body(&d.a.policy, s, session.is_some()),
             "source_trajectories": s.source_trajectories, "scripts": [], "references": []
         })
     });
@@ -396,12 +397,13 @@ fn active_member(d: &Desk) -> Res<Option<Member>> {
     d.app.world.var(SESSION_MEMBER).map(|id| members::load(&d.app.world, &d.a.id, id)).transpose()
 }
 fn print_skill(d: &Desk, name: &str, session: Option<Of>) -> Res<i32> {
-    if let Some(m) = active_member(d)? {
+    let member = active_member(d)?;
+    if let Some(m) = &member {
         if !m.skills.selection.includes(name) {
             return Err(fault!("skillNotFound"));
         }
         if m.skills.packages.contains_key(name) {
-            let package = crate::team::skills::open(&d.app.world, &d.a.id, &m, name)?;
+            let package = crate::team::skills::open(&d.app.world, &d.a.id, m, name)?;
             put(&format!("{}\n\nFiles of this skill: {}", package.text()?, package.dir.display()));
             return Ok(0);
         }
@@ -410,7 +412,10 @@ fn print_skill(d: &Desk, name: &str, session: Option<Of>) -> Res<i32> {
             return Ok(0);
         };
     }
-    let Some(skill) = d.a.policy.skills().iter().find(|s| s.name == name) else {
+    let learned = |name: &str| d.a.policy.skills().iter().find(|s| s.name == name);
+    let skill = if let Some(skill) = learned(name) {
+        skill
+    } else {
         // A session does not get those of another client here, or one that its own client keeps.
         let open = match session {
             Some((_, OnDemand::Off)) => return Err(fault!("skillNative")),
@@ -421,14 +426,20 @@ fn print_skill(d: &Desk, name: &str, session: Option<Of>) -> Res<i32> {
             return Err(fault!("skillNotFound"));
         }
         let found = skills::open(&d.app.world, &d.a, name)?;
-        let more = match found.files > 1.0 {
-            true => format!("\n\nFiles of this skill: {}", found.dir),
-            false => String::new(),
-        };
-        put(&(found.text + &more));
-        return Ok(0);
+        if !found.dir.is_empty() {
+            let more = match found.files > 1.0 {
+                true => format!("\n\nFiles of this skill: {}", found.dir),
+                false => String::new(),
+            };
+            put(&(found.text + &more));
+            return Ok(0);
+        }
+        // The catalog also accepts a learned skill's ID. Apply the same rules by name.
+        learned(&found.name)
+            .filter(|s| member.as_ref().is_none_or(|m| m.skills.from_project(&s.name)))
+            .ok_or_else(|| fault!("skillNotFound"))?
     };
-    put(&skill.body);
+    put(&skill_body(&d.a.policy, skill, session.is_some()));
     let caller = session.map_or("cli", |(client, _)| client.name());
     d.app.pool.get()?.count(&d.a.id, &[skill_version(skill)], "read", caller)?;
     Ok(0)

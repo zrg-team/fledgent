@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
@@ -903,7 +904,9 @@ function relay(f, win) {
     for (const { id, prompt } of prompts) {
       assert.ok(!prompt.includes('other-project-marker'))
       answers[id] = prompt.includes('actionable-feedback')
-        ? '[{"op":"add","content":"Use pnpm test for unit checks."}]'
+        ? JSON.stringify([
+            { op: 'add', content: 'Use pnpm test for unit checks. Answer only the command or UNKNOWN.' },
+          ])
         : win && prompt.includes('Use pnpm test')
           ? 'pnpm test'
           : 'npm test'
@@ -937,8 +940,24 @@ test('official SkillOpt-Sleep handoff uses distinct sessions and applies only an
   assert.ok(measured.length && measured.every((e) => e.before === 0 && e.after === 1))
   assert.ok(skill.proof.examples.every((e) => !('intent' in e) && !('prompt' in e)))
   assert.doesNotMatch(JSON.stringify(skill.proof), /other-project-marker/)
-  assert.match(fs.readFileSync(file, 'utf8'), /Use pnpm test for unit checks/)
-  assert.equal(f.ok('skills').skills.length, 1)
+  // The replay measures command choice. Its answer format must stay out of ordinary replies.
+  assert.match(skill.body, /Answer only the command or UNKNOWN/)
+  assert.equal(f.ok('skills').skills[0].body, skill.body)
+  const guidance = (text) => {
+    assert.doesNotMatch(text, /SKILLOPT-SLEEP|Answer only|UNKNOWN/)
+    assert.equal(text.match(/pnpm test/g)?.length, 1)
+  }
+  guidance(fs.readFileSync(file, 'utf8'))
+  guidance(f.raw('guide').stdout)
+  f.env.FLEDGENT_SESSION_AGENT = state.id
+  f.env.FLEDGENT_SESSION_CLIENT = 'codex'
+  guidance(f.ok('skills').skills[0].body)
+  guidance(f.raw('skill', skill.name).stdout)
+  const key = ['learned', state.root, skill.name].join('\n')
+  const id = createHash('sha256').update(key).digest('hex').slice(0, 16)
+  guidance(f.raw('skill', id).stdout)
+  delete f.env.FLEDGENT_SESSION_AGENT
+  delete f.env.FLEDGENT_SESSION_CLIENT
   f.ok('rollback')
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })
@@ -1186,7 +1205,7 @@ test(
       `#!/usr/bin/env node
 const fs=require('node:fs')
 const text=process.argv.join(' ')+fs.readFileSync(0,'utf8')
-if(!text.includes('Use pnpm test')||text.includes('reject-task')) process.exit(3)
+if(!text.includes('pnpm test')||text.includes('UNKNOWN')||text.includes('reject-task')) process.exit(3)
 require('node:child_process').execFileSync(${JSON.stringify(program)},['skill',${JSON.stringify(doc.name)}])
 `,
       { mode: 0o755 },

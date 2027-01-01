@@ -100,12 +100,14 @@ mod tests {
         let text = |c: Client| compose(&w, &a, false, ways(&a, c), Some(c), None, None);
         assert!(!text(Client::Claude).contains("Project skill doc"));
         assert!(text(Client::Codex).contains("Project skill doc"));
-        assert!(text(Client::Claude).contains("The steps"));
+        // An older verification skill without evidence must never inject replay instructions.
+        assert!(!text(Client::Claude).contains("The steps"));
 
         write(&w, &a).unwrap();
         let file = join(&[&folder(&w, &a.id), "skills", "doc", "SKILL.md"]);
         let text = fs::read_to_string(&file).unwrap();
         assert!(text.contains(r#"description: "Says: \"use it\" # now""#), "{text}");
+        assert!(text.contains("The steps"));
         assert!(!text.contains("told"));
         // It is outside of the project, and goes with the skill.
         assert!(file.starts_with(&w.data) && !file.starts_with(&a.root));
