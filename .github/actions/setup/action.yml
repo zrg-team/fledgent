@@ -1,0 +1,51 @@
+name: Set up
+description: Node, the packages, and what an earlier run has compiled
+inputs:
+  cache:
+    description: Who shares what was compiled. Another system or other compiler settings need another name.
+    required: true
+outputs:
+  programs:
+    description: Is true when no program has to be compiled
+    value: ${{ steps.programs.outputs.cache-hit }}
+  libraries:
+    description: Is true when the libraries are complete
+    value: ${{ steps.libraries.outputs.cache-hit }}
+  window:
+    description: Where the libraries of the app window are kept, for actions/cache
+    value: ${{ steps.caches.outputs.window }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+    - run: npm ci --prefer-offline --no-audit --no-fund
+      shell: bash
+    - id: caches
+      run: node scripts/checks.mjs caches "$NAME" >> "$GITHUB_OUTPUT"
+      shell: bash
+      env:
+        NAME: ${{ inputs.cache }}
+    - uses: actions/cache@v4
+      with:
+        path: ${{ fromJSON(steps.caches.outputs.parts).path }}
+        key: ${{ fromJSON(steps.caches.outputs.parts).key }}
+    - id: programs
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ fromJSON(steps.caches.outputs.programs).path }}
+        key: ${{ fromJSON(steps.caches.outputs.programs).key }}
+        restore-keys: ${{ fromJSON(steps.caches.outputs.programs).start }}
+    - id: libraries
+      if: steps.programs.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ fromJSON(steps.caches.outputs.libraries).path }}
+        key: ${{ fromJSON(steps.caches.outputs.libraries).key }}
+        restore-keys: ${{ fromJSON(steps.caches.outputs.libraries).start }}
+    # Then all programs are compiled. Otherwise only the libraries of those that changed would be kept.
+    - if: steps.programs.outputs.cache-hit != 'true' && steps.libraries.outputs.cache-matched-key == ''
+      run: rm -f engines/scan/target/release/built.json
+      shell: bash

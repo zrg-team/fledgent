@@ -1,0 +1,32 @@
+name: Keep
+description: Keeps what was compiled. It comes before the tests, so that it also helps after a failed one.
+inputs:
+  cache:
+    description: The name given to setup
+    required: true
+  programs:
+    description: The output of setup with this name
+    required: true
+  libraries:
+    description: The output of setup with this name
+    required: true
+runs:
+  using: composite
+  steps:
+    # Again, because the build also writes two of the sources.
+    - id: caches
+      if: inputs.programs != 'true'
+      run: node scripts/checks.mjs caches "$NAME" >> "$GITHUB_OUTPUT"
+      shell: bash
+      env:
+        NAME: ${{ inputs.cache }}
+    - if: inputs.programs != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ fromJSON(steps.caches.outputs.programs).path }}
+        key: ${{ fromJSON(steps.caches.outputs.programs).key }}
+    - if: inputs.programs != 'true' && inputs.libraries != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ fromJSON(steps.caches.outputs.libraries).path }}
+        key: ${{ fromJSON(steps.caches.outputs.libraries).key }}

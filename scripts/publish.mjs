@@ -78,9 +78,12 @@ function problems() {
   return found
 }
 
-function dispatchTrial() {
-  const url = must('gh', ['workflow', 'run', 'try-update.yml', '--ref', 'main', '--repo', repo])
-  console.log(url || 'Try an update was queued on main.')
+/** What a release waits for. */
+const workflows = { 'Try an update': 'try-update.yml', 'Check Fledgent': 'check.yml' }
+
+function dispatch(name) {
+  const url = must('gh', ['workflow', 'run', workflows[name], '--ref', 'main', '--repo', repo])
+  console.log(url || name + ' was queued on main.')
   return url
 }
 
@@ -88,7 +91,7 @@ async function tryUpdate() {
   const trials = () =>
     runs(['--workflow', 'try-update.yml', '--branch', 'main', '--event', 'workflow_dispatch'])
   const previous = new Set(trials().map((run) => run.databaseId))
-  const url = dispatchTrial()
+  const url = dispatch('Try an update')
   await watchNextRun(() =>
     trials().find((run) => url ? url.includes(run.url) : !previous.has(run.databaseId)),
   )
@@ -111,9 +114,9 @@ function watch(run) {
     throw Error(`"${run.workflowName}" ended with ${run.conclusion}: ${run.url}`)
 }
 
-// A push triggers Check Fledgent. Updates launch automatically when their files change.
+// Both start by themselves when a push changes something that they look at, and otherwise here.
 async function waitForChecks(commit) {
-  const names = ['Try an update', 'Check Fledgent']
+  const names = Object.keys(workflows)
   let missing = names
   console.log('Waiting for GitHub to check ' + commit + '.')
   for (let i = 0; i < 40; i++) {
@@ -124,9 +127,9 @@ async function waitForChecks(commit) {
       for (const run of expected) watch(run)
       return
     }
-    if (i === 3 && missing.includes('Try an update')) {
-      if (remoteMain() !== commit) throw Error('main changed before the update trial could start.')
-      dispatchTrial()
+    if (i === 3) {
+      if (remoteMain() !== commit) throw Error('main changed before all checks could start.')
+      missing.forEach(dispatch)
     }
     await sleep(3000)
   }

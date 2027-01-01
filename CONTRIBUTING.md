@@ -21,6 +21,24 @@ export NODE_NO_WARNINGS=1
 $env:NODE_NO_WARNINGS = "1"
 ```
 
+### Checks on GitHub
+
+**Check Fledgent** compares a push with the last state of the branch that passed, and checks only what the difference can break. `scripts/checks.mjs` has the rules, and the summary of each run says what was chosen and why.
+
+| What changed | What is checked |
+| --- | --- |
+| The landing page, notes, most of `docs`, tests that are started by hand | Nothing, no run starts |
+| The page, texts, tests, lists that the build makes of them | Linux, because they come out the same everywhere |
+| A Rust program | All three systems, with the Rust tests of this program and of those that use it |
+| Python, Bash, how the app is built, packages | All three systems, mostly without Rust tests |
+| The checks themselves, every version number, or something that no rule knows | Everything |
+
+- **To check everything,** start it by hand: `gh workflow run check.yml --ref BRANCH`. Do this after a repair that only changes a test for Windows or macOS, because such a push is checked on Linux alone.
+- **A release is checked completely.** A new version number is in the files of every program, so that push checks everything.
+- **The window of the app** is built by **Try an update**, on each system, whenever it changes. So the check does not build it again.
+- **What is kept between runs:** the finished programs, which are small and change often, the compiled libraries, which are large and change only with a `Cargo.lock`, and Python and Bash. GitHub deletes what was not used for the longest time once it is more than 10 GB, so keep large things out of what changes often.
+- **The programs in the check** are compiled faster than those that go out, without the slowest optimizations. **Try an update** and the release build the real ones.
+
 ### Desktop app
 
 ```sh
@@ -40,7 +58,7 @@ Set the version in the root `package.json` and write its notes under a matching 
 
 | Command | What it does |
 | --- | --- |
-| `npm run release:publish` | Synchronizes and commits the version files, pushes `main`, and waits for **Check Fledgent** and **Try an update**. After they pass, GitHub builds and signs the Windows, macOS (Apple silicon and Intel), and Linux installers and publishes them with `latest.json`. |
+| `npm run release:publish` | Synchronizes and commits the version files, pushes `main`, and waits for **Check Fledgent** and **Try an update**. It starts the one that did not start by itself. After they pass, GitHub builds and signs the Windows, macOS (Apple silicon and Intel), and Linux installers and publishes them with `latest.json`. |
 | `npm run release:try` | Builds and tests updating the Windows, Linux, and both Mac installers from GitHub's `main` branch. |
 
 If you stop waiting before the tag goes out, run the publish command again to resume. If a check fails, resolve it on GitHub first. After the tag goes out, GitHub continues on its own.
@@ -180,7 +198,7 @@ What is special about a client is in files of its own. All other code asks them 
 
 Both lists have the same order, and every page shows the clients in it. The ID is in saved files and in requests, so it never changes. Check what you write there with the real client, and write its version beside it: the documentation does not always say what a client does.
 
-`tests/clients.test.mjs` keeps it that way. It fails when shared code names a client, except in the places that it lists with a reason. It also adds a made-up fourth client that says as little as possible, which is a good example to start from. With `FLEDGENT_TEST_RUST=1` it compiles all programs with that client too. This takes some minutes the first time, so `npm test` leaves it out, and GitHub does it for every change.
+`tests/clients.test.mjs` keeps it that way. It fails when shared code names a client, except in the places that it lists with a reason. It also adds a made-up fourth client that says as little as possible, which is a good example to start from. With `FLEDGENT_TEST_RUST=1` it compiles all programs with that client too. This takes some minutes the first time, so `npm test` leaves it out, and GitHub does it whenever it runs Rust tests.
 
 ### Search
 

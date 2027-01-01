@@ -1,14 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { remove } from './program.mjs'
 
 function project(t) {
   mkdirSync('trial', { recursive: true })
   const base = mkdtempSync(path.resolve('trial/publish-'))
-  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 3 }))
+  t.after(() => remove(base))
   const cwd = path.join(base, 'app')
   const env = {
     ...process.env,
@@ -106,6 +107,14 @@ test('a failed or missing check prevents the tag and the same command can resume
   assert.equal(git('ls-remote', '--tags', 'origin'), '')
   publish('ok')
   assert.equal(git('rev-parse', 'v1.1.0'), commit)
+})
+
+test('a check that did not start with the push is started', (t) => {
+  process.env.QUIET = '1'
+  t.after(() => delete process.env.QUIET)
+  const { git, publish } = project(t)
+  assert.match(publish('ok'), /Try an update was queued on main[\s\S]*Check Fledgent was queued on main/)
+  assert.equal(git('rev-parse', 'v1.1.0'), git('rev-parse', 'origin/main'))
 })
 
 test('no version changes on bad input or dirty manifests, no tag when main moves', (t) => {

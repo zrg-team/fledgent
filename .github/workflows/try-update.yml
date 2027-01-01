@@ -7,6 +7,8 @@ on:
     branches: ['**']
     paths:
       - 'apps/desktop/**'
+      # Only the .dmg has it, and the trial needs none.
+      - '!apps/desktop/mac/**'
       - 'apps/ui/src/features/tray/**'
       - 'apps/ui/src/features/update/**'
       - 'engines/tray/**'
@@ -15,14 +17,20 @@ on:
       - 'scripts/try-icon.mjs'
       - 'tests/session.mjs'
       - 'scripts/try-update.mjs'
+      - '.github/actions/**'
       - '.github/workflows/try-update.yml'
+  # "Check Fledgent" does not build the window. A branch of this repository had its trial when it was
+  # pushed, so this is for the others.
+  pull_request:
+    paths: ['apps/desktop/src-tauri/**']
 concurrency:
   group: try-update-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:
   try:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -31,47 +39,31 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - id: setup
+        uses: ./.github/actions/setup
         with:
-          node-version: '24'
-          cache: npm
-      - uses: actions/cache/restore@v4
-        id: programs
+          cache: app-${{ matrix.os }}
+      - id: window
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            engines/*/target/downloads
-            engines/scan/target/release
-          key: programs-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('engines/**/*.rs', 'engines/**/Cargo.toml', 'engines/**/Cargo.lock', 'engines/*/parts.json', 'packages/contracts/**', 'packages/i18n/**', 'scripts/contracts.mjs') }}
-          restore-keys: |
-            programs-${{ matrix.os }}-${{ runner.arch }}-
-            try-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            apps/desktop/src-tauri/target/release/.fingerprint
-            apps/desktop/src-tauri/target/release/build
-            apps/desktop/src-tauri/target/release/deps
-            !apps/desktop/src-tauri/target/release/.fingerprint/fledgent-*
-            !apps/desktop/src-tauri/target/release/build/fledgent-*
-            !apps/desktop/src-tauri/target/release/deps/fledgent-*
-          key: tauri-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-          restore-keys: tauri-${{ matrix.os }}-${{ runner.arch }}-
-      - run: npm ci
+          path: ${{ fromJSON(steps.setup.outputs.window).path }}
+          key: ${{ fromJSON(steps.setup.outputs.window).key }}
+          restore-keys: ${{ fromJSON(steps.setup.outputs.window).start }}
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb dbus-x11 imagemagick xfce4-panel libglib2.0-bin dunst
       - run: npm run desktop:prepare
-      # Also when the trial fails, so that the next one does not compile everything again.
-      - if: steps.programs.outputs.cache-hit != 'true'
+      - uses: ./.github/actions/keep
+        with:
+          cache: app-${{ matrix.os }}
+          programs: ${{ steps.setup.outputs.programs }}
+          libraries: ${{ steps.setup.outputs.libraries }}
+      - run: node scripts/try-update.mjs
+      # Also when the trial fails, but only when the first version was built and all of it is there.
+      - if: ${{ !cancelled() && steps.window.outputs.cache-hit != 'true' && hashFiles('trial/0.0.0-*') != '' }}
         uses: actions/cache/save@v4
         with:
-          path: |
-            engines/*/target/downloads
-            engines/scan/target/release
-          key: ${{ steps.programs.outputs.cache-primary-key }}
-      - run: node scripts/try-update.mjs
+          path: ${{ fromJSON(steps.setup.outputs.window).path }}
+          key: ${{ fromJSON(steps.setup.outputs.window).key }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
