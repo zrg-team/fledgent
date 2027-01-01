@@ -608,6 +608,82 @@
   color: var(--muted);
   font-size: 12px;
 }
+.node.rnTask[data-kind='timer'] {
+  padding-block: 5px;
+  gap: 8px;
+}
+.rnTask[data-kind='timer'][data-ended='false'] > .tile {
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
+  background: none;
+  box-shadow: none;
+}
+.rnSchedule {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rnTimes,
+.rnRate,
+.rnPane .rnSchedule time,
+.rnPane .rnFollowing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.rnTimes,
+.rnRate {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.rnTimes > time,
+.rnPane .rnSchedule strong {
+  color: var(--accent);
+  font-weight: 560;
+}
+.rnTimes .rnFollowing {
+  display: contents;
+}
+.rnTimes .rnFollowing time::before {
+  content: '›';
+  margin-right: 8px;
+  color: var(--muted);
+}
+.rnRate,
+.rnPane .rnSchedule time {
+  justify-content: space-between;
+}
+.rnPane .rnSchedule {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+}
+.rnPane .rnSchedule strong {
+  font-size: 15px;
+}
+.rnPane .rnSchedule time span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rnPane .rnFollowing {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.rnPane .rnFollowing small {
+  flex-basis: 100%;
+}
+.rnPane .rnFollowing time {
+  padding: 4px 8px;
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  font-size: 12px;
+}
 .rnBranch[data-kids='true'] > .rnTask b {
   white-space: normal;
 }

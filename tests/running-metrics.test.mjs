@@ -219,6 +219,35 @@ test('large groups retain counts, all waiting sessions, selected details and lin
   assert.equal(groupSessions(list.slice(0, 10), [], t).places[0].more, 0)
 })
 
+test('the map keeps schedules and their owners visible before any expansion', () => {
+  const commands = Array.from({ length: 6 }, (_, i) => ({ id: 'cmd' + i, kind: 'command' }))
+  const tasks = [
+    ...commands,
+    { id: 'flow', kind: 'workflow' },
+    { id: 'agent', kind: 'agent', parent: 'flow' },
+    { id: 'nested', kind: 'timer', parent: 'agent' },
+    { id: 'direct', kind: 'timer' },
+    { id: 'past', kind: 'timer', ended: 1 },
+  ]
+  const owner = session('owner', { tasks })
+  const list = Array.from({ length: 12 }, (_, i) => session('s' + i))
+  const old = session('old', { tasks: [tasks.at(-1)] })
+  const {
+    places: [place],
+  } = groupSessions([...list, owner, old], [], t)
+  assert.ok(place.sessions.includes('owner'))
+  assert.ok(!place.sessions.includes('old'))
+  assert.equal(place.more, 7)
+
+  const row = rowOf(owner, false)
+  const ids = (row) => row.shown.flatMap(({ task, kids }) => [task.id, ...kids.map((k) => k.task.id)])
+  assert.deepEqual(ids(row), ['flow', 'agent', 'nested', 'direct', 'cmd0', 'cmd1', 'cmd2'])
+  assert.equal(row.more, 4)
+  assert.equal(rowOf(owner, false, 'nested').expanded, false)
+  assert.equal(rowOf(owner, false, 'cmd5').expanded, true)
+  assert.deepEqual(ids(rowOf(owner, true)).sort(), tasks.map((task) => task.id).sort())
+})
+
 test('departing rows leave totals immediately, retain their real outcome and expire', () => {
   const task = { id: 'job', kind: 'command', since: 100 }
   const old = [session('s', { tasks: [task] }), session('gone', { state: 'working', app: 'wu' })]

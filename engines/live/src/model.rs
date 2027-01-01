@@ -181,6 +181,8 @@ pub enum Kind {
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<Schedule>,
     pub id: String,
     pub kind: Kind,
     /// The sub-agent or workflow it belongs to.
@@ -207,6 +209,15 @@ pub struct Task {
     /// Where it answers on this computer, when a browser can open it.
     pub port: Option<u16>,
 }
+/// The client reports the first call separately. It may be offset from the cron rule.
+#[derive(Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Schedule {
+    pub cron: Option<String>,
+    pub recurring: bool,
+    pub first: Option<i64>,
+    pub expires: Option<i64>,
+}
 impl Task {
     pub fn new(id: impl Into<String>, kind: Kind, title: impl Into<String>, since: i64) -> Self {
         Task {
@@ -217,6 +228,7 @@ impl Task {
             parent: None,
             detail: None,
             until: None,
+            schedule: None,
             model: None,
             context: 0,
             tree: None,

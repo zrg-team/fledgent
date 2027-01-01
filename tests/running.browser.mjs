@@ -85,8 +85,8 @@ test('Running expands tasks without hiding file changes or servers and opens ses
   const more = row.locator('.rnMore')
   const tasks = row.locator('.rnBranch .rnTask')
   const files = row.locator('[data-kind=files]')
-  assert.equal(await tasks.count(), 3)
-  assert.match(await more.textContent(), /3 more tasks/)
+  assert.equal(await tasks.count(), 4)
+  assert.match(await more.textContent(), /2 more tasks/)
   await more.click()
   await row.locator('.rnMore[aria-expanded=true]').waitFor()
   assert.equal(await tasks.count(), 6)
@@ -95,7 +95,7 @@ test('Running expands tasks without hiding file changes or servers and opens ses
   assert.match(await row.locator('[data-kind=server]').textContent(), /3 MCP servers/)
   await more.click()
   await row.locator('.rnMore[aria-expanded=false]').waitFor()
-  assert.equal(await tasks.count(), 3)
+  assert.equal(await tasks.count(), 4)
   const title = await row.locator('.rnWho b').textContent()
   await row.locator('.rnCard .rnOpen').click()
   const details = page.locator('.rnPane')
@@ -106,11 +106,41 @@ test('Running expands tasks without hiding file changes or servers and opens ses
   await details.waitFor({ state: 'detached' })
 })
 
+test('Running shows the cadence on the map and the next calls in the timer details', async (t) => {
+  const page = await open(t)
+  await page.locator('.rnRow .rnMore[aria-expanded=false]').first().waitFor()
+  const timer = page.locator('.rnTask[data-kind=timer]')
+  const info = timer.locator('.rnSchedule')
+  assert.match(await info.innerText(), /Every 15 minutes · 96\/day/)
+  assert.doesNotMatch(await timer.innerText(), /8,23,38,53/)
+  assert.equal(await timer.locator('.rnFollowing time').count(), 3)
+  assert.ok((await timer.boundingBox()).height < 75, 'The example fits three lines on the map')
+  assert.equal(await page.locator('.rnPane').count(), 0)
+  const clock = info.locator('.rnRate span:last-child')
+  const before = await clock.innerText()
+  await page.waitForFunction(
+    (text) => document.querySelector('.rnSchedule .rnRate span:last-child')?.innerText !== text,
+    before,
+  )
+  await timer.locator('.rnOpen').click()
+  const pane = page.locator('.rnPane')
+  await pane.locator('.rnFollowing').waitFor()
+  assert.equal(await pane.locator('.cmd code').textContent(), '8,23,38,53 * * * *')
+  const times = await pane
+    .locator('time')
+    .evaluateAll((list) => list.map((el) => Date.parse(el.dateTime)))
+  assert.equal(times.length, 4)
+  assert.ok(times.every((at, i) => at === times[0] + i * 15 * 60_000))
+})
+
 test('Vietnamese Running stacks tasks and keeps controls in view with reduced motion', async (t) => {
   const page = await open(t, { locale: 'vi-VN', reducedMotion: 'reduce' })
-  await page.getByRole('button', { name: 'Xem thêm 3 tác vụ' }).click()
   const board = page.locator('.rnBoard')
+  await board.locator('.rnMore[aria-expanded=false]').waitFor()
+  assert.equal(await board.locator('.rnFollowing time').count(), 3)
+  await page.getByRole('button', { name: 'Xem thêm 2 tác vụ' }).click()
   await board.locator('.rnMore[aria-expanded=true]').waitFor()
+  assert.match(await board.locator('.rnSchedule').innerText(), /Mỗi 15 phút · 96 lần\/ngày/)
   for (const width of [940, 740, 390, 320]) {
     await page.setViewportSize({ width, height: 820 })
     await page.waitForFunction(() => {

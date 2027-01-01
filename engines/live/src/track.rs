@@ -1,7 +1,7 @@
 //! Follows one log. The first look reads it once, and later ones only what was added.
 use crate::{
     asks::Asks,
-    model::{Act, Step},
+    model::{Act, Schedule, Step},
     text::short,
 };
 use std::{
@@ -120,6 +120,7 @@ pub struct Call {
 #[derive(Clone, Default)]
 pub struct Asked {
     pub tool: String,
+    pub cron: Option<String>,
     pub title: Option<String>,
     pub command: Option<String>,
     /// The command as it is. Only compared with the names of programs, never shown.
@@ -147,6 +148,7 @@ pub enum JobKind {
     Command,
     Monitor,
     Timer,
+    Schedule(Schedule),
     Agent,
     Workflow { run: String, dir: String, script: String },
 }

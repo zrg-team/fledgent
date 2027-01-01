@@ -290,7 +290,6 @@ function sessionsAt(now: number): Whole[] {
     run = (now - born) / 1000
   const lead = play(main, now),
     looks = play(filters, now, 5)
-  const wake = born + 4 * minute + Math.floor((now - born) / (5 * minute)) * 5 * minute
   const testing = looks.doing?.act === 'run'
   const all: Whole[] = [
     {
@@ -370,7 +369,7 @@ function sessionsAt(now: number): Whole[] {
           detail: 'pnpm vitest --watch',
           line: watched[slow % watched.length]!,
         },
-        { ...task('t1', 'timer', '{{demo.liveTimer}}', born - minute), until: wake },
+        { ...task('t1', 'timer', '{{demo.liveTimer}}', born - minute), detail: '8,23,38,53 * * * *' },
         ...servers(
           ['m1', 'playwright', 'npx @playwright/mcp'],
           ['m2', 'context7', 'npx @upstash/context7-mcp'],

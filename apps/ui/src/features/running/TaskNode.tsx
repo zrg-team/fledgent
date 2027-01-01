@@ -10,6 +10,7 @@ import { iconOf } from './icons'
 import { endLabel, type Task } from './model'
 import { taskPort, type Open } from './nodes'
 import { Phases } from './Phases'
+import { ScheduleView } from './ScheduleView'
 import { SiteLink } from './SiteLink'
 import { NowLine } from './StepLine'
 import { canStop, StopTask } from './StopTask'
@@ -78,17 +79,21 @@ export const TaskNode = memo(function TaskNode({
           )}
         </span>
         {task.kind === 'workflow' && !task.ended && <Phases list={task.phases} />}
-        <span className="rnSub">
-          <Line task={task} />
-          {task.load && !task.ended && <small className="rnLoad">{fmt.bytes(task.load.memory)}</small>}
-          {task.ended ? (
-            <time>{elapsed(t, task.ended - task.since)}</time>
-          ) : (
-            <Elapsed since={task.since} until={task.kind === 'timer' ? task.until : null} />
-          )}
-        </span>
+        {task.kind === 'timer' && !task.ended ? (
+          <ScheduleView task={task} />
+        ) : (
+          <span className="rnSub">
+            <Line task={task} />
+            {task.load && !task.ended && <small className="rnLoad">{fmt.bytes(task.load.memory)}</small>}
+            {task.ended ? (
+              <time>{elapsed(t, task.ended - task.since)}</time>
+            ) : (
+              <Elapsed since={task.since} />
+            )}
+          </span>
+        )}
       </span>
-      {!task.ended && (
+      {!task.ended && task.kind !== 'timer' && (
         <span className="rnActs">
           {task.port && <SiteLink port={task.port} />}
           {canStop(task) && <StopTask session={session} task={task} />}
@@ -105,7 +110,6 @@ function Line({ task }: { task: Task }) {
   if (task.kind === 'question') return <small>{t('running.answering')}</small>
   if (task.kind === 'workflow')
     return <small>{task.of > 0 && t('running.agentsDone', { done: task.done, of: task.of })}</small>
-  if (task.kind === 'timer') return <small className="cut">{task.detail ?? t('running.wakes')}</small>
   if (task.kind === 'program') return <small className="cut">{t('running.leftRunning')}</small>
   // The newest line of output, the way a terminal shows it.
   const text = task.line ?? task.detail
