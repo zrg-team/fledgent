@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Prepare the page
         run: |
-          for file in public/{engine,world,window,page}/*.js; do node --check "$file"; done
+          for file in public/{engine,world,planets,window,page}/*.js; do node --check "$file"; done
           node scripts/pages.mjs
       - uses: actions/upload-pages-artifact@v4
         with:

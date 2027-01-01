@@ -1,4 +1,4 @@
-/** Pixel letters, five wide and seven high, for signs in the village. Other scripts are drawn small and read back. */
+/** Pixel letters, five wide and seven high, for signs on buildings. Other scripts are drawn small and read back. */
 Fl.letters = (() => {
   const font = {
     A: '01110100011000111111100011000110001', B: '11110100011000111110100011000111110',

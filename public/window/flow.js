@@ -1,6 +1,6 @@
 /**
  * Adding a project in the simulated app, with the steps and the words of the real one. Nothing leaves the page and
- * nothing is read from the visitor's computer. At the end `done` gets the project, and the village builds it.
+ * nothing is read from the visitor's computer. At the end `done` gets the project, and it flies to the middle of the star system.
  */
 Fl.setup = ({ done, closed, chime = () => {} }) => {
   const { h, icon, number, bit, folder, logos, typed, count, beat, calm } = Fl.ui
@@ -684,7 +684,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     focus(end)
   }
 
-  // ---- Out of the window and into the village ----------------------------------------------------------------------
+  // ---- Out of the window and into the star system ----------------------------------------------------------------------
   function leave() {
     const guests = cast.joined.map((c) => c.sign)
     const plan = { name: s.name, idea: s.about, rules: [...s.added, ...(s.fresh ? [] : talksOf().map((t) => t.learned))], fresh: s.fresh, guests, from: s.from, on: { ...s.on } }

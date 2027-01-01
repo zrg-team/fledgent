@@ -1,130 +1,127 @@
 /**
- * The village as one thing: it knows the time of day, moves the camera, lets the Bits build and keeps the
- * picture smooth. The page only tells it what to show.
+ * The star system as one thing: it moves the camera and the planets, lets order run over them and keeps the picture
+ * smooth. The page only tells it what to show.
  */
 Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   const M = Fl.math
-  const { mix, mix3, clamp, smooth, ease, inOut, turn, light, TAU, random } = M
+  const { mix, mix3, clamp, smooth, ease, inOut, light, add, sub, times, unit } = M
   const R = Fl.renderer(canvas)
   if (!R) return null
-  const kit = R.kit,
-    r = random(5)
+  const kit = R.kit
   // The best guess until the graphics card is measured.
   R.level = phone ? 3 : 1
-
   Fl.boxes.coarse = phone ? 1.4 : 1
-  const land = Fl.land.make(),
-    town = Fl.village.make(land),
-    site = land.site,
-    center = [site.x, 0, site.z]
-  // The light when everything has its place, and the one before.
-  const room = { min: [-34, -5, -36], size: [68, 24, 68], cell: phone ? 1 : 0.72 },
-    volume = Fl.volume(kit, room),
-    dusk = Fl.volume(kit, room)
-  const mess = Fl.mess(kit, land, town),
-    ground = Fl.ground(land, mess.before, town.model.list),
-    flag = Fl.flag(ground)
+
+  /** Where the planets are, one after the other around the middle. */
+  const PLACES = [[-42, 2, 16], [-36, 9, -44], [17, 13, -60], [55, 9, -20], [37, -9, 38], [-5, -12, 52]]
+  // The part of a planet that has light of its own: what stands on top of it.
+  const room = { min: [-13.6, 3, -13.6], size: [27.2, 26, 27.2], cell: phone ? 1 : 0.6 }
   const sheet = Fl.bits.sheet(kit, Fl.team),
-    crowd = Fl.crowd(kit, land, sheet, Fl.team),
+    crews = Fl.crew(kit, sheet),
     sparks = Fl.sparks(kit),
     plates = Fl.signs.plates(kit),
-    harness = Fl.harness.make(),
-    cranes = Fl.cranes(kit),
-    army = Fl.army({ land, ground, mess, phone, team: Fl.team, size: crowd.SIZE, islets: harness.islets }),
-    air = Fl.air({ army, ground, phone, tall: crowd.tall })
-
-  const village = Fl.boxes.batch(kit, town.model.list, { turns: 0, arc: 0.12, waits: true }),
-    others = Fl.boxes.batch(kit, harness.list, { turns: 0 })
-
-  /** The empty plot: an outline, a sign and a big plus that waits for a project. */
-  const PLUS = 15
-  const empty = (() => {
-    const m = Fl.boxes.model(),
-      C = Fl.works.C
-    m.at({ x: site.x, z: site.z }, () => {
-      for (let i = -5; i <= 5; i++) {
-        m.box(i, 0.01, 0, 0.06, 0.03, 9.6, '#9adfff', 'flat', { glow: 0.16 })
-        if (Math.abs(i) < 5) m.box(0, 0.01, i, 10, 0.03, 0.06, '#9adfff', 'flat', { glow: 0.16 })
-      }
-      for (const a of [-1, 1]) for (const b of [-1, 1]) {
-        m.box(a * 5.2, 0, b * 4.9, 0.24, 1.2, 0.24, C.gold)
-        m.box(a * 5.2, 0.42, b * 4.9, 0.27, 0.26, 0.27, C.ink)
-      }
-      for (const a of [-1, 1]) {
-        for (let i = 0; i < 8; i++) m.box(-4.55 + i * 1.3, 0.92, a * 4.9, 1.3, 0.2, 0.08, i & 1 ? C.cream : C.coral)
-        for (let i = 0; i < 7; i++) m.box(a * 5.2, 0.92, -4.2 + i * 1.4, 0.08, 0.2, 1.4, i & 1 ? C.cream : C.coral)
-      }
-      m.disc(0, 0.02, 0, 2.6, 0.24, '#dcd2c6', 'stone')
-      m.disc(0, 0.26, 0, 1.9, 0.2, '#efe6da', 'stone')
-      m.at({ y: 4.3, group: PLUS }, () => {
-        const tones = [C.lime, '#bdeb52', '#d8ff7c']
-        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.abs(i) < 1 || Math.abs(j) < 1) m.box(i * 0.86, j * 0.86 - 0.43, 0, 0.845, 0.845, 0.86, tones[(i + j + 6) % 3], 'plain', { glow: 0.16 })
+    center = Fl.center(kit, R, room, { sparks }),
+    space = Fl.space(kit, R, PLACES, { phone }),
+    ship = Fl.ship(kit, R)
+  const planets = [],
+    line = Fl.volume.line
+  // Without movement the first picture has to be right, so there the page waits for its light.
+  if (!calm) line.open()
+  const FROM = -2
+  /** One planet after the other, so that the page stays awake while they are made. */
+  function* worlds() {
+    for (const [i, plan] of Fl.plans.entries()) {
+      const p = Fl.planet.make(kit, plan, { phone })
+      yield
+      Object.assign(p, {
+        i, home: PLACES[i], at: [...PLACES[i]],
+        people: crews.group(p),
+        light: Fl.volume(kit, room),
+        mess: Fl.volume(kit, room),
+        // How far order has come. With `runs` somebody has started it, otherwise it goes where the page wants it.
+        wave: { far: FROM, goal: FROM, runs: false, edge: 0 },
+        over: 0, // how much somebody points at it
+        pointed: false,
+        solved: false,
+        counted: 0, // whether the project knows about it
       })
-    })
-    return { batch: Fl.boxes.batch(kit, m.list, { tile: 60, turns: 0 }), list: m.list }
-  })()
+      p.batch.clock = FROM
+      if (p.gone) p.gone.clock = FROM
+      // What one sees first comes first.
+      p.mess.light([p.before], p.cold)
+      planets.push(p)
+      yield
+    }
+    for (const p of planets) p.light.light([p.after], p.lamps)
+  }
 
   const state = {
     seconds: 0,
     clock: 0,
-    time: 0,
-    timeGoal: 0,
-    timeSpeed: 1.4,
-    join: 0.72,
-    help: 0,
-    show: 0,
-    wires: 0,
-    good: 1,
-    plus: 1,
-    plusOver: 0,
+    running: false,
+    tired: false,
+    lazy: 0,
     dim: 0,
     blur: 0,
     fade: 0,
-    fadeColor: [0.03, 0.06, 0.11],
-    running: false,
-    building: null,
-    project: null,
-    signs: 0,
-    halt: false,
-    tired: false,
-    light: null,
-    glad: 0, // until when everybody jumps
-    // The dark behind the words: left, right, top, bottom, everywhere, where the top and the bottom end, and where
-    // the words at the side begin.
-    veil: [0, 0, 0.7, 0, 0, 0.42, 0.5, 0.5],
+    fadeColor: [0.02, 0.04, 0.09],
+    plusHover: false,
+    /** Where the pointer is on the screen, and whether the ship follows it. */
+    pointer: null,
+    // The dark behind the words: left, right, top, bottom, everywhere, where the top and the bottom end, and where the
+    // words at the side begin.
+    veil: [0, 0, 0.5, 0, 0, 0.5, 0.5, 0.5],
     veilGoal: null,
   }
   const listeners = {}
   const on = (name, fn) => ((listeners[name] ??= []).push(fn), () => (listeners[name] = listeners[name].filter((f) => f !== fn)))
   const tell = (name, value) => listeners[name]?.forEach((f) => f(value))
 
-  // ---- Camera --------------------------------------------------------------------------------------------------
-  const base = { at: [4, 1, -2], yaw: -0.42, pitch: 0.34, far: 96, fov: 30, shift: [0, -0.2], blur: 3, focus: 0 }
-  const camera = { now: { ...base }, goal: { ...base }, speed: 2.2, tween: null, turnBy: [0, 0], turnGoal: [0, 0], look: [0, 0], lookGoal: [0, 0], zoom: 1, zoomGoal: 1 }
-  const fields = ['yaw', 'pitch', 'far', 'fov', 'blur', 'focus']
-  /** Between two shots. What a shot leaves out is as in `base`. */
-  const blendShot = (one, other, t) => {
-    const a = { ...base, ...one },
-      b = { ...base, ...other }
+  // ---- Camera --------------------------------------------------------------------------------------------------------
+  const base = { at: [0, 0, 0], yaw: 0, pitch: 0.42, far: 215, fov: 30, shift: [0, 0], blur: 0.6, focus: 0 }
+  const camera = { now: { ...base, far: 430, pitch: 0.7 }, goal: { ...base }, speed: 2.2, tween: null, turnBy: [0, 0], turnGoal: [0, 0], look: [0, 0], lookGoal: [0, 0], zoom: 1, zoomGoal: 1 }
+  const fields = ['yaw', 'pitch', 'fov', 'blur', 'focus']
+  /** A shot with `on` belongs to a planet and goes along with it. */
+  const settle = (shot) => {
+    const s = { ...base, ...shot }
+    return s.on == null || !planets[s.on] ? s : { ...s, at: add(planets[s.on].at, s.at), on: null }
+  }
+  /**
+   * Between two shots. With `wide` the camera flies out on the way, as far as it is from one to the other, so that one
+   * sees where one goes and never comes too close to anything.
+   */
+  function blendShot(one, other, t, wide = 0) {
+    const a = settle(one),
+      b = settle(other)
     const s = { at: mix3(a.at, b.at, t), shift: [mix(a.shift[0], b.shift[0], t), mix(a.shift[1], b.shift[1], t)] }
-    for (const f of fields) s[f] = f === 'far' ? Math.exp(mix(Math.log(a.far), Math.log(b.far), t)) : mix(a[f], b[f], t)
+    for (const f of fields) s[f] = mix(a[f], b[f], t)
+    s.far = Math.exp(mix(Math.log(a.far), Math.log(b.far), t))
+    if (wide) {
+      const way = Math.hypot(...sub(a.at, b.at)),
+        k = Math.sin(t * Math.PI) * clamp(way / 70) * wide
+      s.far *= 1 + k * 0.85
+      s.pitch += k * 0.2
+    }
     return s
   }
-  /** Where to look from. With `seconds` it is a slow flight, otherwise the camera follows softly. */
-  function look(shot, { seconds = 0, cut = false, speed = 2.2 } = {}) {
-    const goal = { ...base, ...shot }
-    camera.goal = goal
+  /** Where to look from. With `seconds` it is one flight, `via` another place, otherwise the camera follows softly. */
+  function look(shot, { seconds = 0, cut = false, speed = 2.2, wide = 0, via } = {}) {
+    camera.goal = { ...base, ...shot }
     camera.speed = speed
     if (cut || calm) {
-      camera.now = { ...goal }
+      camera.now = settle(camera.goal)
       camera.tween = null
-    } else camera.tween = seconds ? { from: { ...camera.now }, to: goal, start: state.seconds, seconds } : null
+      space.rest()
+    } else camera.tween = seconds ? { from: { ...camera.now }, to: camera.goal, start: state.seconds, seconds, wide, via } : null
   }
   function moveCamera(dt) {
     const c = camera
     if (c.tween) {
-      const t = clamp((state.seconds - c.tween.start) / c.tween.seconds)
-      c.now = blendShot(c.tween.from, c.tween.to, inOut(t))
+      const { from, to, start, seconds, wide, via } = c.tween,
+        t = clamp((state.seconds - start) / seconds),
+        e = inOut(t)
+      if (!via) c.now = blendShot(from, to, e, wide)
+      else c.now = e < via.part ? blendShot(from, via.shot, e / via.part, wide) : blendShot(via.shot, to, (e - via.part) / (1 - via.part), wide)
       if (t >= 1) c.tween = null
     } else c.now = blendShot(c.now, c.goal, 1 - Math.exp(-c.speed * dt))
     for (let i = 0; i < 2; i++) {
@@ -134,14 +131,17 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     c.zoom = ease(c.zoom, c.zoomGoal, 6, dt)
   }
   function eyeOf(s) {
-    const yaw = s.yaw + camera.turnBy[0] + camera.look[0] * 0.05,
-      pitch = clamp(s.pitch + camera.turnBy[1] - camera.look[1] * 0.025, 0.02, 1.5),
+    const yaw = s.yaw + camera.turnBy[0] + camera.look[0] * 0.06,
+      pitch = clamp(s.pitch + camera.turnBy[1] - camera.look[1] * 0.035, -0.3, 1.5),
       far = s.far * camera.zoom
     return { yaw, pitch, far, eye: [s.at[0] + Math.sin(yaw) * Math.cos(pitch) * far, s.at[1] + Math.sin(pitch) * far, s.at[2] + Math.cos(yaw) * Math.cos(pitch) * far] }
   }
 
-  // ---- Positions on the screen ---------------------------------------------------------------------------------
+  // ---- Positions on the screen ------------------------------------------------------------------------------------------
   let view = null,
+    back = null,
+    eye = [0, 0, 400],
+    drawn = 0,
     box = { width: 1, height: 1 }
   const where = (p) => {
     if (!view || !p) return null
@@ -150,476 +150,209 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     return [(x * 0.5 + 0.5) * box.width, (0.5 - y * 0.5) * box.height, w]
   }
   where.size = () => [box.width, box.height]
+  /** How many pixels something of this size has, so far away. */
+  const sizeOf = (size, far) => (size * box.height) / (2 * far * Math.tan((camera.now.fov * wide()) / 2))
   const talk = Fl.talk(layer, where)
-  const head = (b, more = 0.24) => [b.x, b.y + b.fall + b.jump + crowd.tall(b) + more, b.z]
-
-  // ---- The wave ------------------------------------------------------------------------------------------------
-  // How far order has come, counted from the plot. Until there is a project it is only the plot itself.
-  const NEAR = 7.6,
-    FAR = 96
-  // `runs` is a wave that somebody has started. Otherwise it goes where the page wants it, there and back.
-  const wave = { far: NEAR, goal: NEAR, ring: 0, runs: false }
-  function moveWave(dt) {
-    const before = wave.far
-    if (wave.runs) {
-      wave.far = Math.min(FAR, wave.far + Math.min(33, 7 + (wave.far - NEAR) * 0.95) * dt)
-      if (wave.far >= FAR) wave.runs = false
-    } else {
-      wave.far = calm ? wave.goal : ease(wave.far, wave.goal, 5, dt)
-      if (Math.abs(wave.far - wave.goal) < 0.3) wave.far = wave.goal
-    }
-    wave.ring = ease(wave.ring, wave.runs || Math.abs(wave.far - before) > dt * 1.5 || (wave.far > NEAR + 3 && wave.far < 74) ? 1 : 0, 6, dt)
-    if (wave.far >= FAR && before < FAR) tell('united')
-    const over = wave.far >= FAR
-    ground.far = over ? 1e6 : wave.far
-    village.clock = over ? 1e6 : wave.far
-    mess.batch.clock = wave.far
-    mess.batch.shown = !over
-    mess.move(R, over ? 1e6 : wave.far, turn([0, 0, 1], state.seconds * 0.5), town.sails)
-  }
-  const fog = () => 1 - smooth(40, FAR - 4, wave.far)
-  /** The project is there. From it the wave runs over the island and puts everything where it belongs. */
-  function unite(now) {
-    wave.goal = FAR
-    if (now) wave.far = Math.max(wave.far, calm ? FAR : FAR - 0.01)
-    wave.runs = wave.far < FAR
-  }
-  /** Back to the field where nobody agrees, at once. */
-  function reset() {
-    wave.far = wave.goal = NEAR
-    wave.runs = false
-  }
-  /** How far order has come, from 0 to 1. It can go back as well. */
-  function order(part) {
-    wave.goal = part >= 1 ? FAR : mix(NEAR, 74, Math.max(0, part))
-  }
-
-  // ---- The flag of the visitor ---------------------------------------------------------------------------------
-  // `at` leads the flag, and `air` is the hand in the sky.
-  const pointer = { at: null, place: null, air: null }
-  /** Where a line from the eye through this point of the screen goes. */
+  /** The direction from the eye through this point of the screen. */
   function ray(x, y) {
-    if (!back) return null
+    if (!back) return [0, 0, -1]
     const u = (x / box.width) * 2 - 1,
       v = 1 - (y / box.height) * 2,
       far = [0, 1, 2, 3].map((i) => back[i] * u + back[4 + i] * v + back[8 + i] + back[12 + i])
-    return M.unit([far[0] / far[3] - lastEye[0], far[1] / far[3] - lastEye[1], far[2] / far[3] - lastEye[2]])
+    return unit([far[0] / far[3] - eye[0], far[1] / far[3] - eye[1], far[2] / far[3] - eye[2]])
   }
-  /** The place on the ground below this point of the screen. */
-  function floor(x, y) {
-    const d = ray(x, y)
-    if (!d) return null
-    const far = d[1] < -0.01 ? Math.min((0.5 - lastEye[1]) / d[1], 260) : 260
-    return [lastEye[0] + d[0] * far, lastEye[2] + d[2] * far]
-  }
-  /** Whether this point of the screen is on the word in the sky. */
-  const overAir = (x, y) => air.over(lastEye, ray(x, y))
-  function leads(dt) {
-    const t = state.seconds
-    if (state.gather) flag.to(...state.gather)
-    else if (pointer.at) {
-      const p = floor(...pointer.at)
-      if (p) flag.to(...p)
-    } else if (pointer.place) flag.to(...pointer.place)
-    // Nobody has pointed anywhere yet, so it goes for a walk.
-    else if (!calm) flag.to(-3.5 + Math.sin(t * 0.3) * 12, 7.4 + Math.sin(t * 0.67 + 1) * 4.4)
-    flag.update(dt)
+  /** Above the head of somebody. From close by there is a sign, and the words are above that. */
+  const close = () => smooth(118, 84, camera.now.far)
+  const head = (p, b, more = 0.35) => add(p.at, p.people.head(b, more + close() * 1.15))
+  /** Somebody on a planet says something. */
+  const say = (i, who, text, more) => {
+    const p = planets[i],
+      b = p?.people.bits[who]
+    if (!b) return false
+    const said = talk.say(() => head(p, b), text, { sign: b.sign, ...more })
+    if (said && !more?.quiet) b.hop = 1
+    return said
   }
 
-  const trouble = Fl.trouble({ army, crowd, ground, mess, talk, sparks, state, wave, flag, land, where, head }, { phone, calm })
-
-  // ---- Roofs in another color ----------------------------------------------------------------------------------
-  const roof = { next: [0, 0, 0, 0], was: [0, 0, 0, 0] }
-  /** From the project a new color runs over all roofs of the village. Without one they get their own colors back. */
-  function roofs(hex) {
-    if (roof.next[3]) roof.was = roof.next[0] < 0 ? [0, 0, 0, 0] : [...roof.next.slice(0, 3), 1]
-    roof.next = [...(hex ? light(hex, 1) : [-1, 0, 0]), calm ? 120 : 1]
-  }
-  function moveRoofs(dt) {
-    if (!roof.next[3]) return
-    roof.next[3] += dt * (12 + roof.next[3] * 0.5)
-    if (roof.next[3] < 70) return
-    roof.was = roof.next[0] < 0 ? [0, 0, 0, 0] : [...roof.next.slice(0, 3), 1]
-    roof.next = [0, 0, 0, 0]
-  }
-
-  // ---- Light in small steps ------------------------------------------------------------------------------------
-  let job = null
-  function* first() {
-    yield* dusk.work([mess.before], [])
-    yield* volume.work([town.model.list], town.lamps)
-  }
-  function relight(work, all = false) {
-    job = volume.work([town.model.list, work?.list ?? []], [...town.lamps, ...(work?.lamps ?? [])])
-    if (all) {
-      for (const _ of job) void _
-      job = null
-    }
-  }
-
-  // ---- The building site ---------------------------------------------------------------------------------------
-  const ring = [],
-    piles = [],
-    front = (c) => c.z >= -1 && c.z <= 2 && c.x >= 4 && c.x <= 17
-  {
-    // Nobody stands in front of the sign with the name.
-    const free = crowd.open.filter((c) => !front(c) && land.near.some(([dx, dz]) => land.tile(c.x + dx, c.z + dz)?.site))
-    const sectors = 10
-    for (let i = 0; i < sectors; i++) {
-      const cells = free.filter((c) => {
-        const a = Math.atan2(c.z + 0.5 - site.z, c.x + 0.5 - site.x)
-        return Math.floor(((a + TAU) % TAU) / (TAU / sectors)) === i
-      })
-      if (!cells.length) continue
-      crowd.way('ring' + ring.length, cells, front)
-      const m = cells.reduce((s, c) => [s[0] + c.x + 0.5, s[1] + c.z + 0.5], [0, 0]).map((v) => v / cells.length)
-      ring.push({ name: 'ring' + ring.length, cells, at: [m[0], 1.4, m[1]] })
-    }
-    for (const [x, z] of [[1, -12], [1, 0], [19, 2], [19, -13], [-6, 0], [11, -14], [1, -5]]) {
-      const c = land.tile(x, z)
-      if (!c?.free) continue
-      crowd.way('pile' + piles.length, [c], front)
-      piles.push({ name: 'pile' + piles.length, x: x + 0.5, z: z + 0.5, y: crowd.height(c), left: 1 })
-    }
-  }
-  const colorsOf = (work) => {
-    const count = {}
-    for (const b of work.list) count[b.hex] = (count[b.hex] ?? 0) + 1
-    return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 14).map((e) => e[0])
-  }
-  /** Who works with which harness: many with ones that do not exist yet. */
-  const signOf = (i) => (i % 5 < 2 ? 3 + ((i * 3 + (i >> 2)) % Fl.signs.free.length) : [0, 1, 2, 1, 0, 2, 0, 1][(i >> 1) % 8])
-
-  function carry(b) {
-    const s = state.building
-    if (!s || s.over) return crowd.stroll(b)
-    const pile = piles[Math.floor(r() * piles.length)]
-    crowd.send(b, pile.name, 6.6 + r() * 2.4, () => {
-      if (state.building !== s || s.over) return crowd.stroll(b)
-      b.load = s.colors[Math.floor(r() * s.colors.length)]
-      const slot = ring[Math.floor(r() * ring.length)]
-      crowd.send(b, slot.name, 5.6 + r() * 2.2, () => {
-        if (b.load) {
-          b.load = null
-          b.hop = 0.9
-          if (state.building === s && !s.over) sparks.burst(b.x, b.y + 1.6, b.z, [s.colors[0], '#ffffff'], { count: 5, speed: 2.4, size: 0.12, life: 0.5, glow: 0.2 })
-        }
-        carry(b)
-      })
-    })
-  }
-  function hammer(b, slot) {
-    const s = state.building
-    crowd.send(b, slot.name, 7 + r() * 2.4, () => {
-      if (state.building !== s || s.over) return crowd.stroll(b)
-      b.mode = 'hammer'
-      b.look = [site.x, site.z]
-    })
-  }
-
-  /**
-   * Builds a project. Boxes fly from the Bits to their places, from the floor to the roof. With `now` it simply
-   * stands there.
-   */
-  function build({ name, idea = '', kind, rules = [], seconds = 9, now = false, quiet = false, own = false }) {
-    if (state.project) clear()
-    const type = kind ? Fl.works.list.find((w) => w.id === kind) : Fl.works.choose(name, idea)
-    const work = Fl.works.make(type, name)
-    const high = work.high
-    const slots = ring.map((s) => s.at)
-    for (const b of work.list) {
-      const up = clamp(b.y / high)
-      b.start = 0.7 + (Math.pow(up, 0.85) * 0.86 + r() * 0.13) * (seconds - 1.6)
-      b.needs = 0.6 + r() * 0.3
-      const a = Math.atan2(b.z - site.z, b.x - site.x) + (r() - 0.5) * 1.5
-      let best = slots[0],
-        low = 9
-      for (const s of slots) {
-        const d = Math.abs(((Math.atan2(s[2] - site.z, s[0] - site.x) - a + Math.PI * 3) % TAU) - Math.PI)
-        if (d < low) {
-          low = d
-          best = s
-        }
+  // ---- Order ---------------------------------------------------------------------------------------------------------
+  const part = (p) => clamp((p.wave.far - FROM) / (p.far - FROM))
+  function moveWaves(dt) {
+    for (const p of planets) {
+      const w = p.wave,
+        before = w.far
+      if (w.runs) {
+        w.far = Math.min(p.far, w.far + Math.min(26, 8 + Math.max(0, w.far) * 1.05) * dt)
+        if (w.far >= p.far) w.runs = false
+      } else {
+        w.far = calm ? w.goal : ease(w.far, w.goal, 7, dt)
+        if (Math.abs(w.far - w.goal) < 0.1) w.far = w.goal
       }
-      b.from = [best[0] + (r() - 0.5) * 2, 1.3 + r() * 0.5, best[2] + (r() - 0.5) * 2]
-    }
-    const batch = Fl.boxes.batch(kit, work.list, { tile: 80, arc: 3.4, turns: 1 })
-    batch.clock = now ? 1e6 : 0
-    for (let g = 2; g < 15; g++) R.group(g, {})
-    const project = { name, idea, type, work, batch, rules, since: state.seconds, start: state.seconds, done: now, quiet, own, seconds, total: work.list.length, fly: 0 }
-    state.project = project
-    if (now) {
-      relight(work)
-      return project
-    }
-    const s = (state.building = { project, colors: colorsOf(work), over: false, next: 1.4, called: 0 })
-    state.colors = s.colors
-    cranes.up = true
-    crowd.avoid = front
-    state.signs = 0
-    // Everybody has something to do: some hammer, most carry, some come down from the airships.
-    const bits = crowd.bits
-    bits.forEach((b, i) => {
-      b.sign = signOf(i)
-      b.look = [site.x, site.z]
-      b.wave = false
-      if (b.act) return
-      // Enough hands for the work. The others go on with their day and look over the fence.
-      if (i % 9 > 4) return
-      if (i % 9 === 1) hammer(b, ring[(i >> 2) % ring.length])
-      else if (i % 9 === 4 && i % 2 && !calm) {
-        b.shown = 0
-        s.later ??= []
-        s.later.push({ b, at: 1 + s.later.length * 0.26 })
-      } else carry(b)
-    })
-    if (!quiet) {
-      lines(Fl.lines.start, 3)
-      // Day and night go by while they build.
-      if (!calm) s.days = { from: state.time, to: 5 + 1.95 }
-    }
-    tell('start', project)
-    return project
-  }
-  function lines(list, n = 1) {
-    let left = n
-    for (let i = 0; i < 40 && left; i++) {
-      const b = crowd.bits[Math.floor(r() * crowd.bits.length)]
-      if (!b?.shown || b.fall > 0.5) continue
-      if (talk.say(() => head(b), list[Math.floor(r() * list.length)], { sign: state.building ? b.sign : undefined })) left--
+      const inside = w.far > FROM + 0.2 && w.far < p.far - 0.5
+      w.edge = ease(w.edge, inside || Math.abs(w.far - before) > dt ? 1 : 0, 6, dt || 1)
+      const over = w.far >= p.far
+      p.batch.clock = over ? 1e6 : w.far
+      if (p.gone) {
+        p.gone.clock = w.far
+        p.gone.shown = !over
+      }
+      if (over && before < p.far) done(p)
+      p.counted = p.solved ? p.counted : smooth(0.75, 1, part(p))
     }
   }
-  function speak() {
-    const s = state.building,
-      p = s.project,
-      b = crowd.bits[Math.floor(r() * crowd.bits.length)]
-    if (!b?.shown || b.fall > 0.5 || talk.count >= (box.width < 700 ? 2 : 5)) return
-    let text
-    const k = r(),
-      rule = p.rules[Math.floor(r() * p.rules.length)]
-    if (k < 0.24) text = p.type.lines[Math.floor(r() * p.type.lines.length)]
-    else if (k < 0.33 && rule) text = r() < 0.5 ? `“${short(rule)}” Got it.` : `Remember: ${short(rule)}`
-    else if (k < 0.4) text = r() < 0.5 ? `${p.name}? Great name.` : `Who is ${p.name}? Oh. The building.`
-    else if (k < 0.52 && b.sign > 2) text = Fl.lines.free[Math.floor(r() * Fl.lines.free.length)]
-    else if (k < 0.6 && b.sign < 3) text = `${Fl.signs.all[b.sign].file} says: bricks first.`
-    else text = Fl.lines.work[Math.floor(r() * Fl.lines.work.length)]
-    if (s.said?.includes(text)) return
-    if (talk.say(() => head(b), text, { sign: b.sign, ms: 2300 + text.length * 34 })) (s.said ??= []).push(text)
+  const pulses = []
+  /** A planet has everything in its place. The project hears about it: light runs to the middle, and one more part is done. */
+  function done(p) {
+    if (p.solved && !p.counted) {
+      if (calm || !state.running) p.counted = 1
+      else pulses.push({ p, age: 0, seconds: 1.15 })
+    }
+    tell('solved', p)
   }
-  const short = (t) => (t.length > 34 ? t.slice(0, 32).trimEnd() + '…' : t)
+  /** Brings order to a planet, from its heart on. `now` is without a wave. */
+  function solve(i, now) {
+    const p = planets[i]
+    if (!p || p.solved) return
+    p.solved = true
+    p.wave.goal = p.far
+    if (now || calm) {
+      if (p.wave.far < p.far) p.wave.far = p.far - 0.01
+      p.wave.runs = true
+      if (calm) moveWaves(0.1)
+      return
+    }
+    p.wave.runs = true
+    const h = add(p.at, p.heart)
+    sparks.burst(...h, ['#d1fe69', '#ffffff', '#79e2c1', '#ffd98a'], { count: 90, speed: 13, up: 2, life: 1.3, glow: 0.9, size: 0.3, fall: 3 })
+  }
+  /** How far order has come, from 0 to 1. It can go back as well. Solved planets stay as they are. */
+  function order(i, much) {
+    const p = planets[i]
+    if (p && !p.solved) p.wave.goal = much >= 1 ? p.far : mix(FROM, p.far, Math.max(0, much))
+  }
+  /** Back to the beginning, at once. */
+  function reset() {
+    for (const p of planets) {
+      p.solved = false
+      p.counted = 0
+      p.wave.far = p.wave.goal = FROM
+      p.wave.runs = false
+    }
+    pulses.length = 0
+    center.state.goal = 0
+    center.clear()
+  }
 
-  /** Fireworks behind the project, and everybody is glad. */
-  function party(rockets = 9) {
+  // ---- The project in the middle ----------------------------------------------------------------------------------------
+  /** The visitor has created a project: a star lights up in the middle, and all planets go around it from now on. */
+  function ignite(project, { now } = {}) {
+    const p = center.make(project),
+      c = center.state
+    c.goal = 1
+    c.since = 0
+    if (now || calm) c.lit = 1
+    else {
+      c.flash = 1
+      sparks.ring([0, 0, 0], { far: 120, seconds: 2 })
+      sparks.ring([0, 0, 0], { far: 70, seconds: 1.3, colors: ['#ffffff', '#ffd98a'], size: 1.2, tilt: M.turn([1, 0, 0.3], 0.5) })
+      sparks.burst(0, 0, 0, ['#ffd98a', '#ffffff', '#ffb45c', '#d1fe69'], { count: 190, speed: 34, life: 1.8, glow: 1, size: 0.6, fall: 0, drag: 1.3 })
+    }
+    return p
+  }
+  function darken(now) {
+    center.state.goal = 0
+    if (now || calm) center.state.lit = 0
+  }
+  /** Fireworks around the project, and everybody is glad. */
+  function party(rockets = 12) {
     if (calm) return
-    const tones = ['#c9f55c', '#79e2c1', '#ff9a72', '#c6a7ff', '#ffd45c', '#ffffff']
-    sparks.burst(site.x, 3, site.z, tones, { count: 170, speed: 17, up: 7, life: 1.9, glow: 0.5, size: 0.3 })
+    const tones = ['#d1fe69', '#79e2c1', '#ff9a72', '#c6a7ff', '#ffd45c', '#ffffff'],
+      r = Math.random
+    center.state.flash = 1
+    sparks.ring([0, 0, 0], { far: 110, seconds: 2.2, colors: tones })
     for (let i = 0; i < rockets; i++)
-      setTimeout(() => state.running && sparks.firework(site.x + (r() - 0.5) * 36, site.z - 9 - r() * 14, 11 + r() * 6, [tones[i % 6], tones[(i + 2) % 6], '#fff8d8']), 260 + i * (3000 / rockets))
-    state.flash = 1
-    state.glad = state.seconds + 5
-  }
-  function finish() {
-    const s = state.building
-    if (!s) return
-    const p = s.project
-    s.over = true
-    cranes.up = false
-    p.done = true
-    p.batch.clock = 1e6
-    p.since = state.seconds
-    state.building = null
-    relight(p.work)
-    party()
-    if (p.quiet) state.glad = 0
-    for (const b of crowd.bits) {
-      b.shown = 1
-      if (b.act) continue
-      b.load = null
-      b.then = null
-      b.way = null
-      b.next = null
-      b.mode = 'cheer'
-      b.look = [site.x, site.z]
-    }
-    if (p.type.flight && !calm) p.lift = state.seconds + 2.4
-    setTimeout(() => {
-      if (p.quiet) return
-      lines([...Fl.lines.done, `${p.name} is up!`], box.width < 700 ? 2 : 4)
-    }, 500)
-    setTimeout(() => {
-      if (state.project !== p) return
-      for (const b of crowd.bits) if (b.mode === 'cheer') crowd.stroll(b)
-    }, 6500)
-    tell('done', p)
-  }
-  function clear() {
-    const p = state.project
-    if (!p) return
-    p.batch.free()
-    p.old?.free()
-    state.project = null
-    state.building = null
-    cranes.up = false
-    for (let g = 2; g < 15; g++) R.group(g, {})
-    for (const b of crowd.bits) {
-      b.shown = 1
-      b.fall = 0
-      if (b.mode !== 'stroll' && !b.act) crowd.stroll(b)
-      b.load = null
-    }
-    relight(null)
-  }
-  /**
-   * The visitor points at a place and wants something else. From there a wave runs through the project: each old
-   * brick makes room for a new one. `paint` gets a box and returns its new color, `scale` makes it bigger.
-   */
-  function change(at, paint, { scale = 1 } = {}) {
-    const p = state.project
-    if (!p?.done) return
-    p.first ??= p.work.list
-    const old = p.work.list,
-      list = p.first.map((b, i) => {
-        const n = { ...b, hex: paint?.(b, i) ?? b.hex }
-        if (scale !== 1 && i >= p.work.floor) {
-          n.x = site.x + (b.x - site.x) * scale
-          n.y = 0.3 + (b.y - 0.3) * scale
-          n.z = site.z + (b.z - site.z) * scale
-          n.w = b.w * scale
-          n.h = b.h * scale
-          n.d = b.d * scale
-        }
-        return n
-      })
-    for (const l of [old, list])
-      for (const b of l) {
-        const d = [b.x - at[0], b.y - at[1], b.z - at[2]],
-          far = Math.hypot(...d) || 1
-        b.start = calm ? 0 : far / 15 + r() * 0.07
-        b.needs = 0.42
-        b.from = [b.x + (d[0] / far) * 0.9, b.y + (d[1] / far) * 0.9 + 0.2, b.z + (d[2] / far) * 0.9]
-      }
-    p.batch.free()
-    p.old?.free()
-    p.old = Fl.boxes.batch(kit, old, { tile: 80, turns: 0 })
-    p.old.leaves = true
-    p.old.clock = 0
-    p.batch = Fl.boxes.batch(kit, list, { tile: 80, arc: 0.25, turns: 0.5 })
-    p.batch.clock = 0
-    p.takes = Math.max(...list.map((b) => b.start)) + 0.6
-    p.scale = scale
-    p.work = { ...p.work, list, high: Math.max(...list.map((b) => b.y + b.h / 2)) }
-    p.fresh = true
-    if (!calm) sparks.burst(...at, [paint?.(old.at(-1), 0) ?? '#d1fe69', '#ffffff'], { count: 46, speed: 8, life: 0.9, glow: 0.6, size: 0.2 })
-  }
-  /** Where a line from the eye through this point of the screen meets the project. */
-  function hit(x, y) {
-    const p = state.project
-    if (!p || !back) return null
-    const eye = lastEye,
-      d = ray(x, y)
-    let low = 1e9
-    for (const b of p.work.list) {
-      let from = 0,
-        to = low
-      for (const [o, k, c, h] of [[eye[0], d[0], b.x, b.w / 2], [eye[1], d[1], b.y, b.h / 2], [eye[2], d[2], b.z, b.d / 2]]) {
-        const a = (c - h - o) / k,
-          e = (c + h - o) / k
-        from = Math.max(from, Math.min(a, e))
-        to = Math.min(to, Math.max(a, e))
-      }
-      if (from < to) low = from
-    }
-    return low < 1e9 ? [eye[0] + d[0] * low, eye[1] + d[1] * low, eye[2] + d[2] * low] : null
+      setTimeout(
+        () => {
+          if (!state.running) return
+          const a = r() * 6.28,
+            far = 22 + r() * 26
+          sparks.firework([Math.sin(a) * 9, center.FLOOR + 2, Math.cos(a) * 6], [Math.sin(a) * far, 20 + r() * 20, Math.cos(a) * far * 0.6 - 8], [tones[i % 6], tones[(i + 2) % 6], '#fff8d8'])
+        },
+        200 + i * 290,
+      )
+    for (const p of planets) for (const b of p.people.bits) b.mood = state.seconds + 5
   }
 
-  // ---- One picture ---------------------------------------------------------------------------------------------
+  // ---- One picture --------------------------------------------------------------------------------------------------------
+  function movePlanets(dt) {
+    const t = state.seconds
+    for (const p of planets) {
+      // Each one sways on its way, slowly enough that nobody gets lost.
+      const c = space.circles[p.i],
+        at = c.at(calm ? 0 : Math.sin(t * 0.085 + p.i * 1.9) * (2.4 / c.far))
+      p.at = [at[0], at[1] + (calm ? 0 : Math.sin(t * 0.37 + p.i * 2.2) * 0.5), at[2]]
+      p.over = ease(p.over, p.pointed ? 1 : 0, 10, dt || 1)
+      for (const [g, v] of p.scene.moves?.(t, part(p)) ?? []) R.group(g, v)
+      p.people.update(t, dt, p.wave.runs || !calm ? p.wave.far : p.wave.goal, calm)
+    }
+  }
   function things(dt) {
     const t = state.seconds
     sparks.begin()
-    if (state.clock > 2.4 && !calm && Math.floor(t * 9) !== Math.floor((t - dt) * 9) && town.smoke.length) {
-      const [x, y, z] = town.smoke[Math.floor(r() * town.smoke.length)]
-      // Right in front of the lens it would only be a big square.
-      if (Math.hypot(x - lastEye[0], y - lastEye[1], z - lastEye[2]) > 26) sparks.smoke(x, y, z)
-      const p = state.project
-      if (p?.done && p.work.smoke.length && r() < 0.5) sparks.smoke(...p.work.smoke[Math.floor(r() * p.work.smoke.length)])
-    }
     sparks.update(dt, t)
-    const s = state.building,
-      flat = { look: 0 }
-    for (const people of [crowd.bits, army.list])
-      for (const b of people) {
-        if (!b.load || b.air || !b.shown || b.near < 0.5) continue
-        const y = head(b, 0.18)[1]
-        sparks.box(b.x, y, b.z, 0.38, 0.32, 0.36, b.load, flat)
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const o = pulses[i],
+        from = add(o.p.at, [0, o.p.R + 5, 0]),
+        to = [0, center.FLOOR + 4, 0]
+      o.age += dt
+      const u = o.age / o.seconds,
+        mid = add(mix3(from, to, 0.5), [0, 15, 0]),
+        at = (e) => add(add(times(from, (1 - e) ** 2), times(mid, 2 * e * (1 - e))), times(to, e * e))
+      for (let k = 0; k < 26; k++) {
+        const e = clamp(smooth(0, 1, u) - k * 0.013 * Math.sin(clamp(u) * Math.PI))
+        const q = at(e),
+          s = 1.1 * (1 - k / 27)
+        sparks.box(q[0], q[1], q[2], s, s, s, k < 2 ? '#ffffff' : k & 1 ? '#d1fe69' : '#79e2c1', { glow: 0.95, turn: M.turn([0.4, 1, 0.2], t * 4 + k) })
       }
-    army.signs(sparks, plates, t, dt, !!state.project)
-    air.draw(sparks, t)
-    flag.draw(sparks, t)
-    Fl.places.move(R, t, dt, wave.far, sparks, plates)
-    if (s) for (const b of army.thrown) sparks.toss(head(b, 0.3), [site.x + (r() - 0.5) * 7, 1.4 + r() * s.project.work.high * 0.4, site.z + (r() - 0.5) * 6], s.colors[Math.floor(r() * s.colors.length)])
-    for (const b of crowd.bits) {
-      if (!b.shown) continue
-      if (b.fall > 0.4) {
-        // A parachute in the color of its harness.
-        const y = b.y + b.fall + 1.3,
-          c = Fl.signs.all[b.sign]?.color ?? '#ff9a72',
-          x = b.x + (b.sway ?? 0) * 1.6
-        sparks.box(x, y + 0.3, b.z, 0.76, 0.22, 0.76, c, { look: 0 })
-        sparks.box(x, y + 0.14, b.z, 1.2, 0.2, 0.95, c, { look: 0 })
-        sparks.box(x, y + 0.14, b.z, 0.95, 0.18, 1.2, '#fff1cf', { look: 0 })
-        for (const a of [-0.45, 0.45]) for (const k of [-0.38, 0.38]) sparks.box(mix(b.x, x + a, 0.55), y - 0.22, b.z + k * 0.55, 0.04, 0.7, 0.04, '#fff6e2')
+      if (u >= 1) {
+        pulses.splice(i, 1)
+        o.p.counted = 1
+        sparks.burst(0, center.FLOOR + 5, 0, ['#d1fe69', '#ffffff', '#ffd98a'], { count: 46, speed: 13, life: 1, glow: 0.9, size: 0.34, fall: 1 })
+        center.state.flash = Math.max(center.state.flash, 0.45)
+        tell('counted', o.p)
       }
     }
-    if (s) {
-      const left = 1 - clamp((state.seconds - s.project.start) / s.project.seconds)
-      piles.forEach((p, k) => {
-        const n = Math.ceil(left * 9)
-        for (let i = 0; i < n; i++) {
-          const layer = i < 4 ? 0 : i < 7 ? 1 : 2,
-            j = i - [0, 4, 7][layer]
-          sparks.box(p.x + 1.1 + (j % 2) * 0.86 - 0.4 + layer * 0.2, p.y + 0.4 + layer * 0.78, p.z + Math.floor(j / 2) * 0.86 - 0.4, 0.8, 0.76, 0.8, s.colors[(i + k * 3) % s.colors.length], { look: 2 })
-        }
-      })
+    for (const p of planets) {
+      const near = Math.hypot(...sub(p.at, camera.now.at)) < 30 || camera.now.far > 120
+      if (!near) continue
+      const { scene } = p
+      if (scene.beams && part(p) > 0.99)
+        scene.beams.forEach((b, i) => {
+          const a = add(p.at, b.at),
+            to = add(p.at, scene.tower),
+            fat = camera.now.far > 120 ? 1.5 : 0.62
+          sparks.wire(a, to, t, { rise: 2.4 + (i % 3) * 0.9, color: b.waits ? '#ffa45c' : '#79e2c1', good: 1, phase: i * 0.21, step: camera.now.far > 120 ? 1.5 : 0.8, fat })
+        })
+      // The rocket leaves a line of smoke.
+      const up = scene.fly && part(p) > 0.99 ? scene.fly(t) : 0
+      if (up > 0.2 && up < 45 && !calm && Math.random() < 0.5) sparks.smoke(p.at[0] + scene.pad[0], p.at[1] + scene.pad[1] + Math.max(0, up - 3), p.at[2] + scene.pad[2])
     }
-    if (state.colors) cranes.move(R, dt, t, sparks, state.colors)
-    // Wires from the islands to the project.
-    if (state.wires > 0.01) {
-      const top = [site.x, 4.6, site.z]
-      harness.islets.forEach((p, i) => {
-        if (i / harness.islets.length > state.wires) return
-        const good = p.join > 0.86 && state.good > 0.5
-        sparks.wire([p.now[0], p.now[1] + 3.2, p.now[2]], top, t, { rise: 5 + (i % 4) * 1.6, color: good ? '#79e2c1' : '#ffa45c', good: good ? 1 : 0, phase: i * 0.17, fat: clamp(camera.now.far / 84, 1, 1.9) })
-      })
-    }
-    trouble.frame({ t, dt })
+    space.update(t, dt, { lit: center.warm, solved: planets.map((p) => smooth(0.72, 1, part(p)) * (center.state.goal ? 1 : 0)), sparks, eye, at: camera.now.at, calm })
+    if (ship.state.on > 0.01 || ship.state.goal) ship.draw(sparks, t)
     tell('things', { t, dt, sparks, plates })
     sparks.send()
   }
+  /** Small signs over the heads, for who works there with which harness. Only from close by. */
   function signs() {
     plates.start()
-    const pop = clamp(state.show)
-    if (state.show > 0.5)
-      for (const p of harness.islets) plates.add(p.sign, p.now[0] + p.post[0], p.now[1] + p.post[1], p.now[2] + p.post[2], (p.sign < 3 ? 1.5 : 1.25) * pop, 1, Math.sin(state.seconds * 0.9 + p.phase) * 0.35)
-    if (state.show > 0.5) for (const s of harness.ships) plates.add(s.sign, s.now[0], s.now[1] + 7.1, s.now[2], 1.35 * pop, 1, Math.sin(state.seconds * 0.8 + s.a) * 0.3)
-    if (state.signs > 0.02)
-      crowd.bits.forEach((b, i) => {
-        // Every other one, so that one still sees the Bits. In front of the name nobody holds up a sign.
-        if (i & 1 && !b.fall) return
-        if (!b.shown || b.mode === 'stroll' || (b.fall > 0 && b.fall < 0.4) || (!b.fall && Math.abs(b.x - site.x) < 7.5 && b.z > site.z + 5)) return
-        const [x, y, z] = head(b, b.load ? 0.75 : 0.34)
-        const w = smooth(0, 1, state.signs * 1.6 - (i % 10) * 0.06)
-        if (w > 0) plates.add(b.sign, x, y, z, 0.27 * w, 1, Math.sin(state.seconds * 1.6 + i) * 0.4)
-      })
-  }
-
-  const ids = { most: phone ? 90 : 216 }
-  function people() {
-    // Bits arrive with their figures: as soon as one is ready, it walks out of a door.
-    while (crowd.bits.length < Math.min(sheet.tall.length, ids.most)) {
-      const i = crowd.bits.length,
-        b = crowd.add(i)
-      b.shown = 0
-      b.born = Math.max(state.clock, 1.9) + (i % 40) * 0.02
+    const k = close()
+    if (k < 0.02) return
+    for (const p of planets) {
+      if (Math.hypot(...sub(p.at, camera.now.at)) > 26) continue
+      for (const b of p.people.bits) {
+        if (b.shown < 1) continue
+        const [x, y, z] = add(p.at, p.people.head(b, 0.72))
+        plates.add(b.sign, x, y, z, 0.47 * k, 1, Math.sin(state.seconds * 1.4 + b.i) * 0.34)
+      }
     }
   }
 
@@ -627,215 +360,122 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   function frame(dt, blind) {
     state.seconds += dt
     state.clock += dt
-    if (!sheet.done) sheet.sew(state.clock < 2.6 ? 3 : 7)
-    people()
-    if (job) {
-      const end = performance.now() + (state.clock < 2 ? 9 : 5)
-      while (performance.now() < end) if (job.next().done) {
-        job = null
-        break
-      }
-    }
-    for (const b of crowd.bits)
-      if (b.born != null) {
-        b.shown = M.back(clamp((state.clock - b.born) / 0.45))
-        if (state.clock > b.born + 0.5) {
-          b.shown = 1
-          delete b.born
-        }
-      }
-    moveWave(dt)
-    moveRoofs(dt)
-    leads(dt)
-    if (state.veilGoal) for (let i = 0; i < 8; i++) state.veil[i] = ease(state.veil[i], state.veilGoal[i], 4.5, dt || 9)
-    state.show = clamp((state.clock - 1.1) / 1.2)
-    const s = state.building
-    if (s?.days) {
-      const u = clamp((state.seconds - s.project.start) / s.project.seconds)
-      state.time = mix(s.days.from, s.days.to, smooth(0, 1, u) * 0.5 + u * 0.5) % 5
-      state.timeGoal = 1.95
-    } else state.time = Math.abs(state.timeGoal - state.time) < 0.001 ? state.timeGoal : ease(state.time, state.timeGoal, state.timeSpeed, dt)
-    if (s) {
-      const p = s.project,
-        t = state.seconds - p.start
-      p.batch.clock = t
-      state.help = ease(state.help, 1, 1.1, dt)
-      state.signs = ease(state.signs, 1, 1.3, dt)
-      if (t > s.next) {
-        s.next = t + 0.42 + r() * 0.5
-        if (!p.quiet) speak()
-      }
-      while (s.later?.length && t > s.later[0].at) {
-        const { b } = s.later.shift(),
-          ships = harness.ships,
-          ship = ships[Math.floor(r() * ships.length)],
-          slot = ring[Math.floor(r() * ring.length)],
-          c = slot.cells[Math.floor(r() * slot.cells.length)]
-        b.x = c.x + 0.5 + (r() - 0.5)
-        b.z = c.z + 0.5 + (r() - 0.5)
-        b.y = crowd.height(c)
-        b.cell = c
-        b.next = null
-        b.sign = ship.sign
-        b.shown = 1
-        b.fall = 14 + r() * 3
-        b.sink = 3.6 + r()
-        b.wave = true
-        b.mode = 'still'
-        b.landed = () => {
-          b.wave = false
-          b.landed = null
-          carry(b)
-        }
-      }
-      const u = clamp(t / p.seconds)
-      if (Math.floor(t * 8) !== Math.floor((t - dt) * 8)) tell('progress', { part: u, placed: Math.round(p.total * smooth(0.02, 1, u)), total: p.total, project: p })
-      if (t >= p.seconds + 0.5) finish()
-    } else {
-      state.help = ease(state.help, 0, 0.5, dt)
-      if (state.signs > 0.001) state.signs = ease(state.signs, 0, 0.35, dt)
-    }
-    const p = state.project
-    if (p?.done) {
-      const t = state.seconds - p.since
-      if (p.lift) {
-        // A rocket flies a round when it is ready.
-        const u = clamp((state.seconds - p.lift) / 7)
-        p.fly = u <= 0 ? 0 : Math.sin(u * Math.PI) ** 1.4 * 15
-        if (u > 0 && u < 1 && Math.random() < 0.6) sparks.smoke(site.x + (Math.random() - 0.5) * 2, 1 + p.fly * 0.2, site.z + (Math.random() - 0.5) * 2)
-        if (u >= 1) {
-          p.lift = 0
-          p.fly = 0
-        }
-      }
-      const k = p.scale ?? 1
-      for (const [g, v] of p.work.moves(t + 0.001, { fly: p.fly })) {
-        if (k !== 1) {
-          v.pivot = [site.x + (v.pivot[0] - site.x) * k, 0.3 + (v.pivot[1] - 0.3) * k, site.z + (v.pivot[2] - site.z) * k]
-          if (v.move) v.move = v.move.map((n) => n * k)
-        }
-        R.group(g, v)
-      }
-      if (p.fresh) {
-        p.batch.clock += dt
-        p.old.clock = p.batch.clock
-        if (p.batch.clock > p.takes) {
-          p.fresh = false
-          p.batch.clock = 1e6
-          p.old.free()
-          p.old = null
-        }
-      }
-    }
-    crowd.update(Math.min(dt, 0.05))
-    harness.move(R, state.seconds, state)
-    const { yaw } = eyeOf(camera.now)
-    army.update(Math.min(dt, 0.05), state.clock, state.seconds, {
-      far: wave.far, flag, work: !!s, party: state.seconds < state.glad || (!!p?.done && !p.quiet && state.seconds - p.since < 6.5 && p.since > p.start),
-      stay: !!state.gather, colors: s?.colors, yaw, calm,
+    if (!sheet.done) sheet.sew(state.clock < 1 ? 2 : 6)
+    if (!blind) line.work(calm ? 1e9 : state.clock < 1.5 ? 4 : 6)
+    moveWaves(dt)
+    center.state.wanted = center.state.project ? planets.reduce((n, p) => n + p.counted, 0) : 0
+    center.state.over = ease(center.state.over, state.plusHover ? 1 : 0, 9, dt)
+    burns = burns.map((c, i) => c.map((v, k) => ease(v, wanted[i][k], 3, dt || 9)))
+    center.update(state.seconds, dt, { calm, yaw: camera.now.yaw })
+    movePlanets(dt)
+    moveCamera(dt)
+    if (state.veilGoal) for (let i = 0; i < 8; i++) state.veil[i] = ease(state.veil[i], state.veilGoal[i], 5, dt || 9)
+    const e = eyeOf(camera.now)
+    ship.update(state.seconds, dt, {
+      eye: e.eye, look: unit(sub(camera.now.at, e.eye)), ray, calm,
+      want: state.seat ?? state.pointer ?? [box.width * 0.66, box.height * 0.74],
+      size: [box.width, box.height],
     })
-    air.update(Math.min(dt, 0.05), state.seconds, { eye: lastEye, way: pointer.air && ray(...pointer.air), yaw, now: calm || !state.running })
-    state.plus = ease(state.plus, p ? 0 : 1, 6, dt)
-    // It calls for the visitor when there is nothing else left to try.
-    const calls = state.plusCall ? Math.max(0, Math.sin(state.seconds * 4.4)) : 0
-    state.plusOver = ease(state.plusOver, state.plusHover ? 1 : calls, 9, dt)
-    R.group(PLUS, {
-      move: [0, Math.sin(state.seconds * 1.7) * 0.22 + (state.plusCall ? state.plusOver * 0.8 : 0), 0],
-      size: Math.max(0, state.plus * (1 + state.plusOver * 0.16) * clamp((state.clock - 2.2) / 0.5)),
-      // It never turns so far that one could not read it.
-      turn: turn([0, 1, 0], camera.now.yaw + Math.sin(state.seconds * 0.9) * 0.62),
-      pivot: [site.x, 4.3, site.z],
-      glow: 1 + state.plusOver * 1.5 + Math.sin(state.seconds * 3) * 0.25,
-    })
-    empty.batch.shown = !p && state.clock > 1.4
-    // Banners are part of both, so the signs begin first.
     signs()
     things(dt)
-    moveCamera(dt)
     if (!blind) {
-      crowd.pack(dt, yaw, lastEye, camera.now.far < 24 ? camera.now.far * 0.8 : 0, crowd.bits, army.list)
+      for (const p of planets) p.people.pack(dt)
       paint()
       talk.frame()
     }
     tell('frame', { dt, seconds: state.seconds })
   }
-  /** A village that stands still: everything is where it would be some seconds later, and there is one picture of it. */
+  /** A system that stands still: everything is where it would be some seconds later, and there is one picture of it. */
   function still(seconds = 0) {
     const arrive = () => {
-      camera.now = { ...camera.goal }
+      camera.now = settle(camera.goal)
       camera.tween = null
-      state.time = state.timeGoal
-      wave.far = wave.goal
-      wave.runs = false
+      for (const p of planets) {
+        p.wave.far = p.wave.runs ? p.far - 0.01 : p.wave.goal
+        if (p.solved) p.counted = 1
+      }
+      pulses.length = 0
+      center.state.lit = center.state.goal
       frame(0)
     }
     arrive()
     for (let i = 0; i < seconds * 20; i++) frame(0.05, true)
-    if (seconds) arrive()
+    arrive()
   }
 
   /** Everything that the graphics card has to know about this picture. */
+  const KEY = (() => {
+    const az = -0.75,
+      el = 0.8
+    return [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]
+  })()
+  const COLD = light('#b4c8ff', 1.5),
+    WARM = light('#fff0dc', 1.34),
+    GALAXY = { at: [...unit([-0.12, 0.02, -0.99]), 0.16], up: [...unit([0.35, 0.75, 0.55]), 0.8] }
+  /** The colors in which the star can burn: the hot and the cool places, its light, and the glow around it. */
+  const TONES = { gold: ['#ffe9a0', '#ff8f36', '#ffc678', '#ffb45c'], blue: ['#eefcff', '#3c86ff', '#b4d4ff', '#62a8ff'], violet: ['#fff0ff', '#a957ff', '#e0b8ff', '#b77aff'] }
+  let burns = TONES.gold.map((c) => light(c)),
+    wanted = burns
+  /** Another color for the star, or the one it had. */
+  const tone = (name) => (wanted = (TONES[name] ?? TONES.gold).map((c) => light(c)))
+  const extra = {}
   function scene() {
-    const T = state.light ?? Fl.day.at(state.time)
     const s = camera.now,
-      { yaw, pitch, far, eye } = eyeOf(s)
-    void yaw
-    lastEye = eye
-    const near = Math.max(1, far * 0.12)
+      { far, eye: e } = eyeOf(s),
+      c = center.state,
+      warm = center.warm
+    eye = e
     const points = [...(extra.points ?? [])]
-    if (state.building) {
-      const k = 0.7 + Math.sin(state.seconds * 7) * 0.1
-      points.push({ at: [site.x, 3 + state.project.batch.clock * 0.5, site.z], reach: 13, color: light('#d1fe69', 0.55 * k) })
-    }
-    if (state.flash > 0.01) {
-      points.push({ at: [site.x, 6, site.z], reach: 40, color: [2.4 * state.flash, 2.6 * state.flash, 1.7 * state.flash] })
-      state.flash *= 0.95
-    }
-    if (!state.project) points.push({ at: [site.x, 4, site.z], reach: 9, color: light('#c9f55c', 0.8 * state.plus * (1 + state.plusOver)) })
-    const [size, row] = CLOUDS[R.level]
+    if (c.flash > 0.01) points.push({ at: [0, center.FLOOR + 3, 0], reach: 80, color: times([2.6, 2.3, 1.5], c.flash) })
+    if (ship.state.beam) points.push({ at: ship.state.beam.to, reach: 17, color: light('#d1fe69', 2.2 * ship.state.beam.much) })
+    if (c.plus > 0.02) points.push({ at: [0, 0, 0], reach: 26, color: light('#c9f55c', 1.3 * c.plus * (1 + c.over)) })
+    const reach = clamp(0.483 * far - 7.9, 15, 104)
     return {
-      camera: { eye, at: s.at, fov: s.fov * wide(), near, far: 900, shift: s.shift },
+      camera: { eye: e, at: s.at, fov: s.fov * wide(), near: Math.max(1, Math.min(far * 0.12, 26)), far: 1400, shift: s.shift },
       light: {
-        sun: Fl.day.sunOf(T), color: T.sun, top: T.top, middle: T.middle, low: T.low, deep: T.deep, above: T.above, below: T.below,
-        lamps: T.lamps, stars: T.stars, tilt: Math.sin(pitch) * 0.9 + (s.shift[1] * s.fov) * 0.004, glow: T.glow, haze: T.haze, clear: far + 12, clouds: T.clouds, rays: T.rays,
-        center: [s.at[0], 0, s.at[2]], reach: clamp(far * 0.5 + 6, 15, 47),
+        sun: KEY, stars: 1, color: mix3(COLD, WARM, warm), warm,
+        star: { at: [0, 0, 0], reach: 150, color: times(burns[2], 1.5 * warm) },
+        haze: light('#1a2656', 1), thick: 0.0011, above: light('#7f95e0', 0.5), clear: Math.max(200, far - 20), below: light('#4a3a86', 0.42),
+        rays: extra.points ? 0 : 0.6 * warm, center: [s.at[0], s.at[1] + 2, s.at[2]], reach,
       },
       seconds: state.seconds,
-      volume,
-      wave: [site.x, site.z, wave.far, fog()],
-      lead: [flag.x, flag.z, flag.reach, flag.on],
-      ring: [wave.ring, flag.on * fog(), 0, 0],
-      roof: roof.next,
-      roofWas: roof.was,
-      mess: dusk,
-      batches: [village, ...(mess.batch.shown ? [mess.batch] : []), others, cranes.batch, sparks.batch, ...(empty.batch.shown ? [empty.batch] : []), ...(state.project ? [state.project.batch] : []), ...(state.project?.old ? [state.project.old] : []), ...(extra.batches ?? [])],
-      things: [crowd, ...(extra.things ?? [])],
+      room,
+      worlds: [
+        ...planets.map((p) => ({
+          at: p.at, lamps: 0.25 + 0.75 * warm, wave: [...p.heart, p.wave.far >= p.far ? 1e6 : p.wave.far],
+          tone: [p.wave.edge, p.over, 0.35, 0.9], air: [...light(p.air, 1), p.R],
+          light: p.light.tex, mess: p.mess.tex, batches: p.gone ? [p.batch, p.gone] : [p.batch], crew: p.people,
+        })),
+        center.world,
+      ],
+      free: [...space.batches, sparks.batch, ...(ship.batch.shown ? [ship.batch] : []), ...(extra.batches ?? [])],
+      hot: times(burns[0], 2.3), glow: times(burns[1], 1.5),
+      halos: [
+        ...planets.map((p) => ({ at: p.at, size: p.R, color: light(p.air, mix(0.42, 0.8, warm) * (1 + p.over * 0.9 + p.wave.edge * 0.6)) })),
+        ...(warm > 0.01 ? [{ at: [0, 0, 0], size: 74, color: times(burns[3], warm + c.flash * 0.9), kind: 1 }] : []),
+        ...(c.plus > 0.02 ? [{ at: [0, 0, 0], size: 15 + c.over * 3, color: light('#c9f55c', 0.5 * c.plus), kind: 2 }] : []),
+        ...ship.halos(),
+      ],
+      galaxy: GALAXY,
       plates,
-      points,
-      clouds: { y: -34, size, row, much: extra.clouds ?? 1, lit: T.lit, dark: T.dark, at: [s.at[0], 0, s.at[2] - 26] },
+      points: points.slice(0, 4),
       focus: { far: far + s.focus, much: s.blur, most: 7, all: state.blur },
-      grade: { exposure: T.exposure * (1 - state.dim * 0.62), color: T.color - state.dim * 0.25, glow: T.bloom, corners: T.corners },
+      grade: { exposure: 1.04 * (1 - state.dim * 0.62), color: 1.14 - state.dim * 0.25, glow: 0.38, corners: 0.6 },
       fade: [...state.fadeColor, state.fade],
       veil: state.veil,
-      reach: 0.9,
+      reach: 1.1,
     }
   }
   function paint() {
     ;({ view, back, drawn } = R.draw(scene()))
   }
-  // How wide a column of the clouds is and how many are in a row, for each level.
-  const CLOUDS = [[2, 172], [2.4, 146], [3, 118], [3.4, 100], [4.2, 84]]
-  let drawn = 0,
-    back = null,
-    lastEye = [0, 0, 0]
-  const extra = {}
-  /** Upright screens are narrow: there the lens is wider, so that the village still fits. */
+  /** Upright screens are narrow: there the lens is wider, so that the system still fits. */
   const wide = () => {
     const a = box.width / Math.max(1, box.height)
     return (Math.PI / 180) * (a < 1 ? mix(1.42, 1, clamp((a - 0.45) / 0.55)) : 1)
   }
 
-  // ---- Every picture, and no more than needed -------------------------------------------------------------------
+  // ---- Every picture, and no more than needed -----------------------------------------------------------------------------
   let last = 0,
     idle = 0,
     slow = 0,
@@ -843,22 +483,35 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     count = 0,
     handle = 0,
     awake = false,
-    best = 0 // the finest level that is still allowed
+    warming = null,
+    making = worlds(),
+    best = 0, // the finest level that is still allowed
+    trust = 0 // for how many pictures nobody has to look again
+  /** Makes what is left to make. Returns whether everything is there. */
+  function make(ms) {
+    const end = performance.now() + ms
+    while (making && performance.now() < end)
+      if (making.next().done) making = null
+    return !making
+  }
   /**
-   * Before the first picture: the graphics card draws the finished village a few times where nobody sees it, and the
-   * time it needs says how fine the picture may be.
+   * Before the first picture: the graphics card draws the whole system a few times where nobody sees it, and the time it
+   * needs says how fine the picture may be.
    */
   function wake() {
+    const goal = camera.now
+    camera.now = settle(camera.goal)
     let ms = R.measure(scene())
     if (ms > 120) {
       R.begin(R.levels.length - 1)
       ms = R.measure(scene())
       if (ms > 80) return tire()
     }
+    camera.now = goal
     const fits = [5, 10, 20, 38].findIndex((most) => ms < most)
     R.begin(phone ? (ms < 4 ? 1 : ms < 9 ? 2 : ms < 20 ? 3 : 4) : fits < 0 ? 4 : fits)
     state.power = ms
-    warm = { since: performance.now(), good: 0 }
+    warming = { since: performance.now(), good: 0 }
   }
   /** Too slow for this computer, even with the least of everything. A still picture is better then. */
   function tire() {
@@ -866,22 +519,30 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     stop()
     tell('tired')
   }
-  let warm = null
-  /** The browser has things to prepare, too. The intro begins as soon as one picture follows the other. */
-  function settle(real) {
+  /** The browser has things to prepare, too. The flight begins as soon as one picture follows the other. */
+  function warmUp(real) {
     paint()
-    warm.good = real < 0.02 ? warm.good + 1 : 0
-    if (warm.good < 4 && performance.now() - warm.since < 900) return
-    warm = null
+    warming.good = real < 0.02 ? warming.good + 1 : 0
+    if (warming.good < 4 && performance.now() - warming.since < 900) return
+    warming = null
     awake = true
     tell('awake')
   }
-  /** Finer when everything is easy, and quickly less when it gets slow. */
+  /**
+   * Finer when everything is easy, and quickly less when it gets slow. But only when it is the star system that is slow:
+   * if the browser or something else on the computer needs the time, a coarser picture would not help anybody.
+   */
   function watch(real) {
+    if (trust > 0) return trust--
     count++
     sum += real
     if (real > 0.026) slow++
     if (count === 30 && slow > 15) {
+      if (R.measure(scene(), 2) < (sum / count) * 400) {
+        trust = 240
+        count = slow = sum = 0
+        return
+      }
       if (R.level === R.levels.length - 1 && sum / count > 0.11) return tire()
       const down = sum / count > 0.048 ? 2 : 1
       R.level = Math.min(R.levels.length - 1, R.level + down)
@@ -902,12 +563,12 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     if (!state.running) return
     handle = requestAnimationFrame(loop)
     if (!awake) {
-      if (warm) settle((now - last) / 1000)
-      else if (kit.ready()) wake()
+      if (warming) warmUp((now - last) / 1000)
+      else if (make(12) && kit.ready()) wake()
       last = now
       return
     }
-    // Behind a window the village needs fewer pictures.
+    // Behind a window it needs fewer pictures.
     if (state.lazy && ++idle % state.lazy) return
     const real = Math.max(0, now - last) / 1000
     last = now
@@ -934,52 +595,62 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     cancelAnimationFrame(handle)
   }
 
-  /** The plus, the Bit or the project under the pointer. There is always a Bit behind the plus, so the plus comes first. */
+  /** What is under the pointer: a planet, the plus or the project, whatever is closest to the eye. */
   function under(x, y) {
-    const p = !state.project && where([site.x, 4.2, site.z]),
-      q = p && where([site.x, 7.2, site.z])
-    if (q && Math.hypot(p[0] - x, p[1] - y) < Math.abs(p[1] - q[1]) * 1.1) return { plus: true }
+    let best = {},
+      low = 1e9
+    const spot = (at, size, it) => {
+      const s = where(at)
+      if (!s || s[2] > low) return
+      if (Math.hypot(s[0] - x, s[1] - y) < Math.max(22, sizeOf(size, s[2]))) {
+        low = s[2]
+        best = it
+      }
+    }
+    for (const p of planets) spot(add(p.at, [0, 2, 0]), p.R * 1.16, { planet: p.i })
+    spot([0, center.state.project ? 4 : 0, 0], center.state.project ? 12 : 8, center.state.project ? { project: true } : { plus: true })
+    return best
+  }
+  /** The Bit at this place, for whoever wants to tickle one. */
+  function bitAt(x, y) {
     let best = null,
-      low = 14
-    for (const people of [crowd.bits, army.list])
-      for (const b of people) {
-        if (!b.shown || b.near < 0.5) continue
-        const p = where([b.x, b.y + 0.5, b.z])
-        if (!p) continue
-        const d = Math.hypot(p[0] - x, (p[1] - y) * 0.8)
+      low = 26
+    for (const p of planets) {
+      if (camera.now.far > 120 || Math.hypot(...sub(p.at, camera.now.at)) > 30) continue
+      for (const b of p.people.bits) {
+        const s = where(add(p.at, [b.x, b.y + 0.8, b.z]))
+        const d = s ? Math.hypot(s[0] - x, s[1] - y) : 1e9
         if (d < low) {
           low = d
-          best = b
+          best = { p, b }
         }
       }
-    if (best) return { bit: best }
-    const at = state.project?.done && hit(x, y)
-    return at ? { project: true, at } : {}
-  }
-  function touch(b) {
-    b.hop = 1
-    const t = Fl.lines.touch[Math.floor(Math.random() * Fl.lines.touch.length)]
-    talk.hush()
-    talk.say(() => head(b), t.replace('{who}', b.who.name).replace('{title}', b.who.title), { force: true, ms: 3000 })
+    }
+    return best
   }
 
-  job = first()
   resize()
   // Without movement there is no first second to hide something in.
   if (calm) {
+    make(1e9)
+    line.work(1e9)
     wake()
-    warm = null
+    warming = null
     awake = true
+    while (!sheet.done) sheet.sew(50)
   }
   return {
-    wave, flag, pointer, ground, mess, air,
-    R, state, camera, crowd, army, harness, sparks, plates, talk, land, town, site, extra, volume, center, sheet,
-    on, unite, reset, order, roofs, party, look, build, clear, finish, change, start, stop, tire, resize, frame, still, where, under, overAir, touch, lines, head, relight, speak, blendShot, floor,
+    R, state, camera, planets, center, space, ship, crews, sparks, plates, talk, sheet, extra, PLACES,
+    on, tell, look, blendShot, settle, solve, order, reset, ignite, darken, party, tone, say, head, close, part,
+    start, stop, tire, resize, frame, still, where, sizeOf, ray, under, bitAt,
     get box() {
       return box
     },
     get drawn() {
       return drawn
+    },
+    get eye() {
+      return eye
     },
     get awake() {
       return awake

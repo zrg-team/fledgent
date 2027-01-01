@@ -1,6 +1,6 @@
 /**
  * The picture that stays through all steps: the project in the middle and around it everybody who works on it.
- * The first three clients work with Fledgent today. The places after them are open, and a click fills them.
+ * The first three clients work with Fledgent today. After them are others that could be next, and a click lets them join.
  */
 Fl.cast = (sky) => {
   const { h, icon, logo, bit, folder, typed, count, beat } = Fl.ui
@@ -37,7 +37,7 @@ Fl.cast = (sky) => {
     c.plate = open
       ? h('button.obPlate', { type: 'button', 'data-node': node(c), 'aria-label': `${c.name}: let it join`, title: 'Click to let it join', onclick: () => join(c) }, logo(sign))
       : h('div.obPlate', { 'data-node': node(c) }, logo(sign))
-    c.foot.append(h('b', c.name))
+    c.foot.append(h('b', c.name), ...(open ? [h('small', 'Could be next')] : []))
     const i = list.length
     c.el = h('div.obClient' + (open ? '.obFuture' : ''), { style: `--i:${i}`, 'data-extra': i > 5 ? 2 : i > 4 ? 1 : null }, c.said, c.plate, c.foot)
     list.push(c)
@@ -54,12 +54,13 @@ Fl.cast = (sky) => {
     c.plate.replaceWith(plate)
     c.plate = plate
     c.el.classList.remove('obFuture')
+    c.foot.querySelector('small')?.remove()
     c.el.dataset.new = ''
     c.el.dataset.link = 'good'
     places()
     sky.burst(plate, 'good', 22)
     links()
-    c.said.replaceChildren(bubble({ text: S[c.sign].say, tone: 'good' }))
+    c.said.replaceChildren(bubble({ text: S[c.sign].say, tone: 'good', from: 'Not in Fledgent yet' }))
     if (now.part !== undefined) {
       await sky.run(sky.node('core'), plate, 'good', 9)
       sky.burst(plate, 'good', 8)

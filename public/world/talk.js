@@ -1,8 +1,7 @@
-/** What the Bits say, and the names that hang in the air. Both are normal text on top of the picture. */
+/** What the Bits say. It is normal text on top of the picture. */
 Fl.talk = (layer, where) => {
   const { clamp } = Fl.math,
-    bubbles = [],
-    labels = new Map()
+    bubbles = []
   let last = 0
   const make = (cls, sign, text) => {
     const el = document.createElement('div')
@@ -25,11 +24,6 @@ Fl.talk = (layer, where) => {
     const most = Math.max(0, w / 2 - 20)
     return clamp(Math.min(Math.max(x, w / 2 + 8), where.size()[0] - w / 2 - 8) - x, -most, most)
   }
-  /** Names and questions that can be read right now, with some room around. Nobody covers them, not even somebody who runs past. */
-  const names = (room = 0) =>
-    [...labels.values()]
-      .filter((l) => l.x != null && !l.el.classList.contains('gone'))
-      .map((l) => ({ x: l.x, w: l.half * 2 - 14 + room * 2, h: l.high + room * 2, foot: l.y - 2 + room }))
   const meets = (o, x, foot, w, h) => Math.abs(o.x - x) < (o.w + w) / 2 + 6 && foot > o.foot - o.h - 5 && foot - h < o.foot + 5
   /**
    * The ones in front first, and new ones before older ones, like in a chat. The order changes only when it is clear:
@@ -40,11 +34,11 @@ Fl.talk = (layer, where) => {
     return list
   }
   /**
-   * Where all the words go when something moves and bubbles come closer to each other or to a name: the ones further
-   * back in the line make room upwards.
+   * Where all the words go when something moves and bubbles come closer to each other: the ones further back in the line
+   * make room upwards.
    */
-  function pile(list, room) {
-    const there = names(room)
+  function pile(list) {
+    const there = []
     return list.map((b) => {
       const side = aside(b.x, b.w),
         x = b.x + side
@@ -68,9 +62,8 @@ Fl.talk = (layer, where) => {
       if (p[0] < edge || p[0] > W - edge || p[1] < 78 || p[1] > H - 40) return false
       // Some room around it, too: whoever speaks may be walking.
       if (where.busy?.(x, p[1] - 44, w + 20) || where.busy?.(x, p[1] - 16, w + 20)) return false
-      if (names(14).some((l) => meets(l, x, p[1], w, 50))) return false
       const open = bubbles.filter((b) => !b.over)
-      if (close ? pile(line([{ x: p[0], y: p[1], w, h: 50 }, ...open]), 14).some((o) => o.lost) : open.some((b) => Math.abs(b.x + b.side - x) < (b.w + w) / 2 + 8 && Math.abs(b.y - b.up - p[1]) < 64)) return false
+      if (close ? pile(line([{ x: p[0], y: p[1], w, h: 50 }, ...open])).some((o) => o.lost) : open.some((b) => Math.abs(b.x + b.side - x) < (b.w + w) / 2 + 8 && Math.abs(b.y - b.up - p[1]) < 64)) return false
     }
     const el = make('say ' + cls, sign, text),
       words = el.querySelector('span')
@@ -107,24 +100,6 @@ Fl.talk = (layer, where) => {
       }
     }
   }
-  /** A `shy` label goes away while it is behind the words of the page. */
-  function label(id, at, text, { sign, cls = '', shy } = {}) {
-    const old = labels.get(id)
-    if (old) {
-      old.at = at
-      return old
-    }
-    const l = { el: make('tag ' + cls, sign, text), at, shy }
-    labels.set(id, l)
-    return l
-  }
-  function drop(id) {
-    const l = labels.get(id)
-    if (!l) return
-    labels.delete(id)
-    l.el.classList.add('gone')
-    setTimeout(() => l.el.remove(), 260)
-  }
   function hush() {
     for (const b of bubbles.splice(0)) b.el.remove()
   }
@@ -149,68 +124,8 @@ Fl.talk = (layer, where) => {
       // Whoever walks behind the words of the page or out of the picture stops talking.
       if (!b.over && !b.stays && (b.x < 22 || b.x > where.size()[0] - 22 || where.busy?.(b.x, b.y - 30, b.w * 0.94))) b.end = Math.min(b.end, now)
     }
-    for (const l of labels.values()) {
-      const p = where(typeof l.at === 'function' ? l.at() : l.at)
-      l.el.style.visibility = p ? '' : 'hidden'
-      l.x = null
-      if (!p) continue
-      l.half ??= l.el.lastChild.offsetWidth / 2 + 10
-      l.high ??= l.el.lastChild.offsetHeight + 8
-      if (l.shy) l.el.classList.toggle('gone', !!where.busy?.(p[0], p[1] - 22, l.half * 2))
-      l.x = Math.min(Math.max(p[0], l.half), where.size()[0] - l.half)
-      l.y = p[1]
-      l.el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`
-    }
     space(now)
     bubbles.forEach(put)
   }
-  return { say, label, drop, hush, frame, get count() { return bubbles.length } }
-}
-
-/** Lines for the building site. Some know the name of the project and the rule of the visitor. */
-Fl.lines = {
-  work: [
-    'Works on my island.',
-    'Who named this final_final_v2?',
-    'Tests first. Snacks second.',
-    'Refactoring the roof.',
-    'I brought 14 bricks and a test.',
-    'It is not a bug, it is a window.',
-    'Rebasing the fence…',
-    'Is this load-bearing, or can I delete it?',
-    'TODO: add a door.',
-    'I read the instructions. Twice.',
-    'Hold my context window.',
-    'This brick is deprecated.',
-    'One small brick for a Bit…',
-    'Merge conflict at the staircase!',
-    'Do not worry, I have a changelog.',
-    'git blame says it was the wind.',
-    'Left a comment on that wall.',
-    'Same rules, different hat.',
-    'It compiles! I mean, it stands.',
-    'Lunch is not a race condition.',
-    'Who left a console.log in the garden?',
-    'I will fix it in the next brick.',
-    'Rolling back the stairs.',
-    'Ship it! No, literally. The ship is here.',
-    'My crate has 12 % battery.',
-    'Naming things is hard. This is Brick2.',
-    'Review my wall, please.',
-    'I asked the other harness. It knew.',
-  ],
-  start: ['A new project!', 'Coming!', 'Did somebody say bricks?', 'Everybody, crates!', 'I call the roof!', 'Wait for me!'],
-  done: ['We did it!', 'Ship it!', 'It stands!', 'No bug! Only a ladybug.', 'And nobody asked twice.', 'Look, it even has a door.', 'Can we do another one?'],
-  touch: [
-    'Hi! I am {who}.',
-    'Psst. I work for you.',
-    '{title}. At your service.',
-    'Careful, I am holding a crate.',
-    'You lead. I carry.',
-    'Need a brick?',
-    'That tickles.',
-    'I was not sleeping. I was compiling.',
-    'Point at something. I will fix it.',
-  ],
-  free: ['I am not even released yet.', 'New here. Where is AGENTS.md?', 'First day. Great rules!', 'I am from next year. It is fine.', 'My harness has no name yet.'],
+  return { say, hush, frame, get count() { return bubbles.length } }
 }

@@ -4,7 +4,7 @@ Fl.boxes = (() => {
   /** What a surface looks like. The numbers are the ones in the shader. */
   const looks = {
     plain: 0, grass: 1, planks: 2, stone: 3, leaves: 4, tiles: 5, rock: 6, snow: 7, screen: 8, water: 9, fall: 10,
-    flat: 12,
+    star: 11, flat: 12,
   }
   const colors = new Map()
   const color = (hex) => {
@@ -15,6 +15,9 @@ Fl.boxes = (() => {
 
   /** `seam` says on which sides a box goes on in the next one, so that no edge is seen there: x-, x+, z-, z+. */
   const seams = [1, 2, 4, 8]
+
+  /** How a brick lies around before it has its place: on the ground, or turning slowly in space. */
+  const lies = { ground: 1, space: 2 }
 
   /**
    * A list of boxes with a pen: x and z are the middle, y is the floor of the box. `at` moves, scales and turns
@@ -134,38 +137,23 @@ Fl.boxes = (() => {
           }
       },
       /**
-       * Round things that grow into each other, out of small cubes. `balls` are x, y, z, radius and radius upwards.
-       * `paint(x, y, z)` gives a cube its color, and only the ones that can be seen are asked.
+       * Any body out of small cubes. `inside(x, y, z)` says what belongs to it, and `paint(x, y, z, up)` gives a cube its
+       * color; `up` is whether nothing is above it. Only the cubes that can be seen are made, and neighbors with the
+       * same color become one box.
        */
-      blob(balls, paint, look, more = {}) {
-        const cell = (more.cell ?? 0.34) * api.coarse,
-          lo = [1e9, 1e9, 1e9],
-          hi = [-1e9, -1e9, -1e9]
-        for (const [x, y, z, r, up = r] of balls)
-          [[x, r], [y, up], [z, r]].forEach(([v, k], i) => {
-            lo[i] = Math.min(lo[i], v - k)
-            hi[i] = Math.max(hi[i], v + k)
-          })
+      solid(lo, hi, cell, inside, paint, look, more = {}) {
         const [nx, ny, nz] = hi.map((v, i) => Math.ceil((v - lo[i]) / cell - 1e-6) + 2),
           full = new Uint8Array(nx * ny * nz),
-          at = (i, j, k) => i + nx * (j + ny * k)
-        // The outermost cells stay empty, so that each one has neighbors.
-        const place = (i, axis) => lo[axis] + (i - 0.5) * cell
-        for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-          const x = place(i, 0),
-            y = place(j, 1),
-            z = place(k, 2)
-          for (const [a, b, c, r, up = r] of balls)
-            if (((x - a) / r) ** 2 + ((y - b) / up) ** 2 + ((z - c) / r) ** 2 <= 1) {
-              full[at(i, j, k)] = 1
-              break
-            }
-        }
+          at = (i, j, k) => i + nx * (j + ny * k),
+          // The outermost cells stay empty, so that each one has neighbors.
+          place = (i, axis) => lo[axis] + (i - 0.5) * cell
+        for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) if (inside(place(i, 0), place(j, 1), place(k, 2))) full[at(i, j, k)] = 1
         for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) {
           let from = 0,
-            hex = null
+            hex = null,
+            kind = look
           const close = (i) => {
-            if (from && hex) m.box((place(from, 0) + place(i - 1, 0)) / 2, place(j, 1) - cell / 2, place(k, 2), (i - from) * cell, cell * 1.001, cell * 1.001, hex, look, more)
+            if (from && hex) m.box((place(from, 0) + place(i - 1, 0)) / 2, place(j, 1) - cell / 2, place(k, 2), (i - from) * cell, cell * 1.001, cell * 1.001, hex, kind, more)
             from = 0
             hex = null
           }
@@ -175,13 +163,29 @@ Fl.boxes = (() => {
               close(i)
               continue
             }
-            const deep = full[o - 1] && full[o + 1] && full[o - nx] && full[o + nx] && full[o - nx * ny] && full[o + nx * ny],
-              c = deep ? null : paint(place(i, 0), place(j, 1), place(k, 2))
-            if (from && c && hex && c !== hex) close(i)
+            const deep = full[o - 1] && full[o + 1] && full[o - nx] && full[o + nx] && full[o - nx * ny] && full[o + nx * ny]
+            let c = deep ? null : paint(place(i, 0), place(j, 1), place(k, 2), !full[o + nx]),
+              l = look
+            if (c && typeof c !== 'string') [c, l] = c
+            if (from && c && hex && (c !== hex || l !== kind)) close(i)
             if (!from) from = i
-            hex ??= c
+            if (!hex && c) {
+              hex = c
+              kind = l
+            }
           }
         }
+      },
+      /** Round things that grow into each other. `balls` are x, y, z, radius and radius upwards. */
+      blob(balls, paint, look, more = {}) {
+        const lo = [1e9, 1e9, 1e9],
+          hi = [-1e9, -1e9, -1e9]
+        for (const [x, y, z, r, up = r] of balls)
+          [[x, r], [y, up], [z, r]].forEach(([v, k], i) => {
+            lo[i] = Math.min(lo[i], v - k)
+            hi[i] = Math.max(hi[i], v + k)
+          })
+        m.solid(lo, hi, (more.cell ?? 0.34) * api.coarse, (x, y, z) => balls.some(([a, b, c, r, up = r]) => ((x - a) / r) ** 2 + ((y - b) / up) ** 2 + ((z - c) / r) ** 2 <= 1), paint, look, more)
       },
     }
     return m
@@ -207,7 +211,7 @@ Fl.boxes = (() => {
       u[k] = c[0]
       u[k + 1] = c[1]
       u[k + 2] = c[2]
-      u[k + 3] = b.seam ?? 0
+      u[k + 3] = (b.seam ?? 0) | ((b.lies ?? 0) << 4)
       u[k + 4] = b.night ? 128 + Math.min(b.night, 1) * 127 : Math.min(b.glow ?? 0, 1) * 127
       u[k + 5] = b.look ?? 0
       u[k + 6] = (b.shine ?? 0.4) * 255
@@ -358,6 +362,6 @@ Fl.boxes = (() => {
     }
   }
   /** `coarse` makes all round things out of bigger cubes, for phones. */
-  const api = { model, batch, stream, looks, seams, coarse: 1 }
+  const api = { model, batch, stream, looks, seams, lies, coarse: 1 }
   return api
 })()
