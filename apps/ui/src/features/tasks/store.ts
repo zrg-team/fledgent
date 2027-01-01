@@ -27,6 +27,22 @@ import {
 type Area = 'tasks' | 'handoffs'
 type RecordOf<A extends Area> = A extends 'tasks' ? Task : Handoff
 const samples = new Map<string, Map<string, WorkFile>>()
+function sample(id: string, path: string) {
+  const key = id + '|' + path
+  if (!samples.has(key)) samples.set(key, new Map())
+  return samples.get(key)!
+}
+
+/** A read-only view for reports. Never open a writer or poll a board for analytics. */
+export async function taskFiles(id: string) {
+  const settings = await locationOf(id)
+  if (settings.location.mode === 'off') return
+  if (demo) return [...sample(id, settings.path).values()]
+  const { files } = await workFiles.read(id, 'tasks')
+  if (!files) throw Error('tasks.readError')
+  return files
+}
+
 // A single writer per folder survives navigation. While saving, coalesce later edits
 // to the same file and submit them against the revision returned by the first write.
 export class Folder<A extends Area> {
@@ -66,11 +82,6 @@ export class Folder<A extends Area> {
     this.serial++
     this.listeners.forEach((fn) => fn())
   }
-  private sample() {
-    const key = this.id + '|' + this.path
-    if (!samples.has(key)) samples.set(key, new Map())
-    return samples.get(key)!
-  }
   // Status prompts can arrive during a background refresh or a save. Join the current request.
   async load(force = false) {
     if (this.loading) return this.loading
@@ -84,7 +95,10 @@ export class Folder<A extends Area> {
       if (this.area === 'tasks' && settings.location.mode === 'off') return
       this.path = this.area === 'tasks' ? settings.path : settings.handoffs
       const result = demo
-        ? { stamp: 'demo', files: this.loaded && !force ? undefined : [...this.sample().values()] }
+        ? {
+            stamp: 'demo',
+            files: this.loaded && !force ? undefined : [...sample(this.id, this.path).values()],
+          }
         : await workFiles.read(this.id, this.area, force ? undefined : this.stamp)
       if (start !== this.serial || this.pending.size || !result.files) return
       this.stamp = result.stamp
@@ -245,7 +259,7 @@ export class Folder<A extends Area> {
         const revision = demo
           ? String(Date.now())
           : await workFiles.write(this.id, this.area, this.path, file)
-        if (demo) this.sample().set(name, { name, text, revision })
+        if (demo) sample(this.id, this.path).set(name, { name, text, revision })
         this.versions.set(name, revision)
         if (isBoard) {
           this.boardText = text

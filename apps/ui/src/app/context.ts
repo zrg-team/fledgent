@@ -21,6 +21,7 @@ export const mainPages = [
   'terminals',
   'machineMemory',
   'apps',
+  'machineProductivity',
   'machineCosts',
   'machineStorage',
   'appSettings',
@@ -46,6 +47,7 @@ export type AgentPage =
   | 'skills'
   | 'mcp'
   | 'agentApps'
+  | 'productivity'
   | 'costs'
   | 'storage'
   | 'log'

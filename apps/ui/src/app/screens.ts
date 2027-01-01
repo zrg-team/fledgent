@@ -10,6 +10,10 @@ import type { AgentPage, Ctx } from './context'
 
 // The moving pictures of the apps are large.
 const AgentApps = part(() => import('../features/apps/AgentApps').then((m) => m.AgentApps), 'agentApps')
+const AgentProductivity = part(
+  () => import('../features/productivity/Productivity').then((m) => m.AgentProductivity),
+  'productivity',
+)
 const AgentStorage = part(
   () => import('../features/storage/AgentStorage').then((m) => m.AgentStorage),
   'storage',
@@ -48,6 +52,7 @@ export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
   mcp: Mcp,
   features: Features,
   agentApps: AgentApps,
+  productivity: AgentProductivity,
   costs: AgentCosts,
   storage: AgentStorage,
   log: Activity,

@@ -16,6 +16,10 @@ const AppSettings = part(
   () => import('../features/settings/AppSettings').then((m) => m.AppSettings),
   'appSettings',
 )
+const Productivity = part(
+  () => import('../features/productivity/Productivity').then((m) => m.Productivity),
+  'machineProductivity',
+)
 const Costs = part(() => import('../features/costs/Costs').then((m) => m.Costs), 'machineCosts')
 const MachineMemory = part(
   () => import('../features/memory/MachineMemory').then((m) => m.MachineMemory),
@@ -77,6 +81,7 @@ export function MainView({
         {error}
         {page === 'projects' && <Projects ctx={ctx} add={add} />}
         {page === 'apps' && <Apps ctx={ctx} open={open} />}
+        {page === 'machineProductivity' && <Productivity ctx={ctx} />}
         {page === 'machineCosts' && <Costs ctx={ctx} />}
         {page === 'machineStorage' && <Storage ctx={ctx} />}
         {page === 'appSettings' && <AppSettings ctx={ctx} />}

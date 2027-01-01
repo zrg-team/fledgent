@@ -161,6 +161,20 @@ const scan = z.object({
   // Why the other sessions of this folder cannot. Limited ones are counted above.
   gaps: z.object({ quiet: z.number(), unproven: z.number(), unmatched: z.number() }).optional(),
   candidates: z.array(check),
+  // Sparse daily counts. Older scans cannot attribute failed checks to a client.
+  verification: z
+    .array(
+      z.object({
+        client: Client,
+        day: z.string(),
+        clean: z.number(),
+        mixed: z.number(),
+        failed: z.number(),
+        limited: z.number(),
+        commands: z.record(z.object({ passes: z.number(), fails: z.number() })),
+      }),
+    )
+    .optional(),
 })
 export type Scan = z.infer<typeof scan>
 // Evidence is part of the specific version of a skill. Never recover missing

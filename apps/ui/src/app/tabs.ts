@@ -3,6 +3,7 @@ import {
   Blocks,
   Brain,
   Cable,
+  ChartNoAxesCombined,
   ChartNoAxesColumn,
   FileCheck,
   FolderTree,
@@ -61,6 +62,7 @@ export const tabGroups = [
   {
     name: 'tracking',
     tabs: [
+      ['productivity', ChartNoAxesCombined],
       ['costs', ChartNoAxesColumn],
       ['storage', HardDrive],
     ],

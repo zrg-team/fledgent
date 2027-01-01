@@ -32,7 +32,7 @@ test('the project groups keep one searchable tab for each page', async () => {
   assert.deepEqual(groups.resources, ['mcp', 'skills', 'results', 'files'])
   assert.deepEqual(groups.enhance, ['memory', 'grown', 'features'])
   assert.deepEqual(groups.projectApps, ['agentApps'])
-  assert.deepEqual(groups.tracking, ['costs', 'storage'])
+  assert.deepEqual(groups.tracking, ['productivity', 'costs', 'storage'])
   const order = Object.values(groups).flat()
   assert.equal(new Set(order).size, order.length)
   assert.deepEqual(ids(agentTabs), order)

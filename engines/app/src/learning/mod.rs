@@ -13,7 +13,7 @@ use crate::{
     fault::Res,
     history::Fact,
     project::short,
-    types::{now, Agent, Check, Client, Gaps, NoteSource, Origin, Scan},
+    types::{now, Agent, Check, Client, Gaps, NoteSource, Origin, Scan, Verification},
 };
 use fledgent_js as js;
 use indexmap::IndexMap;
@@ -61,11 +61,43 @@ pub fn learn(a: &mut Agent, input: Input) -> Res<()> {
     };
     let mut checks: IndexMap<&str, Check> = IndexMap::new();
     let mut said: IndexMap<&str, Said> = IndexMap::new();
+    let mut verification = IndexMap::new();
     for f in input.facts {
         scan.totals[f.client] += 1.0;
         scan.limited += f64::from(u8::from(f.limited == Some(true)));
         if !f.day.is_empty() {
             scan.daily.entry(f.day.clone()).or_default()[f.client] += 1.0;
+        }
+        if !f.checks.is_empty() || f.limited == Some(true) {
+            let row = verification.entry((f.client, &f.day)).or_insert_with(|| Verification {
+                client: f.client,
+                day: f.day.clone(),
+                clean: 0,
+                mixed: 0,
+                failed: 0,
+                limited: 0,
+                commands: IndexMap::new(),
+            });
+            if f.limited == Some(true) {
+                row.limited += 1;
+            } else {
+                let passes = f.checks.values().filter(|ok| **ok).count();
+                if passes == 0 {
+                    row.failed += 1;
+                } else if passes == f.checks.len() {
+                    row.clean += 1;
+                } else {
+                    row.mixed += 1;
+                }
+                for (command, ok) in &f.checks {
+                    let count = row.commands.entry(command.clone()).or_default();
+                    if *ok {
+                        count.passes += 1;
+                    } else {
+                        count.fails += 1;
+                    }
+                }
+            }
         }
         for (command, ok) in &f.checks {
             let c = checks.entry(command).or_insert_with(|| Check {
@@ -91,6 +123,7 @@ pub fn learn(a: &mut Agent, input: Input) -> Res<()> {
             said.at = said.at.max(at);
         }
     }
+    scan.verification = Some(verification.into_values().collect());
     scan.candidates = checks.into_values().collect();
     scan.candidates.sort_by(|x, y| {
         y.passes.total_cmp(&x.passes).then_with(|| js::compare(&x.command, &y.command, false))
@@ -160,7 +193,7 @@ mod tests {
     use super::*;
     use crate::{
         testing::{agent, Desk},
-        types::{Each, Grow, Proof, ProofExample, Skill},
+        types::{CheckCount, Each, Grow, Proof, ProofExample, Skill},
     };
     fn fact(sid: &str, checks: &[(&str, bool)], rules: &[&str]) -> Fact {
         Fact {
@@ -217,6 +250,32 @@ mod tests {
         a.policy.blocked = vec![a.policy.automatic[0].id.clone()];
         look(&mut a, &facts, false, &all);
         assert!(automatic(&a).is_empty());
+    }
+    #[test]
+    fn verification_keeps_failures_with_their_client_and_day() {
+        let desk = Desk::new("verification");
+        let mut a = agent(&desk);
+        assert!(a.scan.verification.is_none());
+        let facts = [
+            fact("1", &[("npm test", true), ("cargo test", false)], &[]),
+            fact("2", &[("npm test", true)], &[]),
+            Fact { client: Client::Claude, ..fact("3", &[("npm test", false)], &[]) },
+            Fact { day: String::new(), ..fact("4", &[("npm test", false)], &[]) },
+            fact("5", &[], &[]),
+            Fact { limited: Some(true), ..fact("6", &[], &[]) },
+        ];
+        look(&mut a, &facts, false, &|_| true);
+        let rows = a.scan.verification.as_ref().unwrap();
+        assert_eq!(rows.len(), 3);
+        let first = &rows[0];
+        assert_eq!((first.clean, first.mixed, first.failed, first.limited), (1, 1, 0, 1));
+        assert_eq!(first.commands["npm test"], CheckCount { passes: 2, fails: 0 });
+        assert_eq!(first.commands["cargo test"], CheckCount { passes: 0, fails: 1 });
+        assert_eq!((rows[1].client, rows[1].failed), (Client::Claude, 1));
+        assert_eq!(rows[1].commands["npm test"], CheckCount { passes: 0, fails: 1 });
+        assert!(rows[2].day.is_empty());
+        look(&mut a, &[], false, &|_| true);
+        assert_eq!(a.scan.verification, Some(vec![]));
     }
     #[test]
     fn a_look_counts_the_sessions() {

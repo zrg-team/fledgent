@@ -45,6 +45,8 @@ export const search = {
   words_projects: 'agents, folders, repos, workspaces',
   words_terminals: 'terminals, conversations, chats, history, resume',
   words_apps: 'ready-made, templates, gallery',
+  words_machineProductivity:
+    'usage, performance, quality, productivity, harness, sessions, checks, agents, clients, tasks solved, review',
   words_machineCosts: 'usage, tokens, prices, limits, plan, subscription',
   words_machineStorage: 'disk space, clean up, compress, delete sessions',
   words_machineMemory: 'notes, remembered, knowledge',
@@ -64,6 +66,7 @@ export const search = {
   words_skills: 'abilities, market, install',
   words_mcp: 'servers, tools, connections, integrations',
   words_agentApps: 'ready-made, templates',
+  words_productivity: 'usage, performance, quality, productivity, harness, sessions, checks, agents, clients, tasks solved, review',
   words_costs: 'usage, tokens, prices',
   words_storage: 'disk space, clean up, compress, delete sessions',
   words_log: 'events, history, changes',
