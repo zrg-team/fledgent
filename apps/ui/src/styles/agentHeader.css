@@ -224,21 +224,22 @@
   .agentTabs {
     --between: 12px;
     --gap: 1px;
-    --inset: 5px;
     --icon-inset: 7px;
   }
+  /* Only the icon shortcuts need to move closer together. */
+  .agentTabs > .tabGroup {
+    gap: 2px;
+  }
 }
-@container tabs (max-width: 830px) {
+@container tabs (max-width: 845px) {
   .agentTabs {
     --between: 10px;
     --gap: 0px;
-    --inset: 4px;
     --icon-inset: 6px;
   }
 }
-@container tabs (max-width: 785px) {
+@container tabs (max-width: 800px) {
   .agentTabs {
-    --inset: 3px;
     --icon-inset: 5px;
   }
   .agentTabs button {
@@ -246,7 +247,7 @@
     font-size: 12px;
   }
 }
-@container tabs (max-width: 725px) {
+@container tabs (max-width: 745px) {
   .agentTabs {
     --between: 16px;
     --gap: 2px;
@@ -272,11 +273,13 @@
   .agentTabs {
     --between: 12px;
     --gap: 1px;
-    --inset: 5px;
     --icon-inset: 7px;
   }
 }
 @container tabs (max-width: 380px) {
+  .agentTabs {
+    --inset: 5px;
+  }
   .agentTabs button {
     gap: 4px;
     font-size: 12px;

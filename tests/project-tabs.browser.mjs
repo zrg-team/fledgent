@@ -8,13 +8,33 @@ import { pathToFileURL } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const preview = pathToFileURL(resolve('dist/preview.html')).href
 
-test('project tabs reveal names inside their own buttons and keep primary tabs labeled', async (t) => {
+async function open(t) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(4500)
   await page.goto(preview)
   await page.locator('.sideAgents .sideItem').first().click()
+  return page
+}
+
+test('the sidebar keeps the current tab when switching or reselecting a project', async (t) => {
+  const page = await open(t)
+  const other = page.locator('.sideAgents .sideItem').nth(1)
+  const name = await other.locator('.sideName').textContent()
+  const running = page.locator('#agentTab-running')
+  await running.click()
+  await page.locator('#agentPanel[aria-labelledby="agentTab-running"]').waitFor()
+
+  await other.click()
+  await page.locator('.agentPick').getByText(name, { exact: true }).waitFor()
+  assert.equal(await running.getAttribute('aria-selected'), 'true')
+  await other.click()
+  assert.equal(await running.getAttribute('aria-selected'), 'true')
+})
+
+test('project tabs reveal names inside their own buttons and keep primary tabs labeled', async (t) => {
+  const page = await open(t)
   const tabs = page.locator('.agentTabs')
   const tab = (id) => tabs.locator('#agentTab-' + id)
   const label = (id) => tab(id).locator('.tabWord')

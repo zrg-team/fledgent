@@ -169,7 +169,7 @@ Everything can be changed afterwards: the switches under your project on the [Ma
 
 ## Overview
 
-**Overview** opens when you select a project. Use the switch at the top to choose **Summary** or **Map**. Fledgent remembers your choice for each project.
+**Overview** opens when you select a project from **Projects**. If you already have a project open, switching projects in the sidebar keeps the current tab. Use the switch at the top to choose **Summary** or **Map**. Fledgent remembers your choice for each project.
 
 ### Summary
 

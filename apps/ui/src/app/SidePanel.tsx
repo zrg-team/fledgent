@@ -144,7 +144,7 @@ export const SidePanel = memo(function SidePanel({
                   data-tip={collapsed ? a.name : undefined}
                   data-side="right"
                   title={collapsed ? undefined : a.root}
-                  onClick={() => app.openAgent(a.id)}
+                  onClick={() => app.swapTo(a.id)}
                 >
                   <AgentAvatar id={a.id} />
                   <span className="sideName">{a.name}</span>
