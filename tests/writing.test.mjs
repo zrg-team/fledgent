@@ -35,7 +35,8 @@ const {
   AllSelection,
 } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 
-/** An editor without a page. Text goes through the rules, and `<...>` is a key. */
+const mac = process.platform === 'darwin'
+/** An editor without a page. Text goes through the rules, and `<...>` is a key. `Mod` is Cmd on a Mac. */
 function editor(text = '', line = false) {
   const view = {
     state: editorState(text, line),
@@ -53,7 +54,8 @@ function editor(text = '', line = false) {
       last = parts.pop()
     ask('handleKeyDown', {
       key: last,
-      ctrlKey: parts.includes('Ctrl'),
+      ctrlKey: parts.includes('Ctrl') || (!mac && parts.includes('Mod')),
+      metaKey: mac && parts.includes('Mod'),
       shiftKey: parts.includes('Shift'),
       altKey: parts.includes('Alt'),
     })
@@ -243,7 +245,7 @@ test('an image gets a line of its own, wherever the caret is', async () => {
   // It is a step of its own for undo.
   const typed = add(editor('one').type(' two'), ['a.png']).type('three')
   for (const text of ['one two\n' + img('a.png'), 'one two', 'one']) {
-    typed.type('<Ctrl-z>')
+    typed.type('<Mod-z>')
     assert.equal(typed.text, text)
   }
   // What could not be kept is taken out again.

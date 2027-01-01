@@ -22,6 +22,9 @@ const BEHIND: usize = 1_000_000;
 /// New output goes out at once. What comes this soon after it waits a little and goes together,
 /// because a screen does not show more pictures than that, and each one is a request of the page.
 const PACE: Duration = Duration::from_millis(8);
+/// A program can end before the app, which has just started this one, is connected. Its last words are
+/// kept for that long.
+const FIRST: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Size {
@@ -74,6 +77,8 @@ struct State {
     left: Instant,
     shown: Instant,
     next: u64,
+    /// How the program ended.
+    over: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -87,7 +92,8 @@ impl Hub {
     pub fn new(size: Size) -> Self {
         let now = Instant::now();
         let terminal = terminal_of(size);
-        let state = State { terminal, size, lines: vec![], left: now, shown: now, next: 0 };
+        let state =
+            State { terminal, size, lines: vec![], left: now, shown: now, next: 0, over: None };
         Self(Arc::new((Mutex::new(state), Condvar::new())))
     }
     fn state(&self) -> MutexGuard<'_, State> {
@@ -130,18 +136,16 @@ impl Hub {
         {
             let mut s = self.state();
             let picture = s.picture();
-            for line in &mut s.lines {
-                if !line.old {
-                    let gap = !line.looks || take(&mut line.lost);
-                    line.draw(&picture, gap);
-                }
-                line.say(&json!({ "exit": code }));
-                line.ends = true;
-            }
+            s.over = Some(code);
+            s.lines.iter_mut().for_each(|line| line.end(&picture, code));
             self.changed();
         }
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(15) && !self.state().lines.is_empty() {
+        let waits = |s: &State| {
+            let most = if s.next == 0 { FIRST } else { Duration::from_secs(15) };
+            start.elapsed() < most && (s.next == 0 || !s.lines.is_empty())
+        };
+        while waits(&self.state()) {
             thread::sleep(Duration::from_millis(10));
         }
     }
@@ -280,12 +284,19 @@ impl State {
             line.say(&json!({ "from": 0, "cols": self.size.cols, "rows": self.size.rows }));
             line.say(&json!({ "data": self.picture()["screen"] }));
         }
+        if let Some(code) = self.over {
+            line.end(&self.picture(), code);
+        }
         self.lines.push(line);
         id
     }
     fn look(&mut self, id: u64, looks: bool) {
         let picture = looks.then(|| self.picture());
         let Some(line) = self.lines.iter_mut().find(|line| line.id == id) else { return };
+        // It already gets the last picture, and how the program ended.
+        if line.ends {
+            return;
+        }
         let gap = !line.looks || line.lost;
         line.looks = looks;
         line.lost = false;
@@ -299,6 +310,15 @@ impl State {
 impl Line {
     fn say(&mut self, what: &Value) {
         self.news.push_back(News::Other(what.to_string()));
+    }
+    /// The last picture, and how the program ended.
+    fn end(&mut self, picture: &Value, code: u32) {
+        if !self.old {
+            let gap = !self.looks || take(&mut self.lost);
+            self.draw(picture, gap);
+        }
+        self.say(&json!({ "exit": code }));
+        self.ends = true;
     }
     /// `gap` says that the picture does not follow what came before it.
     fn draw(&mut self, picture: &Value, gap: bool) {
@@ -329,5 +349,37 @@ impl Line {
         } else {
             self.news.push_back(News::Data(text.to_owned()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_window_that_comes_after_the_end_still_hears_it() {
+        let hub = Hub::new(Size { cols: 40, rows: 5 });
+        let words = Words { key: "key".into(), proof: "proof".into() };
+        let port = hub.open(words, |_| {}).unwrap();
+        hub.show("bad option");
+        let own = hub.clone();
+        let start = Instant::now();
+        let end = thread::spawn(move || own.end(9));
+        thread::sleep(Duration::from_millis(200));
+        assert!(!end.is_finished());
+        let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        // The app asks for the picture at once.
+        socket.write_all(b"key 2\n{\"look\":true}\n").unwrap();
+        let mut said = String::new();
+        socket.try_clone().unwrap().read_to_string(&mut said).unwrap();
+        let said: Vec<Value> = said.lines().map(|x| serde_json::from_str(x).unwrap()).collect();
+        assert_eq!(said[0]["proof"], "proof");
+        assert!(said
+            .iter()
+            .any(|x| x["screen"].as_str().is_some_and(|x| x.contains("bad option"))));
+        assert_eq!(said.iter().filter_map(|x| x["exit"].as_u64()).collect::<Vec<_>>(), [9]);
+        socket.shutdown(Shutdown::Both).unwrap();
+        end.join().unwrap();
+        // Nothing holds it up once the window has gone.
+        assert!(start.elapsed() < FIRST);
     }
 }

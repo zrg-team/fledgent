@@ -60,6 +60,8 @@ export async function home(t, clients = {}) {
     CODEX_HOME: dir('codex'),
     OPENCODE_DB: path.join(base, 'opencode.db'),
     OPENCODE_CONFIG: '',
+    // As in a terminal. Without it, a Mac makes its own PATH, with the real programs in front.
+    TERM: 'xterm-256color',
     XDG_CONFIG_HOME: dir('cfg'),
     XDG_CACHE_HOME: dir('cache'),
     XDG_STATE_HOME: dir('xstate'),
