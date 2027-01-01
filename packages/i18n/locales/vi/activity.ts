@@ -26,6 +26,7 @@ export const activity: Translated<'activity'> = {
   event_learn: 'Cập nhật lệnh gợi ý',
   event_route: 'Thay đổi MCP của dự án',
   event_install: 'Cài profile',
+  event_runDefaults: 'Đã đổi mặc định khi chạy',
   event_autoProfiles: 'Tự động cập nhật profile',
   event_profileUpdated: 'Đã tự cập nhật profile',
   event_scan: 'Quét lịch sử',

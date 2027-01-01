@@ -1,4 +1,4 @@
-import type { Client, ElsewhereSession } from '@fledgent/contracts'
+import type { Client, ElsewhereSession, RunOptions } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { startTransition, useCallback, useState } from 'react'
 import { share } from '../../lib/share'
@@ -14,6 +14,7 @@ const near = 2500
 const far = 15000
 
 type How = {
+  options?: RunOptions
   /** The project that takes a session whose folder does not tell. */
   agent?: string
   /** Stops what it does, instead of waiting for it. */
@@ -58,7 +59,7 @@ export function useOutside(
       return next
     })
   /** Goes on with a session in the app. One that works comes over when it is done. */
-  async function bring(x: Wanted, { agent, now, quiet }: How = {}) {
+  async function bring(x: Wanted, { agent, now, quiet, options }: How = {}) {
     const name = keyOf(x),
       { client, key } = x
     if (moving.has(name)) return
@@ -66,7 +67,7 @@ export function useOutside(
     note(name)
     try {
       const busy = now ? 'stop' : 'wait'
-      const id = await terminal.move({ client, key, agent, busy, size: roomFor() })
+      const id = await terminal.move({ client, key, agent, busy, options, size: roomFor() })
       setChoosing(undefined)
       if (id) await arrived(id, !quiet)
       await refresh().catch(() => {})

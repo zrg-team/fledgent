@@ -40,6 +40,10 @@ export const claude = {
   logo: rays,
   color: { dark: '#22a68a', light: '#0f8a6d' },
   program: 'claude',
+  run: {
+    models: ['fable', 'opus', 'sonnet', 'haiku'],
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  },
   resume: '--resume',
   keepsServersFor: 'project',
   // Alt+V

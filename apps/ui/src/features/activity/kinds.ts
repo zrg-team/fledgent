@@ -37,6 +37,7 @@ const kinds: Record<string, About> = {
   create: { icon: FolderPlus },
   import: { icon: FolderPlus },
   install: { page: 'settings', icon: FileCheck },
+  runDefaults: { page: 'settings', icon: MessagesSquare },
   autoProfiles: { page: 'home', icon: FileCheck },
   profileUpdated: { page: 'settings', icon: FileCheck },
   scan: { page: 'settings', icon: MessagesSquare },

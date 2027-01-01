@@ -11,6 +11,8 @@ const TEXTS: &[&str] = &[
     "root",
     "name",
     "client",
+    "model",
+    "effort",
     "source",
     "agent",
     "member",

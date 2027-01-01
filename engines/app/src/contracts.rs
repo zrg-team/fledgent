@@ -59,8 +59,15 @@ pub struct Facts {
     #[serde(default, rename = "readsSkills")]
     pub reads_skills: bool,
     pub off: Off,
+    pub options: Option<RunChoices>,
     /// How somebody gets it. Without this it cannot be installed here.
     pub get: Option<Get>,
+}
+#[derive(Deserialize)]
+pub struct RunChoices {
+    pub efforts: Vec<String>,
+    #[serde(default)]
+    pub provider: bool,
 }
 /// The same thing on Windows, and on macOS and Linux.
 #[derive(Deserialize)]

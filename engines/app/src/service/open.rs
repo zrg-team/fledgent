@@ -139,11 +139,12 @@ impl Service {
         how: Opening,
         before: impl FnOnce() -> Res<()>,
     ) -> Res<String> {
-        let Opening { resume, folder, title, fork, size } = how;
+        let Opening { options, resume, folder, title, fork, size } = how;
         let member = self.role(a, client, Some(&resume), None)?;
         self.open_as(a, client, false, member.as_ref(), None, |ticket| {
             let going = Going {
                 member: member.as_ref().map(|m| m.id.clone()),
+                options,
                 resume: Some(resume.clone()),
                 folder: Some(folder.clone()),
                 fork,
@@ -186,6 +187,7 @@ impl Service {
         self.prepare(a, client)?;
         self.start(
             Start {
+                options: None,
                 agent: a.id.clone(),
                 client,
                 member: member.map(str::to_owned),
@@ -241,6 +243,7 @@ impl Service {
         let opened = self.open_as(&a, q.client, optimize, member.as_ref(), chat, |ticket| {
             let (resume, folder) = (q.resume.clone(), folder.clone());
             let going = Going {
+                options: q.options,
                 member: member.as_ref().map(|m| m.id.clone()),
                 task,
                 resume,
@@ -301,6 +304,11 @@ impl Service {
             TerminalAsk::TerminalStay { client, key } => {
                 self.moves.stay(client, &key);
                 nothing()
+            }
+            TerminalAsk::TerminalModels { client } => {
+                let mut models = crate::clients::own(client).models(&self.world);
+                models.retain(|m| crate::schema::fits("RunModelId", &m.model));
+                raw(&models)
             }
             TerminalAsk::TerminalStart(q) => Ok(to_raw_value(&self.start(q, None)?)?),
             TerminalAsk::TerminalGet { client, service, size } => {

@@ -285,6 +285,15 @@ pub struct Settings {
     pub auto_profiles: Option<bool>,
     /// Off: the Running page never asks GitHub for the CI runs. Missing means on.
     pub builds: Option<bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub run_defaults: BTreeMap<Client, RunOptions>,
+}
+/// A complete selection for one client. Omitted fields are left to that client.
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct RunOptions {
+    pub model: Option<String>,
+    pub effort: Option<String>,
 }
 /// The hash of the profile that was written for each client.
 pub type Profiles = BTreeMap<Client, String>;

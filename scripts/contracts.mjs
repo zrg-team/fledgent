@@ -142,7 +142,7 @@ export async function contractList(plugins = []) {
   const values = {
     names,
     clients: c.each((x) => {
-      const { name, guide, freehand, readsSkills } = c.clientFacts[x],
+      const { name, guide, freehand, readsSkills, run } = c.clientFacts[x],
         from = getFacts[x],
         // The rest is only shown by the page.
         get = from && {
@@ -153,7 +153,8 @@ export async function contractList(plugins = []) {
           services: from.services.map(({ id, login }) => ({ id, login })),
           check: from.check,
         }
-      return { name, guides: guide.names, bash: freehand.bash, readsSkills, off: freehand.off, get }
+      const options = run && { efforts: run.efforts, provider: run.provider }
+      return { name, guides: guide.names, bash: freehand.bash, readsSkills, off: freehand.off, options, get }
     }),
     texts: Object.fromEntries(inEach),
     presetAbout: catalogs.en.messages.presetAbout,

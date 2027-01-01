@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Popover } from './Popover'
+import { SwitchList } from './SwitchList'
 
 export type PickItem<Id extends string> = {
   id: Id
@@ -26,6 +27,7 @@ export function Pick<Id extends string>({
   choose,
   align,
   name = '',
+  search,
   children,
 }: {
   label: string
@@ -36,6 +38,8 @@ export function Pick<Id extends string>({
   /** The side of the button that the list lines up with. */
   align?: 'left' | 'right'
   name?: string
+  /** For a long list, search the displayed name and description. */
+  search?: { placeholder: string; empty: string }
   /** What stands on the button, where the name of the choice alone is not enough. */
   children?: ReactNode
 }) {
@@ -49,7 +53,7 @@ export function Pick<Id extends string>({
         disabled={disabled}
         type="button"
         className={'pick ' + name}
-        aria-haspopup="menu"
+        aria-haspopup={search ? 'dialog' : 'menu'}
         aria-expanded={open}
         aria-label={now ? label + ': ' + now.name : label}
         onClick={() => show(!open)}
@@ -62,7 +66,21 @@ export function Pick<Id extends string>({
         )}
         <ChevronDown />
       </button>
-      {open && (
+      {open && search && (
+        <Popover at={button} close={() => show(false)} label={label} align={align} name="switcher">
+          <SwitchList
+            {...search}
+            label={label}
+            items={items}
+            current={chosen}
+            choose={(id) => {
+              show(false)
+              choose(id)
+            }}
+          />
+        </Popover>
+      )}
+      {open && !search && (
         <Popover
           at={button}
           close={() => show(false)}

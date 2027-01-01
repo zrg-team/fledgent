@@ -75,6 +75,7 @@ function doneKey(r: Request, sample: boolean): DoneKey {
     case 'rollback':
     case 'instructions':
     case 'setIcon':
+    case 'runDefaults':
     case 'removeAgent':
       return `app.done_${r.op}`
     default:

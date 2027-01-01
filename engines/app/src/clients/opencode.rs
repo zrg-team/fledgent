@@ -479,6 +479,19 @@ fn start(s: &mut Making) -> Res<Made> {
     if !refused.is_empty() {
         private["permission"] = refused.clone().into();
     }
+    if let Some(model) = &s.options.model {
+        // Version 2 takes the first --prompt from the top-level provider/model#variant.
+        // The agent itself needs both fields for subsequent turns and for "run".
+        let selected = match &s.options.effort {
+            Some(variant) if own => format!("{model}#{variant}"),
+            _ => model.clone(),
+        };
+        config.insert("model".into(), selected.into());
+        private["model"] = json!(model);
+        if let Some(effort) = &s.options.effort {
+            private["variant"] = json!(effort);
+        }
+    }
     agents.insert(key.clone(), private);
     let task = s.going.task.as_deref();
     // This also covers the very first request, sent to build before the
@@ -576,6 +589,31 @@ mod tests {
         let wrong = setup("wrong", &[(CONFIG, "[]")]);
         let failed = plan(&wrong.w, &wrong.a, Client::Opencode, &task("x"), true).unwrap_err();
         assert!(failed.is("opencodeConfigInvalid"));
+    }
+    #[test]
+    fn model_and_variant_travel_with_the_private_agent() {
+        let given = r#"{"model":"own/default","agent":{"build":{"model":"own/build"}}}"#;
+        let s = setup("opencode-options", &[(CONFIG, given)]);
+        let mut going = task("Go on");
+        going.options = Some(crate::types::RunOptions {
+            model: Some("local/m".into()),
+            effort: Some("high".into()),
+        });
+        for interactive in [false, true] {
+            going.resume = interactive.then(|| "last".into());
+            let p = plan(&s.w, &s.a, Client::Opencode, &going, interactive).unwrap();
+            let c = js::parse(p.env[CONFIG].as_ref().unwrap()).unwrap();
+            assert_eq!(c["model"], "local/m#high");
+            assert_eq!(c["agent"]["fledgent-demo"]["model"], "local/m");
+            assert_eq!(c["agent"]["fledgent-demo"]["variant"], "high");
+            assert_eq!(c["agent"]["build"]["model"], "own/build");
+            assert_eq!(p.env[GIVEN].as_deref(), Some(given));
+            if interactive {
+                assert!(has(&p, &["--continue", "--prompt", "Go on"]));
+            } else {
+                assert!(has(&p, &["run", "--standalone", "--agent", "fledgent-demo"]));
+            }
+        }
     }
     #[test]
     fn both_versions_of_its_settings_are_read() {

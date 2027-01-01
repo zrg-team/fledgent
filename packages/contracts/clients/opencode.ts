@@ -25,6 +25,13 @@ export const opencode = {
   logo: 'M4 3h16v18H4zM9 8h6v8H9z',
   color: { dark: '#d2789f', light: '#b5467f' },
   program: 'opencode',
+  run: {
+    models: ['openai/gpt-6.3-astra', 'anthropic/claude-sonnet-5-6', 'anthropic/claude-opus-5-6'],
+    efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'none'],
+    provider: true,
+    // In 2.6.7 --prompt can run on the built-in model before the resumed agent loads.
+    promptAfterResume: true,
+  },
   resume: '--session',
   keepsServersFor: 'folder',
   toolName,

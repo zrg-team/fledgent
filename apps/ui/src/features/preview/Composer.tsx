@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { HandoffButton } from '../tasks/HandoffButton'
 import { runOf } from '../tasks/runs'
+import { RunMenu } from '../terminals/RunFields'
 import { Doing } from '../terminals/Doing'
 import { Mark as ClientMark } from '../terminals/Mark'
 import { moodOf, nameOf } from '../terminals/model'
@@ -32,7 +33,7 @@ export function Composer({
   beside?: boolean
 }) {
   const { t } = useI18n()
-  const { busy, ask, last } = useAskAgent(ctx, ctx.a)
+  const { busy, ask, last, run } = useAskAgent(ctx, ctx.a)
   const [note, write] = useState(''),
     [picked, choose] = useState<string>()
   const list = useRef<HTMLUListElement>(null)
@@ -49,13 +50,14 @@ export function Composer({
   const mood = to && moodOf(to)
   // What is typed now would answer the question of the agent.
   const waits = mood === 'waiting'
+  const blocked = busy || waits || (!to && run.invalid)
   const empty = !note.trim() && !marks.length
 
   useEffect(() => {
     list.current?.querySelector<HTMLInputElement>('li:last-child input')?.focus()
   }, [marks.length])
   async function send() {
-    if (empty || busy || waits) return
+    if (empty || blocked) return
     const width = device && device !== 'desktop' ? screens[device].width : undefined
     if (!(await ask(requestText(t, what, { note, marks, width }), to))) return
     write('')
@@ -87,7 +89,7 @@ export function Composer({
           </ul>
           <button
             className="btn small"
-            disabled={busy || waits}
+            disabled={blocked}
             onClick={() => void ask(troubleText(t, what, troubles), to)}
           >
             {t('preview.fixTroubles')}
@@ -153,7 +155,7 @@ export function Composer({
           aria-label={sendLabel}
           data-tip={sendLabel}
           data-when="icon"
-          disabled={empty || busy || waits}
+          disabled={empty || blocked}
           onClick={() => void send()}
         >
           <ArrowUp />
@@ -190,7 +192,10 @@ export function Composer({
             </button>
           </>
         ) : (
-          <span>{t('preview.noSession', { client: names[ctx.client] })}</span>
+          <>
+            <span>{t('preview.noSession', { client: names[run.client] })}</span>
+            <RunMenu run={run} />
+          </>
         )}
       </div>
     </footer>

@@ -23,7 +23,7 @@ use crate::{
     say::Say,
     schema,
     skills::{find_programs, notes},
-    types::{Agent, Client, OnDemand},
+    types::{Agent, Client, OnDemand, RunOptions},
 };
 use fledgent_js as js;
 use parking_lot::Mutex;
@@ -40,6 +40,8 @@ use std::{
 /// The first request of a session, and everything else that the user has chosen for it.
 #[derive(Clone, Default, Debug)]
 pub struct Going {
+    /// None inherits the project settings. Some(empty) defers both choices to the client.
+    pub options: Option<RunOptions>,
     /// A stable project-scoped member ID, never a display name.
     pub member: Option<String>,
     pub task: Option<String>,
@@ -55,6 +57,38 @@ pub struct Going {
     pub known: Option<Known>,
     /// What the files of other clients say, and its own do not.
     pub told: Told,
+}
+impl RunOptions {
+    /// Check CLI arguments as well as the client-specific constraints of a saved choice.
+    pub fn validate(&self, client: Client) -> Res<()> {
+        if self.model.is_none() && self.effort.is_none() {
+            return Ok(());
+        }
+        let choices = facts(client).options.as_ref().ok_or_else(|| fault!("invalidInput"))?;
+        let provider_model = |id: &str| {
+            id.split_once('/')
+                .is_some_and(|(provider, model)| !provider.is_empty() && !model.is_empty())
+        };
+        if self.model.as_ref().is_some_and(|m| !schema::fits("RunModelId", m))
+            || self.effort.as_ref().is_some_and(|e| !choices.efforts.contains(e))
+            || (choices.provider && !self.model.as_deref().is_some_and(provider_model))
+        {
+            return Err(fault!("invalidInput"));
+        }
+        Ok(())
+    }
+}
+impl Going {
+    pub fn options<'a>(&'a self, a: &'a Agent, client: Client) -> Res<&'a RunOptions> {
+        const EMPTY: RunOptions = RunOptions { model: None, effort: None };
+        let options = self
+            .options
+            .as_ref()
+            .or_else(|| a.settings.run_defaults.get(&client))
+            .unwrap_or(&EMPTY);
+        options.validate(client)?;
+        Ok(options)
+    }
 }
 /// The agent as it is saved now. What a session may use can change while it runs.
 pub type Current = Box<dyn Fn() -> Res<Agent> + Send + Sync>;
@@ -205,6 +239,7 @@ pub struct Making<'a> {
     pub world: &'a World,
     pub a: &'a Agent,
     pub going: &'a Going,
+    pub options: &'a RunOptions,
     pub line: Vec<String>,
     pub cwd: String,
     pub bash: Option<Bridge>,
@@ -290,6 +325,7 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
     if !going.task.as_ref().is_none_or(fine) || !resumes {
         return Err(fault!("taskInvalid"));
     }
+    let options = going.options(a, client)?;
     let cwd = work_folder(a, going.folder.as_deref())?;
     let line = executable(world, &a.root, client, &cwd)?;
     let member = going.member.as_deref().map(|id| members::load(world, &a.id, id)).transpose()?;
@@ -343,6 +379,7 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
         world,
         a,
         going,
+        options,
         line,
         cwd,
         bash,

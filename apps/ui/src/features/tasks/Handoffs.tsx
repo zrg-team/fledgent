@@ -158,7 +158,7 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
             task && taskPrompt(task, tr('tasks.taskFile'), local ? undefined : taskPath(tasks, task)),
           task: task?.name,
           handoff: h && selection(w, h, task?.name),
-          source: [project.name, task && taskTitle(task)].filter(Boolean).join('  /  '),
+          source: task && taskTitle(task),
           started(next, client) {
             const live = ctx.terminals.find(next)
             const r = live

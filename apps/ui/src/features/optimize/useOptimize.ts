@@ -1,4 +1,4 @@
-import type { Client } from '@fledgent/contracts'
+import type { Client, RunOptions } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
@@ -87,7 +87,7 @@ export function useOptimize(ctx: Ctx) {
     },
     [a.id],
   )
-  async function start(task: string) {
+  async function start(task: string, options?: RunOptions) {
     if (lock.current || !task.trim()) return
     lock.current = true
     setStarting(true)
@@ -100,6 +100,7 @@ export function useOptimize(ctx: Ctx) {
         agent: a.id,
         client,
         optimize: true,
+        options,
         task: task.trim(),
         size: roomIn(place.current),
       })

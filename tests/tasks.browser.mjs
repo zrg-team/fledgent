@@ -12,6 +12,16 @@ import { createRequire } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
+async function chooseRunClient(l, name) {
+  const form = l('.startDialog')
+  await form.locator('.startSingle, .startClients').waitFor()
+  if (await form.locator('.startSingle').count()) {
+    assert.equal(await form.locator('.startSingle').innerText(), name)
+    return
+  }
+  await form.getByRole('button', { name, exact: true }).click()
+}
+
 async function openTasks(page) {
   // Until the switch is saved, a click would open the setup.
   await page.locator('#agentTab-tasks:not([data-off])').click()
@@ -67,12 +77,13 @@ function encryptedThread(w, key, title) {
 
 async function project(
   t,
-  { rich = false, history = 0, anotherProject = false, icon, prepare } = {},
+  { rich = false, history = 0, anotherProject = false, icon, prepare, twoClients = false } = {},
 ) {
   // After hooks run in registration order. Stop browser polling before home closes the RPC pipe.
   const browser = await chromium.launch({ headless: true })
   t.after(() => browser.close())
   const w = await home(t, {
+    ...(twoClients && { claude: 'console.log("[]")' }),
     codex: `
 const fs=require('fs')
 if(process.argv.includes('mcp')){console.log('[]'); process.exit(0)}
@@ -205,7 +216,7 @@ test(
     await l('.startDialog').waitFor({ state: 'detached' })
     assert.equal((await files()).length, 0)
     await b('Hand off', '.ftNote').click()
-    await l('dialog').getByText('Codex', { exact: true }).click()
+    await chooseRunClient(l, 'Codex')
     await l('dialog button.primary').click()
     await until(async () => (await files()).length === 1, 'automatic copy after starting a run', 15000)
     const [copy] = await files()
@@ -373,11 +384,11 @@ test(
     await l('.person').first().waitFor()
     await l('#agentTab-agentTerminals').click()
     await b('New session', '.tmList').click()
-    await b('Who: Main', '.startDialog').click()
-    const menu = p.getByRole('menu', { name: 'Who' })
+    await b('Agent: Main', '.startDialog').click()
+    const menu = p.getByRole('grid', { name: 'Agent' })
     await menu.locator('.member').first().waitFor()
     await menu.locator('.avatar[data-effect=hearts]').waitFor()
-    const rows = await menu.getByRole('menuitemradio').evaluateAll((buttons) =>
+    const rows = await menu.getByRole('button').evaluateAll((buttons) =>
       buttons.map((row) => {
         const icon = getComputedStyle(row.querySelector('.avatar, .member'))
         return [icon.width, icon.height, row.querySelector('.pickName').offsetLeft, row.offsetHeight]
@@ -385,7 +396,7 @@ test(
     )
     assert(rows.length > 1 && rows[0][0] === rows[0][1] && parseFloat(rows[0][0]) > 0)
     for (const row of rows) assert.deepEqual(row, rows[0])
-    await menu.getByRole('menuitemradio', { name: 'Main Project default' }).click()
+    await menu.getByRole('button', { name: 'Main Project default' }).click()
     const field = l('.startDialog textarea')
     const request = 'Check the selection.'
     await field.fill(request)
@@ -408,7 +419,7 @@ test(
     const draft = await field.inputValue()
     assert.equal(draft.split(content).length, 2)
     assert.deepEqual(await files(), [])
-    await l('.startDialog').getByText('Codex', { exact: true }).click()
+    await chooseRunClient(l, 'Codex')
     await l('.startDialog button.primary').click()
     const received = path.join(w.base, 'atlas-demo', 'received.json')
     await until(() => fs.existsSync(received), 'client received first task', 15000)
@@ -428,7 +439,8 @@ test('switching projects drops the private handoff and keeps the request', async
   await b('Choose a handoff', '.startDialog').click()
   await b('Use handoff', '.ftLibrary').click()
   assert((await field.inputValue()).endsWith('For the first project only.'))
-  await l('.startDialog .formPair select').selectOption({ label: 'second-project' })
+  await l('.startDialog .startProject').click()
+  await l('.switcher .switchAgent').filter({ hasText: 'second-project' }).click()
   assert.equal(await field.inputValue(), 'Review the checklist.')
   await b('Choose a handoff', '.startDialog').click()
   await l('.ftLibrary').getByText('0 handoffs', { exact: true }).waitFor()
@@ -455,7 +467,7 @@ test(
     await l('.startDialog .notice')
       .getByText(/handoff\.md/)
       .waitFor()
-    await l('.startDialog').getByText('Codex', { exact: true }).click()
+    await chooseRunClient(l, 'Codex')
     await l('.startDialog button.primary').click()
     const received = path.join(w.base, 'atlas-demo', 'received.json')
     await until(() => fs.existsSync(received), 'client received handoff file', 15000)
@@ -1228,7 +1240,7 @@ test(
     await b('Hand off', '.ftNote').click()
     await l('.startDialog textarea').waitFor()
     assert((await l('.startDialog textarea').inputValue()).includes(content))
-    await l('dialog').getByText('Codex', { exact: true }).click()
+    await chooseRunClient(l, 'Codex')
     await l('dialog button.primary').click()
     const received = path.join(w.base, 'atlas-demo', 'received.json')
     await until(() => fs.existsSync(received), 'real client launcher', 15000)
@@ -1494,6 +1506,107 @@ test('Markdown in a description is shown, typed, styled and saved as Markdown', 
   const second = path.join(w.base, 'atlas-demo/.tasks/t-002.md')
   await until(() => fs.existsSync(second), 'the second task', 5000)
   assert.match(fs.readFileSync(second, 'utf8'), /\none\n\n1\. \[two words\]\(https:\/\/example\.org\)\n/)
+  assert.deepEqual(errors, [])
+})
+
+test(
+  'Main returns to the project default after an assigned task suggests another client',
+  { timeout: 45000 },
+  async (t) => {
+    const { w, id, p, l, b, errors } = await project(t, { twoClients: true })
+    w.put(
+      'atlas-demo/.tasks/t-001.md',
+      [
+        '---',
+        'type: task',
+        'title: Review the roster',
+        'x-fledgent-assignees:',
+        '  - Rivet',
+        '  - claude',
+        '---',
+        '',
+      ].join('\n'),
+    )
+    await l('#agentTab-team').click()
+    await l('.first .set').first().click()
+    await l('.person').first().waitFor()
+    await b('Project settings').click()
+    const client = p.getByRole('combobox', { name: 'Default client' })
+    assert.equal(await client.inputValue(), 'claude')
+    await client.selectOption('codex')
+    await b('Save', '.runDefaults').click()
+    await l('.runDefaults button:disabled').waitFor()
+    const saved = (await w.ask({ op: 'list' })).agents.find((a) => a.id === id)
+    assert.equal(saved.client, 'codex')
+    assert.equal(saved.settings.runDefaults?.codex, undefined)
+    await p.reload()
+    await l('.projectOpen').first().click()
+    await l('.runButton').first().click()
+    const selected = l('.startClients [aria-pressed=true]')
+    assert.equal(await selected.innerText(), 'Codex')
+    await b('Cancel', '.startDialog').click()
+    await b('Project settings').click()
+    assert.equal(await client.inputValue(), 'codex')
+    await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+    await openTasks(p)
+    await b('Run', '.ftCardFoot').click()
+    await b('Agent: Rivet', '.startDialog').waitFor()
+    assert.equal(await selected.innerText(), 'Claude Code')
+    await b('Agent: Rivet', '.startDialog').click()
+    await p.getByRole('grid', { name: 'Agent' }).getByRole('button', { name: /^Main/ }).click()
+    assert.equal(await selected.innerText(), 'Codex')
+    await l('.startDialog button.primary').click()
+    await until(
+      () => fs.existsSync(path.join(w.base, 'atlas-demo', 'received.json')),
+      'Codex started',
+      15000,
+    )
+    assert.deepEqual(errors, [])
+  },
+)
+
+test('task runs honor local model choices and override this project only once', { timeout: 45000 }, async (t) => {
+  const { w, p, l, b, errors } = await project(t, {
+    prepare(w) {
+      w.put('codex/models_cache.json', JSON.stringify({
+        models: ['one', 'two'].map((slug) => ({
+          slug, visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }],
+        })),
+      }))
+    },
+  })
+  w.put('atlas-demo/.tasks/t-001.md', '---\ntype: task\ntitle: Review the roster\n---\n')
+  await b('Project settings').click()
+  const fields = (area) => l(area + ' .runFields select')
+  const defaults = fields('.runDefaults')
+  await defaults.first().selectOption('one')
+  await defaults.last().selectOption('high')
+  await b('Save', '.runDefaults').click()
+  await l('.runDefaults button:disabled').waitFor()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await b('Run', '.ftCardFoot').click()
+  const run = fields('.startDialog')
+  assert.equal(await run.count(), 0)
+  await b('Model and effort', '.startDialog').click()
+  assert.equal(await run.first().inputValue(), 'one')
+  assert.equal(await run.last().inputValue(), 'high')
+  await run.first().selectOption('two')
+  assert.deepEqual(await run.last().locator('option').evaluateAll((list) => list.map((o) => o.value)), [
+    '', 'low', 'high',
+  ])
+  await run.last().selectOption('low')
+  await l('.startDialog button.primary').click()
+  const received = path.join(w.base, 'atlas-demo', 'received.json')
+  await until(() => fs.existsSync(received), 'task reached the client', 15000)
+  const args = JSON.parse(fs.readFileSync(received, 'utf8'))
+  assert.equal(args[args.indexOf('--model') + 1], 'two')
+  assert(args.includes('model_reasoning_effort="low"'))
+  await b('New run', '.ftManager').click()
+  assert.equal(await run.count(), 0)
+  await b('Model and effort', '.startDialog').click()
+  assert.equal(await run.first().inputValue(), 'one')
+  assert.equal(await run.last().inputValue(), 'high')
   assert.deepEqual(errors, [])
 })
 

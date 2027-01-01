@@ -538,7 +538,18 @@ export function simulate(r: Request) {
       switchBuilds(a.id, r.enabled)
     }
     if (r.op === 'onDemand') turn(a, { onDemand: r.enabled ? 'all' : 'off' })
-    const named = r.op === 'serverUse' || r.op === 'skillUse' ? useSample(a, r) : ''
+    const named =
+      r.op === 'runDefaults'
+        ? r.client
+        : r.op === 'serverUse' || r.op === 'skillUse'
+          ? useSample(a, r)
+          : ''
+    if (r.op === 'runDefaults') {
+      if (r.makeDefault) a.client = r.client
+      const defaults = (a.settings.runDefaults ??= {})
+      if (r.options.model || r.options.effort) defaults[r.client] = r.options
+      else delete defaults[r.client]
+    }
     if (r.op === 'autoProfiles') {
       a.settings.autoProfiles = r.enabled
       a.events.unshift({ at: Date.now(), rev: a.rev, kind: r.op, detail: r.enabled ? 'on' : 'off' })

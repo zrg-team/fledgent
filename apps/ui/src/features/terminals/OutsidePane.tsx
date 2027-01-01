@@ -9,6 +9,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { shortPath } from '../../lib/paths'
 import { Conversation } from './Conversation'
+import { RunMenu, useRunOptions } from './RunFields'
 import { useFind } from './find'
 import { FindButton } from './FindButton'
 import { Locked } from './Locked'
@@ -31,10 +32,12 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
     app = programOf(x.app) || t('terminals.anotherWindow'),
     problem = outside.problems.get(name) ?? x.problem,
     works = x.state === 'working' && !copy
-  const project = ctx.db.agents.find((a) => a.id === x.agent)?.name
+  const view = ctx.db.agents.find((a) => a.id === x.agent)
+  const project = view?.name
+  const run = useRunOptions(view, x.client, x.key)
   const source = { client: x.client, key: x.key },
     find = useFind(source)
-  const move = (now?: boolean) => void outside.bring(wanted(x), { now })
+  const move = (now?: boolean) => void outside.bring(wanted(x), { now, options: run.options })
   const button = t(
     busy
       ? 'terminals.moving'
@@ -63,6 +66,7 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
         {/* The page says below what went wrong. */}
         {!problem && <OutsideState x={x} busy={busy} />}
         <span className="tmTools">
+          {view && !x.copy && !x.waits && <RunMenu run={run} />}
           <HandoffButton id={x.agent} run={external(x)} />
           <FindButton find={find} />
           <MadeButton made={made} />

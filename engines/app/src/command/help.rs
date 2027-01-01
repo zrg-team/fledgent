@@ -16,7 +16,7 @@ const GROUPS: &[&[Line]] = &[
         ("migrate", "migrate"),
     ],
     &[
-        ("run [--client CLIENT] [--task TEXT]", "run"),
+        ("run [--client CLIENT] [--model ID] [--effort LEVEL] [--task TEXT]", "run"),
         ("run --resume last|ID [--fork] [--folder PATH]", "resume"),
         ("run --optimize", "optimize"),
         ("install CLIENT [--auto]", "install"),

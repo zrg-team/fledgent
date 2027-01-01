@@ -6,6 +6,7 @@ import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { RunFields, useRunOptions } from '../terminals/RunFields'
 import { nameOf } from '../terminals/model'
 import { VaultButton } from '../vault/VaultButton'
 import { requests } from './requests'
@@ -17,7 +18,8 @@ export function Begin({ ctx, now }: { ctx: Ctx; now: Optimize }) {
   const { a } = ctx
   const { client, state, locked, starting, problem, draft, write, before } = now
   const field = useRef<HTMLTextAreaElement>(null)
-  const able = state === 'ready',
+  const run = useRunOptions(a, client)
+  const able = state === 'ready' && !run.invalid,
     empty = !draft.trim()
   // What it can be asked for stays in view.
   useEffect(() => field.current?.focus({ preventScroll: true }), [])
@@ -29,7 +31,7 @@ export function Begin({ ctx, now }: { ctx: Ctx; now: Optimize }) {
       </p>
     )
   function choose(task: string) {
-    if (!locked) return void now.start(task)
+    if (!locked) return void now.start(task, run.options)
     // The passcode comes first, so the request waits in the field.
     write(task)
     field.current?.focus()
@@ -50,6 +52,7 @@ export function Begin({ ctx, now }: { ctx: Ctx; now: Optimize }) {
           </Notice>
         )
       )}
+      <RunFields run={run} />
       <h3>{t('optimize.ask')}</h3>
       <ul className="rowList optimizeRequests">
         {requests.map(({ id, Icon }) => {
@@ -72,7 +75,7 @@ export function Begin({ ctx, now }: { ctx: Ctx; now: Optimize }) {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (able && !locked && !empty) void now.start(draft)
+          if (able && !locked && !empty) void now.start(draft, run.options)
         }}
       >
         <label>
@@ -99,7 +102,9 @@ export function Begin({ ctx, now }: { ctx: Ctx; now: Optimize }) {
           </button>
         )}
       </form>
-      {locked && able && !empty && <VaultButton ctx={ctx} launch={() => now.start(draft)} />}
+      {locked && able && !empty && (
+        <VaultButton ctx={ctx} launch={() => now.start(draft, run.options)} />
+      )}
       <small>{t('optimize.plan', { client: names[client] })}</small>
       {before && (
         <button className="link" onClick={now.back}>

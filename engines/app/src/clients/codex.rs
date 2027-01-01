@@ -12,9 +12,9 @@ use super::{
     own,
     question::{Asking, Question},
     routes::Collector,
-    settings::{object, settings, Dict},
+    settings::{object, settings, text_of, Dict},
     start::{asked, words, Made, Making, ON_DEMAND},
-    Own,
+    Own, RunModel,
 };
 use crate::{
     contracts::{facts, FREEHAND, LOADER, OWN_SERVERS},
@@ -79,6 +79,26 @@ impl Own for Codex {
     }
     fn logs(&self, world: &World) -> Vec<String> {
         ["sessions", "archived_sessions"].map(|name| join(&[&self.home(world), name])).to_vec()
+    }
+    fn models(&self, world: &World) -> Vec<RunModel> {
+        let path = join(&[&self.home(world), "models_cache.json"]);
+        let Some(text) = text_of(&path, 4 << 20) else { return vec![] };
+        let Ok(cache) = serde_json::from_str::<Value>(&text) else { return vec![] };
+        let Some(models) = cache["models"].as_array() else { return vec![] };
+        models
+            .iter()
+            .filter(|m| m["visibility"] == "list")
+            .filter_map(|m| {
+                let model = m["slug"].as_str()?.to_owned();
+                let efforts = m["supported_reasoning_levels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|level| level["effort"].as_str().map(str::to_owned))
+                    .collect();
+                Some(RunModel { model, efforts })
+            })
+            .collect()
     }
     fn generated_images(&self) -> Option<&'static str> {
         Some("generated_images")
@@ -247,6 +267,13 @@ impl Own for Codex {
         if s.going.member.is_some() {
             args.extend(words(&["-c", "features.memories=false"]));
         }
+        if let Some(model) = &s.options.model {
+            args.extend(words(&["--model", model]));
+        }
+        // The interactive client, including resume and fork, has no --effort flag.
+        if let Some(effort) = &s.options.effort {
+            args.extend(["-c".into(), format!("model_reasoning_effort={}", js::text(effort))]);
+        }
         let told = format!("developer_instructions={}", js::text(&s.instructions));
         args.extend(["-c".into(), told]);
         if !s.interactive {
@@ -348,6 +375,53 @@ mod tests {
         let going = Going { resume: Some("abc-1".into()), ..Going::default() };
         let p = plan(&s.w, &s.a, Client::Codex, &going, true).unwrap();
         assert_eq!((&*p.run[1], &**p.run.last().unwrap()), ("resume", "abc-1"));
+    }
+    #[test]
+    fn model_and_effort_precede_the_prompt_or_resume_id() {
+        let s = setup("codex-options", &[]);
+        let mut going = task("Go on");
+        going.options = Some(crate::types::RunOptions {
+            model: Some("gpt-6".into()),
+            effort: Some("high".into()),
+        });
+        for interactive in [false, true] {
+            going.resume = interactive.then(|| "abc-1".into());
+            let p = plan(&s.w, &s.a, Client::Codex, &going, interactive).unwrap();
+            assert!(has(&p, &["--model", "gpt-6", "-c", r#"model_reasoning_effort="high""#]));
+            if interactive {
+                assert!(has(&p, &["abc-1", "--", "Go on"]));
+            } else {
+                assert_eq!(p.run[1], "exec");
+                assert_eq!(p.input.as_deref(), Some("Go on"));
+            }
+        }
+    }
+    #[test]
+    fn only_visible_models_and_their_efforts_come_from_the_cache() {
+        let desk = Desk::new("codex-models");
+        let w = world(&desk, &[("CODEX_HOME", &desk.at("custom"))]);
+        let path = "custom/models_cache.json";
+        assert!(Codex.models(&w).is_empty());
+        desk.write(path, "{");
+        assert!(Codex.models(&w).is_empty());
+        desk.write(
+            path,
+            r#"{"models":[
+            {"visibility":"hide","slug":"internal"},
+            {"visibility":"list","slug":"first","supported_reasoning_levels":[
+                {"effort":"low","description":"not a name"},null,{"effort":"high"}
+            ]},
+            {"visibility":"list","slug":false},
+            {"slug":"no-visibility"},
+            {"visibility":"list","slug":"second"}
+        ]}"#,
+        );
+        let got = Codex.models(&w);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].model, "first");
+        assert_eq!(got[0].efforts, ["low", "high"]);
+        assert_eq!(got[1].model, "second");
+        assert!(got[1].efforts.is_empty());
     }
     #[test]
     fn it_reads_one_file_of_each_folder_up_to_a_limit() {

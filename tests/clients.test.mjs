@@ -121,19 +121,33 @@ test('the page shows a fourth client with its name, logo and color', async (t) =
     `
       import { renderToStaticMarkup } from 'react-dom/server.edge'
       import { ClientChoice } from './components/ClientChoice'
+      import { ChooseClient } from './features/terminals/ChooseClient'
       import { findApps } from './features/apps/find'
       import { firstTexts, I18nProvider } from './i18n/I18nProvider'
       import { colorClients } from './theme/clients'
+      import { clients, each } from '@fledgent/contracts'
       import { createTranslator } from '@fledgent/i18n'
       export { firstTexts, colorClients }
       export const choice = () =>
         renderToStaticMarkup(<I18nProvider><ClientChoice label="" choose={() => {}} /></I18nProvider>)
+      export function launch(many) {
+        const a = { profiles: each(() => ({ state: 'ready' })), available: each(c => many || c !== 'fourth') }
+        return renderToStaticMarkup(<I18nProvider>
+          <ChooseClient a={a} chosen={many ? 'fourth' : clients[0]} choose={() => {}} />
+        </I18nProvider>)
+      }
       export const found = (words) => findApps(words, createTranslator('en'))
     `,
     [added],
   )
   await page.firstTexts()
   assert.match(page.choice(), /<path d="M4 4h16v16H4z"><\/path><\/svg><\/span>Fourth Agent<\/button>/)
+  const launch = page.launch(true)
+  assert.match(launch, /aria-haspopup="menu"/)
+  assert.match(launch, /Fourth Agent/)
+  assert.match(launch, /<path d="M4 4h16v16H4z"/)
+  assert.doesNotMatch(launch, /class="seg startClients"/)
+  assert.match(page.launch(false), /class="seg startClients"/)
   const style = {}
   globalThis.document = { createElement: () => style, head: { append() {} } }
   t.after(() => delete globalThis.document)

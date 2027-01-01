@@ -12,6 +12,7 @@ import { Conversation } from './Conversation'
 import { Doing } from './Doing'
 import { Ended } from './Ended'
 import { Files } from './files'
+import { RunMenu, useRunOptions } from './RunFields'
 import { useFind } from './find'
 import { FindButton } from './FindButton'
 import { MadeButton } from './MadeButton'
@@ -56,10 +57,17 @@ export function Pane({
     title = nameOf(x),
     view = ctx.db.agents.find((a) => a.id === x.agent),
     project = view?.name
+  const run = useRunOptions(view, x.client, x.id)
   /** The same conversation in a new terminal, in the place of this one. */
   async function goOn() {
     const { agent, client, resume } = x
-    const next = await terminal.start({ agent, client, resume, size: roomFor() })
+    const next = await terminal.start({
+      agent,
+      client,
+      resume,
+      options: run.options,
+      size: roomFor(),
+    })
     // The page only stays with a session that the list has.
     await terminals.refresh()
     terminals.choose(next)
@@ -67,6 +75,7 @@ export function Pane({
   }
   const tools = (
     <>
+      {x.ended && x.resume && view && <RunMenu run={run} />}
       <HandoffButton id={x.agent} run={runOf(x)} />
       <FindButton find={find} before={enlarge} />
       {project && !agent && (
@@ -173,7 +182,7 @@ export function Pane({
           message={t(
             `terminals.body_${x.ended.lost ? 'lost' : bare && mood === 'failed' ? 'ended' : (mood as 'ended' | 'stopped' | 'failed')}`,
           )}
-          busy={busy}
+          busy={busy || run.invalid}
           remove={() => act(() => terminal.close(x.id))}
           resume={goes ? () => act(goOn) : undefined}
         />

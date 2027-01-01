@@ -3,6 +3,17 @@ import { Client } from './clients'
 import type { LiveRun, LiveSession, LiveStep, LiveTask, PastTask } from './live'
 import type { StoredSession } from './storage'
 
+/** IDs, aliases and provider paths are passed as single arguments to the client. */
+export const RunModelId = z.string().max(160).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/+@\[\]-]*$/)
+export const RunOptions = z
+  .object({
+    model: RunModelId.optional(),
+    effort: z.string().regex(/^[a-z]{1,20}$/).optional(),
+  })
+  .strict()
+export type RunOptions = z.infer<typeof RunOptions>
+export type RunModel = { model: string; efforts: string[] }
+
 const id = z.string().regex(/^[0-9a-f]{16}$/)
 const size = {
   cols: z.number().int().min(20).max(500),
@@ -46,12 +57,16 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('terminalStop'), id }).strict(),
   /** The terminals of all agents. With `since` only what is new after that answer. */
   z.object({ op: z.literal('terminalList'), since }).strict(),
+  /** Only local model metadata, without signing in or making a model request. */
+  z.object({ op: z.literal('terminalModels'), client: Client }).strict(),
   /** Runs an agent in a new terminal. */
   z
     .object({
       op: z.literal('terminalStart'),
       agent: z.string().min(1).max(100),
       client: Client,
+      /** Omitted inherits project defaults. An empty selection uses the client defaults. */
+      options: RunOptions.optional(),
       member: z.string().regex(/^[a-z][a-z0-9-]{1,63}$/).optional(),
       task: z.string().trim().min(1).max(maxTask).optional(),
       files: z
@@ -151,6 +166,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('terminalMove'),
+      options: RunOptions.optional(),
       client: Client,
       key: Resume,
       /** The project that takes it. Without one it is the one of its folder. */

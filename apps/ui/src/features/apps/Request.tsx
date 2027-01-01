@@ -9,6 +9,7 @@ import { needsVault } from '../../lib/agent'
 import { names } from '../../lib/clients'
 import { clientsHere, preferred, startable, startState } from '../../lib/here'
 import { demo } from '../../services/api'
+import { RunFields, useRunOptions } from '../terminals/RunFields'
 import { useStart } from './useStart'
 
 /** The first request for an app with a few examples, and the button that starts the agent with it. */
@@ -34,6 +35,7 @@ export function Request({
   const able = startable(a)
   const [picked, choose] = useState<Client>()
   const client = preferred(able, picked, first, a.client)
+  const selection = useRunOptions(a, client ?? a.client)
   // Without a client that can start, the button says what is in the way.
   const obstacle = a.folderGone
     ? 'projects.folderGone'
@@ -42,7 +44,7 @@ export function Request({
       : 'common.cliMissing'
   const locked = !demo && needsVault(ctx.db, a)
   const run = async () => {
-    if (client) await start(a, client, task)
+    if (client && !selection.invalid) await start(a, client, task, selection.options)
   }
   return (
     <form
@@ -68,12 +70,16 @@ export function Request({
         />
       </label>
       {app && <Tries id={app} task={task} choose={write} />}
+      {client && <RunFields run={selection} disabled={busy} />}
       <div className="between">
         <ClientPicker label={t('apps.worksWith')} list={able} client={client} choose={choose} />
         {locked && client ? (
-          <VaultButton ctx={{ ...ctx, a, client }} launch={run} />
+          <VaultButton ctx={{ ...ctx, a, client }} launch={selection.invalid ? undefined : run} />
         ) : (
-          <button className="btn primary" disabled={!client || busy || !task.trim()}>
+          <button
+            className="btn primary"
+            disabled={!client || busy || selection.invalid || !task.trim()}
+          >
             <Play />
             {!client
               ? t(obstacle)

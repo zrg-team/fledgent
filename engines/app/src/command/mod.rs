@@ -747,7 +747,19 @@ fn start(world: &World, d: &Desk, o: &Options) -> Res<i32> {
         }
         None => (d.app.known(a, Some(client)), d.app.told(a, client)),
     };
+    // Absent flags inherit independently. --model= or --effort= restores the client default.
+    let options = (o.text("model").is_some() || o.text("effort").is_some()).then(|| {
+        let mut options = a.settings.run_defaults.get(&client).cloned().unwrap_or_default();
+        if let Some(model) = o.text("model") {
+            options.model = (!model.is_empty()).then(|| model.to_owned());
+        }
+        if let Some(effort) = o.text("effort") {
+            options.effort = (!effort.is_empty()).then(|| effort.to_owned());
+        }
+        options
+    });
     let going = Going {
+        options,
         member: given("member"),
         task: match o.some("task-id") {
             Some(id) => Some(task::take(world, id)?),

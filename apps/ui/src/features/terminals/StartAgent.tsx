@@ -4,11 +4,12 @@ import {
   maxFiles,
   maxFileBytes,
   type Request,
+  type RunOptions,
   loadsOnDemand,
   usesFreehand,
 } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
-import { ExternalLink, Play } from 'lucide-react'
+import { ChevronDown, ExternalLink, History, Play, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Choices } from '../../components/Choices'
@@ -35,6 +36,8 @@ import { ChooseClient } from './ChooseClient'
 import { editFirstTask, firstMessage, withHandoff } from './firstTask'
 import { focusTerminal } from './focus'
 import { roomFor } from './room'
+import { RunFields, useRunOptions } from './RunFields'
+import { SessionProject } from './SessionProject'
 import { useAttachments } from './useAttachments'
 
 /** Starts an agent in the app: the project, its client, and what to do first. */
@@ -70,14 +73,17 @@ export function StartAgent({
     [chosen, select] = useState(from.member),
     [draft, setDraft] = useState(() => withHandoff({ text: from.prompt ?? '' }, from.handoff, t)),
     [last, setLast] = useState(false),
+    [expanded, expand] = useState(false),
     [busy, setBusy] = useState(false)
   const lock = useRef(false),
     field = useRef<HTMLTextAreaElement>(null),
     form = useId(),
+    taskId = useId(),
+    optionsId = useId(),
     attached = useAttachments()
   useEffect(() => {
-    // An open dialog puts the keyboard on its first button.
-    field.current?.focus()
+    // Keep Project in view even when the keyboard is ready to type a task.
+    field.current?.focus({ preventScroll: true })
     return focusTerminal
   }, [])
   const a = agents.find((x) => x.id === id) ?? ctx.a
@@ -108,23 +114,37 @@ export function StartAgent({
     [a, team.members, t],
   )
   // A preference on the member wins over a co-owner client. The user may change it for this run.
+  // A shortcut or task owner suggests a client until the project or agent changes.
+  const suggested = a.id === from.id && chosen === undefined && from.client
   const client =
-    picked ??
-    member?.client ??
-    (from.client && isHere(a, from.client) ? from.client : usualClient(a))
+    picked ?? member?.client ?? (suggested && isHere(a, suggested) ? suggested : usualClient(a))
+  const run = useRunOptions(a, client)
+  const hasDefaults = !!(run.saved.model || run.saved.effort)
   const profile = a.profiles[client],
     state = startState(a, client),
     able = state === 'ready'
+  function changeClient(next: Client) {
+    if (next === client) return
+    choose(next)
+    setLast(false)
+    run.reset()
+  }
+  function changeMember(id: string) {
+    select(id)
+    choose(undefined)
+    setLast(false)
+    run.reset()
+  }
   const own: Ctx = {
     ...ctx,
     a,
     client,
-    choose,
+    choose: changeClient,
     send: (r) => submit({ ...r, id: a.id, version: a.version } as Request),
   }
   const locked = !demo && needsVault(ctx.db, a),
     freehand = usesFreehand(a),
-    waits = busy || attached.reading || choosing || missing
+    waits = busy || run.invalid || attached.reading || choosing || missing
 
   /** The profile is saved first, because the client reads it when it starts. */
   const prepare = async () => profile.state === 'ready' || (await own.send({ op: 'install', client }))
@@ -145,13 +165,20 @@ export function StartAgent({
   const handoff = draft.handoff?.selection
   const showLength = !!from.started || !!handoff || draft.text.length > maxTask
   const full = !!file && !attached.fits(file.size)
-  const invalidTask = task.length > maxTask || (!!from.started && !task) || full
+  const promptConflict =
+    last &&
+    !member &&
+    run.choices?.promptAfterResume &&
+    !!run.value.model &&
+    !!(task || attached.files.length)
+  const invalidTask = task.length > maxTask || (!!from.started && !task) || full || promptConflict
   const here = () =>
     start(async () => {
       const next = await terminal.start({
         agent: a.id,
         client,
         size: roomFor(),
+        options: run.options,
         ...(task && { task }),
         ...((attached.files.length || file) && { files: await attached.sent(file) }),
         ...(member ? { member: member.id } : last ? { resume: 'last' } : {}),
@@ -161,10 +188,10 @@ export function StartAgent({
       if (from.started) from.started(next, client)
       else ctx.openTerminal(next)
     })
-  const outside = () => start(() => own.send({ op: 'launch', client }))
+  const outside = () => start(() => own.send({ op: 'launch', client, options: run.options }))
 
   return (
-    <Modal title={t('terminals.newSession')} close={close} name="startDialog">
+    <Modal title={t('terminals.newSession')} close={close} busy={busy} name="startDialog">
       {children}
       <form
         id={form}
@@ -174,84 +201,80 @@ export function StartAgent({
           if (able && !locked && !waits && !invalidTask) void here()
         }}
       >
-        <div className="formPart">
-          {from.source && <p className="ftOrigin">{from.source}</p>}
-          <label>
-            <span className="between">
-              {t('terminals.task')}{' '}
-              <small>{showLength ? task.length + ' / ' + maxTask : t('terminals.optional')}</small>
-            </span>
-            <textarea
-              key={a.id}
-              ref={field}
-              rows={from.started || handoff ? 8 : 3}
-              maxLength={showLength ? undefined : maxTask}
-              value={draft.text}
-              placeholder={t('terminals.taskHint')}
-              onChange={(e) => setDraft(editFirstTask(draft, e.target.value))}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }}
-            />
-          </label>
-          {task.length > maxTask && <Notice kind="warn">{t('tasks.shortenPrompt')}</Notice>}
-          {file && (
-            <Notice kind={full ? 'warn' : ''}>
-              {t('tasks.handoffAttachment')}
-              {full &&
-                ' ' + t('terminals.attachFull', { count: maxFiles, size: fmt.bytes(maxFileBytes) })}
-            </Notice>
-          )}
-          <AttachFiles attached={attached} done={() => field.current?.focus()}>
-            <SelectHandoff
-              key={a.id}
-              ctx={own}
-              task={from.task}
-              value={handoff}
-              disabled={busy}
-              choose={(next) => {
-                const updated = withHandoff(draft, next, t)
-                setDraft(updated)
-                const at = updated.handoff?.start ?? updated.text.length
-                // The underlying form is inert until the picker has closed.
-                requestAnimationFrame(() => {
-                  field.current?.focus()
-                  field.current?.setSelectionRange(at, at)
-                })
-              }}
-            />
-          </AttachFiles>
-        </div>
-        {choosing ? (
-          <small role="status">{t('common.reading')}</small>
-        ) : (
-          (team.members.length > 0 || missing) && (
-            <div className="formPart">
-              <span className="formName">{t('terminals.who')}</span>
+        <div className="formPair startContext">
+          <SessionProject
+            ctx={own}
+            disabled={busy}
+            choose={
+              from.started
+                ? undefined
+                : (next) => {
+                    // A handoff is private to its project. Keep the user's own text and files.
+                    setDraft(withHandoff(draft, undefined, t))
+                    setId(next)
+                    changeMember('')
+                  }
+            }
+          />
+          <div className="formPart">
+            <span className="formName">{t('terminals.sessionAgent')}</span>
+            {choosing ? (
+              <small role="status">{t('common.reading')}</small>
+            ) : team.members.length || missing ? (
               <Pick
-                label={t('terminals.who')}
+                key={a.id}
+                label={t('terminals.sessionAgent')}
                 items={who}
+                align="right"
+                search={{ placeholder: t('terminals.findAgent'), empty: t('common.filterNone') }}
                 chosen={missing ? '?' : (member?.id ?? '')}
                 choose={(id) => {
-                  select(id)
-                  choose(undefined)
-                  setLast(false)
+                  if (missing || id !== (member?.id ?? '')) changeMember(id)
                 }}
+                disabled={busy}
               />
-              {missing && (
-                <Notice kind="warn">
-                  {t(team.error ? 'terminals.teamUnavailable' : 'terminals.memberGone')}
-                </Notice>
-              )}
-              {member && !loadsOnDemand(a) && <Notice kind="warn">{t('terminals.promptOnly')}</Notice>}
-            </div>
-          )
+            ) : (
+              <div className="startMain">
+                <AgentAvatar id={a.id} />
+                {t('terminals.mainAgent')}
+              </div>
+            )}
+          </div>
+        </div>
+        {missing && (
+          <Notice kind="warn">
+            {t(team.error ? 'terminals.teamUnavailable' : 'terminals.memberGone')}
+          </Notice>
         )}
+        {member && !loadsOnDemand(a) && <Notice kind="warn">{t('terminals.promptOnly')}</Notice>}
         <div className="formPart">
-          <span className="formName">{t('common.client')}</span>
-          <ChooseClient a={a} chosen={client} choose={choose} />
+          <ChooseClient a={a} chosen={client} choose={changeClient} disabled={busy}>
+            {run.choices && (
+              <button
+                type="button"
+                className="startOptions"
+                aria-expanded={expanded}
+                aria-controls={expanded ? optionsId : undefined}
+                data-changed={!!run.options || undefined}
+                disabled={busy}
+                onClick={() => {
+                  // Like the compact Run menu, never hide an invalid model that blocks Start.
+                  if (expanded && run.invalid) run.reset()
+                  expand(!expanded)
+                }}
+              >
+                <SlidersHorizontal />
+                {t('terminals.runOptions')}
+                <ChevronDown />
+              </button>
+            )}
+          </ChooseClient>
+          {able && profile.state !== 'ready' && (
+            <small className="startProfile">
+              {t(profile.state === 'stale' ? 'terminals.syncs' : 'terminals.installs')}{' '}
+              <code>{profile.path}</code>
+            </small>
+          )}
           {state === 'folderGone' ? (
             <Notice kind="warn">
               {t('projects.folderGoneAt')} <code>{a.root}</code>
@@ -268,61 +291,102 @@ export function StartAgent({
             a.freehand?.issue && <Notice kind="warn">{translateText(a.freehand.issue, t)}</Notice>
           )}
         </div>
-        {!from.started && (
-          <div className="formPair">
-            {agents.length > 1 && (
-              <label>
-                {t('terminals.project')}
-                <select
-                  value={a.id}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setDraft(withHandoff(draft, undefined, t))
-                    setId(e.target.value)
-                    select('')
-                    choose(undefined)
-                    setLast(false)
-                  }}
-                >
-                  {agents.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <div className="formPart">
-              <span className="formName">{t('terminals.begin')}</span>
+        {run.choices && expanded && (
+          <div id={optionsId} className="formPart startFields">
+            <RunFields run={run} disabled={busy} />
+            {run.options ? (
+              <button type="button" className="link" disabled={busy} onClick={run.reset}>
+                <RotateCcw />
+                {t('terminals.resetRun')}
+              </button>
+            ) : hasDefaults ? (
+              <small>{t('terminals.usingDefaults')}</small>
+            ) : null}
+          </div>
+        )}
+        <div className="formPart startTask">
+          <div className="between wrap">
+            <label className="startTaskLabel" htmlFor={taskId}>
+              {from.source ? <span className="ftOrigin">{from.source}</span> : t('terminals.task')}
+              <small>{showLength ? task.length + ' / ' + maxTask : t('terminals.optional')}</small>
+            </label>
+            {!from.started && !member && !missing && !choosing && (
               <Choices
                 label={t('terminals.begin')}
                 chosen={last}
                 choose={setLast}
                 items={[
-                  { id: false, name: t('terminals.beginNew') },
-                  { id: true, name: t('terminals.beginLast'), disabled: !!member || missing },
+                  { id: false, name: t('terminals.beginNew'), disabled: busy },
+                  { id: true, name: t('terminals.beginLast'), icon: History, disabled: busy },
                 ]}
               />
-            </div>
+            )}
           </div>
-        )}
+          <div className="startComposer">
+            <textarea
+              id={taskId}
+              ref={field}
+              aria-label={from.source ? t('terminals.task') : undefined}
+              rows={3}
+              disabled={busy}
+              maxLength={showLength ? undefined : maxTask}
+              value={draft.text}
+              placeholder={t('terminals.taskHint')}
+              onChange={(e) => setDraft(editFirstTask(draft, e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
+                e.preventDefault()
+                e.currentTarget.form?.requestSubmit()
+              }}
+            />
+            <AttachFiles attached={attached} done={() => field.current?.focus()}>
+              <SelectHandoff
+                key={a.id}
+                ctx={own}
+                task={from.task}
+                value={handoff}
+                disabled={busy}
+                choose={(next) => {
+                  const updated = withHandoff(draft, next, t)
+                  setDraft(updated)
+                  const at = updated.handoff?.start ?? updated.text.length
+                  // The underlying form is inert until the picker has closed.
+                  requestAnimationFrame(() => {
+                    field.current?.focus()
+                    field.current?.setSelectionRange(at, at)
+                  })
+                }}
+              />
+            </AttachFiles>
+          </div>
+          {task.length > maxTask && <Notice kind="warn">{t('tasks.shortenPrompt')}</Notice>}
+          {file && (
+            <Notice kind={full ? 'warn' : ''}>
+              {t('tasks.handoffAttachment')}
+              {full &&
+                ' ' + t('terminals.attachFull', { count: maxFiles, size: fmt.bytes(maxFileBytes) })}
+            </Notice>
+          )}
+          {promptConflict && (
+            <Notice kind="warn">{t('terminals.promptAfterResume', { client: names[client] })}</Notice>
+          )}
+        </div>
       </form>
       {/* These have buttons and a form of their own. */}
       {!from.started && !handoff && !member && !missing && !choosing && (
-        <Others ctx={own} able={able && !busy && !locked} outside={outside} />
+        <Others
+          ctx={own}
+          able={able && !busy && !locked && !run.invalid}
+          outside={outside}
+          fresh={!!(last || task || attached.files.length)}
+          options={run.invalid ? undefined : run.options}
+        />
       )}
       <div className="formEnd">
         <small>
-          {able && profile.state !== 'ready' && (
-            <>
-              {t(profile.state === 'stale' ? 'terminals.syncs' : 'terminals.installs')}{' '}
-              <code>{profile.path}</code>
-              <br />
-            </>
-          )}
           {freehand ? t('terminals.bash') : t('terminals.ownTools', { client: names[client] })}
         </small>
-        <button type="button" className="btn ghost" onClick={close}>
+        <button type="button" className="btn ghost" disabled={busy} onClick={close}>
           {t('common.cancel')}
         </button>
         {locked && able ? (
@@ -340,14 +404,30 @@ export function StartAgent({
 }
 
 /** For those who prefer their own terminal. */
-function Others({ ctx, able, outside }: { ctx: Ctx; able: boolean; outside: () => void }) {
+function Others({
+  ctx,
+  able,
+  outside,
+  fresh,
+  options,
+}: {
+  ctx: Ctx
+  able: boolean
+  outside: () => void
+  fresh: boolean
+  options?: RunOptions
+}) {
   const { t } = useI18n()
   const { a, client, cli } = ctx
   // Single-quote literal paths for POSIX shells and Windows PowerShell.
   const quote = (value: string) => "'" + value.replaceAll("'", cli.includes('\\') ? "''" : "'\\''") + "'"
-  const command = `node ${quote(cli)} run --root ${quote(a.root)} --agent ${a.id} --client ${client}`
+  const flags = options
+    ? ` --model=${quote(options.model ?? '')} --effort=${quote(options.effort ?? '')}`
+    : ''
+  const command = `node ${quote(cli)} run --root ${quote(a.root)} --agent ${a.id} --client ${client}${flags}`
   return (
     <More title={t('terminals.other')}>
+      {fresh && <small>{t('terminals.otherFresh')}</small>}
       <button type="button" className="btn" disabled={!able} onClick={outside}>
         <ExternalLink />
         {t('terminals.otherWindow')}

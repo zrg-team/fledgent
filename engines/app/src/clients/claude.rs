@@ -270,6 +270,12 @@ impl Own for Claude {
         if s.going.member.is_some() {
             s.env.insert("CLAUDE_CODE_DISABLE_AUTO_MEMORY".into(), Some("1".into()));
         }
+        if let Some(model) = &s.options.model {
+            args.extend(words(&["--model", model]));
+        }
+        if let Some(effort) = &s.options.effort {
+            args.extend(words(&["--effort", effort]));
+        }
         args.extend(["--append-system-prompt".into(), s.instructions.clone()]);
         match s.going.resume.as_deref() {
             Some("last") => args.push("--continue".into()),
@@ -515,6 +521,25 @@ mod tests {
         (going.resume, going.fork) = (Some("last".into()), true);
         let p = plan(&s.w, &s.a, Client::Claude, &going, true).unwrap();
         assert!(has(&p, &["--continue", "--fork-session", "--", "Go on"]) && p.input.is_none());
+    }
+    #[test]
+    fn model_and_effort_are_session_options_even_on_continue() {
+        let s = setup("claude-options", &[]);
+        let mut going = task("Go on");
+        going.options = Some(crate::types::RunOptions {
+            model: Some("sonnet".into()),
+            effort: Some("high".into()),
+        });
+        for interactive in [false, true] {
+            going.resume = interactive.then(|| "last".into());
+            let p = plan(&s.w, &s.a, Client::Claude, &going, interactive).unwrap();
+            assert!(has(&p, &["--model", "sonnet", "--effort", "high"]));
+            if interactive {
+                assert!(has(&p, &["--continue", "--", "Go on"]));
+            } else {
+                assert_eq!(p.input.as_deref(), Some("Go on"));
+            }
+        }
     }
     #[test]
     fn a_file_from_outside_the_project_needs_an_approval() {

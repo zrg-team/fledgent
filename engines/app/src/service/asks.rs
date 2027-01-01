@@ -5,7 +5,7 @@ use crate::{
     clients::dialog::Answer,
     schema,
     terminal::Size,
-    types::{Client, Rule},
+    types::{Client, Rule, RunOptions},
 };
 use fledgent_js as js;
 use indexmap::IndexMap;
@@ -34,6 +34,7 @@ pub struct Find {
 /// Goes on with a session of any window or of an earlier day.
 #[derive(Deserialize, Clone)]
 pub struct Move {
+    pub options: Option<RunOptions>,
     pub client: Client,
     pub key: String,
     /// The project that takes it. Without one it is the one of its folder.
@@ -50,6 +51,7 @@ pub struct File {
 }
 #[derive(Deserialize)]
 pub struct Start {
+    pub options: Option<RunOptions>,
     pub member: Option<String>,
     pub agent: String,
     pub client: Client,
@@ -71,6 +73,9 @@ pub enum TerminalAsk {
         since: Option<u64>,
     },
     TerminalStart(Start),
+    TerminalModels {
+        client: Client,
+    },
     /// The installer of a client, or with `service` its own sign in.
     TerminalGet {
         client: Client,
@@ -356,8 +361,15 @@ pub enum Request {
         locale: Option<String>,
         size: Option<Size>,
     },
+    RunDefaults {
+        client: Client,
+        options: RunOptions,
+        #[serde(default)]
+        make_default: bool,
+    },
     Launch {
         client: Client,
+        options: Option<RunOptions>,
         task: Option<String>,
     },
     Scan {

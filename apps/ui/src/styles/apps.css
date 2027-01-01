@@ -466,7 +466,7 @@ summary.partHead:focus-visible {
 .firstRequest textarea {
   min-height: 92px;
 }
-.firstRequest select {
+.firstRequest > .between select {
   flex: 0 1 150px;
   width: auto;
 }

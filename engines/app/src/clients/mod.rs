@@ -34,6 +34,13 @@ use routes::Collector;
 use settings::Dict;
 use start::{Made, Making};
 
+/// Local suggestions only. A client can accept other models as well.
+#[derive(serde::Serialize)]
+pub struct RunModel {
+    pub model: String,
+    pub efforts: Vec<String>,
+}
+
 /// What this program has to know about a client. Whatever its file leaves out is something that it
 /// does not have or cannot do.
 pub trait Own: Sync {
@@ -118,6 +125,10 @@ pub trait Own: Sync {
     /// The package of npm that brings it.
     fn package(&self) -> Option<&'static str> {
         None
+    }
+    /// Model IDs and effort levels cached by the client, if available.
+    fn models(&self, _world: &World) -> Vec<RunModel> {
+        vec![]
     }
     /// The options and the input that start a session.
     fn start(&self, s: &mut Making) -> Res<Made>;

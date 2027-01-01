@@ -62,11 +62,12 @@
   text-align: left;
 }
 .switchAgent .avatar,
-.switchAgent .avatar .agentSprite {
+.switchAgent .avatar .agentSprite,
+.switchAgent > .member {
   width: 24px;
   height: 24px;
 }
-.switchAgent > span:not(.avatar) {
+.switchAgent > .pickName {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
@@ -77,7 +78,7 @@
   font-size: 13.5px;
   line-height: 1.4;
 }
-.switchAgent > svg {
+.switchAgent > svg:not(.member) {
   width: 16px;
   height: 16px;
   color: var(--accent);

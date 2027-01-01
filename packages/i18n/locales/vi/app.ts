@@ -153,6 +153,7 @@ export const app: Translated<'app'> = {
   done_installServer: '{client} đã lưu máy chủ vào cài đặt của nó',
   done_freehandOn: 'Phiên mới sẽ dùng Freehand',
   done_freehandOff: 'Phiên mới sẽ dùng công cụ riêng của client',
+  done_runDefaults: 'Đã lưu mặc định khi chạy {client}',
   done_autoProfilesOn: 'Đã bật tự động cập nhật profile cho dự án này',
   done_autoProfilesOff: 'Đã tắt tự động cập nhật profile cho dự án này',
   done_documents: 'Đã cập nhật tài liệu',

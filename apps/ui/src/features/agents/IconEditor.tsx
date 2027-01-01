@@ -89,7 +89,7 @@ export function IconEditor({
     if (tab === 'draw' && !icon.pixels) show('character')
   }
   return (
-    <Modal title={t('agents.editIcon')} name="iconDialog" close={close} busy={saving}>
+    <Modal title={t('agents.editIcon')} name="iconDialog" close={close} busy={saving} instead>
       {children}
       <form
         className="iconEditor"

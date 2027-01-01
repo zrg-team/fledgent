@@ -12,6 +12,16 @@
 .settings .card > p {
   margin-top: 3px;
 }
+.runDefaults > .between {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 14px;
+  margin: 14px 0;
+}
+.runDefaults > .between .btn {
+  justify-self: end;
+}
 .settings .rowList {
   margin-top: 14px;
 }

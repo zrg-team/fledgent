@@ -13,6 +13,7 @@ import { clientsHere } from '../../lib/here'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import { AutoSettings } from '../grow/AutoSettings'
 import { Reading } from './Reading'
+import { RunDefaults } from './RunDefaults'
 import { Sources } from './Sources'
 
 /** What one agent learns from and how, and where its profile is. */
@@ -35,6 +36,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
       </PageBar>
       <div className="settings">
         <div className="space">
+          <RunDefaults key={a.id} ctx={ctx} />
           <TaskSettings key={a.id} id={a.id} />
           <AutoSettings ctx={ctx} />
           <Reading ctx={ctx} />

@@ -41,6 +41,7 @@ import type {
   Results,
   ResultSession,
   ResultText,
+  RunModel,
   Request,
   SkillSource,
   Snapshot,
@@ -303,6 +304,9 @@ const others = new Latest(
   (since) => ask<ListNews<ElsewhereSession>>({ op: 'terminalElsewhere', since }),
   (x) => x.client + ':' + x.key,
 )
+
+export const runModels = async (client: Client): Promise<RunModel[]> =>
+  demo ? [] : ask({ op: 'terminalModels', client })
 
 /** The terminals in the app. `read` waits until there is something after `from`. */
 const terminals = {

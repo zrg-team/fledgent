@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { Conversation } from './Conversation'
 import { Ended } from './Ended'
+import { RunMenu, useRunOptions } from './RunFields'
 import { useFind } from './find'
 import { FindButton } from './FindButton'
 import { Locked } from './Locked'
@@ -41,7 +42,8 @@ export function StoredPane({
   const busy = moving.has(keyOf(s)),
     title = s.title ?? s.prompt ?? t('running.untitled'),
     button = t(busy ? 'terminals.starting' : 'terminals.resume')
-  const resume = () => void bring({ client, key, title, dir })
+  const run = useRunOptions(view, client, key)
+  const resume = () => void bring({ client, key, title, dir }, { options: run.options })
   return (
     <section className="tmPane tmOutPane" data-mood={s.runs ? 'open' : 'ended'} aria-label={title}>
       <header>
@@ -56,6 +58,7 @@ export function StoredPane({
           <span className="cut">{s.runs ? t('terminals.mood_open') : fmt.time(s.used)}</span>
         </span>
         <span className="tmTools">
+          {view && <RunMenu run={run} />}
           <HandoffButton id={s.agent ?? agent} run={previous(s)} />
           <FindButton find={find} />
           <MadeButton made={made} />
@@ -65,13 +68,13 @@ export function StoredPane({
       {s.runs ? (
         <Locked client={client} hint={t('terminals.locked', { button })}>
           <p>{capital(t('terminals.outsideCopy', { app: t('terminals.anotherWindow') }))}</p>
-          <button className="btn primary" disabled={busy} onClick={resume}>
+          <button className="btn primary" disabled={busy || run.invalid} onClick={resume}>
             <RotateCw />
             {button}
           </button>
         </Locked>
       ) : (
-        <Ended message={t('terminals.body_ended')} busy={busy} resume={resume} />
+        <Ended message={t('terminals.body_ended')} busy={busy || run.invalid} resume={resume} />
       )}
     </section>
   )

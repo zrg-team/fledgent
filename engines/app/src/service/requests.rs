@@ -333,9 +333,11 @@ impl Service {
                     size,
                 })?;
             }
-            Request::Launch { client, task } => self.open_client(&a, client, false, |ticket| {
-                launch(world, &a, client, ticket, task.as_deref())
-            })?,
+            Request::Launch { client, task, options } => {
+                self.open_client(&a, client, false, |ticket| {
+                    launch(world, &a, client, ticket, task.as_deref(), options)
+                })?
+            }
             Request::Scan { source, auto } => {
                 let auto = auto == Some(true);
                 self.follow(op, id, auto, |report| {
@@ -383,6 +385,18 @@ impl Service {
             Request::Install { client } => {
                 install(world, x, client)?;
                 x.event("install", client.name());
+            }
+            Request::RunDefaults { client, options, make_default } => {
+                options.validate(client)?;
+                if make_default {
+                    x.client = client;
+                }
+                if options.model.is_none() && options.effort.is_none() {
+                    x.settings.run_defaults.remove(&client);
+                } else {
+                    x.settings.run_defaults.insert(client, options);
+                }
+                x.event("runDefaults", client.name());
             }
             Request::AutoProfiles { enabled } => {
                 x.settings.auto_profiles = Some(enabled);

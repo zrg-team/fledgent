@@ -151,6 +151,7 @@ export const app = {
   done_installServer: '{client} has saved the server in its settings',
   done_freehandOn: 'New sessions use Freehand',
   done_freehandOff: "New sessions use the client's own tools",
+  done_runDefaults: 'Run defaults saved for {client}',
   done_autoProfilesOn: 'Automatic profile updates are on for this project',
   done_autoProfilesOff: 'Automatic profile updates are off for this project',
   done_documents: 'Documents updated',

@@ -12,7 +12,7 @@ use crate::{
     paths::{inside, is_absolute, join, real, WINDOWS},
     programs::{can_run, detached, run, Job},
     project::check_root_or,
-    types::{Agent, Client},
+    types::{Agent, Client, RunOptions},
 };
 use std::{fs, time::Duration};
 
@@ -25,6 +25,7 @@ pub fn session_command(
     going: &Going,
     ticket: Option<&str>,
 ) -> Res<Vec<String>> {
+    let options = going.options(a, client)?;
     check_root_or(&a.root, || fault!("folderChanged"))?;
     if status(world, a, client).state != "ready" {
         return Err(fault!("profileRequired"));
@@ -48,6 +49,12 @@ pub fn session_command(
     let with = |name: &str, value: &Option<String>| {
         value.as_ref().filter(|v| !v.is_empty()).map(|v| format!("--{name}={v}"))
     };
+    // Keep the selection even if defaults change while the terminal starts. An empty
+    // argument explicitly clears the corresponding saved value.
+    if going.options.is_some() || options.model.is_some() || options.effort.is_some() {
+        args.push(format!("--model={}", options.model.as_deref().unwrap_or_default()));
+        args.push(format!("--effort={}", options.effort.as_deref().unwrap_or_default()));
+    }
     args.extend(with("member", &going.member));
     args.extend(with("resume", &going.resume));
     args.extend(with("folder", &going.folder.as_ref().map(|_| cwd)));
@@ -88,8 +95,10 @@ pub fn launch(
     client: Client,
     ticket: Option<&str>,
     task: Option<&str>,
+    options: Option<RunOptions>,
 ) -> Res<()> {
-    let mut args = session_command(world, a, client, &Going::default(), ticket)?;
+    let going = Going { options, ..Going::default() };
+    let mut args = session_command(world, a, client, &going, ticket)?;
     if let Some(task) = task {
         args.extend(["--task-id".to_owned(), keep(world, task)?]);
     }
@@ -183,7 +192,9 @@ mod tests {
         assert_eq!(line[9..], more);
         // Every Mac has a terminal, and a test must not open it.
         if !cfg!(target_os = "macos") {
-            assert!(launch(&w, &a, Client::Claude, None, None).unwrap_err().is("terminalMissing"));
+            assert!(launch(&w, &a, Client::Claude, None, None, None)
+                .unwrap_err()
+                .is("terminalMissing"));
         }
     }
     #[test]

@@ -153,6 +153,16 @@ export type Look = {
  * Everything that is left out is something that the client cannot do, or does like most others.
  */
 export type ClientFile = {
+  /** Suggestions for a new session. Some clients also cache a model list locally. */
+  run?: {
+    cached?: true
+    /** With an explicit model the client must finish resuming before it takes input. */
+    promptAfterResume?: true
+    models: readonly string[]
+    efforts: readonly string[]
+    /** This client needs a provider/model ID to set a reasoning variant. */
+    provider?: boolean
+  }
   /** Its name in requests and in saved files, so it never changes. */
   id: string
   /** The name of the product, the same in every language. */
@@ -184,4 +194,4 @@ export type ClientFile = {
 }
 /** The same with an answer to everything. */
 export type ClientFacts = Required<Omit<ClientFile, Open>> & Pick<ClientFile, Open>
-type Open = 'picture' | 'packs' | 'readsSkills' | 'keepsServersFor'
+type Open = 'run' | 'picture' | 'packs' | 'readsSkills' | 'keepsServersFor'

@@ -31,9 +31,14 @@ export function startState(a: View, c: Client) {
 /** Those that can start here right now. */
 export const startable = (a: View) => clientsHere(a).filter((c) => startState(a, c) === 'ready')
 
+/** Settings and new sessions agree on the fallback while a preferred client cannot start. */
+export function defaultClients(a: View) {
+  const ready = startable(a)
+  return ready.length ? ready : clientsHere(a)
+}
+
 /** The client that a new session gets as long as nobody takes another. */
-export const usualClient = (a: View) =>
-  preferred(startable(a), a.client) ?? preferred(clientsHere(a), a.client) ?? a.client
+export const usualClient = (a: View) => preferred(defaultClients(a), a.client) ?? a.client
 
 /** The clients that have sessions in one of these projects. They stay in lists of what was. */
 export const worked = (agents: readonly Pick<View, 'scan'>[]) =>

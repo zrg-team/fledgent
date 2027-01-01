@@ -24,6 +24,7 @@ export const activity = {
   event_learn: 'Suggested commands updated',
   event_route: 'MCP of the project changed',
   event_install: 'Profile installed',
+  event_runDefaults: 'Run defaults changed',
   event_autoProfiles: 'Automatic profile updates',
   event_profileUpdated: 'Profile updated automatically',
   event_scan: 'History scanned',

@@ -58,6 +58,8 @@ const repeatable: readonly Request['op'][] = [
   'grow',
   'auto',
   'autoProfiles',
+  'runDefaults',
+  'launch',
   'freehand',
   'onDemand',
   'serverUse',

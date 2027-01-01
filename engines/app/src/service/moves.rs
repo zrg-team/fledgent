@@ -13,7 +13,7 @@ use crate::{
     project::{folder_there, name_of, repo_of},
     schema,
     terminal::{About, Size},
-    types::{now, Agent, Client},
+    types::{now, Agent, Client, RunOptions},
 };
 use fledgent_js as js;
 use parking_lot::Mutex;
@@ -30,6 +30,7 @@ const RARE: f64 = 3_600_000.0;
 
 /// A session that goes on in a terminal of the app.
 pub struct Opening {
+    pub options: Option<RunOptions>,
     pub resume: String,
     /// Where it was started. The client finds it only from there.
     pub folder: String,
@@ -182,6 +183,9 @@ impl Moves {
     /// Opens a session in the app. Gives back its terminal, or none while it is waited for.
     pub fn move_in(&self, app: &Arc<Service>, q: &Move) -> Res<Option<String>> {
         let (client, key) = (q.client, &*q.key);
+        if let Some(options) = &q.options {
+            options.validate(client)?;
+        }
         let name = key_of(client, key);
         self.0.lock().problems.remove(&name);
         let here = app.terminals.agents()?;
@@ -218,7 +222,14 @@ impl Moves {
         let runs = !fork && host.is_some();
         let (title, called) = live.map_or((None, None), |s| (s.title, s.name));
         let title = title.or_else(|| known("title")).or(called).or_else(|| known("prompt"));
-        let how = Opening { resume: key.to_owned(), folder, title, fork, size: q.size };
+        let how = Opening {
+            options: q.options.clone(),
+            resume: key.to_owned(),
+            folder,
+            title,
+            fork,
+            size: q.size,
+        };
         let agent = app.pool.get()?.get(&owner.id)?;
         let opened = app.open_here(&agent, client, how, || {
             if old.as_ref().is_some_and(|old| js::truthy(old.get("packed"))) {

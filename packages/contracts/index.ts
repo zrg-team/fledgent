@@ -75,12 +75,14 @@ import {
   type StoredPage,
 } from './storage'
 import {
+  RunOptions,
   TerminalSize,
   type AgentTerminal,
   type CompactPage,
   type Matches,
   type SearchPage,
   type ListNews,
+  type RunModel,
   type TerminalAsk,
   type TerminalPage,
   type TerminalPart,
@@ -372,6 +374,7 @@ export const Agent = z.object({
     autoProfiles: z.boolean().optional(),
     /** Off: the Running page never asks GitHub for the CI runs. Missing means on. */
     builds: z.boolean().optional(),
+    runDefaults: z.record(Client, RunOptions).optional(),
   }),
   profiles: z.object(each(() => z.string().optional())),
   grow: Grow.optional(),
@@ -609,9 +612,20 @@ export const Request = z.discriminatedUnion('op', [
     .strict(),
   z
     .object({
+      op: z.literal('runDefaults'),
+      ...ref,
+      client: Client,
+      options: RunOptions,
+      /** Only an explicit choice in project settings changes the preferred client. */
+      makeDefault: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
       op: z.literal('launch'),
       ...ref,
       client: Client,
+      options: RunOptions.optional(),
       /** What the client starts with. Without it, the user types the first request. */
       task: z.string().trim().min(1).max(8000).optional(),
     })
@@ -744,6 +758,7 @@ export type AskReply = {
     | Market
     | MarketNote[]
     | MarketDetail
+    | RunModel[]
     | TerminalPart
     | TerminalPage
     | CompactPage[]

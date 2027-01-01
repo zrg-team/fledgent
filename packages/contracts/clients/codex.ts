@@ -21,6 +21,11 @@ export const codex = {
   logo: 'M7 20c-4-2-7-8-4-12 2-4 7-6 11-5 6 1 10 9 6 14-2 3-7 6-13 3ZM7 9l3 3-3 3m6 0h4',
   color: { dark: '#8a7bf0', light: '#6a5bd8' },
   program: 'codex',
+  run: {
+    cached: true,
+    models: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+    efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent', 'none'],
+  },
   resume: 'resume',
   keepsServersFor: 'all',
   readsSkills: true,
