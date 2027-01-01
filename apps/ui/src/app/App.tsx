@@ -36,7 +36,13 @@ export function App() {
   const { ctx, page, aim, editingIcon } = app
   const { a, db, go } = ctx
   const learner = app.outcome && db.agents.find((x) => x.id === app.outcome!.id)
-  const error = app.error && <ErrorNotice error={app.error} clear={app.clearError} />
+  const error = app.error && (
+    <ErrorNotice
+      error={app.error}
+      clear={app.clearError}
+      allow={a && (() => void ctx.send({ op: 'allowMoreSkills' }))}
+    />
+  )
   // An open dialog shows the problem itself.
   const onPage = !app.starting && !editingIcon && error
   const inAgent = !isMain(page) && !!a

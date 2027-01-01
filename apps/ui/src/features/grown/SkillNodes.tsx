@@ -21,6 +21,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { allNames, names } from '../../lib/clients'
 import { learnsAlone } from '../../lib/evaluation'
 import { AutoTag } from '../grow/AutoTag'
+import { SkillWarning } from '../grow/SkillWarning'
 import { TestNote } from '../grow/TestNote'
 import { originOf, type Skill } from './growing'
 import type { Open } from './model'
@@ -279,10 +280,15 @@ function Waits({ ctx, ways, tests }: { ctx: Ctx; ways: Way[]; tests: Tests }) {
   const { t, fmt } = useI18n()
   const fresh = ways.filter((w) => canTest(w) && !w.grown).length,
     { free } = tests
+  // Several can be too many together. One that does not fit alone says so in its own row.
+  const adds = ways.some((w) => w.held)
+    ? 0
+    : ways.filter((w) => !w.grown && (canTest(w) || w.state === 'ready')).length
   if (tests.run) return null
   return (
     <>
       <TestNote a={ctx.a} as={Line} />
+      <SkillWarning ctx={ctx} adds={adds} as={Line} />
       {!tests.client && ways.some(canTest) && (
         <Line kind="warn">{t('review.noClient', { clients: fmt.list(allNames, 'or') })}</Line>
       )}

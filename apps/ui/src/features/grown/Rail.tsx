@@ -1,5 +1,6 @@
 import {
   Check,
+  Clock,
   FilePenLine,
   FlaskConical,
   Minus,
@@ -64,10 +65,16 @@ export function StatePill({
   w,
   id,
 }: {
-  w: Pick<Way, 'state' | 'step' | 'steps' | 'before' | 'after' | 'trial'>
+  w: Pick<Way, 'state' | 'step' | 'steps' | 'before' | 'after' | 'trial' | 'held'>
   id?: string
 }) {
   const { t } = useI18n()
+  if (w.held)
+    return (
+      <Pill id={id} tone="ask" mark={<Clock />}>
+        {t('way.waitsForOk')}
+      </Pill>
+    )
   switch (w.state) {
     case 'asks':
     case 'line':

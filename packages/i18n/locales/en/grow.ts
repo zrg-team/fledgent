@@ -1,5 +1,7 @@
 export const grow = {
   allowMoreSkills: 'Allow more than 12 skills',
+  paused: 'New skills wait for your OK.',
+  pausedChoice: 'See the choice',
   title: 'Learn automatically',
   subtitle:
     'The project writes, updates and deletes without asking. To take a change back, use Undo on the Learned page.',
@@ -23,7 +25,8 @@ export const grow = {
   removed: '{count} deleted',
   left: {
     one: '{count} more section waits for a free place. Fledgent learns up to {most} skills automatically.',
-    other: '{count} more sections wait for a free place. Fledgent learns up to {most} skills automatically.',
+    other:
+      '{count} more sections wait for a free place. Fledgent learns up to {most} skills automatically.',
   },
   tag: 'auto',
   tagHint: 'The project wrote this and keeps it up to date',

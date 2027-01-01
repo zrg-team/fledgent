@@ -8,11 +8,13 @@ const { outputFiles } = await build({
     contents: [
       "import { renderToStaticMarkup } from 'react-dom/server.edge'",
       "import { I18nProvider } from './i18n/I18nProvider'",
-      "import { SkillWarning } from './app/AgentHeader'",
+      "import { SkillWarning } from './features/grow/SkillWarning'",
+      "import { StatePill } from './features/grown/Rail'",
+      "import { ErrorNotice } from './app/ErrorNotice'",
       "import { Projects } from './features/projects/Projects'",
       "import { AgentNode } from './features/grown/AgentNode'",
       'export const draw = (node, props) => {',
-      "  const Component = node === 'warning' ? SkillWarning : node === 'projects' ? Projects : AgentNode",
+      '  const Component = { warning: SkillWarning, pill: StatePill, error: ErrorNotice, projects: Projects }[node] ?? AgentNode',
       '  return renderToStaticMarkup(<I18nProvider><Component {...props}/></I18nProvider>)',
       '}',
       "export * from './features/grown/growing'",
@@ -133,6 +135,7 @@ const note = (id, text, more) => ({
 })
 const project = ({ rules = [], skills = [], checks = [], ...more } = {}) => ({
   ...{ rev: 1, pending: [], events: [], documents: { files: {}, drafts: [], at: 1 } },
+  settings: {},
   policy: { skills, rules, checks, automatic: [] },
   ...more,
 })
@@ -257,22 +260,24 @@ test('what waits has a row on the map, and a wire never ends at a skill without 
   assert.deepEqual(endsOf([], [], folds([])), ['skills~'])
 })
 
-test('the compatibility warning comes before skill 13, including a batch, in both languages', async () => {
-  const render = (count, drafts = [], allowed = undefined) => {
-    const skills = Array.from({ length: count }, (_, i) => ({ name: 's' + i }))
-    const a = {
-      policy: { skills },
-      settings: { allowMoreSkills: allowed },
-      documents: { drafts: drafts.map((name) => ({ name })) },
-    }
-    return draw('warning', { ctx: { a } })
-  }
-  assert.equal(render(11, ['s0', 'new']), '')
-  assert.match(render(12), /0\.21\.0/)
-  assert.match(render(12), /<button/)
-  assert.match(render(11, ['a', 'b']), /0\.21\.0/)
-  assert.equal(render(12, [], true), '')
-  assert.equal(render(13), '')
+const withSkills = (count, allowed) => ({
+  policy: { skills: Array.from({ length: count }, (_, i) => ({ name: 's' + i })) },
+  settings: { allowMoreSkills: allowed },
+})
+
+test('the choice about skill 13 is only where a skill is about to be added, in both languages', async () => {
+  const render = (count, adds, allowed) =>
+    draw('warning', { ctx: { a: withSkills(count, allowed) }, adds })
+  // A project that simply has 12 skills is told nothing.
+  assert.equal(render(12, 0), '')
+  assert.equal(render(11, 1), '')
+  assert.match(render(12, 1), /0\.21\.0/)
+  assert.match(render(12, 1), /<button/)
+  assert.match(render(11, 2), /0\.21\.0/)
+  assert.equal(render(11, 1, false), '')
+  assert.match(render(12, 1, false), /0\.21\.0/)
+  assert.equal(render(12, 1, true), '')
+  assert.equal(render(13, 1), '')
   await loadLocale('vi')
   for (const locale of ['en', 'vi']) {
     const warning = createTranslator(locale)('errors.skillCompatibility')
@@ -280,4 +285,32 @@ test('the compatibility warning comes before skill 13, including a batch, in bot
     assert.match(warning, /13/)
     assert.match(warning, locale === 'vi' ? /dự án/ : /projects/)
   }
+})
+
+test('a draft that waits for room says so in the list, and the others do not', () => {
+  const t = createTranslator('en')
+  const draft = (name) => ({
+    name,
+    description: name,
+    body: '## ' + name,
+    source_trajectories: ['docs/a.md#L1'],
+    origin: 'resource',
+  })
+  const held = (count, { allowed, name = 'new' } = {}) => {
+    const a = withSkills(count, allowed)
+    a.policy.skills = a.policy.skills.map((s) => ({ ...draft(s.name) }))
+    return waysOf({ ...a, rev: 1, documents: { drafts: [draft(name)] } }, t).find((w) => w.key === name)
+  }
+  assert.equal(held(12).held, true)
+  assert.match(draw('pill', { w: held(12) }), /Waits for your OK/)
+  for (const w of [held(11), held(12, { allowed: true }), held(12, { name: 's0' }), held(13)]) {
+    assert.ok(!w.held)
+    assert.doesNotMatch(draw('pill', { w }), /Waits for your OK/)
+  }
+})
+
+test('a refused change, such as an undo to 13 skills, offers the choice beside the reason', () => {
+  const error = { code: 'skillCompatibility', text: 'No room' }
+  assert.match(draw('error', { error, clear() {}, allow() {} }), /Allow more than 12 skills/)
+  assert.doesNotMatch(draw('error', { error: 'Other', clear() {}, allow() {} }), /Allow more/)
 })

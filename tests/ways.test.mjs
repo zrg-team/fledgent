@@ -33,6 +33,7 @@ const [early, late] = [skill('early', 3), skill('late', 8)]
 /** A project as the page gets it. */
 const project = ({ skills = [], drafts = [], ...more } = {}) => ({
   rev: 1,
+  settings: {},
   policy: { skills, rules: [], checks: [], automatic: [] },
   documents: { files: { [file]: { hash: 'a', lines: 9 } }, drafts, at: 1 },
   ...more,

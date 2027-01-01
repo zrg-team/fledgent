@@ -17,6 +17,7 @@ import { RuleText } from '../../components/RuleText'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { AutoTag } from '../grow/AutoTag'
+import { SkillWarning } from '../grow/SkillWarning'
 import { RuleDetails } from '../library/RuleDetails'
 import { originOf, type Skill } from './growing'
 import { Journey } from './Journey'
@@ -69,6 +70,7 @@ function OneSkill({ ctx, tests, open, test, w }: Props & { w: Way }) {
       >
         {w.label} {w.grown && <AutoTag of={w.grown.s} />}
       </DetailsTitle>
+      {w.held && <SkillWarning ctx={ctx} adds={1} />}
       <Journey ctx={ctx} w={w} tests={tests} open={open} test={test} />
       {(w.skill || w.grown) && (
         <div className="grownActions">

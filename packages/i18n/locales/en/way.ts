@@ -9,6 +9,7 @@ export const way = {
   tell_added: 'Answers got better, so your project has it now.',
 
   inLine: 'in line',
+  waitsForOk: 'Waits for your OK',
   untested: 'not tested',
   soon: 'tested soon',
   testNow: 'Test',

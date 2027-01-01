@@ -4,8 +4,9 @@ import type { Ctx } from '../../app/context'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { demo } from '../../services/api'
-import { LastResult } from '../grow/AutoState'
+import { LastResult, Line } from '../grow/AutoState'
 import { testProblem } from '../grow/problem'
+import { SkillPause } from '../grow/SkillWarning'
 import { type From, useGrow } from '../grow/useGrow'
 
 /**
@@ -39,8 +40,9 @@ export function LearnAlone({ ctx, from }: { ctx: Ctx; from: From }) {
 }
 
 const day = 86400000
-function State({ ctx: { a, send }, from }: { ctx: Ctx; from: From }) {
+function State({ ctx, from }: { ctx: Ctx; from: From }) {
   const { t, fmt } = useI18n()
+  const { a, send } = ctx
   const { documents: d, trial } = a,
     documents = from === 'documents'
   const files = Object.keys(d?.files ?? {}).length,
@@ -72,6 +74,7 @@ function State({ ctx: { a, send }, from }: { ctx: Ctx; from: From }) {
         </small>
       )}
       <LastResult a={a} from={from} />
+      <SkillPause ctx={ctx} as={Line} />
       {!!left && <small>{t('grow.left', { count: left, most: maxOwnSkills })}</small>}
       {problem && (
         <small className="autoProblem">

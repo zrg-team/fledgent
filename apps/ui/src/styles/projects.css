@@ -310,17 +310,22 @@ button.projectNow:hover {
 
 /* What is lost and what stays when an agent is deleted. */
 /* On every page of an agent whose folder is missing. */
-.notice.skillWarning,
 .notice.folderGone {
   flex: none;
   margin: 0 20px 12px;
 }
-.skillWarning .between {
+.skillWarning {
+  display: flex;
+  align-items: center;
   gap: 8px 16px;
   flex-wrap: wrap;
 }
-.skillWarning .between span {
-  flex: 1 1 360px;
+.skillWarning > span {
+  flex: 1 1 240px;
+}
+.skillWarning > .btn {
+  flex: none;
+  width: auto;
 }
 .folderGone code {
   overflow-wrap: anywhere;

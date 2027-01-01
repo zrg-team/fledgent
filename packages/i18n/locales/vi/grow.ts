@@ -2,6 +2,8 @@ import type { Translated } from '../../types'
 
 export const grow: Translated<'grow'> = {
   allowMoreSkills: 'Cho phép hơn 12 skill',
+  paused: 'Skill mới đang chờ bạn cho phép.',
+  pausedChoice: 'Xem lựa chọn',
   title: 'Tự động học',
   subtitle:
     'Dự án tự viết, cập nhật và xóa mà không hỏi. Muốn lấy lại, dùng Hoàn tác trong trang Đã học.',

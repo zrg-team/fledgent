@@ -9,6 +9,7 @@ import {
 import type { Translator } from '@fledgent/i18n'
 import { needsUser, sessionTest, usualSteps } from '../../lib/evaluation'
 import { rowsOf } from '../../lib/newSkills'
+import { oldRoom } from '../../lib/skillRoom'
 import { cameFrom, docFile, sessionClients, skillLabel } from '../../lib/skills'
 import { grownOf, type Grown } from './model'
 
@@ -57,6 +58,8 @@ export type Way = {
   grown?: Grown
   /** The project has it without a test, and tests it by itself. */
   soon?: boolean
+  /** It is new and waits, because the project has as many skills as an older window can read. */
+  held?: boolean
 }
 
 const keyOf = (s: Skill) => (s.origin === 'sleep' ? 'sessions' : s.name)
@@ -153,7 +156,11 @@ export function waysOf(a: View, t: Translator): Way[] {
     if (!known.has(w.key)) all.push(w)
     known.add(w.key)
   }
-  for (const w of all) w.grown ??= has.find((x) => x.key === w.key)?.grown
+  const full = oldRoom(a) <= 0
+  for (const w of all) {
+    w.grown ??= has.find((x) => x.key === w.key)?.grown
+    w.held = full && !w.grown && (open(w) || w.state === 'line' || w.state === 'ready')
+  }
   return all.sort(
     (x, y) =>
       Number(!!x.file) - Number(!!y.file) ||
