@@ -74,7 +74,8 @@
   min-height: 0;
   padding: 16px 0 3px;
 }
-.slGroup[data-first='true'] {
+.slGroup[data-first='true'],
+:where(.tmLine[data-kind='group'] + .tmLine) > .slGroup {
   padding-top: 4px;
 }
 .slFold {
