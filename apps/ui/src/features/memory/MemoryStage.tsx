@@ -99,6 +99,7 @@ export function MemoryStage({
                 key={c}
                 data-client={c}
                 data-tip={ownText(t, c, 'remembers') ?? t('memory.keeper')}
+                aria-label={`${names[c]} · ${fmt.number(count[c])}`}
                 aria-current={c === keeper || undefined}
                 onClick={() => openKeeper(c)}
               >

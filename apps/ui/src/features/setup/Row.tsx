@@ -53,38 +53,40 @@ export const Row = memo(function Row({
         </b>
         <small className="cut">{why}</small>
       </span>
-      {clients.map((c) => {
-        const side = sideOf(x, c),
-          skipped = skips(x, c),
-          words = skipped ? t('setup.skips') : side ? valueOf(t, x, side) : t('setup.lacks')
-        // Orange is what does not fit. Whoever is right stays calm.
-        const state = skipped || !side ? 'none' : learns(x, answer, c) ? 'wrong' : 'has'
-        const body = (
-          <>
-            {skipped ? <CircleSlash2 /> : side ? single && <Check /> : <Minus />}
-            <span className="cut">{words}</span>
-          </>
-        )
-        const i = side ? x.sides.indexOf(side) : -1,
-          text = side && !single ? (side.text ?? words) : undefined
-        return free && !single && side ? (
-          <button
-            key={c}
-            className="mmCell"
-            data-client={names[c]}
-            data-pick
-            aria-pressed={answer === i}
-            title={text}
-            onClick={() => pick(x.id, i)}
-          >
-            {body}
-          </button>
-        ) : (
-          <span key={c} className="mmCell" data-client={names[c]} data-is={state} title={text}>
-            {body}
-          </span>
-        )
-      })}
+      <div className="mmCells">
+        {clients.map((c) => {
+          const side = sideOf(x, c),
+            skipped = skips(x, c),
+            words = skipped ? t('setup.skips') : side ? valueOf(t, x, side) : t('setup.lacks')
+          // Orange is what does not fit. Whoever is right stays calm.
+          const state = skipped || !side ? 'none' : learns(x, answer, c) ? 'wrong' : 'has'
+          const body = (
+            <>
+              {skipped ? <CircleSlash2 /> : side ? single && <Check /> : <Minus />}
+              <span className="cut">{words}</span>
+            </>
+          )
+          const i = side ? x.sides.indexOf(side) : -1,
+            text = side && !single ? (side.text ?? words) : undefined
+          return free && !single && side ? (
+            <button
+              key={c}
+              className="mmCell"
+              data-client={names[c]}
+              data-pick
+              aria-pressed={answer === i}
+              title={text}
+              onClick={() => pick(x.id, i)}
+            >
+              {body}
+            </button>
+          ) : (
+            <span key={c} className="mmCell" data-client={names[c]} data-is={state} title={text}>
+              {body}
+            </span>
+          )
+        })}
+      </div>
       {free && single ? (
         <span className="mmEnd mmPicks" data-picked={answer === 0 || answer === 'leave' || undefined}>
           <button aria-pressed={answer === 0} onClick={() => pick(x.id, 0)}>
@@ -132,15 +134,17 @@ export const LoneRow = memo(function LoneRow({
         </b>
         <small className="cut">{about.ago(x.at)}</small>
       </span>
-      {clients.map((c) => {
-        const has = x.clients.includes(c)
-        return (
-          <span key={c} className="mmCell" data-client={names[c]} data-is={has ? 'has' : 'none'}>
-            {has ? <Check /> : <Minus />}
-            <span className="cut">{t(has ? 'setup.has' : 'setup.lacks')}</span>
-          </span>
-        )
-      })}
+      <div className="mmCells">
+        {clients.map((c) => {
+          const has = x.clients.includes(c)
+          return (
+            <span key={c} className="mmCell" data-client={names[c]} data-is={has ? 'has' : 'none'}>
+              {has ? <Check /> : <Minus />}
+              <span className="cut">{t(has ? 'setup.has' : 'setup.lacks')}</span>
+            </span>
+          )
+        })}
+      </div>
       <span className="mmEnd">
         <ArrowRight />
         <b className="cut">{t('setup.allGet')}</b>

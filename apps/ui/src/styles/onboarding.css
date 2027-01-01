@@ -347,14 +347,14 @@ p.obQuiet {
   animation: obPop 0.45s var(--ease);
 }
 .obClients {
+  --client-size: min(var(--plate), 20cqw);
+  --client-column: max(var(--client-size), clamp(68px, 13cqw, 140px));
   display: grid;
-  grid-template-rows: auto auto auto;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--client-column)), 1fr));
   gap: 0 clamp(8px, 2.4cqw, 34px);
   width: 100%;
 }
-/* The rows are the same for everybody, so all stand on one line. */
+/* Keep the plates level even when the answer bubbles have different heights. */
 .obClient {
   display: grid;
   grid-row: span 3;
@@ -385,8 +385,8 @@ p.obQuiet {
   position: relative;
   display: grid;
   place-items: center;
-  width: var(--plate);
-  height: var(--plate);
+  width: var(--client-size);
+  height: var(--client-size);
   border-radius: 26%;
   background: var(--surface);
   box-shadow:
@@ -399,8 +399,8 @@ p.obQuiet {
     background-color 0.5s;
 }
 .obPlate .clientLogo svg {
-  width: calc(var(--plate) * 0.46);
-  height: calc(var(--plate) * 0.46);
+  width: calc(var(--client-size) * 0.46);
+  height: calc(var(--client-size) * 0.46);
 }
 .obFuture .obPlate {
   background: none;
@@ -411,11 +411,11 @@ p.obQuiet {
 .obPlate.obSome {
   grid-template-columns: auto auto;
   place-content: center;
-  gap: calc(var(--plate) * 0.12);
+  gap: calc(var(--client-size) * 0.12);
 }
 .obSome > svg {
-  width: calc(var(--plate) * 0.27);
-  height: calc(var(--plate) * 0.27);
+  width: calc(var(--client-size) * 0.27);
+  height: calc(var(--client-size) * 0.27);
 }
 .obFuture .obName {
   color: var(--muted);
@@ -435,6 +435,8 @@ p.obQuiet {
   display: grid;
   justify-items: center;
   margin-top: 9px;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 .obName b {
   font-size: 14px;
@@ -875,6 +877,7 @@ button:hover > .obFolder .obInside {
 .obLogos {
   display: inline-flex;
   flex: none;
+  flex-wrap: wrap;
   gap: 5px;
 }
 .obLogos .clientLogo svg {
@@ -941,8 +944,8 @@ button:hover > .obFolder .obInside {
   grid-template-columns: 34px minmax(0, 1fr) auto 57px;
   gap: 13px;
   width: 100%;
-  height: 54px;
-  padding: 0 12px;
+  min-height: 54px;
+  padding: 8px 12px;
   border-radius: 11px;
   text-align: left;
 }
@@ -1218,37 +1221,29 @@ button:hover > .obFolder .obInside {
   position: absolute;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: -22px;
-  border-radius: 13px;
+  width: var(--plate-size);
+  height: var(--plate-size);
+  translate: -50% -50%;
+  border-radius: 29%;
   background: var(--shade);
   box-shadow: inset 0 0 0 1.5px var(--hair2);
-  animation: artLit 3.6s calc(var(--n) * 1.2s) infinite;
+  animation: artLit var(--round-time) infinite;
 }
-.artSync > span:nth-of-type(1) {
-  top: 26px;
-  left: 100px;
-}
-.artSync > span:nth-of-type(2) {
-  top: 90px;
-  left: 156px;
-}
-.artSync > span:nth-of-type(3) {
-  top: 90px;
-  left: 44px;
+.artSync .clientLogo svg {
+  width: min(17px, calc(var(--plate-size) * 0.6));
+  height: min(17px, calc(var(--plate-size) * 0.6));
 }
 .artSync > i {
   position: absolute;
-  top: -8px;
-  left: -8px;
+  inset: 0 auto auto 0;
   width: 16px;
   height: 16px;
   border-radius: 4px;
   background: var(--accent);
   box-shadow: 0 0 20px var(--accent);
-  translate: 44px 90px;
-  animation: artRound 3.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+  offset-path: var(--track);
+  offset-rotate: 0deg;
+  animation: artRound var(--round-time) linear infinite;
 }
 @keyframes artLit {
   0%,
@@ -1262,18 +1257,8 @@ button:hover > .obFolder .obInside {
   }
 }
 @keyframes artRound {
-  0%,
-  10%,
-  100% {
-    translate: 100px 26px;
-  }
-  33%,
-  43% {
-    translate: 156px 90px;
-  }
-  66%,
-  76% {
-    translate: 44px 90px;
+  to {
+    offset-distance: 100%;
   }
 }
 .artGrow {
@@ -1586,8 +1571,16 @@ button:hover > .obFolder .obInside {
   flex: none;
 }
 .mmBox {
-  --cell: minmax(94px, 136px);
-  --end: minmax(120px, 176px);
+  --cell-min: 94px;
+  --cell-max: 136px;
+  --end-min: 120px;
+  --end-max: 176px;
+  --mm-gap: 12px;
+  /* The icon, topic and padding take 174px before client columns and the answer. */
+  --mm-width: calc(
+    174px + var(--end-min) + var(--clients) * var(--cell-min) + (var(--clients) + 2) * var(--mm-gap)
+  );
+  --mm-head: 34px;
   position: relative;
   flex: 0 1 auto;
   align-self: stretch;
@@ -1654,16 +1647,25 @@ button:hover > .obFolder .obInside {
 .mmHeads,
 .mmRow {
   display: grid;
-  grid-template-columns: 32px minmax(120px, 1fr) repeat(3, var(--cell)) var(--end);
+  grid-template-columns: 32px minmax(120px, 1fr)
+    repeat(var(--clients), minmax(var(--cell-min), var(--cell-max)))
+    minmax(var(--end-min), var(--end-max));
   align-items: center;
-  gap: 0 12px;
+  column-gap: var(--mm-gap);
+}
+.mmHeads,
+.mmRow,
+.mmPart {
+  min-width: var(--mm-width);
 }
 .mmHeads {
-  flex: none;
-  height: 34px;
-  margin: 0 8px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: var(--mm-head);
   padding: 0 10px 0 12px;
   border-bottom: 1px solid var(--hair);
+  background: var(--nav);
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -1686,14 +1688,16 @@ button:hover > .obFolder .obInside {
   flex: 0 1 auto;
   min-height: 0;
   padding: 0 calc(8px - var(--bar)) 10px 8px;
-  overflow: hidden auto;
+  overflow: auto;
   overflow-anchor: none;
   scrollbar-gutter: stable;
-  outline: none;
+}
+.mmList:focus-visible {
+  outline-offset: -2px;
 }
 .mmPart {
   position: sticky;
-  top: 0;
+  top: var(--mm-head);
   z-index: 3;
   height: 36px;
   padding: 9px 12px 0;
@@ -1732,9 +1736,16 @@ button:hover > .obFolder .obInside {
 .mmOpen:focus-visible {
   outline-offset: -2px;
 }
-.mmRow > :not(.mmOpen, .mmPicks, [data-pick]) {
+.mmRow > :not(.mmOpen, .mmPicks, .mmCells) {
   position: relative;
   pointer-events: none;
+}
+.mmCells {
+  display: contents;
+  pointer-events: none;
+}
+.mmCells > button {
+  pointer-events: auto;
 }
 .mmIcon {
   display: grid;
@@ -1889,8 +1900,8 @@ button:hover > .obFolder .obInside {
   opacity: 1;
   scale: 1;
 }
-[data-fixing] .mmRow > .mmCell[data-is='none'],
-[data-fixing] .mmRow > .mmCell[data-is='wrong'] {
+[data-fixing] .mmCell[data-is='none'],
+[data-fixing] .mmCell[data-is='wrong'] {
   border-color: var(--hair2);
   color: var(--muted);
 }
@@ -1977,12 +1988,11 @@ button:hover > .obFolder .obInside {
     display: none;
   }
   .mmBox {
-    --cell: minmax(84px, 108px);
-    --end: 148px;
-  }
-  .mmHeads,
-  .mmRow {
-    column-gap: 9px;
+    --cell-min: 84px;
+    --cell-max: 108px;
+    --end-min: 148px;
+    --end-max: 148px;
+    --mm-gap: 9px;
   }
   .mmPicks button {
     padding: 0 8px;
@@ -2088,60 +2098,58 @@ button:hover > .obFolder .obInside {
     font-size: 11.5px;
   }
   /* The clients go below what they are about, each with its name. */
+  .mmBox {
+    --mm-width: 0px;
+    --mm-head: 0px;
+  }
   .mmHeads {
     display: none;
   }
   .mmRow {
-    grid-template-rows: auto auto;
-    grid-template-columns: 32px repeat(3, minmax(0, 1fr));
+    grid-template:
+      'icon name answer' auto
+      'cells cells cells' auto / 32px minmax(0, 2fr) minmax(0, 1fr);
     align-content: center;
     gap: 7px 10px;
-    height: 104px;
+    min-height: 104px;
+    height: auto;
+    padding-block: 10px;
   }
   .mmRow > .mmName {
-    grid-column: 2 / 4;
+    grid-area: name;
   }
   .mmRow > .mmEnd {
-    grid-row: 1;
-    grid-column: 4;
+    grid-area: answer;
     justify-content: flex-end;
   }
-  .mmRow[data-two] > .mmName {
-    grid-column: 2 / 3;
-  }
-  .mmRow[data-two] > .mmEnd {
-    grid-column: 3 / 5;
+  .mmRow[data-two] {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 2fr);
   }
   .mmRow > .mmIcon {
-    grid-row: 1;
+    grid-area: icon;
   }
-  .mmRow > .mmCell {
-    grid-row: 2;
-    align-items: center;
-    height: 42px;
-    margin-top: 14px;
+  .mmCells {
+    display: grid;
+    grid-area: cells;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 76px), 1fr));
+    gap: 7px 10px;
   }
-  .mmRow > .mmCell:nth-child(4) {
-    grid-column: 2;
+  .mmCells > .mmCell {
+    height: 28px;
+    margin-top: 16px;
   }
-  .mmRow > .mmCell:nth-child(5) {
-    grid-column: 3;
-  }
-  .mmRow > .mmCell:nth-child(6) {
-    grid-column: 4;
-  }
-  .mmRow > .mmCell::before {
+  .mmCells > .mmCell::before {
     content: attr(data-client);
     position: absolute;
     top: -16px;
     left: 0;
+    max-width: 100%;
+    overflow: hidden;
     color: var(--muted);
     font-size: 11px;
     font-weight: 450;
+    text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .mmRow > .mmCell {
-    height: 28px;
   }
 }
 /* The names of five steps would touch each other. */

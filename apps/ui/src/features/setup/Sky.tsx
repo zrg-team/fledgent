@@ -127,7 +127,8 @@ export function Sky({
       if (core) {
         const r = core.getBoundingClientRect(),
           end = here({ x: r.left + r.width / 2, y: r.top + 4 })
-        for (const [id, link] of Object.entries(now.current)) {
+        const links: Record<string, Link> = { ...now.current, 'future-clients': 'off' }
+        for (const [id, link] of Object.entries(links)) {
           const foot = node(id + '-foot')
           if (!foot || !r.width) continue
           const f = foot.getBoundingClientRect()
@@ -186,11 +187,15 @@ export function Sky({
       if (!quiet && !frame) frame = requestAnimationFrame(picture)
     }
     frame = requestAnimationFrame(picture)
-    const size = new ResizeObserver(() => still.current?.())
+    const redraw = () => still.current?.()
+    const root = el.parentElement
+    const size = new ResizeObserver(redraw)
     size.observe(el)
+    root?.addEventListener('scroll', redraw, { capture: true, passive: true })
     return () => {
       cancelAnimationFrame(frame)
       size.disconnect()
+      root?.removeEventListener('scroll', redraw, true)
       listen()
     }
   }, [])

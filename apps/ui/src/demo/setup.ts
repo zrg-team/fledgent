@@ -1,4 +1,11 @@
-import type { FolderLook, FoundFolder, MemoryPage, Request, View } from '@fledgent/contracts'
+import {
+  clients,
+  type FolderLook,
+  type FoundFolder,
+  type MemoryPage,
+  type Request,
+  type View,
+} from '@fledgent/contracts'
 import { folderAt, folders, type Sample } from './folders'
 import { shareMemory } from './memory'
 import { fateOf, settleSample } from './sync'
@@ -27,7 +34,7 @@ export async function lookIn(root: string, agents: View[]): Promise<FolderLook> 
     agent: agents.find((a) => a.root === root)?.id,
     found: f ? brief(f) : { path: root, name, clients: [], sessions: 0, used: 0, memories: 0 },
     place: f?.notes.length ? place + root : undefined,
-    sync: { clients: ['claude', 'codex', 'opencode'], same: f?.same ?? 0, gaps },
+    sync: { clients: [...clients], same: f?.same ?? 0, gaps },
   }
 }
 /** The memories of these folders can be read, too. */

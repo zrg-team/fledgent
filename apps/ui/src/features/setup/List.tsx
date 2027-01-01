@@ -1,5 +1,13 @@
 import { clients as every, type Client, type Memory, type Mismatch } from '@fledgent/contracts'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { Logo } from '../../components/Logo'
 import { Filters } from '../../components/shelf/Filters'
 import { SearchBox } from '../../components/shelf/SearchBox'
@@ -146,7 +154,11 @@ export function List({
     { id: 'memory' as const, name: t('setup.part_memory'), count: lone.length },
   ].filter((x) => x.count)
   return (
-    <section className="obBox mmBox" data-fixing={fixing || undefined}>
+    <section
+      className="obBox mmBox"
+      data-fixing={fixing || undefined}
+      style={{ '--clients': Math.max(1, clients.length) } as CSSProperties}
+    >
       <div className="toolRow">
         <Filters label={t('setup.kind')} items={tabs} chosen={tab} choose={go} />
         {list.length + lone.length > many && (
@@ -170,25 +182,23 @@ export function List({
         </div>
       )}
       {tab === 'memory' && <p className="mmAbout">{t('setup.memoryAbout')}</p>}
-      <div className="mmHeads" aria-hidden="true">
-        <span />
-        <span />
-        {clients.map((c) => (
-          <span key={c}>
-            <Logo index={every.indexOf(c)} />
-            <b className="cut">{names[c]}</b>
-          </span>
-        ))}
-        <span>{t('setup.nowCounts')}</span>
-      </div>
-      <div className="mmList" key={tab + now} tabIndex={-1}>
+      <div className="mmList" key={tab + now} tabIndex={0} role="region" aria-label={t('setup.step_look')}>
+        <div className="mmHeads" aria-hidden="true">
+          <span />
+          <span />
+          {clients.map((c) => (
+            <span key={c}>
+              <Logo index={every.indexOf(c)} />
+              <b className="cut">{names[c]}</b>
+            </span>
+          ))}
+          <span>{t('setup.nowCounts')}</span>
+        </div>
         {parts.map((p) => {
           const more = { chosen, name: p.name, count: fmt.number(p.list.length + p.lone.length) }
           return p.lone.length ? (
             <Part key={p.id} {...more} list={p.lone}>
-              {(x) => (
-                <LoneRow key={x.id} x={x} clients={clients} chosen={chosen === x.id} open={open} />
-              )}
+              {(x) => <LoneRow key={x.id} x={x} clients={clients} chosen={chosen === x.id} open={open} />}
             </Part>
           ) : (
             <Part key={p.id} {...more} list={p.list}>
@@ -226,8 +236,11 @@ function Part<X extends { id: string }>({
   children: (x: X) => ReactNode
 }) {
   const keys = useMemo(() => list.map((x) => x.id), [list])
-  const rows = useRows(keys, () => high)
-  rows.lid = lid
+  const rows = useRows(keys, () => high, {
+    changed(rows) {
+      rows.lid = lid + (rows.box?.querySelector<HTMLElement>('.mmHeads')?.offsetHeight ?? 0)
+    },
+  })
   rows.among = true
   // Its details take a part of the room, and then every row is higher. It stays in sight, also when
   // they are closed again.

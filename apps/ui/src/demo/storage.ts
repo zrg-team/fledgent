@@ -31,10 +31,12 @@ const other = '~/Projects/marketing-site'
 
 /** Figures that look random and are the same at every start. */
 const chance = (i: number) => (Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1000) / 1000
+const otherClients = clients.slice(1)
 
 function session(i: number): StoredSession {
   const n = i % 5
-  const client = clients[chance(i + 3) < 0.6 ? 0 : chance(i + 9) < 0.7 ? 1 : 2]
+  const otherClient = otherClients[Math.floor(chance(i + 9) * otherClients.length)]
+  const client = chance(i + 3) < 0.6 ? clients[0] : (otherClient ?? clients[0])
   const old = Math.floor(chance(i) ** 2.2 * 96 * day) + i * 60000
   const helper = client === 'codex' && chance(i + 20) < 0.35
   const bytes = Math.round((helper ? 0.2 : 1.5 + chance(i + 7) ** 4 * 240) * 1e6)

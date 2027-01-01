@@ -334,10 +334,16 @@ summary.partHead:focus-visible {
 /* The names of the clients have different lengths. */
 .seg.clientSeg {
   justify-self: stretch;
+  flex-wrap: wrap;
 }
 .seg.clientSeg button {
   flex: 1 1 auto;
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
   padding-inline: 7px;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .clientSeg [aria-pressed='true'] .clientLogo svg {
   color: var(--accent);

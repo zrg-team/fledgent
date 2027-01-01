@@ -8,17 +8,36 @@ const nth = (i: number, more: Record<string, string | number> = {}) =>
 
 /** A note goes round, and lights up everybody it reaches. */
 export function SyncArt({ clients }: { clients: readonly Client[] }) {
+  const points = clients.map((_, i) => {
+    const angle = (i / clients.length - 0.25) * Math.PI * 2
+    return [Math.round(100 + 68 * Math.cos(angle)), Math.round(60 + 37 * Math.sin(angle))]
+  })
+  const track = points.length > 1 ? 'M' + points.map((point) => point.join(' ')).join(' L') + ' Z' : ''
+  const style = {
+    '--plate-size': Math.min(44, 204 / Math.max(1, clients.length)) + 'px',
+    '--round-time': Math.max(3.6, clients.length * 1.2) + 's',
+    '--track': track ? `path("${track}")` : undefined,
+  } as CSSProperties
   return (
-    <span className="artSync">
-      <svg viewBox="0 0 200 120">
-        <path d="M100 26 L44 90 L156 90 Z" />
-      </svg>
-      {clients.slice(0, 3).map((c, i) => (
-        <span key={c} style={nth(i)}>
+    <span className="artSync" style={style}>
+      {track && (
+        <svg viewBox="0 0 200 120">
+          <path d={track} />
+        </svg>
+      )}
+      {clients.map((c, i) => (
+        <span
+          key={c}
+          style={{
+            left: points[i]![0],
+            top: track ? points[i]![1] : 60,
+            animationDelay: i * 1.2 + 's',
+          }}
+        >
           <Logo index={every.indexOf(c)} />
         </span>
       ))}
-      <i />
+      {track && <i />}
     </span>
   )
 }

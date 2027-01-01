@@ -1,4 +1,4 @@
-import { clients, type Client, type GuideFile, type Guides } from '@fledgent/contracts'
+import { clientFacts, clients, type Client, type GuideFile, type Guides } from '@fledgent/contracts'
 
 const file = (
   label: string,
@@ -44,7 +44,7 @@ const projects: Record<string, GuideFile[]> = {
       'AGENTS.md',
       'usual',
       'project',
-      ['claude', 'codex', 'opencode'],
+      clients.filter((c) => clientFacts[c].guide.names.includes('AGENTS.md')),
       '# payments-api\n\n- {{demo.ruleApiShape}}\n- {{demo.ruleIntegration}}',
     ),
   ],
@@ -55,6 +55,6 @@ export function sampleGuides(id: string): Guides {
   const own = projects[id] ?? []
   return {
     files: [...own, ...home],
-    without: own.length ? [] : [...clients],
+    without: clients.filter((c) => !own.some((f) => f.clients.includes(c))),
   }
 }

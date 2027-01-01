@@ -555,14 +555,17 @@ section + section > .memPart {
   justify-self: end;
 }
 .memStage[data-tight] > .memFoot {
-  grid-template: 'legend tools' auto 'field field' auto / 1fr auto;
+  grid-template: 'legend tools' auto 'field field' auto / minmax(0, 1fr) auto;
 }
 .memLegend {
   display: grid;
   grid-area: legend;
   justify-self: start;
   gap: 1px;
+  max-width: 100%;
+  max-height: min(164px, 27vh);
   padding: 4px;
+  overflow: auto;
   border-radius: 12px;
   background: color-mix(in oklab, var(--surface) 92%, transparent);
   box-shadow:
@@ -603,6 +606,7 @@ section + section > .memPart {
 }
 .memStage[data-tight] .memLegend {
   display: flex;
+  flex-wrap: wrap;
   padding: 3px;
 }
 .memStage[data-tight] .memLegend b {

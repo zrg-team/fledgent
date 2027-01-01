@@ -1,4 +1,5 @@
 import {
+  clients,
   each,
   type Client,
   type FolderLook,
@@ -20,8 +21,7 @@ export type Sample = Omit<FoundFolder, 'name' | 'memories'> & {
 const day = 24 * 3600000,
   now = Date.now()
 const before = (days: number) => now - days * day
-const everybody: Client[] = ['claude', 'codex', 'opencode'],
-  others: Client[] = ['codex', 'opencode']
+const others: Client[] = ['codex', 'opencode']
 
 /** What a folder has of its own, so that two folders never share an ID. */
 let made = 0
@@ -40,7 +40,7 @@ function byRule(sides: SyncSide[]): Gap['by'] {
   }
   return { newer, most: best((s) => s.clients.length), ...each(at) }
 }
-const lacking = (sides: SyncSide[]) => everybody.filter((c) => !sides.some((s) => s.clients.includes(c)))
+const lacking = (sides: SyncSide[]) => clients.filter((c) => !sides.some((s) => s.clients.includes(c)))
 
 /** The two files with instructions say something different. `right`: the project itself shows which. */
 function differs(
@@ -56,7 +56,13 @@ function differs(
   ]
   return {
     ...{ id: idOf(), area: 'instructions', scope: 'project', state: 'differs', how: 'tell' },
-    ...{ title: texts[0], sides, without: [], safe: right !== undefined, choice: right === undefined },
+    ...{
+      title: texts[0],
+      sides,
+      without: lacking(sides),
+      safe: right !== undefined,
+      choice: right === undefined,
+    },
     ...(right === undefined
       ? { by: byRule(sides), likely: { side: byRule(sides)!.newer!, why: 'later' } }
       : { likely: { side: right, why: 'project' } }),
@@ -104,12 +110,12 @@ function open(): Gap[] {
         title: 'deploy',
         how: 'tell',
       },
-      ...{ sides: deploy, without: [], files: ['SKILL.md'], safe: false, choice: true },
+      ...{ sides: deploy, without: lacking(deploy), files: ['SKILL.md'], safe: false, choice: true },
       ...{ by: byRule(deploy), likely: { side: 0, why: 'later' } },
     },
     {
       ...{ id: idOf(), area: 'servers', scope: 'user', state: 'differs', title: 'sentry' },
-      ...{ sides: sentry, without: [], safe: false, choice: false },
+      ...{ sides: sentry, without: lacking(sentry), safe: false, choice: false },
       parts: [{ what: 'version', names: [] }],
     },
   ]
@@ -138,7 +144,7 @@ function whole(): Gap {
   }
   return {
     ...{ id: idOf(), area: 'instructions', scope: 'project', state: 'unread', title: 'docs/style.md' },
-    ...{ sides: [{ ...side, at: before(60) }], without: others, whole: 14 },
+    ...{ sides: [{ ...side, at: before(60) }], without: lacking([side]), whole: 14 },
     ...{ how: 'tell', safe: true, choice: false },
   }
 }
@@ -171,12 +177,12 @@ const parts = () =>
 
 /** Titles that the memories of the other samples have, too. */
 const usual = ['scroll', 'cursor', 'flags', 'phone', 'migrations', 'designs', 'small', 'checks']
-const note = (title: string, i: number, clients: Client[]): Memory => ({
+const note = (title: string, i: number, clients: readonly Client[]): Memory => ({
   ...{ id: 'found' + ++made, place: '', kind: 'project', title, text: '', edits: true },
   ...{ clients: [clients[i % clients.length]!], hows: ['note'], at: before(1 + ((i * 13) % 170)) },
 })
 /** So many memories, each known to one client only. */
-const notes = (count: number, clients: Client[]) =>
+const notes = (count: number, clients: readonly Client[]) =>
   Array.from({ length: count }, (_, i) => {
     const area = names[i % names.length]!,
       topic = (Math.floor(i / names.length) + i * 7) % 12
@@ -212,7 +218,7 @@ export const folders = [
     '~/Projects/shop-web',
     0,
     102,
-    [...everybody],
+    [...clients],
     41,
     [...open(), ...proven(), ...missing(), whole()],
     notes(55, ['claude', 'codex']),
@@ -221,10 +227,10 @@ export const folders = [
     '~/Work/client-portal',
     1,
     1340,
-    [...everybody],
+    [...clients],
     1130,
     [...open(), ...proven(), ...missing(), whole(), ...parts()],
-    notes(918, everybody),
+    notes(918, clients),
   ),
   folder(
     '~/Projects/marketing-site',
