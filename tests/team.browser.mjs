@@ -1512,9 +1512,14 @@ test(
     await l('.ask button[type=submit]:enabled').waitFor()
     await l('.ask textarea').press('Enter')
     const busy = l('.asked[aria-busy=true] .answerText')
-    await busy.getByText('Checking 13 tasks.').waitFor({ timeout: 16000 })
+    await busy.getByText('Reviewing the task list.').waitFor({ timeout: 16000 })
+    assert.doesNotMatch(await busy.innerText(), /summary|private-|secret-|Calling fledgent/)
+    assert.equal(await busy.locator('.typingDots').count(), 1)
     const [chat] = (await w.ask({ op: 'teamRead', id, history: true })).questions
     const advance = () => w.ask({ op: 'terminalWrite', id: chat.answers[0].session, text: 'y' })
+    await advance()
+    await busy.getByText('Checking 13 tasks.').waitFor()
+    assert.doesNotMatch(await busy.innerText(), /Reviewing the task list|summary/)
     const rpc = (op) =>
       page.waitForResponse(
         (r) =>
@@ -1551,7 +1556,7 @@ test(
     const visible = await done.innerText()
     assert.equal(visible.match(/Task \d needs review\./g)?.length, 9)
     assert.equal(visible.match(/Checking 13 tasks\./g)?.length, 1)
-    assert.doesNotMatch(visible, /secret-input|secret-output|Called fledgent/)
+    assert.doesNotMatch(visible, /Reviewing the task list|summary|private-|secret-|Called fledgent/)
     assert.equal(await done.locator('.typingDots').count(), 0)
     assert.equal((await w.ask({ op: 'terminalList' })).length, 1)
     await l('.newQuestion').click()

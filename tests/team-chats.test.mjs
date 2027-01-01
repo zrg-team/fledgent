@@ -297,21 +297,34 @@ test(
   { timeout: 55000 },
   async (t) => {
     const { w, id, ask, read, finish, log } = await chat(t, 2)
-    await ask('q-start', 'Remaining tasks')
+    await ask('q-start', 'Split the review')
+    await finish()
+    await ask('q-review', 'Remaining tasks')
     const replies = async () => (await read()).questions[0].answers
     const live = async (text) => {
       const answers = await replies()
       return answers.every((a) => a.partial === text && a.state === 'working') && answers
     }
-    const pair = await until(() => live('Checking 13 tasks.'), 'progress before tools', 16000)
+    const pair = await until(
+      () => live('Reviewing the task list.'),
+      'visible terminal summary',
+      16000,
+    )
+    assert.ok(
+      log()
+        .slice(2)
+        .every((turn) => turn.input.startsWith('[Teammate replies')),
+    )
     const advance = (a) => w.ask({ op: 'terminalWrite', id: a.session, text: 'y' })
+    await Promise.all(pair.map(advance))
+    await until(() => live('Checking 13 tasks.'), 'transcript takes over from summary', 10000)
     await Promise.all(pair.map(advance))
     await until(
       () => live('Checking 13 tasks.\n\n9 tasks remain'),
       'terminal text after tools',
       10000,
     )
-    await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-start' })
+    await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-review' })
     await advance(pair[0])
     await until(async () => (await replies())[0].state === 'done', 'first member done', 8000)
     assert.equal((await w.ask({ op: 'terminalList' })).length, 2)
@@ -334,7 +347,7 @@ test(
     // Recreate an old session whose terminal continued beyond the saved message.
     const file = path.join(w.env.FLEDGENT_HOME, 'teams', id, 'chats', 'chat-q-start.json')
     const expected = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const a = expected.messages[0].answers[0]
+    const a = expected.messages[1].answers[0]
     const session = expected.participants.find((p) => p.agentId === a.member).sessionId
     const native = path.join(w.env.CLAUDE_CONFIG_DIR, 'projects', 'demo', session + '.jsonl')
     const transcript = fs
@@ -360,7 +373,7 @@ test(
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected)
     assert.equal((await enter()).repaired, false)
     assert.equal((await w.ask({ op: 'terminalList' })).length, 0)
-    assert.equal(log().length, 2)
+    assert.equal(log().length, 4)
   },
 )
 

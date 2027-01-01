@@ -103,17 +103,29 @@ function accept(input) {
   // Claude can report idle between MCP calls, and can render the final
   // answer in the terminal before flushing the corresponding JSONL line.
   if(input.endsWith('Remaining tasks')) {
-    process.stdout.write('❯ '+input+'\r\n\r\n  Called fledgent 12 times\r\n\r\n● Checking 13 tasks.\r\n')
-    row('assistant',[{type:'text',text:'Checking 13 tasks.'}],'tool_use')
-    status('idle')
+    // A public summary exists only on screen. Neither the private block nor
+    // the adjacent colored tool status belongs in chat.
+    const say='\x1b[38;2;255;255;255m● \x1b[m'
+    const gray='\x1b[38;2;168;168;168m'
+    row('assistant',[{type:'thinking',thinking:'private-reasoning'},{type:'tool_use',name:'Read',id:'start',input:{message:'secret-input'}}],'tool_use')
+    process.stdout.write('\x1b[?1049h\x1b[38;2;168;168;168;48;2;50;50;50m❯ \x1b[38;2;255;255;255m'+input.replaceAll('\n','\r\n  ')+'\x1b[m\r\n\r\n'+
+      '\x1b[38;2;255;107;128m● \x1b[mMCP task private-operation failed.\r\n\r\n'+
+      say+'Reviewing the task list.\r\n  '+gray+'·\u00a0summary\x1b[m\r\n\r\n'+
+      gray+'● \x1b[mCalling fledgent 3 times\r\n')
     pending=()=>{
-      row('assistant',[{type:'tool_use',name:'Read',id:'tasks',input:{message:'secret-input'}}],'tool_use')
-      row('user',[{type:'tool_result',tool_use_id:'tasks',content:'secret-output'}])
-      process.stdout.write('  Called fledgent 2 times\r\n\r\n● 9 tasks remain')
+      row('user',[{type:'tool_result',tool_use_id:'start',content:'secret-output'}])
+      process.stdout.write('  Called fledgent 12 times\r\n\r\n'+say+'Checking 13 tasks.\r\n')
+      row('assistant',[{type:'text',text:'Checking 13 tasks.'}],'tool_use')
+      status('idle')
       pending=()=>{
-        const text='9 tasks remain.\n\n'+Array.from({length:9},(_,i)=>'- Task '+(i+1)+' needs review.').join('\n')
-        row('assistant',[{type:'text',text}],'end_turn')
-        status('idle')
+        row('assistant',[{type:'tool_use',name:'Read',id:'tasks',input:{message:'secret-input'}}],'tool_use')
+        row('user',[{type:'tool_result',tool_use_id:'tasks',content:'secret-output'}])
+        process.stdout.write('  Called fledgent 2 times\r\n\r\n'+say+'9 tasks remain')
+        pending=()=>{
+          const text='9 tasks remain.\n\n'+Array.from({length:9},(_,i)=>'- Task '+(i+1)+' needs review.').join('\n')
+          row('assistant',[{type:'text',text}],'end_turn')
+          status('idle')
+        }
       }
     }
     return
