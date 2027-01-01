@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 const file = 'engines/app/contracts.json'
 const source = `
 export * as contracts from './packages/contracts/index.ts'
+export { getFacts } from './packages/contracts/clients/get/index.ts'
 export { catalogs } from './packages/i18n/catalogs.ts'
 `
 async function load(plugins) {
@@ -135,14 +136,23 @@ const lines = (name, rows) => `"${name}": [\n${rows.map((x) => JSON.stringify(x)
  * esbuild a test can change them.
  */
 export async function contractList(plugins = []) {
-  const { contracts: c, catalogs } = await load(plugins)
+  const { contracts: c, getFacts, catalogs } = await load(plugins)
   const { names, rows } = schemas(c)
   const inEach = Object.entries(catalogs).map(([locale, x]) => [locale, texts(x, c.clients)])
   const values = {
     names,
     clients: c.each((x) => {
-      const { name, guide, freehand, readsSkills } = c.clientFacts[x]
-      return { name, guides: guide.names, bash: freehand.bash, readsSkills, off: freehand.off }
+      const { name, guide, freehand, readsSkills } = c.clientFacts[x],
+        from = getFacts[x],
+        // The rest is only shown by the page.
+        get = from && {
+          install: from.install,
+          bash: from.bash,
+          folder: from.folder,
+          services: from.services.map(({ id, login }) => ({ id, login })),
+          check: from.check,
+        }
+      return { name, guides: guide.names, bash: freehand.bash, readsSkills, off: freehand.off, get }
     }),
     texts: Object.fromEntries(inEach),
     presetAbout: catalogs.en.messages.presetAbout,

@@ -31,6 +31,7 @@ import { MemorySwitches } from './MemorySwitches'
 import { MemoryStage } from './MemoryStage'
 import {
   countBy,
+  keepersOf,
   everything,
   everywhere,
   fits,
@@ -270,7 +271,8 @@ export function MemoryPage({
   const chosenColors = db.agents.flatMap((a) => (a.icon ? [[a.id, a.icon.color]] : [])),
     figures = useMemo(() => new Map(chosenColors as [string, string][]), [JSON.stringify(chosenColors)])
   const drawn = usePicture(of, page, by, places, own?.name ?? t('memory.whole'), figures),
-    count = useMemo(() => countBy(page?.list ?? none), [page])
+    count = useMemo(() => countBy(page?.list ?? none), [page]),
+    keepers = keepersOf(here, count)
 
   /** Something new comes to the top of the list, and flies to its place on the graph. */
   function saved({ id, place: at, kind: k, clients: who, from }: Saved) {
@@ -357,7 +359,7 @@ export function MemoryPage({
         )}
       </PageBar>
       <MemoryStage
-        {...{ board, chosen, pick, by, count, keeper, openKeeper }}
+        {...{ board, chosen, pick, by, count, keepers, keeper, openKeeper }}
         drawn={asGraph ? map : undefined}
         blank={asGraph && blank}
         under={!one}
@@ -463,7 +465,7 @@ export function MemoryPage({
                   <>
                     {only && starts(only)}
                     <Keepers
-                      list={home.clients}
+                      list={home.clients.filter((k) => keepers.includes(k.client))}
                       count={count}
                       here={here}
                       chosen={keeper}

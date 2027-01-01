@@ -70,6 +70,12 @@ pub enum TerminalAsk {
         since: Option<u64>,
     },
     TerminalStart(Start),
+    /// The installer of a client, or with `service` its own sign in.
+    TerminalGet {
+        client: Client,
+        service: Option<String>,
+        size: Option<Size>,
+    },
     TerminalElsewhere {
         since: Option<u64>,
     },

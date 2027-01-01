@@ -68,6 +68,18 @@ export const TerminalAsk = z.discriminatedUnion('op', [
       optimize: z.literal(true).optional(),
     })
     .strict(),
+  /**
+   * Gets a client for somebody who has none: runs the installer of its maker, or with `service` its own
+   * sign in. Resolves with the ID of the terminal. The commands are in the file of the client.
+   */
+  z
+    .object({
+      op: z.literal('terminalGet'),
+      client: Client,
+      service: z.string().min(1).max(40).optional(),
+      size: TerminalSize.optional(),
+    })
+    .strict(),
   /** The sessions that run in other windows. */
   z.object({ op: z.literal('terminalElsewhere'), since }).strict(),
   /**

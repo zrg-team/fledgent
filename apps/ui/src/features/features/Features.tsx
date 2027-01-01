@@ -6,7 +6,6 @@ import type { Ctx } from '../../app/context'
 import { Fact, PageBar } from '../../components/PageBar'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
-import { onComputer } from '../../lib/agent'
 import { names } from '../../lib/clients'
 import { kitOf } from '../../lib/kit'
 import { refuses, supplyOf } from '../../lib/ways'
@@ -40,17 +39,11 @@ const cards = { onDemand: DemandCard, freehand: FreehandCard, tasks: TasksCard }
   (props: CardProps) => ReactNode
 >
 
-/** The numbers on a card are those of one client. */
-function clientOn({ a, client }: Ctx) {
-  const mine = onComputer(a)
-  return mine.includes(client) ? client : (mine[0] ?? client)
-}
-
 function DemandCard({ ctx, feature }: CardProps) {
   const { t, fmt } = useI18n()
-  const { a } = ctx
-  const client = clientOn(ctx),
-    { servers, skills } = supplyOf(a, kitOf(a), client)
+  // The numbers on a card are those of one client.
+  const { a, client } = ctx
+  const { servers, skills } = supplyOf(a, kitOf(a), client)
   const now = (n: typeof servers) => (loadsOnDemand(a) ? n.demand : n.client + n.given),
     counts = [
       ['features.servers', now(servers)],
@@ -80,7 +73,7 @@ function DemandCard({ ctx, feature }: CardProps) {
 
 function FreehandCard({ ctx, feature }: CardProps) {
   const { t } = useI18n()
-  const client = clientOn(ctx),
+  const { client } = ctx,
     { before, after } = countTools(client)
   return (
     <Card

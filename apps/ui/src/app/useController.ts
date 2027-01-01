@@ -16,8 +16,10 @@ import { useOutside } from '../features/terminals/useOutside'
 import { useTerminals, type Event } from '../features/terminals/useTerminals'
 import { outcomeOf as resultOf } from '../lib/evaluation'
 import { inField } from '../lib/fields'
+import { clientsHere, preferred } from '../lib/here'
 import { share } from '../lib/share'
 import { unseen } from '../lib/sight'
+import { foundHere } from '../lib/useClients'
 import { useLocal } from '../lib/useLocal'
 import { useMoment } from '../lib/useSecond'
 import { useSteady } from '../lib/useSteady'
@@ -145,6 +147,8 @@ export function useController() {
   const notices = useNotices()
   useUpdateMessages(ready, notices.flash)
   const db = useLocal(snapshot)
+  // For the pages that are about the whole computer. All projects are told the same.
+  useEffect(() => foundHere(snapshot.agents[0]?.available), [snapshot.agents[0]?.available])
   const index = Math.max(
       0,
       db.agents.findIndex((a) => a.id === id),
@@ -594,7 +598,8 @@ export function useController() {
     go,
     tab,
     error,
-    client: chosen ?? a?.client,
+    // Never one that is not there, as long as another one is.
+    client: a && (preferred(clientsHere(a), chosen, a.client) ?? a.client),
     focusSkill,
     openGrown(s) {
       go('grown', '', s.name)
@@ -634,6 +639,11 @@ export function useController() {
         if (agent !== id) switchTo(agent, 'tasks')
         go('tasks', part)
       })
+    },
+    // Adding a project begins with it as long as there is none.
+    installClient() {
+      fail('')
+      setAdding({})
     },
     finishSetup(id) {
       fail('')

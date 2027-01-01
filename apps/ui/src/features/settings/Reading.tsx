@@ -1,9 +1,9 @@
-import { clients } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
+import { ClientPicker } from '../../components/ClientPicker'
 import { Setting } from '../../components/Setting'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { clientsHere, worked } from '../../lib/here'
 
 /** Events start most readings. This is for the time without any. In seconds. */
 const intervals = [900, 3600, 21600, 86400]
@@ -12,7 +12,10 @@ const intervals = [900, 3600, 21600, 86400]
 export function Reading({ ctx }: { ctx: Ctx }) {
   const { t, fmt } = useI18n()
   const { a, send } = ctx,
-    s = a.settings
+    s = a.settings,
+    only = s.source === 'all' ? undefined : s.source,
+    // Sessions can still be read when the program of their client is gone.
+    from = clientsHere(a, [only, ...worked([a])])
   const auto = (change: Partial<Pick<typeof s, 'enabled' | 'source' | 'interval'>>) =>
     void send({
       ...{ op: 'auto', enabled: s.enabled, source: s.source, interval: s.interval },
@@ -28,19 +31,17 @@ export function Reading({ ctx }: { ctx: Ctx }) {
           flip={() => auto({ enabled: !s.enabled })}
         />
       </Setting>
-      <Setting title={t('settings.source')} body={t('settings.sourceHint')}>
-        <select
-          aria-label={t('settings.source')}
-          value={s.source}
-          onChange={(e) => auto({ source: e.target.value as typeof s.source })}
-        >
-          {(['all', ...clients] as const).map((k) => (
-            <option key={k} value={k}>
-              {k === 'all' ? t('common.allClients') : names[k]}
-            </option>
-          ))}
-        </select>
-      </Setting>
+      {from.length > 1 && (
+        <Setting title={t('settings.source')} body={t('settings.sourceHint')}>
+          <ClientPicker
+            label={t('settings.source')}
+            all={t('common.allClients')}
+            list={from}
+            client={only}
+            choose={(c) => auto({ source: c ?? 'all' })}
+          />
+        </Setting>
+      )}
       <Setting title={t('settings.interval')} body={t('settings.intervalHint')}>
         <select
           aria-label={t('settings.interval')}

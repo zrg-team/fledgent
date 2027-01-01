@@ -1,13 +1,14 @@
-import { clients, type AppId, type Client, type View } from '@fledgent/contracts'
+import type { AppId, Client, View } from '@fledgent/contracts'
 import { Check, Play } from 'lucide-react'
 import { useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { ClientPicker } from '../../components/ClientPicker'
 import { VaultButton } from '../vault/VaultButton'
 import { useI18n } from '../../i18n/I18nProvider'
 import { needsVault } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere, preferred, startable, startState } from '../../lib/here'
 import { demo } from '../../services/api'
-import { stateOf } from '../terminals/ChooseClient'
 import { useStart } from './useStart'
 
 /** The first request for an app with a few examples, and the button that starts the agent with it. */
@@ -30,13 +31,13 @@ export function Request({
 }) {
   const { t } = useI18n()
   const { busy, start } = useStart(ctx)
-  const able = clients.filter((c) => stateOf(a, c) === 'ready')
+  const able = startable(a)
   const [picked, choose] = useState<Client>()
-  const client = picked ?? [first, a.client, ...able].find((c) => c && able.includes(c))
+  const client = preferred(able, picked, first, a.client)
   // Without a client that can start, the button says what is in the way.
   const obstacle = a.folderGone
     ? 'projects.folderGone'
-    : clients.some((c) => stateOf(a, c) === 'modified')
+    : clientsHere(a).some((c) => startState(a, c) === 'modified')
       ? 'terminals.client_modified'
       : 'common.cliMissing'
   const locked = !demo && needsVault(ctx.db, a)
@@ -68,19 +69,7 @@ export function Request({
       </label>
       {app && <Tries id={app} task={task} choose={write} />}
       <div className="between">
-        {able.length > 1 && (
-          <select
-            aria-label={t('apps.worksWith')}
-            value={client}
-            onChange={(e) => choose(e.target.value as Client)}
-          >
-            {able.map((c) => (
-              <option key={c} value={c}>
-                {names[c]}
-              </option>
-            ))}
-          </select>
-        )}
+        <ClientPicker label={t('apps.worksWith')} list={able} client={client} choose={choose} />
         {locked && client ? (
           <VaultButton ctx={{ ...ctx, a, client }} launch={run} />
         ) : (

@@ -9,6 +9,7 @@ import { ToolButton } from '../../components/shelf/ToolRow'
 import { Setting } from '../../components/Setting'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import { AutoSettings } from '../grow/AutoSettings'
 import { Reading } from './Reading'
@@ -44,13 +45,13 @@ export function Settings({ ctx }: { ctx: Ctx }) {
             <h2>{t('settings.profiles')}</h2>
             <p>{t('settings.profilesHint')}</p>
             <div className="rowList">
-              {clients.map((c, i) => {
+              {clientsHere(a).map((c) => {
                 const { path, state } = a.profiles[c]
                 return (
                   <button key={c} onClick={() => ctx.run(a.id, c)}>
                     <span className="tile" data-client={c}>
                       <span className="clientLogo">
-                        <Logo index={i} />
+                        <Logo index={clients.indexOf(c)} />
                       </span>
                     </span>
                     <span>

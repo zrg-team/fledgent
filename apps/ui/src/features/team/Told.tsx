@@ -1,9 +1,11 @@
-import { clientFacts, clients, type Client, type TeamMember } from '@fledgent/contracts'
+import { clientFacts, type Client, type TeamMember } from '@fledgent/contracts'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { ClientPicker } from '../../components/ClientPicker'
 import { Modal } from '../../components/Modal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { demo, teamRequest } from '../../services/api'
 
 // Split only at boundaries in the launch profile. Keeping every newline makes
@@ -112,13 +114,12 @@ export function Told({ ctx, m, close }: { ctx: Ctx; m: TeamMember; close: () => 
     <Modal name="teamPage wide" title={t('team.preview', { name: m.name })} close={close}>
       <div className="body">
         <div className="between wrap">
-          <div className="seg">
-            {clients.map((c) => (
-              <button key={c} aria-pressed={client === c} onClick={() => choose(c)}>
-                {names[c]}
-              </button>
-            ))}
-          </div>
+          <ClientPicker
+            look="names"
+            list={clientsHere(ctx.a, [client])}
+            client={client}
+            choose={choose}
+          />
           <small>{t('team.size', { n: text.length.toLocaleString() })}</small>
         </div>
         <ol className="wins" aria-label={t('team.precedence')}>

@@ -2,7 +2,8 @@ import type { Client } from './clients'
 
 /**
  * Programs that the apps work with. Fledgent only looks for them: installing one changes the
- * whole computer, so the user does that with the shown command.
+ * whole computer, so the user does that with the shown command. Only a client can be installed
+ * here, because nothing works without one, see `get` in clients/types.ts.
  */
 export type Platform = 'windows' | 'mac' | 'linux'
 export const programIds = [

@@ -119,7 +119,9 @@ export function SkillDetails({
                 <>
                   <small>{t('skills.trust')}</small>
                   <div>
-                    {target.project && <Target place={place} change={changePlace} align="left" />}
+                    {target.project && (
+                      <Target a={ctx.a} place={place} change={changePlace} align="left" />
+                    )}
                     <button
                       className="btn primary"
                       disabled={busy || target.disabled || (d.risky && !accepted)}

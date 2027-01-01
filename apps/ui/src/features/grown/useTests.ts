@@ -1,16 +1,11 @@
-import {
-  callsPerTest,
-  clients,
-  maxSkills,
-  type Evaluation,
-  type LiveQuestion,
-} from '@fledgent/contracts'
+import { callsPerTest, maxSkills, type Evaluation, type LiveQuestion } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { running, sessionTest, usualSteps } from '../../lib/evaluation'
+import { clientsHere, preferred } from '../../lib/here'
 import { useSteady } from '../../lib/useSteady'
-import { demo, terminal } from '../../services/api'
+import { terminal } from '../../services/api'
 import type { Way } from './ways'
 
 /** Until the page with the terminal is open, nobody sees its lines. It then gets another size. */
@@ -45,8 +40,8 @@ function runOf({ a }: Ctx) {
 export function useTests(ctx: Ctx) {
   const { t, locale } = useI18n()
   const { a, send, choose, refresh, terminals } = ctx
-  const ready = clients.filter((c) => demo || a.available?.[c]),
-    client = ready.includes(ctx.client) ? ctx.client : ready[0]
+  const ready = clientsHere(a),
+    client = preferred(ready, ctx.client)
   /** Places for new skills that are left. */
   const free = maxSkills - (a.policy.skills?.length ?? 0)
   const fits = (list: Way[]) => free > 0 || list.some((w) => w.grown)

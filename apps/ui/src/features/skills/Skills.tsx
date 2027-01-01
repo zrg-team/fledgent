@@ -1,8 +1,8 @@
 import type { SkillSource } from '@fledgent/contracts'
-import { clients } from '@fledgent/contracts'
 import { useState } from 'react'
 import type { Ctx } from '../../app/context'
 import type { ShelfPart } from '../../components/shelf/ShelfHead'
+import { clientsHere } from '../../lib/here'
 import { kitOf } from '../../lib/kit'
 import { useWanted } from '../../lib/wanted'
 import { Discover } from './Discover'
@@ -18,7 +18,7 @@ export function Skills({ ctx }: { ctx: Ctx }) {
     [chosen, choose] = useState<string>(),
     [opened, open] = useState<SkillSource>(),
     [place, changePlace] = useState<Place>(() => {
-      const here = clients.filter((c) => a.available?.[c])
+      const here = clientsHere(a)
       return { clients: here.length ? here : [a.client], scope: 'repo' }
     })
 

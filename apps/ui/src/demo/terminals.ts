@@ -19,6 +19,7 @@ import {
   type ViewRow,
 } from '@fledgent/contracts'
 import { AppError, createTranslator, matchLocale } from '@fledgent/i18n'
+import { sampleGet } from './get'
 import { sampleLive, stopSample } from './live'
 import { localizeSample } from './localize'
 import { dropRun, dropRuns, listedRuns, pageOfRun, stopRun } from './runs'
@@ -305,7 +306,8 @@ export function dropSample(agent: string) {
 export const sampleTerminals = {
   async list(): Promise<AgentTerminal[]> {
     const { sessions } = sampleLive()
-    const own = list.map((x) => {
+    // Installing a client and signing in belong to no project.
+    const own = list.filter((x) => x.agent).map((x) => {
       const { text: _, size: __, step: ___, live: ____, ...about } = x
       return { ...about, look: lookOf(x, sessions) }
     })
@@ -367,6 +369,21 @@ export const sampleTerminals = {
       size: room ?? size,
     })
     return id
+  },
+  async get({ client, service, size: room }: Omit<Extract<TerminalAsk, { op: 'terminalGet' }>, 'op'>) {
+    const x: Sample = { id: newId(), agent: '', client, since: Date.now(), size: room ?? size, text: '' }
+    const { lines, end } = sampleGet(client, service)
+    list.push(x)
+    void (async () => {
+      for (const [wait, text] of lines) {
+        await new Promise((resolve) => setTimeout(resolve, wait))
+        x.text += text
+      }
+      if (!list.includes(x)) return
+      end()
+      x.ended = { at: Date.now(), code: 0 }
+    })()
+    return x.id
   },
   async view({ key, task, from }: Omit<Extract<TerminalAsk, { op: 'terminalView' }>, 'op'>) {
     const run = pageOfRun(key, task, from)

@@ -1,6 +1,5 @@
 import {
   type Client,
-  clients,
   maxTask,
   maxFiles,
   maxFileBytes,
@@ -22,6 +21,7 @@ import { Prompt } from '../../components/Prompt'
 import { useI18n } from '../../i18n/I18nProvider'
 import { needsVault } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { isHere, startState, usualClient } from '../../lib/here'
 import { keyName } from '../../lib/keys'
 import { demo, terminal } from '../../services/api'
 import { AgentAvatar } from '../agents/AgentAvatars'
@@ -31,7 +31,7 @@ import { useTeam } from '../team/store'
 import { assignedMember } from './assignment'
 import { VaultButton } from '../vault/VaultButton'
 import { AttachFiles } from './AttachFiles'
-import { ChooseClient, stateOf } from './ChooseClient'
+import { ChooseClient } from './ChooseClient'
 import { editFirstTask, firstMessage, withHandoff } from './firstTask'
 import { focusTerminal } from './focus'
 import { roomFor } from './room'
@@ -111,11 +111,9 @@ export function StartAgent({
   const client =
     picked ??
     member?.client ??
-    from.client ??
-    [a.client, ...clients].find((c) => stateOf(a, c) === 'ready') ??
-    a.client
+    (from.client && isHere(a, from.client) ? from.client : usualClient(a))
   const profile = a.profiles[client],
-    state = stateOf(a, client),
+    state = startState(a, client),
     able = state === 'ready'
   const own: Ctx = {
     ...ctx,

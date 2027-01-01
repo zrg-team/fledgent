@@ -1179,7 +1179,7 @@ test(
   async (t) => {
     const browser = await chromium.launch()
     t.after(() => browser.close())
-    const w = await home(t, { claude: chatClient })
+    const w = await home(t, { claude: chatClient, codex: 'process.exit(1)' })
     const id = w.init('alpha', 'claude')
     const file = w.put('alpha/README.md', 'snapshot-only evidence')
     const task = (name, owner) =>
@@ -1243,7 +1243,14 @@ test(
     assert.match(readTask(pair), /You/)
     await l('.person .open').nth(2).click()
     await page.getByRole('button', { name: /^Works with/ }).click()
+    assert.equal(await page.getByRole('menuitemradio', { name: /^OpenCode/ }).count(), 0, 'not here')
     await page.getByRole('menuitemradio', { name: /^Codex/ }).click()
+    // Its program goes away later. The member keeps it, and the page says what is missing.
+    for (const name of ['codex', 'codex.cmd']) fs.rmSync(path.join(w.base, 'bin', name), { force: true })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.getByRole('button', { name: /^Works with/ }).click()
+    await page.getByRole('menuitemradio', { name: /^Codex.*Not installed/ }).waitFor()
+    await page.keyboard.press('Escape')
     await l('.memberSide .sideTop button').last().click()
     await l('.askDetail')
       .getByText(/Fizz \(Codex\)/)
@@ -2403,7 +2410,7 @@ test(
   async (t) => {
     const browser = await chromium.launch()
     t.after(() => browser.close())
-    const w = await home(t, { claude: busy })
+    const w = await home(t, { claude: busy, codex: 'process.exit(1)' })
     const id = w.init('alpha'),
       root = path.join(w.base, 'alpha')
     const key = (n) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`

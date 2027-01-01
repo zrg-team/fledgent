@@ -16,7 +16,7 @@ use crate::{
         broker::ask_session,
         calls,
         calls::Of,
-        direct,
+        direct, get,
         members::{self, Member, SESSION_MEMBER},
         own,
         profile::guide,
@@ -57,10 +57,14 @@ pub fn main(line: Vec<String>) -> i32 {
     let done = world.and_then(|mut world| match line.first().map(String::as_str) {
         Some("--session") => {
             crate::desktop::complete(&mut world);
+            get::reach(&mut world);
             session::talk(world)
         }
         Some("_ask") => session::once(world),
-        _ => command(world, line),
+        _ => {
+            get::reach(&mut world);
+            command(world, line)
+        }
     });
     done.unwrap_or_else(|e| {
         // The background process shows it in the language of the app.

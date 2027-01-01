@@ -9,10 +9,12 @@ import type { AppCtx } from '../../app/context'
 import { Brand } from '../../components/Brand'
 import { DetailsFrame } from '../../components/details/Beside'
 import { useI18n } from '../../i18n/I18nProvider'
+import { clientsHere } from '../../lib/here'
 import { useMachine } from '../../lib/useMachine'
 import { joined, samePlace } from '../apps/model'
 import { Check } from './Check'
 import { Details } from './Details'
+import { GetClient } from './GetClient'
 import { changesOf, choicesOf } from './finish'
 import { Idea } from './Idea'
 import { Identity } from './Identity'
@@ -45,7 +47,7 @@ export function Setup({
   close: () => void
 }) {
   const { t, locale } = useI18n()
-  const { machine } = useMachine(),
+  const { machine, look: lookAround } = useMachine(),
     { folders, counts } = useFolders()
   // When first enabled, follow the Git checkbox until a folder is explicitly chosen.
   const [choice, setTasks] = useState<TaskLocation | undefined>({ mode: 'off' })
@@ -59,11 +61,17 @@ export function Setup({
     [shown, open] = useState<string>(),
     [listed, list] = useState<{ tab: Tab; only: Only }>(),
     [show, setShow] = useState<Show>({ away: true }),
-    [busy, wait] = useState(false)
+    [busy, wait] = useState(false),
+    /** A client is installed first. Unknown until the computer was looked at. */
+    [getting, get] = useState<boolean>(),
+    [got, have] = useState<Client>()
+  useEffect(() => {
+    if (machine) get((old) => old ?? !machine.client)
+  }, [machine])
   const rest = useRest(),
     lone = useLone(plan?.from ?? empty)
   const { agents } = ctx.db,
-    here = every.filter((c) => machine?.clients[c]),
+    here = clientsHere({ available: machine?.clients }),
     known = plan?.from.clients.length ? plan.from.clients : here,
     // Whoever has none yet installs one later.
     clients: readonly Client[] = known.length ? known : every
@@ -300,8 +308,22 @@ export function Setup({
           />
         ) : (
           <div className="obMain">
-            {step === 'folder' && !back && (
+            {step === 'folder' && !back && getting && (
+              <GetClient
+                windows={machine?.platform === 'windows'}
+                copy={ctx.copy}
+                done={(client) => {
+                  have(client)
+                  get(false)
+                  lookAround()
+                }}
+                skip={() => get(false)}
+              />
+            )}
+            {step === 'folder' && !back && !getting && (
               <Open
+                got={got}
+                install={() => get(true)}
                 tasks={taskChoice}
                 {...{ folders, counts, machine, taken, choose, openProject: ctx.openProject }}
                 create={(folder, name, git) =>

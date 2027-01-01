@@ -8,8 +8,11 @@ export const namesOf = (list: readonly Client[]) => list.map((c) => names[c])
 export const allNames = namesOf(clients)
 
 /** A text that only one client has, in the file with its name in packages/i18n. */
-export const ownText = (t: Translator, c: Client, text: 'remembers' | 'memory' | 'tests' | 'packed') =>
-  t.maybe(`${c}.${text}`)
+export const ownText = (
+  t: Translator,
+  c: Client,
+  text: 'remembers' | 'memory' | 'tests' | 'packed' | `get_${string}`,
+) => t.maybe(`${c}.${text}`)
 
 export function originLabel(t: Translator, origin: Route['origin']) {
   if (origin === 'local' || origin === 'builtin') return t(`common.source_${origin}`)

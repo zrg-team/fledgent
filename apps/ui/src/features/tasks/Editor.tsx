@@ -18,10 +18,11 @@ import { MemberIcon } from '../team/MemberIcon'
 import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { Popover } from '../../components/Popover'
 import { Tags, PriorityPicker } from './Labels'
 import { StatusPicker, statusIcon } from './Columns'
-import { columnOf, owner, people, taskId, taskLinks, numberedRuns, stepSession, uniqueLabels, unlinkRun, unlinkTasks, type Edit, type Task, type Run } from './model'
+import { columnOf, owner, taskId, taskLinks, numberedRuns, stepSession, uniqueLabels, unlinkRun, unlinkTasks, type Edit, type Task, type Run } from './model'
 import { active, dialog, resolve, status, type Work } from './work'
 import { TaskNotes } from './Handoffs'
 import { SelectHandoff, type Selection } from './SelectHandoff'
@@ -165,9 +166,11 @@ function Assignees({ w, t, change }: PropertyProps) {
   const at = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)
   const choices = open
-    ? uniqueLabels([...people, ...t.owners, ...w.tasks.items.flatMap((x) => x.owners)]).filter(
-        (name) => !w.byName.has(name.toLowerCase()),
-      )
+    ? uniqueLabels([
+        ...['You', ...clientsHere(w.ctx.a)],
+        ...t.owners,
+        ...w.tasks.items.flatMap((x) => x.owners),
+      ]).filter((name) => !w.byName.has(name.toLowerCase()))
     : []
   const label = t.owners.map((id) => owner(id, tr)).join(', ') || tr('tasks.unassigned')
   const option = (id: string, about?: string) => {

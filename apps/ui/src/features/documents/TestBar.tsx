@@ -1,4 +1,4 @@
-import { callsPerTest, clients, maxSkills, type Client } from '@fledgent/contracts'
+import { callsPerTest, maxSkills, type Client } from '@fledgent/contracts'
 import { Check, FlaskConical, Square } from 'lucide-react'
 import { useState } from 'react'
 import type { Ctx } from '../../app/context'
@@ -7,7 +7,7 @@ import { TestProgress } from '../../components/TestProgress'
 import { useI18n } from '../../i18n/I18nProvider'
 import { allNames, names } from '../../lib/clients'
 import { running } from '../../lib/evaluation'
-import { demo } from '../../services/api'
+import { clientsHere, preferred } from '../../lib/here'
 import { open, type Row } from '../../lib/newSkills'
 import { ReviewBar } from '../grow/ReviewCard'
 import { TestedBy } from '../grow/TestedBy'
@@ -26,8 +26,9 @@ export function TestBar({
 }) {
   const { t, fmt } = useI18n()
   const { a, send } = ctx
-  const ready = clients.filter((c) => demo || a.available?.[c])
-  const [client = ready.includes(a.client) ? a.client : ready[0], choose] = useState<Client>()
+  const ready = clientsHere(a)
+  const [wanted, choose] = useState<Client>()
+  const client = preferred(ready, wanted, a.client)
   const run = running(a, 'documents')
   if (run || a.documents?.queue)
     return (

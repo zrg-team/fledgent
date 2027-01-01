@@ -67,6 +67,9 @@ export const wayText = (t: Translator, { how, file, with: owner }: MemoryWay) =>
 
 /** The clients in the order in which they are shown everywhere. */
 export const inOrder = (list: readonly Client[]) => clients.filter((c) => list.includes(c))
+/** Those on this computer, and those whose memories stay when their program is gone. */
+export const keepersOf = (here: readonly Client[], count: Record<Client, number>) =>
+  clients.filter((c) => here.includes(c) || count[c] > 0)
 
 /** Most short memories have no title of their own, only the start of their text. */
 export function isStart(title: string, text: string) {

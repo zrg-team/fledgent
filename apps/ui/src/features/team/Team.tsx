@@ -298,10 +298,15 @@ export function Team({ ctx }: { ctx: Ctx }) {
     }
   }, [a.id])
   const mention = useRef<(m: TeamMember) => void>(() => {})
+  // Every list of clients on this page knows the same.
+  const here = useMemo(
+    () => (verified ? { ...ctx, a: { ...ctx.a, available: verified } } : ctx),
+    [ctx, verified],
+  )
   const comm = {
     mention,
     checking: !demo && !verified,
-    ctx: verified ? { ...ctx, a: { ...a, available: verified } } : ctx,
+    ctx: here,
     book: book as TeamBook,
     tasks,
     question: thread,
@@ -472,7 +477,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
         {active && (
           <MemberPanel
             key={active.id}
-            ctx={ctx}
+            ctx={here}
             tasks={tasks}
             book={book}
             member={active}
@@ -509,7 +514,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
         )}
       </div>
       {dialog?.kind === 'add' && (
-        <Add ctx={ctx} tab={dialog.tab} book={book} close={close} add={add} setup={setup} />
+        <Add ctx={here} tab={dialog.tab} book={book} close={close} add={add} setup={setup} />
       )}
       {dialog?.kind === 'deal' && (
         <Assign tasks={tasks} list={free} members={members} close={close} notify={notify} />

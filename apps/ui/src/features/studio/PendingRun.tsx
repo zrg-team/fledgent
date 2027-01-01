@@ -1,4 +1,4 @@
-import { clients, type Trial } from '@fledgent/contracts'
+import type { Trial } from '@fledgent/contracts'
 import { FlaskConical } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
@@ -8,6 +8,7 @@ import { Setting } from '../../components/Setting'
 import { Terminal } from '../../components/Terminal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names, ownText } from '../../lib/clients'
+import { clientsHere, preferred } from '../../lib/here'
 import { needsUser } from '../../lib/evaluation'
 import { sizeFor } from '../../lib/screen'
 import { demo } from '../../services/api'
@@ -27,8 +28,8 @@ export function PendingRun({ ctx, trial, outdated }: { ctx: Ctx; trial: Trial; o
   const cli = /\s/.test(ctx.cli) ? `"${ctx.cli}"` : ctx.cli
   const body = useRef<HTMLDivElement>(null)
   const [limit, cap] = useState(0)
-  const ready = clients.filter((c) => demo || a.available?.[c]),
-    client = ready.includes(ctx.client) ? ctx.client : ready[0]
+  const ready = clientsHere(a),
+    client = preferred(ready, ctx.client)
   const last = a.terminal,
     failed = !!last?.ended?.code && !last.ended.stopped,
     count = trial.requests.length,

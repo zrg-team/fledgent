@@ -68,7 +68,6 @@ export function moveColumn(columns: Column[], from: string, to: string) {
   next.splice(end, 0, columns[start])
   return next
 }
-export const people = ['You', ...clients]
 export const owner = (id: string, tr: Translator) =>
   id === 'You'
     ? tr('tasks.you')

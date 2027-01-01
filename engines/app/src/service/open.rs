@@ -9,6 +9,7 @@ use super::{
 };
 use crate::{
     clients::{
+        get::{installer, sign_in},
         members::{self, Member},
         open::session_command,
         profile::{install, status},
@@ -302,6 +303,21 @@ impl Service {
                 nothing()
             }
             TerminalAsk::TerminalStart(q) => Ok(to_raw_value(&self.start(q, None)?)?),
+            TerminalAsk::TerminalGet { client, service, size } => {
+                let start = match service {
+                    Some(service) => sign_in(&self.world, client, &service)?,
+                    None => installer(&self.world, client)?,
+                };
+                // It belongs to no project, and ends with the app.
+                raw(&self.terminals.start(Task {
+                    about: About::new("", client),
+                    kind: Kind::Get,
+                    run: start.run,
+                    cwd: self.world.home.clone(),
+                    env: start.env,
+                    size,
+                })?)
+            }
             TerminalAsk::Other => {
                 let id = known["id"].as_str().unwrap_or_default();
                 if self.runs.file(id).is_none() {

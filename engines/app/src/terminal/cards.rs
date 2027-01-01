@@ -105,6 +105,14 @@ pub enum Kind {
     /// The website of a project while it is looked at. It is not written down, because it ends with
     /// the app.
     Site,
+    /// Installs a client or signs in with it, for the page that waits for it. Not written down either.
+    Get,
+}
+impl Kind {
+    /// Whether other windows and the next start find it.
+    pub fn is_kept(self) -> bool {
+        matches!(self, Kind::Check | Kind::Agent)
+    }
 }
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

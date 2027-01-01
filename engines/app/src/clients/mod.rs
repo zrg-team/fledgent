@@ -5,6 +5,7 @@ pub mod broker;
 pub mod calls;
 pub mod choice;
 pub mod direct;
+pub mod get;
 pub mod guides;
 mod held;
 pub mod install;

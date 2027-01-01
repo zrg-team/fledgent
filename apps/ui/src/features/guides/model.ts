@@ -7,8 +7,8 @@ import {
   type View,
 } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
-import { onComputer } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { lastPart } from '../../lib/paths'
 
 /** A short name for the map. The details have the whole path. */
@@ -22,7 +22,7 @@ export function shortName({ kind, label, clients: [writer] }: GuideFile, t: Tran
 
 /** Clients that start with nothing about this project, as far as they are on this computer. */
 export const without = (a: View, guides: Guides) =>
-  onComputer(a).filter((c) => guides.without.includes(c))
+  clientsHere(a).filter((c) => guides.without.includes(c))
 
 /** The names that a client looks for first, such as AGENTS.md. */
 export const usualNames = [...new Set(clients.flatMap((c) => clientFacts[c].guide.names.slice(0, 1)))]

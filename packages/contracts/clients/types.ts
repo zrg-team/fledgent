@@ -78,6 +78,48 @@ export type MemoryFacts = {
   later?: true
 }
 
+/** The same thing on Windows, and on macOS and Linux. */
+type Both = { windows: string; unix: string }
+/**
+ * How somebody who does not have it gets it from its maker, and signs in. Fledgent shows these commands
+ * and then runs exactly them, so they are the ones of the documentation of the client.
+ */
+export type GetFacts = {
+  /** Where its maker presents it, for people who want to know what it is. */
+  page: string
+  /**
+   * The paths of its real logo. All logos here are from @lobehub/icons-static-svg, and
+   * `features/setup/next.ts` of the page has the license.
+   */
+  mark: readonly string[]
+  /** It is chosen until somebody takes another one. Only one client has this. */
+  first?: true
+  /** What its maker says about installing it. */
+  site: string
+  /** Bash runs it, and PowerShell on Windows unless `bash` says something else. */
+  install: Both
+  /** The command for Windows needs Bash, too. */
+  bash?: true
+  /** Where that puts its program. `{home}` and `{local}` are the folders of the user. */
+  folder: Both
+  /**
+   * The accounts it works with, by the names that people know. One without a name stands for all others.
+   * `login` is what its program is given to sign in. A text `get_<id>` of the client says which plans
+   * include it. `marks` are the paths of its logo, or of a few well-known ones.
+   */
+  services: readonly {
+    id: string
+    name?: string
+    marks: readonly (readonly string[])[]
+    login: readonly string[]
+  }[]
+  /**
+   * Makes its program say whether somebody is signed in. Its exit code is the answer, unless it prints
+   * `nobody`. Only yes or no is passed on, never what else it says about the account.
+   */
+  check: { args: readonly string[]; nobody?: string }
+}
+
 export type StepRow = Extract<ViewRow, { kind: 'step' }>
 /** What a conversation looks like in its terminal, so that Fledgent can show one the same way. */
 export type Look = {

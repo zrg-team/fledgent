@@ -697,6 +697,8 @@ export type Ask =
   | LiveAsk
   | { op: 'evaluation'; id: string }
   | { op: 'machine' }
+  /** Whether somebody is signed in to an installed client. The client itself answers, in seconds. */
+  | { op: 'signedIn'; client: Client }
   | NearbyAsk
   | GuideAsk
   | SyncAsk
@@ -722,6 +724,7 @@ export type AskReply = {
     | LiveContainers
     | LiveContainerLog
     | Machine
+    | boolean
     | Guides
     | SyncLook
     | FoundFolder[]

@@ -6,6 +6,7 @@ import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { installed } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { isHere } from '../../lib/here'
 import { pointList } from './graph'
 import { Node } from './nodes'
 import { blue, mint } from '../../lib/palette'
@@ -14,7 +15,7 @@ export function Targets({ ctx, port }: { ctx: Ctx; port: Port }) {
   const { t } = useI18n()
   const { a, go } = ctx,
     live = installed(a)
-  const works = (c: Client) => !a.available || (a.freehand?.ready && a.available[c])
+  const works = (c: Client) => !a.available || (a.freehand?.ready && isHere(a, c))
   return (
     <>
       <Node

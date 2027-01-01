@@ -29,6 +29,7 @@ async function load(contents, plugins = []) {
 /** Shared files that name a client all the same. */
 const allowed = [
   ['packages/contracts/clients/index.ts', /./, 'the list for the page and all that is TypeScript'],
+  ['packages/contracts/clients/get/index.ts', /./, 'the list of those that can be installed'],
   ['engines/clients/src/lib.rs', /./, 'the list for the programs'],
   ['packages/i18n/locales/*/index.ts', /^[./\w]+$/, 'a client can have a file with texts of its own'],
   ['packages/i18n/locales/*/freehand.ts', / 2\.1.* 0\.180.* 2\.6/, 'the versions that were checked'],

@@ -15,11 +15,14 @@ export function NewProject({
   app,
   machine,
   start,
+  install,
 }: {
   agents: View[]
   app: App
   machine?: Machine
   start: (plan: Plan) => void
+  /** For a computer without any client. */
+  install: () => void
 }) {
   const { t } = useI18n()
   const [name, rename] = useState(() => freeName(app.id, agents)),
@@ -71,7 +74,7 @@ export function NewProject({
           {problem || (folder && valid && t('apps.becomes', { path: joined(folder.trim(), name) }))}
         </small>
       </div>
-      <ClientChoice label={t('apps.worksWith')} machine={machine} chosen={client} choose={choose} />
+      <ClientChoice label={t('apps.worksWith')} chosen={client} {...{ machine, choose, install }} />
       <div className="rowList">
         <Tick
           on={git && !noGit}

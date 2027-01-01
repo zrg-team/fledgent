@@ -26,6 +26,7 @@ export function MemoryStage({
   under,
   top,
   count,
+  keepers,
   keeper,
   openKeeper,
   children,
@@ -50,6 +51,8 @@ export function MemoryStage({
   top?: ReactNode
   /** How many of the memories each agent knows. */
   count: Record<Client, number>
+  /** Those that are on this computer or have left something here. */
+  keepers: readonly Client[]
   /** The agent whose way to remember is open. */
   keeper?: Client
   openKeeper: (client: Client) => void
@@ -91,7 +94,7 @@ export function MemoryStage({
             // The colors on the graph are theirs only when it is grouped by them.
             data-colors={by === 'client' || undefined}
           >
-            {clients.map((c) => (
+            {keepers.map((c) => (
               <button
                 key={c}
                 data-client={c}

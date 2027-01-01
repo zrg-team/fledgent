@@ -11,6 +11,7 @@ import {
   type Request,
   type View,
 } from '@fledgent/contracts'
+import { isInstalled } from './get'
 import { simulateKit } from './kit'
 
 type Order = Extract<Request, { op: 'useApp' }>
@@ -34,8 +35,8 @@ export const sampleMachine = (agents: View[]): Machine => ({
     { path: '~/Documents', projects: 0 },
     { path: '~/Desktop', projects: 0 },
   ],
-  clients: each(() => true),
-  client: suggested(agents),
+  clients: each(isInstalled),
+  client: [suggested(agents), ...clients].find(isInstalled),
   runners: ['npx', 'uvx'],
   programs: {
     node: { path: '/usr/bin/node', version: '24.12.0', listed: true },

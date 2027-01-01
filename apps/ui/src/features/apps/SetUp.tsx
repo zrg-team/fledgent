@@ -52,7 +52,7 @@ export function SetUp({
       />
       {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
       {place === 'new' ? (
-        <NewProject agents={ctx.db.agents} app={app} machine={machine} start={start} />
+        <NewProject agents={ctx.db.agents} install={ctx.installClient} {...{ app, machine, start }} />
       ) : (
         <OldProject
           agents={ctx.db.agents}

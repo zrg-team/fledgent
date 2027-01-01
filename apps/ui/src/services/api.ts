@@ -277,6 +277,10 @@ type About<K extends TerminalAsk['op']> = Omit<Extract<TerminalAsk, { op: K }>, 
 export const machineInfo = async (): Promise<Machine> =>
   demo ? sample.sampleMachine(sample.simulate({ op: 'list' }).agents) : ask({ op: 'machine' })
 
+/** Whether somebody is signed in to an installed client. The client itself says so. */
+export const isSignedIn = async (client: Client): Promise<boolean> =>
+  demo ? sample.sampleSignedIn(client) : ask<boolean>({ op: 'signedIn', client })
+
 /** Both lists are asked for all the time, so only what is new in them comes over. */
 const mine = new Latest(
   (since) => ask<ListNews<AgentTerminal>>({ op: 'terminalList', since }),
@@ -293,6 +297,8 @@ const terminals = {
   list: () => mine.next(),
   /** Runs an agent, and resolves with the ID of its terminal. */
   start: (what: About<'terminalStart'>) => ask<string>({ op: 'terminalStart', ...what }),
+  /** Installs a client, or lets the user sign in with it, and resolves with the ID of its terminal. */
+  get: (what: About<'terminalGet'>) => ask<string>({ op: 'terminalGet', ...what }),
   /** Takes it off the list, and ends what still runs in it. */
   close: (id: string) => ask<null>({ op: 'terminalClose', id }),
   read,

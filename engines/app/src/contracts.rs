@@ -59,6 +59,46 @@ pub struct Facts {
     #[serde(default, rename = "readsSkills")]
     pub reads_skills: bool,
     pub off: Off,
+    /// How somebody gets it. Without this it cannot be installed here.
+    pub get: Option<Get>,
+}
+/// The same thing on Windows, and on macOS and Linux.
+#[derive(Deserialize)]
+pub struct Both {
+    windows: String,
+    unix: String,
+}
+impl Both {
+    pub fn here(&self) -> &str {
+        if cfg!(windows) {
+            &self.windows
+        } else {
+            &self.unix
+        }
+    }
+}
+/// The commands of its maker to install it, to sign in and to ask whether somebody is.
+#[derive(Deserialize)]
+pub struct Get {
+    pub install: Both,
+    /// The command for Windows needs Bash.
+    #[serde(default)]
+    pub bash: bool,
+    /// Where its program is then, with `{home}` and `{local}` for folders of the user.
+    pub folder: Both,
+    pub services: Vec<Account>,
+    pub check: SignedIn,
+}
+#[derive(Deserialize)]
+pub struct Account {
+    pub id: String,
+    pub login: Vec<String>,
+}
+#[derive(Deserialize)]
+pub struct SignedIn {
+    pub args: Vec<String>,
+    /// What it prints when nobody is. Without it the exit code says so.
+    pub nobody: Option<String>,
 }
 /// What a session of the client goes without.
 #[derive(Deserialize)]

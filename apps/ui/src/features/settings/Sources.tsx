@@ -1,4 +1,3 @@
-import { clients } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { ClientLogo } from '../../components/ClientLogo'
 import { Meter } from '../../components/Meter'
@@ -6,6 +5,7 @@ import { SessionCount } from '../../components/SessionCount'
 import { useI18n } from '../../i18n/I18nProvider'
 import { total } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere, worked } from '../../lib/here'
 
 /** How many sessions of each client the agent has read here. */
 export function Sources({ ctx }: { ctx: Ctx }) {
@@ -16,7 +16,7 @@ export function Sources({ ctx }: { ctx: Ctx }) {
     <section className="card pad">
       <h2>{t('settings.sessionsHere')}</h2>
       <div className="sources">
-        {clients.map((c) => (
+        {clientsHere(ctx.a, worked([ctx.a])).map((c) => (
           <div key={c}>
             <span className="flex">
               <ClientLogo c={c} />

@@ -9,11 +9,6 @@ export function used(a: View) {
   return p.checks.length + p.automatic.length + p.rules.length + (p.skills?.length || 0)
 }
 
-/** The clients whose program was found on this computer. Sample data has all of them. */
-export function onComputer({ available }: View) {
-  return clients.filter((c) => !available || available[c])
-}
-
 /** The clients that start with what the project knows. */
 export const connected = (a: View) => clients.filter((c) => a.profiles[c].state !== 'absent')
 

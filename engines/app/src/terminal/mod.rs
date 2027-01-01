@@ -172,7 +172,7 @@ impl Terminals {
         }
         // Another window has closed it.
         open.all.retain(|id, terminal| {
-            let stays = terminal.card.lock().kind == Kind::Site
+            let stays = !terminal.card.lock().kind.is_kept()
                 || known.iter().any(|card| card.about.id == *id);
             if !stays {
                 terminal.leave();
@@ -202,7 +202,7 @@ impl Terminals {
         let card = Card { about, kind: task.kind, at: Some(at) };
         // Both at once, or another request would think that a window has closed it.
         let mut open = self.open.lock();
-        if card.kind != Kind::Site {
+        if card.kind.is_kept() {
             self.cards.save(&card)?;
         }
         open.all.insert(id.clone(), Terminal::new(card, size, &self.cards)?);

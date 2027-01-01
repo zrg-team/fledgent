@@ -1,6 +1,6 @@
 import { ChevronDown, FileText, PencilLine, RotateCcw, Sparkles } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
-import { onComputer } from '../../lib/agent'
+import { clientsHere } from '../../lib/here'
 import { Composer } from '../memory/Composer'
 import { kindIcons } from '../memory/kinds'
 import { isLost } from '../memory/model'
@@ -34,7 +34,7 @@ export function MemoryRows(shared: Shared) {
           of={'overview ' + a.id}
           hint={t('overview.tell')}
           place={a.id}
-          here={onComputer(a)}
+          here={clientsHere(a)}
           eager={eager}
           saved={() => {}}
         />

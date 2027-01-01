@@ -9,6 +9,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { Count } from './Count'
 import { Folder } from './Folder'
+import { next } from './next'
 import type { Link } from './Sky'
 import { Typed } from './Typed'
 
@@ -55,7 +56,7 @@ export function World({
   index: number
   icon?: AgentIcon
 }) {
-  const { t } = useI18n()
+  const { t, fmt } = useI18n()
   const { part } = show
   return (
     <div className="obWorld" data-away={show.away || undefined} inert={show.away}>
@@ -88,6 +89,22 @@ export function World({
             </div>
           )
         })}
+        <div className="obClient obFuture" style={{ '--i': clients.length } as CSSProperties}>
+          <div className="obSaid" />
+          <div className="obPlate obSome" aria-hidden="true">
+            {next.map((x) => (
+              <svg key={x.name} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
+                {x.paths.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </svg>
+            ))}
+          </div>
+          <div className="obName" data-node="future-clients-foot">
+            <b>{t('setup.futureClients')}</b>
+            <small>{fmt.list(next.map((x) => x.name))}</small>
+          </div>
+        </div>
       </div>
       <div className="obMiddle">
         <div

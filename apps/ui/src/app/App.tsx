@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Tips } from '../components/Tips'
 import { IconDialog } from '../features/agents/IconDialog'
 import { LearnResult } from '../features/result/LearnResult'
@@ -5,8 +6,7 @@ import { useOwnRuns } from '../features/running/ownRuns'
 import { Search } from '../features/search/Search'
 import { useSetups } from '../features/setup/store'
 import { ChooseAgent } from '../features/terminals/ChooseAgent'
-import { StartAgent } from '../features/terminals/StartAgent'
-import { part } from '../lib/part'
+import { part, warm } from '../lib/part'
 import { useLive } from '../lib/useLive'
 import { AgentView } from './AgentView'
 import { isMain } from './context'
@@ -17,6 +17,10 @@ import { useController } from './useController'
 import { useOpening } from './useOpening'
 import { WindowBar } from './WindowBar'
 
+const StartAgent = part(
+  () => import('../features/terminals/StartAgent').then((m) => m.StartAgent),
+  'startAgent',
+)
 const Handoffs = part(() => import('../features/tasks/Handoffs').then((m) => m.Handoffs))
 /** Its pictures move, and most days nobody adds a project. */
 const Setup = part(() => import('../features/setup/Setup').then((m) => m.Setup))
@@ -25,6 +29,10 @@ const Tour = part(() => import('../features/setup/Tour').then((m) => m.Tour))
 export function App() {
   const app = useController()
   useOpening(app.ready)
+  useEffect(() => {
+    // Whoever opens it types at once, so its file is read before.
+    if (app.ready) warm('startAgent')
+  }, [app.ready])
   const { ctx, page, aim, editingIcon } = app
   const { a, db, go } = ctx
   const learner = app.outcome && db.agents.find((x) => x.id === app.outcome!.id)

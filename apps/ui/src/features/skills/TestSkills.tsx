@@ -1,21 +1,13 @@
-import {
-  callsPerTest,
-  clients,
-  maxTests,
-  type Client,
-  type InstalledSkill,
-  type Kit,
-} from '@fledgent/contracts'
+import { callsPerTest, maxTests, type Client, type InstalledSkill, type Kit } from '@fledgent/contracts'
 import { FlaskConical } from 'lucide-react'
 import { useState } from 'react'
 import type { Ctx } from '../../app/context'
-import { Choices } from '../../components/Choices'
-import { ClientLogo } from '../../components/ClientLogo'
+import { ClientPicker } from '../../components/ClientPicker'
 import { Modal } from '../../components/Modal'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { demo } from '../../services/api'
+import { clientsHere, preferred } from '../../lib/here'
 import { TestGroup, TestRow } from './TestGroup'
 
 /**
@@ -35,8 +27,9 @@ export function TestSkills({
 }) {
   const { t } = useI18n()
   const { a, send, working } = ctx
-  const ready = clients.filter((c) => demo || a.available?.[c])
-  const [client, choose] = useState<Client | undefined>(ready.includes(a.client) ? a.client : ready[0])
+  const ready = clientsHere(a)
+  const [picked, choose] = useState<Client>()
+  const client = preferred(ready, picked, a.client)
   const all = ids.flatMap((id) => kit.skills.find((s) => s.id === id) ?? []),
     untested = all.filter((s) => !s.test),
     // The oldest result is the first one worth repeating.
@@ -56,19 +49,19 @@ export function TestSkills({
   return (
     <Modal title={t('skills.testHead', { count: all.length })} name="wideDialog" close={close}>
       <p>{t('skills.testBody', { tasks: 3 })}</p>
-      {client ? (
+      {ready.length > 1 && (
         <div className="formPart">
           <span className="formName">{t('skills.testClient')}</span>
-          <Choices
+          <ClientPicker
+            look="names"
             label={t('skills.testClient')}
-            chosen={client}
+            list={ready}
+            client={client}
             choose={choose}
-            items={ready.map((c) => ({ id: c, name: <ClientLogo c={c} /> }))}
           />
         </div>
-      ) : (
-        <Notice kind="warn">{t('skills.testNoClient')}</Notice>
       )}
+      {!client && <Notice kind="warn">{t('skills.testNoClient')}</Notice>}
       {only ? (
         <div className="rowList">
           <TestRow a={a} s={only} />

@@ -10,7 +10,7 @@ In this guide, *your project* is a folder that you opened in Fledgent, with ever
 | --- | --- |
 | Building, and the command `fledgent` | Node.js 22.23.1 or later in the 22.x line, or 24.x |
 | Building | Rust stable (`cargo`) |
-| Running clients through Fledgent | At least one client installed and signed in: Claude Code, Codex or OpenCode |
+| Running clients through Fledgent | At least one client installed and signed in: Claude Code, Codex or OpenCode. If you have none, [the app installs one](#without-a-client) |
 | Building the desktop app | The [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS |
 
 You do not need an API key. Fledgent uses the clients that you are signed in to.
@@ -124,6 +124,23 @@ Select **Save** to keep your choices for this project. **Reset** followed by **S
 To let all of this happen without asking, see [Learning automatically](#learning-automatically).
 
 The sessions are read when there is a reason to: each time you open the project or its **Running** tab, when a session there ends or stops, and before the project learns by itself. While nothing happens, they are read once an hour. **Rescan** reads them at once. To keep proposals up to date while the app is closed too, turn on **Read sessions in the background** in the project's **Settings**, where you also set how often it reads them at least. The default is once an hour. It is not an OS service, so you may need to restart it after a reboot.
+
+## Without a client
+
+If none of Claude Code, Codex and OpenCode is on your computer, **Add project** sets one up first. Fledgent has no AI of its own to sell: agents work with the plan that you already have, so there is no extra AI cost, and Fledgent never asks for an API key. What they do counts toward the limits of your plan, as when you use the tool yourself.
+
+1. **Choose your tool.** OpenCode is chosen at first, because it works with the most providers. The link on each card leads to the page of its maker.
+
+   | Tool | Works with | Good to know |
+   | --- | --- | --- |
+   | [Claude Code](https://claude.com/product/claude-code) | Your Claude plan | Included in Pro, Max, Ultra, Team and Enterprise. The free plan does not have it |
+   | [Codex](https://openai.com/codex/) | Your ChatGPT plan | Included in Plus, Pro, Business, Edu and Enterprise |
+   | [OpenCode](https://opencode.ai/) | GitHub Copilot, Google, Azure, Amazon Bedrock, models on your computer and many more | It asks for your provider when you sign in. GitHub Copilot works with every plan that has Copilot Chat, also the free one. Some other providers need a key of their own, which you give to OpenCode |
+
+2. **See the command, and set it up.** It is the one from the maker of the tool. It runs in a terminal on the page, so you can follow it.
+3. **Sign in.** This starts by itself in the same place, and most tools open a page in your browser. Your login stays in the tool. Fledgent only asks it whether somebody is signed in.
+
+If something does not work, the terminal says why. You can try again, choose another one, or sign in later. **Continue without one** adds the project first, and **Install one** brings you back.
 
 ## Adding a project
 
@@ -246,7 +263,7 @@ Good to know:
 
 - The setup calls no model. Starting a request does, on the plan of the client that you choose.
 - Skills from other authors are downloaded from [skills.sh](https://skills.sh) and checked like on the **Skills** page. If a safety check fails, the skill is left out until you have read the warnings and agreed. Many skills come with Fledgent, for example those for short videos, slides, Excel files and website checks.
-- Fledgent never installs programs. If one is missing, the page shows the command for it. You can set up the app first.
+- Fledgent does not install the programs that an app needs. If one is missing, the page shows the command for it. You can set up the app first.
 - Videos, slides, pages and pictures are drawn with the Chrome or Edge on your computer, without a window. Voices, music and the text of a recording are made on your computer, too. Their files are downloaded the first time they are needed, up to a few hundred MB, and the agent is told to name the size first.
 - See what came out on the **Results** tab.
 

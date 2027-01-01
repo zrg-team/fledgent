@@ -1,9 +1,10 @@
-import { slug, type FoundFolder, type Machine } from '@fledgent/contracts'
-import { ArrowRight, FolderOpen, FolderPlus } from 'lucide-react'
+import { slug, type Client, type FoundFolder, type Machine } from '@fledgent/contracts'
+import { ArrowRight, Download, FolderOpen, FolderPlus } from 'lucide-react'
 import { useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { FolderPick } from '../../components/FolderPick'
 import { SearchBox } from '../../components/shelf/SearchBox'
 import { useI18n } from '../../i18n/I18nProvider'
+import { names as clientNames } from '../../lib/clients'
 import { canPick, folder as chooseFolder } from '../../services/api'
 import { Places } from '../apps/Places'
 import { beat, calm } from './calm'
@@ -19,6 +20,8 @@ export type Taken = { id: string; name: string; same: boolean }
 
 /** The first page: a folder is taken from those in which clients have worked, or chosen. */
 export function Open({
+  got,
+  install,
   tasks,
   folders,
   counts,
@@ -29,6 +32,10 @@ export function Open({
   openProject,
   fail,
 }: {
+  /** The client that was installed just now. */
+  got?: Client
+  /** Asks which one to install. */
+  install: () => void
   /** Folders on this computer in which clients have worked, the last one first. */
   folders?: FoundFolder[]
   /** How much differs in those that were compared already. */
@@ -62,13 +69,23 @@ export function Open({
       .filter((f) => f.path.toLowerCase().includes(wanted))
   const turn = (e: PointerEvent) => turnTo(art.current, e)
   if (making) return <Making {...{ tasks, machine, create, turn, art, fail }} back={() => make(false)} />
-  const nobody = machine && !machine.client
+  const nobody = machine && !machine.client && !got
   return (
     <div className="obTwo" data-page="open" onPointerMove={turn}>
       <div className="obSide">
         <header className="obHead">
           <h1>{t('setup.openTitle')}</h1>
-          <p>{nobody ? t('setup.noClient') : t('setup.openSub')}</p>
+          <p>
+            {got
+              ? t('setup.gotClient', { client: clientNames[got] })
+              : t(nobody ? 'setup.noClient' : 'setup.openSub')}
+          </p>
+          {nobody && (
+            <button className="btn small" onClick={install}>
+              <Download />
+              {t('setup.getOne')}
+            </button>
+          )}
         </header>
         <div className="obFolderAt" ref={art}>
           {canPick ? (

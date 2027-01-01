@@ -8,6 +8,7 @@ import { SessionCount } from '../../components/SessionCount'
 import { useI18n } from '../../i18n/I18nProvider'
 import { total } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere, worked } from '../../lib/here'
 import { LearnAlone } from './LearnAlone'
 import type { Skill } from './growing'
 import type { Open } from './model'
@@ -49,7 +50,7 @@ export const SessionNodes = memo(function SessionNodes({
         </em>
         <ArrowUpRight />
       </button>
-      {clients.map((c, i) => {
+      {clientsHere(a, [...worked([a]), ...skills.flatMap((x) => x.clients)]).map((c) => {
         const own = skills.filter((x) => !x.file && x.clients.includes(c)),
           here = a.scan.totals[c]
         // Before there is a skill, they can lead to one.
@@ -65,7 +66,7 @@ export const SessionNodes = memo(function SessionNodes({
             {...port('client-' + c, out.join(' '))}
             onClick={() => open({ pane: 'client', key: c })}
           >
-            <Logo index={i} />
+            <Logo index={clients.indexOf(c)} />
             <span>
               <b className="cut">{names[c]}</b>
               <Parts

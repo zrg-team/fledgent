@@ -1,12 +1,13 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Search } from 'lucide-react'
 import { useCallback, useDeferredValue, useRef, useState, type ReactNode } from 'react'
-import { clients } from '@fledgent/contracts'
+import type { Client } from '@fledgent/contracts'
+import { ClientPicker } from '../../components/ClientPicker'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { useClients } from '../../lib/useClients'
 
 export function useLibrary(defaultSort = 'new') {
-  const defaults = { client: '', days: '', scope: '', sort: defaultSort, kind: 'all' }
+  const defaults = { client: '' as Client | '', days: '', scope: '', sort: defaultSort, kind: 'all' }
   const [text, search] = useState('')
   const query = useDeferredValue(text.trim())
   const [filter, set] = useState(defaults)
@@ -22,6 +23,7 @@ export function useLibrary(defaultSort = 'new') {
 
 export function LibraryControls({
   library,
+  from,
   placeholder,
   dateLabel,
   sortLabel,
@@ -31,6 +33,8 @@ export function LibraryControls({
   children,
 }: {
   library: ReturnType<typeof useLibrary>
+  /** Whose sessions are in the list. They stay when the program is gone. */
+  from: readonly Client[]
   placeholder: string
   dateLabel: string
   sortLabel: string
@@ -62,18 +66,13 @@ export function LibraryControls({
         {action}
       </div>
       <div className="ftLibraryFilters">
-        <select
-          aria-label={t('common.client')}
-          value={client}
-          onChange={(e) => change({ client: e.target.value })}
-        >
-          <option value="">{t('common.allClients')}</option>
-          {clients.map((c) => (
-            <option key={c} value={c}>
-              {names[c]}
-            </option>
-          ))}
-        </select>
+        <ClientPicker
+          label={t('common.client')}
+          all={t('common.allClients')}
+          list={useClients(from)}
+          client={client || undefined}
+          choose={(c) => change({ client: c ?? '' })}
+        />
         <select aria-label={dateLabel} value={days} onChange={(e) => change({ days: e.target.value })}>
           <option value="">{t('costs.allTime')}</option>
           <option value="1">{t('terminals.today')}</option>

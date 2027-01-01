@@ -1,5 +1,4 @@
 import {
-  clients,
   totals,
   type AgentTerminal,
   type Client,
@@ -13,6 +12,7 @@ import {
 import type { Translator } from '@fledgent/i18n'
 import { connected } from '../../lib/agent'
 import { dayOf, daysAgo, recent } from '../../lib/dates'
+import { clientsHere, isHere } from '../../lib/here'
 import { isLost } from '../memory/model'
 import { moodOf, nameOf as titleOf, type Mood } from '../terminals/model'
 import { originOf, type Skill } from '../grown/growing'
@@ -84,8 +84,7 @@ export const sayMade = (skills: number, memories: number, t: Translator) =>
 
 export { connected }
 /** The others that could be added: this computer has them, or they have worked here. */
-export const addable = (a: View) =>
-  clients.filter((c) => a.profiles[c].state === 'absent' && (a.available ? a.available[c] : true))
+export const addable = (a: View) => clientsHere(a).filter((c) => a.profiles[c].state === 'absent')
 export const hurdles = {
   missing: 'common.cliMissing',
   edited: 'common.state_modified',
@@ -95,7 +94,7 @@ export const hurdles = {
 export function hurdle(a: View, c: Client) {
   const { state } = a.profiles[c]
   // Without its program, nobody can start it, whatever it would know.
-  if (a.available && !a.available[c]) return 'missing'
+  if (!isHere(a, c)) return 'missing'
   // Fledgent never writes over what somebody has changed.
   return state === 'modified' ? 'edited' : state === 'ready' ? undefined : 'older'
 }

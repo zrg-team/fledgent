@@ -145,6 +145,8 @@ export type AppCtx = {
   /** Opens the project overview. */
   openProject: (agent: string) => void
   openTasks: (agent: string, tab: string) => void
+  /** Leads to where the first client of this computer is installed. */
+  installClient: () => void
   /** Goes on with the setup of a project that was left for later. */
   finishSetup: (agent: string) => void
   /** Shows what an agent has made. */

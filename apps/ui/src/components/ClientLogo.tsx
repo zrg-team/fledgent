@@ -2,11 +2,12 @@ import { type Client, clients } from '@fledgent/contracts'
 import { names } from '../lib/clients'
 import { Logo } from './Logo'
 
-export function ClientLogo({ c }: { c: Client }) {
+/** Its logo and its name. `bare` is for a place where something else says the name. */
+export function ClientLogo({ c, bare }: { c: Client; bare?: boolean }) {
   return (
     <>
       <Logo index={clients.indexOf(c)} />
-      {names[c]}
+      {!bare && names[c]}
     </>
   )
 }

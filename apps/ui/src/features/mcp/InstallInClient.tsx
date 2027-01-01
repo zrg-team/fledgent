@@ -1,9 +1,9 @@
-import { clientFacts, clients, type Route } from '@fledgent/contracts'
+import { clientFacts, type Route } from '@fledgent/contracts'
 import { Download } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
-import { onComputer } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 
 /**
  * Has a client keep a server of Fledgent in its own settings. This is the only place in the app that
@@ -11,9 +11,9 @@ import { names } from '../../lib/clients'
  */
 export function InstallInClient({ ctx, r }: { ctx: Ctx; r: Route }) {
   const { t } = useI18n()
-  const there = clients.flatMap((c) => {
+  const there = clientsHere(ctx.a).flatMap((c) => {
     const { keepsServersFor: place } = clientFacts[c]
-    return place && onComputer(ctx.a).includes(c) && !r.twins?.includes(c) ? [{ c, place }] : []
+    return place && !r.twins?.includes(c) ? [{ c, place }] : []
   })
   // Its key and its limits are only in Fledgent.
   if (r.origin !== 'local' || r.bound || r.issue || !there.length) return null

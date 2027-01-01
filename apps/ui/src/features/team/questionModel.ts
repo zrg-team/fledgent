@@ -1,4 +1,5 @@
 import type { TeamAnswer, TeamMember, TeamQuestion, View } from '@fledgent/contracts'
+import { isHere } from '../../lib/here'
 
 export const choices = ['YES', 'NO', 'DEPENDS'] as const
 export type Vote = (typeof choices)[number]
@@ -97,7 +98,7 @@ export function plan(
 ) {
   const names = who && new Set(who)
   const selected = names ? members.filter((m) => names.has(m.id)) : members
-  const skipped = selected.filter((m) => project.available?.[m.client ?? project.client] === false)
+  const skipped = selected.filter((m) => !isHere(project, m.client ?? project.client))
   return { selected, skipped, count: selected.length - skipped.length }
 }
 

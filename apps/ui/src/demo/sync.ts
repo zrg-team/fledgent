@@ -8,6 +8,7 @@ import {
   type View,
 } from '@fledgent/contracts'
 import { folderAt } from './folders'
+import { isInstalled } from './get'
 import { sampleGuides } from './guides'
 
 type Gap = Omit<Mismatch, 'status' | 'fate'>
@@ -87,14 +88,26 @@ const gapsOf = (a: View): Gap[] =>
     ...serverGaps(a),
   ]
 
+/** The sample computer may have only some of the clients. Nothing is left where one has no other. */
+function onlyHere(g: Gap): Gap[] {
+  const sides = g.sides.flatMap((s) => {
+    const own = s.clients.filter(isInstalled)
+    return own.length ? { ...s, clients: own } : []
+  })
+  const without = g.without.filter(isInstalled)
+  return sides.length > 1 || (sides.length && without.length) ? [{ ...g, sides, without }] : []
+}
+
 /** What the clients of a sample project do not have in common. */
 export function alikeSample(a: View): SyncLook {
   const { solved = [], left = [] } = a.sync ?? {}
-  const gaps = gapsOf(a).map((g): Mismatch => {
-    const status = left.includes(g.id) ? 'left' : solved.some((s) => s.id === g.id) ? 'solved' : 'open'
-    return { ...g, fate: fateOf(g), status }
-  })
-  return { clients: [...clients], same: folderAt(a.root)?.same ?? 2, gaps }
+  const gaps = gapsOf(a)
+    .flatMap(onlyHere)
+    .map((g): Mismatch => {
+      const status = left.includes(g.id) ? 'left' : solved.some((s) => s.id === g.id) ? 'solved' : 'open'
+      return { ...g, fate: fateOf(g), status }
+    })
+  return { clients: clients.filter(isInstalled), same: folderAt(a.root)?.same ?? 2, gaps }
 }
 
 /** Solves, takes back or leaves something in a sample project. */

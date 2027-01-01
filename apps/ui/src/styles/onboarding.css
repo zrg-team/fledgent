@@ -402,6 +402,24 @@ p.obQuiet {
   width: calc(var(--plate) * 0.46);
   height: calc(var(--plate) * 0.46);
 }
+.obFuture .obPlate {
+  background: none;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+/* Several of them share one place. */
+.obPlate.obSome {
+  grid-template-columns: auto auto;
+  place-content: center;
+  gap: calc(var(--plate) * 0.12);
+}
+.obSome > svg {
+  width: calc(var(--plate) * 0.27);
+  height: calc(var(--plate) * 0.27);
+}
+.obFuture .obName {
+  color: var(--muted);
+}
 .obClient[data-link='good'] .obPlate {
   background: var(--soft);
   box-shadow:
@@ -2251,6 +2269,11 @@ button:hover > .obFolder .obInside {
     align-items: baseline;
     margin-top: 6px;
   }
+  /* These are names and not a number, so they stay below. */
+  .obFuture .obName {
+    grid-auto-flow: row;
+    gap: 0;
+  }
   .obName b {
     font-size: 13px;
   }
@@ -2326,5 +2349,203 @@ button:hover > .obFolder .obInside {
   40%,
   70% {
     translate: 21px -30px;
+  }
+}
+
+/* ---------- A computer without any client: the first one is installed ---------- */
+.obGet {
+  max-width: 980px;
+}
+/* What people worry about first, so it stands above the choice. */
+.obPromises {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+}
+.obPromises li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 99px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.obPromises svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  stroke-width: 3;
+}
+.obTools {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  width: 100%;
+}
+.obTools > div {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+/* The button is the whole card, and the link lies on it. */
+.obTools button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: 1 / 3;
+  grid-column: 1;
+  align-content: start;
+  gap: 6px;
+  padding: 18px 18px 50px;
+  border-radius: 16px;
+  background: var(--nav);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  text-align: left;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+.obTools button:hover {
+  background: var(--hov);
+}
+.obTools button[aria-pressed='true'] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1.5px var(--accent-edge);
+}
+.obTools .link {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: start;
+  margin: 0 18px 16px;
+}
+.obTools i {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-content: center;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  color: var(--ink);
+}
+.obTools i svg {
+  width: 27px;
+  height: 27px;
+}
+.obTools b {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 650;
+}
+.obTools span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  color: var(--body);
+  font-size: 13.5px;
+}
+.obTools span svg {
+  width: 16px;
+  height: 16px;
+}
+.obTools small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.obGet .link svg {
+  width: 13px;
+  height: 13px;
+}
+.obRuns {
+  display: grid;
+  gap: 8px;
+  width: min(720px, 100%);
+  animation: obRise 0.35s var(--ease) backwards;
+}
+.obRuns p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  font-size: 13.5px;
+}
+.obGetSteps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 26px;
+  padding: 0;
+  color: var(--muted);
+  font-weight: 550;
+}
+.obGetSteps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.obGetSteps li[data-s='now'] {
+  color: var(--ink);
+}
+.obGetSteps svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.obGetSteps i {
+  width: 10px;
+  height: 10px;
+  margin: 3px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+.obGet > .terminalBox {
+  flex: 1 1 260px;
+  width: 100%;
+  min-height: 200px;
+  max-height: 340px;
+}
+.obGetEnd {
+  display: grid;
+  min-height: 22px;
+  justify-items: center;
+}
+/* Small windows: one below the other, with the logo beside the name. */
+@container ob (max-width: 700px) {
+  .obTools {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .obTools button {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 13px;
+    padding: 12px 14px;
+  }
+  .obTools i {
+    grid-row: span 2;
+    margin: 0;
+  }
+  .obTools small {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+  }
+  .obTools .link {
+    grid-row: 1;
+    place-self: start end;
+    margin: 13px 14px;
+  }
+}
+@container ob (max-width: 440px) {
+  .obPromises li {
+    padding: 5px 11px 5px 8px;
+    font-size: 13px;
   }
 }

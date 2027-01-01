@@ -1,6 +1,7 @@
 import { type Client, clients, totals, type UsageRow } from '@fledgent/contracts'
 import { ChartColumn, Copy } from 'lucide-react'
 import { useState } from 'react'
+import { ClientPicker } from '../../components/ClientPicker'
 import { Notice } from '../../components/Notice'
 import { ByClient } from '../../components/report/ByClient'
 import { ChartPart } from '../../components/report/ChartPart'
@@ -11,6 +12,7 @@ import { ToolButton, ToolRow } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { daily, recent, since } from '../../lib/dates'
+import { useClients } from '../../lib/useClients'
 import { Change } from './Change'
 import { CostSummary } from './CostSummary'
 import { copyableTable } from './copyableTable'
@@ -66,6 +68,8 @@ export function UsageView({
     [model, choose] = useState('all'),
     [group, setGroup] = useState<GroupId>('model'),
     [mode, setMode] = useState<Metric>()
+  // What a client has used stays in the figures when its program is gone.
+  const usedBy = useClients(everything.map((r) => r.client))
   function narrow(to: { place?: string; client?: Client }) {
     if ('place' in to) scope(to.place!)
     if ('client' in to) select(to.client)
@@ -122,18 +126,13 @@ export function UsageView({
             ))}
           </select>
         )}
-        <select
-          aria-label={t('common.client')}
-          value={client ?? 'all'}
-          onChange={(e) => narrow({ client: clients.find((c) => c === e.target.value) })}
-        >
-          <option value="all">{t('common.allClients')}</option>
-          {clients.map((c) => (
-            <option key={c} value={c}>
-              {names[c]}
-            </option>
-          ))}
-        </select>
+        <ClientPicker
+          label={t('common.client')}
+          all={t('common.allClients')}
+          list={usedBy}
+          client={client}
+          choose={(c) => narrow({ client: c })}
+        />
         <select aria-label={t('common.model')} value={model} onChange={(e) => choose(e.target.value)}>
           <option value="all">{t('costs.allModels')}</option>
           {[...models].map(([key, r]) => (

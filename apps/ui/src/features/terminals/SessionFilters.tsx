@@ -1,5 +1,4 @@
-import type { AgentIcon, Client } from '@fledgent/contracts'
-import { clients } from '@fledgent/contracts'
+import { clients, type AgentIcon } from '@fledgent/contracts'
 import { Activity, CircleCheck, MessageCircleQuestionMark, SquareTerminal } from 'lucide-react'
 import { useMemo } from 'react'
 import type { Ctx } from '../../app/context'
@@ -8,6 +7,8 @@ import type { FilterGroup } from '../../components/FilterMenu'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { worked } from '../../lib/here'
+import { useClients } from '../../lib/useClients'
 import { MemberIcon } from '../team/MemberIcon'
 import { useTeam } from '../team/store'
 import { nobody, spans, states, widened, type Filter, type Span, type State } from './filter'
@@ -43,6 +44,8 @@ export function useSessionFilters({
   const { t } = useI18n()
   const project = only ?? filter.project
   const { members } = useTeam(project)
+  // The sessions of a client stay when its program is gone.
+  const here = useClients([filter.client, ...worked(agents)])
   return useMemo(() => {
     const set = <K extends keyof Filter>(part: K, id: string) =>
       change({ ...widened(filter, [part]), ...(id && { [part]: id as Filter[K] }) })
@@ -74,7 +77,10 @@ export function useSessionFilters({
       {
         ...{ id: 'client', name: t('terminals.byClient'), chosen: filter.client ?? '' },
         choose: (id) => set('client', id),
-        items: clients.map((id: Client, n) => ({ id, name: names[id], mark: <Logo index={n} /> })),
+        items: here.map((id) => ({
+          ...{ id, name: names[id] },
+          mark: <Logo index={clients.indexOf(id)} />,
+        })),
       },
       {
         ...{ id: 'state', name: t('terminals.byState'), chosen: filter.state ?? '' },
@@ -92,5 +98,5 @@ export function useSessionFilters({
     ]
     // Where there is only one, there is nothing to choose.
     return groups.filter((g) => g.items.length > 1 || g.chosen)
-  }, [agents, icons, only, project, members, filter, change, t])
+  }, [agents, icons, only, project, members, here, filter, change, t])
 }

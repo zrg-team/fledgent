@@ -44,6 +44,7 @@ The pages are built around the project. They are named after what people look fo
 - The client is a choice or a label on the page. It does not decide which pages there are, what they are called, or where things are.
 - What one client cannot do is said where people look for it, and the rest of the page stays as it is.
 - When a client has to be chosen, the app suggests the installed one that most projects use. Between equal ones, it is the one that worked last on this computer. No client is the fixed first choice. If none is installed, nothing is chosen, and the page says so. `engines/app/src/clients/choice.rs` decides this for the page and for the commands.
+- Only clients on this computer can be chosen. A filter also has those that have left something to look at. With a single one there is no question.
 - Names, logos and order come from one list, also in texts. A page that shows three clients has to work just as well with one or with ten.
 - The only exception is a conversation. It looks as it does in its own client, because people know it from there.
 

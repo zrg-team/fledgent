@@ -1,5 +1,4 @@
 import {
-  clients,
   TeamMember,
   TeamSuggestion,
   type TeamDraft,
@@ -8,6 +7,7 @@ import {
   type View,
 } from '@fledgent/contracts'
 import type { Locale } from '@fledgent/i18n'
+import { clientsHere } from '../../lib/here'
 import { dyes, expressions, PARTS } from './art'
 import { catalogFor, lessons, roles } from './catalog'
 import { projectServers, projectSkills } from './kitItem'
@@ -24,7 +24,7 @@ const wardrobe: TeamDraft['choices']['look'] = {
 /** Only send editable fields of the chosen profile, without installation tokens or existing notes. */
 export function draftContext(a: View, draft?: Draft, editing?: TeamDraft['editing']): TeamDraft {
   const choices = {
-    clients: [...clients],
+    clients: clientsHere(a, [draft?.member.client]),
     roles: roles.map((r) => r.role),
     look: wardrobe,
     lessons: Object.keys(lessons),

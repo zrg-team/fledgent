@@ -2,6 +2,7 @@ import { type Client, clients, type SessionFilter, type StorageRow } from '@fled
 import { HardDrive } from 'lucide-react'
 import { useState } from 'react'
 import type { AppCtx } from '../../app/context'
+import { ClientPicker } from '../../components/ClientPicker'
 import { ByClient } from '../../components/report/ByClient'
 import { ChartPart } from '../../components/report/ChartPart'
 import { columnsOf } from '../../components/report/series'
@@ -13,6 +14,7 @@ import { ToolRow } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { dayOf, daysAgo, since } from '../../lib/dates'
+import { useClients } from '../../lib/useClients'
 import { type Measure, packSaves, placeOf, sizeOf, sum } from './model'
 import { SessionTable } from './SessionTable'
 
@@ -42,6 +44,8 @@ export function StorageView({
     [group, setGroup] = useState<Group>('session'),
     [measure, setMeasure] = useState<Measure>('bytes'),
     [text, setText] = useState('')
+  // Its sessions still take room when the program of a client is gone.
+  const keptBy = useClients(everything.map((r) => r.client))
   const before = unused ? daysAgo(unused) : undefined
   const by = <Key extends string>(rows: StorageRow[], of: (r: StorageRow) => Key) =>
     [...new Set(rows.map(of))]
@@ -81,18 +85,13 @@ export function StorageView({
               ))}
           </select>
         )}
-        <select
-          aria-label={t('common.client')}
-          value={client ?? 'all'}
-          onChange={(e) => select(clients.find((c) => c === e.target.value))}
-        >
-          <option value="all">{t('common.allClients')}</option>
-          {clients.map((c) => (
-            <option key={c} value={c}>
-              {names[c]}
-            </option>
-          ))}
-        </select>
+        <ClientPicker
+          label={t('common.client')}
+          all={t('common.allClients')}
+          list={keptBy}
+          client={client}
+          choose={select}
+        />
         <Filters
           label={t('storage.lastUsed')}
           items={periods.map((id) =>

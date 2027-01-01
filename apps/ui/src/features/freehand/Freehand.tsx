@@ -6,8 +6,8 @@ import { FlowMap } from '../../components/flow/FlowMap'
 import { Notice } from '../../components/Notice'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
-import { onComputer } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { refuses } from '../../lib/ways'
 import { suppliesOf } from '../demand/rows'
 import { useFeatures, type Feature } from '../features/useFeatures'
@@ -35,10 +35,9 @@ export const Freehand = memo(function Freehand({ ctx: app }: { ctx: Ctx }) {
     bash = features.find((f) => f.id === 'freehand')!
   // The map answers at once, and does not wait until a switch is saved.
   const a = useMemo(() => withSwitches(app.a, !!demand.on, !!bash.on), [app.a, demand.on, bash.on])
-  // The agent can name a client that is not on this computer. Show one that is.
-  const mine = onComputer(a),
-    client = mine.includes(app.client) ? app.client : (mine[0] ?? app.client),
-    ctx = { ...app, a, client }
+  const mine = clientsHere(a),
+    { client } = app,
+    ctx = { ...app, a }
   const { lists, ask } = useToolLists(app)
   const now = useMemo(() => sessionOf(a, client), [a, client]),
     supplies = useMemo(() => suppliesOf(a, client, t), [a, client, t])
@@ -61,6 +60,7 @@ export const Freehand = memo(function Freehand({ ctx: app }: { ctx: Ctx }) {
       facts={<Totals a={a} client={client} now={now} />}
       tools={
         <>
+          {!mine.length && <small>{t('common.cliMissing')}</small>}
           <ClientPicker list={mine} client={client} choose={ctx.choose} />
           <Switch text={t('freehand.supplies')} feature={demand} />
           <Switch text={t('freehand.builtin')} feature={bash} />

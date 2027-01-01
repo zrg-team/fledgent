@@ -18,6 +18,7 @@ import {
   usesFreehand,
   type OnDemand,
 } from '@fledgent/contracts'
+import { isInstalled } from './get'
 import { AppError } from '@fledgent/i18n'
 import { recent } from '../lib/dates'
 import { simulateApp, simulateDrop, suggested } from './apps'
@@ -211,6 +212,7 @@ function agent(
         },
       ],
     },
+    available: each(isInstalled),
     profiles: each((c) => ({
       path: c === 'codex' ? `.agents/skills/${name}/SKILL.md` : `.${c}/agents/${name}.md`,
       state: !empty && (c === client || (n === 0 && c === 'codex')) ? 'ready' : 'absent',

@@ -151,6 +151,7 @@ export function HandoffLibrary({
     ['auto', t('tasks.automatic'), matches.length - savedCount, t('tasks.oneCurrentMarkdownFilePer')],
     ['saved', t('tasks.savedHandoff'), savedCount],
   ] as const
+  const writers = useMemo(() => [...new Set(items.map((h) => h.run.client))], [items])
   const bySession = useMemo(() => new Map(items.map((h) => [h.name, h])), [items])
   const kept = useMemo(() => new Set(bySession.keys()), [bySession])
   // Keep the filters and cursor while the same dialog shows the selected document.
@@ -163,6 +164,7 @@ export function HandoffLibrary({
     <>
       <LibraryControls
         library={library}
+        from={writers}
         placeholder={t('tasks.searchHandoffs')}
         dateLabel={t('tasks.handoffDate')}
         sortLabel={t('tasks.sortHandoffs')}

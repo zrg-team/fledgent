@@ -77,6 +77,7 @@ export function RunList({ w, mode, task, note, kept, library: given, except, act
         (sort === 'old' ? a.at - b.at : b.at - a.at),
     )
   }, [sources, except, client, days, scope, query, sort, linked, task?.runs])
+  const from = useMemo(() => [...new Set(sources.map((s) => s.client))], [sources])
   const count = matches.reduce((n, s) => n + Number(marked(s)), 0)
   const results = kind === 'all' ? matches : matches.filter((s) => marked(s) === (kind === 'linked'))
   const kinds = [
@@ -88,6 +89,7 @@ export function RunList({ w, mode, task, note, kept, library: given, except, act
     <>
       <LibraryControls
         library={library}
+        from={from}
         placeholder={t('tasks.searchSessionsAndRuns')}
         dateLabel={t('tasks.runDate')}
         sortLabel={t('tasks.sortRuns')}

@@ -21,6 +21,7 @@ import { Logo } from '../../components/Logo'
 import { Pick } from '../../components/Pick'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { clientsHere, isHere } from '../../lib/here'
 import { useSettled } from '../../lib/useSettled'
 import { Instructions } from './Instructions'
 import { Kit } from './Kit'
@@ -302,7 +303,10 @@ export function Works({
       choose={(client) => void update({ client: client || undefined })}
       items={[
         { id: '' as const, name: t('team.any'), about: names[ctx.a.client] },
-        ...clients.map((c, i) => ({ id: c, name: names[c], mark: <Logo index={i} /> })),
+        ...clientsHere(ctx.a, [m.client]).map((c) => ({
+          ...{ id: c, name: names[c], mark: <Logo index={clients.indexOf(c)} /> },
+          about: isHere(ctx.a, c) ? undefined : t('terminals.client_missing'),
+        })),
       ]}
     >
       <SquareTerminal />

@@ -7,5 +7,9 @@
     "@fledgent/i18n": "0.20.0",
     "zod": "3.25.76"
   },
-  "exports": "./index.ts"
+  "sideEffects": false,
+  "exports": {
+    ".": "./index.ts",
+    "./get": "./clients/get/index.ts"
+  }
 }

@@ -4,42 +4,39 @@ import type { Ctx } from '../../app/context'
 import { CopyLine } from '../../components/CopyLine'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
-import { onComputer } from '../../lib/agent'
 import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { sizeOf } from '../storage/model'
 import { shortName, whyNot } from './model'
 
 /** One file: who reads it, why another client does not, and what it says. */
 export function GuideDetails({ ctx, f }: { ctx: Ctx; f: GuideFile }) {
   const { t, fmt } = useI18n()
-  const here = onComputer(ctx.a),
-    link = /^https?:/.test(f.path)
+  const link = /^https?:/.test(f.path)
   return (
     <>
       <div className="eyeline">{t(`guides.scope_${f.scope}`)}</div>
       <h2>{shortName(f, t)}</h2>
       <CopyLine text={f.path} copy={ctx.copy} />
       <ul className="guideReaders">
-        {clients
-          .filter((c) => f.clients.includes(c) || here.includes(c))
-          .map((c) => {
-            const reads = f.clients.includes(c)
-            return (
-              <li key={c} data-reads={reads}>
-                <Logo index={clients.indexOf(c)} />
-                <span>
-                  <b>{names[c]}</b>
-                  <small>
-                    {!reads
-                      ? whyNot(f, c, t)
-                      : f.by
-                        ? t('guides.imported', { file: f.by })
-                        : t('guides.reads')}
-                  </small>
-                </span>
-              </li>
-            )
-          })}
+        {clientsHere(ctx.a, f.clients).map((c) => {
+          const reads = f.clients.includes(c)
+          return (
+            <li key={c} data-reads={reads}>
+              <Logo index={clients.indexOf(c)} />
+              <span>
+                <b>{names[c]}</b>
+                <small>
+                  {!reads
+                    ? whyNot(f, c, t)
+                    : f.by
+                      ? t('guides.imported', { file: f.by })
+                      : t('guides.reads')}
+                </small>
+              </span>
+            </li>
+          )
+        })}
       </ul>
       {f.kind === 'memory' && (
         <button className="btn" onClick={() => ctx.go('memory')}>

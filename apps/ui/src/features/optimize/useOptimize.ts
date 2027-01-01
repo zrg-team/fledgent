@@ -1,10 +1,10 @@
-import { type Client, clients } from '@fledgent/contracts'
+import type { Client } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { startState, usualClient } from '../../lib/here'
 import { gridFor } from '../../lib/screen'
 import { demo, terminal } from '../../services/api'
-import { stateOf } from '../terminals/ChooseClient'
 
 /** Lasts while the app is open, so that the page comes back the way it was left. */
 const kept = {
@@ -47,15 +47,11 @@ export function useOptimize(ctx: Ctx) {
   const own = terminals.list.filter((x) => x.agent === a.id && x.optimize)
   // Those that run come first in the list, and of the ended ones the last.
   const running = own.find((x) => !x.ended)
-  const client =
-    picked ??
-    running?.client ??
-    [a.client, ...clients].find((c) => stateOf(a, c) === 'ready') ??
-    a.client
+  const client = picked ?? running?.client ?? usualClient(a)
   const mine = own.filter((x) => x.client === client)
   const alive = mine.find((x) => !x.ended)
   const session = alive ?? mine.find((x) => x.id === seen),
-    state = stateOf(a, client),
+    state = startState(a, client),
     locked = isLocked(ctx)
   const { watch } = terminals
   const watched = open ? session?.id : undefined

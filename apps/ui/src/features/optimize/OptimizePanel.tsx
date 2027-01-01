@@ -1,14 +1,11 @@
-import { clients } from '@fledgent/contracts'
 import { Maximize2, Plus, Sparkles, X } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { Ctx } from '../../app/context'
-import { Choices } from '../../components/Choices'
+import { ClientPicker } from '../../components/ClientPicker'
 import { Beside } from '../../components/details/Beside'
-import { Logo } from '../../components/Logo'
 import { Splitter } from '../../components/Splitter'
 import { useI18n } from '../../i18n/I18nProvider'
-import { onComputer } from '../../lib/agent'
-import { names } from '../../lib/clients'
+import { clientsHere } from '../../lib/here'
 import { Pane } from '../terminals/Pane'
 import { Begin } from './Begin'
 import { NextRequests } from './NextRequests'
@@ -19,8 +16,7 @@ export function OptimizePanel({ ctx, now }: { ctx: Ctx; now: Optimize }) {
   const { t } = useI18n()
   const { a } = ctx
   const { client, session, width } = now
-  const here = onComputer(a),
-    shown = now.starting || now.problem ? undefined : session
+  const shown = now.starting || now.problem ? undefined : session
   return (
     <Beside
       name="optimizePanel"
@@ -40,19 +36,14 @@ export function OptimizePanel({ ctx, now }: { ctx: Ctx; now: Optimize }) {
             {t('optimize.asks')}
           </small>
         </span>
-        {here.length > 1 && (
-          <Choices
-            label={t('common.client')}
-            items={here.map((c) => ({
-              id: c,
-              name: <Logo index={clients.indexOf(c)} />,
-              tip: names[c],
-              disabled: now.starting,
-            }))}
-            chosen={client}
-            choose={now.choose}
-          />
-        )}
+        <ClientPicker
+          look="logos"
+          label={t('common.client')}
+          list={clientsHere(a)}
+          client={client}
+          disabled={now.starting}
+          choose={now.choose}
+        />
         {session?.ended && (
           <button
             className="iconBtn small"

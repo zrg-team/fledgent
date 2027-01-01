@@ -72,15 +72,18 @@ const notices = [
   'three',
 ].map(
   (pkg) =>
-    pkg +
-    '\n' +
-    readFileSync('node_modules/' + pkg + '/' + (licenseNames[pkg] || 'LICENSE'), 'utf8'),
+    pkg + '\n' + readFileSync('node_modules/' + pkg + '/' + (licenseNames[pkg] || 'LICENSE'), 'utf8'),
 )
+const marks = readFileSync('apps/ui/src/features/setup/next.ts', 'utf8').match(/\/\*[\s\S]*?\*\//)?.[0]
+if (!marks?.includes('MIT License')) throw new Error('The license of the marks is missing in next.ts')
 const inter = readFileSync('apps/ui/src/styles/fonts.css', 'utf8').match(/\/\* Inter,[\s\S]*?\*\//)?.[0]
 const brought = ['python', ...(bash ? ['bash'] : [])].map((name) =>
   readFileSync(`engines/${name}/NOTICE.md`, 'utf8').trim(),
 )
-writeFileSync('dist/NOTICES.txt', [...notices, inter, ...rustNotices(engines), ...brought].join('\n\n'))
+writeFileSync(
+  'dist/NOTICES.txt',
+  [...notices, inter, marks, ...rustNotices(engines), ...brought].join('\n\n'),
+)
 // npm wants a script for the command `fledgent`. It only starts the program beside it.
 copyFileSync('scripts/cli.mjs', 'dist/cli.mjs')
 await buildUi()

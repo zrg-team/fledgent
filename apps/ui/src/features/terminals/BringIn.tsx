@@ -3,15 +3,15 @@ import { translateText, toText, type Text } from '@fledgent/i18n'
 import { LoaderCircle } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
-import { Choices } from '../../components/Choices'
+import { ClientPicker } from '../../components/ClientPicker'
 import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
 import { Notice } from '../../components/Notice'
 import { SearchBox } from '../../components/shelf/SearchBox'
 import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
 import { shortPath } from '../../lib/paths'
+import { useClients } from '../../lib/useClients'
 import { demo, storage } from '../../services/api'
 import { keyOf, programOf, titleOf } from './model'
 import { wanted } from './OutsideRow'
@@ -43,6 +43,7 @@ export function BringIn({ ctx, close }: { ctx: Ctx; close: () => void }) {
     [count, setCount] = useState(page),
     [problem, fail] = useState<Text>(''),
     [at, setAt] = useState(0)
+  const here = useClients([client])
   const rows = useRef<HTMLDivElement>(null),
     field = useRef<HTMLInputElement>(null)
   // An open dialog puts the keyboard on its first button.
@@ -102,7 +103,11 @@ export function BringIn({ ctx, close }: { ctx: Ctx; close: () => void }) {
         name: keyOf(s),
         client: s.client,
         title: s.title ?? s.prompt ?? t('running.untitled'),
-        about: [placeOf(s.agent, s.folder ?? s.dir), s.packed && t('storage.packed')]
+        about: [
+          placeOf(s.agent, s.folder ?? s.dir),
+          s.packed && t('storage.packed'),
+          !here.includes(s.client) && t('terminals.client_missing'),
+        ]
           .filter(Boolean)
           .join(' · '),
         time: s.runs?.terminal ? t('terminals.isOpen') : fmt.time(s.used),
@@ -152,17 +157,17 @@ export function BringIn({ ctx, close }: { ctx: Ctx; close: () => void }) {
               field.current?.focus()
             }}
           />
-          <Choices
+          <ClientPicker
+            look="logos"
             label={t('common.client')}
-            chosen={client ?? ''}
+            all={t('common.allClients')}
+            // A session goes on in its own client, so that one has to be here.
+            list={here}
+            client={client}
             choose={(c) => {
-              setClient(c || undefined)
+              setClient(c)
               setAt(0)
             }}
-            items={[
-              { id: '', name: t('common.allClients') },
-              ...clients.map((c, i) => ({ id: c, name: <Logo index={i} />, tip: names[c] })),
-            ]}
           />
         </div>
         {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}

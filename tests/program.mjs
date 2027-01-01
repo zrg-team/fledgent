@@ -1,6 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+/**
+ * The real clients must never answer a test. Each test takes them out of PATH, and with this the app
+ * does not look for them where their installers put them. Every test takes its variables from here.
+ */
+process.env.FLEDGENT_ONLY_PATH = '1'
+
 /** The app, as `npm run build` leaves it. */
 export const program = path.resolve('dist/fledgent-app' + (process.platform === 'win32' ? '.exe' : ''))
 /** All clients that it knows. */
