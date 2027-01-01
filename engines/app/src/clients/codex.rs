@@ -13,7 +13,7 @@ use super::{
     question::{Asking, Question},
     routes::Collector,
     settings::{object, settings, text_of, Dict},
-    start::{asked, words, Made, Making, ON_DEMAND},
+    start::{asked, words, Made, Making, FREE},
     Own, RunModel,
 };
 use crate::{
@@ -223,14 +223,19 @@ impl Own for Codex {
         if supply.strict {
             args.extend(isolation(&s.line, &s.cwd)?);
         }
-        let bash = js::text(&[&facts(Client::Codex).bash]);
-        // The user answers for a call. Looking something up needs no answer.
-        let find = r#",tools={find={approval_mode="approve"}}"#;
-        for (name, bridge, tools, more, keys) in [
-            (FREEHAND, &s.bash, bash, "", vec![]),
-            (LOADER, &s.loader, js::text(&ON_DEMAND), find, supply.variables()),
-        ] {
+        for (name, bridge, keys) in
+            [(FREEHAND, &s.bash, vec![]), (LOADER, &s.loader, supply.variables())]
+        {
             let Some(bridge) = bridge else { continue };
+            // The user answers for a call. Looking something up and taking notes needs no answer.
+            let free = bridge.tools.iter().filter(|tool| FREE.contains(tool));
+            let free: Vec<_> =
+                free.map(|tool| format!(r#"{tool}={{approval_mode="approve"}}"#)).collect();
+            let more = match free.is_empty() {
+                true => String::new(),
+                false => format!(",tools={{{}}}", free.join(",")),
+            };
+            let tools = js::text(&bridge.tools);
             let (command, list) = (js::text(&bridge.command), js::text(&bridge.args));
             let cwd = js::text(&s.cwd);
             let moved = Client::ALL.iter().flat_map(|c| own(*c).variables());

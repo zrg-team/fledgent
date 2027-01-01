@@ -36,6 +36,9 @@ import type {
   LiveContainerLog,
   LiveContainers,
   LiveJobs,
+  LiveSource,
+  LiveCommitted,
+  LiveDiff,
   LiveUsual,
   LiveWorks,
 } from './live'
@@ -772,6 +775,9 @@ export type AskReply = {
     | LiveContainerLog
     | LiveBuilds
     | LiveJobs
+    | LiveSource
+    | LiveCommitted
+    | LiveDiff
     | Machine
     | boolean
     | Guides

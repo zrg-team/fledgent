@@ -155,7 +155,7 @@ export type Row = {
   expanded: boolean
   selectedBeyondLimit: boolean
 }
-export function rowOf(s: Session, expanded: boolean, selected?: string): Row {
+export function rowOf(s: Session, expanded: boolean, selected?: string, uncommitted = false): Row {
   const all = branches(s)
   const total = all.reduce((n, b) => n + 1 + b.kids.length, 0)
   // A live timer and the tasks connecting it to its session are always on the map.
@@ -200,7 +200,7 @@ export function rowOf(s: Session, expanded: boolean, selected?: string): Row {
   const to = [
     ...shown.map(({ task }) => taskPort(s.id, task.id) + (task.ended ? '~' : '')),
     ...(more ? [morePort(s.id) + '~'] : []),
-    ...(s.files.length ? [filesPort(s.id) + '~'] : []),
+    ...(s.files.length || uncommitted ? [filesPort(s.id) + '~'] : []),
     ...(hasServers ? [serversPort(s.id) + '~'] : []),
   ].join(' ')
   return {

@@ -55,6 +55,7 @@ export const claude = {
     writes: true,
     command: '/memory',
     list: true,
+    folder: true,
   },
   freehand: {
     // The name of its own one.

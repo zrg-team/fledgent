@@ -27,12 +27,13 @@ import { Orb } from '../Orb'
 import { isOwnRun } from '../ownRuns'
 import { loadOf } from '../resources'
 import { nameIn, signText } from '../signs'
+import { openFiles } from '../source'
 import { NowLine } from '../StepLine'
 import { StopButton } from '../StopButton'
 import { Computer } from './Computer'
 import { EffortPart } from './EffortPart'
 import { FileList } from './FileList'
-import { Part, Steps } from './parts'
+import { LeadRow, Part, Steps } from './parts'
 import { SessionTalk } from './SessionTalk'
 import { Used } from './Used'
 
@@ -143,7 +144,17 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
   )
 }
 
-function Now({ ctx, live, sessions, usual, s, run, open }: DetailsProps & { s: Session; run: boolean }) {
+function Now({
+  ctx,
+  live,
+  sessions,
+  source,
+  usual,
+  s,
+  run,
+  open,
+}: DetailsProps & { s: Session; run: boolean }) {
+  const uncommitted = openFiles(source, sessions)[s.id]
   const { t, fmt } = useI18n()
   const title = titleOf(s)
   const tree = live.trees.find((x) => x.id === s.tree)
@@ -194,6 +205,18 @@ function Now({ ctx, live, sessions, usual, s, run, open }: DetailsProps & { s: S
         </Part>
       )}
       {s.files.length > 0 && <FileList s={s} open={open} short />}
+      {!s.files.length && uncommitted && (
+        <Part name={t('source.title')}>
+          <ul className="rowList">
+            <LeadRow
+              icon={FileDiff}
+              name={t('source.openFiles', { count: uncommitted.count })}
+              about={uncommitted.branch}
+              act={() => open({ pane: 'source', tree: uncommitted.tree })}
+            />
+          </ul>
+        </Part>
+      )}
       <EffortPart s={s} usual={usual} />
       <Used s={s} />
       <Computer s={s} open={open} />

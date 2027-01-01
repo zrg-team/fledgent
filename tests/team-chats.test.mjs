@@ -694,7 +694,7 @@ function member(client, i) {
     role: 'reviewer',
     defaults: 'reviewer@1',
     look: { hat: 'hat' },
-    memory: { project: false },
+    memory: { mode: 'private' },
     prompt: 'Private role ' + i,
     always: [],
     skills: { project: false, own: [], off: [], texts: {} },
@@ -826,7 +826,12 @@ test(
     const before = readJson(file)
     const [link] = before.participants
     assert.equal(link.agentId, members[0].id)
-    assert.deepEqual(readJson(path.resolve(path.dirname(file), link.agentFile)), members[0])
+    // An earlier version, which can be open beside this one, only knows the switch for the project.
+    const earlier = { ...members[0].memory, project: false }
+    assert.deepEqual(readJson(path.resolve(path.dirname(file), link.agentFile)), {
+      ...members[0],
+      memory: earlier,
+    })
     assert.equal(link.sessionId, log()[0].sessionId)
     assert.equal(before.messages[0].id, first.id)
     assert.doesNotMatch(JSON.stringify(before), /Private role/)

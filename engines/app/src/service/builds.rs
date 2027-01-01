@@ -40,19 +40,29 @@ const RECENT: i64 = 86_400_000;
 
 /// A repository on GitHub, with its owner.
 #[derive(Clone, PartialEq, Debug)]
-struct Repo {
+pub(super) struct Repo {
     host: String,
     name: String,
 }
+/// The host and the path in the address of a Git remote, and nothing else: an address can hold a
+/// password.
+pub(super) fn host_and_path(address: &str) -> Option<(String, &str)> {
+    let (place, path) = match address.split_once("://") {
+        Some((_, rest)) => rest.split_once('/')?,
+        None => address.split_once(':')?,
+    };
+    let host = place.rsplit('@').next()?.split(':').next()?.to_ascii_lowercase();
+    let path = path.trim_matches('/');
+    Some((host, path.strip_suffix(".git").unwrap_or(path)))
+}
+pub(super) fn is_plain(part: &str) -> bool {
+    let fits = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+    !part.is_empty() && part.chars().all(fits) && !part.chars().all(|c| c == '.')
+}
 impl Repo {
-    /// From the address of a Git remote. Only the host and the name are taken: an address can hold a
-    /// password.
+    /// From the address of a Git remote.
     fn of(address: &str) -> Option<Self> {
-        let (place, path) = match address.split_once("://") {
-            Some((_, rest)) => rest.split_once('/')?,
-            None => address.split_once(':')?,
-        };
-        let host = place.rsplit('@').next()?.split(':').next()?.to_ascii_lowercase();
+        let (host, path) = host_and_path(address)?;
         let host = match &*host {
             "www.github.com" | "ssh.github.com" => "github.com".to_owned(),
             // A name from the SSH settings, as people with two accounts have it.
@@ -60,14 +70,14 @@ impl Repo {
             name if name.contains("github") || name.ends_with(".ghe.com") => name.to_owned(),
             _ => return None,
         };
-        let path = path.trim_matches('/');
-        let (owner, name) = path.strip_suffix(".git").unwrap_or(path).split_once('/')?;
-        let plain = |part: &str| {
-            let fits = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
-            !part.is_empty() && part.chars().all(fits) && !part.chars().all(|c| c == '.')
-        };
-        let safe = host.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
-        (plain(owner) && plain(name) && safe).then(|| Repo { host, name: format!("{owner}/{name}") })
+        let (owner, name) = path.split_once('/')?;
+        let fits = is_plain(&host) && is_plain(owner) && is_plain(name);
+        fits.then(|| Repo { host, name: format!("{owner}/{name}") })
+    }
+    /// The same for the page about a commit, when the address is one on GitHub.
+    pub(super) fn site(address: &str) -> Option<String> {
+        let Repo { host, name } = Self::of(address)?;
+        Some(format!("https://{host}/{name}"))
     }
 }
 /// A branch of this computer.

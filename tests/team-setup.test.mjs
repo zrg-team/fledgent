@@ -114,7 +114,7 @@ test(
         role: 'reviewer',
         defaults: 'reviewer@1',
         look: {},
-        memory: { project: true },
+        memory: { mode: 'reads' },
         prompt: 'Review changes.',
         always: [],
         skills: { project: true, own: [], off: [], texts: {} },

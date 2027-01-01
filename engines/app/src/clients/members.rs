@@ -86,9 +86,49 @@ impl Servers {
     }
 }
 
+/// Where a member keeps what it learns. It writes to one place at most.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// It remembers nothing, and knows no notes.
+    Off,
+    /// It has notes of its own, and knows nothing of those of the project.
+    Private,
+    /// It has notes of its own, and reads those of the project.
+    Reads,
+    /// It reads and writes the notes of the project, like a session without a member.
+    Project,
+}
+impl Mode {
+    /// It has notes of its own.
+    pub fn own(self) -> bool {
+        matches!(self, Mode::Private | Mode::Reads)
+    }
+    /// It knows the notes of the project.
+    pub fn project(self) -> bool {
+        matches!(self, Mode::Reads | Mode::Project)
+    }
+}
 #[derive(Debug, Deserialize)]
 pub struct Memory {
-    pub project: bool,
+    pub mode: Mode,
+}
+/// Before version 0.22.0 a member always had its own notes, and a switch for those of the project.
+pub fn renewed(memory: &mut serde_json::Value) {
+    let Some(memory) = memory.as_object_mut() else { return };
+    if let Some(project) = memory.remove("project") {
+        let mode = if project == false { "private" } else { "reads" };
+        memory.entry("mode").or_insert_with(|| mode.into());
+    }
+}
+/// The switch of before is saved along with the mode. Without it an earlier version, which can be open
+/// on the same computer, could not start a session of this member.
+pub fn for_earlier(memory: &mut serde_json::Value) {
+    let mode =
+        memory.get("mode").and_then(|mode| serde_json::from_value::<Mode>(mode.clone()).ok());
+    if let Some(mode) = mode {
+        memory["project"] = mode.project().into();
+    }
 }
 
 #[derive(Debug, Deserialize)]

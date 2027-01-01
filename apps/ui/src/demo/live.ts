@@ -22,6 +22,7 @@ import type {
 } from '@fledgent/contracts'
 import { createTranslator, matchLocale } from '@fledgent/i18n'
 import { filesOf, readChange } from './changes'
+import { sampleCommit, sampleDiff, sampleSource } from './source'
 import { localizeSample } from './localize'
 import { samplePreview } from './preview'
 import { openRuns } from './runs'
@@ -617,6 +618,7 @@ const buildRuns: [ago: number, took: number | null, about: Run][] = [
     null,
     {
       ...{ name: 'Checks', state: 'running', branch: 'feature/filters', number: 214 },
+      commit: 'a91d04c7e2',
       title: 'Keep the filters in the address of the page',
       why: { kind: 'here', path: '~/Projects/web-dashboard/.worktrees/filters' },
     },
@@ -628,7 +630,7 @@ const buildRuns: [ago: number, took: number | null, about: Run][] = [
     null,
     {
       ...{ name: 'Checks', state: 'queued', branch: 'bump-vite', number: 215, event: 'pull_request' },
-      ...{ title: 'Use the new version of Vite', why: { kind: 'repo' } },
+      ...{ title: 'Use the new version of Vite', why: { kind: 'repo' }, commit: '3d90aa41c8' },
     },
   ],
 ]
@@ -717,6 +719,9 @@ export const sampleRunning = {
     return null
   },
   builds: async (agent: string) => sampleBuilds(agent),
+  source: async (agent: string) => sampleSource(agent),
+  commit: async () => sampleCommit(),
+  diff: async (_: string, { path }: { path: string }) => sampleDiff(path),
   build: async (_: string, id: string) => sampleJobs(id),
   containerLog: async (_: string, name: string, from: number) => ({
     from,

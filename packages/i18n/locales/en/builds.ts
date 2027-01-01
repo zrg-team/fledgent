@@ -39,8 +39,8 @@ export const builds = {
   jobs: 'Jobs',
   noJobs: 'It has no jobs yet.',
   failedAt: 'Failed at: {step}',
-  open: 'Open on GitHub',
-  openIt: 'Open “{name}” on GitHub',
+  open: 'Open on {site}',
+  openIt: 'Open “{name}” on {site}',
 
   commit: 'Commit',
   change: 'Change',

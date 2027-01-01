@@ -9,6 +9,7 @@ import { DraftPreview } from './DraftPreview'
 import { valid } from './model'
 import { pending, threads } from './questionModel'
 import { Composer, Questions } from './Questions'
+import { keepsOwn } from './MemoryMode'
 import { notesFor } from './store'
 
 type Props = Pick<QuestionProps, 'ctx' | 'book' | 'tasks' | 'question' | 'show'> & {
@@ -97,11 +98,13 @@ export function DraftChat({
         return false
       }
       edits.delete(key)
-      for (const [i, text] of notes.entries()) {
+      // One that keeps no notes of its own gets none that nobody would read.
+      const own = keepsOwn(member.memory.mode) ? notes : []
+      for (const [i, text] of own.entries()) {
         try {
           await notesFor(a.id, member.id, { op: 'add', text })
         } catch {
-          retry({ member, notes: notes.slice(i) })
+          retry({ member, notes: own.slice(i) })
           return true
         }
       }
@@ -135,11 +138,7 @@ export function DraftChat({
   }
   if (remaining)
     return (
-      <Modal
-        title={t('team.memory')}
-        close={() => finish(remaining.member, !!editing)}
-        busy={saving}
-      >
+      <Modal title={t('team.memory')} close={() => finish(remaining.member, !!editing)} busy={saving}>
         <p role="alert">
           {t(editing ? 'team.updateNotesFailed' : 'team.notesFailed', {
             name: remaining.member.name,

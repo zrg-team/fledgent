@@ -1,7 +1,10 @@
 //! Apply a live member's memory settings to all session requests.
 use super::{Memory, Service};
 use crate::{
-    clients::profile::{Known, NOTES},
+    clients::{
+        members::Mode,
+        profile::{Known, NOTES},
+    },
     fault,
     fault::Res,
     types::Client,
@@ -10,12 +13,14 @@ use fledgent_js as js;
 use serde_json::{json, Value};
 
 impl Memory {
+    /// What the member may see at this moment. `writes` is whether it also changes the notes of the project.
     pub fn member_scope(&self, app: &Service, project: &str, member: &str) -> Res<Value> {
         let current = crate::team::member(&app.world, project, member)?;
         js::ensure(current["id"] == member)?;
-        let share =
-            current["memory"]["project"] == true && app.pool.get()?.get(project)?.shares_memory();
-        Ok(json!({"member": member,"project":share}))
+        let mode: Mode = serde_json::from_value(current["memory"]["mode"].clone())?;
+        let share = mode.project() && app.pool.get()?.get(project)?.shares_memory();
+        let writes = share && mode == Mode::Project;
+        Ok(json!({"member":member, "own":mode.own(), "project":share, "writes":writes}))
     }
     pub fn known_for_member(
         &self,

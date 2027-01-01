@@ -76,7 +76,11 @@ impl Edit {
 
 /// The folders whose files count: the project, and its linked worktrees.
 #[derive(Default)]
-pub struct Roots(Vec<String>);
+pub struct Roots {
+    all: Vec<String>,
+    /// Where a path without a folder begins. Without it that is the project.
+    base: Option<String>,
+}
 fn plain(path: &str) -> Cow<'_, str> {
     if !cfg!(windows) {
         return path.into();
@@ -90,24 +94,51 @@ fn plain(path: &str) -> Cow<'_, str> {
         _ => path.into(),
     }
 }
+/// A path from `base` on, without the steps back in it.
+fn straight(base: &str, path: &str) -> String {
+    let whole = path.starts_with('/') || path.as_bytes().get(1) == Some(&b':');
+    let path = if whole { path.to_owned() } else { format!("{base}{path}") };
+    let mut parts: Vec<&str> = Vec::new();
+    for (i, part) in path.split('/').enumerate() {
+        match part {
+            "" | "." if i > 0 => {}
+            ".." if parts.len() > 1 => drop(parts.pop()),
+            _ => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+/// A folder as it is at the start of the whole path of a file.
+pub fn start_of(folder: &Path) -> String {
+    plain(&folder.to_string_lossy()).trim_end_matches('/').to_owned() + "/"
+}
 impl Roots {
     pub fn new<'a>(all: impl Iterator<Item = &'a Path>) -> Self {
-        let whole = |p: &Path| plain(&p.to_string_lossy()).trim_end_matches('/').to_owned() + "/";
-        let mut all: Vec<String> = all.map(whole).collect();
+        let mut all: Vec<String> = all.map(start_of).collect();
         // A worktree can be inside of the project. The deepest folder is meant.
         all.sort_by_key(|p| std::cmp::Reverse(p.len()));
-        Roots(all)
+        Roots { all, base: None }
+    }
+    /// For a session that works in `base`, also when it changes files in the other folders.
+    pub fn within<'a>(all: impl Iterator<Item = &'a Path>, base: &Path) -> Self {
+        Roots { base: Some(start_of(base)), ..Roots::new(all) }
+    }
+    pub fn has_base(&self) -> bool {
+        self.base.is_some()
     }
     /// The whole path of a file, always written the same way, and the part that people see.
     pub fn place(&self, path: &str) -> Option<(String, String)> {
-        let path = plain(path);
+        let path = match &self.base {
+            Some(base) => straight(base, &plain(path)).into(),
+            None => plain(path),
+        };
         let same = |a: &str, b: &str| a == b || cfg!(windows) && a.eq_ignore_ascii_case(b);
         let whole = path.starts_with('/') || path.as_bytes().get(1) == Some(&b':');
         let (root, rest) = if whole {
-            let root = self.0.iter().find(|r| path.get(..r.len()).is_some_and(|p| same(p, r)))?;
+            let root = self.all.iter().find(|r| path.get(..r.len()).is_some_and(|p| same(p, r)))?;
             (root, &path[root.len()..])
         } else {
-            (self.0.last()?, &*path)
+            (self.all.last()?, &*path)
         };
         let mut parts: Vec<&str> = Vec::new();
         for part in rest.split('/') {
@@ -148,6 +179,8 @@ pub struct Net {
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     pub path: String,
+    /// The linked worktree it is in. Absent for the folder of the project.
+    pub tree: Option<String>,
     pub how: How,
     pub more: Option<usize>,
     pub less: Option<usize>,
@@ -193,7 +226,8 @@ impl File {
         let Net { how, lines, same, made, commit: since_commit } = net?;
         let path = self.shown.clone();
         let (more, less) = (lines.map(|l| l.0), lines.map(|l| l.1));
-        Some(Row { path, how, more, less, at, made, since_commit, same, also: None })
+        let (tree, also) = (None, None);
+        Some(Row { path, tree, how, more, less, at, made, since_commit, same, also })
     }
 }
 
@@ -592,6 +626,7 @@ mod tests {
         assert_eq!(same.as_deref(), Some("useOne → useOther"));
         let row = |n: usize, same: &str| Row {
             path: n.to_string(),
+            tree: None,
             how: How::Changed,
             more: Some(1),
             less: Some(1),

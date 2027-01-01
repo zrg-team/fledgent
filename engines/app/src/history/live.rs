@@ -201,6 +201,12 @@ impl Maker {
         question.extend(fields(about));
         self.program.raw(&question)
     }
+    /// For each of the files the place of the session in `wrote` whose command has written it.
+    pub fn wrote(&self, roots: &[&str], wrote: Value, files: Value) -> Res<Vec<Option<usize>>> {
+        let mut question = sessions(&self.world);
+        question.extend(fields(json!({ "roots": roots, "wrote": wrote, "files": files })));
+        self.program.ask(&question)
+    }
     pub fn close(&self) {
         self.program.close();
     }

@@ -78,7 +78,7 @@ impl Index {
         let mut all: Vec<Named> = own
             .filter_map(|(at, card)| {
                 match card.member.as_deref() {
-                    Some(id) if scope.is_none_or(|s| s.member != id) => return None,
+                    Some(id) if scope.is_none_or(|s| !s.own || s.member != id) => return None,
                     None if !project => return None,
                     _ => {}
                 }
@@ -130,13 +130,21 @@ impl Index {
     ) -> Option<Known> {
         let own = if scope.is_some() { self.place(place)? } else { self.shared(place)? };
         let mut all = self.named(place, scope);
-        let folder = scope.zip(client).and_then(|(s, c)| self.keeps_own(c, place, &s.member));
-        all.retain(|n| match scope {
+        // One that works with the notes of the project alone gets them like any other session.
+        let apart = scope.filter(|s| s.own || !s.project);
+        let folder = apart
+            .filter(|s| s.own)
+            .zip(client)
+            .and_then(|(s, c)| self.keeps_own(c, place, &s.member));
+        all.retain(|n| match apart {
             // It starts with its own list then.
             Some(_) => {
                 folder.is_none() || n.card.member.is_none() || n.item.gist.listed != Listed::Start
             }
-            None => client.is_none_or(|c| !self.has_it(c, own, n.item)),
+            // The own memory of a client, beside its notes, is off while a member works.
+            None => client.is_none_or(|c| {
+                !self.has_it(c, own, n.item) || (scope.is_some() && n.item.how != How::Note)
+            }),
         });
         // How to work and for whom comes first, then what others lead to, then the newest.
         all.sort_by_key(|n| {
@@ -151,9 +159,12 @@ impl Index {
                 std::cmp::Reverse((self.around(n.at).1.len().min(3), n.card.at)),
             )
         });
-        let keeps = match scope {
+        let keeps = match apart {
             Some(_) => folder.is_some(),
-            None => client.is_some_and(|c| self.keeps_notes(c, own).is_some()),
+            None => {
+                self.shared(place).is_some()
+                    && client.is_some_and(|c| self.keeps_notes(c, own).is_some())
+            }
         };
         let mut known = Known { keeps, folder, ..Known::default() };
         let mut left = room;

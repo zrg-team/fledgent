@@ -14,7 +14,7 @@ use super::{
     routes::Collector,
     settings::{object, settings, strings, Dict},
     shelf,
-    start::{words, Made, Making},
+    start::{words, Made, Making, NOTES_TOOL},
     Own,
 };
 use crate::{
@@ -249,7 +249,7 @@ impl Own for Claude {
             std::fs::create_dir_all(dir)?;
             set.insert("autoMemoryEnabled".into(), true.into());
             set.insert("autoMemoryDirectory".into(), dir.into());
-        } else if s.going.member.is_some() {
+        } else if s.going.member.is_some() && !s.going.known.as_ref().is_some_and(|k| k.keeps) {
             // Fledgent keeps the notes of this member. A variable would turn the others off as well, but the
             // programs of the session get that too, and Fledgent would take it for the wish of the user.
             set.insert("autoMemoryEnabled".into(), false.into());
@@ -257,6 +257,11 @@ impl Own for Claude {
                 // With another value than 1, it counts more than the setting.
                 s.env.insert(NEVER_NOTES.into(), None);
             }
+        }
+        if s.loader.as_ref().is_some_and(|bridge| bridge.tools.contains(&NOTES_TOOL)) {
+            // It writes its own notes without a question, so it does not ask about this tool either.
+            let notes = format!("mcp__{LOADER}__{NOTES_TOOL}");
+            set.insert("permissions".into(), json!({ "allow": [notes] }));
         }
         if !set.is_empty() {
             args.extend(["--settings".into(), js::text(&set)]);

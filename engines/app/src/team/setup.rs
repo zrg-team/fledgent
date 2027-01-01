@@ -168,7 +168,7 @@ fn tools() -> Value {
             "own":names,"off":names,"project":{"type":"boolean"},"right":access,
             "rights":{"type":"object","additionalProperties":access},
             "tools":{"type":"object","additionalProperties":{"type":"object","additionalProperties":{"type":"boolean"}}}}},
-        "memory":{"type":"object","additionalProperties":false,"properties":{"project":{"type":"boolean"},"notes":names}}
+        "memory":{"type":"object","additionalProperties":false,"properties":{"mode":{"type":"string","enum":["off","private","reads","project"]},"notes":names}}
     });
     json!([
         {"name":"read_member_draft","description":"Read the current draft, proposed changes and current turn ID.",

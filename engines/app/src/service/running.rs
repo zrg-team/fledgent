@@ -4,6 +4,7 @@ use super::{
     asks::LiveAsk,
     builds::Builds,
     files, nothing,
+    source::Sources,
     storage::{word, Stored},
     Service,
 };
@@ -67,6 +68,7 @@ pub struct Running {
     maker: Maker,
     docks: Docks,
     builds: Builds,
+    sources: Sources,
     usual: Mutex<HashMap<String, (Instant, Box<RawValue>)>>,
 }
 impl Running {
@@ -75,6 +77,7 @@ impl Running {
             maker: Maker::new(world),
             docks: Docks::new(world),
             builds: Builds::new(world),
+            sources: Sources::new(world),
             usual: Mutex::default(),
         }
     }
@@ -122,6 +125,13 @@ impl Running {
             }
             LiveAsk::LiveBuilds => return self.builds.look(a),
             LiveAsk::LiveBuild { build } => return self.builds.jobs(a, &build),
+            LiveAsk::LiveSource { sessions } => {
+                return self.sources.look(a, sessions.unwrap_or_default(), &self.maker);
+            }
+            LiveAsk::LiveCommit { tree, commit } => return self.sources.commit(a, &tree, &commit),
+            LiveAsk::LiveDiff { tree, path, from, commit } => {
+                return self.sources.diff(a, &tree, &path, from.as_deref(), commit.as_deref());
+            }
         }
         nothing()
     }

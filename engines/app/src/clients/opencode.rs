@@ -16,7 +16,7 @@ use super::{
     routes::{registry, Collector},
     settings::{object, settings, Dict},
     shelf,
-    start::{asked, words, Made, Making, ON_DEMAND},
+    start::{asked, words, Made, Making, FREE, NOTES_TOOL},
     Own,
 };
 use crate::{
@@ -402,6 +402,12 @@ fn start(s: &mut Making) -> Res<Made> {
                 .into_iter()
                 .flatten(),
         );
+        // They only name the one with Bash, and a session can have others of Fledgent.
+        let loader = s.loader.iter().map(|_| LOADER);
+        let ours = loader.chain(supply.direct.iter().map(|d| &*d.name));
+        policies.extend(
+            ours.map(|name| json!({ "action": "mcp.use", "resource": name, "effect": "allow" })),
+        );
     } else {
         let deny = |action: &str, name: &String| json!({ "action": action, "resource": name, "effect": "deny" });
         all.extend(supply.hidden.iter().map(|name| (name.clone(), json!({ "enabled": false }))));
@@ -424,8 +430,14 @@ fn start(s: &mut Making) -> Res<Made> {
         // Those that somebody has set for this session only.
         all.extend(servers(earlier.as_ref()));
     }
-    if s.loader.is_some() {
-        refused.insert(format!("{LOADER}_{}", ON_DEMAND[1]), "ask".into());
+    for tool in s.loader.iter().flat_map(|bridge| &bridge.tools) {
+        // Looking something up is allowed unless the user has said otherwise. Notes are, too.
+        let how = match *tool {
+            NOTES_TOOL => "allow",
+            tool if FREE.contains(&tool) => continue,
+            _ => "ask",
+        };
+        refused.insert(format!("{LOADER}_{tool}"), how.into());
     }
     for (name, bridge) in bridges {
         let Some(bridge) = bridge else { continue };

@@ -5,7 +5,10 @@ use crate::{
     clients::{own, Homes},
     model::Act,
     track::Tail,
-    work::{commands::only_reads, files::Roots},
+    work::{
+        commands::only_reads,
+        files::{start_of, Roots},
+    },
 };
 use fledgent_clients::Client;
 use fledgent_scan::{
@@ -17,6 +20,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     sync::LazyLock,
 };
@@ -26,6 +30,11 @@ const LOOSE: i64 = 1500;
 const BLOCK: usize = 1 << 20;
 /// So many sessions are remembered.
 const KEPT: usize = 3;
+/// And so many that can have written a file.
+const WRITERS: usize = 24;
+/// A command without an end was interrupted, or it runs in the background. Then it is not known what
+/// it still writes after this time.
+const OPEN: i64 = 30 * 60 * 1000;
 /// Longer ones are no paths.
 const LONGEST: usize = 1000;
 
@@ -37,6 +46,68 @@ pub struct Made {
     key: String,
     #[serde(flatten)]
     homes: Homes,
+}
+
+/// Which of these sessions has written each file with a command. A client only writes down what its own
+/// tool has changed, and not what a script did.
+#[derive(Deserialize)]
+pub struct Wrote {
+    /// The project and its worktrees.
+    roots: Vec<PathBuf>,
+    wrote: Vec<Writer>,
+    files: Vec<Written>,
+    #[serde(flatten)]
+    homes: Homes,
+}
+#[derive(Deserialize)]
+struct Writer {
+    client: Client,
+    key: String,
+    /// The folder that it works in.
+    dir: PathBuf,
+}
+#[derive(Deserialize)]
+struct Written {
+    /// The whole path.
+    path: PathBuf,
+    at: i64,
+}
+/// The sessions of the last questions of this kind.
+#[derive(Default)]
+pub struct Writers(Vec<(String, Said)>);
+impl Writers {
+    /// For each file the place of its session in the question, or nothing when no command names it.
+    pub fn wrote(&mut self, q: &Wrote) -> Vec<Option<usize>> {
+        let roots: Vec<_> = q.roots.iter().map(|r| r.to_string_lossy()).collect();
+        let roots = roots.join("\n");
+        for s in &q.wrote {
+            let name = format!("{} {} {}\n{roots}", s.client, s.key, s.dir.display());
+            let old = self.0.iter().position(|(n, _)| *n == name).map(|i| self.0.remove(i).1);
+            let new = || Said::of(Roots::within(q.roots.iter().map(PathBuf::as_path), &s.dir));
+            let read = |said: &mut Said| {
+                own(s.client).made(said, &q.homes, &s.key);
+                !said.replaced
+            };
+            let old = old.filter(|said| !said.tails.is_empty());
+            let said = old.and_then(|mut said| read(&mut said).then_some(said));
+            let said = said.unwrap_or_else(|| {
+                let mut said = new();
+                read(&mut said);
+                said
+            });
+            self.0.push((name, said));
+        }
+        // They are at the end now, in the order of the question.
+        self.0.drain(..self.0.len().saturating_sub(q.wrote.len().max(WRITERS)));
+        let said = &self.0[self.0.len() - q.wrote.len()..];
+        let of = |file: &Written| {
+            let name = hash(start_of(&file.path).trim_end_matches('/'));
+            let found = said.iter().enumerate();
+            let found = found.filter_map(|(i, (_, said))| Some((said.wrote(name, file.at)?, i)));
+            found.max().map(|(_, i)| i)
+        };
+        q.files.iter().map(of).collect()
+    }
 }
 
 /// The sessions that were asked about last, and what their logs have said so far. A page asks again
@@ -77,9 +148,10 @@ struct Run {
     outputs: Names,
 }
 /// Project-relative paths in the same form as the scanner. A tail such as "ui/index.html"
-/// is not an identity: several builds can each have one.
+/// is not an identity: several builds can each have one. A long script has thousands of words, so only
+/// a number is kept for each.
 #[derive(Default)]
-struct Names(HashSet<String>);
+struct Names(HashSet<u64>);
 
 fn key(path: &str) -> String {
     if cfg!(windows) {
@@ -87,6 +159,11 @@ fn key(path: &str) -> String {
     } else {
         path.to_owned()
     }
+}
+fn hash(path: &str) -> u64 {
+    let mut state = DefaultHasher::new();
+    key(path).hash(&mut state);
+    state.finish()
 }
 impl Names {
     fn insert(&mut self, path: &str, roots: &Roots, dir: &str) {
@@ -102,8 +179,9 @@ impl Names {
             relative = format!("{dir}/{path}");
             &relative
         };
-        if let Some((_, shown)) = roots.place(path) {
-            self.0.insert(key(&shown));
+        if let Some((whole, shown)) = roots.place(path) {
+            // The same path can be in each of several folders.
+            self.0.insert(hash(if roots.has_base() { &whole } else { &shown }));
         }
     }
     fn add(&mut self, text: &str, roots: &Roots, dir: &str) {
@@ -124,11 +202,19 @@ impl Names {
         }
     }
     fn file(&self, path: &str) -> bool {
-        self.0.contains(path)
+        self.0.contains(&hash(path))
     }
     fn folder(&self, path: &str) -> bool {
         !folder(path).is_empty() && self.file(folder(path))
     }
+}
+/// A script gives a path a name before it writes there: `p = 'src/a.ts'`. That alone says little about
+/// who has made a file. Together with the time it was written it says enough.
+fn is_named(part: &str) -> bool {
+    let (name, value) = part.split_once('=').unwrap_or_default();
+    let name = name.trim_end().rsplit(' ').next().unwrap_or_default();
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    !name.is_empty() && name.chars().all(word) && value.trim_start().starts_with(['"', '\'', '`'])
 }
 impl Run {
     fn command(&mut self, script: &str, roots: &Roots, cwd: &str) {
@@ -160,7 +246,7 @@ impl Run {
         for part in script.split(['\n', ';', '&', '|']).map(str::trim) {
             if let Some(to) = part.strip_prefix("cd ") {
                 let to = to.trim().trim_matches(['\'', '"']);
-                dir = if dir.is_empty() || Path::new(to).is_absolute() {
+                dir = if dir.is_empty() || to.starts_with('/') || Path::new(to).is_absolute() {
                     to.to_owned()
                 } else {
                     format!("{dir}/{to}")
@@ -183,7 +269,7 @@ impl Run {
                 if let Some(to) = to {
                     self.names.add(to, roots, &dir);
                 }
-            } else if !only_reads(part) {
+            } else if !only_reads(part) || roots.has_base() && is_named(part) {
                 self.names.add(part, roots, &dir);
             }
         }
@@ -208,8 +294,11 @@ pub struct Said {
 }
 impl Said {
     fn new(root: &Path) -> Self {
+        Said::of(Roots::new(std::iter::once(root)))
+    }
+    fn of(roots: Roots) -> Self {
         Said {
-            roots: Roots::new(std::iter::once(root)),
+            roots,
             start: None,
             edits: Names::default(),
             words: Names::default(),
@@ -224,31 +313,38 @@ impl Said {
         own(q.client).made(self, &q.homes, &q.key);
         !self.replaced
     }
+    /// When the command began that has written this file at this time. It has to name the file.
+    fn wrote(&self, file: u64, at: i64) -> Option<i64> {
+        let during =
+            |r: &&Run| at >= r.from - LOOSE && at <= r.to.map_or(r.from + OPEN, |to| to + LOOSE);
+        let names = |r: &&Run| r.names.0.contains(&file) || r.outputs.0.contains(&file);
+        self.runs.iter().filter(during).filter(names).map(|r| r.from).max()
+    }
     fn owns(&self, x: &Item) -> bool {
-        let path = key(&x.path);
-        if self.edits.file(&path) {
+        let path = x.path.as_str();
+        if self.edits.file(path) {
             return true;
         }
         let at = x.at as i64;
         let during = |r: &&Run| at >= r.from - LOOSE && r.to.is_none_or(|to| at <= to + LOOSE);
-        if self.runs.iter().any(|r| at >= r.from - LOOSE && r.outputs.file(&path)) {
+        if self.runs.iter().any(|r| at >= r.from - LOOSE && r.outputs.file(path)) {
             return true;
         }
         let mut runs = self.runs.iter().filter(during);
         match x.kind {
             // Other sessions change code and texts too, so it has to be this very command.
-            "code" | "unknown" | "page" | "file" | "pdf" => runs.any(|r| r.names.file(&path)),
+            "code" | "unknown" | "page" | "file" | "pdf" => runs.any(|r| r.names.file(path)),
             "text" => {
                 // An agent also names texts that it only read. Those are not in a folder of its own.
-                (self.words.folder(&path) && self.words.file(path.rsplit('/').next().unwrap_or("")))
-                    || runs.any(|r| r.names.file(&path) || r.names.folder(&path))
+                (self.words.folder(path) && self.words.file(path.rsplit('/').next().unwrap_or("")))
+                    || runs.any(|r| r.names.file(path) || r.names.folder(path))
             }
             // A film can be ready long after its command. Keep the client's output-folder
             // convention for media, and support transcripts that have no tool records.
             _ => {
-                (self.runs.is_empty() && self.words.file(&path))
-                    || self.words.folder(&path)
-                    || runs.any(|r| r.names.file(&path) || r.names.folder(&path))
+                (self.runs.is_empty() && self.words.file(path))
+                    || self.words.folder(path)
+                    || runs.any(|r| r.names.file(path) || r.names.folder(path))
             }
         }
     }
@@ -259,6 +355,10 @@ impl Said {
         }
     }
     pub fn says(&mut self, text: &str) {
+        // Words say what it made, but not when.
+        if self.roots.has_base() {
+            return;
+        }
         self.words.add(text, &self.roots, "");
     }
     pub fn says_all(&mut self, v: &Value) {
@@ -702,5 +802,64 @@ mod tests {
         }
         drop(db);
         assert_eq!(p.made(Client::Opencode).unwrap(), ["a/new.ts", "a/run.ts", "child/c.md"]);
+    }
+
+    #[test]
+    fn finds_who_has_written_a_file_with_a_command() {
+        let p = Place::new("wrote");
+        let tree = p.0.join("other/tree");
+        fs::create_dir_all(&tree).unwrap();
+        let bash = |s, id: &str, text: &str| {
+            let tool = "mcp__fledgent__Bash";
+            [calls(s, id, tool, serde_json::json!({ "command": text })), answers(s + 5, id, "")]
+        };
+        let script = "cd ../other/tree && python - <<'EOF'\np = 'src/a.ts'\nsave(p)\nEOF";
+        let one = [
+            bash(10, "1", "sed -i s/a/b/ src/a.ts"),
+            bash(30, "2", "cat src/read.ts"),
+            bash(50, "3", script),
+            bash(90, "4", "sed -i s/a/b/ src/both.ts"),
+        ];
+        let two = [
+            bash(70, "1", "npm run fix -- src/a.ts"),
+            bash(92, "2", "sed -i s/b/c/ src/both.ts"),
+            bash(110, "3", "sed -i s/b/c/ src/in-tree.ts"),
+        ];
+        p.log("claude/projects/x/s-1.jsonl", &one.concat());
+        p.log("claude/projects/x/s-2.jsonl", &two.concat());
+        let (root, start) = (p.0.join("project"), iso(START).unwrap());
+        let mut writers = Writers::default();
+        let mut wrote = |dir: &Path, files: &[(&Path, &str, i64)]| {
+            let of = |(at, path, s): &(&Path, &str, i64)| serde_json::json!({ "path": at.join(path), "at": start + s * 1000 });
+            let q = serde_json::json!({
+                "roots": [&root, &tree],
+                "wrote": [
+                    { "client": "claude", "key": "s-1", "dir": &root },
+                    { "client": "claude", "key": "s-2", "dir": dir },
+                ],
+                "files": files.iter().map(of).collect::<Vec<_>>(),
+                "claude": p.0.join("claude"),
+                "archive": p.0.join("archive"),
+            });
+            writers.wrote(&serde_json::from_value(q).unwrap())
+        };
+        let files: [(&Path, &str, i64); 8] = [
+            (&root, "src/a.ts", 12),
+            (&root, "src/a.ts", 72),
+            // The same path in another folder is another file.
+            (&tree, "src/a.ts", 52),
+            (&tree, "src/a.ts", 12),
+            // It only read this one, and nobody named a file at that time here.
+            (&root, "src/read.ts", 32),
+            (&root, "src/a.ts", 40),
+            // Both could have done it. The command that began last is more likely.
+            (&root, "src/both.ts", 94),
+            (&tree, "src/in-tree.ts", 112),
+        ];
+        let (first, second) = (Some(0), Some(1));
+        let expected = [first, second, first, None, None, None, second, None];
+        assert_eq!(wrote(&root, &files), expected);
+        // Without a folder a path begins where the session works.
+        assert_eq!(wrote(&tree, &files[7..]), [second]);
     }
 }

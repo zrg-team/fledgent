@@ -1,4 +1,5 @@
 import { clients, type LiveProgram, type LiveTree } from '@fledgent/contracts'
+import { GitBranch } from 'lucide-react'
 import { CopyLine } from '../../../components/CopyLine'
 import { Logo } from '../../../components/Logo'
 import { useI18n } from '../../../i18n/I18nProvider'
@@ -20,6 +21,7 @@ export function FolderPane({
   live,
   sessions,
   containers,
+  source,
   open,
   tree,
 }: DetailsProps & { tree?: LiveTree }) {
@@ -28,6 +30,7 @@ export function FolderPane({
   const linked = tree ? [...acrossTrees(sessions)].filter((x) => x.tree === tree.id) : []
   const all = tree ? sumOf(here.flatMap((s) => s.processes)) : wholeOf(live, sessions, containers)
   const boxes = loadOfAll(containers)
+  const place = source?.places.find((p) => p.id === (tree?.id ?? ''))
   const outside = live.programs
   const counts = new Map<string, number>()
   if (!tree) for (const s of here) if (s.tree) counts.set(s.tree, (counts.get(s.tree) ?? 0) + 1)
@@ -36,6 +39,18 @@ export function FolderPane({
       <div className="eyeline">{t(tree ? 'running.worktree' : 'running.folder')}</div>
       <h2>{tree?.branch ?? tree?.id ?? ctx.a.root.split(/[\\/]/).filter(Boolean).at(-1)}</h2>
       <CopyLine text={tree?.path ?? ctx.a.root} copy={ctx.copy} />
+      {place && (
+        <Part name={t('source.title')}>
+          <ul className="rowList">
+            <LeadRow
+              icon={GitBranch}
+              name={place.branch ?? t('source.detached')}
+              about={place.changed ? t('source.changes', { count: place.changed }) : t('source.clean')}
+              act={() => open({ pane: 'source', tree: place.id })}
+            />
+          </ul>
+        </Part>
+      )}
       {linked.length > 0 && (
         <Part name={t('running.linkedTasks', { count: linked.length })}>
           <ul className="rowList">

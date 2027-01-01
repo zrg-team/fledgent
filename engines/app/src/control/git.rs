@@ -38,13 +38,21 @@ impl<'a> Git<'a> {
         Ok(Self { world, root, file })
     }
 
+    /// The same for another checkout of the repository.
+    pub fn at<'b>(&'b self, root: &'b str) -> Git<'b> {
+        Git { world: self.world, root, file: self.file.clone() }
+    }
     pub fn ask(&self, args: &[&str]) -> Res<Said> {
+        self.ask_long(args, Duration::from_secs(5), 1 << 20)
+    }
+    /// For an answer that can take its time, or be a long one.
+    pub fn ask_long(&self, args: &[&str], wait: Duration, most: usize) -> Res<Said> {
         let options =
             ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
         let args: Vec<_> = options.iter().chain(args).map(|s| s.to_string()).collect();
-        let mut job = Job::new(&self.file, &args, Duration::from_secs(5));
+        let mut job = Job::new(&self.file, &args, wait);
         job.dir = Some(self.root);
-        job.most = 1 << 20;
+        job.most = most;
         let vars = self.world.vars().filter(|(k, _)| !k.to_ascii_uppercase().starts_with("GIT_"));
         let mut env: Vec<_> = vars.map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
         env.push(("GIT_NO_LAZY_FETCH".into(), "1".into()));

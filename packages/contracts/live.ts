@@ -6,6 +6,8 @@ import { Resume, type PatchLine } from './terminal'
 
 const id = z.string().min(1).max(100)
 const port = z.number().int().min(1).max(65535)
+const tree = z.string().max(300)
+const commit = z.string().regex(/^[0-9a-f]{7,64}$/)
 const container = z.string().regex(/^[0-9a-f]{12,64}$/)
 /** A session of a client, by the ID that the client gave it. `runs` means that its client is open. */
 const LiveOf = z.object({ client: Client, key: Resume, runs: z.boolean().optional() }).strict()
@@ -75,6 +77,37 @@ export const LiveAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('liveBuilds'), id }).strict(),
   /** The jobs of one of them. */
   z.object({ op: z.literal('liveBuild'), id, build: z.string().min(1).max(300) }).strict(),
+  /**
+   * What is changed, committed and on the remote, in the project and its worktrees. Sessions run in those
+   * that are `busy`, so they are looked at more often. Nothing asks the remote.
+   */
+  z
+    .object({
+      op: z.literal('liveSource'),
+      id,
+      sessions: z
+        .array(
+          z
+            .object({ client: Client, key: Resume, tree: z.string().min(1).max(300).optional() })
+            .strict(),
+        )
+        .max(maxLive)
+        .optional(),
+    })
+    .strict(),
+  /** What one commit has changed. `tree` is empty for the folder of the project. */
+  z.object({ op: z.literal('liveCommit'), id, tree, commit }).strict(),
+  /** The changes in a file since the last commit, or those in one commit. It was at `from` before. */
+  z
+    .object({
+      op: z.literal('liveDiff'),
+      id,
+      tree,
+      path: z.string().min(1).max(1000),
+      from: z.string().min(1).max(1000).optional(),
+      commit: commit.optional(),
+    })
+    .strict(),
   /**
    * Answers what the session in a terminal of the app asks, with the keys of its client. `ask` is the
    * question that the user has seen, so that the answer never goes to a later one.
@@ -307,7 +340,10 @@ export type LiveWork = {
 }
 /** `more` and `less` are lines. They are null when nobody knows them, as for a picture. */
 export type LiveFile = {
+  /** Below the folder of the project, or below the worktree. */
   path: string
+  /** The worktree it is in. Null for the folder of the project. */
+  tree: string | null
   how: 'new' | 'changed' | 'gone'
   more: number | null
   less: number | null
@@ -497,6 +533,81 @@ export type LiveJob = {
   url: string | null
 }
 export type LiveJobs = { jobs: LiveJob[]; problem: LiveBuildProblem | null }
+/** What source control says about the folders of a project. It is read on this computer. */
+export type LiveSource = {
+  at: number
+  /** Its name. Null when there is none. */
+  system: string | null
+  /** Why nobody knows more: `missing` is a computer without Git, and `other` is not Git. */
+  problem: LiveSourceProblem | 'missing' | 'other' | null
+  /** The folder of the project, and then its worktrees. */
+  places: LivePlace[]
+  /** So many more worktrees were not looked at. */
+  left: number
+  /** When the remote was last asked. What others have done since then is not known here. */
+  fetched: number | null
+  stashed: number
+}
+export type LiveSourceProblem = 'denied' | 'slow' | 'failed'
+/** One folder with a branch of its own. */
+export type LivePlace = {
+  /** The ID of the worktree. Empty for the folder of the project. */
+  id: string
+  path: string
+  /** Null while no branch is checked out. */
+  branch: string | null
+  /** Null before the first commit. */
+  head: string | null
+  /** The branch on the remote that it follows. */
+  upstream: string | null
+  /** Commits that are only here, and those that are only on the remote. */
+  ahead: number
+  behind: number
+  /** It was begun and is not finished. */
+  doing: 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'bisect' | null
+  /** What differs from the last commit. Of very many, only the first are listed. */
+  files: LiveSourceFile[]
+  changed: number
+  more: number
+  less: number
+  /** The latest first. */
+  commits: LiveCommit[]
+  /** On the remote, and not here yet. */
+  incoming: LiveCommit[]
+  /** Where the remote shows a commit. Its ID comes after the address. */
+  web: { name: string; commit: string } | null
+  problem: LiveSourceProblem | null
+}
+export type LiveSourceFile = {
+  path: string
+  /** Where it was before it was moved. */
+  from: string | null
+  how: 'new' | 'changed' | 'gone' | 'moved' | 'conflict'
+  /** All of it or a part is chosen for the next commit. */
+  staged: boolean
+  more: number | null
+  less: number | null
+  /** When it was written last. Null for one that is gone. */
+  at: number | null
+  /** The session in the question whose command has written it at that time. */
+  by: { client: Client; key: string } | null
+}
+export type LiveCommit = {
+  id: string
+  title: string
+  author: string
+  at: number
+  /** It is on the remote. Null when there is none. */
+  sent: boolean | null
+}
+/** Null when the commit is gone. */
+export type LiveCommitted = {
+  body: string
+  files: LiveSourceFile[]
+  left: number
+} | null
+/** `patch` is null for a picture and the like. With `cut` there is more than is shown. */
+export type LiveDiff = { patch: PatchLine[] | null; cut: boolean } | null
 /** The next question starts at `to`. */
 export type LiveContainerLog = { from: number; to: number; text: string }
 export type LiveTree = { id: string; path: string; branch: string | null }

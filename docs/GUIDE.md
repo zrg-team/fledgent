@@ -577,19 +577,31 @@ In **Team**, choose **Browse roles** for your first member or **Add member** for
 
 ### What a member remembers
 
-Each member has a memory of its own, which no other member reads. It starts empty and grows with the work. Every session of a member is told to write something down without being asked when you correct it, confirm a way of working, or tell it what it needs again in its role. It knows that in its next session, whichever client it works with. What everybody has to know goes into the memory of the project instead.
+A member writes down what it learns without being asked: when you correct it, confirm a way of working, or tell it what it needs again in its role. It knows that in its next session, whichever client it works with. Open the member and its **Memory** to choose where that goes:
 
-- **It is a graph.** Each note holds one fact and links to others that belong to it, also to notes of the project. Open the member and its **Memory** to see it, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
-- **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode always do it through Fledgent. The notes are the same for all of them.
+| | Notes of its own | Notes of the project |
+| --- | --- | --- |
+| **Off** | None | Does not know them |
+| **Private** | Reads and writes | Does not know them |
+| **Private, reads project** | Reads and writes | Only reads |
+| **Project** | None | Reads and writes |
+
+New members start with **Private, reads project**. No other member reads the notes of its own. **Private** is good for a second reviewer who should look without knowing the story, and **Project** for somebody whose lessons everybody needs. Fledgent checks this each time a member writes something, so a member never changes what it may only read.
+
+- **Nothing gets lost when you change it.** A member with **Off** or **Project** keeps its earlier notes, but does not use them. They are back as soon as you choose one of the other two. A session that is open gets its new rights at once, and Claude Code the right folder with its next session.
+- **It works the same in Claude Code, Codex and OpenCode,** with the same files, and none of them asks you before each note.
+- **What it needs.** The notes of the project need [One memory for all clients](#one-memory-for-all-clients). In Codex and OpenCode, a member needs one of the two optimizations under **Features** for its memory. If something is off, the panel says so and has a button that turns it on.
+
+- **It is a graph.** Each note of its own holds one fact and links to others that belong to it, also to notes of the project. You see it in its **Memory**, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
+- **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode have a small tool of Fledgent for that. The notes are the same for all of them.
 - **See all of them.** Use the button at the top right of the graph, or the [Memory](#memory) tab of the project. There, the filter and **Grouped by** have **Members** as soon as one of them has noted something. What nobody owns is under **Everyone**.
 - **Share it.** Only you can give a note of one member to all of them, with **Share with the project**.
-- **Keep a member apart.** Turn off **From the project** in its **Memory**. It then knows only its own notes, such as a second reviewer who should look without knowing the story.
 
 ### Create a member with AI
 
 In **Team**, choose **Create with AI** for your first member or open **Add member → Create with AI**. Describe the member in the chat. For example, “Create a reviewer named Sage with a blue cap. Always list risks first. Use read-only MCP tools and remember we release on Fridays.”
 
-Review the preview and ask for changes, such as “Give Sage the review-by-weight skill and turn off project memory.” You can edit the preview directly. Click the portrait to change clothes, accessories or expressions. The avatar keeps the project’s character and base color.
+Review the preview and ask for changes, such as “Give Sage the review-by-weight skill and keep its memory private.” You can edit the preview directly. Click the portrait to change clothes, accessories or expressions. The avatar keeps the project’s character and base color.
 
 - Your first message starts a client session in this project. Use **Add files** to point the client to project files. Leaving the chat stops its terminal. Reading the chat again leaves the terminal closed. Send a follow-up or click the terminal icon in the top right to resume the saved session. The icon opens the same panel as the one beside a live reply, where you can inspect the session or respond to approval prompts.
 - While the client is working, **Send** changes to **Stop**. You can type your next request while you wait. **Stop** interrupts the current reply and keeps your unsent text and session ready for the next message.
@@ -651,6 +663,7 @@ The **Running** page is a live map of everything that runs in the project's fold
 - **Sessions.** Sessions are grouped by checkout. A session can be working, waiting for you, resting or showing unknown activity. You see its current step, its activity in the last ten minutes, how complex its work is, its tokens, and the processor time and memory it takes.
 - **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers, MCP servers and the files it has changed. A line connects each one to its session.
 - **What Fledgent itself asks,** such as the test of a skill. It looks like a session with the name **Fledgent**. Questions that are open at the same time hang on lines beside it. See [What Fledgent itself asks](#what-fledgent-itself-asks).
+- **Source control.** What is changed, committed and pushed in the folder of the project and in each worktree. A conflict, or a merge that was not finished, is orange. See [Source control](#source-control).
 - **Containers.** The Docker containers that belong to the project, with their state, their port and how long they have been running. One that has ended with an error comes first. See [Containers](#containers).
 - **CI runs.** What GitHub runs for the branches of the project, and how the last run ended. One that has failed or needs your approval comes first. See [CI runs](#ci-runs).
 - **Used by this project.** Services that the project is connected to and that other projects can use too, such as a database or a local model. See [Services](#services).
@@ -698,6 +711,19 @@ A container belongs to the project when one of these is true. Open it to see whi
 A container that a script or a test library has started, and that uses no folder of the project, says nothing about where it belongs. So it is not listed.
 
 Select a container to see its output, the processor time and memory it takes, its addresses and its image. Both count in the figures of the project. **Stop** gives it ten seconds to end, and **Start** starts it again. What it has stored stays. One that was started with `--rm` is deleted by Docker when it ends, and Fledgent says so before you confirm.
+
+### Source control
+
+The box at the top of the map has one line for the folder of the project, and one for each worktree in which something is open or a session runs. It shows the branch, how many files and lines differ from the last commit, how many commits are left to push or pull, and the last commit. A dot beside a commit says how its [CI runs](#ci-runs) ended.
+
+Select a folder to see:
+
+- **The local changes, grouped by the session that wrote each file last.** Fledgent takes this from the logs of the sessions: what their tool for editing has changed, and which files a command names that was running when the file was written. What you changed yourself, what a session left that has ended, and what no log explains is under **Not traced to a running session**. Select a file to see what is different. Two sessions can change the same file. It is then listed under the one that wrote it last.
+- **The commits that are only on this computer,** those that are on the remote and not here yet, and the latest others. Select one for its message, its files and its page on GitHub, GitLab or Bitbucket.
+
+The card of a session says how many of its files are not committed yet. When nothing runs, the box stays on the page, so you can see what your agents left behind.
+
+Fledgent only reads here. It never commits, pushes or fetches. What others have pushed is therefore known only since the **Last fetch**, which the box shows. This works with Git. For Subversion, Mercurial and other systems, the box says which one the project uses and that it cannot be read yet.
 
 ### CI runs
 

@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { fileOf, fileSummary, folderOf } from './files'
 import { servers, type Session } from './model'
 import { filesPort, serversPort, type Open } from './nodes'
+import type { Uncommitted } from './source'
 import { Count } from './Count'
 import { sumOf } from './resources'
 
@@ -13,13 +14,20 @@ export const FilesNode = memo(function FilesNode({
   s,
   port,
   open,
+  uncommitted,
 }: {
   s: Session
   port: Port
   open: Open
+  /** What of it is not in a commit. A client does not say which files a command has changed. */
+  uncommitted?: Uncommitted
 }) {
   const { t } = useI18n()
   const { title, lines, detail } = useMemo(() => {
+    if (!s.files.length && uncommitted) {
+      const title = t('source.openFiles', { count: uncommitted.count })
+      return { title, lines: uncommitted, detail: uncommitted.branch ?? t('source.detached') }
+    }
     const { own, title, lines } = fileSummary(s.files, t)
     const folders = new Set(own.map((f) => folderOf(f.path) || './'))
     const detail =
@@ -27,11 +35,20 @@ export const FilesNode = memo(function FilesNode({
         ? t('running.inFolders', { count: folders.size })
         : (folders.values().next().value ?? t('running.madeFiles'))
     return { title, lines, detail }
-  }, [s.files, t])
+  }, [s.files, uncommitted, t])
   // The engine warns about recent overlaps. Older co-edits stay in the file list.
   const clash = !s.ended && s.signs.find((x) => x.kind === 'clash')
-  const note = clash ? t('running.clashShort', { file: fileOf(clash.what) }) : detail
-  const show = () => open({ pane: 'files', session: s.id })
+  const note = clash
+    ? t('running.clashShort', { file: fileOf(clash.what) })
+    : uncommitted && s.files.length
+      ? t('source.notCommitted', { count: uncommitted.count }) + ' · ' + detail
+      : detail
+  const show = () =>
+    open(
+      s.files.length || !uncommitted
+        ? { pane: 'files', session: s.id }
+        : { pane: 'source', tree: uncommitted.tree },
+    )
   return (
     <div
       className="node rnTask rnQuiet"

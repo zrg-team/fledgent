@@ -15,6 +15,7 @@ export const command = {
   memory_back: 'Named in: {names}',
   memory_hidden: 'A password or key in it is not shown.',
   memory_saved: 'Saved as {name}. Every client of this project knows it from now on.',
+  memory_savedOwn: 'Saved as {name}. Only you read it, in every client you work with.',
   memory_changed: 'Changed {name}. The earlier version is kept for 30 days.',
   memory_removed: 'Removed {name}. The user can restore it for 30 days.',
   /** What the commands do. Their words, such as NAME, stay as they are. */

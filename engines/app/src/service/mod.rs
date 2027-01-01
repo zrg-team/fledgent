@@ -20,6 +20,7 @@ mod running;
 mod search;
 mod sessions;
 pub mod setup;
+mod source;
 mod storage;
 pub mod sync;
 #[cfg(test)]

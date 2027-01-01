@@ -190,7 +190,7 @@ mod tests {
             "id":"m-lens","name":"Lens","role":"tester","title":"","prompt":"","always":[],
             "skills":{"project":true,"own":["check"],"off":[],"texts":{},"packages":{"check":token}},
             "servers":{"project":true,"own":[],"off":[],"right":"ask","rights":{},"tools":{}},
-            "memory":{"project":true}
+            "memory":{"mode":"reads"}
         })).unwrap();
         let dir = root(&w).join(key("project", &m.id, &token));
         fs::create_dir_all(dir.join("files")).unwrap();

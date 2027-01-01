@@ -1,0 +1,222 @@
+/* ---------- Source control on Running: one line for each folder ---------- */
+.node.rnSource {
+  container: source / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  padding: 10px 8px 8px;
+}
+.rnSource > :not(.rnOpen, button) {
+  position: relative;
+  pointer-events: none;
+}
+.rnSource > :is(small, .rnOutsideHead) {
+  margin: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rnSource > .rnOutsideHead {
+  margin-bottom: 4px;
+}
+.rnSource .rnOutsideHead b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.rnSource .rnOutsideHead small {
+  font-size: 11.5px;
+}
+.rnSource .rnFetched {
+  margin-left: auto;
+}
+.rnSpot {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    15px minmax(0, 9fr) minmax(0, 11fr) minmax(0, 8fr)
+    minmax(0, 14fr);
+  gap: 2px 12px;
+  align-items: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 12.5px;
+  text-align: left;
+}
+.rnSpot:hover {
+  background: var(--hover);
+}
+.rnSpot + .rnSpot {
+  box-shadow: 0 -1px 0 var(--hair);
+}
+.rnSpot svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.rnSpot b,
+.rnSpotSync b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.rnSpot small,
+.rnSpotSync small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rnSpot em {
+  color: var(--caution);
+  font-style: normal;
+  font-weight: 550;
+}
+.rnSpotName,
+.rnSpotWork,
+.rnSpotSync,
+.rnSpotLast {
+  display: flex;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.rnSpotName > b {
+  flex: 0 1 auto;
+}
+.rnSpotName > small {
+  flex: 1 1 0;
+}
+.rnSpotWork,
+.rnSpotSync {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.rnSpotSync b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+}
+.rnSpotSync svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+.rnSpotLast {
+  color: var(--muted);
+}
+.rnSpotLast > .cut {
+  flex: 0 1 auto;
+}
+.rnSpotLast > time {
+  flex: none;
+  font-size: 11.5px;
+}
+.rnRun {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+}
+[data-mood='good'] > .rnDot {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* The sessions are what people look for. On a narrow map this leaves more room for them. */
+@container source (max-width: 740px) {
+  .rnSpot {
+    grid-template-columns: 15px minmax(0, 1fr) auto;
+    gap: 1px 12px;
+  }
+  .rnSpotSync {
+    justify-content: flex-end;
+  }
+  .rnSpotWork {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+  .rnSpotLast {
+    display: none;
+  }
+}
+@container source (max-width: 430px) {
+  .rnSource .rnFetched {
+    display: none;
+  }
+}
+@container source (max-width: 300px) {
+  .rnSpotName {
+    grid-column: 2 / -1;
+  }
+  .rnSpotSync {
+    grid-row: 3;
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* Without a map it stands alone below the words of the empty page. */
+.rnLone {
+  flex: none;
+  padding: 0 14px 14px;
+}
+
+/* Its details */
+.rowList.rnFiles .rnFile > small + .rnCount {
+  flex: none;
+}
+.rnFold {
+  display: flex;
+  align-items: center;
+}
+.rowList > .rnFold > .rnFolder {
+  flex: 1;
+  min-width: 0;
+}
+.rowList > .rnFold > .rnFolder > .rnCount {
+  flex: none;
+}
+.rowList > .rnFold > .iconBtn {
+  flex: none;
+  justify-content: center;
+  width: 30px;
+  min-height: 30px;
+  margin-right: 6px;
+  padding: 0;
+}
+.rnCommits li > button {
+  min-height: 46px;
+  padding-block: 6px;
+}
+.rnCommits li > button > span:first-child {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  min-width: 0;
+}
+.rowList.rnCommits li > button > .rnRun {
+  flex: none;
+}
+.rnCommits b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.rnCommits small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rnCommits code {
+  padding: 0;
+  background: none;
+  font-size: 11.5px;
+}
+.rnBody {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

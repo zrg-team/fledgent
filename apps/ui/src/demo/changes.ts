@@ -381,12 +381,13 @@ export function filesOf(set: string, also: Record<string, string> = {}): LiveFil
       how: !before ? 'new' : !after ? 'gone' : 'changed',
       same: users.includes(path) ? sameChange : null,
       ...{ also: also[path] ?? null, made: false, sinceCommit: false },
+      tree: set === 'filters' ? 'filters' : null,
     }
   })
   if (set !== 'lead') return files
   const made = (path: string, more: number, less: number): LiveFile => ({
     ...{ path, more, less, how: 'changed', at: born - 18 * minute },
-    ...{ made: true, sinceCommit: false, same: null, also: null },
+    ...{ made: true, sinceCommit: false, same: null, also: null, tree: null },
   })
   return [...files, made('pnpm-lock.yaml', 212, 96), made('src/api/schema.gen.ts', 58, 41)]
 }

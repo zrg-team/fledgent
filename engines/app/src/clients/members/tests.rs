@@ -20,7 +20,7 @@ use std::{fs, sync::Arc, thread, time::Duration};
 fn profile() -> Value {
     json!({
         "id":"m-lens","name":"Lens","role":"reviewer","title":"Reviewer","prompt":"Review every file.",
-        "always":["Do not modify a file."],"memory":{"project":false},
+        "always":["Do not modify a file."],"memory":{"mode":"private"},
         "skills":{"project":false,"own":["own"],"off":[],"texts":{"own":"Review details","gone":"hidden"}},
         "servers":{"project":false,"own":["test","secret"],"off":[],"right":"ask",
             "rights":{},"tools":{"test":{"locked":false}}}
@@ -59,7 +59,27 @@ fn the_three_clients_get_the_role_while_ordinary_sessions_stay_ordinary() {
         );
         assert!(text.find("Review every file.").unwrap() < text.find("Project text").unwrap());
         assert!(text.contains("Member skill own") && text.contains("Lens (Reviewer)"));
-        assert!(text.contains("memory own add") && !text.contains("freehand memory add"));
+        // All of them get the tool for notes, and none asks about it each time.
+        let set = p.env.values().flatten().cloned().collect::<Vec<_>>().join(" ");
+        let all = format!("{} {set}", p.run.join(" ")).replace('\\', "");
+        assert!(text.contains("The memory tool of the fledgent_tools MCP server"), "{client}");
+        assert!(all.contains("--notes"), "{client}");
+        let free = match client {
+            Client::Claude => r#""permissions":{"allow":["mcp__fledgent_tools__memory"]}"#,
+            Client::Codex => r#"memory={approval_mode="approve"}"#,
+            Client::Opencode => r#""fledgent_tools_memory":"allow""#,
+        };
+        assert!(all.contains(free), "{client}: {all}");
+        if client == Client::Opencode {
+            // It turns off every server of the user, and would turn off this one, too.
+            let config = js::parse(p.env["OPENCODE_CONFIG_CONTENT"].as_deref().unwrap()).unwrap();
+            let rules = config["policies"].as_array().unwrap();
+            let last = |name: &str| {
+                let mut of = rules.iter().filter(|r| r["resource"] == name || r["resource"] == "*");
+                of.next_back().unwrap()["effect"].clone()
+            };
+            assert_eq!((last("fledgent_tools"), last("other")), ("allow".into(), "deny".into()));
+        }
         let ordinary = plan(&s.w, &s.a, client, &Going::default(), true).unwrap();
         assert_eq!(ordinary.env[SESSION_MEMBER], None);
         assert!(!ordinary.run.join(" ").contains("m-lens"));
@@ -187,43 +207,78 @@ fn a_member_hears_what_it_remembers_and_when_to_write_something_down() {
         more: 0,
         ..Known::default()
     };
-    let told = |a: &Agent, project: bool, k: &Known| {
+    let told = |a: &Agent, mode: &str, k: &Known| {
         let mut body = profile();
-        body["memory"]["project"] = project.into();
+        body["memory"]["mode"] = mode.into();
         save(&s.w, a, &body);
         let m = load(&s.w, &a.id, "m-lens").unwrap();
         compose(&s.w, a, false, Ways::of(a, false), Some(Client::Claude), Some(k), Some(&m))
     };
     Store::open(&s.w).unwrap().add(&s.a).unwrap();
     // The first note is the one that nobody writes without being told.
-    let first = told(&s.a, false, &known(&[]));
+    let first = told(&s.a, "private", &known(&[]));
     assert!(first.contains("[Member memory]\nYou have a memory of your own"));
     assert!(first.contains("It has no notes yet.") && first.contains("without being asked"));
     assert!(!first.contains("Notes of the project"));
     s.a.sync = Some(crate::types::SyncState { share: Some(true), ..Default::default() });
     let both = known(&["- own/a — Mine", "- b — Ours"]);
-    let text = told(&s.a, true, &both);
+    let text = told(&s.a, "reads", &both);
     assert!(text.contains("no other member reads:\n- own/a — Mine\nNotes of the project"));
     assert!(text.contains("which everybody reads:\n- b — Ours\n"));
-    assert!(
-        text.contains("freehand memory own add KIND") && text.contains("freehand memory add KIND")
-    );
-    assert!(text.contains("write [[NAME]]") && text.contains("freehand memory remove NAME"));
+    assert!(text.contains("write [[NAME]]") && text.contains("without being asked"));
+    assert!(text.contains("You only read the notes of the project."));
     // A client that keeps the notes itself knows how to write them, and only hears of the others.
     let mut own = known(&["- own/a — Mine", "- b — Ours"]);
     own.keeps = true;
-    let text = told(&s.a, true, &own);
+    let text = told(&s.a, "reads", &own);
     assert!(text.contains("belongs to you alone") && text.contains("the line search: WORDS"));
     assert!(text.contains("does not have these notes of yours yet:\n- own/a — Mine\nNotes of"));
-    assert!(!text.contains("memory own add") && text.contains("freehand memory add KIND"));
+    assert!(!text.contains("without being asked. Add") && text.contains("The memory tool"));
+    // With its own notes alone there is nothing to ask Fledgent for.
+    let text = told(&s.a, "private", &own);
+    assert!(text.contains("belongs to you alone") && !text.contains("The memory tool"));
+    // It works with the notes of the project, and has none of its own.
+    let ours = known(&["- b — Ours"]);
+    let text = told(&s.a, "project", &ours);
+    assert!(text.contains("which everybody reads:\n- b — Ours\n"));
+    assert!(text.contains("Keep this memory without being asked"));
+    assert!(!text.contains("no other member reads") && !text.contains("You only read"));
+    assert!(told(&s.a, "project", &known(&[])).contains("It has no notes yet."));
+    assert!(!told(&s.a, "off", &ours).contains("[Member memory]"));
     let mut plain = s.a.clone();
     (plain.settings.freehand, plain.settings.on_demand) =
         (Some(false), Some(crate::types::OnDemand::Off));
-    let text = told(&plain, true, &own);
-    assert!(text.contains("belongs to you alone") && !text.contains("freehand memory"));
-    assert!(!told(&plain, true, &both).contains("[Member memory]"));
-    // One that only has its own notes does not hear how to write for everybody.
-    assert!(!told(&s.a, false, &known(&["- own/a — Mine"])).contains("freehand memory add"));
+    let text = told(&plain, "reads", &own);
+    assert!(text.contains("belongs to you alone") && !text.contains("The memory tool"));
+    assert!(!told(&plain, "reads", &both).contains("[Member memory]"));
+    // Without a shared memory there is nothing of the project.
+    s.a.sync = None;
+    assert!(!told(&s.a, "project", &known(&[])).contains("[Member memory]"));
+}
+
+#[test]
+fn a_member_from_before_the_modes_keeps_what_it_had() {
+    for (old, new) in [
+        (json!({ "project": true }), "reads"),
+        (json!({ "project": false }), "private"),
+        (json!({ "mode": "off" }), "off"),
+    ] {
+        let mut memory = old;
+        renewed(&mut memory);
+        assert_eq!(memory, json!({ "mode": new }));
+        // A version from before finds its switch, and this one finds the same mode again.
+        for_earlier(&mut memory);
+        assert_eq!(memory["project"], new == "reads");
+        renewed(&mut memory);
+        assert_eq!(memory, json!({ "mode": new }));
+    }
+    let desk = Desk::new("member-modes");
+    let (w, a) = (world(&desk, &[]), agent(&desk));
+    Store::open(&w).unwrap().add(&a).unwrap();
+    let mut body = profile();
+    body["memory"] = json!({ "project": true });
+    save(&w, &a, &body);
+    assert_eq!(load(&w, &a.id, "m-lens").unwrap().memory.mode, Mode::Reads);
 }
 
 /// A real local MCP server records only actual calls. No model or network service is used.

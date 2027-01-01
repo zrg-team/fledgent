@@ -18,10 +18,15 @@ export type Selection =
   | { pane: 'builds' }
   | { pane: 'build'; id: string }
   | { pane: 'services' }
+  /** A folder with a branch of its own. `tree` is empty for the folder of the project. */
+  | { pane: 'source'; tree: string }
+  | { pane: 'commit'; tree: string; id: string }
+  | { pane: 'sourceFile'; tree: string; path: string; commit?: string }
 export type Open = (sel: Selection) => void
 export const containersPort = 'containers'
 export const buildsPort = 'builds'
 export const servicesPort = 'services'
+export const sourcePort = 'source'
 export const taskPort = (session: string, task: string) => session + '/' + task
 export const filesPort = (session: string) => session + '/:files'
 export const serversPort = (session: string) => session + '/:servers'

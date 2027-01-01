@@ -403,7 +403,9 @@ impl Works {
             }
             None => {
                 let more = asked.iter().zip(&done).any(|(x, done)| x.3.known && !done);
-                Answer::All { sessions: tell(&mut asked, &done, q.whole, now), more }
+                let trees = trees.iter().map(|t| (files::start_of(Path::new(&t.path)), &*t.id));
+                let trees: HashMap<String, &str> = trees.collect();
+                Answer::All { sessions: tell(&mut asked, &done, &trees, q.whole, now), more }
             }
         };
         if !q.whole {
@@ -459,6 +461,7 @@ impl Shared {
 fn tell(
     asked: &mut [(Of, u64, Instant, Tally)],
     done: &[bool],
+    trees: &HashMap<String, &str>,
     whole: bool,
     now: i64,
 ) -> Vec<Option<Told>> {
@@ -500,6 +503,8 @@ fn tell(
                 let commit = commits.get(path).map(String::as_str);
                 let row = file.row(path, commit, |e| shared.real(path, i, e));
                 let Some(mut row) = row else { continue };
+                let root = path.strip_suffix(&*row.path);
+                row.tree = root.and_then(|root| trees.get(root)).map(|id| id.to_string());
                 // Nobody is warned because of a guess, or because both have run the same generator.
                 let sure = file.edits.iter().any(Edit::sure);
                 let theirs = shared.others(path, i).filter(|_| sure).filter_map(|(n, all)| {

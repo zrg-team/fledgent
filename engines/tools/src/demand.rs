@@ -1,6 +1,9 @@
 //! The MCP server of a session that loads servers and skills on demand and keeps the tools of its
 //! client. It has two tools: one looks something up, and one calls a server. Only the second one can
-//! change something, so the client asks the user about that one alone.
+//! change something outside of Fledgent, so the client asks the user about that one alone.
+//!
+//! A member of a team has a third one for its notes, and a session that loads its servers in another way
+//! has only that one.
 //!
 //! What a session may have is decided by `fledgent-app` with every question, not here.
 use crate::kept::{Kept, Servers};
@@ -30,19 +33,30 @@ struct Session {
     who: Vec<String>,
     env: Vec<(&'static str, String)>,
     servers: Servers,
+    /// The names of its tools.
+    tools: &'static [&'static str],
 }
 impl Session {
     fn of(args: &[String]) -> Option<Self> {
         let [app, root, id, client, options @ ..] = args else { return None };
         let own = ["_gateway", "--root", root, "--agent", id, "--client", client, "--keeps"];
-        let who = own.into_iter().map(str::to_owned).chain(options.iter().cloned());
+        // What this program has is nothing that the app has to know.
+        let has = |flag: &str| options.iter().any(|o| o == flag);
+        let tools: &[&str] = match (has("--notes=only"), has("--notes")) {
+            (true, _) => &["memory"],
+            (_, true) => &["find", "call", "memory"],
+            _ => &["find", "call"],
+        };
+        let passed = options.iter().filter(|o| !o.starts_with("--notes")).cloned();
+        let who = own.into_iter().map(str::to_owned).chain(passed);
         let mut env = vec![
             ("FLEDGENT_SESSION_AGENT", id.clone()),
             ("FLEDGENT_SESSION_CLIENT", client.clone()),
         ];
         let member = options.iter().find_map(|o| o.strip_prefix("--member="));
         env.extend(member.map(|id| ("FLEDGENT_SESSION_MEMBER", id.to_owned())));
-        Some(Session { app: app.clone(), who: who.collect(), env, servers: Servers::default() })
+        let (app, who, servers) = (app.clone(), who.collect(), Servers::default());
+        Some(Session { app, who, env, servers, tools })
     }
 }
 /// What works on a question.
@@ -73,9 +87,10 @@ enum Said {
     Here(Value),
 }
 
-fn tools() -> Value {
+fn tools(names: &[&str]) -> Value {
     let name = |about: &str| json!({ "type": "string", "minLength": 1, "maxLength": 256, "description": about });
-    json!([
+    let text = |about: &str| json!({ "type": "string", "description": about });
+    let mut all = json!([
         {
             "name": "find",
             "description": "Look up MCP servers and skills that are loaded on demand. Without arguments it lists their names. With server it lists the tools of that server, with server and tool it shows what the tool needs, and with skill it shows the text of a skill.",
@@ -104,11 +119,76 @@ fn tools() -> Value {
                     "arguments": { "type": "object", "description": "What the tool needs" },
                 },
             },
+        },
+        {
+            "name": "memory",
+            "description": "The notes that stay after this session. list shows all of them, find searches for words, read shows one, add writes a new one, change gives one another text, and remove takes one away. Earlier versions are kept for 30 days.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
+            "inputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["do"],
+                "properties": {
+                    "do": { "type": "string", "enum": NOTES },
+                    "name": name("The name of a note, for read, change and remove"),
+                    "words": name("What to look for, for find. Several words find more"),
+                    "kind": { "type": "string", "enum": ["user", "feedback", "project", "reference"], "description": "For add" },
+                    "title": name("A short title, for add"),
+                    "text": text("One fact with its reason, for add and change. [[name]] leads to another note"),
+                    "search": text("Other names that somebody may look for, in English and in the user's language, with commas between them"),
+                },
+            },
         }
-    ])
+    ]);
+    let list = all.as_array_mut().expect("it is a list");
+    list.retain(|tool| names.iter().any(|name| tool["name"] == *name));
+    all
+}
+/// What a member can do with its notes.
+const NOTES: [&str; 6] = ["list", "find", "read", "add", "change", "remove"];
+/// The same question as a command. Whether the member may do that is decided there.
+fn notes(args: &Map<String, Value>) -> Result<Vec<String>, String> {
+    const KNOWN: [&str; 7] = ["do", "name", "words", "kind", "title", "text", "search"];
+    if let Some(other) = args.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+        return Err(format!("memory has no argument {other}."));
+    }
+    let given = |key: &str| match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        // Some models fill in everything that they do not need.
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) if !s.contains('\0') => Ok(Some(s.clone())),
+        _ => Err(format!("{key} is a text.")),
+    };
+    let what = given("do")?.unwrap_or_default();
+    let needed = |key: &str| given(key)?.ok_or_else(|| format!("{what} needs {key}."));
+    let mut line = vec!["memory".to_owned()];
+    match &*what {
+        "list" => {}
+        "find" => line.extend([what.clone(), needed("words")?]),
+        "read" => line.push(needed("name")?),
+        "remove" => line.extend([what.clone(), needed("name")?]),
+        "add" => {
+            line.extend([what.clone(), needed("kind")?, needed("title")?, needed("text")?]);
+        }
+        "change" => {
+            line.extend([what.clone(), needed("name")?]);
+            line.extend(given("text")?);
+            if line.len() == 3 && given("search")?.is_none() {
+                return Err("change needs text or search.".into());
+            }
+        }
+        _ => return Err(format!("do is one of {}.", NOTES.join(", "))),
+    }
+    if let ("add" | "change", Some(search)) = (&*what, given("search")?) {
+        line.extend(["--search".to_owned(), search]);
+    }
+    Ok(line)
 }
 /// What `fledgent-app` is asked for, or what is wrong with the arguments.
 fn words(tool: &str, args: &Map<String, Value>) -> Result<Vec<Vec<String>>, String> {
+    if tool == "memory" {
+        return Ok(vec![notes(args)?]);
+    }
     let known: &[&str] = match tool {
         "find" => &["server", "tool", "skill"],
         _ => &["server", "tool", "arguments"],
@@ -265,7 +345,7 @@ fn run(session: &Session, open: &Open, id: &str, params: &Value) -> Value {
     fitting(done.unwrap_or_else(|why| words_of(&why, true)))
 }
 /// The answer to a question that needs no other program.
-fn known(method: &str, params: &Value) -> Option<Value> {
+fn known(session: &Session, method: &str, params: &Value) -> Option<Value> {
     Some(match method {
         "initialize" => {
             let asked = params["protocolVersion"].as_str().unwrap_or_default();
@@ -277,7 +357,7 @@ fn known(method: &str, params: &Value) -> Option<Value> {
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": tools() }),
+        "tools/list" => json!({ "tools": tools(session.tools) }),
         _ => return None,
     })
 }
@@ -303,11 +383,11 @@ fn relay(session: &Arc<Session>, from: impl BufRead, to: Box<dyn Write + Send>) 
         if id.is_null() || method.is_empty() {
             continue;
         }
-        if let Some(result) = known(method, &message["params"]) {
+        if let Some(result) = known(session, method, &message["params"]) {
             put(&out, &id, "result", result);
             continue;
         }
-        let known = matches!(message["params"]["name"].as_str(), Some("find" | "call"));
+        let known = session.tools.iter().any(|name| message["params"]["name"] == *name);
         if method != "tools/call" || !known {
             put(&out, &id, "error", json!({ "code": -32601, "message": "Invalid request" }));
             continue;
@@ -365,6 +445,41 @@ mod tests {
         ] {
             assert!(asked(tool, args.clone()).is_err(), "{tool} {args}");
         }
+    }
+    #[test]
+    fn a_member_works_with_its_notes() {
+        let one = |args| asked("memory", args).map(|mut all| all.remove(0));
+        assert_eq!(one(json!({ "do": "list", "name": "" })).unwrap(), ["memory"]);
+        let found = one(json!({ "do": "find", "words": "short reviews" })).unwrap();
+        assert_eq!(found, ["memory", "find", "short reviews"]);
+        assert_eq!(one(json!({ "do": "read", "name": "own/a" })).unwrap(), ["memory", "own/a"]);
+        let note = json!({ "do": "add", "kind": "user", "title": "A b", "text": "C\nd", "search": "e, f" });
+        let said = one(note).unwrap();
+        assert_eq!(said, ["memory", "add", "user", "A b", "C\nd", "--search", "e, f"]);
+        let words = one(json!({ "do": "change", "name": "a", "search": "e" })).unwrap();
+        assert_eq!(words, ["memory", "change", "a", "--search", "e"]);
+        for wrong in [
+            json!({}),
+            json!({ "do": "share", "name": "a" }),
+            json!({ "do": "add", "kind": "user", "text": "No title" }),
+            json!({ "do": "change", "name": "a" }),
+            json!({ "do": "read", "name": 5 }),
+            json!({ "do": "list", "member": "m-2" }),
+        ] {
+            assert!(one(wrong.clone()).is_err(), "{wrong}");
+        }
+        // Each session has the tools that it was started with.
+        let of = |flags: &[&str]| {
+            let args = ["app", "/p", "ra-1", "codex", "--member=m-1"].iter().chain(flags);
+            let s = Session::of(&args.map(|a| a.to_string()).collect::<Vec<_>>()).unwrap();
+            assert!(!s.who.join(" ").contains("--notes"));
+            let all = tools(s.tools);
+            let names = all.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap());
+            names.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(of(&[]), "find call");
+        assert_eq!(of(&["--notes"]), "find call memory");
+        assert_eq!(of(&["--notes=only"]), "memory");
     }
     #[test]
     fn the_list_leaves_out_the_texts() {

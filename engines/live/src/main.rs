@@ -32,7 +32,7 @@ mod work;
 
 /// Shared with the other programs that read logs.
 use fledgent_scan::text;
-use made::Makers;
+use made::{Makers, Writers, Wrote};
 use serde_json::json;
 use std::{
     io::{self, BufRead, Write},
@@ -49,6 +49,7 @@ enum Question {
     Compacts(find::compacts::Ask),
     Find(find::Ask),
     Work(work::Ask),
+    Wrote(Wrote),
     Made(made::Made),
     Docker(docker::Ask),
     Runs(runs::Ask),
@@ -93,6 +94,7 @@ fn main() {
     }
     let mut watches = Watches::default();
     let (mut makers, mut works) = (Makers::default(), Works::default());
+    let mut writers = Writers::default();
     let mut docker = docker::Docker::default();
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -108,6 +110,7 @@ fn main() {
                 }
                 Question::Find(q) => serde_json::to_value(find::find(&q)).map_err(json),
                 Question::Work(q) => serde_json::to_value(works.tell(&q, now)).map_err(json),
+                Question::Wrote(q) => serde_json::to_value(writers.wrote(&q)).map_err(json),
                 Question::Made(q) => serde_json::to_value(makers.made(&q)?).map_err(json),
                 Question::Docker(q) => docker.answer(&q, now),
                 Question::Runs(q) => serde_json::to_value(watches.runs(&q, now)).map_err(json),
@@ -127,6 +130,7 @@ fn main() {
             Err(_) => {
                 // Half of an update can be missing, so start over.
                 (watches, makers, works, docker) = Default::default();
+                writers = Writers::default();
                 json!({ "error": "unexpected data" })
             }
         };

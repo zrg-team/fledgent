@@ -154,7 +154,7 @@ export function make(
     name: available(r?.name ?? 'Bit', members),
     defaults: (r?.role ?? 'blank') + '@1',
     look: twin(look, members, project) ? randomLook(project, members) : look,
-    memory: { project: true },
+    memory: { mode: 'reads' },
   }
 }
 

@@ -19,6 +19,7 @@ export const running: Translated<'running'> = {
   hit_result: 'Kết quả công cụ',
   hit_app: 'Ứng dụng',
   hit_branch: 'Nhánh',
+  hit_commit: 'Commit',
   hit_build: 'Lượt chạy CI',
   hit_client: 'Client',
   hit_container: 'Container',

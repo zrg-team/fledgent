@@ -177,9 +177,19 @@ pub enum LiveAsk {
     LiveContainerLog { container: String, from: i64 },
     LiveBuilds,
     LiveBuild { build: String },
+    LiveSource { sessions: Option<Vec<Writer>> },
+    LiveCommit { tree: String, commit: String },
+    LiveDiff { tree: String, path: String, from: Option<String>, commit: Option<String> },
     LiveAnswer { terminal: String, ask: String, answers: Vec<Answer> },
 }
 
+/// A session that runs, with the worktree in which it works.
+#[derive(Deserialize, Clone, PartialEq)]
+pub struct Writer {
+    pub client: Client,
+    pub key: String,
+    pub tree: Option<String>,
+}
 #[derive(Deserialize)]
 pub struct Make {
     pub git: bool,
