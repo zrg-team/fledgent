@@ -23,9 +23,11 @@ const now = (working) => ({
 })
 
 /** Code of the page, put together like the build does it. */
-async function load(contents) {
+async function load(contents, setup = '') {
   const { outputFiles } = await build({
-    stdin: { contents, resolveDir: 'apps/ui/src', loader: 'ts' },
+    stdin: { contents, resolveDir: 'apps/ui/src', loader: 'tsx' },
+    banner: { js: setup },
+    jsx: 'automatic',
     ...{
       bundle: true,
       write: false,
@@ -250,34 +252,101 @@ test('the icon-only choice controls the window at login', { timeout: 30000 }, as
   assert.equal(kept().iconOnly, true)
 
   const env = { ...process.env, FLEDGENT_HOME: path.dirname(w.file) }
-  const login = async () => {
-    const tray = spawn(program, ['--start'], { env, stdio: 'ignore' })
-    t.after(() => tray.kill())
-    await until(() => fs.existsSync(w.file), 'the icon at login')
-    const { port, key } = JSON.parse(fs.readFileSync(w.file, 'utf8'))
-    const socket = net.connect(port, '127.0.0.1').on('error', () => {})
-    const say = (what) => socket.write(JSON.stringify({ key, ...what }) + '\n')
-    return {
-      say,
-      async quit() {
-        say({ quit: true })
-        await until(() => tray.exitCode === 0, 'the end of the icon')
-      },
-    }
-  }
-  const icon = await login()
-  icon.say({ iconOnly: false })
+  const icon = spawn(program, ['--start'], { env, stdio: 'ignore' })
+  t.after(() => icon.kill())
+  await until(() => fs.existsSync(w.file), 'the icon at login')
+  const { port, key } = JSON.parse(fs.readFileSync(w.file, 'utf8'))
+  const socket = net.connect(port, '127.0.0.1').on('error', () => {})
+  socket.write(JSON.stringify({ key, iconOnly: false }) + '\n')
   await until(() => kept().iconOnly === false, 'the new login preference')
-  await icon.quit()
+  socket.write(JSON.stringify({ quit: true }) + '\n')
+  await until(() => icon.exitCode === 0, 'the end of the icon')
   assert.equal(w.opened(), 0)
 
-  const visible = await login()
+  await visibleLogin(w, env)
+})
+
+/** The window decides for itself whether it needs an icon. Its stand-in never asks for one. */
+async function visibleLogin(w, env) {
+  const start = spawnSync(program, ['--start'], { env, timeout: 5000, stdio: 'ignore' })
+  assert.equal(start.status, 0)
   await until(w.opened, 'the window at login')
   assert.equal(w.opened(), 1)
-  visible.say({ login: false, iconOnly: true })
-  await until(() => !kept(), 'disabling automatic startup')
-  await visible.quit()
+  assert.equal(fs.existsSync(w.file), false)
+}
+
+test('automatic startup works without a menu or a resident icon', { timeout: 30000 }, async (t) => {
+  const w = await world(t)
+  const base = path.dirname(w.file)
+  const file = path.join(base, 'tray-start.json')
+  const own = await w.window({ login: true, iconOnly: false })
+  own.say({ quit: true })
+  await until(() => w.tray.exitCode === 0, 'the end of the settings helper')
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(saved.login, true)
+  assert.equal(saved.iconOnly, false)
+  await visibleLogin(w, { ...process.env, FLEDGENT_HOME: base })
 })
+
+test('automatic startup can be turned off without a menu', { timeout: 30000 }, async (t) => {
+  const w = await world(t)
+  const file = path.join(path.dirname(w.file), 'tray-start.json')
+  const own = await w.window({ login: true, iconOnly: false })
+  await until(() => fs.existsSync(file), 'the sign-in choice')
+  own.say({ login: false })
+  await until(() => !fs.existsSync(file), 'disabling automatic startup')
+})
+
+for (const [platform, language, icon, startup, background] of [
+  ['Windows', 'en', 'Show system tray icon', 'Launch at startup', 'Start in the background'],
+  ['Mac', 'en', 'Show menu bar icon', 'Open at login', 'Start in the background'],
+  [
+    'Linux',
+    'vi',
+    'Hiện biểu tượng ở khay hệ thống',
+    'Khởi động cùng hệ thống',
+    'Khởi động ở chế độ nền',
+  ],
+  ['Mac', 'vi', 'Hiện biểu tượng trên thanh menu', 'Mở khi đăng nhập', 'Khởi động ở chế độ nền'],
+]) {
+  test(`startup stays available without the icon on ${platform} (${language})`, async () => {
+    const page = await load(
+      `
+      import { renderToStaticMarkup } from 'react-dom/server.edge'
+      import { firstTexts, I18nProvider } from './i18n/I18nProvider'
+      import { TraySetting } from './features/tray/TraySetting'
+      export { choose, startChoices } from './features/tray/store'
+      export { firstTexts }
+      export const events = calls
+      export const draw = () => renderToStaticMarkup(<I18nProvider><TraySetting /></I18nProvider>)
+    `,
+      `
+      const calls = [], testStorage = new Map(), navigator = {languages: ['${language}'], userAgent: '${platform}'}
+      const window = {__TAURI_INTERNALS__: {invoke: async (name, args) => { calls.push([name, args]) }}}
+      const document = {cookie:'', documentElement: {dataset:{}}}, location = {hash:'', search:''}
+      const localStorage = {getItem: k => testStorage.get(k), setItem: (k,v) => testStorage.set(k,v)}
+    `,
+    )
+    await page.firstTexts()
+    page.choose('tray', false)
+    const labels = () => [...page.draw().matchAll(/aria-label="([^"]+)"/g)].map((match) => match[1])
+    assert.deepEqual(labels(), [icon, startup])
+    page.choose('login', true)
+    await sleep(0)
+    assert.deepEqual(page.events.at(-2), ['tray_tell', { news: { login: true, iconOnly: false } }])
+    assert.equal(page.events.at(-1)[0], 'tray_end')
+    assert.deepEqual(labels(), [icon, startup])
+    page.choose('tray', true)
+    assert.ok(labels().includes(background))
+    assert.deepEqual(page.startChoices(), { login: true, iconOnly: true })
+    page.choose('tray', false)
+    assert.deepEqual(page.startChoices(), { login: true, iconOnly: false })
+    page.choose('login', false)
+    await sleep(0)
+    assert.equal(page.events.at(-1)[0], 'tray_end')
+    assert.equal(page.startChoices().login, false)
+  })
+}
 
 test('the icon knows each session like the page, in the language of the user', async () => {
   const { newsOf, createTranslator } = await load(

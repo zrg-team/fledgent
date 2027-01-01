@@ -1,24 +1,26 @@
 import { Setting } from '../../components/Setting'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
+import { mac } from '../../lib/keys'
 import { trays } from '../../services/api'
 import { choose, useTrayChoices } from './store'
 
 const texts = {
-  tray: ['tray.title', 'tray.hint'],
+  tray: [mac ? 'tray.titleMac' : 'tray.title', 'tray.hint'],
   notify: ['tray.notify', 'tray.notifyHint'],
-  login: ['tray.login', 'tray.loginHint'],
+  login: [mac ? 'tray.loginMac' : 'tray.login', 'tray.loginHint'],
   iconOnly: ['tray.iconOnly', 'tray.iconOnlyHint'],
 } as const
 
-/** What stays when the window is closed. The browser has no icon, and without one there is no more. */
+/** Automatic startup is independent of the icon. Both belong to the desktop app. */
 export function TraySetting() {
   const { t } = useI18n()
   const now = useTrayChoices()
   if (!trays.able) return null
   const all = ['tray', 'notify', 'login', 'iconOnly'] as const
-  return (now.tray ? all : all.slice(0, 1)).map((what) => {
-    if (what === 'iconOnly' && !now.login) return null
+  return all.map((what) => {
+    if (what === 'notify' && !now.tray) return null
+    if (what === 'iconOnly' && !(now.tray && now.login)) return null
     const [title, hint] = texts[what]
     return (
       <Setting key={what} title={t(title)} body={t(hint)}>

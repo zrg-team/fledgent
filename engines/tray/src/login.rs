@@ -10,7 +10,8 @@ use std::{
 #[derive(Serialize, Deserialize)]
 pub struct Kept {
     pub app: PathBuf,
-    pub words: Words,
+    /// A window that has the icon turned off never sends a menu.
+    pub words: Option<Words>,
     pub notify: bool,
     /// The first version of this file always meant an icon alone at login.
     #[serde(default = "yes")]
@@ -47,7 +48,7 @@ pub fn forget(place: &Path) -> io::Result<()> {
 /// know stays as it is, because another one can have it.
 pub fn keep(
     start: &Start,
-    words: &Words,
+    words: Option<&Words>,
     notify: bool,
     login: Option<bool>,
     icon_only: Option<bool>,
@@ -55,7 +56,7 @@ pub fn keep(
     let (file, old) = (kept(&start.file), read(&start.file));
     let kept = Kept {
         app: start.app.clone(),
-        words: words.clone(),
+        words: words.cloned(),
         notify,
         login: login.unwrap_or(old.as_ref().is_some_and(|old| old.login)),
         icon_only: icon_only.unwrap_or(old.is_none_or(|old| old.icon_only)),
@@ -205,7 +206,7 @@ mod tests {
         let start = Start { app: "app".into(), file: place.clone() };
         // Nothing here chooses the start with the computer, so the system of whoever tests this stays as it is.
         let now = |login, icon_only| {
-            keep(&start, &words, true, login, icon_only).unwrap();
+            keep(&start, Some(&words), true, login, icon_only).unwrap();
             read(&place).map(|kept| (kept.login, kept.icon_only))
         };
         assert_eq!(now(None, Some(true)), None, "the icon choice alone never enables login");
@@ -213,7 +214,7 @@ mod tests {
         let old = serde_json::json!({ "app": "app", "words": words, "notify": true });
         fs::write(kept(&place), old.to_string()).unwrap();
         assert_eq!(now(None, None), Some((true, true)));
-        assert_eq!(read(&place).unwrap().words, words);
+        assert_eq!(read(&place).unwrap().words, Some(words.clone()));
         let previous = serde_json::json!({ "app": "app", "words": words, "notify": true, "login": true, "mini": false });
         fs::write(kept(&place), previous.to_string()).unwrap();
         assert_eq!(now(None, None), Some((true, true)), "an upgrade keeps login quiet");

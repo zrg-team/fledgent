@@ -74,9 +74,13 @@ fn alone() -> Option<tray::Tray> {
     if !kept.login || desk::reach().is_some() {
         return None;
     }
-    let start = Start { app: kept.app.clone(), file };
-    desk::open(&start.file).ok()?;
-    Some(tray::Tray::alone(start, kept))
+    // A visible window starts its own icon if the user wants one. Do not leave a helper running.
+    let Some(words) = kept.words.filter(|_| kept.icon_only) else {
+        tray::launch(&kept.app);
+        return None;
+    };
+    desk::open(&file).ok()?;
+    Some(tray::Tray::alone(Start { app: kept.app, file }, words, kept.notify))
 }
 
 fn main() {

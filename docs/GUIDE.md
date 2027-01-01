@@ -53,7 +53,7 @@ The installed app looks for a new version each time you open it. When there is o
 
 If something goes wrong, the line says what, and you keep the version that you have. On Linux, your system asks for your password at each update. A version that you built from the source code does not update itself.
 
-### The icon beside the clock
+### Startup and the system tray
 
 The installed app has an icon in the taskbar on Windows, in the menu bar on a Mac and in the panel on Linux. It stays when you close the window, and sessions in the terminals go on as before.
 
@@ -62,15 +62,17 @@ The installed app has an icon in the taskbar on Windows, in the menu bar on a Ma
 - **A click on the icon** opens the window. On a Mac and on Linux it can open the menu first, with **Open Fledgent** in it.
 - **Quit** closes the window and takes the icon away. Sessions and learning in the background go on, and the icon comes back the next time you open Fledgent.
 
-While the window is closed, the icon needs about 2 MB of memory on Windows, 5 MB on Linux and 40 MB on a Mac. It looks at the sessions every 5 seconds while one is working, once a minute while one is only open, and not at all when none is running. To have no icon, turn off **Icon beside the clock** in the settings.
+While the window is closed, the icon needs about 2 MB of memory on Windows, 5 MB on Linux and 40 MB on a Mac. It looks at the sessions every 5 seconds while one is working, once a minute while one is only open, and not at all when none is running. To hide the icon, turn off **Show system tray icon** (**Show menu bar icon** on macOS).
 
 **Desktop notifications** tell you when a session needs your answer, has finished or closed with an error, and when other work in Fledgent is done. They only come while you look at something else, also when the window is closed. A click opens the session. Several at once become one. A Mac asks you the first time whether Fledgent may show them.
 
 Opening Fledgent yourself always shows the window on the first try, even when the icon is hidden.
 
-**Start with the computer** is off by default. Turn it on to start Fledgent automatically when you sign in. **Show only the icon at sign-in** is on by default. Turn it off if you want the window to open at sign-in too.
+**Launch at startup** (**Open at login** on macOS) is off by default. Turn it on to start Fledgent automatically when you sign in. With the icon off, the window opens at sign-in. Turning off the icon keeps your startup choice.
 
-Before removing Fledgent on macOS or Linux, turn off **Start with the computer**. The Windows uninstaller does this for you.
+When both switches are on, **Start in the background** lets you keep the window closed until you open it yourself. This option is on by default.
+
+Before removing Fledgent on macOS or Linux, turn off **Open at login** or **Launch at startup**. The Windows uninstaller does this for you.
 
 Windows puts a new icon behind the small arrow beside the clock at first. Drag it out from there to see it all the time.
 

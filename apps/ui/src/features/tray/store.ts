@@ -21,11 +21,12 @@ const watch = (w: () => void) => {
 
 /** Whether there is an icon, which also wants news while nobody looks at the page. */
 export const trayOn = () => trays.able && now.tray
-export const useTrayChoices = () => useSyncExternalStore(watch, () => now)
+const snapshot = () => now
+export const useTrayChoices = () => useSyncExternalStore(watch, snapshot, snapshot)
 /** Undefined until the user has chosen. Another window of the app can know it. */
 export const startChoices = () => ({
   login: saved(place('login')) ? now.login : undefined,
-  iconOnly: now.login ? now.iconOnly : undefined,
+  iconOnly: now.login ? now.tray && now.iconOnly : undefined,
 })
 export function choose(what: Choice, on: boolean) {
   now = { ...now, [what]: on }
@@ -33,8 +34,13 @@ export function choose(what: Choice, on: boolean) {
   if (!now.tray) void leave().catch(() => {})
   for (const w of watchers) w()
 }
-/** Without the icon there is nothing to start. It comes back together with the icon. */
+/** Without the icon, the helper only needs the sign-in choice. No menu or session updates. */
 async function leave() {
-  if (now.login) await trays.tell({ login: false })
-  await trays.end()
+  const start = startChoices()
+  try {
+    if (start.login !== undefined) await trays.tell(start)
+  } finally {
+    // A second click can turn the icon back on while the helper starts.
+    if (!now.tray) await trays.end()
+  }
 }
