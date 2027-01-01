@@ -1,11 +1,11 @@
 //! Speaks with `fledgent-tray`, the icon beside the clock. That program stays when this window ends, so
 //! the browser in here does not have to. It is started by the first window and found again by the next
 //! one. See `engines/tray`.
-use crate::{program, runtime, runtime_of};
+use crate::{data, program, runtime, runtime_of};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    env, fs,
+    fs,
     io::{self, BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpStream},
     path::{Path, PathBuf},
@@ -42,12 +42,8 @@ fn wish(line: &str) -> Option<Wish> {
     Some(Wish { show, quit: said["quit"] == true })
 }
 
-/// In the folder with the data, see `World::now` in `engines/app/src/home.rs`.
 fn file() -> Option<PathBuf> {
-    let moved = env::var_os("FLEDGENT_HOME").filter(|dir| !dir.is_empty()).map(PathBuf::from);
-    let dir = moved.or_else(|| Some(env::home_dir()?.join(".fledgent")))?;
-    fs::create_dir_all(&dir).ok()?;
-    Some(dir.join("tray.json"))
+    Some(data()?.join("tray.json"))
 }
 fn join(place: &Place) -> io::Result<TcpStream> {
     let window = TcpStream::connect_timeout(

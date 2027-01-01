@@ -2,6 +2,10 @@
 
 The part of a version is shown in the app before people update to it, so it is a short list for users.
 
+## 0.21.0
+
+- **The window opens without a flash.** It has the colors of your theme from its first moment, and the page appears in it softly. Nothing is white and nothing jumps any more, also when you open it with the icon beside the clock.
+
 ## 0.20.0
 
 - **A team for your project.** Open **Team** from the project tabs and add members, each with a role, instructions, skills, memories and a look of its own. Click on a text to change it. Instructions, rules and notes speak Markdown, like the descriptions of tasks. Each member shows its latest sessions, and one click leads to all of them, also when there are hundreds. Give them tasks, or ask several at once and compare their answers. **Add files** gives them parts of the project to read for a question.

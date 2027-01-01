@@ -68,6 +68,7 @@ import type { TrayNews } from '../features/tray/model'
 import type { AppNews } from '../features/update/model'
 import { namesWith } from '../lib/namesWith'
 import { Latest } from '../lib/news'
+import type { Scheme } from '../theme/palette'
 
 export const native = '__TAURI_INTERNALS__' in window
 export const standalone = document.documentElement.dataset.demo === 'yes'
@@ -110,8 +111,11 @@ if (!native && !demo)
 export const canPick = native || demo
 export const folder = () => (demo ? sample.pickFolder() : invoke<string | null>('folder'))
 export const chooseDocuments = () => (demo ? sample.pickFiles() : invoke<string[]>('documents'))
-/** The title bar of the desktop window. Without a theme it is like the system. */
-export const titleBar = (theme: 'dark' | 'light' | null) => invoke<void>('theme', { theme })
+/** The theme of the desktop window, which also keeps its colors for the next start. */
+export type Look = { theme: Scheme | null } & Partial<Record<Scheme, { nav?: string; bg?: string }>>
+export const dressWindow = (look: Look) => invoke<void>('theme', { look })
+/** From now on the page is seen, and no longer what the window paints by itself. */
+export const sayDrawn = () => invoke<void>('drawn')
 /** New versions of the app. Only its window can get them. */
 export const updates = {
   able: native && !demo,

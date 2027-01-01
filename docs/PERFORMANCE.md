@@ -67,6 +67,7 @@ A change that breaks one of these limits needs a reason or a fix. "ms/s" is proc
 | Pictures while a map is moved | 95 of 100 within 8.5 ms at 120 Hz | Reached on Overview, and on Running with up to 30 busy sessions for all but zooming and scrolling (94), see [Maps](#maps) (December 30) |
 | Window that is minimised or hidden | 0 requests, 0 pictures | 0.0 ms/s and 107 MB over 20 s |
 | Window with others over all of it | 0 pictures, one look at the sessions per minute | 0.0 ms/s for the page and graphics, was 165 (December 30, start page) |
+| Window after a click on the icon, in the colors of the page | 100 ms, nothing white | 40 to 60 ms (January 1, 2027), see [Start](#start) |
 | Cold page until the projects are visible | 500 ms | 637 ms with 12 projects and 720 sessions |
 | Background program until its first project list | 350 ms | 355 ms |
 | A repeated request when nothing has changed | 5 ms | Project list 8 to 14 ms, the other lists 0.4 to 2 ms |
@@ -130,6 +131,15 @@ The page loads 1,168 KB of code before the first picture. It was 1,245 KB before
 - **Parts of their own** pay off when they are very large, such as the terminal, or hold many pictures, such as the page of the apps.
 - **The font** sits inside `app.css` as text, 83 KB of 308 KB.
 - **Never import** `TerminalScreen.tsx`, `OutputScreen.tsx` or `lib/xterm.ts` directly. That brings 507 KB of terminal code back into the start.
+
+**The window is there long before the page.** On Windows, it is on the screen about 50 ms after the click on the icon, and the browser has its first picture after about 850. Until January 1, 2027 it was white for all of that time, and once more for a moment when it came back from being minimised. Most of the wait is the start of the browser and of the driver for the graphics card. Nothing in the app [made it shorter](#what-was-tried-without-gain), and the page is there as late as before (867 and 881 ms, median of 7 starts in turns). So the window has to look right without them:
+
+- **It paints the frame of the app by itself:** the side panel and the page beside it, in the colors of the theme. This is `opening.rs` in the desktop window. The page tells it the colors with every change, and `~/.fledgent/window.json` keeps them for the next start. `tests/opening.test.mjs` compares the measures with `shell.css`.
+- **The browser waits below the lower edge of the window.** Its first pictures are empty. Hidden, it would stop drawing and lose the keyboard. `useOpening.ts` says when the page is drawn. Then the browser takes its place, and the page comes out of the same frame within 0.14 s.
+- **Paint such a frame in one step.** Each single step can be seen: when it was painted directly into the window, the page in it was gone for about 20 ms in 4 of 7 starts.
+- **Never fade in the page itself.** Chrome holds back its first picture while everything has `opacity: 0`, and it came after 1,240 to 1,490 ms. A curtain with the look of the frame lies above the page instead, and goes away.
+- **When no page comes,** the title bar of Windows is back after 10 seconds, so that the window can be moved and closed.
+- **On macOS and Linux,** the window only has the color of the frame from the start.
 
 ### Lists and React
 
@@ -635,6 +645,8 @@ These ideas sound right and did not pay off here. Try them again only when somet
 | Pages of a project loaded while the start page rests | 672 instead of 1,109 KB at the start, but the first picture after 172 to 176 instead of 170 ms. A project opens in 45 to 66 instead of 42 ms the first time | The page comes over a network |
 | `contain`, `will-change`, `content-visibility` on rows, no rounded page, no shadows | No measurable difference | Never without a profile. The sheet of a [map](#maps), the scrolling [list of sessions](#changing-between-sessions) and the main menu above [moving figures](#animations) are other cases |
 | Graphics settings of WebView2 | No measurable difference | A new major version of WebView2 |
+| Waking the graphics card, or starting the browser before the window | Page after 1,032 and 901 instead of 900 ms (median of 6 starts in turns, January 1, 2027) | Never without a trace of the start |
+| `--in-process-gpu` for WebView2 | Page about 300 ms earlier, but a crash of the graphics driver would then end the browser with the page | Microsoft calls it fit for use |
 | Fewer graphics layers | No measurable difference | Never without a profile |
 | `memo` and `useMemo` in React | Too small to measure on most pages | A profile shows long React tasks. On Running it did, and `memo` together with [`share()`](#answers-that-say-nothing-new) helped |
 | Maps without dots, shadows, clipped edges or the picture of the wires | No measurable difference | Never without a profile |

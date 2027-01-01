@@ -14,6 +14,7 @@ import { ErrorNotice } from './ErrorNotice'
 import { MainView } from './MainView'
 import { AppIcons } from './AppIcons'
 import { useController } from './useController'
+import { useOpening } from './useOpening'
 import { WindowBar } from './WindowBar'
 
 const Handoffs = part(() => import('../features/tasks/Handoffs').then((m) => m.Handoffs))
@@ -23,6 +24,7 @@ const Tour = part(() => import('../features/setup/Tour').then((m) => m.Tour))
 
 export function App() {
   const app = useController()
+  useOpening(app.ready)
   const { ctx, page, aim, editingIcon } = app
   const { a, db, go } = ctx
   const learner = app.outcome && db.agents.find((x) => x.id === app.outcome!.id)

@@ -4,7 +4,6 @@
   "platforms": ["windows"],
   "windows": ["main"],
   "permissions": [
-    "core:window:allow-set-decorations",
     "core:window:allow-is-maximized",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",

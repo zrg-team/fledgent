@@ -5,6 +5,7 @@ import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import type { ShelfPart } from '../../components/shelf/ShelfHead'
 import { useI18n } from '../../i18n/I18nProvider'
+import { part } from '../../lib/part'
 import { useAsk } from '../../lib/useAsk'
 import { useWanted } from '../../lib/wanted'
 import { inUse } from '../../lib/ways'
@@ -14,9 +15,10 @@ import { Discover } from './Discover'
 import { ForgetKey } from './ForgetKey'
 import { Installed } from './Installed'
 import { RemoveServer } from './RemoveServer'
-import { ServerForm } from './ServerForm'
 import { ServerMenu, type ServerChoice } from './ServerMenu'
 import { isOwn } from './standing'
+
+const ServerForm = part(() => import('./ServerForm').then((m) => m.ServerForm))
 
 /** Look after the MCP servers of this agent, and find and add more. The Skills page works the same way. */
 export function Mcp({ ctx }: { ctx: Ctx }) {

@@ -2,36 +2,27 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
-import { native } from '../services/api'
+import { framed } from './useOpening'
 
-/** Leave the OS caption in place until the Windows webview can take over. */
+/** The title bar, where the window has none. */
 export function WindowBar() {
   const { t } = useI18n()
-  const [maximized, setMaximized] = useState<boolean>()
+  const [maximized, setMaximized] = useState(false)
   useEffect(() => {
-    if (!native || !navigator.userAgent.includes('Windows')) return
-    const win = getCurrentWindow()
+    if (!framed) return
     let closed = false
     const update = async () => {
-      const full = await win.isMaximized()
+      const full = await getCurrentWindow().isMaximized()
       if (!closed) setMaximized(full)
     }
-    const ready = async () => {
-      const full = await win.isMaximized()
-      if (closed) return
-      await win.setDecorations(false)
-      if (!closed) setMaximized(full)
-      if (!closed) window.addEventListener('resize', update)
-    }
-    void ready().catch(() => {
-      /* Retain the native controls when the shell lacks permission. */
-    })
+    void update()
+    window.addEventListener('resize', update)
     return () => {
       closed = true
       window.removeEventListener('resize', update)
     }
   }, [])
-  if (maximized === undefined) return null
+  if (!framed) return null
 
   const win = getCurrentWindow()
   return (

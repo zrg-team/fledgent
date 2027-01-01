@@ -15,6 +15,7 @@ use std::{
 #[cfg(windows)]
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
+mod opening;
 #[cfg(windows)]
 mod sight;
 mod tray;
@@ -46,12 +47,6 @@ async fn documents() -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Makes the title bar dark or light like the page. Without a theme it follows the system again.
-#[tauri::command]
-fn theme(window: tauri::Window, theme: Option<tauri::Theme>) -> Result<(), String> {
-    window.set_theme(theme).map_err(|e| e.to_string())
-}
-
 // One JSON-lines channel keeps vault material in the memory of `fledgent-app` for the app lifetime.
 // Requests are numbered, so a long scan does not hold up the others. A broken pipe
 // drops the session, without replaying writes.
@@ -80,6 +75,14 @@ fn runtime_of(about: &tauri::PackageInfo, env: &tauri::Env) -> Result<PathBuf, S
         tauri::utils::platform::resource_dir(about, env).map_err(|e| e.to_string())?
     };
     Ok(plain(dir.join("runtime")))
+}
+
+/// The folder with the data, see `World::now` in `engines/app/src/home.rs`.
+fn data() -> Option<PathBuf> {
+    let moved = std::env::var_os("FLEDGENT_HOME").filter(|dir| !dir.is_empty()).map(PathBuf::from);
+    let dir = moved.or_else(|| Some(std::env::home_dir()?.join(".fledgent")))?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
 }
 
 /// Tauri names the folder of an installed app in the long form of Windows, `\\?\C:\…`. Many programs
@@ -244,10 +247,13 @@ fn rest(window: &tauri::Window, resting: &AtomicBool) {
 }
 
 fn main() {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
     // The end of a development window would also end `tauri dev`.
     if !cfg!(debug_assertions) && tray::instead(context.package_info()) {
         return;
+    }
+    if let Some(window) = context.config_mut().app.windows.first_mut() {
+        opening::dress(window);
     }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -264,6 +270,7 @@ fn main() {
         };
         app.setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
+                opening::settle(&window);
                 app.manage(sight::watch(window));
             }
             Ok(())
@@ -275,12 +282,20 @@ fn main() {
             _ => {}
         })
     };
+    #[cfg(not(windows))]
+    let app = app.setup(|app| {
+        if let Some(window) = app.get_webview_window("main") {
+            opening::settle(&window);
+        }
+        Ok(())
+    });
     let app = app
         .invoke_handler(tauri::generate_handler![
             request,
             folder,
             documents,
-            theme,
+            opening::drawn,
+            opening::theme,
             tray::tray_tell,
             tray::tray_end,
             update::update_state,

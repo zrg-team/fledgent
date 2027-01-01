@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { save, saved } from '../lib/saved'
-import { native, titleBar } from '../services/api'
+import { dressWindow, native } from '../services/api'
 import { names, paletteOf, schemeOf, type Pair, type Scheme } from './palette'
 import { presets, systemPair, type Preset } from './presets'
 
@@ -73,9 +73,18 @@ export function showTheme() {
     if (style['--' + name]) root.style.setProperty('--' + name, style['--' + name])
     else root.style.removeProperty('--' + name)
   listeners.forEach((tell) => tell())
-  // The window also decides which system theme this page sees, so it must not keep one of its own
-  // when the system is to decide. A window from an earlier build does not know the request.
-  if (native) titleBar(theme.choice === 'system' ? null : scheme).catch(() => {})
+  if (native) tellWindow()
+}
+/**
+ * The window also decides which system theme this page sees, so it must not keep one of its own when the
+ * system is to decide. Then it learns the colors of both. It knows those of Graphite, like theme.css.
+ */
+function tellWindow() {
+  const system = theme.choice === 'system'
+  const looks = system ? Object.values(systemPair).map((choice) => lookOf({ choice })) : [lookOf(theme)]
+  const colors = looks.map(({ scheme, style }) => [scheme, { nav: style['--nav'], bg: style['--bg'] }])
+  // A window from an earlier build does not know the request.
+  dressWindow({ theme: system ? null : looks[0].scheme, ...Object.fromEntries(colors) }).catch(() => {})
 }
 systemDark.addEventListener('change', () => {
   if (theme.choice !== 'system') return
