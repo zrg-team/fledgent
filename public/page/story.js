@@ -12,7 +12,6 @@ Fl.story = (stage, { phone, calm }) => {
 
   // Words are at the side, so the picture moves to the other one. In a window that is higher than it is wide, like on a
   // phone, they are below it.
-  const upright = matchMedia('(max-width: 1100px) and (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 561px)')
   let tall = upright.matches
   const shots = {}
   /**
@@ -51,7 +50,8 @@ Fl.story = (stage, { phone, calm }) => {
     row.className = className
   }
   /** The same lens as the stage has it: an upright window sees more from top to bottom. */
-  const lens = (fov, a) => Math.tan(((fov * (a < 1 ? mix(1.42, 1, clamp((a - 0.45) / 0.55)) : 1)) / 2) * (Math.PI / 180))
+  const wider = (a) => (a < 1 ? mix(1.42, 1, clamp((a - 0.45) / 0.55)) : 1),
+    lens = (fov, a) => Math.tan(((fov * wider(a)) / 2) * (Math.PI / 180))
   function aim() {
     tall = upright.matches
     floor()
@@ -64,14 +64,13 @@ Fl.story = (stage, { phone, calm }) => {
       fits = (wide) => wide / (2 * a * lens(30, a)),
       // The planets are not the same way out on both sides.
       mid = [0, 0, 0],
-      // What is free beside the first words, or below them in an upright window, belongs to the system. The names of the
-      // planets are wider than some of them, so there is a small gap, too.
-      words = $('#top .words'),
-      edge = Math.min(innerWidth * 0.66, 20 + words.offsetLeft + Math.max(...[...words.querySelectorAll('h1 > span, p, .acts > *')].map((el) => el.offsetLeft + el.offsetWidth))),
-      foot = Math.min(innerHeight * 0.68, words.offsetTop + words.offsetHeight),
-      wide = innerWidth - edge,
-      // The names of the planets in front are below them.
-      high = innerHeight - foot - 36,
+      // What is free beside the first words, or below them in an upright window, belongs to the system. A picture of it is
+      // already there, so the camera has to show the same: index.html says where the sun is. That counts in the picture,
+      // not in the window: a scroll bar makes it less wide, and without the bars of the browser it is higher on a phone.
+      // From where one looks is the same as in scripts/pages-stills.mjs, and only the lens goes with the window.
+      sun = firstSun(),
+      pane = { w: $('#sky').offsetWidth || innerWidth, h: $('#sky').offsetHeight || innerHeight },
+      first = tall ? { pitch: 0.55, far: 476 } : { pitch: 0.33, far: 345 },
       // On the desk the monitor begins below the words about it.
       lift = tall ? -0.08 : innerHeight < 720 ? -0.37 : -0.31,
       text = $('#home .words').offsetHeight / innerHeight,
@@ -84,9 +83,10 @@ Fl.story = (stage, { phone, calm }) => {
       unit = innerHeight / (2 * lens(30, a) * whole),
       middle = head + free / 2 - 4.5 * unit
     const all = {
-      top: tall
-        ? { at: mid, yaw: 0, pitch: 0.55, far: fits(180), shift: [0, 1 - (2 * foot + high + 6) / innerHeight] }
-        : { at: mid, yaw: 0, pitch: 0.33, far: big(345), shift: [edge / innerWidth * 0.86, -0.02] },
+      top: {
+        ...first, at: mid, yaw: 0, shift: [(2 * sun.x) / pane.w - 1, 1 - (2 * sun.y) / pane.h],
+        fov: (Math.atan(pane.h / (2 * first.far * sun.unit)) * 360) / Math.PI / wider(pane.w / pane.h),
+      },
       /** The same without words: the whole system, above the row of planets at the lower edge. */
       wide: tall ? { at: mid, yaw: 0, pitch: 0.66, far: fits(300), shift: [0, 0.14] } : { at: mid, yaw: 0, pitch: 0.42, far: whole, shift: [0, 1 - (2 * middle) / innerHeight] },
       center: { at: [0, 8, 0], yaw: -0.42, pitch: 0.3, far: big(190, fits(104)), shift: beside(0.3, -0.04), clear: true },
@@ -389,6 +389,10 @@ Fl.story = (stage, { phone, calm }) => {
     } else if (now.id === 'top' || now.id === 'center' || now.id === 'get' || now.id === 'see') gossip()
   })
   measure()
+  // The page already shows a picture of the system. So the camera begins where it sees the same, and the dark behind the
+  // words is there, too.
+  stage.look(shots.top, { cut: true })
+  state.veil = veil(named('top'))
   return {
     measure, follow, go, closer, praise, chorus, speak, good, desk, shots, chapters, views, named,
     /** The picture belongs to somebody else for a while, and scrolling does not move the camera. */

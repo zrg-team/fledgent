@@ -53,19 +53,21 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
   function bar() {
     const steps = stepsOf(),
       at = steps.indexOf(s.step),
-      chosen = s.step !== 'folder' || s.making
+      chosen = s.step !== 'folder' || s.making,
+      leave = s.step === 'folder' ? 'Cancel' : 'Finish later'
+    // On a phone only the signs are there, so every button says its name itself.
     top.replaceChildren(
-      h('span.obBrand', chosen && s.step !== 'folder' ? h('button.btn.ghost', { type: 'button', onclick: () => (s.listed ? unlist() : go(steps[at - 1])) }, icon('arrow-left'), h('span', 'Back')) : [bit(), h('b', 'Fledgent')]),
+      h('span.obBrand', chosen && s.step !== 'folder' ? h('button.btn.ghost', { type: 'button', 'aria-label': 'Back', onclick: () => (s.listed ? unlist() : go(steps[at - 1])) }, icon('arrow-left'), h('span', 'Back')) : [bit(), h('b', 'Fledgent')]),
       ...(s.step === 'folder'
         ? []
         : [
             h(
               'ol.obTrack',
               { 'aria-label': 'Steps', style: `--at:${at / (steps.length - 1)}` },
-              steps.map((x, i) => h('li', { 'data-s': i < at ? 'done' : i === at ? 'now' : null }, h('button', { type: 'button', 'aria-current': i === at ? 'step' : null, disabled: i > s.reached || i === at, onclick: () => go(x) }, h('span', names[x])))),
+              steps.map((x, i) => h('li', { 'data-s': i < at ? 'done' : i === at ? 'now' : null }, h('button', { type: 'button', 'aria-label': names[x], 'aria-current': i === at ? 'step' : null, disabled: i > s.reached || i === at, onclick: () => go(x) }, h('span', names[x])))),
             ),
           ]),
-      h('button.btn.ghost.obLeave', { type: 'button', onclick: () => close() }, h('span', s.step === 'folder' ? 'Cancel' : 'Finish later'), icon('x')),
+      h('button.btn.ghost.obLeave', { type: 'button', 'aria-label': leave, onclick: () => close() }, h('span', leave), icon('x')),
     )
     ob.dataset.step = s.step
   }
@@ -87,7 +89,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     art.style.setProperty('--tx', to(e.clientX, b.left + b.width / 2, innerWidth))
     art.style.setProperty('--ty', to(e.clientY, b.top + b.height / 2, innerHeight))
   })
-  const tasks = () => h('div.ftChoice', h('label', h('input', { type: 'checkbox', checked: s.tasks, onchange: (e) => (s.tasks = e.target.checked) }), 'Tasks', h('small', 'One Markdown file per task')))
+  const tasks = () => h('div.ftChoice', h('label', h('input', { type: 'checkbox', name: 'tasks', checked: s.tasks, onchange: (e) => (s.tasks = e.target.checked) }), 'Tasks', h('small', 'One Markdown file per task')))
   async function browse() {
     const name = await Fl.picker(ob, mac)
     if (name) choose(name)
@@ -139,7 +141,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
         ),
         h(
           'section.obBox.obFound',
-          h('header', h('h2', 'Found on this computer'), h('label.shelfSearch', icon('search'), h('input', { type: 'text', 'aria-label': 'Search', placeholder: 'Search', oninput: (e) => fill(e.target.value) }))),
+          h('header', h('h2', 'Found on this computer'), h('label.shelfSearch', icon('search'), h('input', { type: 'text', name: 'search', 'aria-label': 'Search', placeholder: 'Search', oninput: (e) => fill(e.target.value) }))),
           places,
         ),
       ),
@@ -153,7 +155,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     cast.show({ away: true })
     let place = 'Projects',
       going = false
-    const name = h('input.obBig', { type: 'text', 'aria-label': 'What is it called?', placeholder: 'trip-planner', maxlength: 24, value: s.fresh ? s.name : '', autocomplete: 'off', spellcheck: 'false' })
+    const name = h('input.obBig', { type: 'text', name: 'project', 'aria-label': 'What is it called?', placeholder: 'trip-planner', maxlength: 24, value: s.fresh ? s.name : '', autocomplete: 'off', spellcheck: 'false' })
     const next = h('button.btn.primary.obLarge', { type: 'submit' }, 'Continue', icon('arrow-right'))
     art = h('div.obFolderAt')
     const draw = () => {
@@ -206,7 +208,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
           const p = await Fl.picker(ob, mac)
           if (p) ((place = p), places(), where.append(h('button.btn.small', { type: 'button', 'aria-pressed': 'true', style: 'background:var(--selected);box-shadow:inset 0 0 0 1.5px var(--accent)' }, p)))
         } }, icon('folder-open'), 'Somewhere else')),
-        h('label.obGit', h('input', { type: 'checkbox', checked: true }), 'Start a Git repository'),
+        h('label.obGit', h('input', { type: 'checkbox', name: 'git', checked: true }), 'Start a Git repository'),
         tasks(),
         h('div.obActs', h('button.btn.ghost.obLarge', { type: 'button', onclick: open }, 'Back'), next),
       ),
@@ -221,7 +223,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
   const rules = [['newer', 'the newer one'], ['most', 'what most of them have'], ['0', `what ${S[0].name} has`], ['1', `what ${S[1].name} has`], ['2', `what ${S[2].name} has`]]
   const ruleChoice = (short) =>
     s.from.guess > 0 &&
-    h('label.obRule', icon('scale'), h('span', short ? 'No proof? Use' : guessText()), h('select', { onchange: (e) => (s.rule = e.target.value) }, rules.map(([v, t]) => h('option', { value: v, selected: s.rule === v }, t))))
+    h('label.obRule', icon('scale'), h('span', short ? 'No proof? Use' : guessText()), h('select', { name: 'proof', onchange: (e) => (s.rule = e.target.value) }, rules.map(([v, t]) => h('option', { value: v, selected: s.rule === v }, t))))
   const fixText = () => {
     const n = PC.sum(s.from),
       f = s.from
@@ -508,7 +510,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     }
     show(false)
     cast.joined = () => show(!!s.about)
-    const field = h('textarea', { rows: 2, maxlength: 300, 'aria-label': 'What are you building?', value: s.about })
+    const field = h('textarea', { name: 'about', rows: 2, maxlength: 300, 'aria-label': 'What are you building?', value: s.about })
     const send = h('button.btn.obLarge', { type: 'submit' })
     const label = () => {
       const has = !!field.value.trim()
@@ -582,7 +584,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
           icon(has(text) ? 'check' : 'plus'),
           text,
         )
-      const own = h('input', { type: 'text', 'aria-label': 'Something that always counts', placeholder: 'Something that always counts', maxlength: 80 }),
+      const own = h('input', { type: 'text', name: 'rule', 'aria-label': 'Something that always counts', placeholder: 'Something that always counts', maxlength: 80 }),
         form = h('form.obOwn', {
           onsubmit: (e) => {
             e.preventDefault()
@@ -615,7 +617,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     const what = h('button.obWhat', { type: 'button', title: 'Click to give it another name' }, face, h('b.cut', s.name), icon('pencil'))
     // Its name is changed where it stands.
     what.onclick = () => {
-      const input = h('input', { type: 'text', value: s.name, maxlength: 24, 'aria-label': 'Name', style: 'height:30px;width:200px;border:0;background:none;box-shadow:none;font-weight:600;font-size:14px' }),
+      const input = h('input', { type: 'text', name: 'name', value: s.name, maxlength: 24, 'aria-label': 'Name', style: 'height:30px;width:200px;border:0;background:none;box-shadow:none;font-weight:600;font-size:14px' }),
         pill = h('span.obWhat', { style: 'display:inline-flex;align-items:center' }, face, input)
       const end = () => {
         s.name = slug(input.value)
