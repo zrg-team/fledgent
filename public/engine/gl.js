@@ -66,6 +66,7 @@ precision highp sampler2DShadow;
             v = values[name]
           if (!u) continue
           if (typeof v === 'number') gl.uniform1f(u, v)
+          else if (v.length === 16) gl.uniformMatrix4fv(u, false, v)
           else if (v.length === 4) gl.uniform4fv(u, v)
           else if (v.length === 3) gl.uniform3fv(u, v)
           else gl.uniform2fv(u, v)
@@ -199,6 +200,8 @@ precision highp sampler2DShadow;
   }
   return {
     gl, hdr, program, ready, finish, texture, target, smoothTarget, shadowTarget, buffer, block, cover,
+    /** For what a program makes up on its own, without any numbers from here. */
+    nothing: () => gl.bindVertexArray(nothing),
     formats: { color, world, small, depth },
   }
 }

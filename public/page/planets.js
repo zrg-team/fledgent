@@ -1,11 +1,11 @@
 /**
- * The six planets as the page knows them: their chapter, their link over the picture, and their dot in the map. What a
+ * The eight planets as the page knows them: their chapter, their link over the picture, and their dot in the map. What a
  * planet says before and after is written only once, in the page itself.
  */
 Fl.planets = (() => {
   const { h } = Fl.ui
   const $ = (s) => document.querySelector(s)
-  const short = { sync: ['Rules', '#3fc4ae'], memory: ['Memory', '#ff9ccb'], tasks: ['Tasks', '#ffc04d'], credits: ['Limits', '#ff7d5a'], running: ['Sessions', '#6fa8ff'], grow: ['Learning', '#8fdc5a'] }
+  const short = { sync: ['Rules', '#3fc4ae'], memory: ['Memory', '#b58cff'], tasks: ['Tasks', '#ffc04d'], running: ['Sessions', '#6fa8ff'], credits: ['Limits', '#ff7350'], grow: ['Learning', '#8fdc5a'], skills: ['Skills', '#ffa6b4'], tools: ['MCP', '#cdd8f2'] }
   const list = [...document.querySelectorAll('.planet')].map((el, i) => {
     const title = el.querySelector('h2'),
       text = el.querySelector('p[data-after]'),

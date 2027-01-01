@@ -4,6 +4,7 @@
  */
 Fl.plans.push({
   id: 'tasks',
+  face: 0.02,
   seed: 37,
   air: '#ffdf8f',
   heart: [0, 14, 1],
@@ -79,21 +80,24 @@ Fl.plans.push({
     }, 5)
 
     // ---- The ring of cards -------------------------------------------------------------------------------------------------
-    const N = 132
+    // As wide as the one of Saturn, and with a gap in it, too. Each row is one kind: done is what there is most of.
+    const rows = [[15.5, DONE], [16.9, DONE], [18.3, DONE], [20.6, DOING], [22, TODO], [23.4, TODO]]
     m.at({ group: 32 }, () =>
       t.comes(
         () => {
-          for (let i = 0; i < N; i++) {
-            const inner = i % 2,
-              a = (i / N) * TAU,
-              far = inner ? 15.7 : 17.6,
-              k = a / TAU
-            m.box(Math.cos(a) * far, -0.05, Math.sin(a) * far, 1.12, 0.13, 0.72, k < 0.3 ? TODO : k < 0.52 ? DOING : DONE, 'plain', { turn: turn(Y, -a + PI / 2), glow: 0.16 })
+          for (const [k, [far, hex]] of rows.entries()) {
+            const n = Math.round(far * (t.cell > 1 ? 2.6 : 3.9))
+            for (let i = 0; i < n; i++) {
+              const a = ((i + (k % 2) * 0.5) / n) * TAU,
+                s = 0.84 + r() * 0.3
+              m.box(Math.cos(a) * far, -0.05 + (r() - 0.5) * 0.2, Math.sin(a) * far, 1.16 * s, 0.14, 1 * s, r() < 0.14 ? '#fffaf0' : hex, 'plain', { turn: turn(Y, -a + PI / 2), glow: 0.16 })
+            }
           }
         },
-        (b, i) => {
-          const a = (i / N) * TAU + (r() - 0.5) * 0.5
-          return [Math.cos(a) * (14.6 + r() * 7), (r() - 0.5) * 5, Math.sin(a) * (14.6 + r() * 7)]
+        (b) => {
+          const a = Math.atan2(b.z, b.x) + (r() - 0.5) * 0.5,
+            far = 15 + r() * 10
+          return [Math.cos(a) * far, (r() - 0.5) * 5.4, Math.sin(a) * far]
         },
         { how: 'space', needs: 8 },
       ),

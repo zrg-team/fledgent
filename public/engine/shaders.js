@@ -5,15 +5,13 @@ Fl.shaders = (() => {
 layout(std140) uniform Frame {
   mat4 uView;        // world to screen
   mat4 uBack;        // screen to world
-  mat4 uShade;       // world to the picture of the shadows
   vec4 uEye;         // w: seconds
-  vec4 uSun;         // direction to the far light that everything gets, w: how bright the stars are
-  vec4 uSunColor;    // w: how warm it is, 0 is before there is a project
-  vec4 uStar;        // the project in the middle of everything, w: how far its light reaches
+  vec4 uSky;         // how bright the stars are, how warm it is, size of a pixel one unit away from the eye
+  vec4 uStar;        // the sun in the middle of everything, w: how far its light reaches what flies around
   vec4 uStarColor;
   vec4 uHaze;        // what is far away gets this color, w: how much for each unit
   vec4 uAbove;       // light from above, w: where the haze begins
-  vec4 uBelow;       // light from below, w: size of a shadow pixel
+  vec4 uBelow;       // light from below
   vec4 uVolume;      // corner of the light around a planet, counted from its middle, w: size of a cell
   vec4 uVolumeSize;
   vec4 uPoint[4];    // lights that move, w: how far they reach
@@ -44,14 +42,22 @@ float noise3(vec3 p) {
 }
 vec3 turned(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 `
-  // What a program knows about the planet on which something stands. Everything there is counted from its middle.
+  // What a program knows about the planet on which something stands. Everything there is counted from its middle, and as
+  // if it was not turned.
   const planet = `
-uniform vec4 uHere;  // middle of the planet, w: how bright its lamps are
-uniform vec4 uWave;  // where order spreads from, w: how far it has come
-uniform vec4 uTone;  // brightness of the edge of the wave, how much it is pointed at, how pale it is before, its air
-uniform vec4 uAir;   // color of its air, w: radius
+uniform vec4 uHere;     // middle of the planet, w: how bright its lamps are
+uniform vec4 uRoll;     // how it is turned
+uniform vec4 uSun;      // the way to its light, w: how big the planet is
+uniform vec4 uSunColor; // w: size of a pixel in the picture of its shadows, or 0 where nothing has a shadow
+uniform mat4 uShade;    // world to this picture
+uniform vec4 uTile;     // its part of the whole picture: corner and size
+uniform vec4 uWave;     // where order spreads from, w: how far it has come
+uniform vec4 uTone;     // brightness of the edge of the wave, how much it is pointed at, how pale it is before, its air
+uniform vec4 uAir;      // color of its air, w: radius
 /** 1 where everything has its place already. */
 float ordered(vec3 own) { return 1. - smoothstep(uWave.w - 1.5, uWave.w + .5, length(own - uWave.xyz)); }
+vec3 placed(vec3 own) { return turned(uRoll, own) * uSun.w + uHere.xyz; }
+vec3 home(vec3 at) { return turned(vec4(-uRoll.xyz, uRoll.w), at - uHere.xyz) / uSun.w; }
 `
   // Several samples become one pixel. A very bright one would win over all others there and leave steps at the edges,
   // so until then light is kept between 0 and 1, and as a root so that ten bits are enough.
@@ -67,12 +73,15 @@ const vec2 around[12] = vec2[](
   vec2(.962, -.195), vec2(.473, -.480), vec2(.519, .767), vec2(.185, -.893),
   vec2(.507, .064), vec2(.896, .412), vec2(-.322, -.933), vec2(-.792, -.598));
 float sunlight(vec3 at, vec3 n) {
-  float wide = clamp(.12 / uBelow.w, 1.9, 5.);
-  vec3 p = (uShade * vec4(at + n * uBelow.w * (.6 + wide * .6), 1.)).xyz;
-  if (any(lessThan(p, vec3(.002))) || any(greaterThan(p, vec3(.998)))) return 1.;
+  if (uSunColor.w <= 0.) return 1.;
+  float wide = clamp(.12 * uSun.w / uSunColor.w, 1.9, 5.);
+  vec3 p = (uShade * vec4(at + n * uSunColor.w * (.6 + wide * .6), 1.)).xyz;
+  // The next part of the picture belongs to another planet.
+  if (any(lessThan(p, vec3(.008))) || any(greaterThan(p, vec3(.992)))) return 1.;
   vec2 r = wide / vec2(textureSize(uShadow, 0));
+  p.xy = uTile.xy + p.xy * uTile.zw;
   float s = 0.;
-  for (int i = 0; i < 12; i++) s += texture(uShadow, vec3(p.xy + around[i] * r, p.z - .0007));
+  for (int i = 0; i < 12; i++) s += texture(uShadow, vec3(p.xy + around[i] * r, p.z - .0016));
   return s / 12.;
 }
 vec3 haze(vec3 c, vec3 at) {
@@ -87,23 +96,29 @@ vec4 nearby(vec3 own, vec3 side, float life) {
   float in3 = inside.x * inside.y * inside.z;
   return vec4(c.rgb * c.rgb * 5. * mix(1., uHere.w, life) * in3, mix(1., c.a, in3));
 }
-/** The far light with its shadows, the light of the project, lamps, and a little shine. */
+/** The light of the sun with its shadows, lamps, and a little shine. The side is the one of the brick, not rounded. */
 vec3 lit(vec3 at, vec3 n, vec3 side, vec3 base, float shine, vec3 glow) {
-  vec3 own = at - uHere.xyz, v = normalize(uEye.xyz - at);
+  vec3 own = home(at), v = normalize(uEye.xyz - at);
   float life = ordered(own);
   float d = max(dot(n, uSun.xyz), 0.);
   float s = d > 0. ? sunlight(at, side) : 0.;
-  vec4 near = nearby(own, side, life);
+  vec4 near = nearby(own, turned(vec4(-uRoll.xyz, uRoll.w), side), life);
   vec3 soft = mix(uBelow.rgb, uAbove.rgb, n.y * .5 + .5) * near.a;
   soft += uSunColor.rgb * near.a * .05 * (1.2 - n.y);
   vec3 sum = soft + uSunColor.rgb * d * s + near.rgb;
+  float gleam = pow(max(dot(n, normalize(v + uSun.xyz)), 0.), 36.) * s;
+  vec3 more = uSunColor.rgb * gleam * .35;
+  // Where the sun really is. Planets get most of their light from there already, so for them it only draws the edge.
   vec3 to = uStar.xyz - at;
   float r = length(to), k = max(1. - r / uStar.w, 0.);
   to /= max(r, .01);
-  float facing = max(dot(n, to), 0.);
-  sum += uStarColor.rgb * k * (facing * .9 + .1) * (.35 + .65 * near.a);
-  float gleam = pow(max(dot(n, normalize(v + uSun.xyz)), 0.), 36.) * s;
-  vec3 more = uSunColor.rgb * gleam * .35 + uStarColor.rgb * k * pow(max(dot(n, normalize(v + to)), 0.), 24.) * .3;
+  if (uTone.w > 0.) {
+    float back = pow(1. - max(dot(n, v), 0.), 2.2) * max(dot(n, to) + .25, 0.);
+    sum += uStarColor.rgb * back * (.3 + .7 * near.a) * .62;
+  } else {
+    sum += uStarColor.rgb * k * (max(dot(n, to), 0.) * .9 + .1) * (.35 + .65 * near.a);
+    more += uStarColor.rgb * k * pow(max(dot(n, normalize(v + to)), 0.), 24.) * .3;
+  }
   for (int i = 0; i < 4; i++) {
     if (uPoint[i].w <= 0.) continue;
     vec3 way = uPoint[i].xyz - at;
@@ -112,11 +127,11 @@ vec3 lit(vec3 at, vec3 n, vec3 side, vec3 base, float shine, vec3 glow) {
   }
   float rim = pow(1. - max(dot(n, v), 0.), 4.);
   more += soft * rim * .5;
-  // The air of a planet: seen along its edge there is more of it.
+  // The air of a planet: seen along its edge there is more of it, and most where the sun is.
   if (uTone.w > 0.) {
-    vec3 out_ = normalize(own);
+    vec3 out_ = normalize(own), up_ = turned(uRoll, out_);
     float up = length(own) / uAir.w, low = smoothstep(.84, .97, up) * (1. - smoothstep(1.03, 1.15, up));
-    float air = pow(1. - max(dot(out_, v), 0.), 2.6) * low * (.3 + .7 * max(dot(out_, uSun.xyz), 0.) + .5 * k * max(dot(out_, to), 0.));
+    float air = pow(1. - max(dot(up_, v), 0.), 2.6) * low * (.16 + .9 * max(dot(up_, to) + .2, 0.));
     more += uAir.rgb * air * uTone.w * mix(.45, 1., life) / max(shine, .001);
   }
   return haze(base * sum + more * shine + glow, at);
@@ -214,10 +229,10 @@ void main() {
   int g = int(aHalf.w + .5) * 3;
   vec4 move = uGroup[g], roll = uGroup[g + 1], pivot = uGroup[g + 2];
   if (move.w <= 0.) return;
-  at = pivot.xyz + move.xyz + turned(roll, (at - pivot.xyz) * move.w) + uHere.xyz;
-  h *= move.w;
+  at = placed(pivot.xyz + move.xyz + turned(roll, (at - pivot.xyz) * move.w));
+  h *= move.w * uSun.w;
   if (uRoom > 0.) h *= smoothstep(uRoom * .55, uRoom, length(at - uEye.xyz));
-  q = joined(roll, q);
+  q = joined(uRoll, joined(roll, q));
 
 #ifdef DEPTH
   vec3 toward = turned(vec4(-q.xyz, q.w), uSun.xyz);
@@ -239,7 +254,7 @@ void main() {
   gl_Position = uView * vec4(world, 1.);
   vAt = world;
   vIn = inside;
-  vHome = aAt.xyz + inside;
+  vHome = aAt.xyz + inside / uSun.w;
   vHalf = h;
   vColor = vec4(pow(aColor.rgb, vec3(2.2)), float(code & 15));
   vKind = aKind;
@@ -263,12 +278,12 @@ flat in vec3 vHalf;
 flat in vec4 vColor, vKind, vTurn, vSide;
 out vec4 color;
 void main() {
-  vec3 n = vSide.xyz, edge = vHalf - abs(vIn), m = n, own = vAt - uHere.xyz;
+  vec3 n = vSide.xyz, edge = vHalf - abs(vIn), m = n, own = home(vAt);
   vec3 base = pale(vColor.rgb, own);
   float unit = length(fwidth(vIn)) * .7;                       // how much of the world one pixel shows
   int kind = int(vKind.y * 255. + .5);
   vec2 uv = abs(n.y) > .5 ? vHome.xz : abs(n.x) > .5 ? vHome.zy : vHome.xy;
-  float near = clamp(1.55 - unit * 13., 0., 1.);
+  float near = clamp(1.55 - unit * 13. / uSun.w, 0., 1.);
   float shine = vKind.z;
   vec3 glow = edgeOf(own) * (.35 + base);
 
@@ -299,14 +314,17 @@ void main() {
     return;
   }
   if (kind == 11) {
-    // The project in the middle burns. Slow clouds of light run over it, in blocks.
-    vec3 cell = floor(own * 1.02 + .5), d = normalize(own);
-    float t = uEye.w;
-    float a = noise3(cell * .21 + vec3(t * .11, -t * .07, t * .05)), b = noise3(cell * .47 - vec3(t * .16, t * .1, -t * .13));
-    float heat = smoothstep(.22, .82, a * .62 + b * .38) + (hash3(cell) - .5) * .12;
-    vec3 v = normalize(uEye.xyz - vAt);
-    float rim = pow(1. - max(dot(d, v), 0.), 2.2);
-    vec3 c = mix(uGlow, uHot, clamp(heat, 0., 1.)) * (.85 + .28 * dot(n, v) + heat * .35) + uGlow * rim * .9;
+    // The sun burns. Slow clouds of light run over it, in blocks, with cooler places between them. Before there is a
+    // project, much of it is asleep.
+    vec3 cell = floor((vHome - n * .05 + 10.2) / .6), p = cell * .6 - 9.9, v = normalize(uEye.xyz - vAt);
+    float t = uEye.w, awake = uHere.w;
+    float a = noise3(p * .3 + vec3(t * .12, -t * .08, t * .06)), b = noise3(p * .72 - vec3(t * .18, t * .12, -t * .15)), e = noise3(p * 1.5 + vec3(-t * .34, t * .26, t * .3));
+    float heat = smoothstep(.27, .73, a * .24 + b * .42 + e * .34) + (hash3(cell) - .5) * .26;
+    float front = max(dot(turned(vTurn, normalize(p)), v), 0.), spot = smoothstep(.70, .76, noise3(p * .42 + vec3(31., t * .03, 7.)));
+    vec3 c = mix(uGlow, uHot, clamp(heat * .74 + front * .34 - .04, 0., 1.)) * (.9 + .2 * max(dot(turned(vTurn, n), v), 0.) + heat * .5);
+    c = mix(c, uGlow * vec3(.62, .36, .26), spot * .6);
+    // The edge glows, as if one looked through more of the fire there.
+    c = mix(c, uGlow * vec3(.72, .44, .36), (1. - awake) * smoothstep(.5, .22, heat) * .5) + uGlow * pow(1. - front, 2.) * 1.1;
     color = vec4(kept(c * vKind.x), 1.);
     return;
   }
@@ -357,7 +375,7 @@ void main() {
   if (kind < 12 && abs(n.y) < .5) base *= 1. + .07 * vIn.y / max(vHalf.y, .2);
 
   // Round edges, as long as they are wider than a pixel.
-  float w = min(.09, .34 * min(vHalf.x, min(vHalf.y, vHalf.z)));
+  float w = min(.09 * uSun.w, .34 * min(vHalf.x, min(vHalf.y, vHalf.z)));
   int seam = int(vColor.a + .5);
   if ((seam & (vIn.x < 0. ? 1 : 2)) != 0) edge.x = 9.;
   if ((seam & (vIn.z < 0. ? 4 : 8)) != 0) edge.z = 9.;
@@ -401,8 +419,8 @@ void main() {
   vTexel = (vec2(mod(cell, 64.), floor(cell / 64.)) + vec2(c.x, 1. - c.y)) * 32.;
   vec2 p = vec2((c.x - .5) * 32. * aLook.y * (2. - aLook.z), (c.y * 32. - 1.) * aLook.z);
   float s = sin(aLook.w), k = cos(aLook.w);
-  p = vec2(k * p.x + s * p.y, k * p.y - s * p.x) * aAt.w;
-  vec3 right = vec3(uFace.x, 0., uFace.y), feet = aAt.xyz + uHere.xyz + vec3(0., aMore.x, 0.);
+  p = vec2(k * p.x + s * p.y, k * p.y - s * p.x) * aAt.w * uSun.w;
+  vec3 stands = aAt.xyz + vec3(0., aMore.x, 0.), right = vec3(uFace.x, 0., uFace.y), feet = placed(stands);
   vec3 world = feet + right * p.x + uUp * p.y * uFace.w;
 #ifdef DEPTH
   gl_Position = uShade * vec4(world, 1.);
@@ -410,9 +428,9 @@ void main() {
 #else
   gl_Position = uView * vec4(world, 1.);
   // One light for the whole figure, a little darker at the feet.
-  vec3 at = feet + vec3(0., aAt.w * (c.y > .5 ? 17. : 5.), 0.), own = at - uHere.xyz;
+  vec3 own = stands + vec3(0., aAt.w * (c.y > .5 ? 17. : 5.), 0.), at = placed(own);
   vec3 v = uEye.xyz - at;
-  float sun = sunlight(at + uSun.xyz * .3, vec3(0.));
+  float sun = sunlight(at + uSun.xyz * .3 * uSun.w, vec3(0.));
   vec4 near = nearby(own, vec3(0., .5, 0.), ordered(own));
   float facing = dot(normalize(v.xz + .0001), normalize(uSun.xz + .0001));
   vec3 sum = mix(uBelow.rgb, uAbove.rgb, .8) * (.45 + .85 * near.a)
@@ -420,7 +438,7 @@ void main() {
     + near.rgb * 1.1;
   vec3 to = uStar.xyz - at;
   float l = length(to);
-  sum += uStarColor.rgb * max(1. - l / uStar.w, 0.) * (.3 + .2 * dot(normalize(v), to / l));
+  sum += uStarColor.rgb * .1 * (1.2 - dot(normalize(v), to / l));
   for (int j = 0; j < 4; j++) {
     if (uPoint[j].w <= 0.) continue;
     float n = max(1. - length(uPoint[j].xyz - at) / uPoint[j].w, 0.);
@@ -549,10 +567,10 @@ void main() {
   vec3 d = normalize(a.xyz / a.w - uEye.xyz);
   vec2 way = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1., 1.)));
   vec3 c = textureLod(uSpace, way / vec2(6.2831853, 3.1415927) + .5, 0.).rgb;
-  c *= c * mix(vec3(.86, .94, 1.08), vec3(1.16, 1.06, 1.1), uSunColor.w);
+  c *= c * mix(vec3(.86, .94, 1.08), vec3(1.16, 1.06, 1.1), uSky.y);
   float px = length(fwidth(d)) * .72;
-  c += stars(way * 118., .955, .085, px * 118.) * .8 * uSun.w;
-  c += stars(way * 47. + 9., .965, .06, px * 47.) * 1.5 * uSun.w;
+  c += stars(way * 118., .955, .085, px * 118.) * .8 * uSky.x;
+  c += stars(way * 47. + 9., .965, .06, px * 47.) * 1.5 * uSky.x;
   if (uDisc.w > 0.) c += galaxy(d) * uDisc.w;
   color = vec4(kept(c), 1.);
 }
@@ -578,8 +596,9 @@ void main() {
   vQ = c * (aTint.w < .5 ? 1.62 : 1.);
   vPlace = vec3(p.xy / p.w * .5 + .5, p.w);
   vTint = aTint;
-  vec3 to = aTint.w < .5 ? uSun.xyz : vec3(0., 0., 1.);
-  vSun = vec3(dot(normalize(x), to), dot(normalize(y), to), aAt.w);
+  // The air of a planet is bright where the sun is.
+  vec3 to = aTint.w < .5 ? normalize(uStar.xyz - aAt.xyz + vec3(0., .01, 0.)) : vec3(0., uEye.w, 1.);
+  vSun = aTint.w < .5 ? vec3(dot(normalize(x), to), dot(normalize(y), to), aAt.w) : vec3(uEye.w, 0., aAt.w);
 }
 `
   const haloFragment = `
@@ -592,6 +611,19 @@ flat in vec4 vTint;
 flat in vec3 vSun;
 out vec4 color;
 float away(float d) { return 2. * uLens.z * uLens.w / (uLens.w + uLens.z - (2. * d - 1.) * (uLens.w - uLens.z)); }
+float dice(vec3 p) {
+  p = fract(p * .1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+float flow(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  f = f * f * (3. - 2. * f);
+  vec2 e = vec2(0, 1);
+  return mix(
+    mix(mix(dice(i), dice(i + e.yxx), f.x), mix(dice(i + e.xyx), dice(i + e.yyx), f.x), f.y),
+    mix(mix(dice(i + e.xxy), dice(i + e.yxy), f.x), mix(dice(i + e.xyy), dice(i + 1.), f.x), f.y), f.z);
+}
 void main() {
   float r = length(vQ), a = 0., far = away(texture(uDepth, gl_FragCoord.xy / uSize).r), z = vPlace.z;
   if (vTint.w < .5) {
@@ -600,16 +632,57 @@ void main() {
     // Only what is behind the planet gets this light, and the planet itself not at all.
     a *= smoothstep(z - .2 * vSun.z, z + .9 * vSun.z, far);
   } else if (vTint.w < 1.5) {
-    float l = max(1. - r, 0.);
-    a = l * l * l * .34 + exp(-r * 10.) * .5;
-    // It shines around the star. What stands in front of it, and the star itself, stay clear.
-    a *= smoothstep(z - 12., z + 26., far) * .86 + .14;
+    // The sun: soft light, and long and short flames all around it that move slowly.
+    float l = max(1. - r, 0.), t = vSun.x, way = atan(vQ.y, vQ.x);
+    vec2 d = vQ / max(r, .01);
+    float f = flow(vec3(d * 3.1, r * 2.2 - t * .22)) * .62 + flow(vec3(d * 8.3, r * 5. - t * .5 + 7.)) * .38;
+    a = l * l * l * .3 + exp(-r * 8.5) * .55 + pow(l, 2.6) * smoothstep(.34, .8, f) * .42;
+    // It shines around the sun. What stands in front of it, and the sun itself, stay clear.
+    a *= smoothstep(z - 16., z + 20., far) * .88 + .12;
   } else {
     float l = max(1. - r, 0.);
     a = l * l * l;
     a *= smoothstep(z - 1.2, z + .2, far);
   }
   color = vec4(vTint.rgb * a, 1.);
+}
+`
+
+  /**
+   * The way of a planet around the sun: a thin line that is as wide on the screen everywhere. Behind the planet it is
+   * bright, like the trail of a ship, and gets weaker once around. Before there is order, pieces of it are missing.
+   */
+  const orbitVertex = `
+${frame}
+uniform vec3 uMiddle, uOut, uAlong;  // the middle, and both directions of the circle with their length
+uniform vec4 uRun;                   // where the planet is, how whole the line is, how wide in pixels, and its own number
+out vec3 vRun;                       // how far behind the planet, across the line, how far along
+out float vFar;
+const float N = 220.;
+void main() {
+  float a = float(gl_VertexID >> 1) / N * 6.2831853, s = float(gl_VertexID & 1) * 2. - 1.;
+  vec3 at = uMiddle + uOut * cos(a) + uAlong * sin(a), way = uAlong * cos(a) - uOut * sin(a), v = at - uEye.xyz;
+  float far = length(v), wide = uRun.z * .5 + 1.;
+  vec3 side = normalize(cross(way, v));
+  gl_Position = uView * vec4(at + side * s * wide * far * uSky.z, 1.);
+  vRun = vec3(a, s * wide, a * length(uOut));
+  vFar = far;
+}
+`
+  const orbitFragment = `
+${frame}
+${keep}
+uniform vec4 uRun, uTint;            // color, and how strong it is without the trail
+in vec3 vRun;
+in float vFar;
+out vec4 color;
+void main() {
+  float behind = fract((uRun.x - vRun.x) / 6.2831853 + 1.), edge = clamp(uRun.z * .5 + .5 - abs(vRun.y), 0., 1.);
+  float trail = pow(1. - behind, 5.) + .55 * pow(1. - behind, 1.6);
+  float cut = vRun.z * .16 + uRun.w * 17., hole = smoothstep(.30, .36, noise(vec2(cut, uRun.w)) * .7 + noise(vec2(cut * 3.1, uRun.w + 4.)) * .3);
+  float a = mix(hole, 1., uRun.y) * (uTint.w + (1. - uTint.w) * trail) * edge * smoothstep(14., 60., vFar);
+  if (a < .003) discard;
+  color = vec4(kept(uTint.rgb * (.75 + 1.6 * trail)), min(a, 1.));
 }
 `
 
@@ -851,7 +924,7 @@ void main() {
   float n = floor(vPlate.x + .5);
   vec2 cell = vec2(mod(n, uGrid.x), floor(n / uGrid.x));
   vec4 c = texture(uSigns, (cell + vec2(vUv.x, 1. - vUv.y)) / uGrid);
-  if (c.a * vPlate.y < .02) discard;
+  if (c.a < .5) discard;
   color = vec4(kept(pow(c.rgb / max(c.a, .001), vec3(2.2)) * 1.05), c.a * vPlate.y);
 }
 `
@@ -859,5 +932,6 @@ void main() {
   return {
     boxVertex, boxFragment, spriteVertex, spriteFragment, spriteShade, cover, spaceFragment, skyFragment, haloVertex, haloFragment,
     aoFragment, aoBlur, evenFragment, downFragment, upFragment, lensFragment, raysFragment, lastFragment, none, plateVertex, plateFragment,
+    orbitVertex, orbitFragment,
   }
 })()

@@ -4,6 +4,7 @@
  */
 Fl.plans.push({
   id: 'grow',
+  face: 0.24,
   seed: 61,
   air: '#b6f58c',
   heart: [1.6, 13, 1.4],
@@ -167,8 +168,9 @@ Fl.plans.push({
     post(t, -2.7, 7.3, {})
     post(t, 4.6, 6.9, {})
     t.scatter(34, (pen, i) => (i % 5 ? tree(pen, 0, 0, 0, { size: 0.6 + r() * 0.7, kind: i & 1 ? 'pine' : 'round' }) : pen.box(0, 0, 0, 1 + r(), 0.8 + r(), 1, '#b9bccb', 'rock', { turn: turn(Y, r() * 3) })))
+    // Our own planet has a moon, too.
+    t.moon(76, 22, 2.7, ['#8f93a8', '#a9adbf', '#c3c6d4', '#dcdde6'], { dents: 7 })
     void X
-    void spin
     void PI
     void TAU
 
@@ -184,6 +186,6 @@ Fl.plans.push({
     t.spots.wall = [WX - 0.6, wy + 4.6, WZ + 1]
     t.spots.skill = [GX + 0.4, gy + 4.6, GZ + 0.6]
     t.spots.voice = [VX, vy + 4.6, VZ]
-    return { voice: [VX, vy + 4.4, VZ + 0.6], moves: (s) => [[56, { turn: turn(Y, Math.sin(s * 0.8) * 0.24 + 1.02), size: 1 + Math.max(0, Math.sin(s * 9)) * 0.03, pivot: [VX, vy + 3.4, VZ] }]] }
+    return { voice: [VX, vy + 4.4, VZ + 0.6], moves: (s) => [[76, { turn: spin(turn(Z, 0.2), turn(Y, s * 0.16 + 1)) }], [56, { turn: turn(Y, Math.sin(s * 0.8) * 0.24 + 1.02), size: 1 + Math.max(0, Math.sin(s * 9)) * 0.03, pivot: [VX, vy + 3.4, VZ] }]] }
   },
 })

@@ -1,4 +1,4 @@
-/** Brings the page to life: the star system, the pointer, the links to the planets and the film. */
+/** Brings the page to life: the solar system, the pointer, the links to the planets and the film. */
 ;(async () => {
   const root = document.documentElement
   // The words are on the screen before the work begins.
@@ -31,8 +31,8 @@
   const names = S.real.map((s) => s.name)
   $('#names').textContent = names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
   const named = (s) => h('span', S.canvasOf(s, 58), s.name)
-  $('#today').append(...S.real.map(named))
-  $('#next').append(...S.free.slice(0, 6).map(named), h('span.others', 'and ', h('span.more', String(S.free.length - 6)), h('span.less', String(S.free.length - 4)), ' more'))
+  $$('#today th span').forEach((el, i) => el.prepend(S.canvasOf(S.real[i], 58)))
+  $('#next').append(...S.free.slice(0, 6).map(named), h('span.others', 'and whatever comes next'))
 
   $$('.answers article').forEach((el, i) => {
     const who = Fl.team.find((b) => b.name === el.dataset.bit)
@@ -161,6 +161,8 @@
     sizes = requestAnimationFrame(() => {
       stage?.resize()
       story?.measure()
+      // With another font the names have another width.
+      for (const p of stops) p.half = 0
       checked = 0
       once()
     })
@@ -195,7 +197,18 @@
     }
     return solid
   }
-  stage.where.busy = (x, y, w) => covers().some((b) => x + w / 2 > b.left - 6 && x - w / 2 < b.right + 6 && y + 26 > b.top && y - 30 < b.bottom) || tags().some((b) => x + w / 2 > b.x - b.w && x - w / 2 < b.x + b.w && y + 22 > b.y && y - 24 < b.y + 28)
+  /** The project with its name, where one sees it well. Nobody speaks in front of it. */
+  function built() {
+    const { state: c, FLOOR } = stage.center,
+      size = Fl.orbits.SUN,
+      foot = c.project && c.lit > 0.5 && stage.where([0, FLOOR * size, 0]),
+      roof = foot && stage.where([0, c.project.high * size, 0]),
+      wide = roof ? stage.sizeOf(8 * size, foot[2]) : 0
+    return wide > 30 ? [{ left: foot[0] - wide, right: foot[0] + wide, top: roof[1], bottom: foot[1] }] : []
+  }
+  stage.where.busy = (x, y, w) =>
+    [...covers(), ...built()].some((b) => x + w / 2 > b.left - 6 && x - w / 2 < b.right + 6 && y + 26 > b.top && y - 30 < b.bottom) ||
+    tags().some((b) => x + w / 2 > b.x - b.w && x - w / 2 < b.x + b.w && y + 22 > b.y && y - 24 < b.y + 28)
 
   // ---- The planets as links --------------------------------------------------------------------------------------------
   const spots = $('#spots')
@@ -203,7 +216,29 @@
   spots.classList.add('off')
   spots.inert = true
   /** Where the names of the planets are, so that nobody speaks over them. */
-  const tags = () => (shown ? stops.filter((p) => p.y != null).map((p) => ({ x: p.x + p.side, y: p.y + p.size / 2, w: p.half })) : [])
+  const tags = () => (shown ? stops.filter((p) => p.y != null && !p.off).map((p) => ({ x: p.x + p.side, y: p.foot, w: p.half })) : [])
+  /**
+   * The planets move, and so do their names. Who would stand over words has none for a moment. Who would stand over the
+   * name of a planet further in front shows it only to somebody who points at the planet. It takes a bit more room to
+   * come back than to stay.
+   */
+  function sort() {
+    const taken = [],
+      words = covers()
+    for (const p of stops.filter((p) => p.y != null).sort((a, b) => a.far - b.far)) {
+      const gap = p.off ? 12 : 3,
+        x = p.x + p.side,
+        box = { left: x - p.half - gap, right: x + p.half + gap, top: p.foot - gap, bottom: p.foot + 32 + gap },
+        over = (b) => box.right > b.left && box.left < b.right && box.bottom > b.top && box.top < b.bottom
+      hide(p, p.spot === document.activeElement ? '' : words.some(over) ? 'off' : taken.some(over) ? 'quiet' : '')
+      if (!p.off) taken.push(box)
+    }
+  }
+  function hide(p, how) {
+    if (how === p.off) return
+    p.off = how
+    for (const k of ['off', 'quiet']) p.spot.classList.toggle(k, k === how)
+  }
   function place() {
     const { far, shift } = stage.camera.now,
       goal = story.shots.top,
@@ -216,29 +251,42 @@
       spots.inert = !on
     }
     if (!on) return
+    // Before anything moves, or the browser would have to lay out the page once more.
+    covers()
+    const { width, height } = stage.box
     for (const p of stops) {
       const w = stage.planets[p.i],
-        at = w && stage.where([w.at[0], w.at[1] + 3, w.at[2]])
+        at = w && stage.where([w.at[0], w.at[1] + 3 * w.size, w.at[2]]),
+        size = at ? Math.round(stage.sizeOf(w.R * w.size * 2.5, at[2])) : 0,
+        // This much of it has to be in the picture. A planet that has left it has no name there.
+        least = size * 0.3
       p.y = null
-      if (!at) continue
-      const size = Math.round(stage.sizeOf(w.R * 2.5, at[2]))
+      if (!at || at[0] < -least || at[0] > width + least || at[1] < -least || at[1] > height + least) {
+        hide(p, 'off')
+        continue
+      }
       p.x = at[0]
       p.y = at[1]
-      p.half ??= p.tag.offsetWidth / 2
-      // At the edge of a narrow window the name moves in, so that one can read all of it, also beside the buttons below.
-      const least = at[1] + size / 2 + 30 > stage.box.height - 72 ? 106 : 6,
-        side = Math.round(Math.max(p.half + least - p.x, Math.min(0, stage.box.width - p.half - 6 - p.x)))
+      p.far = at[2]
+      p.half ||= p.tag.offsetWidth / 2
+      // At the edge the name moves in, so that one can read all of it, also beside the buttons below.
+      const up = Math.round(Math.min(0, height - 38 - p.y - size / 2)),
+        room = p.y + size / 2 + up + 30 > height - 72 ? 106 : 6,
+        side = Math.round(Math.max(p.half + room - p.x, Math.min(0, width - p.half - 6 - p.x)))
+      p.foot = p.y + size / 2 + up
+      if (up !== p.up) p.spot.style.setProperty('--up', (p.up = up) + 'px')
       if (side !== p.side) p.spot.style.setProperty('--side', (p.side = side) + 'px')
       if (size !== p.size) p.spot.style.setProperty('--size', (p.size = size) + 'px')
       p.spot.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`
     }
+    sort()
   }
   const point = (i) => stage.planets.forEach((p) => (p.pointed = p.i === i))
   for (const p of stops) {
-    for (const k of ['pointerenter', 'focus']) p.spot.addEventListener(k, () => point(p.i))
+    for (const k of ['pointerenter', 'focus']) p.spot.addEventListener(k, () => (point(p.i), sort()))
     for (const k of ['pointerleave', 'blur']) p.spot.addEventListener(k, () => point(-1))
     // Another word, another width.
-    new MutationObserver(() => (p.half = undefined)).observe(p.tag, { childList: true })
+    new MutationObserver(() => (p.half = 0)).observe(p.tag, { childList: true })
   }
 
   // ---- The pointer ---------------------------------------------------------------------------------------------------
@@ -372,15 +420,16 @@
     for (const p of stops) p.spot.removeAttribute('style')
   })
   document.addEventListener('visibilitychange', run)
+  // The star system appears as soon as the graphics card is ready for it, and the headline is built with it.
+  const show = () => root.classList.add('live', 'go')
   if (calm) {
     // Without movement: everything is in its place, and a new picture comes only when something changes.
     stage.state.clock = 60
     paused = true
     $('#pause').hidden = true
+    show()
     once()
   } else run()
-  // The star system appears as soon as the graphics card is ready for it, and the headline is built with it.
-  const show = () => root.classList.add('live', 'go')
   if (stage.awake) requestAnimationFrame(show)
   else {
     stage.on('awake', show)

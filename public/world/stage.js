@@ -1,10 +1,10 @@
 /**
- * The star system as one thing: it moves the camera and the planets, lets order run over them and keeps the picture
+ * The solar system as one thing: it moves the camera and the planets, lets order run over them and keeps the picture
  * smooth. The page only tells it what to show.
  */
 Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   const M = Fl.math
-  const { mix, mix3, clamp, smooth, ease, inOut, light, add, sub, times, unit } = M
+  const { mix, mix3, clamp, smooth, ease, inOut, light, add, sub, times, unit, dot, rotate, turn, spin, TAU } = M
   const R = Fl.renderer(canvas)
   if (!R) return null
   const kit = R.kit
@@ -12,8 +12,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   R.level = phone ? 3 : 1
   Fl.boxes.coarse = phone ? 1.4 : 1
 
-  /** Where the planets are, one after the other around the middle. */
-  const PLACES = [[-42, 2, 16], [-36, 9, -44], [17, 13, -60], [55, 9, -20], [37, -9, 38], [-5, -12, 52]]
+  const SUN = Fl.orbits.SUN
   // The part of a planet that has light of its own: what stands on top of it.
   const room = { min: [-13.6, 3, -13.6], size: [27.2, 26, 27.2], cell: phone ? 1 : 0.6 }
   const sheet = Fl.bits.sheet(kit, Fl.team),
@@ -21,7 +20,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     sparks = Fl.sparks(kit),
     plates = Fl.signs.plates(kit),
     center = Fl.center(kit, R, room, { sparks }),
-    space = Fl.space(kit, R, PLACES, { phone }),
+    space = Fl.space(kit, R, Fl.plans.map((p) => p.id), { phone }),
     ship = Fl.ship(kit, R)
   const planets = [],
     line = Fl.volume.line
@@ -34,7 +33,9 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       const p = Fl.planet.make(kit, plan, { phone })
       yield
       Object.assign(p, {
-        i, home: PLACES[i], at: [...PLACES[i]],
+        i, size: space.orbits[i].size, at: space.place(space.orbits[i]), turn: [0, 0, 0, 1],
+        spin: i * 1.3, // how far it has turned around itself
+        close: 0, // how close one is to it
         people: crews.group(p),
         light: Fl.volume(kit, room),
         mess: Fl.volume(kit, room),
@@ -81,10 +82,20 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   const base = { at: [0, 0, 0], yaw: 0, pitch: 0.42, far: 215, fov: 30, shift: [0, 0], blur: 0.6, focus: 0 }
   const camera = { now: { ...base, far: 430, pitch: 0.7 }, goal: { ...base }, speed: 2.2, tween: null, turnBy: [0, 0], turnGoal: [0, 0], look: [0, 0], lookGoal: [0, 0], zoom: 1, zoomGoal: 1 }
   const fields = ['yaw', 'pitch', 'fov', 'blur', 'focus']
-  /** A shot with `on` belongs to a planet and goes along with it. */
+  /** The same angle, as close as possible to another one. */
+  const beside = (angle, other) => angle + Math.round((other - angle) / TAU) * TAU
+  /** Where something on a planet is right now. */
+  const there = (p, v) => add(p.at, rotate(p.turn, times(v, p.size)))
+  /**
+   * A shot with `on` belongs to a planet and goes along with it. `aside` is from where one looks, counted from the line
+   * that goes from the sun through the planet, and `face` is the side of the planet that one sees.
+   */
   const settle = (shot) => {
-    const s = { ...base, ...shot }
-    return s.on == null || !planets[s.on] ? s : { ...s, at: add(planets[s.on].at, s.at), on: null }
+    const s = { ...base, ...shot },
+      p = planets[s.on]
+    if (!p) return s
+    const yaw = space.orbits[s.on].angle + s.aside
+    return { ...s, at: add(p.at, rotate(turn([0, 1, 0], yaw - (s.face ?? p.face)), times(s.at, p.size))), yaw, far: s.far * p.size, on: null }
   }
   /**
    * Between two shots. With `wide` the camera flies out on the way, as far as it is from one to the other, so that one
@@ -94,13 +105,13 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     const a = settle(one),
       b = settle(other)
     const s = { at: mix3(a.at, b.at, t), shift: [mix(a.shift[0], b.shift[0], t), mix(a.shift[1], b.shift[1], t)] }
-    for (const f of fields) s[f] = mix(a[f], b[f], t)
+    for (const f of fields) s[f] = mix(a[f], f === 'yaw' ? beside(b.yaw, a.yaw) : b[f], t)
     s.far = Math.exp(mix(Math.log(a.far), Math.log(b.far), t))
     if (wide) {
       const way = Math.hypot(...sub(a.at, b.at)),
-        k = Math.sin(t * Math.PI) * clamp(way / 70) * wide
-      s.far *= 1 + k * 0.85
-      s.pitch += k * 0.2
+        k = Math.sin(t * Math.PI) * wide
+      s.far += k * way * 0.9
+      s.pitch += k * clamp(way / 130) * 0.3
     }
     return s
   }
@@ -130,9 +141,11 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     }
     c.zoom = ease(c.zoom, c.zoomGoal, 6, dt)
   }
+  /** Where the eye is. Without `straight` the visitor can look around a little. */
   function eyeOf(s) {
-    const yaw = s.yaw + camera.turnBy[0] + camera.look[0] * 0.06,
-      pitch = clamp(s.pitch + camera.turnBy[1] - camera.look[1] * 0.035, -0.3, 1.5),
+    const own = s.straight ? 0 : 1,
+      yaw = s.yaw + (camera.turnBy[0] + camera.look[0] * 0.06) * own,
+      pitch = clamp(s.pitch + (camera.turnBy[1] - camera.look[1] * 0.035) * own, -0.3, 1.5),
       far = s.far * camera.zoom
     return { yaw, pitch, far, eye: [s.at[0] + Math.sin(yaw) * Math.cos(pitch) * far, s.at[1] + Math.sin(pitch) * far, s.at[2] + Math.cos(yaw) * Math.cos(pitch) * far] }
   }
@@ -162,8 +175,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     return unit([far[0] / far[3] - eye[0], far[1] / far[3] - eye[1], far[2] / far[3] - eye[2]])
   }
   /** Above the head of somebody. From close by there is a sign, and the words are above that. */
-  const close = () => smooth(118, 84, camera.now.far)
-  const head = (p, b, more = 0.35) => add(p.at, p.people.head(b, more + close() * 1.15))
+  const head = (p, b, more = 0.35) => there(p, p.people.head(b, more + p.close * 1.15))
   /** Somebody on a planet says something. */
   const say = (i, who, text, more) => {
     const p = planets[i],
@@ -199,7 +211,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       p.counted = p.solved ? p.counted : smooth(0.75, 1, part(p))
     }
   }
-  const pulses = []
+  const light3 = Fl.signs.real.map((s) => s.color),
+    pulses = []
   /** A planet has everything in its place. The project hears about it: light runs to the middle, and one more part is done. */
   function done(p) {
     if (p.solved && !p.counted) {
@@ -221,8 +234,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       return
     }
     p.wave.runs = true
-    const h = add(p.at, p.heart)
-    sparks.burst(...h, ['#d1fe69', '#ffffff', '#79e2c1', '#ffd98a'], { count: 90, speed: 13, up: 2, life: 1.3, glow: 0.9, size: 0.3, fall: 3 })
+    const k = p.size
+    sparks.burst(...there(p, p.heart), ['#d1fe69', '#ffffff', '#79e2c1', '#ffd98a'], { count: 90, speed: 13 * k, up: 2 * k, life: 1.3, glow: 0.9, size: 0.3 * k, fall: 3 * k })
   }
   /** How far order has come, from 0 to 1. It can go back as well. Solved planets stay as they are. */
   function order(i, much) {
@@ -252,9 +265,9 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     if (now || calm) c.lit = 1
     else {
       c.flash = 1
-      sparks.ring([0, 0, 0], { far: 120, seconds: 2 })
-      sparks.ring([0, 0, 0], { far: 70, seconds: 1.3, colors: ['#ffffff', '#ffd98a'], size: 1.2, tilt: M.turn([1, 0, 0.3], 0.5) })
-      sparks.burst(0, 0, 0, ['#ffd98a', '#ffffff', '#ffb45c', '#d1fe69'], { count: 190, speed: 34, life: 1.8, glow: 1, size: 0.6, fall: 0, drag: 1.3 })
+      sparks.ring([0, 0, 0], { far: 210, seconds: 2.4, size: 1.5 })
+      sparks.ring([0, 0, 0], { far: 110, seconds: 1.5, colors: ['#ffffff', '#ffd98a'], size: 1.9, tilt: M.turn([1, 0, 0.3], 0.5) })
+      sparks.burst(0, 0, 0, ['#ffd98a', '#ffffff', '#ffb45c', '#d1fe69'], { count: 210, speed: 62, life: 1.9, glow: 1, size: 1, fall: 0, drag: 1.3 })
     }
     return p
   }
@@ -268,14 +281,14 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     const tones = ['#d1fe69', '#79e2c1', '#ff9a72', '#c6a7ff', '#ffd45c', '#ffffff'],
       r = Math.random
     center.state.flash = 1
-    sparks.ring([0, 0, 0], { far: 110, seconds: 2.2, colors: tones })
+    sparks.ring([0, 0, 0], { far: 190, seconds: 2.4, colors: tones, size: 1.4 })
     for (let i = 0; i < rockets; i++)
       setTimeout(
         () => {
           if (!state.running) return
           const a = r() * 6.28,
-            far = 22 + r() * 26
-          sparks.firework([Math.sin(a) * 9, center.FLOOR + 2, Math.cos(a) * 6], [Math.sin(a) * far, 20 + r() * 20, Math.cos(a) * far * 0.6 - 8], [tones[i % 6], tones[(i + 2) % 6], '#fff8d8'])
+            far = 30 + r() * 36
+          sparks.firework([Math.sin(a) * 12, center.FLOOR * SUN + 3, Math.cos(a) * 9], [Math.sin(a) * far, 30 + r() * 28, Math.cos(a) * far * 0.6 - 12], [tones[i % 6], tones[(i + 2) % 6], '#fff8d8'])
         },
         200 + i * 290,
       )
@@ -283,13 +296,60 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   }
 
   // ---- One picture --------------------------------------------------------------------------------------------------------
+  /** When somebody looks at one planet, or at the project, the others do not get in the way. */
+  function free() {
+    const g = camera.goal,
+      p = planets[g.on]
+    if (!p && !g.clear) return []
+    const from = eyeOf({ ...settle(g), straight: true }).eye
+    /** What has to stay free: this much around a place, up to so far behind it, for everybody who looks bigger than `least`. */
+    const cone = (at, size, { behind = 1, more = 0, least = 0 }) => {
+      const way = sub(at, from),
+        far = Math.hypot(...way)
+      return { way: times(way, 1 / far), far: far * behind, wide: Math.asin(Math.min(0.99, size / far)) + more, least }
+    }
+    const cones = p
+      ? [
+          // Nobody is in front of it or close beside it, nobody big right behind it, and nobody big in front of the sun.
+          cone(p.at, 0, { behind: 1.25, more: 0.54 }),
+          cone(p.at, (p.R + 3) * p.size, { behind: 99, least: 0.03 }),
+          cone([0, 0, 0], 10 * SUN, { more: 0.02, least: 0.05 }),
+        ]
+      : [
+          // A small planet may cross the sun, but not the project on it. And nobody is so close that it fills the picture.
+          cone([0, (center.FLOOR + 6) * SUN, 0], 12 * SUN, {}),
+          cone([0, (center.FLOOR + 6) * SUN, 0], 0, { more: 0.5, least: 0.13 }),
+        ]
+    const blocks = (i, at) => {
+      if (i === g.on) return false
+      const o = sub(at, from),
+        d = Math.hypot(...o),
+        size = (planets[i].R + 4) * planets[i].size
+      if (d < size + 6) return true
+      const own = Math.asin(Math.min(0.99, size / d))
+      return cones.some((c) => own > c.least && d < c.far + size && Math.acos(clamp(dot(o, c.way) / d, -1, 1)) < own + c.wide)
+    }
+    return [blocks, p ? TAU / space.orbits[g.on].year : 0]
+  }
+  let pace = 1
   function movePlanets(dt) {
-    const t = state.seconds
+    const t = state.seconds,
+      goal = camera.goal
+    // Time goes slowly for whoever reads about a planet, and even more for whoever points at one to click it.
+    pace = ease(pace, planets.some((p) => p.pointed) ? 0.08 : planets[goal.on] ? 0.3 : 1, 4, dt)
+    if (!calm) space.run(dt * pace, dt, ...free())
     for (const p of planets) {
-      // Each one sways on its way, slowly enough that nobody gets lost.
-      const c = space.circles[p.i],
-        at = c.at(calm ? 0 : Math.sin(t * 0.085 + p.i * 1.9) * (2.4 / c.far))
-      p.at = [at[0], at[1] + (calm ? 0 : Math.sin(t * 0.37 + p.i * 2.2) * 0.5), at[2]]
+      const o = space.orbits[p.i],
+        wants = goal.on === p.i
+      space.settle(o, center.state.goal ? smooth(0.3, 1, part(p)) : ease(o.tidy, 0, 4, dt || 9))
+      p.at = space.place(o)
+      p.close = smooth(150, 92, camera.now.far / p.size) * smooth(44, 18, Math.hypot(...sub(camera.now.at, p.at)) / p.size)
+      // From far away it turns like every planet. Whoever comes closer sees its front.
+      const k = Math.max(p.close, wants ? 0.7 : 0),
+        front = (wants ? o.angle + goal.aside : camera.now.yaw) - ((wants && goal.face) || p.face)
+      if (!calm) p.spin += ((1 - k) * dt * pace * TAU) / o.day
+      if (k > 0.001) p.spin += (beside(front, p.spin) - p.spin) * (calm ? 1 : 1 - Math.exp(-7 * k * dt))
+      p.turn = spin(turn([Math.cos(p.i * 2.1), 0, Math.sin(p.i * 2.1)], o.lean * (1 - k)), turn([0, 1, 0], p.spin))
       p.over = ease(p.over, p.pointed ? 1 : 0, 10, dt || 1)
       for (const [g, v] of p.scene.moves?.(t, part(p)) ?? []) R.group(g, v)
       p.people.update(t, dt, p.wave.runs || !calm ? p.wave.far : p.wave.goal, calm)
@@ -301,42 +361,51 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     sparks.update(dt, t)
     for (let i = pulses.length - 1; i >= 0; i--) {
       const o = pulses[i],
-        from = add(o.p.at, [0, o.p.R + 5, 0]),
-        to = [0, center.FLOOR + 4, 0]
+        from = add(o.p.at, [0, (o.p.R + 5) * o.p.size, 0]),
+        to = [0, (center.FLOOR + 4) * SUN, 0]
       o.age += dt
       const u = o.age / o.seconds,
-        mid = add(mix3(from, to, 0.5), [0, 15, 0]),
+        mid = add(mix3(from, to, 0.5), [0, 26, 0]),
         at = (e) => add(add(times(from, (1 - e) ** 2), times(mid, 2 * e * (1 - e))), times(to, e * e))
       for (let k = 0; k < 26; k++) {
         const e = clamp(smooth(0, 1, u) - k * 0.013 * Math.sin(clamp(u) * Math.PI))
         const q = at(e),
-          s = 1.1 * (1 - k / 27)
+          s = 1.7 * (1 - k / 27)
         sparks.box(q[0], q[1], q[2], s, s, s, k < 2 ? '#ffffff' : k & 1 ? '#d1fe69' : '#79e2c1', { glow: 0.95, turn: M.turn([0.4, 1, 0.2], t * 4 + k) })
       }
       if (u >= 1) {
         pulses.splice(i, 1)
         o.p.counted = 1
-        sparks.burst(0, center.FLOOR + 5, 0, ['#d1fe69', '#ffffff', '#ffd98a'], { count: 46, speed: 13, life: 1, glow: 0.9, size: 0.34, fall: 1 })
+        sparks.burst(0, (center.FLOOR + 5) * SUN, 0, ['#d1fe69', '#ffffff', '#ffd98a'], { count: 46, speed: 20, life: 1, glow: 0.9, size: 0.5, fall: 1 })
         center.state.flash = Math.max(center.state.flash, 0.45)
         tell('counted', o.p)
       }
     }
     for (const p of planets) {
-      const near = Math.hypot(...sub(p.at, camera.now.at)) < 30 || camera.now.far > 120
-      if (!near) continue
-      const { scene } = p
+      // In the background nobody sees such small things.
+      if (p.close < 0.01 && camera.now.far < 130) continue
+      const { scene, size } = p,
+        fat = p.close > 0.5 ? 0.62 : 1.5
       if (scene.beams && part(p) > 0.99)
         scene.beams.forEach((b, i) => {
-          const a = add(p.at, b.at),
-            to = add(p.at, scene.tower),
-            fat = camera.now.far > 120 ? 1.5 : 0.62
-          sparks.wire(a, to, t, { rise: 2.4 + (i % 3) * 0.9, color: b.waits ? '#ffa45c' : '#79e2c1', good: 1, phase: i * 0.21, step: camera.now.far > 120 ? 1.5 : 0.8, fat })
+          sparks.wire(there(p, b.at), there(p, scene.tower), t, { rise: (2.4 + (i % 3) * 0.9) * size, color: b.waits ? '#ffa45c' : '#79e2c1', good: 1, phase: i * 0.21, step: (fat > 1 ? 1.5 : 0.8) * size, fat: fat * size })
         })
       // The rocket leaves a line of smoke.
       const up = scene.fly && part(p) > 0.99 ? scene.fly(t) : 0
-      if (up > 0.2 && up < 45 && !calm && Math.random() < 0.5) sparks.smoke(p.at[0] + scene.pad[0], p.at[1] + scene.pad[1] + Math.max(0, up - 3), p.at[2] + scene.pad[2])
+      if (up > 0.2 && up < 45 && !calm && Math.random() < 0.5) sparks.smoke(...there(p, add(scene.pad, [0, Math.max(0, up - 3), 0])))
     }
-    space.update(t, dt, { lit: center.warm, solved: planets.map((p) => smooth(0.72, 1, part(p)) * (center.state.goal ? 1 : 0)), sparks, eye, at: camera.now.at, calm })
+    // All of them bring something to the same project.
+    if (center.state.lit > 0.97 && center.state.parts > 0 && camera.now.far < 300)
+      for (const i of [0, 1, 2]) {
+        const [x, y, z] = center.seats[i],
+          high = (center.FLOOR + 1) * SUN
+        for (let k = 0; k < 9; k++) {
+          const u = (k / 9 + t * 0.16 + i * 0.21) % 1,
+            s = 0.95 * Math.sin(u * Math.PI) ** 0.6
+          sparks.box(mix(x, x * 0.3, u), mix(y, high, u) + Math.sin(u * Math.PI) * 5, mix(z, z * 0.3, u), s, s, s, k % 3 ? light3[i] : '#ffffff', { glow: 0.55, turn: turn([0.4, 1, 0.2], t * 2 + k) })
+        }
+      }
+    space.update(t, dt, { sparks, eye, at: camera.now.at, calm })
     if (ship.state.on > 0.01 || ship.state.goal) ship.draw(sparks, t)
     tell('things', { t, dt, sparks, plates })
     sparks.send()
@@ -344,15 +413,17 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   /** Small signs over the heads, for who works there with which harness. Only from close by. */
   function signs() {
     plates.start()
-    const k = close()
-    if (k < 0.02) return
+    // The harnesses have their places around the project. Two of them are still free, so whoever could be next looks in.
+    const lit = smooth(0.7, 1, center.state.lit) * smooth(420, 300, camera.now.far) * (1 - Math.max(...planets.map((p) => p.close)))
+    if (lit > 0.01)
+      center.seats.forEach((at, i) => {
+        const guest = i > 2,
+          turnsOut = Math.sin(state.seconds * 0.5 + i * 3) * 0.12
+        plates.add(guest ? Fl.signs.real.length + ((Math.floor(state.seconds / 7) * 2 + i - 3) % Fl.signs.free.length) : i, ...at, (guest ? 1.5 : 2.1) * SUN * lit, guest ? 0.5 * clamp(Math.sin(((state.seconds % 7) / 7) * Math.PI) * 5) : 1, turnsOut)
+      })
     for (const p of planets) {
-      if (Math.hypot(...sub(p.at, camera.now.at)) > 26) continue
-      for (const b of p.people.bits) {
-        if (b.shown < 1) continue
-        const [x, y, z] = add(p.at, p.people.head(b, 0.72))
-        plates.add(b.sign, x, y, z, 0.47 * k, 1, Math.sin(state.seconds * 1.4 + b.i) * 0.34)
-      }
+      if (p.close < 0.02) continue
+      for (const b of p.people.bits) if (b.shown === 1) plates.add(b.sign, ...there(p, p.people.head(b, 0.72)), 0.47 * p.close * p.size, 1, Math.sin(state.seconds * 1.4 + b.i) * 0.34)
     }
   }
 
@@ -372,7 +443,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     if (state.veilGoal) for (let i = 0; i < 8; i++) state.veil[i] = ease(state.veil[i], state.veilGoal[i], 5, dt || 9)
     const e = eyeOf(camera.now)
     ship.update(state.seconds, dt, {
-      eye: e.eye, look: unit(sub(camera.now.at, e.eye)), ray, calm,
+      eye: e.eye, look: unit(sub(camera.now.at, e.eye)), far: e.far, ray, calm,
       want: state.seat ?? state.pointer ?? [box.width * 0.66, box.height * 0.74],
       size: [box.width, box.height],
     })
@@ -409,51 +480,74 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       el = 0.8
     return [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]
   })()
-  const COLD = light('#b4c8ff', 1.5),
-    WARM = light('#fff0dc', 1.34),
+  /** The light of the sun before there is a project, and afterwards. */
+  const DIM = light('#ffd9b8', 1.5),
+    WARM = light('#fff0dc', 1.72),
     GALAXY = { at: [...unit([-0.12, 0.02, -0.99]), 0.16], up: [...unit([0.35, 0.75, 0.55]), 0.8] }
-  /** The colors in which the star can burn: the hot and the cool places, its light, and the glow around it. */
+  /** The colors in which the sun can burn: the hot and the cool places, its light, and the glow around it. */
   const TONES = { gold: ['#ffe9a0', '#ff8f36', '#ffc678', '#ffb45c'], blue: ['#eefcff', '#3c86ff', '#b4d4ff', '#62a8ff'], violet: ['#fff0ff', '#a957ff', '#e0b8ff', '#b77aff'] }
   let burns = TONES.gold.map((c) => light(c)),
     wanted = burns
-  /** Another color for the star, or the one it had. */
+  /** Another color for the sun, or the one it had. */
   const tone = (name) => (wanted = (TONES[name] ?? TONES.gold).map((c) => light(c)))
   const extra = {}
+  /**
+   * From which side a planet gets its light: where the sun is, and a bit from above and from where one looks. So every
+   * planet has a day and a night, and one still sees what happens on it.
+   */
+  function sunOf(p) {
+    const v = unit([-p.at[0], 0, -p.at[2]]),
+      c = unit([eye[0] - p.at[0], 0, eye[2] - p.at[2]]),
+      far = unit([v[0] + c[0] * 0.68, 0.66, v[2] + c[2] * 0.68])
+    if (!p.close) return far
+    // From close by the sun is in the picture, behind the planet. Its light still comes from the side where it is.
+    const right = [c[2], 0, -c[0]],
+      side = clamp(dot(v, right) * 5, -1, 1) * 0.72
+    return unit(mix3(far, unit([c[0] * 0.6 + right[0] * side, 0.8, c[2] * 0.6 + right[2] * side]), p.close))
+  }
   function scene() {
     const s = camera.now,
       { far, eye: e } = eyeOf(s),
       c = center.state,
-      warm = center.warm
+      warm = center.warm,
+      burn = mix(0.66, 1, warm),
+      day = mix3(DIM, WARM, warm)
     eye = e
     const points = [...(extra.points ?? [])]
-    if (c.flash > 0.01) points.push({ at: [0, center.FLOOR + 3, 0], reach: 80, color: times([2.6, 2.3, 1.5], c.flash) })
-    if (ship.state.beam) points.push({ at: ship.state.beam.to, reach: 17, color: light('#d1fe69', 2.2 * ship.state.beam.much) })
-    if (c.plus > 0.02) points.push({ at: [0, 0, 0], reach: 26, color: light('#c9f55c', 1.3 * c.plus * (1 + c.over)) })
-    const reach = clamp(0.483 * far - 7.9, 15, 104)
+    if (c.flash > 0.01) points.push({ at: [0, (center.FLOOR + 3) * SUN, 0], reach: 130, color: times([2.6, 2.3, 1.5], c.flash) })
+    if (ship.state.beam) points.push({ at: ship.state.beam.to, reach: 17 * ship.state.beam.size, color: light('#d1fe69', 2.2 * ship.state.beam.much) })
+    if (c.plus > 0.02) points.push({ at: center.plus, reach: 30, color: light('#c9f55c', 1.3 * c.plus * (1 + c.over)) })
     return {
-      camera: { eye: e, at: s.at, fov: s.fov * wide(), near: Math.max(1, Math.min(far * 0.12, 26)), far: 1400, shift: s.shift },
+      camera: { eye: e, at: s.at, fov: s.fov * wide(), near: Math.max(0.6, Math.min(far * 0.12, 26)), far: 1900, shift: s.shift },
       light: {
-        sun: KEY, stars: 1, color: mix3(COLD, WARM, warm), warm,
-        star: { at: [0, 0, 0], reach: 150, color: times(burns[2], 1.5 * warm) },
-        haze: light('#1a2656', 1), thick: 0.0011, above: light('#7f95e0', 0.5), clear: Math.max(200, far - 20), below: light('#4a3a86', 0.42),
-        rays: extra.points ? 0 : 0.6 * warm, center: [s.at[0], s.at[1] + 2, s.at[2]], reach,
+        stars: 1, warm,
+        star: { at: [0, 0, 0], reach: 320, color: times(burns[2], 1.9 * burn) },
+        haze: light('#141c44', 1), thick: 0.0009, above: light('#7f95e0', 0.44), clear: Math.max(240, far), below: light('#4a3a86', 0.36),
+        rays: extra.points ? 0 : 0.6 * burn,
       },
       seconds: state.seconds,
       room,
+      // Without movement there is only this one picture, so everything in it has to be right.
+      fresh: !state.running,
       worlds: [
         ...planets.map((p) => ({
-          at: p.at, lamps: 0.25 + 0.75 * warm, wave: [...p.heart, p.wave.far >= p.far ? 1e6 : p.wave.far],
-          tone: [p.wave.edge, p.over, 0.35, 0.9], air: [...light(p.air, 1), p.R],
+          at: p.at, turn: p.turn, size: p.size, sun: sunOf(p), color: times(day, mix(1.18, 0.9, clamp(space.orbits[p.i].far / 194))),
+          shade: { middle: [0, 5, 0], reach: 21.5 },
+          lamps: 0.25 + 0.75 * warm, wave: [...p.heart, p.wave.far >= p.far ? 1e6 : p.wave.far],
+          tone: [p.wave.edge, p.over, 0.3, 0.9], air: [...light(p.air, 1), p.R],
           light: p.light.tex, mess: p.mess.tex, batches: p.gone ? [p.batch, p.gone] : [p.batch], crew: p.people,
         })),
-        center.world,
+        { ...center.world, size: SUN, sun: KEY, color: day, shade: { middle: [0, 16, 0], reach: 19 } },
+        ...(extra.worlds ?? []),
       ],
-      free: [...space.batches, sparks.batch, ...(ship.batch.shown ? [ship.batch] : []), ...(extra.batches ?? [])],
-      hot: times(burns[0], 2.3), glow: times(burns[1], 1.5),
+      open: { sun: KEY, color: times(day, 0.3) },
+      free: [...space.batches, sparks.batch, ...(ship.batch.shown ? [ship.batch] : [])],
+      orbits: extra.points ? [] : space.lines(mix(0.8, 1, warm)),
+      hot: times(burns[0], mix(1.55, 1.8, warm)), glow: times(burns[1], mix(1.02, 1.3, warm)),
       halos: [
-        ...planets.map((p) => ({ at: p.at, size: p.R, color: light(p.air, mix(0.42, 0.8, warm) * (1 + p.over * 0.9 + p.wave.edge * 0.6)) })),
-        ...(warm > 0.01 ? [{ at: [0, 0, 0], size: 74, color: times(burns[3], warm + c.flash * 0.9), kind: 1 }] : []),
-        ...(c.plus > 0.02 ? [{ at: [0, 0, 0], size: 15 + c.over * 3, color: light('#c9f55c', 0.5 * c.plus), kind: 2 }] : []),
+        ...planets.map((p) => ({ at: p.at, size: p.R * p.size, color: light(p.air, mix(0.5, 0.8, warm) * (1 + p.over * 0.9 + p.wave.edge * 0.6)) })),
+        { at: [0, 0, 0], size: mix(96, 124, warm), color: times(burns[3], burn * 1.1 + c.flash * 0.9), kind: 1 },
+        ...(c.plus > 0.02 ? [{ at: center.plus, size: 17 + c.over * 4, color: light('#c9f55c', 0.5 * c.plus), kind: 2 }] : []),
         ...ship.halos(),
       ],
       galaxy: GALAXY,
@@ -607,8 +701,10 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
         best = it
       }
     }
-    for (const p of planets) spot(add(p.at, [0, 2, 0]), p.R * 1.16, { planet: p.i })
-    spot([0, center.state.project ? 4 : 0, 0], center.state.project ? 12 : 8, center.state.project ? { project: true } : { plus: true })
+    for (const p of planets) spot(add(p.at, [0, 2 * p.size, 0]), p.R * 1.2 * p.size, { planet: p.i })
+    const it = center.state.project ? { project: true } : { plus: true }
+    spot([0, 0, 0], center.BALL * SUN, it)
+    spot([0, 17 * SUN, 0], 7 * SUN, it)
     return best
   }
   /** The Bit at this place, for whoever wants to tickle one. */
@@ -616,9 +712,9 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     let best = null,
       low = 26
     for (const p of planets) {
-      if (camera.now.far > 120 || Math.hypot(...sub(p.at, camera.now.at)) > 30) continue
+      if (p.close < 0.5) continue
       for (const b of p.people.bits) {
-        const s = where(add(p.at, [b.x, b.y + 0.8, b.z]))
+        const s = where(there(p, [b.x, b.y + 0.8, b.z]))
         const d = s ? Math.hypot(s[0] - x, s[1] - y) : 1e9
         if (d < low) {
           low = d
@@ -640,8 +736,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     while (!sheet.done) sheet.sew(50)
   }
   return {
-    R, state, camera, planets, center, space, ship, crews, sparks, plates, talk, sheet, extra, PLACES,
-    on, tell, look, blendShot, settle, solve, order, reset, ignite, darken, party, tone, say, head, close, part,
+    R, state, camera, planets, center, space, ship, crews, sparks, plates, talk, sheet, extra,
+    on, tell, look, blendShot, settle, there, solve, order, reset, ignite, darken, party, tone, say, head, part,
     start, stop, tire, resize, frame, still, where, sizeOf, ray, under, bitAt,
     get box() {
       return box

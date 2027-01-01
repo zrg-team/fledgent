@@ -19,7 +19,7 @@ const types = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 }
-const planets = ['sync', 'memory', 'tasks', 'credits', 'running', 'grow']
+const planets = ['sync', 'memory', 'tasks', 'running', 'credits', 'grow', 'skills', 'tools']
 const chapters = ['top', ...planets, 'center', 'see', 'home', 'film', 'faq', 'get']
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 
@@ -83,7 +83,7 @@ describe('The landing page', { concurrency: 3 }, () => {
   /** The card of a planet that the ship has just solved. */
   async function solved(page, count, heading) {
     await page.locator('#solved h2', { hasText: heading }).waitFor()
-    assert.equal(await page.locator('#hud .bar span').textContent(), `${count} of 6`)
+    assert.equal(await page.locator('#hud .bar span').textContent(), `${count} of 8`)
   }
   /** Through the simulated window with a new project. */
   async function create(page, name, idea) {
@@ -119,6 +119,8 @@ describe('The landing page', { concurrency: 3 }, () => {
       for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1366, 650], [1920, 1080]]) {
         await page.setViewportSize({ width, height })
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width} wide`)
+        const wide = await page.evaluate(() => [...document.querySelectorAll('.tool, .same, .tabs, .issues, .chapter .acts')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className))
+        assert.deepEqual(wide, [], `wider than its place, ${width} wide`)
         await page.evaluate(() => scrollTo({ top: 1e6, behavior: 'instant' }))
         const last = await page.locator('#get .cta').first().boundingBox()
         assert.ok(last.y > 0 && last.y + last.height < height, `the download is there at the very end, ${width} wide`)
@@ -155,6 +157,28 @@ describe('The landing page', { concurrency: 3 }, () => {
       assert.deepEqual([...seen], chapters)
     }))
 
+  test('is a solar system: the planets go around the sun, the closer the faster', (t) =>
+    visit(t, async (page) => {
+      const where = () => page.evaluate(() => Fl.page.stage.planets.map(({ at }) => ({ far: Math.hypot(...at), angle: Math.atan2(at[0], at[2]) })))
+      const before = await where()
+      await page.waitForTimeout(2500)
+      const after = await where(),
+        way = after.map((p, i) => (p.angle - before[i].angle + 3 * Math.PI) % (2 * Math.PI) - Math.PI)
+      after.forEach((p, i) => assert.ok(Math.abs(p.far - before[i].far) < 0.01, `${planets[i]} stays on its way around the sun`))
+      const order = planets.map((_, i) => i).sort((a, b) => after[a].far - after[b].far)
+      for (let k = 1; k < order.length; k++) assert.ok(after[order[k]].far - after[order[k - 1]].far > 8, 'each of them has a way of its own')
+      for (const [k, i] of order.entries()) assert.ok(way[i] > 0 && (!k || way[i] < way[order[k - 1]]), `${planets[i]} is slower than who is closer to the sun`)
+      // Whoever reads about a planet always has it in the same place of the picture, while it goes on.
+      await to(page, 'running')
+      await page.waitForTimeout(2500)
+      const look = () => page.evaluate(() => [Fl.page.stage.where(Fl.page.stage.planets[3].at), Fl.page.stage.planets[3].at])
+      const [a, from] = await look()
+      await page.waitForTimeout(1500)
+      const [b, goal] = await look()
+      assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 4, `it stays in the picture: ${a} ${b}`)
+      assert.ok(Math.hypot(...from.map((v, i) => v - goal[i])) > 0.5, 'and it moves')
+    }))
+
   test('lets one read everything in the first picture', async (t) => {
     async function read(page) {
       const { width } = page.viewportSize()
@@ -171,8 +195,10 @@ describe('The landing page', { concurrency: 3 }, () => {
             ...[...words, ...all.slice(i + 1)].filter((b) => hit(a, b)).map((b) => `${name(a)} is on ${name(b)}`),
           ])
         }, what)
-      await page.waitForFunction(() => [...document.querySelectorAll('#spots:not(.off) .spot')].filter((s) => s.style.transform).length === 6)
-      assert.deepEqual(await covered('.spot span'), [], `the names of the planets, ${width} wide`)
+      // The planets move, so now and then one of the names has to make room.
+      await page.waitForFunction((least) => document.querySelectorAll('#spots:not(.off) .spot:not(.off, .quiet)').length >= least, width < 700 ? 4 : 5)
+      await page.waitForTimeout(400)
+      assert.deepEqual(await covered('#spots .spot:not(.off, .quiet) span'), [], `the names of the planets, ${width} wide`)
       // They talk about their problems, and never in front of the words of the page.
       for (let i = 0; i < 3; i++) {
         await page.locator('#air .say:not(.gone) span').first().waitFor()
@@ -188,7 +214,9 @@ describe('The landing page', { concurrency: 3 }, () => {
   test('flies from planet to planet', (t) =>
     visit(t, async (page) => {
       // A planet in the first picture is a link, and its name belongs to it.
-      await page.locator('.spot span', { hasText: 'Why did you forget?' }).click()
+      await page.locator('#spots:not(.off)').waitFor()
+      await page.locator('.spot', { hasText: 'Why did you forget?' }).focus()
+      await page.locator('.spot span', { hasText: 'Why did you forget?' }).click({ force: true })
       await at(page, 'memory')
       assert.equal(new URL(page.url()).hash, '#memory')
       // One problem from close by: somebody has it, and says so.
@@ -200,12 +228,15 @@ describe('The landing page', { concurrency: 3 }, () => {
       await at(page, 'tasks')
       await page.goBack()
       await at(page, 'memory')
-      await page.locator('#map a').nth(6).click()
+      await page.locator('#map a').nth(8).click()
       await at(page, 'center')
+      // From what all of them share one gets to the planet about it.
+      await page.locator('.same a', { hasText: 'MCP servers' }).click()
+      await at(page, 'tools')
       // With the keyboard one goes on reading there.
       await to(page, 'top')
       await page.locator('#spots:not(.off)').waitFor()
-      await page.locator('.spot').nth(4).focus()
+      await page.locator('.spot[href="#running"]').focus()
       await page.keyboard.press('Enter')
       await at(page, 'running')
       assert.equal(await page.evaluate(() => document.activeElement.textContent), 'How many are working in here?')
@@ -217,10 +248,10 @@ describe('The landing page', { concurrency: 3 }, () => {
   test('brings order as far as one has scrolled, and takes it back on the way up', (t) =>
     visit(t, async (page) => {
       const heading = page.locator('#sync h2')
-      await to(page, 'grow')
+      await to(page, 'tools')
       await good(page, 0)
       await to(page, 'center')
-      await good(page, 6)
+      await good(page, 8)
       assert.equal(await heading.textContent(), 'One set of rules.')
       await to(page, 'sync')
       await good(page, 0)
@@ -231,7 +262,7 @@ describe('The landing page', { concurrency: 3 }, () => {
     visit(t, async (page) => {
       await page.locator('.hero [data-create]').click()
       await create(page, 'corner-bakery', 'A bakery that takes orders for Fridays.')
-      assert.equal(await page.locator('#hud .bar span').textContent(), '0 of 6')
+      assert.equal(await page.locator('#hud .bar span').textContent(), '0 of 8')
       // The ship is where the pointer is, and never behind the row of planets.
       const row = await page.locator('#hud').boundingBox()
       await page.mouse.move(row.x + 200, row.y + 60, { steps: 4 })
@@ -251,7 +282,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.locator('#ready').waitFor()
       assert.equal(await page.locator('#ready h2').textContent(), 'corner-bakery is ready')
       await button(page, 'What are we building?', '#ready').click()
-      assert.equal(await page.locator('#ready .said').textContent(), 'All six planets: A bakery that takes orders for Fridays.')
+      assert.equal(await page.locator('#ready .said').textContent(), 'All eight planets: A bakery that takes orders for Fridays.')
       // What one has made can be used.
       await button(page, 'Try it', '#ready').click()
       await page.locator('.dates button', { hasText: 'Saturday' }).click()
@@ -286,7 +317,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.waitForFunction(() => document.querySelectorAll('#credits .issue.done').length === 3)
       // Further below one sees how all of it will be. On the way up, what the ship has solved stays solved.
       await to(page, 'center')
-      await good(page, 6)
+      await good(page, 8)
       await to(page, 'sync')
       await good(page, 2)
     }))
@@ -306,6 +337,13 @@ describe('The landing page', { concurrency: 3 }, () => {
       await button(page, 'Test it', '#panel').click()
       await button(page, 'Publish', '#panel').click()
       assert.equal(await page.locator('#panel .row em.good').count(), 2)
+      // One switch, and the server is there for all of them.
+      await button(page, /^MCP$/, '#panel').click()
+      const plug = page.getByRole('switch', { name: 'Telescope for the whole project' })
+      assert.equal(await plug.getAttribute('aria-checked'), 'false')
+      await plug.click()
+      assert.equal(await plug.getAttribute('aria-checked'), 'true')
+      await page.locator('#air .say span', { hasText: 'I can see a comet!' }).first().waitFor()
     }))
 
   test('plays the film from any of its parts', (t) =>
@@ -365,7 +403,7 @@ describe('The landing page', { concurrency: 3 }, () => {
           await solved(page, 1, 'One set of rules.')
           await button(page, 'Solve all', '#hud').click()
           await page.locator('#ready').waitFor()
-          await good(page, 6)
+          await good(page, 8)
         },
         { live: false, from: plain },
       )
@@ -397,7 +435,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       t,
       async (page) => {
         await to(page, 'center')
-        await good(page, 6)
+        await good(page, 8)
       },
       { first: () => delete window.Worker },
     ))
@@ -407,9 +445,12 @@ describe('The landing page', { concurrency: 3 }, () => {
       t,
       async (page) => {
         assert.ok(await page.locator('h1').isVisible())
-        assert.equal(await page.locator('[data-create]:visible, [data-solve]:visible, .tool:visible, .corner:visible').count(), 0)
-        assert.equal(await page.locator('.spot:visible').count(), 6)
-        assert.equal(await page.locator('.issue:visible').count(), 18)
+        assert.equal(await page.locator('[data-create]:visible, [data-solve]:visible, .tool:not(.open):visible, .corner:visible').count(), 0)
+        assert.equal(await page.locator('.spot:visible').count(), 8)
+        assert.equal(await page.locator('.issue:visible').count(), 24)
+        // What all of them share: five things, and each one for every client of today.
+        assert.equal(await page.locator('.same tbody tr:visible').count(), 5)
+        assert.equal(await page.locator('.same tbody .yes:visible').count(), 15)
         assert.match(await page.locator('#names').textContent(), /\w+ and \w+/)
       },
       { ...phone, javaScriptEnabled: false, live: false },

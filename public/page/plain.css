@@ -41,9 +41,9 @@ body::before {
 .answers article > div::after {
   content: none;
 }
-/* What only works with a script. */
+/* What only works with a script. The table is to be read by everybody. */
 .hint,
-.tool,
+.tool:not(.open),
 .cuts,
 .play,
 .corner,

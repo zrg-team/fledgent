@@ -4,6 +4,7 @@
  */
 Fl.plans.push({
   id: 'running',
+  face: 0.14,
   seed: 53,
   air: '#8cc8ff',
   heart: [0, 14, 1.6],
@@ -13,14 +14,20 @@ Fl.plans.push({
       const n = soft(x * 0.15, y * 0.15, z * 0.15) * 0.7 + soft(x * 0.42, y * 0.42, z * 0.42) * 0.3
       if (up && y > 9.4) return '#7e8db4'
       if (up && y > 7.4) return n > 0.5 ? '#6f9bd6' : '#5b86c9'
-      return n > 0.62 ? '#dbe9fa' : n > 0.52 ? '#86b4ea' : n > 0.42 ? '#4a7fcf' : n > 0.32 ? '#3a67b8' : '#2f5299'
+      // The biggest one has bands of clouds, and a storm.
+      const storm = z > 0 ? Math.hypot((x - 3.4) / 3.3, (y + 2.6 + n) / 1.7) : 9
+      if (storm < 1) return storm < 0.55 ? '#ffb08a' : '#ffd2b0'
+      const band = Math.sin(y * 0.98 + n * 3.4 + x * 0.05) + (n - 0.5) * 0.9
+      return band > 0.62 ? '#e6effb' : band > 0.16 ? '#9cc3ef' : band > -0.3 ? '#5f92da' : band > -0.72 ? '#3f6fc2' : '#31569f'
     }
   },
   draw(t) {
     const { m, r, top, lamp } = t,
-      { turn, PI, TAU, random } = Fl.math,
+      { turn, spin, PI, TAU, random } = Fl.math,
       { C, X, Y, Z, text, tree, post, ring } = Fl.shapes
-    const F = 12
+    const F = 12,
+      // Its moons: group, how crooked the way is and to which side, how fast, and where it starts.
+      moons = [[77, 0.1, X, 0.34, 0.4], [78, 0.16, Z, 0.22, 2.7], [79, -0.12, X, 0.15, 4.6]]
 
     // ---- Streets ------------------------------------------------------------------------------------------------------------
     m.disc(0, F - 0.3, -0.6, 7.6, 0.45, '#8e9cc2', 'stone', { cell: 0.8 })
@@ -137,8 +144,16 @@ Fl.plans.push({
       pen.box(0, h, 0, w + 0.2, 0.2, w + 0.2, '#3f4a78')
       for (let k = 0; k < 3; k++) pen.box(((k % 2) - 0.5) * w * 0.45, 0.3 + (k >> 1) * 0.6, w / 2 + 0.02, 0.26, 0.34, 0.06, C.warm, 'flat', { night: 0.9 })
     })
+    // Somebody works on each of its moons, too.
+    for (const [g, far, size, tones, light_] of [[77, 17.6, 1.35, ['#c98f6b', '#e0b08a', '#f1cfa6'], '#9bffd0'], [78, 21.6, 1.9, ['#9fb4d8', '#c3d2ea', '#e6eefa'], '#ffb04c'], [79, 25.6, 1.6, ['#7d7aa8', '#9a95c4', '#bdb8de'], '#9bffd0']])
+      t.moon(g, far, size, tones, {
+        dents: 4,
+        more(m) {
+          m.box(0, size - 0.1, 0, 0.13, 1.1, 0.13, '#2b2f55')
+          m.box(0, size + 1, 0, 0.44, 0.44, 0.44, light_, 'flat', { glow: 0.9 })
+        },
+      })
     void ring
-    void X
     void PI
     void TAU
 
@@ -159,6 +174,7 @@ Fl.plans.push({
       beams: t.beams,
       tower: [0, F + HIGH + 1.1, TZ],
       moves: (s, on) => [
+        ...moons.map(([g, tilt, way, speed, from]) => [g, { turn: spin(turn(way, tilt), turn(Y, s * speed + from)) }]),
         [48, { glow: s % 1.1 < 0.6 ? 1.2 : 0.12 }],
         [49, { turn: turn(Y, s * 0.7), pivot: [0, 0, TZ] }],
         [50, { turn: turn(Z, on > 0.99 ? 0 : Math.sin(s * 6) * 0.34 * (Math.sin(s * 0.9) > 0 ? 1 : 0.1)), pivot: [WX, wy + 4, WZ] }],

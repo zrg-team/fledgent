@@ -7,7 +7,7 @@ Fl.ship = (kit, R) => {
   const { C } = Fl.shapes
   const SHIP = 88,
     SCALE = 0.34,
-    DEEP = 30 // how far in front of the eye it flies
+    DEEP = 30 // how far in front of the eye it flies, and closer when one is close to something
   const batch = (() => {
     const m = Fl.boxes.model(),
       hull = '#f3f0fa',
@@ -51,6 +51,7 @@ Fl.ship = (kit, R) => {
     at: [0, 0, 0],
     turn: [0, 0, 0, 1],
     heat: 0,
+    big: 1, // from close by everything is smaller, and so is the ship
     task: null,
     beam: null,
   }
@@ -89,8 +90,8 @@ Fl.ship = (kit, R) => {
    * It leaves the pointer and flies to a place. `to()` is where it goes, which may move, and `heart()` what it shines on.
    * `arrive` is called when its light gets there.
    */
-  function send(to, heart, { seconds = 1.5, shines = 1.5, arrive, back } = {}) {
-    state.task = { to, heart, seconds, shines, arrive, back, age: 0, from: [...state.at] }
+  function send(to, heart, { seconds = 1.5, shines = 1.5, size = 1, arrive, back } = {}) {
+    state.task = { to, heart, seconds, shines, size, arrive, back, age: 0, from: [...state.at] }
   }
   function drop() {
     state.task = state.beam = null
@@ -100,8 +101,9 @@ Fl.ship = (kit, R) => {
    * `ray(x, y)` is the direction from the eye through this point of the screen, `want` where the pointer is, or where it
    * waits without one.
    */
-  function update(t, dt, { eye, look, ray, want, size, calm }) {
+  function update(t, dt, { eye, look, far, ray, want, size, calm }) {
     const s = state
+    s.big = clamp((far * 0.44) / DEEP, 0.3, 1)
     s.on = calm ? s.goal : ease(s.on, s.goal, 5, dt)
     if (Math.abs(s.on - s.goal) < 0.004) s.on = s.goal
     batch.shown = s.on > 0.01
@@ -123,7 +125,7 @@ Fl.ship = (kit, R) => {
       s.y += s.vy * h
     }
     const d = ray(s.x, s.y),
-      home = add(eye, times(d, DEEP / Math.max(0.3, dot(d, look)))),
+      home = add(eye, times(d, (DEEP * s.big) / Math.max(0.3, dot(d, look)))),
       wide = s.vx / size[1],
       high = s.vy / size[1]
     const side = unit(cross(look, [0, 1, 0])),
@@ -142,7 +144,7 @@ Fl.ship = (kit, R) => {
         // Away from the pointer and there in one curve.
         const u = clamp(k.age / k.seconds),
           e = u * u * (3 - 2 * u),
-          mid = add(mix3(home, to, 0.5), [0, 7, 0]),
+          mid = add(mix3(home, to, 0.5), [0, 7 * k.size, 0]),
           at = (e) => add(add(times(home, (1 - e) ** 2), times(mid, 2 * e * (1 - e))), times(to, e * e)),
           p = at(e),
           next = at(Math.min(1, e + 0.03))
@@ -153,11 +155,11 @@ Fl.ship = (kit, R) => {
         // Around the place, with its light on the heart of the planet.
         const since = k.age - k.seconds,
           a = since * 1.1
-        s.at = add(to, [Math.sin(a) * 1.6, Math.sin(since * 2.3) * 0.5, (1 - Math.cos(a)) * 1.6])
-        way = facing(add(sub(heart, s.at), [0, 2.4, 0]))
+        s.at = add(to, times([Math.sin(a) * 1.6, Math.sin(since * 2.3) * 0.5, (1 - Math.cos(a)) * 1.6], k.size))
+        way = facing(add(sub(heart, s.at), [0, 2.4 * k.size, 0]))
         heat = 0.3
         if (since < k.shines) {
-          s.beam = { from: s.at, to: heart, much: smooth(0, 0.16, since) * (1 - smooth(k.shines - 0.35, k.shines, since)), since }
+          s.beam = { from: s.at, to: heart, size: k.size, much: smooth(0, 0.16, since) * (1 - smooth(k.shines - 0.35, k.shines, since)), since }
           if (!k.met && since > 0.16) {
             k.met = true
             k.arrive?.()
@@ -180,9 +182,9 @@ Fl.ship = (kit, R) => {
     } else s.at = home
     s.turn = near(s.turn, way, 1 - Math.exp(-14 * (dt || 1)))
     s.heat = ease(s.heat, heat, 9, dt)
-    R.group(SHIP, { move: s.at, size: SCALE * s.on * (k || s.home ? 1.25 : 1), turn: s.turn, glow: 1 + s.heat })
+    R.group(SHIP, { move: s.at, size: SCALE * s.on * s.big * (k || s.home ? 1.25 : 1), turn: s.turn, glow: 1 + s.heat })
     // The line behind it.
-    if (dt && Math.hypot(...sub(s.at, before)) > 0.02) trail.unshift({ at: add(s.at, rotate(s.turn, [0, -0.06, 1.05])), age: 0 })
+    if (dt && Math.hypot(...sub(s.at, before)) > 0.02) trail.unshift({ at: add(s.at, rotate(s.turn, times([0, -0.06, 1.05], s.big))), age: 0 })
     for (const p of trail) p.age += dt
     while (trail.length > 30 || trail.at(-1)?.age > 0.6) trail.pop()
   }
@@ -190,10 +192,10 @@ Fl.ship = (kit, R) => {
   function draw(sparks, t) {
     const s = state
     if (!batch.shown) return
-    const size = SCALE * s.on
+    const size = SCALE * s.on * s.big
     trail.forEach((p, i) => {
       const k = (1 - p.age / 0.6) * (1 - i / 32) * s.on,
-        w = 0.17 * k
+        w = 0.17 * k * s.big
       if (w > 0.01) sparks.box(p.at[0], p.at[1], p.at[2], w, w, w, i & 1 ? '#d1fe69' : '#79e2c1', { glow: 0.75 * k })
     })
     for (const x of [-1.06, 1.06])
@@ -209,16 +211,16 @@ Fl.ship = (kit, R) => {
       long = Math.hypot(...way),
       side = unit(cross(way, [0.2, 1, 0.1])),
       up = unit(cross(side, way)),
-      n = Math.ceil(long / 0.7),
+      n = Math.ceil(long / (0.7 * b.size)),
       reach = clamp(b.since / 0.16)
     for (let i = 1; i < n; i++) {
       const u = i / n
       if (u > reach) break
       for (let j = 0; j < 3; j++) {
         const a = u * 9 - t * 15 + (j * Math.PI * 2) / 3,
-          w = (0.25 + 0.75 * u) * 0.62 * b.much,
+          w = (0.25 + 0.75 * u) * 0.62 * b.much * b.size,
           p = add(add(b.from, times(way, u)), add(times(side, Math.cos(a) * w), times(up, Math.sin(a) * w))),
-          q = 0.3 * b.much
+          q = 0.3 * b.much * b.size
         sparks.box(p[0], p[1], p[2], q, q, q, ['#d1fe69', '#ffffff', '#79e2c1'][j], { glow: 0.9 })
       }
     }
@@ -229,9 +231,9 @@ Fl.ship = (kit, R) => {
     halos() {
       const s = state
       if (!batch.shown) return []
-      const tail = add(s.at, rotate(s.turn, [0, -0.06, 1.1])),
-        list = [{ at: tail, size: (1.1 + s.heat * 1.3) * s.on, color: light('#ffb45c', (0.22 + s.heat * 0.5) * s.on), kind: 2 }]
-      if (s.beam) list.push({ at: s.beam.to, size: 7 + Math.sin(s.beam.since * 20), color: light('#d1fe69', 1.5 * s.beam.much), kind: 2 }, { at: s.beam.from, size: 2.6, color: light('#eaffb8', 1 * s.beam.much), kind: 2 })
+      const tail = add(s.at, rotate(s.turn, times([0, -0.06, 1.1], s.big))),
+        list = [{ at: tail, size: (1.1 + s.heat * 1.3) * s.on * s.big, color: light('#ffb45c', (0.22 + s.heat * 0.5) * s.on), kind: 2 }]
+      if (s.beam) list.push({ at: s.beam.to, size: (7 + Math.sin(s.beam.since * 20)) * s.beam.size, color: light('#d1fe69', 1.5 * s.beam.much), kind: 2 }, { at: s.beam.from, size: 2.6 * s.beam.size, color: light('#eaffb8', 1 * s.beam.much), kind: 2 })
       return list
     },
   }

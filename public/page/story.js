@@ -9,22 +9,35 @@ Fl.story = (stage, { phone, calm }) => {
   const $ = (s) => document.querySelector(s)
   const root = document.documentElement
   const desk = Fl.desk(stage.R.kit)
-  extra.batches = [desk.batch]
 
   // Words are at the side, so the picture moves to the other one. In a window that is higher than it is wide, like on a
   // phone, they are below it.
   const upright = matchMedia('(max-width: 1100px) and (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 561px)')
   let tall = upright.matches
   const shots = {}
-  /** From where each planet looks best: nothing stands in front of it, and nothing big right behind it. */
+  /**
+   * From where one looks at each planet, with the sun behind it: `sun` is how far beside the planet it is, in degrees to
+   * the right. `side` is where the planet is in the picture.
+   */
   const views = [
-    { id: 'sync', yaw: 0.4, pitch: 0.24, side: 1 },
-    { id: 'memory', yaw: 0, pitch: 0.23, side: -1 },
-    { id: 'tasks', yaw: 0.02, pitch: 0.21, side: 1 },
-    { id: 'credits', yaw: 0, pitch: 0.18, side: -1, up: 1.4 },
-    { id: 'running', yaw: 0.14, pitch: 0.17, side: 1, up: 1 },
-    { id: 'grow', yaw: 0.24, pitch: 0.17, side: -1, up: 0.6 },
+    { id: 'sync', sun: 11, pitch: 0.22, side: 1 },
+    { id: 'memory', sun: -11, pitch: 0.22, side: -1 },
+    { id: 'tasks', sun: 12, pitch: 0.2, side: 1 },
+    { id: 'running', sun: -12, pitch: 0.17, side: -1, up: 1 },
+    { id: 'credits', sun: 12, pitch: 0.18, side: 1, up: 1.4 },
+    { id: 'grow', sun: -14, pitch: 0.17, side: -1, up: 0.6 },
+    { id: 'skills', sun: 16, pitch: 0.19, side: 1, up: 0.6 },
+    { id: 'tools', sun: -20, pitch: 0.19, side: -1, up: 0.8 },
   ]
+  /** From which side one has to look at a planet so that the sun is there in the picture, seen from so far away. */
+  function asideOf({ id, sun }, far) {
+    const o = Fl.orbits[id],
+      d = far * o.size,
+      want = Math.sin((sun * Math.PI) / 180)
+    let a = 0
+    for (let i = 0; i < 12; i++) a = Math.asin(clamp((want * Math.sqrt(o.far ** 2 + d * d + 2 * o.far * d * Math.cos(a))) / o.far, -1, 1))
+    return a
+  }
   /** How much the row of planets takes at the lower edge, measured also while nobody sees it. */
   const row = $('#hud')
   let low = 141
@@ -50,7 +63,7 @@ Fl.story = (stage, { phone, calm }) => {
       /** From how far away this much fits into the width of an upright window. */
       fits = (wide) => wide / (2 * a * lens(30, a)),
       // The planets are not the same way out on both sides.
-      mid = [tall ? 4.5 : 3.5, 0, tall ? -2 : 0],
+      mid = [0, 0, 0],
       // What is free beside the first words, or below them in an upright window, belongs to the system. The names of the
       // planets are wider than some of them, so there is a small gap, too.
       words = $('#top .words'),
@@ -67,23 +80,25 @@ Fl.story = (stage, { phone, calm }) => {
       // Without words the whole system stands between the head of the page and the row of planets, with all its names.
       head = innerHeight < 561 ? 56 : 74,
       free = innerHeight - head - low - 54,
-      whole = Math.max(big(242), (97 * innerHeight) / (2 * lens(30, a) * free)),
+      whole = Math.max(big(470), (190 * innerHeight) / (2 * lens(30, a) * free)),
       unit = innerHeight / (2 * lens(30, a) * whole),
       middle = head + free / 2 - 4.5 * unit
     const all = {
       top: tall
-        ? { at: mid, yaw: 0, pitch: 0.6, far: Math.max(fits(129), fits((114 * a * innerHeight) / high)), shift: [0, 1 - (2 * foot + high + 6) / innerHeight] }
-        : { at: mid, yaw: 0, pitch: 0.42, far: Math.max(268, fits((136 * innerWidth) / wide)), shift: [edge / innerWidth, -0.02] },
+        ? { at: mid, yaw: 0, pitch: 0.55, far: fits(180), shift: [0, 1 - (2 * foot + high + 6) / innerHeight] }
+        : { at: mid, yaw: 0, pitch: 0.33, far: big(345), shift: [edge / innerWidth * 0.86, -0.02] },
       /** The same without words: the whole system, above the row of planets at the lower edge. */
-      wide: tall ? { at: mid, yaw: 0, pitch: 0.66, far: fits(124), shift: [0, 0.14] } : { at: mid, yaw: 0, pitch: 0.42, far: whole, shift: [0, 1 - (2 * middle) / innerHeight] },
-      center: { at: [0, 5, 0], yaw: -0.42, pitch: 0.3, far: big(158, fits(86)), shift: beside(0.3, -0.04) },
-      see: { at: tall ? mid : [0, 0, 0], yaw: tall ? 0 : 0.2, pitch: 0.5, far: big(246, fits(124)), shift: tall ? [0, 0.52] : [-0.34, -0.02] },
+      wide: tall ? { at: mid, yaw: 0, pitch: 0.66, far: fits(300), shift: [0, 0.14] } : { at: mid, yaw: 0, pitch: 0.42, far: whole, shift: [0, 1 - (2 * middle) / innerHeight] },
+      center: { at: [0, 8, 0], yaw: -0.42, pitch: 0.3, far: big(190, fits(104)), shift: beside(0.3, -0.04), clear: true },
+      see: { at: mid, yaw: tall ? 0 : 0.2, pitch: 0.5, far: big(430, fits(230)), shift: tall ? [0, 0.52] : [-0.34, -0.02] },
       door: { ...desk.shot, far: desk.away * 0.84 },
       home: { ...desk.shot, far: Math.max(desk.away * big(2.06, 2.2), desk.away + under), shift: [0, lift] },
-      get: { at: tall ? mid : [0, 4, 0], yaw: tall ? 0 : 0.16, pitch: tall ? 0.56 : 0.34, far: big(246, fits(124)), shift: [0, tall ? 0.36 : 0.4] },
+      get: { at: [0, 4, 0], yaw: tall ? 0 : 0.16, pitch: tall ? 0.56 : 0.34, far: big(430, fits(230)), shift: [0, tall ? 0.36 : 0.4] },
     }
     views.forEach((v, i) => {
-      all[v.id] = { on: i, at: [0, 7.4 + (v.up ?? 0), 0], yaw: v.yaw, pitch: v.pitch, far: big(66, 76), shift: beside(0.31 * v.side, -0.09), blur: 0.9 }
+      const far = big(66, 76)
+      v.aside = asideOf(v, far)
+      all[v.id] = { on: i, at: [0, 7.4 + (v.up ?? 0), 0], aside: v.aside, pitch: v.pitch, far, shift: beside(0.31 * v.side, -0.09), blur: 0.9 }
     })
     // The chapters keep the same pictures when the window gets another shape.
     for (const k of Object.keys(all)) shots[k] = Object.assign(shots[k] ?? {}, all[k])
@@ -204,7 +219,8 @@ Fl.story = (stage, { phone, calm }) => {
     if (own()) void 0
     else if (part > 0.1 && !c.goal) stage.ignite({ name: 'your-project', kind: 'globe' }, { now: calm || !state.running })
     else if (part <= 0.1 && c.goal) stage.darken(calm || !state.running)
-    planets.forEach((p, i) => stage.order(i, part >= 1 ? 1 : clamp((part - 0.22 - i * 0.075) / 0.36)))
+    const gap = 0.42 / (planets.length - 1)
+    planets.forEach((p, i) => stage.order(i, part >= 1 ? 1 : clamp((part - 0.22 - i * gap) / 0.34)))
   }
 
   let seen = ''
@@ -269,7 +285,7 @@ Fl.story = (stage, { phone, calm }) => {
     turn = 0
   const later = (s, fn) => queue.push({ at: state.seconds + s, fn })
   /** Where the visitor speaks from: the ship, or a place on the planet. */
-  const yours = (p) => () => (stage.ship.state.on > 0.5 && !stage.ship.state.task ? add(stage.ship.state.at, [0, 0.9, 0]) : add(p.at, p.scene.voice ?? p.spots.told ?? [1.6, 19.5, 4]))
+  const yours = (p) => () => (stage.ship.state.on > 0.5 && !stage.ship.state.task ? add(stage.ship.state.at, [0, 0.9, 0]) : stage.there(p, p.scene.voice ?? p.spots.told ?? [1.6, 19.5, 4]))
   function speak(i, [who, text], more) {
     const p = planets[i]
     if (who === 'you') return talk.say(yours(p), text, { who: 'You', ms: 2100 + text.length * 40, cls: 'you', ...more })
@@ -299,9 +315,10 @@ Fl.story = (stage, { phone, calm }) => {
   /** From far away: somebody on each planet has a problem. */
   let round = 0
   function gossip() {
-    const order_ = [0, 4, 2, 5, 1, 3],
-      i = order_[round % 6],
-      k = Math.floor(round / 6) % 4
+    // One after the other, and never two neighbors.
+    const n = planets.length,
+      i = (round * 3 + 5) % n,
+      k = Math.floor(round / n) % 4
     round++
     if (good(i)) {
       const g = tale(i).good
@@ -336,7 +353,7 @@ Fl.story = (stage, { phone, calm }) => {
     const p = planets[c.planet],
       [x, y, z] = p.spots[tale(c.planet).spots[k]],
       s = c.shot
-    c.close = { ...s, at: [x * 0.82, y - 0.6, z * 0.82], far: tall ? 46 : 37, pitch: s.pitch + 0.02, yaw: s.yaw + clamp(x * 0.035, -0.3, 0.3), blur: 1.6 }
+    c.close = { ...s, at: [x * 0.82, y - 0.6, z * 0.82], far: tall ? 46 : 37, pitch: s.pitch + 0.02, face: p.face + clamp(x * 0.035, -0.3, 0.3), blur: 1.6 }
     talk.hush()
     queue = []
     if (good(c.planet)) later(0.3, () => speak(c.planet, tale(c.planet).good[k], { cls: 'good', force: true, ms: 4200 }))
@@ -349,7 +366,7 @@ Fl.story = (stage, { phone, calm }) => {
   stage.on('frame', () => {
     follow()
     const open = desk.near(stage.camera.now)
-    desk.batch.shown = open
+    extra.worlds = open ? [desk.world] : null
     extra.points = open ? desk.points : null
     planets.forEach((p, i) => {
       const g = good(i)
