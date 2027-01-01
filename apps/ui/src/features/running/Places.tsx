@@ -1,4 +1,4 @@
-import type { Live, LiveContainers } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveService } from '@fledgent/contracts'
 import {
   AppWindow,
   Bot,
@@ -15,9 +15,10 @@ import { port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { lastPart } from '../../lib/paths'
 import { AgentAvatar } from '../agents/AgentAvatars'
+import { hasBuilds } from './builds'
 import { morePort, type Host, type Place } from './groups'
 import type { Session } from './model'
-import { containersPort, type Open } from './nodes'
+import { buildsPort, containersPort, servicesPort, type Open } from './nodes'
 import { wholeOf } from './resources'
 
 type Props = {
@@ -27,6 +28,8 @@ type Props = {
   sessions: Session[]
   hosts: Host[]
   containers?: LiveContainers
+  builds?: LiveBuilds
+  services: LiveService[]
   open: Open
 }
 
@@ -42,13 +45,17 @@ export const Places = memo(function Places({
   sessions,
   hosts,
   containers,
+  builds,
+  services,
   open,
 }: Props) {
   const { t, fmt } = useI18n()
   const all = wholeOf(live, sessions, containers)
   const known = all.count > 0 || all.memory > 0
   const to = hosts.map((host) => host.id)
+  if (hasBuilds(builds)) to.push(buildsPort + '~')
   if (containers?.containers.length) to.push(containersPort + '~')
+  if (services.length) to.push(servicesPort + '~')
   if (live.programs.length) to.push('outside~')
   return (
     <>

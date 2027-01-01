@@ -23,6 +23,7 @@ mod procs;
 mod rows;
 mod runs;
 mod servers;
+mod services;
 mod track;
 mod trees;
 mod view;

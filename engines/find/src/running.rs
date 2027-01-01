@@ -21,6 +21,7 @@ struct Node {
 const NAMES: &[&str] = &[
     "app",
     "branch",
+    "build",
     "client",
     "container",
     "file",
@@ -29,6 +30,7 @@ const NAMES: &[&str] = &[
     "member",
     "program",
     "project",
+    "service",
     "session",
     "task",
     "tree",

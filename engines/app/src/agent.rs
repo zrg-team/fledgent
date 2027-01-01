@@ -38,6 +38,7 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
             freehand: None,
             on_demand: None,
             auto_profiles: None,
+            builds: None,
         },
         profiles: Default::default(),
         grow: None,

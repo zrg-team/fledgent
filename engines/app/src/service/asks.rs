@@ -158,6 +158,8 @@ pub enum LiveAsk {
     LiveContainers { search: Option<bool> },
     LiveContainer { container: String, how: String },
     LiveContainerLog { container: String, from: i64 },
+    LiveBuilds,
+    LiveBuild { build: String },
     LiveAnswer { terminal: String, ask: String, answers: Vec<Answer> },
 }
 
@@ -382,6 +384,9 @@ pub enum Request {
         text: String,
     },
     OnDemand {
+        enabled: bool,
+    },
+    Builds {
         enabled: bool,
     },
     ServerUse {

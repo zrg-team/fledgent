@@ -21,13 +21,14 @@ fn unavailable() -> Fault {
     fault!("taskGitUnavailable")
 }
 
-struct Git<'a> {
+/// Git in the folder of a project, without the hooks and the helpers of that project.
+pub(in crate::service) struct Git<'a> {
     world: &'a World,
     root: &'a str,
     file: String,
 }
 impl<'a> Git<'a> {
-    fn open(world: &'a World, root: &'a str) -> Res<Self> {
+    pub fn open(world: &'a World, root: &'a str) -> Res<Self> {
         let file = program(world, root, if cfg!(windows) { "git.exe" } else { "git" })
             .or_else(|| {
                 find_programs(world, &["git"], &[root.to_owned()])
@@ -39,7 +40,7 @@ impl<'a> Git<'a> {
         Ok(Self { world, root, file })
     }
 
-    fn ask(&self, args: &[&str]) -> Res<Said> {
+    pub fn ask(&self, args: &[&str]) -> Res<Said> {
         let options =
             ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
         let args: Vec<_> = options.iter().chain(args).map(|s| s.to_string()).collect();

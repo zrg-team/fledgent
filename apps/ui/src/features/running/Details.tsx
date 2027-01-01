@@ -1,13 +1,17 @@
-import type { Live, LiveContainers } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveService } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { DetailsPanel } from '../../components/details/DetailsPanel'
 import { useI18n } from '../../i18n/I18nProvider'
+import { hasBuilds } from './builds'
+import { BuildPane } from './details/BuildPane'
+import { BuildsPane } from './details/BuildsPane'
 import { ContainerPane } from './details/ContainerPane'
 import { ContainersPane } from './details/ContainersPane'
 import { FilePane } from './details/FilePane'
 import { FilesPane } from './details/FilesPane'
 import { FolderPane, ProgramsPane } from './details/FolderPane'
 import { ServersPane } from './details/ServersPane'
+import { ServicesPane } from './details/ServicesPane'
 import { SessionPane } from './details/SessionPane'
 import { TaskPane } from './details/TaskPane'
 import type { Usual } from './effort'
@@ -21,6 +25,8 @@ export type DetailsProps = {
   live: Live
   sessions: Session[]
   containers?: LiveContainers
+  builds?: LiveBuilds
+  services: LiveService[]
   /** Undefined until it is known. */
   usual?: Usual
   open: Open
@@ -45,7 +51,7 @@ export function Details({ sel, close, ...props }: DetailsProps & { sel: Selectio
 }
 
 function Body({ sel, talk, match, ...props }: DetailsProps & TalkProps & { sel: Selection }) {
-  const { live, sessions, containers, ctx, open } = props
+  const { live, sessions, containers, builds, services, ctx, open } = props
   if (sel.pane === 'folder') return <FolderPane {...props} />
   if (sel.pane === 'tree') {
     const tree = live.trees.find((x) => x.id === sel.id)
@@ -61,6 +67,14 @@ function Body({ sel, talk, match, ...props }: DetailsProps & TalkProps & { sel: 
       <Gone />
     )
   }
+  if (sel.pane === 'builds')
+    return builds && hasBuilds(builds) ? <BuildsPane ctx={ctx} seen={builds} open={open} /> : <Gone />
+  if (sel.pane === 'build') {
+    const b = builds?.runs.find((x) => x.id === sel.id)
+    return b ? <BuildPane {...{ ctx, b, open }} at={builds?.at ?? 0} /> : <Gone />
+  }
+  if (sel.pane === 'services')
+    return services.length ? <ServicesPane list={services} {...{ sessions, open }} /> : <Gone />
   if (sel.pane === 'outside') return <ProgramsPane {...props} />
   const s = sessions.find((x) => x.id === (sel.pane === 'session' ? sel.id : sel.session))
   if (!s) return <Gone />

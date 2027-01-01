@@ -575,11 +575,13 @@ The **Running** page is a live map of everything that runs in the project's fold
 - **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers, MCP servers and the files it has changed. A line connects each one to its session.
 - **What Fledgent itself asks,** such as the test of a skill. It looks like a session with the name **Fledgent**. Questions that are open at the same time hang on lines beside it. See [What Fledgent itself asks](#what-fledgent-itself-asks).
 - **Containers.** The Docker containers that belong to the project, with their state, their port and how long they have been running. One that has ended with an error comes first. See [Containers](#containers).
+- **CI runs.** What GitHub runs for the branches of the project, and how the last run ended. One that has failed or needs your approval comes first. See [CI runs](#ci-runs).
+- **Used by this project.** Services that the project is connected to and that other projects can use too, such as a database or a local model. See [Services](#services).
 - **Not started by an agent.** Other programs that run in the folder, such as a dev server from your terminal, programs that an ended session left behind, and helpers of your code editor.
 
 Use **Search map** at the top right or press **Ctrl+F** (**⌘ F** on macOS). The current match has a bright outline. Related nodes and their connections stay lit while the rest of the map fades. Press **Enter** for the next match, **Shift+Enter** for the previous one, or **Esc** in the field to clear the search.
 
-Type words in any order or narrow the search with fields. Try `app:wu file:projects.ts` to find a changed file in a session hosted by Wu, `state:waiting` to see who needs an answer, or `port:5173` to locate a server. You can also search by `branch:`, `client:`, `command:`, `container:`, `mcp:`, `member:`, `model:`, `path:`, `pid:`, `program:`, `session:` and `task:`. The search includes folded rows, recent steps and the latest command output.
+Type words in any order or narrow the search with fields. Try `app:wu file:projects.ts` to find a changed file in a session hosted by Wu, `state:waiting` to see who needs an answer, or `port:5173` to locate a server. You can also search by `branch:`, `build:`, `client:`, `command:`, `container:`, `mcp:`, `member:`, `model:`, `path:`, `pid:`, `program:`, `service:`, `session:` and `task:`. The search includes folded rows, recent steps and the latest command output.
 
 Plain words also search messages in active sessions and their active sub-agents. For example, `wu` shows mentions of Wu in conversations first. The Wu app is a separate match. From its popover you can jump back to the matching conversations. Use `message:wu` for conversations alone or `tools:wu` to include tool inputs and outputs. Combine a filter with a message search, such as `app:fledgent message:wu`. The number in the search field counts matching boxes. The popover highlights what matched in the selected box. Its arrows browse the 20 most recent matches in that conversation, newest first. Choose **View in conversation** to jump to the highlighted entry. Use **Sessions** to include past sessions.
 
@@ -619,6 +621,31 @@ A container belongs to the project when one of these is true. Open it to see whi
 A container that a script or a test library has started, and that uses no folder of the project, says nothing about where it belongs. So it is not listed.
 
 Select a container to see its output, the processor time and memory it takes, its addresses and its image. Both count in the figures of the project. **Stop** gives it ten seconds to end, and **Start** starts it again. What it has stored stays. One that was started with `--rm` is deleted by Docker when it ends, and Fledgent says so before you confirm.
+
+### CI runs
+
+If a Git remote of the project is a repository on GitHub, **Running** shows its runs of GitHub Actions. You need the [GitHub CLI](https://cli.github.com) (`gh`), signed in with `gh auth login`. Without it, the box says what is missing.
+
+These runs are listed:
+
+- The last run of each workflow for every branch that is checked out here, in the project or in one of its worktrees.
+- The last run of each workflow for your other branches and tags, when it ended within a day.
+- Everything that runs or waits at the moment, also for the branches of others. Those are only counted on the map.
+
+One of yours that has failed within a day is also named in the line at the top of the page. Open a run to see why it is listed, what each of its jobs does, and at which step it has failed. Fledgent only looks. To start a run again, cancel or approve it, select **Open on GitHub**.
+
+GitHub is asked only while **Running** is open: every 15 seconds while something runs or after a push, and otherwise once a minute. The switch in the details of the box turns it off for this project. Other places that run CI, such as GitLab, are not supported yet.
+
+### Services
+
+A service is listed when a program of the project has an open connection to it. That can be a program of a session, a client itself, or a program that you have started in the folder. So there is nothing to set up. Open the box to see who uses each one.
+
+- On this computer everything counts that is no part of the project: PostgreSQL, Redis, Ollama, a browser with its debug port, or the server of another project.
+- On other computers only databases and similar services count, by their usual port. Everything else there is a website.
+- A container of the project stays in its own box. A container of another project is listed here.
+- A service stays in the list as long as the program that has used it runs, also between two connections.
+
+There is no **Stop** here, because other projects can need the same service. Fledgent sees only that there is a connection, and not what is sent. Under Linux and macOS the system does not say which program answers when it belongs to another user. Then the name comes from the port.
 
 ### Stop something
 

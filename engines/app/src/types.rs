@@ -283,6 +283,8 @@ pub struct Settings {
     pub on_demand: Option<OnDemand>,
     /// Also refresh installed profiles when the app opens, even without a policy change.
     pub auto_profiles: Option<bool>,
+    /// Off: the Running page never asks GitHub for the CI runs. Missing means on.
+    pub builds: Option<bool>,
 }
 /// The hash of the profile that was written for each client.
 pub type Profiles = BTreeMap<Client, String>;

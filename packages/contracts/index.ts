@@ -31,8 +31,10 @@ import type {
   Live,
   LiveAsk,
   LiveChanged,
+  LiveBuilds,
   LiveContainerLog,
   LiveContainers,
+  LiveJobs,
   LiveUsual,
   LiveWorks,
 } from './live'
@@ -368,6 +370,8 @@ export const Agent = z.object({
     onDemand: OnDemand.optional(),
     /** Catch up installed profiles after a Fledgent update. Off until chosen. */
     autoProfiles: z.boolean().optional(),
+    /** Off: the Running page never asks GitHub for the CI runs. Missing means on. */
+    builds: z.boolean().optional(),
   }),
   profiles: z.object(each(() => z.string().optional())),
   grow: Grow.optional(),
@@ -623,6 +627,8 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('routeTools'), ...ref, key: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
   z.object({ op: z.literal('onDemand'), ...ref, enabled: z.boolean() }).strict(),
+  /** Whether the Running page may ask GitHub for the CI runs of the project. */
+  z.object({ op: z.literal('builds'), ...ref, enabled: z.boolean() }).strict(),
   /** Whether the sessions of this project use a server of a client. Its settings stay as they are. */
   z.object({ op: z.literal('serverUse'), ...ref, key: routeKey, used: z.boolean() }).strict(),
   /** Asks a client to take a server of Fledgent into its own settings. Only the user starts this. */
@@ -725,6 +731,8 @@ export type AskReply = {
     | LiveChanged
     | LiveContainers
     | LiveContainerLog
+    | LiveBuilds
+    | LiveJobs
     | Machine
     | boolean
     | Guides

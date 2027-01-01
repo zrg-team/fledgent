@@ -1,11 +1,11 @@
-import type { Live, LiveContainers, LiveStep } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveService, LiveStep } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { names } from '../../lib/clients'
 import { lastPart } from '../../lib/paths'
 import { groupSessions, treePort } from './groups'
 import { branches, titleOf, type Session, type Task } from './model'
 import { stateOf } from './containers'
-import { containersPort, filesPort, serversPort, taskPort } from './nodes'
+import { buildsPort, containersPort, filesPort, serversPort, servicesPort, taskPort } from './nodes'
 import { isOwnRun } from './ownRuns'
 
 export type SearchNode = {
@@ -54,13 +54,16 @@ function activity(
   for (const x of source.steps.slice(0, 4)) if (x.took !== null) step(x)
 }
 
+/** What belongs to the project without a session of its own. */
+type Others = { containers?: LiveContainers; builds?: LiveBuilds; services?: LiveService[] }
+
 /** Build a search document for each real port, including folded sessions and tasks. */
 export function searchNodes(
   root: string,
   live: Live,
   sessions: Session[],
   t: Translator,
-  seen?: LiveContainers,
+  { containers, builds, services }: Others = {},
 ): SearchNode[] {
   const nodes: SearchNode[] = []
   const indices = new Map<string, number>()
@@ -201,10 +204,29 @@ export function searchNodes(
       add(node, 'command', p.command)
     }
   }
-  if (seen?.containers.length) {
+  if (builds?.runs.length) {
+    const node = insert(buildsPort, [0])
+    add(node, 'kind', t('builds.title'))
+    for (const b of builds.runs) {
+      for (const value of [b.name, b.title, b.commit]) add(node, 'build', value)
+      add(node, 'branch', b.branch)
+      add(node, 'state', t(`builds.state_${b.state}`))
+    }
+  }
+  if (services?.length) {
+    const node = insert(servicesPort, [0])
+    add(node, 'kind', t('services.title'))
+    for (const s of services) {
+      add(node, 'service', s.name)
+      add(node, 'service', s.id)
+      add(node, 'program', s.program)
+      add(node, 'port', s.port)
+    }
+  }
+  if (containers?.containers.length) {
     const node = insert(containersPort, [0])
     add(node, 'kind', t('containers.title'))
-    for (const c of seen.containers) {
+    for (const c of containers.containers) {
       for (const value of new Set([c.service, c.name, c.image])) add(node, 'container', value)
       add(node, 'container', c.stack)
       add(node, 'state', stateOf(c, t))

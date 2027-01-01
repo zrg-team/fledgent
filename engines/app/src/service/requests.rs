@@ -416,6 +416,7 @@ impl Service {
                 refresh(world, x)?;
                 x.event(if enabled { "onDemandOn" } else { "onDemandOff" }, "");
             }
+            Request::Builds { enabled } => x.settings.builds = Some(enabled),
             Request::ServerUse { key, used } => {
                 let name = use_own(world, x, &key, used)?;
                 refresh(world, x)?;

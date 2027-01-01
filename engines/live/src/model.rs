@@ -13,6 +13,8 @@ pub struct Live {
     pub runs: Vec<Run>,
     /// Running in this folder, but not started by a session above.
     pub programs: Vec<Program>,
+    /// What the programs above have called on this computer or on another one.
+    pub services: Vec<Service>,
     pub trees: Vec<Tree>,
     /// The memory of the whole computer.
     pub room: u64,
@@ -355,6 +357,34 @@ pub struct Program {
     /// All programs in it.
     #[serde(skip)]
     pub pids: Vec<u32>,
+}
+/// Something that the project uses, and that other projects can use as well.
+#[derive(Serialize, Clone, Debug)]
+pub struct Service {
+    /// Its address.
+    pub id: String,
+    /// What it is, when its program or its port says so.
+    pub name: Option<String>,
+    /// The program that answers, when the system says which one.
+    pub program: Option<String>,
+    /// Absent for this computer.
+    pub host: Option<String>,
+    pub port: u16,
+    pub by: Vec<User>,
+}
+/// Who uses a service.
+#[derive(Serialize, Clone, Default, Debug, PartialEq)]
+pub struct User {
+    pub session: Option<String>,
+    /// The task in that session, or [`NOW`].
+    pub task: Option<String>,
+    /// The main one of the programs that no session has started.
+    pub program: Option<u32>,
+    /// Empty for the client itself.
+    pub label: String,
+    /// When it was last connected, and whether it is at this moment.
+    pub at: i64,
+    pub open: bool,
 }
 #[derive(Serialize, Clone, Debug)]
 pub struct Tree {

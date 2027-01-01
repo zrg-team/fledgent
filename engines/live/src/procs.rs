@@ -3,12 +3,13 @@ use crate::{
     clients::{own, Mark},
     gauge::{self, Row},
     model::{Load, Process},
-    ports,
+    ports::{self, Open},
     text::{base, short},
 };
 use fledgent_clients::Client;
 use std::{
     collections::{HashMap, HashSet},
+    net::SocketAddr,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -58,8 +59,8 @@ pub struct Procs {
     cores: f32,
     pub all: HashMap<u32, Proc>,
     kids: HashMap<u32, Vec<u32>>,
-    /// The ports of each program, and when it was asked for them.
-    heard: HashMap<u32, (Instant, Vec<u16>)>,
+    /// The connections of each program, and when it was asked for them.
+    heard: HashMap<u32, (Instant, Open)>,
     /// The memory of the whole computer.
     pub room: u64,
 }
@@ -327,22 +328,27 @@ impl Procs {
         }
         Some(())
     }
-    /// Finds out on which ports these programs answer. Then `port` knows it.
+    /// Finds out on which ports these programs answer and whom they have called. Then `port` and
+    /// `talks` know it.
     pub fn listen(&mut self, pids: &[u32]) {
         let old = |pid: &&u32| self.heard.get(pid).is_none_or(|(at, _)| at.elapsed() > HEARD);
         let ask: Vec<u32> = pids.iter().filter(old).copied().collect();
         if ask.is_empty() {
             return;
         }
-        let mut found = ports::listeners(&ask);
+        let mut found = ports::open(&ask);
         let now = Instant::now();
         self.heard.extend(ask.iter().map(|p| (*p, (now, found.remove(p).unwrap_or_default()))));
+    }
+    /// Whom a program has called. Empty when nobody has asked for it.
+    pub fn talks(&self, pid: u32) -> &[SocketAddr] {
+        self.heard.get(&pid).map_or(&[], |(_, open)| &open.talks)
     }
     /// The port of a group that a browser can open. `said` gives what the group has written. It is
     /// only asked when the numbers alone do not tell.
     pub fn port(&self, pids: &[u32], said: impl FnOnce() -> String) -> Option<u16> {
         let mut all: Vec<u16> =
-            pids.iter().filter_map(|p| self.heard.get(p)).flat_map(|h| h.1.clone()).collect();
+            pids.iter().filter_map(|p| self.heard.get(p)).flat_map(|h| h.1.waits.clone()).collect();
         all.sort_unstable();
         all.dedup();
         if all.len() < 2 {
@@ -600,6 +606,10 @@ impl Procs {
             out.all.insert(p.pid, p);
         }
         out
+    }
+    /// Whom a program has called, as if the system had said it.
+    pub fn hear(&mut self, pid: u32, talks: Vec<SocketAddr>) {
+        self.heard.insert(pid, (Instant::now(), Open { waits: vec![], talks }));
     }
     /// A list that was made so many milliseconds ago.
     pub fn seen(ago: u64, list: Vec<Proc>) -> Self {

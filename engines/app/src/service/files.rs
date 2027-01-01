@@ -4,6 +4,7 @@ mod lines;
 mod task_exclusion;
 mod task_git;
 mod task_svn;
+pub(super) use task_git::Git;
 pub(super) use task_exclusion::availability;
 mod workspace;
 pub(crate) use workspace::task_folder;

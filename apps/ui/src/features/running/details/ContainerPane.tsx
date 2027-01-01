@@ -51,7 +51,7 @@ export function ContainerPane({
           </span>
           <div>
             <h2 title={c.name}>{name}</h2>
-            <small className="rnContainer" data-mood={moodOf(c, at)}>
+            <small className="rnBox" data-mood={moodOf(c, at)}>
               <em>{stateOf(c, t)}</em>
               {' · '}
               <Elapsed since={c.since} />

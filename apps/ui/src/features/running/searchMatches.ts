@@ -8,6 +8,7 @@ import { isOwnRun } from './ownRuns'
 const nameFields = [
   'app',
   'branch',
+  'build',
   'client',
   'container',
   'file',
@@ -16,6 +17,7 @@ const nameFields = [
   'member',
   'program',
   'project',
+  'service',
   'session',
   'task',
   'tree',

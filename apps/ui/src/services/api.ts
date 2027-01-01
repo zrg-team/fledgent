@@ -17,8 +17,10 @@ import type {
   Live,
   LiveAnswer,
   LiveChanged,
+  LiveBuilds,
   LiveContainerLog,
   LiveContainers,
+  LiveJobs,
   LiveOf,
   LiveUsual,
   LiveWorks,
@@ -224,6 +226,10 @@ const looks = {
     ask<null>({ op: 'liveContainer', id, container, how }),
   containerLog: (id: string, container: string, from: number) =>
     ask<LiveContainerLog>({ op: 'liveContainerLog', id, container, from }),
+  /** The CI runs of the project. Only the Running page asks for them, because this can ask GitHub. */
+  builds: (id: string) => ask<LiveBuilds>({ op: 'liveBuilds', id }),
+  /** The jobs of one of them. */
+  build: (id: string, build: string) => ask<LiveJobs>({ op: 'liveBuild', id, build }),
   /** Gives the answers of the user to what the session in a terminal asks. */
   answer: (id: string, terminal: string, question: string, answers: LiveAnswer[]) =>
     ask<null>({ op: 'liveAnswer', id, terminal, ask: question, answers }),

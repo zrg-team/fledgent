@@ -40,6 +40,7 @@ import { openRuns } from './runs'
 import { addFolder, shareMemory } from './memory'
 import { changeMemory, isMemory, tidiesItself } from './tidy'
 import { activity, atlas, sampleTools } from './sample'
+import { switchBuilds } from './live'
 import { foundIn, lookIn, setUpSample } from './setup'
 import { changeStorage } from './storage'
 import { alikeSample, settleSample } from './sync'
@@ -532,6 +533,10 @@ export function simulate(r: Request) {
       a.running = r.enabled
     }
     if (r.op === 'freehand') turn(a, { freehand: r.enabled })
+    if (r.op === 'builds') {
+      a.settings.builds = r.enabled
+      switchBuilds(a.id, r.enabled)
+    }
     if (r.op === 'onDemand') turn(a, { onDemand: r.enabled ? 'all' : 'off' })
     const named = r.op === 'serverUse' || r.op === 'skillUse' ? useSample(a, r) : ''
     if (r.op === 'autoProfiles') {
@@ -623,6 +628,8 @@ export function simulate(r: Request) {
                 : 'cleared'
               : named,
     })
+    // It decides what a page shows, and nothing that an agent knows.
+    if (r.op === 'builds') a.events.shift()
     undo.set(a.id, stack)
     a.canUndo = !!stack.length
     a.version++

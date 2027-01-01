@@ -340,7 +340,7 @@ test('the containers are one box, found by their service, image, port and state'
     { ...one, name: 'cache', image: 'redis:8', state: 'exited', stack: null, failed: true, code: 3 },
   ]
   containers[0].ports = [{ port: 5433, inside: 5432, page: false }]
-  const seen = { at: 1, containers }
+  const seen = { containers: { at: 1, containers } }
   const all = searchNodes('C:/Work/shop', live, [], en, seen)
   const { fields, parents } = get(all, 'containers')
   assert.deepEqual(parents, [0])
@@ -355,8 +355,24 @@ test('the containers are one box, found by their service, image, port and state'
   assert.deepEqual([fields.port, fields.state], ['5433', 'Running\nEnded with error 3'])
   assert.deepEqual(explain(all, 'containers', 'container:redis')[0].text, 'redis:8')
   assert.ok(
-    !searchNodes('C:/Work/shop', live, [], en, { at: 1, containers: [] }).some(
+    !searchNodes('C:/Work/shop', live, [], en, { containers: { at: 1, containers: [] } }).some(
       (n) => n.id === 'containers',
     ),
   )
+})
+
+test('CI runs and services are found by their name, branch, commit and port', () => {
+  const build = { name: 'Checks', title: 'Add a filter', commit: 'abcdef1234', branch: 'side' }
+  const builds = { at: 1, on: true, runs: [{ ...build, state: 'failed', why: { kind: 'branch' } }] }
+  const services = [
+    { id: 'localhost:5432', name: 'PostgreSQL', program: 'postgres', host: null, port: 5432, by: [] },
+  ]
+  const all = searchNodes('C:/Work/shop', live, [], en, { builds, services })
+  const ci = get(all, 'builds').fields
+  assert.deepEqual(ci.build.split('\n'), ['Checks', 'Add a filter', 'abcdef1234'])
+  assert.deepEqual([ci.branch, ci.state], ['side', 'Failed'])
+  const used = get(all, 'services').fields
+  assert.deepEqual([used.service, used.port], ['PostgreSQL\nlocalhost:5432', '5432'])
+  assert.equal(explain(all, 'builds', 'build:filter')[0].text, 'Add a filter')
+  assert.equal(explain(all, 'services', 'service:postgres')[0].text, 'PostgreSQL')
 })

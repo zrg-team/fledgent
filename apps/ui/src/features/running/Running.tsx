@@ -1,3 +1,4 @@
+import type { LiveService } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { Container } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
@@ -22,9 +23,14 @@ import type { Selection } from './nodes'
 import { Orb } from './Orb'
 import { RunningSearch, type Matches } from './RunningSearch'
 import { Totals } from './Totals'
+import { frontOf } from './builds'
+import { servicesOf } from './services'
+import { useBuilds } from './useBuilds'
 import { useContainers } from './useContainers'
 import { useKept } from './useKept'
 import { useUsual, useWork } from './useWork'
+
+const none: LiveService[] = []
 
 /** A live map of everything that runs in the folder of this agent. */
 export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: LiveState }) {
@@ -45,15 +51,21 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
   const asking = useAsking(members, sel),
     { sessions } = asking
   const { seen: containers, refresh } = useContainers(id, true)
+  const builds = useBuilds(id, ctx.a.settings.builds !== false)
+  const services = useShared(
+    useMemo(() => (live ? servicesOf(live, containers) : none), [live, containers]),
+  )
   const acts = useMakeActs(ctx, refresh)
   const board = useBoard(ctx.a.id + '/sessions', undefined, true, 320)
   const news = useMemo(
-    () => live && sessions && { live, sessions, containers },
-    [live, sessions, containers],
+    () => live && sessions && { live, sessions, containers, builds, services },
+    [live, sessions, containers, builds, services],
   )
   const [matches, show] = useState<Matches>()
   const boxes = !!containers?.containers.length
-  const hasMap = !!news && !!(news.sessions.length || news.live.programs.length || boxes)
+  // Runs that are over are no reason to hide how an agent is started.
+  const busy = !!builds && frontOf(builds).length > 0
+  const hasMap = !!news && !!(news.sessions.length || news.live.programs.length || boxes || busy)
   const close = useCallback(() => open(undefined), [])
 
   return (
@@ -61,7 +73,9 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
       <PageBar
         facts={
           sessions &&
-          live && <Totals {...{ live, sessions, containers, asking }} problem={now.problem} />
+          live && (
+            <Totals {...{ live, sessions, containers, builds, open, asking }} problem={now.problem} />
+          )
         }
       >
         {hasMap && <RunningSearch key={id} root={ctx.a.root} {...news} show={show} />}
@@ -94,6 +108,7 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
         !sessions.length &&
         !live.programs.length &&
         !boxes &&
+        !busy &&
         !queued.length &&
         !now.problem &&
         !live.unread.length && <Empty ctx={ctx} />}
@@ -118,7 +133,7 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
       )}
       {sel && live && sessions && (
         <Details
-          {...{ ctx, sel, live, sessions, containers, usual, open, close }}
+          {...{ ctx, sel, live, sessions, containers, builds, services, usual, open, close }}
           answered={asking.done}
         />
       )}

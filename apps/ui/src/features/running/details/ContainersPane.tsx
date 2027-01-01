@@ -46,7 +46,7 @@ function Row({ c, at, open }: { c: LiveContainer; at: number; open: Open }) {
   const on = runs(c)
   const site = on && c.ports.find((p) => p.page)
   return (
-    <li className="row openRow rnContainer" data-mood={moodOf(c, at)}>
+    <li className="row openRow rnBox" data-mood={moodOf(c, at)}>
       <span className="tile">
         <Container />
       </span>

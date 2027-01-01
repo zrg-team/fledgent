@@ -69,6 +69,13 @@ export const LiveAsk = z.discriminatedUnion('op', [
   /** What one of them has written after `from`, or the last of it. */
   z.object({ op: z.literal('liveContainerLog'), id, container, from: z.number().int().min(0) }).strict(),
   /**
+   * The CI runs that belong to the project. This can ask GitHub, so only the Running page wants to know
+   * it. Asking more often does not ask GitHub more often.
+   */
+  z.object({ op: z.literal('liveBuilds'), id }).strict(),
+  /** The jobs of one of them. */
+  z.object({ op: z.literal('liveBuild'), id, build: z.string().min(1).max(300) }).strict(),
+  /**
    * Answers what the session in a terminal of the app asks, with the keys of its client. `ask` is the
    * question that the user has seen, so that the answer never goes to a later one.
    */
@@ -93,6 +100,8 @@ export type Live = {
   runs: LiveRun[]
   /** Running in the folder, but not started by one of the sessions. */
   programs: LiveProgram[]
+  /** What the programs of the project have called, and what is no part of it. */
+  services: LiveService[]
   /** Linked worktrees of the repo. */
   trees: LiveTree[]
   /** The memory of the whole computer. */
@@ -362,6 +371,31 @@ export type LiveProgram = {
   port: number | null
   load: LiveLoad
 }
+/** Something that the project uses, and that other projects can use as well. */
+export type LiveService = {
+  /** Its address. */
+  id: string
+  /** What it is, when its program or its port says so. */
+  name: string | null
+  /** The program that answers, when the system says which one. */
+  program: string | null
+  /** Null for this computer. */
+  host: string | null
+  port: number
+  by: LiveServiceUser[]
+}
+/** Who uses it: a program of a session, or `program`, the number of one that no session has started. */
+export type LiveServiceUser = {
+  session: string | null
+  /** The task in that session, or `now`. */
+  task: string | null
+  program: number | null
+  /** The command. Empty for the client itself. */
+  label: string
+  /** When it was last connected, and whether it is at this moment. */
+  at: number
+  open: boolean
+}
 /** The containers of a project, by the programs on this computer that run them. */
 export type LiveContainers = {
   at: number
@@ -403,6 +437,64 @@ export type LiveContainer = {
 export type LiveWhy =
   | { kind: 'compose' | 'dev' | 'supabase' | 'mount'; path: string }
   | { kind: 'session'; client: Client; key: string; title: string | null; at: number }
+/** The CI runs of a project, on the repositories of its Git remotes. */
+export type LiveBuilds = {
+  /** When GitHub has said this. Null while it was never asked. */
+  at: number | null
+  /** The project allows to ask. */
+  on: boolean
+  runs: LiveBuild[]
+  /** Why nobody knows them. With `offline` and `busy` the runs are those of the last answer. */
+  problem: LiveBuildProblem | null
+  /** A file of the repository that says that it has CI. Null without a repository on GitHub. */
+  file: string | null
+}
+export type LiveBuildProblem = 'missing' | 'signedOut' | 'denied' | 'busy' | 'offline'
+/** `waiting` means that a person has to allow it on GitHub. */
+export type LiveBuildState =
+  | 'queued'
+  | 'waiting'
+  | 'running'
+  | 'passed'
+  | 'failed'
+  | 'cancelled'
+  | 'skipped'
+export type LiveBuild = {
+  id: string
+  /** The workflow. */
+  name: string
+  /** The commit, or the title of the pull request. */
+  title: string
+  number: number
+  attempt: number
+  /** What has started it, in the words of GitHub. */
+  event: string
+  state: LiveBuildState
+  since: number
+  ended: number | null
+  /** Or the tag. */
+  branch: string | null
+  commit: string
+  /** With its owner. */
+  repo: string
+  url: string
+  /**
+   * How it belongs to the project. `here`: its branch is checked out, and the path is empty for the
+   * folder of the project itself. `repo`: others work on it in the same repository.
+   */
+  why: { kind: 'here'; path: string } | { kind: 'branch' | 'tag' | 'repo' }
+}
+/** `step` is the one that failed, or that runs now. */
+export type LiveJob = {
+  id: number
+  name: string
+  state: LiveBuildState
+  since: number | null
+  ended: number | null
+  step: string | null
+  url: string | null
+}
+export type LiveJobs = { jobs: LiveJob[]; problem: LiveBuildProblem | null }
 /** The next question starts at `to`. */
 export type LiveContainerLog = { from: number; to: number; text: string }
 export type LiveTree = { id: string; path: string; branch: string | null }

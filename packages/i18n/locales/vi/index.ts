@@ -22,6 +22,8 @@ import { way } from './way'
 import { terminals } from './terminals'
 import { preview } from './preview'
 import { containers } from './containers'
+import { builds } from './builds'
+import { services } from './services'
 import { running } from './running'
 import { features } from './features'
 import { freehand } from './freehand'
@@ -85,6 +87,8 @@ export const vi = {
     terminals,
     preview,
     containers,
+    builds,
+    services,
     running,
     features,
     freehand,

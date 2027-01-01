@@ -28,7 +28,7 @@ export const ContainersNode = memo(function ContainersNode({
   const all = () => open({ pane: 'containers' })
   const title = t('containers.count', { count: list.length })
   return (
-    <div className="node rnContainers" {...port(containersPort)} data-move={containersPort}>
+    <div className="node rnBoxes" {...port(containersPort)} data-move={containersPort}>
       <button className="rnOpen" aria-label={title} onClick={all} />
       <span className="rnOutsideHead">
         <Container />

@@ -2,6 +2,7 @@
 //! there, and how something is ended.
 use super::{
     asks::LiveAsk,
+    builds::Builds,
     files, nothing,
     storage::{word, Stored},
     Service,
@@ -65,11 +66,17 @@ fn starters(app: &Service, a: &Agent) -> Res<Vec<Value>> {
 pub struct Running {
     maker: Maker,
     docks: Docks,
+    builds: Builds,
     usual: Mutex<HashMap<String, (Instant, Box<RawValue>)>>,
 }
 impl Running {
     pub fn new(world: &Arc<World>) -> Self {
-        Running { maker: Maker::new(world), docks: Docks::new(world), usual: Mutex::default() }
+        Running {
+            maker: Maker::new(world),
+            docks: Docks::new(world),
+            builds: Builds::new(world),
+            usual: Mutex::default(),
+        }
     }
     pub fn ask(&self, app: &Arc<Service>, a: &Agent, q: LiveAsk) -> Res<Box<RawValue>> {
         let world = &app.world;
@@ -113,6 +120,8 @@ impl Running {
             LiveAsk::LiveContainer { container, how } => {
                 self.docks.act(&a.root, &container, &how, starters(app, a)?)?
             }
+            LiveAsk::LiveBuilds => return self.builds.look(a),
+            LiveAsk::LiveBuild { build } => return self.builds.jobs(a, &build),
         }
         nothing()
     }
@@ -137,5 +146,6 @@ impl Running {
     pub fn close(&self) {
         self.maker.close();
         self.docks.close();
+        self.builds.close();
     }
 }

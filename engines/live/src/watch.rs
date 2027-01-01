@@ -2,11 +2,12 @@
 use crate::{
     clients::{own, Homes},
     held::holders,
-    model::{Act, Host, Kind, Live, Program, Run, Session, State, Task, Tree, Where, NOW},
+    model::{Act, Host, Kind, Live, Program, Run, Session, State, Task, Tree, User, Where, NOW},
     procs::{Group, Proc, Procs},
     runs::{self, Runs},
     servers::{script_name, server_name},
-    text::short,
+    services::{Caller, Services},
+    text::{mask, short},
     track::{modified, Tail, Track},
     trees,
 };
@@ -104,6 +105,7 @@ pub struct Watch {
     /// The question that is answered now. What is true for all folders is read once for each.
     pub round: u64,
     held: HashMap<PathBuf, Held>,
+    services: Services,
 }
 /// Several folders are watched in turn when agents of several projects run. Each keeps its place
 /// in the logs, and all share the list of programs, where the sessions work, the runs and what the
@@ -497,7 +499,9 @@ impl Watch {
             Some(i) => !sets[i].insert(*pid),
             None => true,
         });
-        let all: Vec<u32> = sets.iter().flatten().chain(&free).copied().collect();
+        // The clients themselves can use something too, such as a model on this computer.
+        let clients = found.iter().filter_map(|f| f.session.pid);
+        let all: Vec<u32> = sets.iter().flatten().chain(&free).copied().chain(clients).collect();
         self.procs.listen(&all);
         let mut counted: HashSet<u32> = HashSet::new();
         for (f, set) in found.iter_mut().zip(&sets) {
@@ -567,6 +571,53 @@ impl Watch {
             f.session.processes = self.procs.listed(&all, &self.root_text, &q.home);
         }
         self.free_programs(q, &free, out, now);
+        // Most of the free ones run in other folders.
+        let all =
+            sets.into_iter().flatten().chain(out.programs.iter().flat_map(|p| p.pids.clone()));
+        self.used_services(q, found, &all.collect(), out, now);
+    }
+    /// What the programs of the project have called. `all` are those programs without the clients.
+    fn used_services(
+        &mut self,
+        q: &Ask,
+        found: &[Found],
+        all: &HashSet<u32>,
+        out: &mut Live,
+        now: i64,
+    ) {
+        // Most programs have called nobody, and then nobody reads what they are called.
+        let label = |text: &str, pids: &[u32]| {
+            let calls = pids.iter().any(|pid| !self.procs.talks(*pid).is_empty());
+            if calls {
+                mask(text).into_owned()
+            } else {
+                String::new()
+            }
+        };
+        let mut callers = vec![];
+        for s in found.iter().map(|f| &f.session) {
+            let of = |p: &crate::model::Process| {
+                let own = self.procs.all.get(&p.pid).is_some_and(Proc::is_ours);
+                let label = match s.pid == Some(p.pid) || own {
+                    true => String::new(),
+                    false => label(&p.command, &[p.pid]),
+                };
+                let (session, task) = (Some(s.id.clone()), p.task.clone());
+                Caller { pid: p.pid, user: User { session, task, label, ..User::default() } }
+            };
+            callers.extend(s.processes.iter().map(of));
+        }
+        for p in &out.programs {
+            let (program, label) = (Some(p.pid), label(&p.label, &p.pids));
+            let user = User { program, label, ..User::default() };
+            callers.extend(p.pids.iter().map(|pid| Caller { pid: *pid, user: user.clone() }));
+        }
+        let part = |p: &Proc| {
+            p.pid == q.own
+                || all.contains(&p.pid)
+                || self.procs.above(p, |a| a.pid == q.own).is_some()
+        };
+        out.services = self.services.look(&self.procs, callers, part, &q.home, now);
     }
     /// The start of what a command has written. A server says there under which address it answers.
     fn said(&self, output: Option<&str>) -> String {

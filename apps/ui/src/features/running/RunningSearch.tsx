@@ -1,4 +1,4 @@
-import type { Live, LiveContainers } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveService } from '@fledgent/contracts'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -33,6 +33,8 @@ type Props = {
   live: Live
   sessions: Session[]
   containers?: LiveContainers
+  builds?: LiveBuilds
+  services: LiveService[]
   show: (matches: Matches | undefined) => void
 }
 
@@ -42,6 +44,8 @@ export const RunningSearch = memo(function RunningSearch({
   live,
   sessions,
   containers,
+  builds,
+  services,
   show,
 }: Props) {
   const { t } = useI18n()
@@ -57,8 +61,8 @@ export const RunningSearch = memo(function RunningSearch({
   // No index while the field is empty. Changes to clocks and resource meters do not repeat a query.
   const nodes = useShared(
     useMemo(
-      () => (mapNeeded ? searchNodes(root, live, sessions, t, containers) : []),
-      [mapNeeded, root, live, sessions, t, containers],
+      () => (mapNeeded ? searchNodes(root, live, sessions, t, { containers, builds, services }) : []),
+      [mapNeeded, root, live, sessions, t, containers, builds, services],
     ),
   )
   const snapshot = useMemo(() => nodes.map(({ fields, parents }) => ({ fields, parents })), [nodes])

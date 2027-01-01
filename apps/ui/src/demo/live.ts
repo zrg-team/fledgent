@@ -2,11 +2,16 @@ import type {
   Client,
   Live,
   LiveAsks,
+  LiveBuild,
+  LiveBuilds,
   LiveContainer,
   LiveContainers,
   LiveDone,
+  LiveJob,
+  LiveJobs,
   LiveOf,
   LiveProcess,
+  LiveService,
   LiveSession,
   LiveStep,
   LiveTask,
@@ -487,7 +492,7 @@ export function sampleLive(agent?: string): Live {
   const [client, terminal] = single[agent] ?? []
   const sessions = live.sessions.filter((s) => s.client === client)
   return {
-    ...{ ...live, trees: [], programs: [] },
+    ...{ ...live, trees: [], programs: [], services: [] },
     sessions: sessions.map((s) => ({
       ...s,
       tree: null,
@@ -497,10 +502,25 @@ export function sampleLive(agent?: string): Live {
     })),
   }
 }
+/** What the sessions and programs of the sample are connected to. */
+function servicesAt(now: number): LiveService[] {
+  const at = (ago = 0) => ({ at: now - ago * 1000, open: !ago, task: null, program: null, label: '' })
+  return [
+    {
+      ...{ id: 'localhost:9222', name: 'Chrome', program: 'chrome', host: null, port: 9222 },
+      by: [{ ...at(), session: ids.lead, task: 'm1', label: 'node @playwright/mcp' }],
+    },
+    {
+      ...{ id: 'localhost:11434', name: 'Ollama', program: 'ollama', host: null, port: 11434 },
+      by: [{ ...at(95), session: null, program: 15240, label: 'node scripts/seed.js --watch' }],
+    },
+  ]
+}
 function busy(agent?: string): Live {
   const now = Date.now()
   return {
     ...{ at: now, branch: 'main', unread: [], room: 32e9 },
+    services: servicesAt(now),
     trees: [
       {
         id: 'filters',
@@ -590,6 +610,75 @@ function sampleContainers(agent: string): LiveContainers {
   const here = agent === 'demo-0' ? containers.filter((c) => c.state === 'running' || !c.temporary) : []
   return { at: Date.now(), containers: here, problem: null, file: null, unsure: null }
 }
+/** The CI runs of the sample. `ago` and `took` are minutes. */
+type Run = Partial<LiveBuild> & Pick<LiveBuild, 'name' | 'state'>
+const buildRuns: [ago: number, took: number | null, about: Run][] = [
+  [
+    3,
+    null,
+    {
+      ...{ name: 'Checks', state: 'running', branch: 'feature/filters', number: 214 },
+      title: 'Keep the filters in the address of the page',
+      why: { kind: 'here', path: '~/Projects/web-dashboard/.worktrees/filters' },
+    },
+  ],
+  [26, 4, { name: 'Checks', state: 'failed', title: 'Load the projects in one question', number: 213 }],
+  [26, 2, { name: 'Website', state: 'passed', title: 'Load the projects in one question', number: 96 }],
+  [
+    9,
+    null,
+    {
+      ...{ name: 'Checks', state: 'queued', branch: 'bump-vite', number: 215, event: 'pull_request' },
+      ...{ title: 'Use the new version of Vite', why: { kind: 'repo' } },
+    },
+  ],
+]
+/** The projects that do not ask GitHub. */
+const silent = new Set<string>()
+export function switchBuilds(agent: string, on: boolean) {
+  if (on) silent.delete(agent)
+  else silent.add(agent)
+}
+function sampleBuilds(agent: string): LiveBuilds {
+  const on = !silent.has(agent)
+  const runs = buildRuns.map(([ago, took, about]): LiveBuild => {
+    const since = born - ago * minute
+    const id = 'acme/web-dashboard/' + about.number
+    return {
+      ...{ id, title: '', number: 1, attempt: 1, event: 'push', branch: 'main' },
+      ...{ since, ended: took === null ? null : since + took * minute },
+      ...{ commit: '5f1c9e27ab', repo: 'acme/web-dashboard', url: 'https://github.com/actions' },
+      ...{ why: { kind: 'here', path: '' }, ...about },
+    }
+  })
+  const here = agent === 'demo-0'
+  return {
+    ...{ on, problem: null, file: here ? '.github/workflows/checks.yml' : null },
+    ...(here && on ? { at: Date.now(), runs } : { at: null, runs: [] }),
+  }
+}
+function sampleJobs(id: string): LiveJobs {
+  const run = buildRuns.find(([, , about]) => id.endsWith('/' + about.number))
+  if (!run) return { jobs: [], problem: null }
+  const [ago, took, { state, name }] = run
+  const job = (n: number, name: string, about: Partial<LiveJob>): LiveJob => ({
+    ...{ id: n, name, state, step: null, url: 'https://github.com/actions' },
+    ...{ since: born - ago * minute, ended: took === null ? null : born - (ago - took) * minute },
+    ...about,
+  })
+  const jobs =
+    name === 'Website' || state === 'queued'
+      ? [job(1, 'build', state === 'queued' ? { since: null } : {})]
+      : [
+          job(1, 'types', { state: 'passed', ended: born - (ago - 1) * minute }),
+          job(2, 'tests (ubuntu)', { step: 'Run the tests' }),
+          job(3, 'tests (windows)', {
+            step: 'Run the tests',
+            ...(took && { state: 'passed', step: null }),
+          }),
+        ]
+  return { jobs, problem: null }
+}
 const started = new Set<string>()
 const logs: Record<string, string> = {
   'dashboard-web-1': '172.19.0.1 "GET / HTTP/1.1" 200\n172.19.0.1 "GET /api/projects HTTP/1.1" 200\n',
@@ -628,6 +717,8 @@ export const sampleRunning = {
     } else await stop('container ' + name)
     return null
   },
+  builds: async (agent: string) => sampleBuilds(agent),
+  build: async (_: string, id: string) => sampleJobs(id),
   containerLog: async (_: string, name: string, from: number) => ({
     from,
     to: 1,

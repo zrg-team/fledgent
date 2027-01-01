@@ -56,7 +56,7 @@ test('Running traces a host across checkouts and a single task back to its owner
   assert.equal(await board.locator('.rnCard[data-lit]').count(), 3)
   assert.equal(await board.locator('.rnCard[data-dim]').count(), 2)
   assert.equal(await board.locator('.rnPath[data-port=runs][data-lit]').count(), 1)
-  assert.equal(await board.locator('.rnOutside[data-dim]').count(), 1)
+  assert.equal(await board.locator('[data-port=outside][data-dim]').count(), 1)
 
   // A child lights its ancestors without following their other outgoing wires.
   await lead.locator('.rnKids .rnOpen').first().focus()
@@ -208,7 +208,7 @@ test('Running search traces the right host and reveals a command in a folded tas
   await board.locator('.rnHost[data-port="app:code"][data-lit]').waitFor()
   assert.equal(await board.locator('.rnCard[data-lit]').count(), 1)
   assert.equal(await board.locator('.rnHost[data-port="host:fledgent"][data-dim]').count(), 1)
-  assert.equal(await board.locator('.rnOutside[data-dim]').count(), 1)
+  assert.equal(await board.locator('[data-port=outside][data-dim]').count(), 1)
 
   await input.fill('app:fledgent port:8080')
   await page.locator('.rnFindCount').filter({ hasText: /^0$/ }).waitFor()
@@ -339,7 +339,7 @@ test('Conversation excerpts lead when the same word also matches the map', async
 
 test('The containers of the project are one box, and each says why it is there', async (t) => {
   const page = await open(t, { viewport: { width: 1366, height: 1560 } })
-  const box = page.locator('.rnContainers')
+  const box = page.locator('[data-port=containers]')
   const pane = page.locator('.rnPane')
   // What needs a look comes first. What was stopped is only counted.
   assert.match(
@@ -348,7 +348,7 @@ test('The containers of the project are one box, and each says why it is there',
   )
   assert.equal(await box.locator('[data-mood=look]').count(), 1)
   await box.locator('.rnOpen').click({ position: { x: 20, y: 12 } })
-  await pane.locator('.rnContainer').nth(4).waitFor()
+  await pane.locator('.rnBox').nth(4).waitFor()
   assert.equal(await box.getAttribute('data-dim'), null)
 
   await pane.locator('.rowOpen', { hasText: 'web' }).click()
@@ -373,4 +373,52 @@ test('The containers of the project are one box, and each says why it is there',
   await asks.locator('.danger').click()
   await pane.getByRole('button', { name: 'Start', exact: true }).click()
   await pane.locator('[data-stop]').waitFor()
+})
+
+test('CI runs show what failed and where, and a switch decides whether GitHub is asked', async (t) => {
+  const page = await open(t, { viewport: { width: 1366, height: 1560 } })
+  const box = page.locator('[data-port=builds]')
+  const pane = page.locator('.rnPane')
+  // The line at the top leads to what has failed, as the box can be far down.
+  await page.locator('.rnAsk', { hasText: '1 CI run failed' }).click()
+  await pane.locator('h2', { hasText: 'Checks' }).waitFor()
+  await pane.locator('.rnBack').click()
+  await pane.locator('h2', { hasText: 'CI runs' }).waitFor()
+  // The own ones, what needs a look first. That of somebody else is only counted.
+  assert.match(
+    await box.textContent(),
+    /Checksmain.*Failed.*Checksfeature\/filters.*1 by others.*1 finished/,
+  )
+  assert.equal(await box.locator('[data-mood=look]').count(), 1)
+  await box.locator('[data-mood=look]').click()
+  await pane.getByText('Failed at: Run the tests').waitFor()
+  assert.match(await pane.textContent(), /Its branch is checked out in this project/)
+  assert.equal(await pane.locator('.rnJob').count(), 3)
+  const link = pane.getByRole('link', { name: 'Open on GitHub', exact: true })
+  assert.match(await link.getAttribute('href'), /^https:\/\/github\.com\//)
+
+  await pane.locator('.rnBack').click()
+  await pane.getByText('Others in the same repository').waitFor()
+  const ask = pane.getByRole('switch')
+  await ask.click()
+  await box.getByText('Off', { exact: true }).waitFor()
+  assert.equal(await box.locator('[data-mood]').count(), 0)
+  // Nobody knows how many there are now, and that is not none.
+  assert.equal(await pane.locator('.eyeline').textContent(), 'Off')
+  // It stays where it was turned off, so it can be found again.
+  await ask.click()
+  await box.locator('[data-mood=look]').waitFor()
+})
+
+test('Services that the project uses say who uses them, and nobody can stop them here', async (t) => {
+  const page = await open(t, { viewport: { width: 1366, height: 1900 } })
+  const box = page.locator('[data-port=services]')
+  const pane = page.locator('.rnPane')
+  assert.match(await box.textContent(), /Used by this project.*Chrome:9222.*Ollama:11434/)
+  await box.click({ position: { x: 20, y: 12 } })
+  await pane.getByText('2 services').waitFor()
+  assert.match(await pane.textContent(), /Connected · localhost:9222.*Last used .* ago/)
+  assert.equal(await pane.locator('[data-stop]').count(), 0)
+  await pane.locator('.rnUser', { hasText: 'playwright' }).click()
+  await pane.locator('h2', { hasText: 'playwright' }).waitFor()
 })

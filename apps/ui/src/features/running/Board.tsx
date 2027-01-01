@@ -1,4 +1,4 @@
-import type { Live, LiveContainers, LiveTree } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveService, LiveTree } from '@fledgent/contracts'
 import { ChevronDown } from 'lucide-react'
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
@@ -12,12 +12,23 @@ import { useShown, type Asking } from './asks/useAsking'
 import type { Usual } from './effort'
 import { groupSessions, morePort, rowOf, treePort, type Row } from './groups'
 import type { Session, Task } from './model'
+import { hasBuilds } from './builds'
+import { BuildsNode } from './BuildsNode'
 import { ContainersNode } from './ContainersNode'
-import { containersPort, filesPort, serversPort, taskPort, type Open, type Selection } from './nodes'
+import {
+  buildsPort,
+  containersPort,
+  filesPort,
+  serversPort,
+  taskPort,
+  type Open,
+  type Selection,
+} from './nodes'
 import type { Matches } from './RunningSearch'
 import { MatchPopover } from './MatchPopover'
 import { Outside } from './Outside'
 import { PlaceHead, Places } from './Places'
+import { ServicesNode } from './ServicesNode'
 import { SessionCard } from './SessionCard'
 import { FilesNode, ServersNode } from './QuietNodes'
 import { TaskNode } from './TaskNode'
@@ -25,7 +36,13 @@ import { TaskNode } from './TaskNode'
 type Props = {
   agent: string
   root: string
-  news: { live: Live; sessions: Session[]; containers?: LiveContainers }
+  news: {
+    live: Live
+    sessions: Session[]
+    containers?: LiveContainers
+    builds?: LiveBuilds
+    services: LiveService[]
+  }
   usual?: Usual
   board: CanvasBoard
   sel?: Selection
@@ -44,6 +61,7 @@ function chosenPort(sel?: Selection) {
   if (sel.pane === 'servers') return serversPort(sel.session)
   if (sel.pane === 'tree') return treePort(sel.id)
   if (sel.pane === 'container') return containersPort
+  if (sel.pane === 'build') return buildsPort
   return sel.pane
 }
 
@@ -60,7 +78,7 @@ export const Board = memo(function Board({
   open,
 }: Props) {
   const { t } = useI18n()
-  const { live, sessions: all, containers } = useStill(board, news)
+  const { live, sessions: all, containers, builds, services } = useStill(board, news)
   // The current result may be a task that started after its row went off screen.
   const owner = matches?.current?.session
   const refresh = useCallback((s: Session) => !!s.ended || s.id === owner, [owner])
@@ -127,7 +145,9 @@ export const Board = memo(function Board({
     [rows],
   )
   const boxes = !!containers?.containers.length
-  usePorts(board, chosenPort(sel), shape, hosts, places, !!live.programs.length, boxes)
+  const runs = hasBuilds(builds)
+  const others = [!!live.programs.length, boxes, runs, !!services.length]
+  usePorts(board, chosenPort(sel), shape, hosts, places, ...others)
   useLayoutEffect(() => {
     board.pointing.filter(
       matches?.hits.map((hit) => hit.id),
@@ -182,7 +202,7 @@ export const Board = memo(function Board({
   )
   return (
     <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow} overlay={overlay}>
-      <Places {...{ agent, root, live, hosts, containers, open }} sessions={all} />
+      <Places {...{ agent, root, live, hosts, containers, builds, services, open }} sessions={all} />
       <div className="rnGroups">
         {places.map((place) => (
           <section key={place.id} className="rnGroup">
@@ -223,7 +243,9 @@ export const Board = memo(function Board({
             )}
           </section>
         ))}
+        {runs && <BuildsNode seen={builds!} port={port} open={open} />}
         {boxes && <ContainersNode seen={containers} port={port} open={open} />}
+        {services.length > 0 && <ServicesNode list={services} port={port} open={open} />}
         {live.programs.length > 0 && <Outside live={live} port={port} open={open} />}
       </div>
     </Canvas>
