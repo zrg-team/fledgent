@@ -11,19 +11,7 @@ Fl.plans.push({
   heart: [0, 14, 1.2],
   // Where Fledgent comes down, and with what.
   help: { x: 5.3, z: 7.4, tool: 'plug' },
-  paint(t) {
-    const soft = Fl.planet.hills(83)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.17, y * 0.17, z * 0.17) * 0.7 + soft(x * 0.44, y * 0.44, z * 0.44) * 0.3
-      if (up && y > 7.4) return n > 0.54 ? '#9aa6c4' : n > 0.43 ? '#8894b4' : '#7783a4'
-      // Lines like on a board for chips. They turn a corner now and then.
-      const row = Math.floor(y / 0.8 + 90),
-        line = Math.floor((x + z * 0.55) / 0.8 + 90),
-        part = soft(Math.floor(line / 5) * 1.7, Math.floor(row / 6) * 1.9, 4)
-      if (part > 0.5 ? row % 6 === 0 : line % 5 === 0) return part > 0.36 && n > 0.36 ? '#ffc56b' : '#6fd8f2'
-      return n > 0.62 ? '#a5b0cc' : n > 0.5 ? '#7f8bad' : n > 0.4 ? '#66718f' : '#525c7a'
-    }
-  },
+  pattern: 'circuit', colors: ['#0a142b', '#2f4f74', '#4ce4f7', '#ffba55'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, TAU, mix, clamp, smooth, unit, sub, cross } = Fl.math,
@@ -59,7 +47,7 @@ Fl.plans.push({
     }
 
     // ---- The floor is a board with lines ------------------------------------------------------------------------------------
-    m.disc(0, F - 0.3, -0.6, 7.7, 0.45, '#4b5675', 'stone', { cell: 0.8 })
+    t.platform(0, F - 0.3, -0.6, 7.7, 0.45, '#4b5675')
     const SHELF = [-5.5, -3.3, 0.4],
       DB = [5.5, -4.2],
       GLOBE = [8.3, 0.1],
@@ -166,11 +154,13 @@ Fl.plans.push({
       sign('MCP', '#8fd0ff', DB[0], dy + 7.2, DB[1] + 0.2, 0.2)
     }, 5)
     // The web.
-    const gy = top(...GLOBE) - 0.2,
-      soft = Fl.planet.hills(6)
+    const gy = top(...GLOBE) - 0.2
     m.disc(GLOBE[0], gy - 0.2, GLOBE[1], 1.7, 0.7, '#4b5675', 'stone', { cell: 0.5 })
     m.box(GLOBE[0], gy + 0.5, GLOBE[1], 0.5, 1.2, 0.5, '#aeb9d8')
-    m.at({ x: GLOBE[0], y: gy + 3.9, z: GLOBE[1], group: 59 }, () => m.ball(0, 0, 0, 2.2, WEB, 'plain', { cell: 0.42, shine: 0.6, glow: 0.06, paint: (x, y, z) => (soft(x * 0.7 + 3, y * 0.7, z * 0.7) > 0.54 ? '#8be08a' : '#4fb9e6') }))
+    t.globe({
+      radius: 2.2, middle: [GLOBE[0], gy + 3.9, GLOBE[1]], group: 59, steps: 40,
+      pattern: 'ocean', colors: ['#2674d8', '#2f8df0', '#49b4ff', '#f2dfa6', '#79c552'],
+    })
     for (const a of [0, 1.57]) m.at({ x: GLOBE[0], y: gy + 3.9, z: GLOBE[1], angle: a + 0.5 }, () => ring(m, 0, 0, 0, 2.66, 26, [0.2, 0.66, 0.2], '#eef2fb', { glow: 0.14 }))
     lamp(GLOBE[0] - 1.6, gy + 3.4, GLOBE[1] + 3, '#a0f2dc', 6, 0.5)
     // The code: what calls what.
@@ -336,25 +326,24 @@ Fl.plans.push({
     // ---- All around --------------------------------------------------------------------------------------------------------------
     post(t, -5.6, 2.6, { color: '#bfe6ff' })
     post(t, 1.9, 5.3, { color: '#bfe6ff' })
-    t.scatter(40, (pen, i) => {
-      if (i % 3 === 0) {
-        // A chip with its legs.
-        const w = 1.6 + r() * 1.2
-        pen.box(0, 0, 0, w, 0.66, w, DARK)
-        pen.box(0, 0.66, 0, w * 0.5, 0.12, w * 0.5, '#4b5675')
-        for (const s of [-1, 1]) for (let k = 0; k < 3; k++) pen.box(s * (w / 2 + 0.14), 0.1, (k - 1) * w * 0.3, 0.34, 0.2, 0.2, '#dfe6f7')
-        return
-      }
-      if (i % 3 === 1) {
-        // A lamp for everything that works.
-        pen.box(0, 0, 0, 0.5, 0.4, 0.5, '#4b5675')
-        pen.box(0, 0.4, 0, 0.42, 0.6, 0.42, [GOLD, '#9fe8ff', C.lime, CODE][i % 4], 'flat', { glow: 0.85 })
-        return
-      }
-      const h = 0.9 + r() * 1.1
-      pen.box(0, 0, 0, 0.9, h, 0.9, r.pick(['#3d84e0', '#dfe6f7', '#ffb45c', '#5d688a']))
-      pen.box(0, h, 0, 0.96, 0.16, 0.96, '#dfe6f7')
-    })
+    // Place chips at the junctions on the curved board. The local X axis follows a parallel.
+    const step = TAU / 16
+    for (const [col, row] of [[-2, 1], [1, 1], [0, -1], [2, 0], [-3, -1], [-1, -2], [3, -2], [5, 1], [-5, 0], [7, -1], [-7, 1], [6, -2]]) {
+      const u = col * step, v = row * step,
+        direction = [Math.sin(u) * Math.cos(v), Math.sin(v), Math.cos(u) * Math.cos(v)]
+      t.stand(direction, (pen) => {
+        const accent = (col + row) % 3 ? '#5ee6ff' : GOLD
+        pen.box(0, 0, 0, 1.86, 0.23, 1.86, '#162639')
+        pen.box(0, 0.23, 0, 1.66, 0.22, 1.66, '#334b67')
+        pen.box(0, 0.45, 0, 1.46, 0.05, 1.46, '#111d36')
+        pen.box(0, 0.50, 0, 1, 0.03, 1, accent, 'flat', { glow: 0.27 })
+        pen.box(0, 0.53, 0, 0.88, 0.04, 0.88, '#22385a')
+        for (let k = 0; k < 4; k++) pen.at({ angle: k * TAU / 4 }, () => {
+          for (let i = -2; i <= 2; i++) pen.box(i * 0.26, 0.08, 0.98, 0.13, 0.24, 0.42, '#efbb7b')
+        })
+        for (let i = -1; i <= 1; i++) pen.box(i * 0.2, 0.57, 0, 0.09, 0.03, i ? 0.21 : 0.48, accent, 'flat', { glow: 0.55 })
+      }, u)
+    }
 
     t.crew.push(
       { at: [-5, F + 0.15, 2.4], sign: 0, act: 'cheer', look: 1, then: { act: 'wave' } },

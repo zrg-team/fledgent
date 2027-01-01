@@ -11,15 +11,11 @@ Fl.plans.push({
   // Where Fledgent comes down, and with what.
   help: { x: -2.5, z: 9.6, tool: 'book' },
   // A pond.
-  dig: (x, y, z) => y > 9.3 && ((x + 4.6) / 2.5) ** 2 + ((z - 4.7) / 1.9) ** 2 < 1,
-  paint(t) {
-    const soft = Fl.planet.hills(61)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.16, y * 0.16, z * 0.16) * 0.7 + soft(x * 0.42, y * 0.42, z * 0.42) * 0.3
-      if (up && y > 7.4) return n > 0.56 ? '#8fd45c' : n > 0.43 ? '#79c552' : '#67b44e'
-      return n > 0.62 ? '#b98a5a' : n > 0.5 ? '#6cb850' : n > 0.4 ? '#4f9f4c' : n > 0.31 ? '#3d8550' : '#8a6246'
-    }
+  shape(x, y, z) {
+    const bank = ((x + 4.6) / 2.5) ** 2 + ((z - 4.7) / 1.9) ** 2
+    return [x, Fl.math.mix(Math.min(y, 7.8), y, Fl.math.smooth(0.6, 1.25, bank)), z]
   },
+  pattern: 'stone', colors: ['#265f56', '#4f9f4c', '#b2cf58', '#6cb850', '#8fd45c'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, PI, TAU, cross, unit, sub, clamp } = Fl.math,
@@ -101,9 +97,9 @@ Fl.plans.push({
       wy = Math.min(top(WX, WZ), top(WX - 1, WZ + 1)),
       bricks = ['#ffb56b', '#f59a5a', '#ffc98a']
     const wall = (from, to) => m.at({ x: WX, y: wy, z: WZ, angle: -0.56 }, () => {
-      for (let j = from; j < to; j++) for (let i = 0; i < 5; i++) m.box(-2 + i * 1 + (j & 1) * 0.26 - 0.13, j * 0.62 - 0.2, 0, 0.98, 0.61, 0.9, bricks[(i * 2 + j) % 3])
+      for (let j = from; j < to; j++) for (let i = 0; i < 5; i++) m.box(-2 + i * 1 + (j & 1) * 0.26 - 0.13, j * 0.62 - 0.2, 0, 0.98, 0.61, 0.9, bricks[(i * 2 + j + 6) % 3])
     })
-    wall(0, 1)
+    wall(-4, 1) // The outer end needs a footing down the slope.
     t.comes(() => wall(1, 7), (b, i) => [WX - 2.6 + (i % 6) * 0.9 + r() * 0.5, top(WX - 1, WZ + 2.4) + 0.3 + Math.floor(i / 14) * 0.5, WZ + 1.1 + r() * 2], { how: 'ground', needs: 5 })
     t.grows(() => m.at({ x: WX, y: wy, z: WZ, angle: -0.56 }, () => {
       m.box(0, 4.1, 0, 5.4, 0.3, 1.2, '#fff1cf')
@@ -156,12 +152,12 @@ Fl.plans.push({
     // ---- All around ---------------------------------------------------------------------------------------------------------------
     for (let z = 3.1; z < 6.4; z += 0.5) {
       const w = Math.sqrt(Math.max(0, 1 - ((z + 0.25 - 4.7) / 1.9) ** 2)) * 5
-      if (w > 0.6) m.box(-4.6, 9.3, z + 0.25, w + 0.5, 1.1, 0.52, '#3fc0d6', 'water', { shine: 0.4 })
+      if (w > 0.6) m.box(-4.6, 7.8, z + 0.25, w + 0.5, 1.1, 0.52, '#3fc0d6', 'water', { shine: 0.4 })
     }
     for (const [x, z, s, k] of [[8.6, -1.4, 1.1, 'round'], [7.4, -5, 1.3, 'round'], [-7, -6, 1.3, 'round'], [-4, -8, 1.1, 'pine'], [4.2, -8, 1.2, 'pine'], [-8.6, 2.4, 0.8, 'round'], [2.8, 8.2, 0.7, 'round'], [-1.6, 8.5, 0.6, 'round']]) tree(m, x, top(x, z) - 0.1, z, { size: s, kind: k })
     post(t, -2.7, 7.3, {})
     post(t, 4.6, 6.9, {})
-    t.scatter(34, (pen, i) => (i % 5 ? tree(pen, 0, 0, 0, { size: 0.6 + r() * 0.7, kind: i & 1 ? 'pine' : 'round' }) : pen.box(0, 0, 0, 1 + r(), 0.8 + r(), 1, '#b9bccb', 'rock', { turn: turn(Y, r() * 3) })))
+    t.scatter(21, (pen, i) => tree(pen, 0, 0, 0, { size: 0.6 + r() * 0.7, kind: i & 1 ? 'pine' : 'round' }))
     // Our own planet has a moon, too.
     t.moon(76, 22, 2.7, ['#8f93a8', '#a9adbf', '#c3c6d4', '#dcdde6'], { dents: 7 })
     void X

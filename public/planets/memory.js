@@ -10,14 +10,7 @@ Fl.plans.push({
   heart: [0, 14, 1.4],
   // Where Fledgent comes down, and with what.
   help: { x: -5.9, z: 8.1, y: 1.9, tool: 'memory' },
-  paint(t) {
-    const soft = Fl.planet.hills(23)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.16, y * 0.16, z * 0.16) * 0.7 + soft(x * 0.43, y * 0.43, z * 0.43) * 0.3
-      if (up && y > 7.4) return n > 0.55 ? '#b98be6' : n > 0.43 ? '#a679dc' : '#966ad0'
-      return n > 0.62 ? '#e7a7d6' : n > 0.53 ? '#8a63cc' : n > 0.4 ? '#6a4fb6' : '#54409c'
-    }
-  },
+  pattern: 'stone', colors: ['#493494', '#8553c7', '#e7a7d6', '#b685da', '#b98be6'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, PI, mix } = Fl.math,
@@ -26,8 +19,8 @@ Fl.plans.push({
     const F = 12 // the floor
 
     // ---- The library ---------------------------------------------------------------------------------------------------
-    m.disc(0, F - 0.3, -0.6, 7.2, 0.6, '#d8cde6', 'stone', { cell: 0.8 })
-    m.disc(0, F + 0.3, -0.6, 6.5, 0.4, '#efe7f4', 'stone', { cell: 0.8 })
+    t.platform(0, F - 0.3, -0.6, 7.2, 0.6, '#d8cde6')
+    t.platform(0, F + 0.3, -0.6, 6.5, 0.4, '#efe7f4')
     const floor = F + 0.7,
       SHELVES = 9,
       RING = 5.5
@@ -123,7 +116,11 @@ Fl.plans.push({
         o.box(0, 0, -0.52, 2.4, 2.9, 0.14, '#3b2c55')
         for (let i = 0; i < n; i++) o.box(-0.9 + (i % 5) * 0.4, i < 5 ? 0.2 : 1.64, 0, 0.3, 0.8 + ((i * 5) % 3) * 0.14, 0.8, hex, 'plain', { turn: i % 4 === 3 ? turn(Z, 0.22) : undefined })
         for (let i = -2; i <= 2; i++) {
-          o.box(i * 0.86, 0, 1.9, 0.3, 1.1, 0.16, '#cfc3e0')
+          // The fence posts follow the slope in front of each box.
+          const bx = x + i * 0.86 * Math.cos(angle) + 1.9 * Math.sin(angle),
+            bz = z + 1.9 * Math.cos(angle) - i * 0.86 * Math.sin(angle),
+            foot = Math.min(0, top(bx, bz) - y)
+          o.box(i * 0.86, foot, 1.9, 0.3, 1.1 - foot, 0.16, '#cfc3e0')
           o.box(i * 0.86, 1.1, 1.9, 0.16, 0.16, 0.14, '#cfc3e0')
         }
         o.box(0, 0.44, 1.84, 3.8, 0.18, 0.1, '#b9abd0')
@@ -178,7 +175,7 @@ Fl.plans.push({
     for (const [x, z, s] of [[-6.4, -6, 1.3], [6.6, -5.8, 1.2], [-8.6, -2.6, 1], [8.8, -2.4, 0.9], [-3.6, 8.2, 0.8], [3.9, 8.1, 0.85]]) tree(m, x, top(x, z) - 0.1, z, { size: s, leaves: cherry, wood: '#5b3b54' })
     post(t, -2.5, 7.9, { color: '#ffc8a0' })
     post(t, 2.7, 7.9, { color: '#ffc8a0' })
-    t.scatter(28, (pen, i) => (i % 4 ? tree(pen, 0, 0, 0, { size: 0.7 + r() * 0.6, leaves: cherry, wood: '#5b3b54' }) : pen.box(0, 0, 0, 1 + r(), 1.1 + r() * 1.4, 1, r.pick(['#8a63cc', '#e7a7d6', '#6a4fb6']), 'rock', { turn: turn(Y, r() * 3) })))
+    t.scatter(16, (pen) => tree(pen, 0, 0, 0, { size: 0.7 + r() * 0.6, leaves: cherry, wood: '#5b3b54' }))
 
     t.crew.push(
       { at: [-3.1, top(-3.1, 5.4), 5.4], sign: 0, act: 'argue', look: 1, then: { at: [-2.2, floor, 1.9], act: 'read' } },

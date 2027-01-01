@@ -12,19 +12,11 @@ Fl.plans.push({
   // Where Fledgent comes down, and with what.
   help: { x: 7.5, z: 7.0, tool: 'rules' },
   // A canyon goes through it from behind to the front.
-  dig: (x, y, z) => y > 5.6 && Math.abs(x - Math.sin(z * 0.28) * 0.9) < 3.3 + Math.max(0, Math.abs(z) - 6) * 0.16,
-  paint(t) {
-    const soft = Fl.planet.hills(11),
-      layers = ['#c9744d', '#e0a46a', '#b45c44', '#d98a55', '#f0c48a', '#a8503f']
-    return (x, y, z, up) => {
-      const n = soft(x * 0.17, y * 0.17, z * 0.17),
-        canyon = Math.abs(x - Math.sin(z * 0.28) * 0.9) < 4.3 && y > 5
-      if (up && y > 7.6) return soft(x * 0.5, 3, z * 0.5) > 0.56 ? '#3fb39f' : '#35a08f'
-      if (!canyon && n > 0.54) return soft(x * 0.4, y * 0.4, z * 0.4) > 0.5 ? '#2f9a8c' : '#3aa79b'
-      // The walls show how old the planet is.
-      return layers[(Math.floor(y * 0.62 + n * 3.4) + 60) % layers.length]
-    }
+  shape(x, y, z) {
+    const bank = Math.abs(x - Math.sin(z * 0.28) * 0.9) - Math.max(0, Math.abs(z) - 6) * 0.16
+    return [x, Fl.math.mix(Math.min(y, 5.6), y, Fl.math.smooth(2.8, 3.95, bank)), z]
   },
+  pattern: 'canyon', colors: ['#a8503f', '#d98a55', '#f0c48a', '#207d78', '#3fb39f'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, PI, TAU } = Fl.math,
@@ -35,10 +27,10 @@ Fl.plans.push({
     // ---- The river, and how it falls into space ----------------------------------------------------------------------
     const bend = (z) => Math.sin(z * 0.28) * 0.9
     for (let z = -9.6; z < 9.9; z += 0.8) m.box(bend(z), 5.6, z + 0.4, 7.4, 0.9, 0.82, '#2fb7c9', 'water', { shine: Math.abs(z) > 8.6 ? 0.9 : 0.3 })
+    const out = (y) => Fl.planet.dome(t.R, y, 0)
     for (let y = 5.9; y > -7; y -= 0.8) {
       // It hangs in front of the widest place above and below it.
-      const out = (v) => (1 - (Math.abs(v) / 12) ** (v > 0 ? 2.7 : 2.05)) ** (1 / 2.3) * 12,
-        wide = 4.6 - (5.9 - y) * 0.12
+      const wide = 4.6 - (5.9 - y) * 0.12
       m.box(bend(9.6) + Math.sin(y) * 0.12, y - 0.4, Math.max(out(y), out(y - 0.9), 10.2) + 0.35, wide, 0.84, 0.9, '#54cfe0', 'fall', { air: true })
     }
 
@@ -47,7 +39,10 @@ Fl.plans.push({
     // On the way from the ground to the bridge, on both sides.
     for (const s of [-1, 1]) {
       const edge = s < 0 ? CLAUDE : CODEX
-      for (let i = 0; i < 4; i++) m.box(s * (5.2 + i * 0.9), 11, 0, 0.9, DECK - 11 - i * 0.44, 3.5, i & 1 ? '#d6ccc4' : '#c9beb8', 'stone')
+      for (let i = 0; i < 4; i++) {
+        const x = s * (5.2 + i * 0.9), y = top(x, 0) - 0.5
+        m.box(x, y, 0, 0.9, DECK - y - i * 0.44, 3.5, i & 1 ? '#d6ccc4' : '#c9beb8', 'stone')
+      }
       // Its gates.
       for (const z of [-1.9, 1.9]) {
         m.box(s * 4.9, 10.8, z, 1.1, 5.9, 0.9, '#d9cfc6', 'stone')
@@ -179,7 +174,7 @@ Fl.plans.push({
       tree(m, x, top(x, z) - 0.15, z, { kind, size: s, leaves: ['#2f8f7c', '#45b39b', '#6fd0b0'], wood: '#6a3f34' })
     post(t, -4.6, 6, { high: 2 })
     post(t, 4.7, 6.4, { high: 2 })
-    t.scatter(26, (pen, i) => (i % 3 ? tree(pen, 0, 0, 0, { kind: 'pine', size: 0.6 + r() * 0.5, leaves: ['#2f8f7c', '#45b39b', '#6fd0b0'], wood: '#6a3f34' }) : pen.box(0, 0, 0, 1.2, 0.8 + r(), 1, r.pick(['#d98a55', '#b45c44', '#e0a46a']), 'rock', { turn: turn(Y, r() * 3) })), { clear: (d) => d[2] > 0.5 && Math.abs(d[0]) < 0.34 })
+    t.scatter(12, (pen) => tree(pen, 0, 0, 0, { kind: 'pine', size: 0.6 + r() * 0.5, leaves: ['#2f8f7c', '#45b39b', '#6fd0b0'], wood: '#6a3f34' }), { clear: (d) => d[2] > 0.5 && Math.abs(d[0]) < 0.34 })
 
     // ---- Who is there ----------------------------------------------------------------------------------------------------
     const deck = DECK + 0.3
@@ -198,10 +193,12 @@ Fl.plans.push({
     t.spots.gap = [0, DECK + 1, 0.6]
     // Even the moon is out of two halves, until both sides go by the same rules.
     for (const [g, side, tones] of [[83, -1, ['#b45c44', '#d98a55', '#f0c48a']], [84, 1, ['#2f9a8c', '#48b9a8', '#8fe0cf']]]) {
-      const size = 2.3,
-        soft = Fl.planet.hills(g)
-      m.at({ group: g, x: 20.5 }, () =>
-        m.solid([-size, -size, -size], [size, size, size], t.cell * 0.55, (x, y, z) => Math.hypot(x, y, z) <= size && z * side > 0, (x, y, z) => tones[Math.floor(soft(x * 0.9, y * 1.5, z * 0.9) * 2.99)], 'rock'))
+      const size = 2.3
+      t.globe({
+        radius: size, middle: [20.5, 0, 0], group: g, steps: 40,
+        shape: (x, y, z) => [x, y, side * Math.max(0, side * z)],
+        colors: tones,
+      })
     }
     const way = turn(Z, 0.22)
     void dial

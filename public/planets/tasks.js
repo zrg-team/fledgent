@@ -10,16 +10,7 @@ Fl.plans.push({
   heart: [0, 14, 1],
   // Where Fledgent comes down, and with what.
   help: { x: 7.2, z: 6.2, tool: 'check' },
-  paint(t) {
-    const soft = Fl.planet.hills(37)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.15, y * 0.15, z * 0.15) * 0.7 + soft(x * 0.4, y * 0.4, z * 0.4) * 0.3
-      if (up && y > 7.4) return n > 0.56 ? '#f6dc96' : n > 0.44 ? '#f0cd78' : '#e6bb60'
-      // Waves of sand.
-      const wave = Math.sin(y * 0.9 + n * 7 + x * 0.1)
-      return n > 0.63 ? '#4fb3a2' : wave > 0.45 ? '#f2d184' : wave > -0.35 ? '#e2b25a' : '#cf9546'
-    }
-  },
+  pattern: 'dunes', colors: ['#c48242', '#e2b25a', '#f2d184', '#4fb3a2', '#f6dc96'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, PI, TAU, mix } = Fl.math,
@@ -113,16 +104,14 @@ Fl.plans.push({
       for (let i = 0; i < 9; i++) o.box(x, top(x, 4.4) + 0.2 + Math.sin((i / 8) * PI) * 1.5, 3.6 + i * 0.24, 3, 0.5, 0.5, '#fffaf0', 'plain')
       o.disc(x, top(x, 4.4) + 0.1, 4.4, 0.5, 0.2, '#fffaf0')
       // It runs all the way down.
-      let y = top(x, 5.6)
+      const radius = Fl.planet.dome(t.R, x, 0) + 0.5
       for (let i = 0; i < 22; i++) {
-        const z = 5.4 + i * 0.62,
-          s = Math.hypot(x, z) / 12,
-          next = s < 1 ? 12 * (1 - s ** 2.7) ** (1 / 2.7) : Math.min(y, 7) - (i - 9) * 0.2
-        const dz = s < 1 ? z : Math.sqrt(Math.max(0, (12 * (1 - (Math.abs(next) / 12) ** 2.05) ** (1 / 2.05)) ** 2 - x * x)) + 0.5
-        o.box(x, next + 0.1, dz, 2.9, 0.16, 0.9, '#fffaf0', 'plain', { turn: turn(X, s < 1 ? 0.34 + s * 0.5 : 1.3) })
+        const a = Math.asin(5.4 / radius) + (i * 0.84) / radius,
+          y = Math.cos(a) * radius,
+          z = Math.sin(a) * radius
+        o.box(x, y, z, 2.9, 0.16, 0.9, '#fffaf0', 'plain', { turn: turn(X, a) })
         const mine = i % 3 === 0
-        o.box(x + (mine ? 0.5 : -0.4), next + 0.24, dz + 0.06, 1.3 + ((i * 5) % 3) * 0.2, 0.12, 0.44, mine ? '#8ff0d2' : i % 3 === 1 ? '#ffb59a' : '#d3c4f5', 'flat', { turn: turn(X, s < 1 ? 0.34 + s * 0.5 : 1.3), glow: 0.05 })
-        y = next
+        o.box(x + (mine ? 0.5 : -0.4), y + Math.cos(a) * 0.16, z + Math.sin(a) * 0.16, 1.3 + ((i * 5) % 3) * 0.2, 0.12, 0.44, mine ? '#8ff0d2' : i % 3 === 1 ? '#ffb59a' : '#d3c4f5', 'flat', { turn: turn(X, a), glow: 0.05 })
       }
     })
 
@@ -131,7 +120,8 @@ Fl.plans.push({
       WZ = 2.6,
       wy = top(WX, WZ)
     const wall = (keep) => {
-      for (let j = 0; j < 6; j++)
+      // The first rows support the far end where the ground slopes away.
+      for (let j = -4; j < 6; j++)
         for (let i = 0; i < 5; i++) {
           const hole = Math.hypot(i - 2.1 + (j & 1) * 0.3, (j - 2.6) * 0.9) < 1.5
           if (hole === keep) continue

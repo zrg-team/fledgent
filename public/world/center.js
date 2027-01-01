@@ -27,9 +27,7 @@ Fl.center = (kit, R) => {
     draw(m)
     return m.list
   }
-  /** The sun. It burns in the shader, so its boxes only give it a shape. */
-  const sun = Fl.boxes.batch(kit, model((m) => m.at({ group: SUN }, () => m.solid([-10.2, -10.2, -10.2], [10.2, 10.2, 10.2], 0.6, (x, y, z) => x * x + y * y + z * z <= BALL * BALL, () => '#ffffff', 'star', { glow: 0.5 }))), { turns: 0 })
-  sun.bright = true
+  const sun = Fl.globe(kit, { radius: BALL, group: SUN, bright: true })
 
   /** The plus that waits for a project. */
   const plus = Fl.boxes.batch(

@@ -16,6 +16,8 @@ Fl.renderer = (canvas) => {
     { samples: 0, shadow: 1024, ao: false, lens: false, rays: false, pixels: 0.8e6, fine: 1 },
   ]
   const programs = {
+    globe: kit.program(S.globeVertex, S.globeFragment),
+    globeShade: kit.program(S.globeVertex, S.none, '#define DEPTH\n'),
     box: kit.program(S.boxVertex, S.boxFragment),
     boxShade: kit.program(S.boxVertex, S.none, '#define DEPTH\n'),
     sprite: kit.program(S.spriteVertex, S.spriteFragment),
@@ -287,7 +289,7 @@ Fl.renderer = (canvas) => {
     // after the other, because for each of them it needs other light.
     const worlds = []
     for (const [key, world] of [...scene.worlds, { ...scene.open, batches: scene.free }].entries()) {
-      const o = { ...nowhere, ...world, key, parts: [], texel: 0, shadow: HALF, tile: [0, 0, 1] }
+      const o = { ...nowhere, ...world, key, parts: [], globes: [], texel: 0, shadow: HALF, tile: [0, 0, 1] }
       o.near = Math.hypot(...M.sub(o.at, eye))
       o.shows = !o.shade || seen(o.at, 27 * o.size)
       if (!o.shows) continue
@@ -300,7 +302,8 @@ Fl.renderer = (canvas) => {
             r = p.radius * (p.group ? Math.max(1, G[p.group * 12 + 3]) : 1) * o.size,
             far = Math.hypot(m[0] - eye[0], m[1] - eye[1], m[2] - eye[2]) - r
           first = Math.min(first, far)
-          o.parts.push({ b, p, far, seen: seen(m, r) })
+          const parts = b.globe ? o.globes : o.parts
+          parts.push({ b, p, far, seen: seen(m, r) })
         }
       }
       o.first = first
@@ -322,6 +325,16 @@ Fl.renderer = (canvas) => {
         .set({ uSunColor: [...o.color, o.texel], uTile: [o.tile[0], o.tile[1], o.tile[2], o.tile[2]], uTone: o.tone, uAir: o.air })
         .bind('uLight', 1, o.light, gl.TEXTURE_3D)
         .bind('uMess', 3, o.mess, gl.TEXTURE_3D)
+    }
+    const globes = (program, o, shading) => {
+      if (!o.globes.length) return
+      stand(program, o, shading)
+      for (const { b, p, seen } of o.globes) {
+        if (shading ? b.bright : !seen) continue
+        program.set({ uBody: [...p.middle, p.group], ...b.material })
+        gl.bindVertexArray(p.vao)
+        gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_SHORT, 0)
+      }
     }
     const boxes = (program, o, shading) => {
       let batch = null
@@ -349,6 +362,7 @@ Fl.renderer = (canvas) => {
       gl.viewport(...part)
       gl.scissor(...part)
       gl.clear(gl.DEPTH_BUFFER_BIT)
+      globes(programs.globeShade.use(), o, true)
       boxes(programs.boxShade.use(), o, true)
       if (o.crew?.count) o.crew.draw({ shade: true, program: programs.spriteShade, sun: o.sun, stand: (p) => stand(p, o, true) })
     }
@@ -358,7 +372,11 @@ Fl.renderer = (canvas) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, made.world.fb)
     gl.viewport(0, 0, made.world.w, made.world.h)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    programs.box.use().bind('uShadow', 0, shadow.z).set({ uHot: scene.hot, uGlow: scene.glow })
+    programs.globe.use().bind('uShadow', 0, shadow.z).set({ uHot: scene.hot, uGlow: scene.glow })
+    gl.enable(gl.CULL_FACE)
+    for (const o of worlds) globes(programs.globe, o)
+    gl.disable(gl.CULL_FACE)
+    programs.box.use().bind('uShadow', 0, shadow.z)
     for (const o of worlds) boxes(programs.box, o)
     for (const o of worlds) if (o.crew?.count) o.crew.draw({ program: programs.sprite, camera, soft: q.samples > 0, stand: (p) => stand(p.bind('uShadow', 0, shadow.z), o) })
     // Space comes last: only where nothing else is.

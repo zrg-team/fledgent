@@ -16,6 +16,7 @@ Fl.planets = (() => {
       i, id: el.id, el, name, color, title, text, spot, tag,
       rows: [...el.querySelectorAll('.issue')],
       /** What the app does about each of its problems. */
+      fix: el.dataset.fix,
       answers: [...el.querySelectorAll('.issue span')].map((s) => s.lastChild.textContent.trim()),
       heading: [title.textContent, title.dataset.after],
       lines: [text.textContent, text.dataset.after],
@@ -62,10 +63,16 @@ Fl.planets = (() => {
     p.button.hidden = on
   }
   /** What a click does depends on whether there is a project already: then there is a ship, too. */
-  function own(name) {
+  function own(name, preview) {
     helps = `Fledgent helps ${name}`
     for (const p of list) p.button.textContent = 'Send your ship'
     $('#hint').replaceChildren('Your ship is ready. ', h('b', 'Send it to a planet.'))
+    // A sample project leaves both invitations to create a project available.
+    if (preview) return
+    $('#center .start').hidden = $('#get .start').hidden = true
+    $('#center .next').hidden = $('#get .glass[data-create]').hidden = false
+    $('#get h2').textContent = 'Now bring your own project.'
+    $('#get [data-get]').classList.remove('glass')
   }
   return { list, mark, here, own }
 })()

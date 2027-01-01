@@ -11,16 +11,7 @@ Fl.plans.push({
   heart: [0, 14, 1.2],
   // Where Fledgent comes down, and with what.
   help: { x: -7.3, z: -0.8, y: 5.4, tool: 'flask' },
-  paint(t) {
-    const soft = Fl.planet.hills(71)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.15, y * 0.15, z * 0.15) * 0.7 + soft(x * 0.4, y * 0.4, z * 0.4) * 0.3
-      if (up && y > 7.4) return n > 0.56 ? '#ffe2c6' : n > 0.43 ? '#ffd0ae' : '#fbbd9c'
-      // Thick clouds that are pulled around it.
-      const swirl = Math.sin(y * 0.7 + n * 8 + Math.sin(x * 0.18) * 1.4)
-      return n > 0.66 ? '#fff0df' : swirl > 0.5 ? '#ffd3b4' : swirl > -0.1 ? '#f7a99a' : swirl > -0.62 ? '#e98792' : '#cf6a86'
-    }
-  },
+  pattern: 'clouds', colors: ['#cf6a86', '#ee929b', '#ffd3b4', '#fff0df', '#ffe2c6'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, TAU, mix, clamp, smooth } = Fl.math,
@@ -36,7 +27,7 @@ Fl.plans.push({
       NZ = -2.2
 
     // ---- The nest ------------------------------------------------------------------------------------------------------------
-    m.disc(NX, F - 0.5, NZ, 5.6, 0.9, '#e8d3c6', 'stone', { cell: 0.8 })
+    t.platform(NX, F - 0.5, NZ, 5.6, 0.9, '#e8d3c6')
     m.disc(NX, F + 0.3, NZ, 4.4, 0.9, STRAW[3], 'planks', { cell: 0.7 })
     for (let i = 0; i < 96; i++) {
       const a = (i / 96) * TAU * 3 + r() * 0.2,
@@ -226,7 +217,7 @@ Fl.plans.push({
     for (const [x, z, s] of [[-8.3, -2.4, 1], [-6.9, -6, 1.3], [2.2, -8.6, 1.1], [8.7, -2.2, 0.8], [-8.4, 4.4, 0.6]]) tree(m, x, top(x, z) - 0.1, z, { size: s, leaves: candy, wood: '#8c5a6a' })
     post(t, 2.2, 3.2, {})
     post(t, -3.5, 2.4, {})
-    t.scatter(28, (pen, i) => (i % 4 ? tree(pen, 0, 0, 0, { size: 0.65 + r() * 0.6, leaves: candy, wood: '#8c5a6a' }) : pen.box(0, 0, 0, 1 + r(), 0.9 + r() * 1.2, 1, r.pick(['#fff0df', '#e98792', '#cf6a86']), 'rock', { turn: turn(Y, r() * 3) })))
+    t.scatter(14, (pen) => tree(pen, 0, 0, 0, { size: 0.65 + r() * 0.6, leaves: candy, wood: '#8c5a6a' }))
 
     t.crew.push(
       { at: [-3.5, top(-3.5, 7.5), 7.5], sign: 0, act: 'read', look: 1, then: { act: 'cheer' } },

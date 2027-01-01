@@ -25,7 +25,7 @@ Fl.story = (stage, { phone, calm }) => {
     { id: 'running', sun: -12, pitch: 0.17, side: -1, up: 1 },
     { id: 'credits', sun: 12, pitch: 0.18, side: 1, up: 1.4 },
     { id: 'grow', sun: -14, pitch: 0.17, side: -1, up: 0.6 },
-    { id: 'skills', sun: 16, pitch: 0.19, side: 1, up: 1 },
+    { id: 'skills', sun: 27, pitch: 0.34, side: 1, up: 1 },
     { id: 'nest', sun: -20, pitch: 0.19, side: -1, up: 0.8 },
   ]
   /** From which side one has to look at a planet so that the sun is there in the picture, seen from so far away. */
@@ -71,11 +71,12 @@ Fl.story = (stage, { phone, calm }) => {
       sun = firstSun(),
       pane = { w: $('#sky').offsetWidth || innerWidth, h: $('#sky').offsetHeight || innerHeight },
       first = tall ? { pitch: 0.55, far: 476 } : { pitch: 0.33, far: 345 },
-      // On the desk the monitor begins below the words about it.
-      lift = tall ? -0.08 : innerHeight < 720 ? -0.37 : -0.31,
-      text = $('#home .words').offsetHeight / innerHeight,
-      end = Math.max((tall ? 0.27 : 0.285) + text / 2, (innerHeight < 561 ? 58 : 74) / innerHeight + text),
-      under = desk.top / (lens(30, a) * Math.max(0.12, 0.94 - 2 * end - lift)),
+      // Keep the monitor below the summary even when the three points stack on a phone.
+      text = $('#see .words').offsetHeight / innerHeight,
+      end = Math.max((tall ? 0.27 : 0.285) + text / 2, (innerHeight < 561 ? 58 : innerHeight < 720 ? 74 : 92) / innerHeight + text),
+      roomView = desk.away * big(2.06, 2.2),
+      frame = desk.top / (lens(30, a) * (roomView - desk.away)),
+      lift = Math.min(tall ? -0.1 : -0.36, 0.92 - 2 * end - frame),
       // Without words the whole system stands between the head of the page and the row of planets, with all its names.
       head = innerHeight < 561 ? 56 : 74,
       free = innerHeight - head - low - 54,
@@ -84,22 +85,21 @@ Fl.story = (stage, { phone, calm }) => {
       middle = head + free / 2 - 4.5 * unit
     const all = {
       top: {
-        ...first, at: mid, yaw: 0, shift: [(2 * sun.x) / pane.w - 1, 1 - (2 * sun.y) / pane.h],
+        ...first, at: mid, yaw: 0, blur: 0, shift: [(2 * sun.x) / pane.w - 1, 1 - (2 * sun.y) / pane.h],
         fov: (Math.atan(pane.h / (2 * first.far * sun.unit)) * 360) / Math.PI / wider(pane.w / pane.h),
       },
       /** The same without words: the whole system, above the row of planets at the lower edge. */
       wide: tall ? { at: mid, yaw: 0, pitch: 0.66, far: fits(300), shift: [0, 0.14] } : { at: mid, yaw: 0, pitch: 0.42, far: whole, shift: [0, 1 - (2 * middle) / innerHeight] },
       // The words are never on the name of Fledgent: on a phone that is higher, and on its side further to the right.
-      center: { at: [0, 15, 0], yaw: -0.42, pitch: 0.24, far: big(innerHeight < 561 ? 215 : 205, fits(innerWidth < 560 ? 124 : 112)), shift: tall ? [0, innerWidth < 560 ? 0.57 : 0.4] : [innerHeight < 561 ? 0.66 : 0.3, -0.04], clear: true },
-      see: { at: mid, yaw: tall ? 0 : 0.2, pitch: 0.5, far: big(430, fits(230)), shift: tall ? [0, 0.52] : [-0.34, -0.02] },
+      center: { at: [0, 15, 0], yaw: -0.62, pitch: 0.38, far: big(innerHeight < 561 ? 280 : 268, fits(innerWidth < 560 ? 124 : 112)), shift: [0, -0.04], clear: true },
       door: { ...desk.shot, far: desk.away * 0.84 },
-      home: { ...desk.shot, far: Math.max(desk.away * big(2.06, 2.2), desk.away + under), shift: [0, lift] },
+      home: { ...desk.shot, far: roomView, shift: [0, lift] },
       get: { at: [0, 4, 0], yaw: tall ? 0 : 0.16, pitch: tall ? 0.56 : 0.34, far: big(430, fits(230)), shift: [0, tall ? 0.36 : 0.4] },
     }
     views.forEach((v, i) => {
-      const far = big(66, 76)
+      const far = big(80, 80)
       v.aside = asideOf(v, far)
-      all[v.id] = { on: i, at: [0, 7.4 + (v.up ?? 0), 0], aside: v.aside, pitch: v.pitch, far, shift: beside(0.31 * v.side, -0.09), blur: 0.9 }
+      all[v.id] = { on: i, at: [0, 7.4 + (v.up ?? 0), 0], aside: v.aside, pitch: v.pitch, far, shift: beside(0.33 * v.side, 0.06), blur: 0.9 }
     })
     // The chapters keep the same pictures when the window gets another shape.
     for (const k of Object.keys(all)) shots[k] = Object.assign(shots[k] ?? {}, all[k])
@@ -110,8 +110,7 @@ Fl.story = (stage, { phone, calm }) => {
     { id: 'top', shot: shots.top, order: 0 },
     ...views.map((v, i) => ({ id: v.id, shot: shots[v.id], planet: i, order: 0 })),
     { id: 'center', shot: shots.center, order: 1 },
-    { id: 'see', shot: shots.see, order: 1 },
-    { id: 'home', shot: shots.home, from: shots.door, order: 1 },
+    { id: 'see', shot: shots.home, from: shots.door, order: 1 },
     { id: 'film', shot: shots.home, order: 1 },
     { id: 'faq', shot: shots.home, to: shots.door, order: 1 },
     { id: 'get', shot: shots.get, order: 1 },
@@ -122,8 +121,8 @@ Fl.story = (stage, { phone, calm }) => {
     c.side = c.el.dataset.side ?? 'top'
     c.rows = Fl.planets.list[c.planet]?.rows
   }
-  const named = (id) => chapters.find((c) => c.id === id),
-    see = named('see')
+  // The old desk and the project summary now share a stop.
+  const named = (id) => chapters.find((c) => c.id === (id === 'home' ? 'see' : id))
 
   // ---- Where the page is ----------------------------------------------------------------------------------------------
   let now = null, // the chapter that one reads
@@ -134,6 +133,8 @@ Fl.story = (stage, { phone, calm }) => {
   // Whoever asks for it in the middle of a picture makes the browser lay out everything once more.
   addEventListener('scroll', () => (y = scrollY), { passive: true })
   function measure() {
+    // A reduced-motion view also needs a fresh shot after a resize within the same chapter.
+    seen = ''
     aim()
     high = innerHeight
     const top = (y = scrollY)
@@ -145,15 +146,31 @@ Fl.story = (stage, { phone, calm }) => {
       c.middle = c.id === 'top' ? 0 : Math.max(0, middle, lowest)
       // Whoever comes by a link begins with the first word, also where not all of them fit.
       c.start = Math.max(0, Math.min(c.middle, w.top + top - (high < 561 ? 58 : high < 720 ? 74 : 92)))
+      c.headroom = w.top + top - c.start
       c.edge = (c.side === 'left' ? w.right : w.left) / root.clientWidth
+      // Fit the winged logo into the space left by the project, including on short phones.
+      if (c.id === 'center') {
+        if (tall) {
+          const room = Math.max(64, c.headroom - 70)
+          c.shot.far = Math.max(c.shot.far, (21 * high) / (room * lens(30, innerWidth / high)))
+          c.shot.shift[1] = 1 - (2 * (56 + room * 0.78)) / high
+        } else {
+          c.shot.shift[0] = c.edge - 0.025
+          c.shot.far = Math.max(c.shot.far, (142 * high) / Math.max(1, innerWidth - w.right))
+        }
+      }
       // Where the words begin and end when one reads them, counted from the lower and from the upper edge.
       c.rise = 1 - (w.top + top - c.middle) / high
       c.foot = c.id === 'top' ? 0.8 : (w.bottom + top - c.middle) / high
-      c.hold = c.id === 'top' ? high * 0.06 : c.id === 'faq' ? Math.max(high * 0.2, w.height / 2 - high * 0.3) : high * (c.id === 'home' ? 0.2 : 0.17)
+      c.hold = c.id === 'top' ? high * 0.06 : c.id === 'faq' ? Math.max(high * 0.2, w.height / 2 - high * 0.3) : high * (c.id === 'see' ? 0.2 : 0.17)
     }
     const end = root.scrollHeight - high,
       last = chapters.at(-1)
     last.start = last.middle = Math.min(last.middle, end)
+    // Native scroll snaps rest at the same place as a link, even when the words sit below the planet.
+    for (const c of chapters) {
+      if (c.id !== 'top' && c.side !== 'dark' && c.side !== 'bottom') c.words.style.scrollMarginTop = c.headroom + 'px'
+    }
     if (now && !held) state.veilGoal = shade(now)
   }
   // How dark it is behind the words: left, right, top, bottom, everywhere, and where the top and the bottom end.
@@ -161,14 +178,14 @@ Fl.story = (stage, { phone, calm }) => {
     top: () => (tall ? [0, 0, 0.66, 0.5, 0, 0.36, 0.4, 0.5] : [0.84, 0, 0.4, 0, 0, 0.7, 0.5, 0.4]),
     left: (c) => (tall ? below(c) : [0.9, 0, 0.4, 0, 0, 0.7, 0.5, c.edge]),
     right: (c) => (tall ? below(c) : [0, 0.9, 0.4, 0, 0, 0.7, 0.5, c.edge]),
-    over: () => [0, 0, 0.84, 0, 0, 0.5, 0.5, 0.5],
+    over: () => [0, 0, 0.96, 0, 0, tall ? 0.22 : 0.38, 0.5, 0.5],
     film: () => [0, 0, 0.5, 0, 0, 0.6, 0.5, 0.5],
     dark: () => [0, 0, 0, 0, 0.74, 0.5, 0.5, 0.5],
     bottom: () => [0, 0, 0.5, 0.8, 0, 0.76, tall ? 0.66 : 0.56, 0.5],
     none: () => [0, 0, 0.34, 0, 0, 0.7, 0.5, 0.5],
   }
   const below = (c) => [0, 0, 0.5, 0.96, 0, 0.66, Math.max(0.78, Math.min(1.12, c.rise + 0.2)), 0.5]
-  const veil = (c) => (veils[c?.id === 'home' ? 'over' : c?.side] ?? veils.top)(c)
+  const veil = (c) => (veils[c?.id === 'see' ? 'over' : c?.side] ?? veils.top)(c)
   /** The same while one scrolls. As soon as the words have left, nothing has to be dark. */
   function shade(c) {
     const off = (y - c.middle) / high,
@@ -400,7 +417,7 @@ Fl.story = (stage, { phone, calm }) => {
       next = state.seconds + 5
       if (good(now.planet)) speak(now.planet, tale(now.planet).good[turn++ % 4], { cls: 'good' })
       else next = state.seconds + chat(now.planet, turn++ % 4) + 0.6
-    } else if (now.id === 'top' || now.id === 'center' || now.id === 'get' || now.id === 'see') gossip()
+    } else if (now.id === 'top' || now.id === 'get') gossip()
   })
   measure()
   // The page already shows a picture of the system. So the camera begins where it sees the same, and the dark behind the
@@ -437,10 +454,6 @@ Fl.story = (stage, { phone, calm }) => {
     /** The words are below the picture and not beside it. */
     get tall() {
       return tall
-    },
-    see(shot) {
-      see.shot = shot ?? shots.see
-      see.view = shot ? (see.view ?? 0) + 1 : undefined
     },
   }
 }

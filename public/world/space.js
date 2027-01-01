@@ -89,7 +89,7 @@ Fl.space = (kit, R, ids, { phone }) => {
           m.box(x, y, z, s * (0.8 + r() * 0.7), s, s * (0.8 + r() * 0.6), r.pick(tones), 'rock', { turn: turn([r() - 0.5, r() - 0.5, r() - 0.5], r() * 6) })
           continue
         }
-        // The big ones are out of cubes, like everything here, and have dents.
+        // Larger asteroids have dents.
         const s = 0.8 + r() * 0.95,
           soft = Fl.planet.hills(i),
           dent = [r() - 0.5, r() - 0.3, r() - 0.5].map((v) => v * 2.2 * s)

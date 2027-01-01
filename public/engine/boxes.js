@@ -4,7 +4,7 @@ Fl.boxes = (() => {
   /** What a surface looks like. The numbers are the ones in the shader. */
   const looks = {
     plain: 0, grass: 1, planks: 2, stone: 3, leaves: 4, tiles: 5, rock: 6, snow: 7, screen: 8, water: 9, fall: 10,
-    star: 11, flat: 12,
+    flat: 12,
   }
   const colors = new Map()
   const color = (hex) => {

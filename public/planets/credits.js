@@ -11,18 +11,8 @@ Fl.plans.push({
   // Where Fledgent comes down, and with what.
   help: { x: 7.4, z: 5.8, tool: 'coins' },
   // Craters.
-  dig(x, y, z) {
-    for (const [a, b, c, R] of [[7.6, -1.5, 9.4, 3.2], [-8.8, 1.2, 8, 2.6], [-2.4, -7.2, 9.4, 2.8], [10.8, 4, 3.4, 2.4], [-11.6, -2.6, 2.6, 3], [2.4, -3.2, 12.4, 1.9]]) if ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < R * R) return true
-    return false
-  },
-  paint(t) {
-    const soft = Fl.planet.hills(41)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.17, y * 0.17, z * 0.17) * 0.7 + soft(x * 0.45, y * 0.45, z * 0.45) * 0.3
-      if (up && y > 7.4) return n > 0.55 ? '#c7664c' : n > 0.42 ? '#b75843' : '#a74c3e'
-      return n > 0.6 ? '#dd8a5e' : n > 0.48 ? '#b8553f' : n > 0.36 ? '#96423a' : '#6f3340'
-    }
-  },
+  pits: [[7.6, -1.5, 9.4, 3.2], [-8.8, 1.2, 8, 2.6], [-2.4, -7.2, 9.4, 2.8], [10.8, 4, 3.4, 2.4], [-11.6, -2.6, 2.6, 3], [2.4, -3.2, 12.4, 1.9]],
+  pattern: 'stone', colors: ['#6f3340', '#b8553f', '#e98d5b', '#dd8a5e', '#c7664c'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, PI, TAU, mix, clamp, smooth } = Fl.math,
@@ -32,8 +22,8 @@ Fl.plans.push({
       RZ = -1.4
 
     // ---- The pad -----------------------------------------------------------------------------------------------------------
-    m.disc(RX, PAD - 0.4, RZ, 5.4, 0.7, '#565f7c', 'stone', { cell: 0.8 })
-    m.disc(RX, PAD + 0.3, RZ, 4.5, 0.4, '#7d849c', 'stone', { cell: 0.8 })
+    t.platform(RX, PAD - 0.4, RZ, 5.4, 0.7, '#565f7c')
+    t.platform(RX, PAD + 0.3, RZ, 4.5, 0.4, '#7d849c')
     ring(m, RX, PAD + 0.68, RZ, 3.9, 20, [0.7, 0.07, 0.6], (i) => (i & 1 ? C.gold : C.ink), { flat: true, look: 'flat' })
     const floor = PAD + 0.7
     // The tower. Nine steps, and a light for each.
@@ -149,10 +139,6 @@ Fl.plans.push({
     post(t, -2.2, 7.2, { color: '#ffb766' })
     post(t, 2, 7.4, { color: '#ffb766' })
     post(t, 8, 3, { color: '#ffb766' })
-    t.scatter(30, (pen) => {
-      const s = 0.6 + r() * 0.9
-      for (let i = 0; i < 2; i++) pen.box((r() - 0.5) * s, 0, (r() - 0.5) * s, s * (0.7 + r() * 0.5), s * (0.6 + r()), s, r.pick(rocks), 'rock', { turn: turn(Y, r() * 3) })
-    })
     void X
     void Z
     void text

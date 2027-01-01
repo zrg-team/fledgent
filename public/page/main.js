@@ -34,12 +34,22 @@
   root.dataset.side = 'top'
   root.dataset.at ??= 'top'
 
-  // ---- Everybody who is there, and everybody who may come ------------------------------------------------------------
+  // ---- The example project and the people on the page ------------------------------------------------------------
   const names = S.real.map((s) => s.name)
   $('#names').textContent = names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
-  const named = (s) => h('span', S.canvasOf(s, 58), s.name)
-  $$('#today th span').forEach((el, i) => el.prepend(S.canvasOf(S.real[i], 58)))
-  $('#next').append(...S.free.slice(0, 6).map(named), h('span.others', 'and whatever comes next'))
+
+  // Each step can be read in any order. Keep the controls and the invitation still.
+  const steps = $$('#center .journey button')
+  const examples = $$('#center .progress-story > div')
+  for (const [i, step] of steps.entries()) {
+    step.disabled = false
+    step.onclick = () => {
+      steps.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)))
+      examples.forEach((el, k) => el.toggleAttribute('data-away', k !== i))
+    }
+  }
+
+  for (const client of S.real) $('#see .clients').append(S.canvasOf(client, 64))
 
   $$('.answers article').forEach((el, i) => {
     const who = Fl.team.find((b) => b.name === el.dataset.bit)
@@ -50,6 +60,7 @@
 
   // ---- Buttons and links ---------------------------------------------------------------------------------------------
   for (const b of $$('[data-create]')) b.onclick = () => flight.create()
+  $('#get [data-get]').classList.add('glass')
   if (matchMedia('(hover: none)').matches) $('#hint b').textContent = 'Tap one.'
   for (const p of stops) p.button.onclick = () => flight.solve(p.i)
   const system = /win/i.test(navigator.platform) ? 'Windows' : /mac/i.test(navigator.platform) && navigator.maxTouchPoints < 2 ? 'macOS' : /linux/i.test(navigator.platform) && !/android/i.test(navigator.userAgent) ? 'Linux' : ''
@@ -79,16 +90,18 @@
     if (flight.busy) flight.release()
     history.pushState(null, '', id === 'top' ? location.pathname + location.search : '#' + id)
     go(id)
+    if (a.classList.contains('to-film')) {
+      film()
+      video.focus({ preventScroll: true })
+    }
   })
   addEventListener('popstate', () => !flight.busy && go(location.hash.slice(1) || 'top'))
-
-  // ---- The small window that runs the system ---------------------------------------------------------------------------
-  const panel = Fl.panel({ stage, story, phone })
 
   // ---- The film ------------------------------------------------------------------------------------------------------
   const video = $('#video'),
     play = $('#play'),
     cuts = [['Add a project', 3], ['It learns', 15], ['Your team', 27], ['Tasks', 33], ['Results', 42]]
+  video.controls = false
   function film(at) {
     root.classList.add('rolling')
     video.controls = true
@@ -163,12 +176,39 @@
     for (const [ms, seconds] of [[30, 2.4], [1300, 1], [3200, 1]]) setTimeout(() => once(seconds), ms)
   })
   addEventListener('scroll', () => (top(), once()), { passive: true })
+  // Allow consecutive wheel ticks to travel together. Otherwise a browser can snap back after
+  // every tick, keeping a slow reader on the same planet indefinitely.
+  let settling = 0, wheelStart, distance
+  function settleWheel() {
+    settling = 0
+    root.classList.remove('wheeling')
+    // A short, deliberate gesture on a chapter that fits should advance one stop. Leave long
+    // gestures, oversized chapters, and the questions and footer to native scrolling.
+    if (!wheelStart || story.now !== wheelStart || flight.busy || !root.classList.contains('live') || $('dialog[open]')) return
+    if (Math.abs(distance) < 60 || wheelStart.side === 'bottom' || wheelStart.side === 'dark') return
+    if (wheelStart.headroom + wheelStart.words.offsetHeight > innerHeight) return
+    const next = story.chapters[story.chapters.indexOf(wheelStart) + Math.sign(distance)]
+    if (next) scrollTo({ top: next.start })
+  }
+  addEventListener('wheel', (e) => {
+    if (!e.deltaY || e.ctrlKey || flight.busy || e.target.closest?.('dialog')) return
+    if (!settling) {
+      wheelStart = story?.now ?? story?.named(root.dataset.at)
+      distance = 0
+      root.classList.add('wheeling')
+    }
+    distance += e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? innerHeight : 1)
+    clearTimeout(settling)
+    // Give any snap already in progress time to finish before starting another.
+    settling = setTimeout(settleWheel, 250)
+  }, { passive: true })
   let sizes = 0
   const resize = () => {
     cancelAnimationFrame(sizes)
     sizes = requestAnimationFrame(() => {
-      stage?.resize()
-      story?.measure()
+      if (!stage || stage.state.tired) return
+      stage.resize()
+      story.measure()
       // With another font the names have another width.
       for (const p of stops) p.half = 0
       checked = 0
@@ -178,7 +218,10 @@
   let checked = 0
   addEventListener('resize', resize)
   document.fonts?.ready.then(resize)
-  new ResizeObserver(resize).observe($('main'))
+  const observer = new ResizeObserver(resize)
+  observer.observe($('main'))
+  // The answer to a problem can take more lines than the question, even in a fixed-height chapter.
+  for (const c of story?.chapters ?? []) observer.observe(c.words)
   top()
   /** Somebody was faster than this page. */
   const catchUp = () => {
@@ -475,6 +518,6 @@
   } else run()
   if (stage.awake) requestAnimationFrame(show)
   else stage.on('awake', show)
-  Object.assign(Fl, { page: { stage, story, flight, panel } })
+  Object.assign(Fl, { page: { stage, story, flight } })
   catchUp()
 })()

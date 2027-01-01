@@ -279,6 +279,19 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     const p = planets[i]
     if (p && !p.solved) p.wave.goal = much >= 1 ? p.far : mix(FROM, p.far, Math.max(0, much))
   }
+  /** Finish even a wave or a delivery that was already on its way when the visitor skipped ahead. */
+  function solveAll() {
+    pulses.length = 0
+    for (const p of planets) {
+      p.solved = true
+      p.heard = p.counted = 1
+      p.wave.runs = false
+      p.wave.far = p.wave.goal = p.far
+    }
+    moveWaves(0)
+    center.state.parts = OWN
+    if (project) project.state.parts = OWN
+  }
   /** Back to the beginning, at once. */
   function reset() {
     for (const p of planets) {
@@ -591,7 +604,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       { far, eye: e } = eyeOf(s),
       c = center.state,
       warm = center.warm,
-      burn = mix(0.66, 1, warm),
+      close = planets.reduce((near, p) => Math.max(near, p.close), 0),
+      burn = mix(0.66, 1, warm) * (1 - 0.48 * close),
       day = mix3(DIM, WARM, warm)
     eye = e
     const points = [...(extra.points ?? [])]
@@ -616,7 +630,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
           shade: { middle: [0, 5, 0], reach: 21.5 },
           lamps: 0.25 + 0.75 * warm, wave: [...p.heart, p.wave.far >= p.far ? 1e6 : p.wave.far],
           tone: [p.wave.edge, p.over, 0.3, 0.9], air: [...light(p.air, 1), p.R],
-          light: p.light.tex, mess: p.mess.tex, batches: p.gone ? [p.batch, p.gone] : [p.batch], crew: p.people,
+          light: p.light.tex, mess: p.mess.tex, batches: [...p.globes, p.batch, ...(p.gone ? [p.gone] : [])], crew: p.people,
         })),
         { ...center.world, size: SUN, sun: KEY, color: day, light: R.open, mess: R.open, shade: { middle: [0, 16, 0], reach: 19 } },
         ...(project?.shown ? [{
@@ -642,7 +656,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       plates,
       points: points.slice(0, 4),
       focus: { far: far + s.focus, much: s.blur, most: 7, all: state.blur },
-      grade: { exposure: 1.04 * (1 - state.dim * 0.62), color: 1.14 - state.dim * 0.25, glow: 0.38, corners: 0.6 },
+      grade: { exposure: 1.04 * (1 - state.dim * 0.62), color: 1.14 - state.dim * 0.25, glow: 0.38 - 0.19 * close, corners: 0.6 },
       fade: [...state.fadeColor, state.fade],
       veil: state.veil,
       reach: 1.1,
@@ -832,7 +846,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   }
   return {
     R, state, camera, planets, bodies, OWN, center, space, ship, crews, sparks, plates, talk, sheet, extra,
-    on, tell, look, blendShot, settle, there, solve, order, reset, ignite, darken, party, tone, say, head, part,
+    on, tell, look, blendShot, settle, there, solve, solveAll, order, reset, ignite, darken, party, tone, say, head, part,
     start, stop, tire, resize, frame, still, where, sizeOf, ray, under, bitAt,
     get box() {
       return box

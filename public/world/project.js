@@ -18,16 +18,8 @@ Fl.project = (kit, R, crews, room, { sparks, phone }) => {
   /** A small earth, because that is where one lives. */
   const plan = {
     id: 'project', seed: 5, face: 0.42, air: '#8ccfff', heart: HEART,
-    dig: (x, y) => y > FLOOR - 0.2,
-    paint() {
-      const soft = Fl.planet.hills(12)
-      return (x, y, z, up) => {
-        const n = soft(x * 0.17 + 9, y * 0.17, z * 0.17) * 0.72 + soft(x * 0.46, y * 0.46, z * 0.46) * 0.28
-        if (up && y > FLOOR - 1.6) return n > 0.5 ? '#8fd45c' : '#79c552'
-        if (y < -10) return '#eef6ff'
-        return n > 0.6 ? '#8fd45c' : n > 0.53 ? '#63b552' : n > 0.505 ? '#f2dfa6' : n > 0.42 ? '#49b4ff' : n > 0.32 ? '#2f8df0' : '#2674d8'
-      }
-    },
+    shape: (x, y, z) => [x, Math.min(y, FLOOR - 0.2), z],
+    pattern: 'ocean', colors: ['#2674d8', '#2f8df0', '#49b4ff', '#f2dfa6', '#79c552'],
     draw(t) {
       const { m, r } = t
       // Something round below the plot, with small lights around it.
@@ -162,7 +154,7 @@ Fl.project = (kit, R, crews, room, { sparks, phone }) => {
     },
     /** What the renderer draws here. */
     get batches() {
-      return [p.batch, ...(now ? [now.batch] : []), ...(figure.shown ? [figure] : [])]
+      return [...p.globes, p.batch, ...(now ? [now.batch] : []), ...(figure.shown ? [figure] : [])]
     },
     get shown() {
       return state.there > 0.01

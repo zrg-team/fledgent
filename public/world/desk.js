@@ -33,9 +33,10 @@ Fl.desk = (kit) => {
       hw = W / 2 + 1.1,
       up = T / 2 + 0.35,
       down = T / 2 + 2.75
-    m.box(-hw - 60, -40, far, 120, 110, 1, wall)
-    m.box(hw + 60, -40, far, 120, 110, 1, wall)
-    m.box(0, up, far, hw * 2 + 0.1, 60, 1, wall)
+    // Portrait shots leave more wall above the monitor for the project summary.
+    m.box(-hw - 60, -40, far, 120, 180, 1, wall)
+    m.box(hw + 60, -40, far, 120, 180, 1, wall)
+    m.box(0, up, far, hw * 2 + 0.1, 130, 1, wall)
     m.box(0, -down - 40, far, hw * 2 + 0.1, 40, 1, wall)
     // A strip of wood along the wall.
     m.box(0, DESK - 0.2, far + 0.8, 240, 2.2, 0.6, '#3f3763')

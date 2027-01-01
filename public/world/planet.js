@@ -1,7 +1,6 @@
 /**
- * One planet: a ball out of small cubes with a flat top, and on it a place where somebody builds. It exists twice in
- * the same bricks: how it is before there is a project, and how it is when everything has its place. A wave that
- * starts at its heart brings it from one to the other, and back. Everything on a planet is counted from its middle.
+ * The terrain of each planet is a smooth mesh. Buildings and props above it change when the wave
+ * reaches them. Everything on a planet is counted from its middle.
  */
 Fl.planet = (() => {
   const M = Fl.math
@@ -34,30 +33,26 @@ Fl.planet = (() => {
     }
   }
 
-  const FLAT = 2.7 // how flat the top is: 2 would be a ball
-  /** How high the ground is at a place, without hills. */
-  const dome = (R, x, z) => {
-    const r = Math.hypot(x, z) / R
-    return r >= 1 ? 0 : R * (1 - r ** FLAT) ** (1 / FLAT)
-  }
-
-  /** How far the ground is from the middle in this direction. */
-  const surface = (R, [x, y, z]) => {
-    const k = y > 0 ? FLAT : 2.05
-    return R / (Math.hypot(x, z) ** k + Math.abs(y) ** k) ** (1 / k)
-  }
+  /** Distance to the sphere along the third axis, before any digging. */
+  const dome = (R, x, z) => Math.sqrt(Math.max(0, R * R - x * x - z * z))
 
   /**
    * The tools a scene gets. `m` draws what stands there in the end. What is drawn inside `was` is only there before,
    * and what is drawn inside `comes` lies somewhere else until the wave reaches it.
    */
-  function site(R, seed, cell) {
+  function site(kit, R, seed, cell, shape) {
     const r = random(seed),
       model = Fl.boxes.model(),
       old = Fl.boxes.model(),
       lamps = [],
-      cold = []
-    const top = (x, z) => Math.round(dome(R, x, z) / cell) * cell
+      cold = [],
+      platforms = []
+    // Scenery and characters follow the same continuous surface as the mesh.
+    const top = (x, z) => {
+      for (const p of platforms) if ((x - p.x) ** 2 + (z - p.z) ** 2 <= p.radius ** 2) return p.y
+      const y = dome(R, x, z)
+      return shape ? shape(x, y, z)[1] : y
+    }
     /** Everything that `draw` adds to the list, one by one. */
     const added = (list, draw) => {
       const from = list.length
@@ -66,11 +61,26 @@ Fl.planet = (() => {
     }
     const t = {
       m: model,
+      globes: [],
+      globe(body) {
+        t.globes.push(Fl.globe(kit, body))
+      },
       old,
       r,
       R,
       cell,
       top,
+      platform(x, y, z, radius, h, color) {
+        const r = radius, a = h / 2
+        t.globe({
+          radius, middle: [x, y + a, z], pattern: 'deck', colors: [color, '#8bdfff'],
+          profile: [
+            [r - 0.4, -a], [r - 0.22, -a], [r - 0.07, -a + 0.05], [r, -a + 0.13],
+            [r, a - 0.13], [r - 0.05, a - 0.04], [r - 0.14, a], [r - 0.3, a],
+          ],
+        })
+        platforms.unshift({ x, y: y + h, z, radius })
+      },
       X,
       Y,
       Z,
@@ -110,12 +120,13 @@ Fl.planet = (() => {
         }
       },
       /** Stands on the ball like a tree, wherever that is. `draw` gets a pen of its own, with the ground at 0. */
-      stand(dir, draw) {
+      stand(dir, draw, heading) {
         const pen = Fl.boxes.model(),
           up = M.unit(dir),
-          far = surface(R, up) - 0.35,
+          far = R - 0.16,
           side = M.cross([0, 1, 0], up),
-          q = Math.hypot(...side) < 1e-4 ? [0, 0, 0, 1] : turn(side, Math.acos(clamp(up[1], -1, 1)))
+          q = heading != null ? M.spin(turn(Y, heading), turn(X, Math.acos(up[1])))
+            : Math.hypot(...side) < 1e-4 ? [0, 0, 0, 1] : turn(side, Math.acos(clamp(up[1], -1, 1)))
         draw(pen)
         for (const b of pen.list) {
           const at = M.add(M.times(up, far), M.rotate(q, [b.x, b.y, b.z]))
@@ -138,17 +149,14 @@ Fl.planet = (() => {
        * A moon in a group of its own, so far away from the middle. The planet turns the group around itself, and the moon
        * always shows the same side to it, like ours.
        */
-      moon(group, far, size, tones, { y = 0, soft = hills(group), dents = 5, more } = {}) {
-        const pits = Array.from({ length: dents }, () => M.times(M.unit([r() - 0.5, r() - 0.5, r() - 0.5]), size * 1.06))
-        model.at({ group, x: far, y }, () => {
-          model.solid(
-            [-size, -size, -size], [size, size, size], cell * (size < 1.6 ? 0.5 : 0.62),
-            (a, b, c) => Math.hypot(a, b, c) <= size && pits.every(([x, y, z], i) => Math.hypot(a - x, b - y, c - z) > size * (0.24 + 0.07 * (i % 3))),
-            (a, b, c) => tones[Math.min(tones.length - 1, Math.floor(soft(a * 0.9 + 7, b * 0.9, c * 0.9) * tones.length))],
-            'rock',
-          )
-          more?.(model)
+      moon(group, far, size, tones, { y = 0, dents = 5, more } = {}) {
+        const pits = Array.from({ length: dents }, () => M.times(M.unit([r() - 0.5, r() - 0.5, r() - 0.5]), size))
+        t.globe({
+          radius: size, middle: [far, y, 0], group, steps: 40,
+          shape: craters(size, pits.map((p, i) => [...p, size * (0.24 + 0.07 * (i % 3))])),
+          colors: tones,
         })
+        if (more) model.at({ group, x: far, y }, () => more(model))
       },
       /** A free place on the ground, not further than `far` from the middle and not closer than `near`. */
       around(near, far, from = 0, to = TAU) {
@@ -162,25 +170,26 @@ Fl.planet = (() => {
     return t
   }
 
-  /** The ball itself. `ground(x, z)` may dig, and `paint` gets a place, its height over the ball and whether it is on top. */
-  function ball(t, { R, cell, dig, paint }) {
-    const { m } = t
-    const inside = (x, y, z) => {
-      const r = Math.hypot(x, z)
-      if (r >= R) return false
-      const k = y > 0 ? FLAT : 2.05,
-        full = (r / R) ** k + (Math.abs(y) / R) ** k <= 1
-      return full && !dig?.(x, y, z)
+  /** Press a shallow round bowl into the surface at each impact. */
+  function craters(radius, pits) {
+    return (x, y, z) => {
+      let depth = 0
+      for (const [a, b, c, r] of pits) {
+        const d = ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2) / (r * r)
+        if (d < 1) depth = Math.max(depth, r * 0.45 * (1 - d) ** 2)
+      }
+      const k = 1 - depth / radius
+      return [x * k, y * k, z * k]
     }
-    m.solid([-R, -R, -R], [R, R, R], cell, inside, paint, 'grass')
   }
 
   /** Builds a planet from its plan: what is drawn, where lamps and figures are, and how it moves. */
   function make(kit, plan, { phone }) {
     const R = plan.R ?? 12,
       cell = phone ? 1.2 : 0.8,
-      t = site(R, plan.seed, cell)
-    ball(t, { R, cell, dig: plan.dig, paint: plan.paint(t) })
+      shape = plan.pits ? craters(R, plan.pits) : plan.shape,
+      t = site(kit, R, plan.seed, cell, shape)
+    t.globe({ radius: R, shape, pattern: plan.pattern, colors: plan.colors, steps: phone ? 80 : 112 })
     const scene = plan.draw(t) ?? {}
     // Fledgent comes here, too, with the right thing for this planet in front of it. It floats a bit above the ground.
     const { x, z, y = 1.3, ...as } = plan.help ?? {},
@@ -200,12 +209,12 @@ Fl.planet = (() => {
     const batch = Fl.boxes.batch(kit, t.m.list, { tile: 14, turns: 1, arc: 1.2, waits: true }),
       gone = t.old.list.length ? Fl.boxes.batch(kit, t.old.list, { tile: 30, turns: 0 }) : null
     if (gone) gone.leaves = true
-    return { ...plan, R, cell, heart, far, help, batch, gone, before, after: t.m.list, lamps: t.lamps, cold: t.cold, spots: t.spots, crew: t.crew, moves: t.moves, top: t.top, scene, boxes: t.m.list.length + t.old.list.length }
+    return { ...plan, R, cell, heart, far, help, globes: t.globes, batch, gone, before, after: t.m.list, lamps: t.lamps, cold: t.cold, spots: t.spots, crew: t.crew, moves: t.moves, top: t.top, scene, boxes: t.m.list.length + t.old.list.length }
   }
   /** A number between 0 and 1 for two whole ones, always the same. */
   const dice = (a, b) => {
     const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
     return n - Math.floor(n)
   }
-  return { make, hills, dome, surface, dice }
+  return { make, hills, dome, dice }
 })()

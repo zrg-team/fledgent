@@ -44,13 +44,21 @@ body::before {
 .answers article > div::after {
   content: none;
 }
-/* What only works with a script. The table is to be read by everybody. */
+/* What only works with a script. The sample project stays readable. */
 .hint,
-.tool:not(.open),
+#center .acts,
 .cuts,
 .play,
 .corner,
 [data-solve],
 [data-create] {
   display: none !important;
+}
+.growth .progress-story > div {
+  visibility: visible;
+  grid-area: auto;
+  margin-block: 5px;
+}
+.journey button {
+  cursor: default;
 }

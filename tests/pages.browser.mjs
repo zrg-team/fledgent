@@ -20,7 +20,7 @@ const types = {
   '.woff2': 'font/woff2',
 }
 const planets = ['sync', 'memory', 'tasks', 'running', 'credits', 'grow', 'skills', 'nest']
-const chapters = ['top', ...planets, 'center', 'see', 'home', 'film', 'faq', 'get']
+const chapters = ['top', ...planets, 'center', 'see', 'film', 'faq', 'get']
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 
 describe('The landing page', { concurrency: 3 }, () => {
@@ -126,7 +126,7 @@ describe('The landing page', { concurrency: 3 }, () => {
     }
   })
 
-  // Whoever comes sees the sky, the words and the system at once, and never an empty page.
+  // The words, navigation and sky are usable before any external resource arrives.
   for (const [name, options] of [['a desk', {}], ['a phone', phone]])
     test(`needs nothing but the page itself for the first picture on ${name}`, (t) => {
       let go
@@ -134,19 +134,19 @@ describe('The landing page', { concurrency: 3 }, () => {
       return visit(
         t,
         async (page) => {
-          const buttons = page.locator('.hero [data-create]')
+          const buttons = page.locator('.hero .cta[href="#sync"]')
           await buttons.waitFor()
-          const { covers, planets, letters } = await page.evaluate(() => {
-            const b = document.querySelector('#sky > div').getBoundingClientRect(),
-              drawing = [...document.querySelectorAll('#sky svg')].find((s) => s.getBoundingClientRect().width)
+          const { covers, letters } = await page.evaluate(() => {
+            const b = document.querySelector('#sky img').getBoundingClientRect()
             return {
               covers: b.left <= 0 && b.top <= 0 && b.right >= innerWidth && b.bottom >= innerHeight,
-              planets: drawing.querySelectorAll('circle:not(.sun)').length,
               letters: [...document.querySelectorAll('.pixel svg')].filter((s) => s.getBoundingClientRect().height > 20).length,
             }
           })
           assert.ok(covers, 'the sky is as big as the window')
-          assert.equal(planets, 8)
+          assert.ok(await page.locator('#sky img').isHidden(), 'no partial frame while loading')
+          assert.equal(await page.locator('#sky svg, .hero [data-create], .top [href="#skills"]').count(), 0)
+          assert.equal(await page.locator('#spots .spot').count(), planets.length)
           assert.equal(letters, 'needsasun.'.length)
           assert.ok(await page.locator('h1').isVisible())
           // Everything has its place and its colors already.
@@ -156,7 +156,13 @@ describe('The landing page', { concurrency: 3 }, () => {
           assert.ok(x > 0 && y > 200 && y + height < 600)
           const before = await places()
           go()
-          await page.locator('#sky img.here').waitFor()
+          await page.locator('#sky img').waitFor()
+          const poster = await page.locator('#sky img').evaluate(async (img) => {
+            await img.decode()
+            const style = getComputedStyle(img)
+            return [img.currentSrc.split('/').pop(), img.naturalWidth, img.naturalHeight, style.opacity, style.visibility]
+          })
+          assert.deepEqual(poster, [...(options.isMobile ? ['sky-tall.webp', 1536, 4080] : ['sky.webp', 4096, 1952]), '1', 'visible'])
           await page.waitForFunction(() => document.fonts.status === 'loaded' && [...document.styleSheets].some((s) => /page\.css/.test(s.href)))
           // And nothing jumps when the rest of it arrives.
           for (const [i, top] of (await places()).entries()) assert.ok(Math.abs(top - before[i]) <= 3, `${top} and ${before[i]}`)
@@ -170,22 +176,17 @@ describe('The landing page', { concurrency: 3 }, () => {
       visit(
         t,
         async (page) => {
-          const far = await page.evaluate(() => {
+          // The center and scale of the actual poster must match the live camera on both axes.
+          const offset = await page.evaluate(() => {
             const { stage } = Fl.page,
-              drawing = [...document.querySelectorAll('#sky svg')].find((s) => s.getBoundingClientRect().width),
-              b = drawing.getBoundingClientRect(),
-              k = b.width / drawing.viewBox.baseVal.width
-            stage.stop()
-            for (const o of stage.space.orbits) o.angle = Fl.orbits[o.id].from
-            stage.still(0)
-            return [{ id: 'sun', at: [0, 0, 0] }, ...stage.planets].map((p) => {
-              const circle = drawing.querySelector(p.air ? `[fill="${p.air}"]` : '.sun'),
-                [x, y] = stage.where(p.at) ?? []
-              // A phone does not show all of them.
-              return [p.id ?? p.air, x == null ? 0 : Math.round(Math.hypot(b.left + circle.cx.baseVal.value * k - x, b.top + circle.cy.baseVal.value * k - y))]
-            })
+              image = document.querySelector('#sky img'),
+              b = image.getBoundingClientRect(),
+              tall = image.currentSrc.endsWith('sky-tall.webp'),
+              [sx, sy, units] = tall ? [0.5, 0.72, 180] : [0.636, 0.505, 504],
+              [x, y, depth] = stage.where([0, 0, 0])
+            return Math.max(Math.abs(b.left + b.width * sx - x), Math.abs(b.top + b.height * sy - y), Math.abs(b.width - stage.sizeOf(units, depth)))
           })
-          for (const [who, pixels] of far) assert.ok(pixels <= 2, `${who} is ${pixels} pixels beside its picture`)
+          assert.ok(offset <= 2, 'the camera moved ' + offset + ' pixels')
         },
         options,
       ))
@@ -196,7 +197,7 @@ describe('The landing page', { concurrency: 3 }, () => {
     return visit(
       t,
       async (page) => {
-        await page.locator('.hero [data-create]').click()
+        await page.locator('#center [data-create]').click()
         assert.equal(await page.locator('dialog.win').count(), 0)
         go()
         await page.locator('dialog.win', { hasText: 'Start a new one' }).waitFor()
@@ -205,19 +206,95 @@ describe('The landing page', { concurrency: 3 }, () => {
     )
   })
 
+  test('starts with the problems and offers a demo after all eight', (t) =>
+    visit(t, async (page) => {
+      await page.locator('.hero .cta[href="#sync"]').click()
+      await at(page, 'sync')
+      assert.equal(await page.locator('dialog[open]').count(), 0)
+      assert.equal(await page.locator('#skills .eyebrow').textContent(), 'Problem 7 of 8')
+      assert.match(await page.locator('#skills p[data-after]').textContent(), /MCP/)
+      for (const [i, id] of planets.entries()) {
+        assert.equal(await page.locator('#' + id + ' .next').getAttribute('href'), '#' + (planets[i + 1] ?? 'center'))
+      }
+      assert.equal(await page.locator('.planet a[href="#center"]').count(), 8)
+      await page.locator('#sync .problem-nav a').click()
+      await at(page, 'center')
+      await to(page, 'nest')
+      await page.locator('#nest .next').click()
+      await at(page, 'center')
+      await page.locator('#center .start').click()
+      await button(page, 'Choose folder').waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('dialog.win').waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('.start:visible').count(), 2)
+    }))
+
+  for (const [name, options] of [['desktop', {}], ['phone', phone]])
+    test('shows how one decision changes the next task on ' + name, (t) =>
+      visit(t, async (page) => {
+        await to(page, 'center')
+        await at(page, 'center')
+        const project = page.locator('#center')
+        assert.equal(await project.locator('.eyebrow').textContent(), 'A new era of project management')
+        assert.equal(await project.locator('h2').textContent(), 'You lead the project. It grows with you.')
+        const steps = project.locator('.journey button')
+        const story = project.locator('.progress-story > div:visible')
+        const y = (await project.locator('.start').boundingBox()).y
+        for (const [i, text] of ['Stop duplicate orders', 'Write a failing test', 'before fixing refunds'].entries()) {
+          await steps.nth(i).click()
+          assert.equal(await steps.nth(i).getAttribute('aria-pressed'), 'true')
+          assert.equal(await story.count(), 1)
+          assert.ok((await story.textContent()).includes(text))
+          assert.equal((await project.locator('.start').boundingBox()).y, y)
+        }
+        assert.equal(await page.locator('dialog[open]').count(), 0)
+      }, options))
+
+  for (const [name, options] of [['desktop', {}], ['phone', phone]])
+    test('snaps to each problem and solution on ' + name, (t) =>
+      visit(t, async (page) => {
+        for (const id of [...planets, 'center', 'see']) {
+          const error = await page.evaluate((id) => {
+            const c = Fl.page.story.named(id)
+            scrollTo({ top: c.start - 42, behavior: 'instant' })
+            return Math.abs(scrollY - c.start)
+          }, id)
+          assert.ok(error < 2, id + ' stopped ' + error + 'px away')
+          await at(page, id)
+        }
+        // A reader can still stop between the questions.
+        const offset = await page.evaluate(() => {
+          const y = Fl.page.story.named('faq').start + 80
+          scrollTo({ top: y, behavior: 'instant' })
+          return Math.abs(scrollY - y)
+        })
+        assert.ok(offset < 2)
+      }, options))
+
+  test('a short wheel gesture advances one planet in either direction', (t) =>
+    visit(t, async (page) => {
+      for (const [direction, id] of [[1, 'sync'], [1, 'memory'], [-1, 'sync']]) {
+        await page.mouse.wheel(0, direction * 100)
+        await page.waitForFunction((id) => Math.abs(scrollY - Fl.page.story.named(id).start) < 2, id)
+        await at(page, id)
+      }
+    }))
+
   test('fits every window', (t) =>
     visit(t, async (page) => {
       for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1366, 650], [1920, 1080]]) {
         await page.setViewportSize({ width, height })
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width} wide`)
         // Not the copies that the page draws at the start where nobody sees them.
-        const wide = await page.evaluate(() => [...document.querySelectorAll(':is(.tool, .same, .tabs, .issues, .chapter .acts):not(.early *)')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className))
+        const wide = await page.evaluate(() => [...document.querySelectorAll(':is(.tool, .journey, .progress-story, .summary, .issues, .chapter .acts):not(.early *)')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className))
         assert.deepEqual(wide, [], `wider than its place, ${width} wide`)
         await page.evaluate(() => scrollTo({ top: 1e6, behavior: 'instant' }))
-        const last = await page.locator('#get .cta').first().boundingBox()
-        assert.ok(last.y > 0 && last.y + last.height < height, `the download is there at the very end, ${width} wide`)
+        for (const selector of ['#get .start', '#get [data-get]']) {
+          const last = await page.locator(selector).boundingBox()
+          assert.ok(last.y > 0 && last.y + last.height < height, selector + ' is in view at ' + width)
+        }
         await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
-        assert.ok(await page.locator('.hero [data-create]').isVisible())
+        assert.ok(await page.locator('.hero .cta[href="#sync"]').isVisible())
       }
     }))
 
@@ -226,11 +303,13 @@ describe('The landing page', { concurrency: 3 }, () => {
       const seen = new Set()
       const high = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
       await page.mouse.move(900, 400)
-      for (let y = 0; y < high; y += 260) {
+      // A wheel gesture can travel less than its delta while a snap is settling. Read the actual position.
+      let y = 0
+      for (let i = 0; y < high - 1 && i < Math.ceil(high / 260) * 2; i++) {
         await page.mouse.wheel(0, 260)
         await page.waitForTimeout(50)
         // Between two chapters, too: the camera knows where it is, and the picture is not black.
-        const { id, light, lost } = await page.evaluate(() => {
+        const { id, light, lost, position } = await page.evaluate(() => {
           const { stage, story } = Fl.page,
             { gl } = stage.R.kit,
             pixel = new Uint8Array(4)
@@ -240,13 +319,45 @@ describe('The landing page', { concurrency: 3 }, () => {
             gl.readPixels((gl.drawingBufferWidth * i) / 6, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
             light += pixel[0] + pixel[1] + pixel[2]
           }
-          return { id: story.now.id, light, lost: Object.values(stage.camera.now).flat().some((v) => Number.isNaN(v)) }
+          return { id: story.now.id, position: scrollY, light, lost: Object.values(stage.camera.now).flat().some((v) => Number.isNaN(v)) }
         })
+        y = position
         seen.add(id)
         assert.equal(lost, false, `the camera got lost at ${y}, near ${id}`)
         assert.ok(light > 40, `it is dark at ${y}, near ${id}`)
       }
+      assert.ok(y >= high - 1, 'the wheel reaches the footer')
       assert.deepEqual([...seen], chapters)
+    }))
+
+  test('each planet and the sun have continuous indexed surfaces with smooth normals', (t) =>
+    visit(t, async (page) => {
+      const bodies = await page.evaluate(() => {
+        const { R, planets, center } = Fl.page.stage, { gl } = R.kit
+        const inspect = (body) => {
+          const part = body.parts[0]
+          gl.bindVertexArray(part.vao)
+          gl.bindBuffer(gl.ARRAY_BUFFER, gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING))
+          const data = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4)
+          gl.getBufferSubData(gl.ARRAY_BUFFER, 0, data)
+          const indices = gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER, gl.BUFFER_SIZE) / 2
+          gl.bindVertexArray(null)
+          let bad = 0
+          for (let i = 0; i < data.length; i += 6) {
+            const radius = Math.hypot(data[i], data[i + 1], data[i + 2])
+            const normal = Math.hypot(data[i + 3], data[i + 4], data[i + 5])
+            if (!(radius <= part.radius + .001 && Math.abs(normal - 1) < .001)) bad++
+          }
+          return { vertices: data.length / 6, triangles: indices / 3, bad }
+        }
+        return [...planets.map((p) => p.globes[0]), center.world.batches.find((b) => b.bright)].map(inspect)
+      })
+      assert.equal(bodies.length, planets.length + 1)
+      for (const { vertices, triangles, bad } of bodies) {
+        assert.ok(vertices >= 3000)
+        assert.equal(triangles, 2 * vertices - 4, 'closed triangulated sphere')
+        assert.equal(bad, 0)
+      }
     }))
 
   test('is a solar system: the planets go around the sun, the closer the faster', (t) =>
@@ -325,8 +436,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       await at(page, 'memory')
       await page.locator('#map a').nth(8).click()
       await at(page, 'center')
-      // From what all of them share one gets to the planet about it.
-      await page.locator('.same a', { hasText: 'MCP' }).click()
+      await page.locator('#map a[href="#skills"]').click()
       await at(page, 'skills')
       // With the keyboard one goes on reading there.
       await to(page, 'top')
@@ -355,8 +465,12 @@ describe('The landing page', { concurrency: 3 }, () => {
 
   test('starts a new project, and the ship solves every planet', (t) =>
     visit(t, async (page) => {
-      await page.locator('.hero [data-create]').click()
+      await to(page, 'get')
+      await page.locator('#get .start').click()
       await create(page, 'corner-bakery', 'A bakery that takes orders for Fridays.')
+      assert.equal(await page.locator('.start:visible').count(), 0)
+      assert.ok(await page.locator('#get [data-get]:not(.glass)').isVisible())
+      assert.ok(await page.locator('#get [data-create].glass').isVisible())
       assert.equal(await page.locator('#hud .bar span').textContent(), '0 of 8')
       // The ship is where the pointer is, and never behind the row of planets.
       const row = await page.locator('#hud').boundingBox()
@@ -373,9 +487,12 @@ describe('The landing page', { concurrency: 3 }, () => {
       assert.equal(await page.locator('#solved .checks li').count(), 3)
       await button(page, 'Next planet', '#solved').click()
       await solved(page, 2, 'Told once. Known by all.')
-      await button(page, 'All planets', '#solved').click()
+      await page.locator('#solved .x').click()
       await button(page, 'Solve all', '#hud').click()
-      await page.locator('#ready').waitFor()
+      await page.locator('#ready').waitFor({ timeout: 2000 })
+      await good(page, 8)
+      assert.deepEqual(await page.locator('#ready .fixes b').allTextContents(), ['Rules', 'Memory', 'Tasks', 'Sessions', 'Limits', 'Lessons', 'Skills & MCP', 'Growth'])
+      assert.equal(await page.evaluate(() => Fl.page.stage.camera.goal.on == null), true)
       assert.equal(await page.locator('#ready h2').textContent(), 'corner-bakery is ready')
       await button(page, 'What are we building?', '#ready').click()
       assert.equal(await page.locator('#ready .said').textContent(), 'All eight planets: A bakery that takes orders for Fridays.')
@@ -386,14 +503,14 @@ describe('The landing page', { concurrency: 3 }, () => {
       assert.equal(await page.locator('.bakery p').textContent(), 'Saturday pickup · 1 loaf')
       await page.keyboard.press('Escape')
       await page.locator('#try').waitFor({ state: 'hidden' })
-      await button(page, 'Show me the window', '#ready').click()
+      await button(page, 'Why try Fledgent?', '#ready').click()
       await at(page, 'see')
-      assert.equal(await page.locator('#panel .bar b').textContent(), 'corner-bakery')
+      assert.ok(await page.locator('#see [data-get]').isVisible())
     }))
 
   test('has Fledgent in the middle, and a world for the project', (t) =>
     visit(t, async (page) => {
-      await page.locator('.hero [data-create]').click()
+      await page.locator('#center [data-create]').click()
       await create(page, 'corner-bakery', 'A bakery that takes orders for Fridays.')
       // The project gets a world beside the sun. Its name is below it, like the ones of the planets.
       await page.waitForFunction(() => {
@@ -414,6 +531,42 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.waitForFunction(() => window.eval('Fl.page.stage').project.state.parts >= 1)
       assert.equal(await page.evaluate(() => Math.round(window.eval('Fl.page.stage').center.state.parts)), 1)
     }))
+
+  test('skips setup on a problem and finishes from the detail in one click', (t) =>
+    visit(t, async (page) => {
+      await to(page, 'skills')
+      await page.locator('#skills [data-solve]').click()
+      await button(page, 'Skip setup').click()
+      await page.locator('#solved').waitFor({ timeout: 2000 })
+      await button(page, 'Skip to end', '#solved').click()
+      await page.locator('#ready').waitFor({ timeout: 2000 })
+      assert.equal(await page.locator('#ready .fixes li').count(), 8)
+      await good(page, 8)
+      await page.waitForTimeout(2100)
+      assert.ok(await page.locator('#ready').isVisible())
+      assert.equal(await page.evaluate(() => Fl.page.stage.camera.goal.on == null), true)
+      await page.locator('#ready .x').click()
+      await to(page, 'center')
+      await at(page, 'center')
+      assert.ok(await page.locator('#center .start').isVisible())
+      assert.ok(await page.locator('#get .start').isVisible())
+      assert.match(await page.locator('#center .progress-story > div:visible').textContent(), /orbit-shop.*Write a failing test/)
+      await page.locator('#center .journey button').first().click()
+      assert.match(await page.locator('#center .progress-story > div:visible').textContent(), /Stop duplicate orders at checkout/)
+    }))
+
+  test('can read and close the recap on a short phone', (t) =>
+    visit(t, async (page) => {
+      await to(page, 'memory')
+      await page.locator('#memory [data-solve]').tap()
+      await button(page, 'Skip setup').tap()
+      await button(page, 'Skip to end', '#solved').tap()
+      await page.locator('#ready').waitFor()
+      assert.equal(await page.locator('#ready .fixes li:visible').count(), 8)
+      assert.ok(await page.locator('#ready').evaluate((el) => el.scrollWidth <= el.clientWidth))
+      await page.locator('#ready .x').tap({ timeout: 2500 })
+      await page.locator('#ready').waitFor({ state: 'hidden' })
+    }, { ...phone, viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' }))
 
   test('opens a folder, begins where one clicked and goes on in the chapters', (t) =>
     visit(t, async (page) => {
@@ -442,29 +595,24 @@ describe('The landing page', { concurrency: 3 }, () => {
       await good(page, 2)
     }))
 
-  test('runs the system from the small window', (t) =>
-    visit(t, async (page) => {
-      await to(page, 'see')
-      await button(page, 'Call the comet', '#panel').click()
-      await page.locator('#panel .lane:last-child .card', { hasText: 'Call the comet' }).waitFor()
-      await button(page, 'Running', '#panel').click()
-      await button(page, 'Violet', '#panel').click()
-      assert.match(await page.locator('#panel .asks p span').textContent(), /^Very royal\./)
-      await button(page, 'Memory', '#panel').click()
-      await button(page, 'The port is 3000.', '#panel').click()
-      await page.locator('#air .say span', { hasText: 'The port is 3000. It was always 3000.' }).first().waitFor()
-      await button(page, 'Skills', '#panel').click()
-      await button(page, 'Test it', '#panel').click()
-      await button(page, 'Publish', '#panel').click()
-      assert.equal(await page.locator('#panel .row em.good').count(), 2)
-      // One switch, and the server is there for all of them.
-      await button(page, /^MCP$/, '#panel').click()
-      const plug = page.getByRole('switch', { name: 'Telescope for the whole project' })
-      assert.equal(await plug.getAttribute('aria-checked'), 'false')
-      await plug.click()
-      assert.equal(await plug.getAttribute('aria-checked'), 'true')
-      await page.locator('#air .say span', { hasText: 'I can see a comet!' }).first().waitFor()
-    }))
+  for (const [name, options] of [['desktop', {}], ['phone', phone]])
+    test('summarizes the project before the film on ' + name, (t) =>
+      visit(t, async (page) => {
+        await to(page, 'see')
+        await at(page, 'see')
+        const summary = page.locator('#see')
+        assert.equal(await summary.locator('h2').textContent(), 'Why try Fledgent?')
+        assert.deepEqual(await summary.locator('li b').allTextContents(), ['Switch tools freely', 'Your project learns', 'No extra API key'])
+        assert.equal(await summary.locator('.clients canvas:visible').count(), 3)
+        assert.match(await summary.locator('li').first().textContent(), /Claude Code, Codex and OpenCode/)
+        assert.equal(await summary.locator('[data-get]').getAttribute('href'), await page.locator('#get [data-get]').getAttribute('href'))
+        assert.equal(await page.locator('#center + #see + #film').count(), 1)
+        const bounds = await summary.locator('.words').boundingBox()
+        assert.ok(bounds.y >= 54 && bounds.y + bounds.height < page.viewportSize().height)
+        await summary.getByRole('link', { name: /Watch demo/ }).click()
+        await at(page, 'film')
+        await page.waitForFunction(() => document.querySelector('#video').currentTime > 0)
+      }, options))
 
   test('plays the film from any of its parts', (t) =>
     visit(t, async (page) => {
@@ -479,15 +627,16 @@ describe('The landing page', { concurrency: 3 }, () => {
     visit(
       t,
       async (page) => {
-        await page.locator('.hero [data-create]').tap()
+        await page.locator('#center [data-create]').tap()
         await create(page, 'pocket-shop', 'A shop for very small things.')
         await page.locator('#hud li button').nth(5).tap()
         await page.locator('#solved h2', { hasText: 'Say it once. It stays.' }).waitFor()
         // The card has the lower part for itself.
         assert.equal(await page.locator('#hud').isVisible(), false)
-        await button(page, 'All planets', '#solved').tap()
-        await button(page, 'Solve all', '#hud').tap()
-        await page.locator('#ready').waitFor()
+        await button(page, 'Skip to end', '#solved').tap()
+        await page.locator('#ready').waitFor({ timeout: 2000 })
+        await good(page, 8)
+        assert.equal(await page.locator('#ready .fixes li:visible').count(), 8)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       },
       phone,
@@ -498,7 +647,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       t,
       async (page) => {
         await named(page, 'the first picture')
-        await page.locator('.hero [data-create]').tap()
+        await page.locator('#center [data-create]').tap()
         await button(page, 'Choose folder').waitFor()
         await named(page, 'the first step')
         await button(page, 'Choose folder').tap()
@@ -515,16 +664,14 @@ describe('The landing page', { concurrency: 3 }, () => {
         await page.locator('#hud li button').first().tap()
         await page.locator('#solved h2').waitFor()
         await named(page, 'a solved planet')
-        await button(page, 'All planets', '#solved').tap()
+        await page.locator('#solved .x').tap()
         await button(page, 'Solve all', '#hud').tap()
         await page.locator('#ready').waitFor()
         await named(page, 'the project is ready')
-        await button(page, 'Show me the window', '#ready').tap()
+        await button(page, 'Why try Fledgent?', '#ready').tap()
         await at(page, 'see')
-        for (const tab of await page.locator('#panel .tabs button').all()) {
-          await tab.tap()
-          await named(page, await tab.textContent())
-        }
+        await named(page, 'the project summary')
+        assert.ok(await page.locator('#see .to-film').isVisible())
       },
       phone,
     ))
@@ -533,7 +680,7 @@ describe('The landing page', { concurrency: 3 }, () => {
     visit(
       t,
       async (page) => {
-        await page.locator('.hero [data-create]').click()
+        await page.locator('#center [data-create]').click()
         await create(page, 'quiet-clock')
         await page.locator('#hud li button').nth(1).click()
         await solved(page, 1, 'Told once. Known by all.')
@@ -553,7 +700,7 @@ describe('The landing page', { concurrency: 3 }, () => {
           await page.locator('.spot', { hasText: 'Out of credits' }).click()
           assert.ok((await page.locator('#credits h2').boundingBox()).y < 400)
           await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
-          await page.locator('.hero [data-create]').click()
+          await page.locator('#center [data-create]').click()
           await create(page, 'paper-plane')
           await page.locator('#hud li button').first().click()
           await solved(page, 1, 'One set of rules.')
@@ -580,7 +727,7 @@ describe('The landing page', { concurrency: 3 }, () => {
         const { x, y, width, height } = await spot.boundingBox()
         assert.ok(x > 0 && y > 0 && x + width < 1366 && y + height < 768, await spot.textContent())
       }
-      await page.locator('.hero [data-create]').click()
+      await page.locator('#center [data-create]').click()
       await create(page, 'paper-plane')
       await button(page, 'Solve all', '#hud').click()
       await page.locator('#ready').waitFor()
@@ -601,12 +748,13 @@ describe('The landing page', { concurrency: 3 }, () => {
       t,
       async (page) => {
         assert.ok(await page.locator('h1').isVisible())
-        assert.equal(await page.locator('[data-create]:visible, [data-solve]:visible, .tool:not(.open):visible, .corner:visible').count(), 0)
+        assert.equal(await page.locator('[data-create]:visible, [data-solve]:visible, .corner:visible').count(), 0)
         assert.equal(await page.locator('.spot:visible').count(), 8)
         assert.equal(await page.locator('.issue:visible').count(), 24)
-        // What all of them share: five things, and each one for every client of today.
-        assert.equal(await page.locator('.same tbody tr:visible').count(), 5)
-        assert.equal(await page.locator('.same tbody .yes:visible').count(), 15)
+        assert.equal(await page.locator('#center .progress-story > div:visible').count(), 3)
+        assert.equal(await page.locator('#center .journey button:disabled').count(), 3)
+        assert.equal(await page.locator('#see li:visible').count(), 3)
+        assert.ok(await page.locator('#video[controls]').isVisible())
         assert.match(await page.locator('#names').textContent(), /\w+ and \w+/)
       },
       { ...phone, javaScriptEnabled: false, live: false },

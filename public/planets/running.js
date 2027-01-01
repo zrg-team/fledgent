@@ -10,19 +10,7 @@ Fl.plans.push({
   heart: [0, 14, 1.6],
   // Where Fledgent comes down, and with what.
   help: { x: -5.5, z: 8.1, tool: 'screen' },
-  paint(t) {
-    const soft = Fl.planet.hills(53)
-    return (x, y, z, up) => {
-      const n = soft(x * 0.15, y * 0.15, z * 0.15) * 0.7 + soft(x * 0.42, y * 0.42, z * 0.42) * 0.3
-      if (up && y > 9.4) return '#7e8db4'
-      if (up && y > 7.4) return n > 0.5 ? '#6f9bd6' : '#5b86c9'
-      // The biggest one has bands of clouds, and a storm.
-      const storm = z > 0 ? Math.hypot((x - 3.4) / 3.3, (y + 2.6 + n) / 1.7) : 9
-      if (storm < 1) return storm < 0.55 ? '#ffb08a' : '#ffd2b0'
-      const band = Math.sin(y * 0.98 + n * 3.4 + x * 0.05) + (n - 0.5) * 0.9
-      return band > 0.62 ? '#e6effb' : band > 0.16 ? '#9cc3ef' : band > -0.3 ? '#5f92da' : band > -0.72 ? '#3f6fc2' : '#31569f'
-    }
-  },
+  pattern: 'storm', colors: ['#31569f', '#5f92da', '#d5ebff', '#ffa67b', '#7e8db4'],
   draw(t) {
     const { m, r, top, lamp } = t,
       { turn, spin, PI, TAU, random } = Fl.math,
@@ -32,7 +20,7 @@ Fl.plans.push({
       moons = [[77, 0.1, X, 0.34, 0.4], [78, 0.16, Z, 0.22, 2.7], [79, -0.12, X, 0.15, 4.6]]
 
     // ---- Streets ------------------------------------------------------------------------------------------------------------
-    m.disc(0, F - 0.3, -0.6, 7.6, 0.45, '#8e9cc2', 'stone', { cell: 0.8 })
+    t.platform(0, F - 0.3, -0.6, 7.6, 0.45, '#8e9cc2')
     t.grows(() => {
       for (const x of [-3.5, 3.5]) m.box(x, F + 0.14, -0.8, 1.1, 0.08, 11.6, '#4d5878', 'flat')
       for (const z of [-4, 0.9]) m.box(0, F + 0.15, z, 13.4, 0.08, 1.1, '#4d5878', 'flat')
@@ -54,7 +42,7 @@ Fl.plans.push({
       [5, -6, 1.9, 8.4, '#f2a2c8', [1.4, -1.2, 1.2]],
     ]
     plots.forEach(([x, z, w, h, hex, away], k) => {
-      const y = top(x, z) < F ? top(x, z) : F + 0.1,
+      const y = top(x, z),
         q = random(k * 7 + 3)
       t.comes(() => {
         m.box(x, y - 0.5, z, w + 0.3, 0.7, w + 0.3, '#c4cde4', 'stone')
@@ -165,7 +153,7 @@ Fl.plans.push({
       { at: [-6.5, top(-6.5, 2.4), 2.4], sign: 2, act: 'ask', look: -1, then: { act: 'wave' } },
       { at: [-3.4, F + 0.15, 0.8], sign: 0, act: 'walk', path: [[-3.4, 0.8], [3.4, 1]], then: { act: 'walk', path: [[-6.6, 0.9], [6.6, 0.9]] } },
       { at: [3.6, F + 0.15, 2.4], sign: 1, act: 'hammer', look: 1, then: { act: 'walk', path: [[3.5, 5], [3.5, -4]] } },
-      { at: [-4, F + 0.15, 5.4], sign: 1, act: 'walk', path: [[-4, 5.4], [-2.6, 6.6]], then: { at: [0, F + 0.2, 1.1], act: 'wave' } },
+      { at: [-4, F + 0.15, 5.4], sign: 1, act: 'walk', path: [[-4, 5.4], [-2.6, 6.2]], then: { at: [0, F + 0.2, 1.1], act: 'wave' } },
       { at: [5.4, top(5.4, 5.6), 5.6], sign: 2, act: 'stand', look: -1, then: { act: 'cheer' } },
       { at: [7.3, top(7.3, 0.8), 0.8], sign: 0, act: 'hammer', look: -1, then: { act: 'cheer' } },
     )

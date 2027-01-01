@@ -147,6 +147,179 @@ vec3 edgeOf(vec3 own) {
 }
 `
 
+  const globeVertex = `
+${frame}
+${planet}
+layout(std140) uniform Groups { vec4 uGroup[768]; };
+layout(location = 0) in vec3 aPoint;
+layout(location = 1) in vec3 aNormal;
+uniform vec4 uBody; // center in the planet's coordinates, w is the moving group
+#ifndef DEPTH
+out vec3 vAt, vPoint, vNormal;
+#endif
+void main() {
+  int g = int(uBody.w) * 3;
+  vec4 move = uGroup[g], roll = uGroup[g + 1];
+  vec3 pivot = uGroup[g + 2].xyz;
+  vec3 world = placed(pivot + move.xyz + turned(roll, (aPoint + uBody.xyz - pivot) * move.w));
+#ifdef DEPTH
+  gl_Position = uShade * vec4(world, 1.);
+  gl_Position.xyz = gl_Position.xyz * 2. - 1.;
+#else
+  gl_Position = uView * vec4(world, 1.);
+  vAt = world;
+  vPoint = aPoint;
+  vNormal = turned(uRoll, turned(roll, aNormal));
+#endif
+}
+`
+  const globeFragment = `
+${frame}
+${planet}
+${keep}
+${light}
+uniform float uPattern;
+uniform vec3 uLow, uMid, uHigh, uAccent, uCrown;
+uniform vec3 uHot, uGlow;
+in vec3 vAt, vPoint, vNormal;
+out vec4 color;
+// The board wraps around sixteen meridians. Each cell routes its traces back to the
+// same points on the opposite sides, including where longitude wraps at the back.
+float ink(float d, float width, float aa) {
+  return 1. - smoothstep(width - aa, width + aa, d);
+}
+vec3 circuit(vec3 p, float front, out vec3 emission) {
+  vec3 dir = normalize(p);
+  vec2 grid = vec2(atan(dir.x, dir.z), asin(clamp(dir.y, -1., 1.))) * (16. / 6.2831853);
+  vec2 id = floor(grid + .5), q = grid - id;
+  id.x = mod(id.x, 16.);
+  // Filter in surface units. Differentiating the wrapped coordinates would leave a seam.
+  float px = max(.001, length(fwidth(p)) * .14);
+  float fade = (1. - smoothstep(.018, .065, px)) * (1. - smoothstep(.82, .98, abs(dir.y)));
+  float a = hash(id + 17.), b = hash(id + 54.);
+  vec2 d = abs(q);
+  float rim = .5 - max(d.x, d.y);
+  vec3 board = mix(uLow, uMid, .3 + .38 * a + .22 * front);
+  board *= 1. - .35 * ink(rim, .004, px);
+  board += vec3(.012, .026, .047) * ink(abs(rim - .014), .003, px);
+  // Paired copper and cyan paths, with 45 degree bends on their way to the next socket.
+  vec2 bend = clamp(.21 - abs(d.yx - .255), 0., .116);
+  vec2 route = q - bend * sign(vec2(a, b) - .5);
+  vec2 path = abs(route);
+  float mainLine = min(path.x, path.y);
+  float rail = min(abs(path.x - .053), abs(path.y - .053));
+  float pad = length(q);
+  float trace = ink(mainLine, .009, px);
+  float pair = ink(rail, .004, px) * fade;
+  float ring = ink(abs(pad - .087), .01, px);
+  float core = ink(pad, .034, px);
+  vec3 metal = mix(uHigh, uAccent, 1. - smoothstep(.22, .77, abs(grid.y)));
+  board = mix(board, uHigh * .34, pair);
+  board = mix(board, metal * .74, trace);
+  board = mix(board, uLow * .45, ink(pad, .09, px));
+  trace *= 1. - ink(pad, .087, px);
+  board = mix(board, uAccent, ring);
+  // Smaller traces end at plated through-holes inside each quadrant.
+  vec2 v = d - .24;
+  float wire = abs(v.x + clamp(v.y, -.085, .085));
+  float line = ink(wire, .005, px) * ink(abs(v.y), .119, px);
+  float hole = length(vec2(wire, abs(v.y) - .119));
+  float via = ink(abs(hole - .018), .006, px);
+  float dots = ink(length(fract(q * 16. + .5) - .5), .085, px * 16.);
+  board += fade * (uHigh * (.16 * line + .18 * via) + vec3(.06) * dots);
+  emission = metal * (trace * .51 + pair * .09 + core * 1.6) + uAccent * (ring * .33 + via * fade * .45);
+  emission *= smoothstep(.02, .3, front) * (1. - smoothstep(.82, .99, abs(dir.y)));
+  return board;
+}
+void main() {
+  vec3 n = normalize(vNormal), view = normalize(uEye.xyz - vAt);
+  float front = clamp(dot(n, view), 0., 1.);
+  if (uPattern < 0.) {
+    // Flowing layers of hot gas, sampled on the sphere so the texture has no seam.
+    float t = uEye.w;
+    vec3 p = vPoint + .55 * sin(vPoint.zxy * .53 + t * .22);
+    float a = noise3(p * .28 + vec3(.12, -.08, .06) * t);
+    float b = noise3(p * .77 - vec3(.18, .12, -.15) * t + a);
+    float fine = noise3(p * 1.95 + vec3(-.34, .26, .30) * t + b);
+    float heat = smoothstep(.22, .78, .48 * a + .32 * b + .2 * fine);
+    vec3 fire = mix(uGlow, uHot, .04 + .68 * heat + .16 * front);
+    fire *= .83 + .55 * heat + uHere.w * .15;
+    fire += uGlow * pow(1. - front, 2.) * 1.6;
+    color = vec4(kept(fire), 1.);
+    return;
+  }
+  vec3 own = home(vAt);
+  if (uPattern == 7.) {
+    float rim = ink(abs(vPoint.y), .029, max(.004, fwidth(vPoint.y) * .65));
+    vec3 glow = edgeOf(own) + uAccent * rim * .58;
+    color = vec4(kept(lit(vAt, n, n, pale(uLow, own), .45, glow)), 1.);
+    return;
+  }
+  if (uPattern == 5.) {
+    vec3 emissive;
+    vec3 board = circuit(vPoint, front, emissive);
+    vec3 glow = edgeOf(own) * (.35 + board) + emissive * mix(.52, 1., ordered(own));
+    glow += uAir.rgb * pow(1. - front, 3.) * .22;
+    color = vec4(kept(lit(vAt, n, n, board, .42, glow)), 1.);
+    return;
+  }
+  // Paint at the pixel, independent of the number of triangles in a phone or desktop mesh.
+  vec3 p = vPoint;
+  float detail = noise3(p * 1.2);
+  float h = noise3(p * .16 + 7.) * .67 + noise3(p * .45) * .26 + detail * .07;
+  // Small ridges become visible on approach and disappear before they can shimmer in orbit.
+  float pixel = length(fwidth(p));
+  float near = 1. - smoothstep(.08, .32, pixel);
+  float grain = 0.;
+  if (near > 0.) {
+    grain = (noise3(p * 3.6 + detail) - .5) * .64 + (noise3(p * 8.3) - .5) * .36;
+    h += grain * .056 * near;
+  }
+  float flow = p.y * .87 + h * 6. + p.x * .12;
+  float band = sin(flow + .17 * sin(3. * flow + p.z * .61));
+  float cap = smoothstep(6.9, 8.4, p.y + h * 1.4);
+  vec3 base = mix(uLow, uMid, smoothstep(.27, .52, h));
+  base = mix(base, uHigh, smoothstep(.5, .68, h));
+  if (uPattern == 0.) {
+    // Contour the mineral and grass colors, with a narrow vein between adjacent layers.
+    float level = h * 6. + .16 * detail;
+    float vein = abs(fract(level + .5) - .5);
+    float terrace = floor(level) + smoothstep(.83, 1., fract(level));
+    float value = mix(h, (terrace + .45) / 6., .42 * near);
+    base = mix(uLow, uMid, smoothstep(.24, .52, value));
+    base = mix(base, uHigh, smoothstep(.51, .73, value));
+    base += .24 * near * uAccent * ink(vein, .015, max(.009, fwidth(level) * .5));
+  } else if (uPattern == 1.) {
+    // Sandstone strata and green banks above the canyon.
+    float layers = p.y * 2.35 + h * 6.5 + .25 * detail;
+    float rock = sin(layers);
+    base = mix(uLow, uMid, smoothstep(-.88, -.4, rock));
+    base = mix(base, uHigh, smoothstep(.5, .8, rock));
+    float bank = smoothstep(3.4, 4.6, abs(p.x - .9 * sin(p.z * .28)));
+    base *= 1. + near * (.07 * sin(layers * 4.5) + .05 * sin(layers * 9.));
+    base = mix(base, mix(uAccent, uCrown, h), max(cap * bank, smoothstep(.544, .57, h)));
+  } else if (uPattern >= 2. && uPattern <= 4.) {
+    // Sand dunes or moving bands of cloud.
+    base = mix(uLow, uMid, smoothstep(-.8, .05, band));
+    base = mix(base, uHigh, smoothstep(.18, .94, band));
+    base *= 1. + near * .09 * sin(flow * 9. + .35 * detail);
+    if (uPattern == 3. && p.z > 0.) {
+      float r = length((p.xy - vec2(3.4, -3.1)) / vec2(3.3, 1.7)) + .25 * (h - .5);
+      base = mix(base, mix(uAccent, uHigh, .6 * r), 1. - smoothstep(.84, 1.04, r));
+    } else base = mix(base, uAccent, smoothstep(.63, .71, h));
+  } else if (uPattern == 6.) {
+    base = mix(base, uAccent, smoothstep(.48, .50, h));
+    base = mix(base, uCrown, smoothstep(.50, .525, h));
+    base = mix(base, vec3(.9, .95, 1.), 1. - smoothstep(-10.8, -9.6, p.y + h));
+  }
+  base = mix(base, uCrown, cap * .8);
+  base = pale(base, own) * (.84 + .32 * detail + .23 * near * grain + uTone.y * .35);
+  vec3 glow = edgeOf(own) * (.35 + base);
+  glow += uAir.rgb * pow(1. - front, 3.) * .16;
+  color = vec4(kept(lit(vAt, n, n, base, .28, glow)), 1.);
+}
+`
+
   /** Boxes are most of the world. Only the three sides that the camera can see are drawn. */
   const boxVertex = `
 ${frame}
@@ -272,7 +445,6 @@ ${frame}
 ${planet}
 ${keep}
 ${light}
-uniform vec3 uHot, uGlow;            // the colors of the project in the middle: its bright places, and the others
 in vec3 vAt, vIn, vHome;
 flat in vec3 vHalf;
 flat in vec4 vColor, vKind, vTurn, vSide;
@@ -288,8 +460,8 @@ void main() {
   vec3 glow = edgeOf(own) * (.35 + base);
 
   if (kind == 9) {
-    // Water: slow blocks of light, and foam at the shore.
-    vec2 cell = floor(vHome.xz * 6.) / 6.;
+    // Water and foam at the shore.
+    vec2 cell = vHome.xz;
     float t = uEye.w;
     float a = noise(cell * 1.3 + vec2(t * .32, t * .21)), b = noise(cell * 2.9 - vec2(t * .27, -t * .36));
     float wave = a * .6 + b * .4;
@@ -307,28 +479,12 @@ void main() {
   }
   if (kind == 10) {
     // A waterfall.
-    vec2 cell = floor(vec2(abs(n.x) > .5 ? vHome.z : vHome.x, vHome.y) * vec2(5., 2.5)) / vec2(5., 2.5);
+    vec2 cell = vec2(abs(n.x) > .5 ? vHome.z : vHome.x, vHome.y);
     float t = uEye.w, w = noise(vec2(cell.x * 5., cell.y * .75 + t * 3.1)) * .6 + noise(vec2(cell.x * 11., cell.y * 1.7 + t * 4.7)) * .4;
     base = mix(base, vec3(.88, .98, 1.), smoothstep(.42, .74, w));
     color = vec4(kept(lit(vAt, normalize(n + vec3(0, .6, 0)), n, base, .5, base * .12 + glow)), 1.);
     return;
   }
-  if (kind == 11) {
-    // The sun burns. Slow clouds of light run over it, in blocks, with cooler places between them. Before there is a
-    // project, much of it is asleep.
-    vec3 cell = floor((vHome - n * .05 + 10.2) / .6), p = cell * .6 - 9.9, v = normalize(uEye.xyz - vAt);
-    float t = uEye.w, awake = uHere.w;
-    float a = noise3(p * .3 + vec3(t * .12, -t * .08, t * .06)), b = noise3(p * .72 - vec3(t * .18, t * .12, -t * .15)), e = noise3(p * 1.5 + vec3(-t * .34, t * .26, t * .3));
-    float heat = smoothstep(.27, .73, a * .24 + b * .42 + e * .34) + (hash3(cell) - .5) * .26;
-    float front = max(dot(turned(vTurn, normalize(p)), v), 0.), spot = smoothstep(.70, .76, noise3(p * .42 + vec3(31., t * .03, 7.)));
-    vec3 c = mix(uGlow, uHot, clamp(heat * .74 + front * .34 - .04, 0., 1.)) * (.9 + .2 * max(dot(turned(vTurn, n), v), 0.) + heat * .5);
-    c = mix(c, uGlow * vec3(.62, .36, .26), spot * .6);
-    // The edge glows, as if one looked through more of the fire there.
-    c = mix(c, uGlow * vec3(.72, .44, .36), (1. - awake) * smoothstep(.5, .22, heat) * .5) + uGlow * pow(1. - front, 2.) * 1.1;
-    color = vec4(kept(c * vKind.x), 1.);
-    return;
-  }
-
   if (kind == 1) {
     // Ground with something that grows on it, and hangs a little over the soil.
     float h = hash(floor(uv * 5.));
@@ -529,20 +685,20 @@ uniform vec4 uGalaxy;    // where a far galaxy is, w: its size
 uniform vec4 uDisc;      // what is above it, w: brightness
 in vec2 uv;
 out vec4 color;
-/** Stars in small squares, as everything here. */
+/** Small round stars with a soft edge, even when smaller than a pixel. */
 vec3 stars(vec2 s, float few, float size, float px) {
   vec2 cell = floor(s), f = s - cell;
   float h = hash(cell + 40.);
   if (h < few) return vec3(0.);
   vec2 at = vec2(hash(cell + 7.), hash(cell + 13.)) * .6 + .2;
   float big = size * (.5 + 1.1 * pow(hash(cell + 3.), 3.)), real = max(big, px * .62);
-  float r = max(abs(f.x - at.x), abs(f.y - at.y));
+  float r = length(f - at);
   float b = (1. - smoothstep(real - px * .5, real + px * .5, r)) * min(1., big * big / (real * real));
   float k = hash(cell + 21.);
   vec3 tone = k < .55 ? vec3(.82, .9, 1.15) : k < .82 ? vec3(1.1, 1., .86) : k < .93 ? vec3(1.1, .74, .6) : vec3(.62, 1.1, .96);
   return tone * b * (.62 + .38 * sin(uEye.w * (.7 + h * 2.6) + h * 90.));
 }
-/** Another galaxy, far away. It turns, and it is made of squares that lie in its plane. */
+/** A distant spiral galaxy. */
 vec3 galaxy(vec3 d) {
   float side = dot(d, uDisc.xyz), k = dot(uGalaxy.xyz, uDisc.xyz) / side;
   if (dot(d, uGalaxy.xyz) < .8 || k <= 0. || k > 6.) return vec3(0.);
@@ -552,12 +708,12 @@ vec3 galaxy(vec3 d) {
   if (r > 1.3) return vec3(0.);
   float a = uEye.w * .012, s = sin(a), q = cos(a);
   g = vec2(q * g.x - s * g.y, s * g.x + q * g.y);
-  vec2 cell = floor(g * 58.), mid = (cell + .5) / 58.;
+  vec2 mid = g;
   float l = length(mid), arm = .5 + .5 * cos(2. * atan(mid.y, mid.x) + 8.5 * log(l + .09));
   float body = exp(-l * 3.1) * (.22 + .78 * arm * arm) * smoothstep(1.2, .45, l);
   float soft = exp(-r * 3.4) * smoothstep(1.3, .2, r);
   vec3 tone = mix(mix(vec3(.22, .5, 1.1), vec3(.9, .42, .95), smoothstep(.2, .8, arm)), vec3(1.2, .82, .5), exp(-l * 6.));
-  float h = hash(cell + 71.);
+  float h = noise(g * 78. + 71.);
   vec3 c = tone * (soft * .26 + body * (.35 + 1.5 * h * h));
   c += tone * step(.93, h) * body * 2.4 * (.6 + .4 * sin(uEye.w * (1. + h * 3.) + h * 50.));
   return c + vec3(1.3, .98, .66) * (exp(-r * r * 150.) * 1.5 + exp(-r * 15.) * .5);
@@ -569,6 +725,7 @@ void main() {
   vec3 c = textureLod(uSpace, way / vec2(6.2831853, 3.1415927) + .5, 0.).rgb;
   c *= c * mix(vec3(.86, .94, 1.08), vec3(1.16, 1.06, 1.1), uSky.y);
   float px = length(fwidth(d)) * .72;
+  c += stars(way * 216. + 21., .963, .089, px * 216.) * .55 * uSky.x;
   c += stars(way * 118., .955, .085, px * 118.) * .8 * uSky.x;
   c += stars(way * 47. + 9., .965, .06, px * 47.) * 1.5 * uSky.x;
   if (uDisc.w > 0.) c += galaxy(d) * uDisc.w;
@@ -630,7 +787,13 @@ void main() {
     float side = .5 + .5 * dot(vQ / max(r, .01), normalize(vSun.xy + .0001));
     a = (r > .985 ? exp(-(r - .985) * 8.5) * smoothstep(1.6, 1.25, r) : smoothstep(.55, .985, r) * .5) * (.16 + .84 * side * side);
     // Only what is behind the planet gets this light, and the planet itself not at all.
-    a *= smoothstep(z - .2 * vSun.z, z + .9 * vSun.z, far);
+    // Feather the depth boundary over one display pixel. A single depth sample leaves
+    // a dotted fringe when the color buffer has several samples per pixel.
+    vec2 o = vec2(.5, .5) / uSize, uv = gl_FragCoord.xy / uSize;
+    vec4 depth = vec4(texture(uDepth, uv - o).r, texture(uDepth, uv + o).r,
+                      texture(uDepth, uv + vec2(o.x, -o.y)).r, texture(uDepth, uv + vec2(-o.x, o.y)).r);
+    a *= .25 * dot(smoothstep(z - .2 * vSun.z, z + .9 * vSun.z,
+                   vec4(away(depth.x), away(depth.y), away(depth.z), away(depth.w))), vec4(1.));
   } else if (vTint.w < 1.5) {
     // The sun: soft light, and long and short flames all around it that move slowly.
     float l = max(1. - r, 0.), t = vSun.x, way = atan(vQ.y, vQ.x);
@@ -930,7 +1093,7 @@ void main() {
 `
 
   return {
-    boxVertex, boxFragment, spriteVertex, spriteFragment, spriteShade, cover, spaceFragment, skyFragment, haloVertex, haloFragment,
+    globeVertex, globeFragment, boxVertex, boxFragment, spriteVertex, spriteFragment, spriteShade, cover, spaceFragment, skyFragment, haloVertex, haloFragment,
     aoFragment, aoBlur, evenFragment, downFragment, upFragment, lensFragment, raysFragment, lastFragment, none, plateVertex, plateFragment,
     orbitVertex, orbitFragment,
   }

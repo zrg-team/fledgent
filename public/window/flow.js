@@ -54,12 +54,13 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     const steps = stepsOf(),
       at = steps.indexOf(s.step),
       chosen = s.step !== 'folder' || s.making,
-      leave = s.step === 'folder' ? 'Cancel' : 'Finish later'
+      leave = s.step === 'folder' ? 'Cancel' : 'Finish later',
+      shortcut = s.preview && !s.making ? [h('button.btn', { type: 'button', onclick: preview }, 'Skip setup', icon('arrow-right'))] : []
     // On a phone only the signs are there, so every button says its name itself.
     top.replaceChildren(
       h('span.obBrand', chosen && s.step !== 'folder' ? h('button.btn.ghost', { type: 'button', 'aria-label': 'Back', onclick: () => (s.listed ? unlist() : go(steps[at - 1])) }, icon('arrow-left'), h('span', 'Back')) : [bit(), h('b', 'Fledgent')]),
       ...(s.step === 'folder'
-        ? []
+        ? shortcut
         : [
             h(
               'ol.obTrack',
@@ -674,7 +675,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
         takes,
       )
     })
-    const end = primary('Finish setup', () => leave(end))
+    const end = primary('Finish setup', () => leave())
     page.append(
       h(
         'div.obPowers',
@@ -687,7 +688,11 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
   }
 
   // ---- Out of the window and into the star system ----------------------------------------------------------------------
-  function leave() {
+  function preview() {
+    Object.assign(s, { fresh: true, name: 'orbit-shop', about: 'Stop duplicate orders at checkout.', added: ['Write a failing test before the fix'] })
+    leave(true)
+  }
+  function leave(preview = false) {
     const guests = cast.joined.map((c) => c.sign)
     const plan = { name: s.name, idea: s.about, rules: [...s.added, ...(s.fresh ? [] : talksOf().map((t) => t.learned))], fresh: s.fresh, guests, from: s.from, on: { ...s.on } }
     run++
@@ -698,7 +703,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
       delete dialog.dataset.going
       dialog.close()
       page.replaceChildren()
-    })
+    }, preview)
   }
   function close() {
     if (dialog.hasAttribute('data-going')) return
@@ -717,6 +722,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
     dialog,
     open(at) {
       s = blank()
+      s.preview = at === 'preview'
       dialog.showModal()
       sky.start()
       bar()
