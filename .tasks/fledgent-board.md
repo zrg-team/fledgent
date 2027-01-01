@@ -6,10 +6,10 @@ columns:
     stage: todo
   - id: todo
     stage: todo
+  - id: in-progress
+    stage: in-progress
   - id: research
     title: research
-    stage: in-progress
-  - id: in-progress
     stage: in-progress
   - id: done
     stage: done
@@ -18,10 +18,18 @@ tag-colors:
   idea: "#0d6e44"
   bug: rose
 card-order:
+  - t-038.md
+  - t-037.md
+  - t-036.md
+  - t-035.md
+  - t-032.md
+  - t-026.md
+  - t-031.md
   - t-030.md
+  - t-033.md
+  - t-034.md
   - t-028.md
   - t-027.md
-  - t-026.md
   - t-023.md
   - t-020.md
   - t-019.md
