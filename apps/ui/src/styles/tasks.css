@@ -2162,6 +2162,38 @@ input.ftAdd:focus {
 .ftNote .ftRemove {
   align-self: flex-end;
 }
+/* The tasks of a session, at its button. */
+.ftSessionTasks {
+  display: grid;
+  width: min(340px, calc(100vw - 16px));
+  padding: 8px;
+}
+.ftSessionTasks h3 {
+  padding: 5px 6px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 560;
+}
+.ftSessionTasks .ftLinked svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  .ftSessionTasks .ftLinked:not(:hover, :focus-within) > .ftUnlink {
+    opacity: 0;
+  }
+}
+.ftSessionTasks > p {
+  padding: 2px 6px 8px;
+  font-size: 13px;
+}
+.ftSessionTasks > .btn {
+  justify-self: start;
+  margin-top: 4px;
+}
+.tmTools .iconBtn[data-off]:not(:hover, :focus-visible) svg {
+  opacity: 0.45;
+}
 .ftEdge > .cut {
   flex: 1;
 }

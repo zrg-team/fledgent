@@ -1,5 +1,6 @@
 import { HandoffButton } from '../tasks/HandoffButton'
 import { runOf } from '../tasks/runs'
+import { TasksButton } from '../tasks/TasksButton'
 import type { AgentTerminal } from '@fledgent/contracts'
 import { CornerLeftUp, FolderOpen, Maximize2, Power } from 'lucide-react'
 import { use, useState } from 'react'
@@ -76,6 +77,7 @@ export function Pane({
   const tools = (
     <>
       {x.ended && x.resume && view && <RunMenu run={run} />}
+      {view && <TasksButton ctx={ctx} id={view.id} run={runOf(x)} />}
       <HandoffButton id={x.agent} run={runOf(x)} />
       <FindButton find={find} before={enlarge} />
       {project && !agent && (

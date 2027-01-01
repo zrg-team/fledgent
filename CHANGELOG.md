@@ -17,6 +17,7 @@ The part of a version is shown in the app before people update to it, so it is a
 - **Keep tasks out of source control.** Agents can still edit files in `.tasks/`. Fledgent can set up a local Git exclusion or check an existing SVN rule. The menu explains when this option is unavailable.
 - **Images in tasks.** Paste a screenshot into the description or a step of a task, and it is shown right there. Click it to see it in full size. It is saved as a file beside the task, and the agent that works on the task can look at it. When you take it out, its file goes too, and undo brings it back.
 - **Share a task.** Pick several assignees directly on a card or list row. Starting a run adds the selected team member or client and keeps the existing assignees. Status headers stay visible as you scroll.
+- **From a session to its tasks.** A button above each session shows the tasks it belongs to. Click one to open it, or link another one right there.
 - **OpenCode works while it works.** A session of OpenCode was shown as resting while a command ran or a question was open. Now it says what it does, and that it waits for you.
 - **Mention files in the steps of a task.** **@** now works there as in the description, and so do bold, code and links.
 

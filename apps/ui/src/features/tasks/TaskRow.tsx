@@ -5,7 +5,7 @@ import { columnOf, taskId, type Task } from './model'
 import type { Work } from './work'
 
 /** One task in a list of linked ones: its status, number and title. */
-export function TaskRow({ w, task, open }: { w: Work; task: Task; open: () => void }) {
+export function TaskRow({ w, task, open }: { w: Pick<Work, 'tasks'>; task: Task; open: () => void }) {
   const { t } = useI18n()
   const column = columnOf(w.tasks.columns, task.state)
   const Icon = statusIcon(column)

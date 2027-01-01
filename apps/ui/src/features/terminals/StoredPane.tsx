@@ -1,5 +1,6 @@
 import { HandoffButton } from '../tasks/HandoffButton'
 import { previous } from '../tasks/runs'
+import { TasksButton } from '../tasks/TasksButton'
 import type { StoredSession } from '@fledgent/contracts'
 import { RotateCw } from 'lucide-react'
 import type { Ctx } from '../../app/context'
@@ -59,6 +60,7 @@ export function StoredPane({
         </span>
         <span className="tmTools">
           {view && <RunMenu run={run} />}
+          {view && <TasksButton ctx={ctx} id={view.id} run={previous(s)} />}
           <HandoffButton id={s.agent ?? agent} run={previous(s)} />
           <FindButton find={find} />
           <MadeButton made={made} />

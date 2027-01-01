@@ -429,6 +429,80 @@ test(
   },
 )
 
+test('a session lists its tasks at one button and opens them', { timeout: 60000 }, async (t) => {
+  const { w, key, p, l, b, errors } = await project(t, { anotherProject: true })
+  const put = (name, title, more = '') =>
+    w.put('atlas-demo/.tasks/' + name + '.md', `---\ntype: task\ntitle: ${title}\n${more}---\n\nText\n`)
+  const read = (name) => fs.readFileSync(path.join(w.base, 'atlas-demo/.tasks', name + '.md'), 'utf8')
+  const run = { id: 'claude:' + key, client: 'claude', key, title: 'Review search results', at: 1 }
+  // A resumed session has a run for each of its terminals, and is still one session.
+  const runs = (...all) => 'x-fledgent-run-details: ' + JSON.stringify(all) + '\n'
+  put('t-001', 'Search across projects', 'x-fledgent-status: in-progress\n' + runs(run, { ...run, id: 'earlier' }))
+  put('t-002', 'Keep the last search', runs(run))
+  put('t-003', 'Another session', runs({ ...run, id: 'x', key: 'another' }))
+  const shot = async (name) => {
+    if (process.env.TASK_SHOTS) await p.screenshot({ path: path.join(process.env.TASK_SHOTS, name + '.png') })
+  }
+  const pop = l('.ftSessionTasks')
+  const rows = pop.locator('.ftChild')
+  const button = (name) => b(name, '.tmPane')
+  const openSession = async () => {
+    await l('.tmList .slRow').filter({ hasText: 'Review search results' }).click()
+    await l('.tmPane').waitFor()
+  }
+
+  // While Tasks is off, the button leads to turning it on, and then shows the list.
+  await l('#agentTab-agentTerminals').click()
+  await openSession()
+  await l('.tmPane .iconBtn[data-off]').waitFor()
+  await button('Linked tasks').click()
+  await b('Turn on Tasks', 'dialog').last().click()
+  await rows.nth(1).waitFor()
+  assert.equal(await rows.count(), 2)
+  await l('.popAt.ftSessionTasks').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await shot('session-tasks')
+  assert.deepEqual(await rows.locator('.cut').allInnerTexts(), ['Search across projects', 'Keep the last search'])
+  await p.keyboard.press('Escape')
+  await pop.waitFor({ state: 'detached' })
+  assert.equal(await l('.tmPane .iconBtn[data-off]').count(), 0)
+  await button('Linked tasks (2)').click()
+  await rows.first().click()
+  await l('.ftPanel [aria-label="Task title"]').waitFor()
+  assert.equal(await l('.ftPanel [aria-label="Task title"]').inputValue(), 'Search across projects')
+
+  // The same on the page of all projects, for a session that has just been started from a task.
+  await b('New run', '.ftPanel > footer').click()
+  await chooseRunClient(l, 'Codex')
+  await l('dialog button.primary').click()
+  await until(() => /client: codex|"client":"codex"/.test(read('t-001')), 'the run in the task', 15000)
+  await l('.sidePanel').getByRole('button', { name: /^Sessions/ }).click()
+  await button('Linked tasks (1)').click()
+  await b('Link to task', '.ftSessionTasks').click()
+  const picker = l('.ftLinkPicker')
+  const other = picker.getByRole('option').filter({ hasText: 'Another session' })
+  await other.waitFor()
+  assert.equal(await picker.getByRole('option').count(), 2)
+  await other.click()
+  await until(() => read('t-003').includes('codex'), 'the new link', 5000)
+  assert.deepEqual(await rows.locator('.cut').allInnerTexts(), ['Search across projects', 'Another session'])
+  await shot('session-tasks-all')
+  await rows.first().hover()
+  await pop.getByRole('button', { name: 'Remove link' }).first().click()
+  await until(() => !read('t-001').includes('codex/'), 'without the session', 5000)
+  // Removing the run keeps its assignment. Linking an existing session never assigns it.
+  assert.match(read('t-001'), /x-fledgent-owner: codex/)
+  assert.doesNotMatch(read('t-001'), /client: codex|"client":"codex"/)
+  assert.doesNotMatch(read('t-003'), /x-fledgent-(owner|assignees)/)
+  assert(read('t-001').includes(key))
+  await button('Linked tasks (1)').waitFor()
+  await rows.click()
+  await until(
+    async () => (await l('.ftPanel [aria-label="Task title"]').inputValue()) === 'Another session',
+    'the task from the page of all projects',
+    5000,
+  )
+  assert.deepEqual(errors, [])
+})
 test('switching projects drops the private handoff and keeps the request', async (t) => {
   const { w, id, compact, l, b, errors } = await project(t, { anotherProject: true })
   compact('For the first project only.')

@@ -1,5 +1,6 @@
 import { HandoffButton } from '../tasks/HandoffButton'
 import { external } from '../tasks/runs'
+import { TasksButton } from '../tasks/TasksButton'
 import type { ElsewhereSession } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { LogIn, SquareTerminal } from 'lucide-react'
@@ -67,6 +68,7 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
         {!problem && <OutsideState x={x} busy={busy} />}
         <span className="tmTools">
           {view && !x.copy && !x.waits && <RunMenu run={run} />}
+          {project && x.agent && <TasksButton ctx={ctx} id={x.agent} run={external(x)} />}
           <HandoffButton id={x.agent} run={external(x)} />
           <FindButton find={find} />
           <MadeButton made={made} />

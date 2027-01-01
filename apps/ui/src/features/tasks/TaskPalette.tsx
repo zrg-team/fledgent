@@ -6,11 +6,12 @@ import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
 import { escapeKey } from '../../lib/keys'
 import { statusIcon, statusName } from './Columns'
-import { columnOf, stages, taskId, type Stage, type Task } from './model'
+import { columnOf, stages, taskId, type Column, type Stage, type Task } from './model'
 import type { Work } from './work'
 
 /** What is worked on comes first, and what is done last. */
 const rank = (stage: Stage) => (stage === 'in-progress' ? -1 : stages.indexOf(stage))
+export const byStage = (a: Column, b: Column) => rank(a.stage) - rank(b.stage)
 
 /** The tasks of the project in one searchable list. Everything that links a task asks here. */
 export function TaskPalette({
@@ -25,8 +26,8 @@ export function TaskPalette({
   close,
   children,
 }: {
-  w: Work
-  /** The button that opened it in a dialog. The list then lies at that button. */
+  w: Pick<Work, 'tasks'>
+  /** The button that opened it. The list then lies at that button. */
   at?: RefObject<HTMLElement | null>
   title: string
   /** What the task gets linked to. */
@@ -59,7 +60,7 @@ export function TaskPalette({
       const reason = given === true ? undefined : given
       return [{ x, column: columnOf(tasks.columns, x.state), reason }]
     })
-    if (activeFirst) found.sort((a, b) => rank(a.column.stage) - rank(b.column.stage))
+    if (activeFirst) found.sort((a, b) => byStage(a.column, b.column))
     return found
   }, [tasks.items, tasks.columns, offer, q, activeFirst])
   const statuses = useMemo(() => {

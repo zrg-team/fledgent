@@ -329,6 +329,8 @@ The **Results** tab of a project shows what came out of the work: pages, picture
 
 ### What one session has made
 
+On the **Sessions** pages, the **Linked tasks** icon above a session shows how many tasks it belongs to. Select it for the list and click a task to open it. You can also link another task there, or point at one and remove its link. If Tasks is off in the project, the icon is dimmed and helps you set it up.
+
 On the **Sessions** pages, the **Results** icon above a session shows only what this session has made or changed, right beside it. This also works for sessions in other windows and for earlier ones. The list has their code as well, which you can read with colors and line numbers, but not change.
 
 - Fledgent reads from the session which files it wrote and which ones its commands and answers name. Only files that changed since the session began are listed. When several sessions work on the same files, a file can be listed in more than one.
