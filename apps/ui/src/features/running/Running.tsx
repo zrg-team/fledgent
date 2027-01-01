@@ -17,6 +17,7 @@ import { Board } from './Board'
 import { Details } from './Details'
 import { Empty } from './Empty'
 import { ActsContext, useMakeActs } from './acts'
+import { useAsking } from './asks/useAsking'
 import type { Selection } from './nodes'
 import { Orb } from './Orb'
 import { RunningSearch, type Matches } from './RunningSearch'
@@ -34,12 +35,15 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
   const queued = useMemo(() => queuedAnswers(team.questions), [team.questions])
   const scanned = useWork(id, useKept(live)),
     usual = useUsual(id)
-  const sessions = useShared(
+  const [sel, open] = useState<Selection>()
+  const members = useShared(
     useMemo(
       () => withMembers(scanned, ctx.terminals.list, live?.runs ?? [], id, icon, team.members),
       [scanned, ctx.terminals.list, live?.runs, id, icon, team.members],
     ),
   )
+  const asking = useAsking(members, sel),
+    { sessions } = asking
   const { seen: containers, refresh } = useContainers(id, true)
   const acts = useMakeActs(ctx, refresh)
   const board = useBoard(ctx.a.id + '/sessions', undefined, true, 320)
@@ -47,7 +51,6 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
     () => live && sessions && { live, sessions, containers },
     [live, sessions, containers],
   )
-  const [sel, open] = useState<Selection>()
   const [matches, show] = useState<Matches>()
   const boxes = !!containers?.containers.length
   const hasMap = !!news && !!(news.sessions.length || news.live.programs.length || boxes)
@@ -56,7 +59,10 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
   return (
     <ActsContext value={acts}>
       <PageBar
-        facts={sessions && live && <Totals {...{ live, sessions, containers }} problem={now.problem} />}
+        facts={
+          sessions &&
+          live && <Totals {...{ live, sessions, containers, asking }} problem={now.problem} />
+        }
       >
         {hasMap && <RunningSearch key={id} root={ctx.a.root} {...news} show={show} />}
       </PageBar>
@@ -106,11 +112,15 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
           board={board}
           matches={matches}
           sel={sel}
+          asking={asking}
           open={open}
         />
       )}
       {sel && live && sessions && (
-        <Details {...{ ctx, sel, live, sessions, containers, usual, open, close }} />
+        <Details
+          {...{ ctx, sel, live, sessions, containers, usual, open, close }}
+          answered={asking.done}
+        />
       )}
     </ActsContext>
   )

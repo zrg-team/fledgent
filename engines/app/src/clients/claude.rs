@@ -1,7 +1,9 @@
 //! Claude Code. Sources: code.claude.com/docs/en/memory, and what version 2.1.358 reads and writes.
+mod asks;
 mod screen;
 
 use super::{
+    dialog::{Answer, Asks, Desk, Dialog, Screen},
     guides::{
         below_home, is_file, markdown, place, read, says, upward, without_code, Found, Kind::*,
         Scope::*,
@@ -42,6 +44,12 @@ const ASK: [&str; 9] = [
 
 pub struct Claude;
 impl Own for Claude {
+    fn dialog(&self, screen: &Screen) -> Option<Dialog> {
+        asks::dialog(screen)
+    }
+    fn answer(&self, desk: &dyn Desk, asks: &Asks, answers: &[Answer]) -> Res<()> {
+        asks::answer(desk, asks, answers)
+    }
     fn recovers_partial_team_answers(&self) -> bool {
         true
     }

@@ -1,6 +1,9 @@
 //! OpenCode. Sources: opencode.ai/docs/instructions and opencode.ai/v2/docs/instructions. Its rules
 //! were also checked with version 2.6.7 itself. It has no memory of its own.
+mod asks;
+
 use super::{
+    dialog::{Answer, Asks, Desk, Dialog, Screen},
     direct::SECONDS,
     guides::{
         below_home, is_file, matching, place, project_of, says, texts, upward, Found, Kind::*,
@@ -50,6 +53,15 @@ const ASK: [&str; 9] = [
 
 pub struct Opencode;
 impl Own for Opencode {
+    fn dialog(&self, screen: &Screen) -> Option<Dialog> {
+        asks::dialog(screen)
+    }
+    fn waits_silently(&self) -> bool {
+        true
+    }
+    fn answer(&self, desk: &dyn Desk, asks: &Asks, answers: &[Answer]) -> Res<()> {
+        asks::answer(desk, asks, answers)
+    }
     fn home(&self, world: &World) -> String {
         join(&[&world.folder("XDG_CONFIG_HOME", ".config"), "opencode"])
     }

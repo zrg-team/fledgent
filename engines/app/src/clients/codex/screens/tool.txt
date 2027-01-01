@@ -1,0 +1,36 @@
+
+
+  [38;2;99;168;248m>_ [0;1mOpenAI Codex[0;2m (v0.180.0)[m
+     [0;2m~\AppData\Local\Temp\fledgent-eval-2hcQ4v\shop[m
+
+[38;2;238;238;238;48;2;68;68;68m                                                                                                    [m[0;1;2;38;2;238;238;238;48;2;68;68;68m› [0;38;2;238;238;238;48;2;68;68;68mplease ask me                                                                                     [m[38;2;238;238;238;48;2;68;68;68m                                                                                                    [m
+
+[0;2m    ▸ Calling fledgent.bash                                                                         [m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2C[0;2mField 1/1[m
+[2CAllow[Cthe[Cfledgent[CMCP[Cserver[Cto[Crun[Ctool[C"bash"?
+
+ [Ccommand: mkdir made && echo hello
+[2Ctimeout_s:[C5
+                                                                                                      [0;1;7m› 1. Allow   [0;7mRun the tool and continue[0;1;7m                                                          [m  
+    2. Cancel  [0;2mCancel this tool call[m                                                                  [0;1menter[m to submit[0;2m | [0;1mesc[m to cancel                                                                    

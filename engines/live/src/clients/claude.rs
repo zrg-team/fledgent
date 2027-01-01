@@ -6,6 +6,7 @@ mod work;
 use super::{Homes, Mark, Of, Own};
 use crate::{
     acts::{describe, Input},
+    asks::{Asks, AsksKind},
     made::Said,
     model::{Act, Kind, Past, Phase, Session, State, Task},
     procs::Proc,
@@ -104,6 +105,7 @@ impl Own for Claude {
             if start < now - SETTLED && w.inside(&dir) {
                 out.push(session(w, now, pid, start, &dir, None, None, |s| {
                     s.id = format!("claude-{pid}");
+                    true
                 }));
             }
         }
@@ -523,6 +525,9 @@ struct Entry {
     name: Option<String>,
     #[serde(default)]
     status: Option<String>,
+    /// What for, when it waits.
+    #[serde(default)]
+    waiting_for: Option<String>,
     #[serde(default)]
     status_updated_at: Option<i64>,
     #[serde(default)]
@@ -609,8 +614,13 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Vec<Found> {
                 _ => s.state,
             };
             s.since = entry.status_updated_at.unwrap_or(s.since);
+            // Of several calls at once another one can be first. It names a plan like a permission.
+            let permit = entry.waiting_for.as_deref().is_some_and(|what| what != "input needed");
+            s.asks.take_if(|asks| permit && asks.kind == AsksKind::Question);
             // Older versions do not say how they were started.
             s.closes = entry.entrypoint.as_deref().is_none_or(|e| e == "cli");
+            // A dialog of its own is not about a call.
+            entry.waiting_for.as_deref() != Some("dialog open")
         }));
     }
     out
@@ -624,13 +634,15 @@ fn session(
     dir: &Path,
     log: Option<PathBuf>,
     track: Option<Track>,
-    known: impl FnOnce(&mut Session),
+    known: impl FnOnce(&mut Session) -> bool,
 ) -> Found {
     let mut s = Session { pid: Some(pid), ..w.at(Client::Claude, dir) };
     s.started = start;
     s.since = start;
     let mut jobs = Vec::new();
+    let mut commands = None;
     if let (Some(log), Some(t)) = (log, track) {
+        commands = Some(t.calls.iter().map(|c| c.what.script.clone()).collect::<Vec<_>>());
         w.describe(&mut s, &t, now);
         s.prompt = t.prompt.clone();
         s.title = t.title.clone();
@@ -639,11 +651,20 @@ fn session(
         s.past = past(w, &t, &folder, &s.tasks);
         w.keep(log, t);
     }
-    known(&mut s);
+    let of_call = known(&mut s);
     // Older versions do not say that they wait, but an open question does.
     let asks = s.doing.as_ref().is_some_and(|d| d.act == Act::Ask);
     if asks && s.state == State::Working {
         s.state = State::Waiting;
+    }
+    if s.state != State::Waiting {
+        s.asks = None;
+    } else if s.asks.is_none() {
+        // Of several calls nobody can tell here which one it is about.
+        let one = commands.filter(|list| list.len() == 1).and_then(|mut list| list.pop());
+        let text = one.filter(|command| of_call && !command.is_empty());
+        let id = s.since.to_string();
+        s.asks = Some(Asks { id, text, ..Asks::new(AsksKind::Approval) });
     }
     Found { session: s, jobs }
 }

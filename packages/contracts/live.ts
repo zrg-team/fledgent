@@ -12,6 +12,14 @@ const LiveOf = z.object({ client: Client, key: Resume, runs: z.boolean().optiona
 export type LiveOf = z.infer<typeof LiveOf>
 /** So many sessions can be asked about at once. */
 export const maxLive = 100
+/** The chosen options of one question by their place, or an answer in other words. */
+const LiveAnswer = z
+  .object({
+    picks: z.array(z.number().int().min(0).max(50)).max(50),
+    text: z.string().trim().min(1).max(4000).optional(),
+  })
+  .strict()
+export type LiveAnswer = z.infer<typeof LiveAnswer>
 /** More about what runs in the folder of an agent, and how it is ended. */
 export const LiveAsk = z.discriminatedUnion('op', [
   /** How much work there is in each session, which files it has changed, and what needs a look. */
@@ -60,6 +68,19 @@ export const LiveAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('liveContainer'), id, container, how: z.enum(['start', 'stop']) }).strict(),
   /** What one of them has written after `from`, or the last of it. */
   z.object({ op: z.literal('liveContainerLog'), id, container, from: z.number().int().min(0) }).strict(),
+  /**
+   * Answers what the session in a terminal of the app asks, with the keys of its client. `ask` is the
+   * question that the user has seen, so that the answer never goes to a later one.
+   */
+  z
+    .object({
+      op: z.literal('liveAnswer'),
+      id,
+      terminal: z.string().regex(/^[a-f0-9]{16}$/),
+      ask: z.string().min(1).max(300),
+      answers: z.array(LiveAnswer).min(1).max(12),
+    })
+    .strict(),
 ])
 export type LiveAsk = z.infer<typeof LiveAsk>
 
@@ -104,6 +125,8 @@ export type LiveSession = {
   /** Below the folder or the worktree. */
   folder: string | null
   tree: string | null
+  /** What it wants to know from the user. It can go on with its work meanwhile. */
+  asks?: LiveAsks
   doing: LiveStep | null
   /** Newest first. */
   steps: LiveStep[]
@@ -126,6 +149,29 @@ export type LiveSession = {
   host?: 'terminal' | 'app' | 'agent'
   /** The host program's lowercase executable name when known. An in-app terminal has its own ID. */
   app?: string | null
+}
+/** What a session wants to know. All texts are those of its agent and its client. */
+export type LiveAsks = {
+  id: string
+  /** `approval` is a question of the client before it does something, and `plan` one about a plan. */
+  kind: 'question' | 'approval' | 'plan'
+  /** The session does not wait. The next message is the answer. */
+  message?: boolean
+  title: string | null
+  about: string | null
+  /** The command, the change or the plan. */
+  text: string | null
+  /** Empty when only its screen shows them, and the session is somewhere else. */
+  questions: LiveChoice[]
+}
+export type LiveChoice = {
+  header: string | null
+  text: string
+  /** Several of the options can be chosen. */
+  many: boolean
+  /** An answer in other words is possible too. */
+  own: boolean
+  options: { label: string; about: string | null }[]
 }
 /** Work that Fledgent gives to a client itself, such as comparing memories or testing a skill. */
 export type LiveRun = {

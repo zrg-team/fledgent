@@ -65,6 +65,9 @@ export const errors = {
   containerGone: 'This container is not there any more.',
   containerStays: 'The program that runs this container did not answer in time.',
   containerSays: 'This did not work: {detail}',
+  askGone: 'This question is not open any more.',
+  askUnread: 'This answer could not be given from here. Open the session and answer there.',
+  askStays: 'The session did not take the answer yet. Open it and look there.',
   moveMissing: 'This session is not there any more.',
   moveChoose:
     'Other projects are inside the folder of this session. Choose the project that goes on with it.',

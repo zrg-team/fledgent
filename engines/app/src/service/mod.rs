@@ -1,5 +1,6 @@
 //! What the window, the browser and the command line ask for. Every request comes in here as a JSON
 //! text and gets one back.
+mod answers;
 mod apps;
 pub mod asks;
 mod attachments;
@@ -189,6 +190,7 @@ pub struct Service {
     previews: Previews,
     files: files::Files,
     running: Running,
+    answers: answers::Answers,
     listed: Changes,
     others: Changes,
     /// Tool lists the user asked for. A changed server gets another key, so none goes stale.
@@ -222,6 +224,7 @@ impl Service {
             previews: Previews::new(&world),
             files: files::Files::default(),
             running: Running::new(&world),
+            answers: Default::default(),
             listed: Changes::default(),
             others: Changes::default(),
             tools: Mutex::default(),
@@ -542,7 +545,8 @@ impl Service {
             "nearby" => return told(&nearby(&self.agent(&id)?)),
             "live" => {
                 let root = self.agent(&id)?.root;
-                return told(&self.watcher.look(Some(&root))?);
+                let live = self.watcher.look(Some(&root))?;
+                return told(&self.answers.add_to(&self.terminals, live)?);
             }
             _ => {}
         }

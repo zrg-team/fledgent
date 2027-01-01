@@ -8,7 +8,8 @@ export function useCloseKey(close: () => void) {
       if (e.key !== 'Escape' || inField(e) || document.querySelector('dialog[open], .popAt')) return
       // The client in an embedded terminal handles its own Escape key.
       if (e.target instanceof Element && e.target.closest('.xterm')) return
-      e.stopPropagation()
+      // What else is open listens at the same place, and waits for the next one.
+      e.stopImmediatePropagation()
       close()
     }
     window.addEventListener('keydown', key, true)

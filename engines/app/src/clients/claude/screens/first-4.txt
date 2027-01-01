@@ -1,0 +1,39 @@
+
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[m   [0;1mClaude Code[m [38;2;168;168;168mv2.1.358[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀  [38;2;168;168;168mOpus 5.6 · API Usage Billing[m
+[38;2;215;119;87m ▝▝   ▝▝   [38;2;168;168;168m~\shop[m
+
+
+[38;2;168;168;168;48;2;50;50;50m❯ [38;2;255;255;255mplease ask me                                                                                     [m
+
+[38;2;168;168;168m●[C[mMaking[Ca[Cfolder
+[38;2;168;168;168m  ⎿  $ mkdir made[m
+
+[38;2;255;193;7m∷[C[0;3;38;2;168;168;168mAuto mode can't check actions in this session. Its safety check runs on the server, and [m
+[2C[0;3;38;2;168;168;168myour requests go through 127.0.0.1:59619, which doesn't pass it through. Actions that need[m
+[2C[0;3;38;2;168;168;168mthe check now ask for your approval. To work without these prompts, use another [m
+[2C[0;3;38;2;168;168;168mpermission mode (shift+tab to switch). To use auto mode, use a Claude model and ask [m
+[2C[0;3;38;2;168;168;168mwhoever runs 127.0.0.1:59619 to pass Claude Code's server-side safety check through: [m
+[2C[0;3;38;2;168;168;168mhttps://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through[m
+
+
+
+
+
+
+
+
+[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[C[0;1;38;2;177;185;249mBash command[m
+[C[38;2;168;168;168mMake a folder[m
+
+[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+[Cmkdir[Cmade
+[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+
+[CAuto[Cmode[Ccan't[Ccheck[Cactions[Cin[Cthis[Csession,[Cso[Cthis[Cone[Cneeds[Cyour[Capproval
+
+[CDo[Cyou[Cwant[Cto[Cproceed?
+ [38;2;177;185;249m❯ No, [mUse tmp instead[0;7m [m                                                                                Yes
+                                                                                                     [38;2;168;168;168mesc to cancel[m

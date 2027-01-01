@@ -1,4 +1,5 @@
 //! What the Running screen receives.
+use crate::asks::Asks;
 use fledgent_clients::Client;
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +56,12 @@ pub struct Session {
     /// Below the project folder. Absent when it is the folder itself.
     pub folder: Option<String>,
     pub tree: Option<String>,
+    /// What it wants to know from the user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asks: Option<Asks>,
+    /// The whole command that it waits for, when the label of `doing` is only a part of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     pub doing: Option<Step>,
     pub steps: Vec<Step>,
     pub beat: Vec<u16>,
@@ -92,6 +99,8 @@ impl Session {
             branch: None,
             folder: None,
             tree: None,
+            asks: None,
+            command: None,
             doing: None,
             steps: vec![],
             beat: vec![],

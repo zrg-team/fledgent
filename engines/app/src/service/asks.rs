@@ -2,6 +2,7 @@
 //! them before anything gets here.
 use super::{setup::SetUp, sync::Pick};
 use crate::{
+    clients::dialog::Answer,
     schema,
     terminal::Size,
     types::{Client, Rule},
@@ -109,11 +110,23 @@ pub struct ResultSession {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum PreviewAsk {
-    PreviewList { session: Option<ResultSession> },
-    PreviewRead { path: String },
-    PreviewOpen { path: String, locale: Option<String>, generated: Option<ResultSession> },
-    PreviewStill { path: String },
-    PreviewRun { install: Option<bool> },
+    PreviewList {
+        session: Option<ResultSession>,
+    },
+    PreviewRead {
+        path: String,
+    },
+    PreviewOpen {
+        path: String,
+        locale: Option<String>,
+        generated: Option<ResultSession>,
+    },
+    PreviewStill {
+        path: String,
+    },
+    PreviewRun {
+        install: Option<bool>,
+    },
     PreviewStop,
     PreviewShow {
         path: String,
@@ -145,6 +158,7 @@ pub enum LiveAsk {
     LiveContainers { search: Option<bool> },
     LiveContainer { container: String, how: String },
     LiveContainerLog { container: String, from: i64 },
+    LiveAnswer { terminal: String, ask: String, answers: Vec<Answer> },
 }
 
 #[derive(Deserialize)]

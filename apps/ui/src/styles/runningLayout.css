@@ -463,8 +463,9 @@
   opacity: 0.28;
 }
 
-/* A single preview at reading size. Its anchor lives on the zoomable sheet below it. */
-.rnFindPopover {
+/* Something at a node, at reading size. Its anchor lives on the zoomable sheet below it. */
+.rnPop {
+  --pop: var(--accent);
   position: absolute;
   visibility: hidden;
   z-index: 4;
@@ -474,32 +475,45 @@
   width: min(324px, calc(100% - 20px));
   max-height: calc(100% - 16px);
   padding: 10px 13px 12px;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--pop);
   border-radius: 13px;
   background: var(--surface);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--pop) 12%, transparent),
     var(--lift);
   font-size: 13px;
   line-height: 1.45;
 }
-.rnFindPopover::before {
+.rnPop::before {
   content: '';
   position: absolute;
-  left: var(--tip);
   width: 10px;
   height: 10px;
   background: var(--surface);
-  border: solid var(--accent);
+  border: solid var(--pop);
   border-width: 0 2px 2px 0;
 }
-.rnFindPopover[data-side='top']::before {
+.rnPop:is([data-side='top'], [data-side='bottom'])::before {
+  left: var(--tip);
+}
+.rnPop:is([data-side='left'], [data-side='right'])::before {
+  top: var(--tip);
+}
+.rnPop[data-side='top']::before {
   bottom: -7px;
   transform: translateX(-50%) rotate(45deg);
 }
-.rnFindPopover[data-side='bottom']::before {
+.rnPop[data-side='bottom']::before {
   top: -7px;
   transform: translateX(-50%) rotate(225deg);
+}
+.rnPop[data-side='left']::before {
+  right: -7px;
+  transform: translateY(-50%) rotate(-45deg);
+}
+.rnPop[data-side='right']::before {
+  left: -7px;
+  transform: translateY(-50%) rotate(135deg);
 }
 .rnFindPopover header,
 .rnFindRelated,
@@ -573,7 +587,7 @@
   text-decoration: underline;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rnFindPopover[data-side] {
+  .rnPop[data-side] {
     animation: rnMatchIn 150ms var(--ease);
   }
   @keyframes rnMatchIn {
@@ -582,4 +596,286 @@
       translate: 0 3px;
     }
   }
+}
+
+/* ---------- What a session asks ---------- */
+.rnAskPop {
+  --pop: var(--caution-edge);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  width: min(356px, calc(100% - 20px));
+  max-height: min(460px, calc(100% - 68px));
+  padding: 0;
+}
+.rnAskPop > header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 8px 7px 13px;
+}
+.rnAskPop > header > svg,
+.rnAskPart > h3 > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--caution);
+}
+.rnAskPop > header > b {
+  flex: 1;
+  font-weight: 600;
+}
+.rnAskPop > header .iconBtn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.rnAskPop > header .iconBtn svg {
+  width: 15px;
+  height: 15px;
+}
+.askNext {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.askNext:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.askNext svg {
+  width: 14px;
+  height: 14px;
+}
+.askForm {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  min-width: 0;
+  min-height: 0;
+}
+.askBody {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 13px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.askBody:focus {
+  outline: none;
+}
+.askBody > * {
+  min-width: 0;
+}
+.askAbout {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.askText {
+  max-height: 150px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--inset);
+  color: var(--ink);
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.askPlan {
+  max-height: 210px;
+  padding: 8px 11px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--inset);
+  font-size: 12.5px;
+}
+.askQuestion {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.askQuestion + .askQuestion {
+  padding-top: 11px;
+  border-top: 1px solid var(--hair);
+}
+.askQuestion > legend {
+  display: contents;
+}
+.askQuestion > legend > span {
+  color: var(--ink);
+  font-weight: 570;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.askQuestion > legend > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.askPick {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  font-weight: 450;
+  cursor: pointer;
+}
+.askPick:not([data-plain='true'], .askOwn):hover {
+  background: var(--rest);
+}
+.askPick[data-on='true'] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.askPick[data-plain='true'] {
+  cursor: default;
+}
+.askPick > input {
+  margin-top: 1px;
+}
+.askPick:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.askPick > input:focus-visible {
+  outline: none;
+}
+.askPick > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.askPick small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.askOwn {
+  cursor: text;
+}
+.askOwn:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.askOwn > textarea,
+.askOwn > textarea:focus {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: 110px;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+  field-sizing: content;
+}
+.askProblem {
+  margin: 0;
+  padding: 8px 13px;
+  border-top: 1px solid var(--hair);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+.askForm > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  padding: 9px 13px 11px;
+  border-top: 1px solid var(--hair);
+}
+.askForm > footer > .link {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+}
+.askForm > footer > small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The same beside the map: above the details, and below the conversation. */
+.rnAskPart {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--caution) 7%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--caution-edge);
+}
+.rnAskPart > h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 13px 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rnFills > .rnAskPart {
+  max-height: 58%;
+  margin: 0 -20px;
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 var(--caution-edge);
+}
+
+/* The line on its card. It stands alone in the color of what waits. */
+.rnAsked {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--caution) 13%, transparent);
+  color: var(--caution);
+  font-size: 12.5px;
+  text-align: left;
+}
+.rnAsked:hover {
+  background: color-mix(in oklab, var(--caution) 20%, transparent);
+}
+.rnAsked > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.rnAsked > span {
+  flex: 1;
+}
+.rnAsked > b {
+  font-weight: 620;
+}
+button.rnAsk:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

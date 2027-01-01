@@ -7,6 +7,8 @@ import type { Flow } from '../../components/canvas/Lights'
 import { port, useAwake, usePorts, useStill } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useShared } from '../../lib/useSteady'
+import { AskPopover } from './asks/AskPopover'
+import { useShown, type Asking } from './asks/useAsking'
 import type { Usual } from './effort'
 import { groupSessions, morePort, rowOf, treePort, type Row } from './groups'
 import type { Session, Task } from './model'
@@ -28,6 +30,7 @@ type Props = {
   board: CanvasBoard
   sel?: Selection
   matches?: Matches
+  asking: Asking
   open: Open
 }
 
@@ -53,6 +56,7 @@ export const Board = memo(function Board({
   board,
   sel,
   matches,
+  asking,
   open,
 }: Props) {
   const { t } = useI18n()
@@ -75,8 +79,9 @@ export const Board = memo(function Board({
   // Counts and ownership still follow sessions that are outside the viewport.
   const selected = sel?.pane === 'session' ? sel.id : sel && 'session' in sel ? sel.session : undefined
   // A broad query must not open hundreds of cards. Always include the current result.
+  const { wish } = asking
   const reveal = useMemo(() => {
-    if (!matches) return
+    if (!matches) return wish && { owners: new Set([wish.id]), tasks: new Set<string>() }
     const owners = new Set<string>()
     const tasks = new Set<string>()
     const { hits, current } = matches
@@ -86,7 +91,7 @@ export const Board = memo(function Board({
       if (hit.task) tasks.add(hit.session)
     }
     return { owners, tasks }
-  }, [matches])
+  }, [matches, wish])
   const groups = useMemo(
     () => groupSessions(all, live.trees, t, expanded, selected, reveal?.owners),
     [all, live.trees, t, expanded, selected, reveal],
@@ -132,6 +137,9 @@ export const Board = memo(function Board({
   useLayoutEffect(() => {
     if (matches?.current) board.show(matches.current.id)
   }, [board, matches?.current?.id])
+  useLayoutEffect(() => {
+    if (wish) board.show(wish.id)
+  }, [board, wish])
   const flow = useMemo(() => {
     const map = new Map<string, Flow>()
     for (const { s, shown } of rows) {
@@ -158,7 +166,10 @@ export const Board = memo(function Board({
     sel.match &&
     chosenPort(sel) === current?.id &&
     current.message?.hits.includes(sel.match.hit)
-  const overlay = matches && current && !reading && (
+  // A search is what the user does now. A question that they ask for comes before it.
+  const shown = useShown(board, asking)
+  const finds = matches && current && !reading && !(shown && shown.id === wish?.id)
+  const overlay = finds ? (
     <MatchPopover
       key={JSON.stringify([matches.query, current.id])}
       {...{ board, current, open }}
@@ -166,6 +177,8 @@ export const Board = memo(function Board({
       conversations={matches.conversations}
       showConversation={() => matches.choose(matches.hits[0].id)}
     />
+  ) : (
+    shown && <AskPopover key={shown.asks.id} s={shown} {...{ asking, board, open }} />
   )
   return (
     <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow} overlay={overlay}>
@@ -181,6 +194,7 @@ export const Board = memo(function Board({
                   row={byId.get(id)!}
                   host={groups.sources.get(id)!.name}
                   {...{ root, usual, open, toggle }}
+                  ask={asking.show}
                   trees={live.trees}
                 />
               ))}
@@ -224,6 +238,7 @@ const SessionRow = memo(function SessionRow({
   usual,
   open,
   toggle,
+  ask,
 }: {
   row: Row
   host: string
@@ -232,12 +247,13 @@ const SessionRow = memo(function SessionRow({
   usual?: Usual
   open: Open
   toggle: (id: string, on: boolean) => void
+  ask: (id: string) => void
 }) {
   const { t } = useI18n()
   const { s, to, shown, more, expanded, hasServers } = row
   return (
     <div className="rnRow" data-ended={!!s.ended} data-move={s.id} data-loose>
-      <SessionCard {...{ s, host, root, usual, to, port, open, trees }} />
+      <SessionCard {...{ s, host, root, usual, to, port, open, ask, trees }} />
       {to && (
         <div className="rnBranches">
           {shown.map(({ task, kids }) => (

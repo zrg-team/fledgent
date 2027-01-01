@@ -99,6 +99,9 @@ impl Running {
             LiveAsk::LivePage { port } => {
                 return Ok(to_raw_value(&app.previews.page(app, a, port)?)?);
             }
+            LiveAsk::LiveAnswer { terminal, ask, answers } => {
+                app.answers.give(app, a, &terminal, &ask, &answers)?
+            }
             LiveAsk::LiveShow { port } => hand_over(&format!("http://localhost:{port}/"))?,
             LiveAsk::LiveContainers { search } => {
                 let search = search.unwrap_or_default().then(|| starters(app, a)).transpose()?;

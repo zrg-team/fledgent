@@ -15,6 +15,7 @@ import type {
   FoundName,
   Guides,
   Live,
+  LiveAnswer,
   LiveChanged,
   LiveContainerLog,
   LiveContainers,
@@ -223,6 +224,9 @@ const looks = {
     ask<null>({ op: 'liveContainer', id, container, how }),
   containerLog: (id: string, container: string, from: number) =>
     ask<LiveContainerLog>({ op: 'liveContainerLog', id, container, from }),
+  /** Gives the answers of the user to what the session in a terminal asks. */
+  answer: (id: string, terminal: string, question: string, answers: LiveAnswer[]) =>
+    ask<null>({ op: 'liveAnswer', id, terminal, ask: question, answers }),
   /** Opens what answers at a port in the browser of the user. */
   show: (id: string, port: number) => ask<null>({ op: 'liveShow', id, port }),
   /** The address of the same thing for a frame in the app. */

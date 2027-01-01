@@ -5,7 +5,8 @@ mod work;
 
 use super::{Homes, Mark, Of, Own};
 use crate::{
-    acts::{describe, Input},
+    acts::{describe, Input, SCRIPT},
+    asks::Asks,
     made::Said,
     model::{Act, Kind, Past, Session, State, Task},
     procs::Proc,
@@ -20,7 +21,9 @@ use fledgent_clients::Client;
 use fledgent_scan::lenient::{Num, Obj, Str, When};
 use regex::Regex;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use memchr::memmem::find;
 use serde::Deserialize;
+use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs,
@@ -110,6 +113,19 @@ struct Payload<'a> {
     model_context_window: Num,
     #[serde(default)]
     info: Obj<Info>,
+    #[serde(borrow, default)]
+    item: Obj<Item<'a>>,
+}
+/// Something in the conversation.
+#[derive(Deserialize)]
+struct Item<'a> {
+    #[serde(borrow, default, rename = "type")]
+    kind: Str<'a>,
+    #[serde(borrow, default)]
+    id: Str<'a>,
+    /// Asked beside the work, so the thread goes on without an answer.
+    #[serde(default)]
+    questions: Value,
 }
 #[derive(Deserialize)]
 struct Info {
@@ -131,13 +147,21 @@ fn fold(t: &mut Track, line: &[u8], root: &str) {
             "\"turn_aborted\"",
             "\"turn_context\"",
             "\"token_count\"",
+            "\"item_completed\"",
+            "\"user_message\"",
             "tool_call",
             "\"function_call",
         ])
         .unwrap()
     });
     // The kind is at the start. Only some lines name it later, inside a long text.
-    if !MARKS.is_match(&line[..line.len().min(400)]) {
+    let head = &line[..line.len().min(400)];
+    if !MARKS.is_match(head) {
+        return;
+    }
+    // Most items repeat what other lines say. Only questions and what the user says are new.
+    let item = find(head, b"\"item_completed\"").is_some();
+    if item && find(head, b"\"UserMessage\"").is_none() && find(line, b"\"questions\":[").is_none() {
         return;
     }
     let Ok(Obj(Some(r))) = serde_json::from_slice::<Obj<Line>>(line) else { return };
@@ -151,8 +175,19 @@ fn fold(t: &mut Track, line: &[u8], root: &str) {
     }
     let window = |n: Num| Some(n.count()).filter(|n| *n > 0);
     match p.kind.get().unwrap_or_default() {
+        "user_message" => t.left = None,
+        "item_completed" => {
+            let Some(item) = p.item.0 else { return };
+            if item.kind.is("UserMessage") {
+                t.left = None;
+            } else if let Some(asks) = Asks::questions(&item.questions) {
+                let id = item.id.owned().unwrap_or_default();
+                t.left = Some((Asks { id, message: true, ..asks }, now));
+            }
+        }
         "task_started" => {
             t.settle(now);
+            t.left = None;
             t.turn = Some((true, now));
             t.window = window(p.model_context_window).or(t.window);
         }
@@ -198,8 +233,12 @@ fn call(tool: &str, text: &str, root: &str) -> (Act, String, Asked) {
     }
     // Newer versions write a small program that calls the tools.
     if let Some(m) = CMD.captures(text).and_then(|c| c.get(1).or(c.get(2)).or(c.get(3))) {
-        let plain = m.as_str().replace("\\n", " ").replace("\\\"", "\"").replace("\\\\", "\\");
-        return (Act::Run, short(&plain, LONG), asked);
+        let plain = m.as_str().replace("\\n", "\n").replace("\\\"", "\"").replace("\\\\", "\\");
+        // The quotes in the text of a call can be those of JSON itself.
+        let whole = serde_json::from_str::<Obj<Input>>(text).ok().and_then(|input| input.0);
+        let whole = whole.and_then(|input| input.cmd.owned());
+        let script: String = whole.as_ref().unwrap_or(&plain).chars().take(SCRIPT).collect();
+        return (Act::Run, short(&plain, LONG), Asked { script, ..asked });
     }
     match serde_json::from_str::<Obj<Input>>(text) {
         Ok(Obj(Some(input))) => describe(tool, &input, root),
@@ -557,6 +596,8 @@ fn sessions(w: &mut Watch, home: &Path, now: i64) -> Result<Vec<Found>, ()> {
         s.branch = s.branch.or(x.branch);
         s.model = s.model.or(x.model);
         s.effort = s.effort.or(x.effort);
+        // It does not write down that it waits for a permission, and its screen can shorten this.
+        s.command = t.command();
         out.push(Found { session: s, jobs: vec![] });
         w.keep(x.log, t);
     }
@@ -712,6 +753,36 @@ mod tests {
         let end = r#"{"timestamp":"2026-12-28T00:00:06Z","type":"event_msg","payload":{"type":"task_complete"}}"#;
         assert_eq!(add(end), (Some(false), None));
         assert_eq!(t.window, Some(258400));
+    }
+    #[test]
+    fn a_question_beside_the_work_stays_open_until_the_user_says_something() {
+        let mut t = Track::default();
+        let item = |item: &str| {
+            format!(
+                r#"{{"timestamp":"2026-12-28T10:00:00.000Z","type":"event_msg","payload":{{"type":"item_completed","item":{item}}}}}"#
+            )
+        };
+        let asked = item(
+            r#"{"type":"Question","id":"q7","questions":[{"title":"Which color?","options":["Red","Blue"]},{"title":"Which name?"}]}"#,
+        );
+        let said = item(r#"{"type":"UserMessage","id":"u1","content":[]}"#);
+        let other = item(r#"{"type":"AgentMessage","id":"m1","text":"ok"}"#);
+        fold(&mut t, asked.as_bytes(), "/repo");
+        fold(&mut t, other.as_bytes(), "/repo");
+        let (asks, _, holds) = t.asks().unwrap();
+        assert_eq!((asks.id.as_str(), asks.questions.len(), holds), ("q7", 2, false));
+        // Whoever answers has to know that no list is open for it.
+        assert_eq!(serde_json::to_value(&asks).unwrap()["message"], true);
+        assert_eq!(asks.questions[0].options[1].label, "Blue");
+        assert!(asks.questions[1].options.is_empty() && asks.questions[1].own);
+        fold(&mut t, said.as_bytes(), "/repo");
+        assert!(t.asks().is_none());
+    }
+    #[test]
+    fn keeps_the_whole_command() {
+        let (_, label, asked) = call("exec", r#"{"cmd":"cat > a.txt <<'X'\none\nX"}"#, "/repo");
+        assert!(!label.contains('\n'));
+        assert_eq!(asked.script, "cat > a.txt <<'X'\none\nX");
     }
     #[test]
     fn reads_the_newest_database() {

@@ -1,5 +1,6 @@
 //! Follows one log. The first look reads it once, and later ones only what was added.
 use crate::{
+    asks::Asks,
     model::{Act, Step},
     text::short,
 };
@@ -124,6 +125,8 @@ pub struct Asked {
     /// The command as it is. Only compared with the names of programs, never shown.
     pub script: String,
     pub id: Option<String>,
+    /// The call is a question to the user, who answers it.
+    pub asks: Option<Asks>,
 }
 /// Something that goes on after the call that started it has returned.
 #[derive(Clone)]
@@ -171,6 +174,8 @@ pub struct Track {
     pub title: Option<String>,
     pub named: bool,
     pub prompt: Option<String>,
+    /// A question that the session does not wait for. The next message of the user is the answer.
+    pub left: Option<(Asks, i64)>,
 }
 impl Track {
     pub fn new(tail: Tail) -> Self {
@@ -234,6 +239,20 @@ impl Track {
     /// The newest call says best what is going on.
     pub fn doing(&self) -> Option<Step> {
         self.calls.last().map(|c| c.step.clone())
+    }
+    /// What the user has to answer, since when, and whether the session stands still until then.
+    pub fn asks(&self) -> Option<(Asks, i64, bool)> {
+        let open = self.calls.iter().find_map(|c| {
+            let asks = Asks { id: c.id.clone(), ..c.what.asks.clone()? };
+            Some((asks, c.step.at, true))
+        });
+        open.or_else(|| self.left.clone().map(|(asks, at)| (asks, at, false)))
+    }
+    /// The command of the only open call, when it takes more than a line.
+    pub fn command(&self) -> Option<String> {
+        let [Call { what, .. }] = &self.calls[..] else { return None };
+        let long = what.script.contains('\n') || what.script.chars().count() > 80;
+        long.then(|| what.script.clone())
     }
     /// Newest first.
     pub fn steps(&self) -> Vec<Step> {

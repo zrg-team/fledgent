@@ -42,6 +42,13 @@ pub struct Part {
     /// The program has ended, and this was the last part.
     pub ended: bool,
 }
+/// The recent rows of a terminal, with their colors.
+#[derive(Clone)]
+pub struct Shown {
+    pub text: Arc<str>,
+    /// How wide a row is. A program from before this was needed does not say it.
+    pub cols: Option<usize>,
+}
 struct Picture {
     text: String,
     at: u64,
@@ -102,6 +109,8 @@ struct Seen {
     news: u64,
     picture: Option<Arc<Picture>>,
     preview: Option<(Instant, String)>,
+    /// The newest of them for whoever looks at a question there. It stays until the next one.
+    shown: Option<Shown>,
     /// The terminal says what is new.
     looks: bool,
     /// The picture that was asked for, and how many pages wait for it.
@@ -133,6 +142,7 @@ impl View {
             news: 0,
             picture: None,
             preview: None,
+            shown: None,
             looks: false,
             asked: false,
             waiting: 0,
@@ -193,6 +203,16 @@ impl View {
         self.wire.tell(&json!("preview"));
         seen.preview.take().filter(|(at, _)| *at >= since).map(|(_, text)| text)
     }
+    /// The recent rows as they were known last. The next look has those of this moment, because the
+    /// terminal only says something when they have changed.
+    pub(super) fn shown(&self) -> Option<Shown> {
+        let seen = self.seen.lock();
+        if self.all || seen.ended || seen.closed {
+            return None;
+        }
+        self.wire.tell(&json!("preview"));
+        seen.shown.clone()
+    }
     /// The picture as it is now. There is none when the program ended without a word.
     fn look(&self, seen: &mut MutexGuard<Seen>) -> Option<Arc<Picture>> {
         if seen.ended || seen.closed || seen.picture.is_some() {
@@ -230,6 +250,8 @@ impl View {
         let mut seen = self.seen.lock();
         if let Some(text) = &line.preview {
             seen.preview = Some((Instant::now(), text.clone()));
+            let cols = line.cols.map(|cols| cols as usize);
+            seen.shown = Some(Shown { text: text.as_str().into(), cols });
             return;
         }
         self.leave(&mut seen);
@@ -344,6 +366,11 @@ mod tests {
         hear(&view, json!({"data":"more"}));
         hear(&view, json!({"preview":"hello again"}));
         assert_eq!(view.tail(since).as_deref(), Some("hello again"));
+        // Another reader has them as well, and they stay the same until there are others.
+        let shown = || view.shown().map(|x| (x.text.to_string(), x.cols));
+        assert_eq!((shown(), shown()), (Some(("hello again".into(), None)), shown()));
+        hear(&view, json!({"preview":"wide","cols":120}));
+        assert_eq!(shown(), Some(("wide".into(), Some(120))));
         assert_eq!(view.read(part.to, true).text, "more");
     }
     /// Reads from the start, and answers the question for the picture.

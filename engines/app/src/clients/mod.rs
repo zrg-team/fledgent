@@ -4,6 +4,7 @@ pub mod approval;
 pub mod broker;
 pub mod calls;
 pub mod choice;
+pub mod dialog;
 pub mod direct;
 pub mod get;
 pub mod guides;
@@ -23,7 +24,8 @@ pub mod task;
 pub mod vault;
 pub mod ways;
 
-use crate::{fault::Res, home::World};
+use crate::{fault, fault::Res, home::World};
+use dialog::{Answer, Asks, Desk, Dialog, Screen};
 use guides::Found;
 use held::Held;
 use install::Plain;
@@ -122,6 +124,18 @@ pub trait Own: Sync {
     /// Extract a live assistant preview from a terminal frame before the transcript catches up.
     fn screen_reply(&self) -> Option<fn(&str, &str, usize) -> Option<String>> {
         None
+    }
+    /// The question of the client itself at the end of its screen, such as one for a permission.
+    fn dialog(&self, _screen: &Screen) -> Option<Dialog> {
+        None
+    }
+    /// It writes nothing down when it waits for a permission, so only its screen tells.
+    fn waits_silently(&self) -> bool {
+        false
+    }
+    /// Presses the keys that answer what a session asks.
+    fn answer(&self, _desk: &dyn Desk, _asks: &Asks, _answers: &[Answer]) -> Res<()> {
+        Err(fault!("askUnread"))
     }
     /// Whether older Team builds saved unfinished tool-turn replies for this client.
     fn recovers_partial_team_answers(&self) -> bool {

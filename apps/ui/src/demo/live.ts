@@ -1,6 +1,7 @@
 import type {
   Client,
   Live,
+  LiveAsks,
   LiveContainer,
   LiveContainers,
   LiveDone,
@@ -213,6 +214,62 @@ const past = (n: number, i: number): LiveUsual['sessions'][number] => ({
 })
 const usual: LiveUsual = { sessions: scores.map((score, i) => past((1.3 * score) / (100 - score), i)) }
 
+/** What the sample asks, one after the other. An answer leads to the next, after some work. */
+const questions: [LiveStep['act'], string, LiveAsks][] = [
+  [
+    'ask',
+    '{{demo.liveQuestion}}',
+    {
+      ...{ id: 'sample-question', kind: 'question', title: null, about: null, text: null },
+      questions: [
+        {
+          ...{ header: null, text: '{{demo.liveQuestion}}', many: false, own: true },
+          options: [
+            { label: '{{demo.liveQuestionNow}}', about: '{{demo.liveQuestionNowWhy}}' },
+            { label: '{{demo.liveQuestionAsk}}', about: '{{demo.liveQuestionAskWhy}}' },
+          ],
+        },
+        {
+          ...{ header: null, text: '{{demo.liveColumns}}', many: true, own: true },
+          options: ['Status', 'Owner', 'Date'].map((x) => ({
+            label: `{{demo.liveColumn${x}}}`,
+            about: null,
+          })),
+        },
+      ],
+    },
+  ],
+  [
+    'run',
+    'pnpm db:migrate --env local',
+    {
+      ...{ id: 'sample-approval', kind: 'approval', title: null },
+      about: '{{demo.liveRunMigration}}',
+      text: 'pnpm db:migrate --env local',
+      questions: [
+        {
+          ...{ header: null, text: '{{demo.liveRunAsk}}', many: false, own: true },
+          options: ['Yes', 'Always', 'No'].map((x) => ({ label: `{{demo.liveRun${x}}}`, about: null })),
+        },
+      ],
+    },
+  ],
+]
+/** When each of them was answered. */
+const answers: number[] = []
+function asking(now: number): Partial<LiveSession> {
+  const last = answers.at(-1)
+  const next = questions[answers.length]
+  const played = play(main, now, 11)
+  if (!next || (last && now - last < 5000)) return { ...played, state: 'working', since: last }
+  const [act, label, asks] = next
+  const at = last ? last + 5000 : born - 2 * minute
+  return {
+    ...{ state: 'waiting', since: at, asks, doing: { act, label, at, took: null, failed: false } },
+    beat: played.beat.map((n, i) => (i > 23 ? 0 : n)),
+  }
+}
+
 const ids = {
   lead: '7c1f0f0e-31d4-4b0e-9a55-2f1f4dd8a001',
   filters: '019b2f64-5a0e-7c11-8a3f-6c0d5e2b7f10',
@@ -363,20 +420,12 @@ function sessionsAt(now: number): Whole[] {
       pid: 22908,
       terminal: '0000000000000002',
       name: 'dashboard-2',
-      state: 'waiting',
       since: born - 2 * minute,
       started: born - 25 * minute,
       model: 'claude-sonnet-5-6',
       context: 41700,
       window: 200000,
-      doing: {
-        act: 'ask',
-        label: '{{demo.liveQuestion}}',
-        at: born - 2 * minute,
-        took: null,
-        failed: false,
-      },
-      beat: play(main, now, 11).beat.map((n, i) => (i > 23 ? 0 : n)),
+      ...asking(now),
       files: filesOf('status', { 'src/api/projects.ts': ids.lead }),
       signs: [{ kind: 'clash', what: 'src/api/projects.ts', other: ids.lead }],
       work: {
@@ -564,6 +613,10 @@ export const sampleRunning = {
   },
   file: async (_: string, [s]: LiveOf[], path: string) => readChange(setOf(s!.key), path),
   usual: async () => usual,
+  async answer() {
+    answers.push(Date.now())
+    return null
+  },
   endTask: (_: string, __: string, task: string) => stop(task),
   endProgram: (_: string, pid: number) => stop('' + pid),
   endSession: (_: string, __: Client, key: string) => stop(key),

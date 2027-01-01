@@ -170,15 +170,25 @@ export function useController() {
   const tell = (x: AgentTerminal, what: Event) => {
     const topic = 'terminal:' + x.id
     if (what === 'seen') return notices.drop(topic)
-    notices.add({
-      id: x.agent,
-      topic,
-      unread: true,
-      asks: what === 'waiting',
-      say: (t) => t(eventText[what], { title: nameOf(demo ? localizeSample(x, t) : x) }),
-      open: { label: (t) => t('terminals.open'), run: () => openTerminal(x.id) },
-    })
+    const { id, page } = shown.current
+    notices.add(
+      {
+        id: x.agent,
+        topic,
+        unread: true,
+        asks: what === 'waiting',
+        say: (t) => t(eventText[what], { title: nameOf(demo ? localizeSample(x, t) : x) }),
+        open: { label: (t) => t('terminals.open'), run: () => openTerminal(x.id) },
+      },
+      // The map shows the question itself.
+      what === 'waiting' && page === 'running' && id === x.agent,
+    )
   }
+  // It would cover the question that it is about.
+  const { latest } = notices
+  useEffect(() => {
+    if (page === 'running' && latest?.asks && latest.id === a?.id) notices.hide()
+  }, [page, a?.id])
   const terminals = useTerminals(onTerminals, db.agents, tell, inProject ? a?.id : undefined)
   useTray(ready && terminals.ready, terminals.list, db.agents, notices.list, openTerminal)
   // The sample has them on every page, because its projects have no folder to look at.

@@ -5,6 +5,7 @@ mod work;
 use super::{Homes, Of, Own};
 use crate::{
     acts::{describe, Input},
+    asks::Asks,
     made::Said,
     model::{Kind, Past, Session, State, Step, Task},
     procs::Proc,
@@ -51,6 +52,8 @@ impl Own for Opencode {
 #[derive(Deserialize)]
 struct Part<'a> {
     #[serde(borrow, default)]
+    id: Str<'a>,
+    #[serde(borrow, default)]
     tool: Str<'a>,
     #[serde(borrow, default)]
     name: Str<'a>,
@@ -82,9 +85,15 @@ struct Row {
     model: Option<String>,
     created: i64,
     busy: bool,
+    /// Its turn stands still: a tool runs or asks, or its program was closed in the middle of it.
+    held: bool,
     since: i64,
     context: u64,
     steps: Vec<Step>,
+    /// What it asks the user, and since when.
+    asks: Option<(Asks, i64)>,
+    /// The commands that run.
+    commands: Vec<String>,
 }
 struct Job {
     id: String,
@@ -109,21 +118,23 @@ fn read(path: &Path, since: i64, root: &str) -> rusqlite::Result<(Vec<Row>, Vec<
             continue;
         }
         // The first version has no such note, but an answer that is being written has no end.
-        let (busy, from) = if two {
+        let (busy, held, from) = if two {
             (
-                "coalesce(time_busy,0)>coalesce(time_idle,0) AND time_suspended IS NULL",
+                "coalesce(time_busy,0)>coalesce(time_idle,0)",
+                "time_suspended IS NOT NULL",
                 "CASE WHEN coalesce(time_busy,0)>coalesce(time_idle,0) THEN time_busy ELSE time_idle END",
             )
         } else {
             (
                 "coalesce((SELECT json_extract(data,'$.role')='user' OR (json_extract(data,'$.time.completed') IS NULL AND json_extract(data,'$.error') IS NULL)
                   FROM message WHERE session_id=s.id ORDER BY time_created DESC LIMIT 1),0)",
+                "0",
                 "time_updated",
             )
         };
         let model = if two { "json_extract(model,'$.id')" } else { "NULL" };
         let sql = format!(
-            "SELECT id,directory,parent_id,title,{model},time_created,{busy},coalesce({from},time_updated)
+            "SELECT id,directory,parent_id,title,{model},time_created,{busy},coalesce({from},time_updated),{held}
              FROM {table} s WHERE time_updated>=? AND time_archived IS NULL ORDER BY time_updated DESC LIMIT 200"
         );
         let mut rows = db.prepare(&sql)?;
@@ -138,8 +149,11 @@ fn read(path: &Path, since: i64, root: &str) -> rusqlite::Result<(Vec<Row>, Vec<
                 created: r.get(5)?,
                 busy: r.get(6)?,
                 since: r.get(7)?,
+                held: r.get(8)?,
                 context: 0,
                 steps: vec![],
+                asks: None,
+                commands: vec![],
             })
         })?;
         let (part, message) =
@@ -194,12 +208,19 @@ fn steps(db: &Connection, table: &str, row: &mut Row, root: &str) -> rusqlite::R
         let Some(state) = p.state.0 else { continue };
         let name = p.tool.get().or(p.name.get()).unwrap_or_default();
         let input = state.input.0.unwrap_or_default();
-        let (act, label, _) = describe(name, &input, root);
+        let (act, label, asked) = describe(name, &input, root);
         let span = state.time.0.unwrap_or_default();
         let at = span.start.0.unwrap_or(at);
         let failed = state.status.is("error");
         let over = failed || state.status.is("completed") || !row.busy;
         let took = over.then(|| span.end.0.map_or(0, |end| (end - at).max(0)));
+        if !over {
+            row.commands.push(asked.script);
+        }
+        if let (false, Some(asks)) = (over, asked.asks) {
+            let id = p.id.owned().unwrap_or_else(|| at.to_string());
+            row.asks = Some((Asks { id, ..asks }, at));
+        }
         row.steps.push(Step { act, label, at, took, failed });
     }
     Ok(())
@@ -264,7 +285,9 @@ fn sessions(w: &mut Watch, files: &[PathBuf]) -> Result<Vec<Found>, ()> {
         // One program shows one session at a time. Others that rest are only history.
         let shown = out.iter().any(|f| f.session.pid == here.map(|p| p.0));
         let has_job = jobs.iter().any(|j| j.session == r.id);
-        if !r.busy && !has_job && (here.is_none() || shown) {
+        // One that stands still and that no program shows is left from a program that was closed.
+        let busy = r.busy && (!r.held || (here.is_some() && !shown));
+        if !busy && !has_job && (here.is_none() || shown) {
             continue;
         }
         let mut s = w.at(Client::Opencode, &r.dir);
@@ -272,13 +295,23 @@ fn sessions(w: &mut Watch, files: &[PathBuf]) -> Result<Vec<Found>, ()> {
         s.key = Some(r.id.clone());
         s.pid = here.or_else(|| programs.iter().find(|p| ordinary(p.0))).map(|p| p.0);
         s.title = r.title.clone();
-        s.state = if r.busy { State::Working } else { State::Idle };
+        s.state = if busy { State::Working } else { State::Idle };
         s.since = r.since;
         s.started = r.created;
         s.model = r.model.clone();
         s.context = r.context;
-        s.doing = r.steps.iter().find(|s| s.took.is_none()).cloned();
         s.steps = r.steps.clone();
+        if let (true, Some((asks, at))) = (busy, &r.asks) {
+            (s.state, s.since, s.asks) = (State::Waiting, *at, Some(asks.clone()));
+        }
+        if let (true, [command]) = (busy && r.held, &r.commands[..]) {
+            // Its screen can shorten what it asks for.
+            s.command = Some(command.clone()).filter(|text| !text.is_empty());
+        }
+        if !busy {
+            s.steps.iter_mut().for_each(|s| _ = s.took.get_or_insert(0));
+        }
+        s.doing = s.steps.iter().find(|s| s.took.is_none()).cloned();
         for j in jobs.iter().filter(|j| j.session == r.id && j.child.is_none()) {
             s.tasks.push(Task::new(&j.id, Kind::Command, &j.title, j.created));
         }
@@ -292,7 +325,9 @@ fn sessions(w: &mut Watch, files: &[PathBuf]) -> Result<Vec<Found>, ()> {
             f.session.key.as_ref() == Some(parent)
                 || f.session.tasks.iter().any(|t| t.id == *parent)
         };
-        let Some(found) = out.iter_mut().find(|f| own(f)) else { continue };
+        // While the session rests, a sub-agent that stands still was left behind as well.
+        let rests = |f: &Found| r.held && f.session.state == State::Idle;
+        let Some(found) = out.iter_mut().find(|f| own(f) && !rests(f)) else { continue };
         let title = r.title.clone().unwrap_or_default();
         let mut task = Task::new(&r.id, Kind::Agent, title, r.created);
         task.parent = Some(parent.clone()).filter(|p| found.session.key.as_ref() != Some(p));
@@ -354,13 +389,24 @@ mod tests {
             INSERT INTO session_message VALUES('c0','c',1,'{"agent":{"name":"fledgent-chat-fedcba9876543210"}}');
             CREATE TABLE session_part(message_id TEXT,session_id TEXT,time_created INT,data TEXT);
             INSERT INTO session_v2 VALUES('c','/repo',NULL,'Three','{"id":"big"}',1,9,NULL,8,7,NULL),('d','/repo','c','Four',NULL,1,9,NULL,5,6,NULL),('e','/repo',NULL,'Old',NULL,1,2,NULL,5,6,NULL);
+            INSERT INTO session_v2 VALUES('f','/repo',NULL,'Asks',NULL,1,9,NULL,8,7,8),('g','/repo',NULL,'Runs',NULL,1,9,NULL,8,7,8);
+            INSERT INTO session_part VALUES
+              ('x','f',3,'{"type":"tool","id":"call_1","name":"question","state":{"status":"running","input":{"questions":[{"question":"Which sizes?","header":"Sizes","multiple":true,"options":[{"label":"S","description":"Small"}]}]},"time":{"start":1798420000000}}}'),
+              ('y','g',3,'{"type":"tool","id":"call_2","name":"shell","state":{"status":"running","input":{"command":"mkdir made"},"time":{"start":1798420000000}}}');
             CREATE TABLE job(id TEXT,session_id TEXT,child_session_id TEXT,kind TEXT,title TEXT,status TEXT,time_created INT,time_updated INT);
             INSERT INTO job VALUES('j','c',NULL,'shell','dev server','running',4,9),('k','c',NULL,'shell','x','done',4,9);
         "#).unwrap();
         drop(db);
         let (rows, jobs) = read(&file, 5, "/repo").unwrap();
         let busy: Vec<_> = rows.iter().map(|r| (r.id.as_str(), r.busy)).collect();
-        assert_eq!(busy, [("a", true), ("b", false), ("c", true), ("d", false)]);
+        let all = [("a", true), ("b", false), ("c", true), ("d", false), ("f", true), ("g", true)];
+        assert_eq!(busy, all);
+        // While a tool runs or asks, its turn is suspended.
+        let held: Vec<_> = rows.iter().filter(|r| r.held).map(|r| r.id.as_str()).collect();
+        assert_eq!(held, ["f", "g"]);
+        let (asks, since) = rows[4].asks.as_ref().unwrap();
+        assert_eq!((asks.questions[0].many, *since), (true, 1798420000000));
+        assert_eq!((rows[5].asks.is_none(), rows[5].commands.as_slice()), (true, &["mkdir made".into()][..]));
         assert_eq!((rows[0].context, rows[0].model.as_deref()), (12, Some("m1")));
         assert_eq!((rows[0].steps[0].label.as_str(), rows[0].steps[0].took), ("npm test", None));
         assert_eq!(jobs.len(), 1);

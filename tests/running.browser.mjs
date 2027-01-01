@@ -33,6 +33,10 @@ async function open(t, options = {}) {
   await page.locator('#agentTab-running').click()
   await page.locator('.rnBoard .wires path[data-wire][d]').first().waitFor({ state: 'attached' })
   await page.locator('.rnRow').first().locator('[data-kind=files]').waitFor()
+  // A question of a session lies over its neighbors. `asks.browser.mjs` is about that.
+  await page.locator('.rnCard .rnAsked').first().waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.rnAskPop').waitFor({ state: 'detached' })
   return page
 }
 

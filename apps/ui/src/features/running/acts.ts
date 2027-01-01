@@ -1,6 +1,8 @@
-import { createContext, use, useMemo } from 'react'
+import type { LiveAnswer } from '@fledgent/contracts'
+import { createContext, use, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Ctx } from '../../app/context'
 import { running, terminal } from '../../services/api'
+import { showLive } from '../terminals/seen'
 import type { Kept, Task } from './model'
 
 /** What can be done with something that runs. Whoever does it hears of a problem from the page. */
@@ -14,6 +16,11 @@ export type Acts = {
   turn: (container: string, how: 'start' | 'stop') => Promise<void>
   /** Opens what answers at a port of this computer in the browser. */
   show: (port: number) => void
+  /** Answers what a session in a terminal of the app asks. */
+  answer: (s: Kept, ask: string, answers: LiveAnswer[]) => Promise<unknown>
+  /** Goes to the session itself. */
+  openSession: (s: Kept) => void
+  fail: (error: unknown) => void
 }
 export const ActsContext = createContext<Acts | null>(null)
 export const useActs = () => use(ActsContext)!
@@ -24,8 +31,13 @@ export const useActs = () => use(ActsContext)!
  */
 export const canClose = (s: Kept) => !s.ended && (!!s.terminal || (s.closes && !!s.key))
 
-export function useMakeActs({ a, terminals, fail }: Ctx, lookAgain: () => Promise<void>): Acts {
+export function useMakeActs(ctx: Ctx, lookAgain: () => Promise<void>): Acts {
+  const { a, terminals, fail } = ctx
   const { refresh } = terminals
+  const now = useRef(ctx)
+  useLayoutEffect(() => {
+    now.current = ctx
+  })
   return useMemo(
     () => ({
       async end(what) {
@@ -51,6 +63,9 @@ export function useMakeActs({ a, terminals, fail }: Ctx, lookAgain: () => Promis
         await lookAgain()
       },
       show: (port) => void running.show(a.id, port).catch(fail),
+      answer: (s, ask, answers) => running.answer(a.id, s.terminal!, ask, answers),
+      openSession: (s) => showLive(now.current, s),
+      fail,
     }),
     [a.id, refresh, fail, lookAgain],
   )

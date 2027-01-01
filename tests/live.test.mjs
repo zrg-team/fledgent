@@ -214,7 +214,7 @@ test('A Claude Code session with everything it runs, in the folder and in a work
     agents + 'workflows/wf_1/agent-f1.jsonl',
     lines([call(root, 'x3', 'Edit', { file_path: path.join(root, 'cache.ts') })]),
   )
-  const entry = (status) =>
+  const entry = (status, waitingFor) =>
     w.put(
       `claude/sessions/${claude.pid}.json`,
       JSON.stringify({
@@ -222,13 +222,13 @@ test('A Claude Code session with everything it runs, in the folder and in a work
         sessionId: session,
         cwd: root,
         startedAt: Date.now(),
-        status,
+        ...{ status, waitingFor },
         name: 'repo-1',
       }),
     )
   entry('busy')
 
-  const { live, ask, child } = app(w, root, t)
+  const { live, ask, child, id } = app(w, root, t)
   const first = await until(live, (x) => x.programs.length > 0 && x.sessions[0]?.tasks.length === 5)
   assert.equal(first.branch, 'main')
   assert.deepEqual(
@@ -286,7 +286,14 @@ test('A Claude Code session with everything it runs, in the folder and in a work
   // The sub-agent answers, the user is asked something, and the background command ends by itself.
   fs.appendFileSync(
     log,
-    lines([result(root, 'c3', {}), call(root, 'c4', 'AskUserQuestion', { questions: [] })]),
+    lines([
+      result(root, 'c3', {}),
+      call(root, 'c4', 'AskUserQuestion', {
+        questions: [
+          { question: 'Which color?', multiSelect: false, options: [{ label: 'Red' }, { label: 'Blue' }] },
+        ],
+      }),
+    ]),
   )
   w.put(agents + 'agent-a1.meta.json', JSON.stringify({ toolUseId: 'c3', finished: true }))
   entry('waiting')
@@ -297,6 +304,22 @@ test('A Claude Code session with everything it runs, in the folder and in a work
   )
   assert.equal(later.sessions[0].state, 'waiting')
   assert.equal(later.sessions[0].doing.act, 'ask')
+  const { asks } = later.sessions[0]
+  assert.deepEqual(
+    [asks.id, asks.kind, asks.questions[0].text, asks.questions[0].options.map((o) => o.label)],
+    ['c4', 'question', 'Which color?', ['Red', 'Blue']],
+  )
+  // This client is in no terminal of the app, and nobody can answer for it from here.
+  const answer = { op: 'liveAnswer', id, terminal: '0'.repeat(16), ask: asks.id, answers: [{ picks: [0] }] }
+  assert.equal((await ask(answer)).message.code, 'askGone')
+
+  // It gets the answer, and then wants a permission. Only its screen knows what can be chosen.
+  fs.appendFileSync(log, lines([result(root, 'c4', {}), call(root, 'c5', 'Bash', { command: 'pnpm build' })]))
+  entry('waiting', 'permission prompt')
+  const permit = (await until(live, (x) => x.sessions[0].asks?.kind === 'approval')).sessions[0]
+  assert.deepEqual([permit.state, permit.asks.text, permit.asks.questions], ['waiting', 'pnpm build', []])
+  entry('busy')
+  assert.equal((await until(live, (x) => x.sessions[0].state === 'working')).sessions[0].asks, undefined)
 
   // The client ends. What it leaves behind is not called its work any more.
   claude.kill()

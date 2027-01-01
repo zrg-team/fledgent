@@ -1,11 +1,13 @@
 //! What a tool call does, in the few kinds the screen knows.
 use crate::{
+    asks::Asks,
     model::Act,
     text::{file, short, LONG},
     track::Asked,
 };
 use fledgent_scan::lenient::Str;
 use serde::Deserialize;
+use serde_json::Value;
 
 #[derive(Deserialize, Default)]
 pub struct Input<'a> {
@@ -39,10 +41,15 @@ pub struct Input<'a> {
     pub reason: Str<'a>,
     #[serde(borrow, default)]
     pub id: Str<'a>,
+    /// What a tool that asks the user wants to know. Each client has other names in it.
+    #[serde(default)]
+    pub questions: Value,
+    #[serde(borrow, default)]
+    pub plan: Str<'a>,
 }
 
 /// Enough of a command to find the names of its programs in it.
-const SCRIPT: usize = 20_000;
+pub const SCRIPT: usize = 20_000;
 
 /// The kind of a call, a label without secrets, and what its result will not repeat.
 pub fn describe(tool: &str, input: &Input, root: &str) -> (Act, String, Asked) {
@@ -53,7 +60,13 @@ pub fn describe(tool: &str, input: &Input, root: &str) -> (Act, String, Asked) {
     let path = path.iter().find_map(|s| s.get()).map(|p| short(&file(p, root), LONG));
     let name = tool.rsplit("__").next().unwrap_or(tool);
     let or = |a: Option<String>, b: Option<String>| a.or(b).unwrap_or_default();
-    let (act, label) = match name.to_lowercase().as_str() {
+    let low = name.to_lowercase();
+    let asks = match &*low {
+        "askuserquestion" | "question" | "request_user_input" => Asks::questions(&input.questions),
+        "exitplanmode" => Some(Asks::plan(input.plan.get())),
+        _ => None,
+    };
+    let (act, label) = match &*low {
         _ if command.is_some() => (Act::Run, or(title.clone(), command.clone())),
         "read" | "notebookread" | "view" | "view_image" => (Act::Read, or(path, None)),
         "edit" | "write" | "multiedit" | "notebookedit" | "patch" => (Act::Edit, or(path, None)),
@@ -68,7 +81,14 @@ pub fn describe(tool: &str, input: &Input, root: &str) -> (Act, String, Asked) {
         "todowrite" | "taskcreate" | "taskupdate" | "update_plan" | "enterplanmode" => {
             (Act::Plan, String::new())
         }
-        "askuserquestion" | "exitplanmode" | "question" => (Act::Ask, String::new()),
+        "askuserquestion"
+        | "exitplanmode"
+        | "question"
+        | "request_user_input"
+        | "request_user_input_async" => {
+            let first = asks.as_ref().and_then(Asks::first);
+            (Act::Ask, first.map(|s| short(s, LONG)).unwrap_or_default())
+        }
         "schedulewakeup" | "croncreate" | "wait" | "write_stdin" | "taskoutput" | "sleep" => {
             (Act::Wait, or(text(&input.reason), None))
         }
@@ -80,7 +100,8 @@ pub fn describe(tool: &str, input: &Input, root: &str) -> (Act, String, Asked) {
     let title = title.or(text(&input.reason)).or(text(&input.prompt));
     let whole = input.command.get().or(input.cmd.get());
     let script = whole.map(|s| s.chars().take(SCRIPT).collect()).unwrap_or_default();
-    (act, label, Asked { tool: name.to_owned(), title, command, script, id: input.id.owned() })
+    let (tool, id) = (name.to_owned(), input.id.owned());
+    (act, label, Asked { tool, title, command, script, id, asks })
 }
 
 #[cfg(test)]
@@ -102,5 +123,10 @@ mod tests {
             (Act::Mcp, "github · list_issues".into())
         );
         assert_eq!(says("New", r#"{"command":7}"#), (Act::Other, "New".into()));
+        let ask = r#"{"questions":[{"question":"Which\ncolor?","options":[{"label":"Red"}]}]}"#;
+        assert_eq!(says("AskUserQuestion", ask), (Act::Ask, "Which color?".into()));
+        assert_eq!(says("question", r#"{"questions":"?"}"#), (Act::Ask, String::new()));
+        let (.., plan) = describe("ExitPlanMode", &serde_json::from_str("{}").unwrap(), "/repo");
+        assert!(plan.asks.is_some_and(|asks| asks.text.is_none()));
     }
 }

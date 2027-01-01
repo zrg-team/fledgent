@@ -1,5 +1,6 @@
 //! What runs now, what a session says and what it has made. `engines/live` finds it.
 use crate::{
+    clients::dialog::Asks,
     fault,
     fault::{Fault, Res, Text},
     helpers::{ask_with, fields, Steady},
@@ -54,6 +55,9 @@ pub struct Session {
     pub context: f64,
     pub window: Option<f64>,
     pub tree: Option<String>,
+    /// What it asks the user, and the whole command that it waits for.
+    pub asks: Option<Asks>,
+    pub command: Option<String>,
     pub doing: Box<RawValue>,
     pub steps: Vec<Box<RawValue>>,
     pub beat: Box<RawValue>,

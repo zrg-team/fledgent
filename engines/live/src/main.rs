@@ -9,6 +9,7 @@
 //! Only `end` changes something: it closes one client in another terminal, or stops one command or
 //! server, also for one request. The one for containers can also stop and start a container.
 mod acts;
+mod asks;
 mod clients;
 mod docker;
 mod end;

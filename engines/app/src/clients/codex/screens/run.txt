@@ -1,0 +1,36 @@
+
+
+  [38;2;99;168;248m>_ [0;1mOpenAI Codex[0;2m (v0.180.0)[m
+     [0;2m~\AppData\Local\Temp\fledgent-eval-8G8Wsb\shop[m
+
+[38;2;238;238;238;48;2;68;68;68m                                                                                                    [m[0;1;2;38;2;238;238;238;48;2;68;68;68m› [0;38;2;238;238;238;48;2;68;68;68mplease ask me                                                                                     [m[38;2;238;238;238;48;2;68;68;68m                                                                                                    [m
+
+[0;2m    ▸ Running mkdir made                                                                            [m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2C[0;1mWould you like to run the following command?[m
+
+[2CEnvironment:[C[0;1mlocal[m
+
+[2CReason:[C[0;3mIt makes a folder[m
+
+[2C$[C[38;2;137;180;250mmkdir [38;2;205;214;244mmade[m
+
+
+[0;1;7m› 1. Yes, proceed (y)                                                                               [m  2. Yes, and don't ask again for commands that start with `mkdir made` ([0;1mp[m)                         
+  3. No, and tell Codex what to do differently ([0;1mesc[m)                                                                                                                                                      [0;2mPress [0;1menter[0;2m to confirm or [0;1mesc[0;2m to cancel                                                           [m

@@ -192,8 +192,10 @@ impl Hub {
                     if last_preview != Some(s.shown) {
                         last_preview = Some(s.shown);
                         let text = catch_unwind(AssertUnwindSafe(|| s.terminal.screen.preview()));
+                        // Rows that go on are one line in it, and the width tells where each begins.
+                        let cols = s.terminal.screen.cols;
                         if let Some(line) = s.lines.iter_mut().find(|line| line.id == id) {
-                            line.say(&json!({"preview": text.unwrap_or_default()}));
+                            line.say(&json!({"preview": text.unwrap_or_default(), "cols": cols}));
                             self.changed();
                         }
                     }

@@ -122,6 +122,7 @@ const inCode = [
     /^(To find a task, search that folder|You can read and edit these files|Keep filenames and unrelated YAML)/,
     'task folder instructions for the agent starting a session',
   ],
+  ['engines/app/src/clients/codex/asks.rs', /^None of the above$/, 'an option on the screen of Codex'],
   ['engines/app/src/clients/shelf.rs', /^Skills of this project$/, 'only a client reads it'],
   [
     'engines/app/src/team/pass.rs',

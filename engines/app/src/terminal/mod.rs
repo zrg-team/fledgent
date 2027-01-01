@@ -7,7 +7,7 @@ mod view;
 
 pub use cards::{About, Card, Ended, Kind, State};
 pub use env::clean;
-pub use view::{Part, Size};
+pub use view::{Part, Shown, Size};
 
 use crate::{
     fault,
@@ -308,6 +308,10 @@ impl Terminals {
     }
     pub(crate) fn tail(&self, id: &str, since: std::time::Instant) -> Option<String> {
         self.get(id)?.view.tail(since)
+    }
+    /// Its recent rows, without being one who reads it. None at the first time.
+    pub fn shown(&self, id: &str) -> Option<Shown> {
+        self.get(id)?.view.shown()
     }
     /// The other questions about one terminal. Reading has an answer, so it has a way of its own.
     pub fn ask(&self, q: &Value) -> Res<()> {

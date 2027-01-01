@@ -593,6 +593,18 @@ Select a session, task or file group to open its details beside the map.
 
 Orange means that something waits for you or needs a look, for example when two sessions change the same file or the same command fails again and again. The number on the tab counts the sessions that work. It turns orange and counts the sessions that wait for you when there are any.
 
+### When a session asks you something
+
+A question opens right at its session on the map, also when a client wants a permission or has a plan. You see everything that belongs to it: the whole command or plan, all questions and all options. Choose one or write your own answer, and press **Answer**. The client gets it as if you had typed it in the session.
+
+- **Whole conversation** opens what was said before in the panel beside the map, with the question below it. You can answer there too. What you have chosen and written so far comes along.
+- **Your own words.** For a question they are the answer. For a permission they mean no, and the session gets them as your next message. For a plan they say what to change.
+- **Several sessions.** Only one question is open at a time. The number in it leads to the next one, and so does the orange **waits for you** above the map. Close it or press **Esc** to put all of them away. The orange line on each session brings its question back.
+- **Codex can ask without waiting.** It then goes on with its work, and your answer reaches it as a message.
+- **In another window.** You see what such a session asks, but you answer it where it runs. Codex and OpenCode do not write down that they wait for a permission, so there Fledgent cannot know it.
+
+Fledgent never answers for you. Before it presses a key, it checks that the question on the screen of the session is still the one you have seen. If it is not, or if the client shows something unknown, you get a message and can open the session.
+
 ### Containers
 
 If Docker runs on your computer, **Running** lists every container that belongs to the project, also the stopped ones. It works with Docker Desktop, OrbStack, Colima, Podman and everything else that `docker context ls` shows for this computer. Fledgent only looks: it never starts Docker, and it never deletes a container or a volume. If Docker is not running and the project has a Compose file, the page says that the containers are not known.

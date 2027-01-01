@@ -20,7 +20,7 @@
   position: relative;
   pointer-events: none;
 }
-.node:is(.rnCard, .rnTask) :is([data-tip], .rnActs, .rnActs *) {
+.node:is(.rnCard, .rnTask) :is([data-tip], .rnActs, .rnActs *, .rnAsked) {
   pointer-events: auto;
 }
 .rnActs {

@@ -145,10 +145,16 @@ fn in_terminal<'a>(about: &About, sessions: &'a [Session]) -> Option<&'a Session
 }
 
 impl Service {
+    /// What runs in each of these folders, also with what only the screen of a session says.
+    fn looks(&self, roots: &[String]) -> Res<Vec<Option<Live>>> {
+        let mut all = self.watcher.looks(roots)?;
+        all.iter_mut().flatten().for_each(|live| self.answers.add(&self.terminals, live));
+        Ok(all)
+    }
     /// Resolve by the exact terminal, never by the newest log or project title.
     /// This also works while no window is displaying the Sessions list.
     pub(crate) fn chat_activity(&self, root: &str, about: &About) -> Res<Option<(String, String)>> {
-        let seen = self.watcher.looks(&[root.to_owned()])?;
+        let seen = self.looks(&[root.to_owned()])?;
         let Some(live) =
             seen.first().and_then(Option::as_ref).and_then(|l| in_terminal(about, &l.sessions))
         else {
@@ -173,7 +179,7 @@ impl Service {
         if terminals.is_empty() {
             return Ok(false);
         }
-        let seen = self.watcher.looks(&[root.to_owned()])?;
+        let seen = self.looks(&[root.to_owned()])?;
         Ok(seen.first().and_then(Option::as_ref).is_some_and(|live| {
             terminals.iter().any(|t| {
                 in_terminal(t, &live.sessions)
@@ -387,7 +393,7 @@ impl Sessions {
         let _ = looked.recv_timeout(PATIENCE);
     }
     fn look(&self, app: &Service, roots: &[String]) {
-        let mut found = app.watcher.looks(roots).unwrap_or_default().into_iter();
+        let mut found = app.looks(roots).unwrap_or_default().into_iter();
         let mut state = self.0.lock();
         for root in roots {
             // Without it the terminal still works. Only its state is not known.

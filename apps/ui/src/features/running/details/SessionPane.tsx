@@ -1,4 +1,11 @@
-import { ArrowUpRight, FileDiff, ListTree, MessagesSquare, TriangleAlert } from 'lucide-react'
+import {
+  ArrowUpRight,
+  FileDiff,
+  ListTree,
+  MessageCircleQuestion,
+  MessagesSquare,
+  TriangleAlert,
+} from 'lucide-react'
 import { Choices } from '../../../components/Choices'
 import { CopyLine } from '../../../components/CopyLine'
 import { Facts } from '../../../components/details/Facts'
@@ -8,8 +15,9 @@ import { names } from '../../../lib/clients'
 import { resumeCommand } from '../../../lib/commands'
 import { HandoffButton } from '../../tasks/HandoffButton'
 import { sourceOfRun } from '../../terminals/source'
-import { showLive } from '../../terminals/seen'
 import { canClose, useActs } from '../acts'
+import { AskForm } from '../asks/AskForm'
+import { askName, type Asker } from '../asks/model'
 import type { DetailsProps, TalkProps } from '../Details'
 import { Elapsed } from '../Elapsed'
 import { originOf } from '../groups'
@@ -30,8 +38,8 @@ import { Used } from './Used'
 /** One session, in two pages: what it does and takes, and what was said in it. */
 export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps & { s: Session }) {
   const { t } = useI18n()
-  const { endSession } = useActs()
-  const { ctx, live, s, open } = props
+  const { endSession, openSession } = useActs()
+  const { ctx, live, s, open, answered } = props
   const title = titleOf(s) ?? t('running.untitled')
   /** Fledgent itself asks the client, so there is no terminal behind it. */
   const run = live.runs.find((x) => x.id === s.id)
@@ -40,6 +48,16 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
   const from = run && !match ? sourceOfRun(run) : key ? { client: s.client, key } : undefined
   const talks = !!run || !!from
   const linked = !!s.terminal || !!s.key
+  const asker = s.asks && !s.ended ? (s as Asker) : undefined
+  const ask = asker && (
+    <section className="rnAskPart" aria-label={t(askName(asker.asks), { client: names[s.client] })}>
+      <h3>
+        <MessageCircleQuestion />
+        {t(askName(asker.asks), { client: names[s.client] })}
+      </h3>
+      <AskForm key={asker.asks.id} s={asker} done={answered} />
+    </section>
+  )
   return (
     <>
       <header className="rnHead">
@@ -77,14 +95,20 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
         )}
       </header>
       {talks && talk ? (
-        <SessionTalk
-          from={from}
-          match={match}
-          works={s.state === 'working' && !s.ended ? s.since || s.started : undefined}
-          ended={!!s.ended}
-        />
+        <>
+          <SessionTalk
+            from={from}
+            match={match}
+            works={s.state === 'working' && !s.ended ? s.since || s.started : undefined}
+            ended={!!s.ended}
+          />
+          {ask}
+        </>
       ) : (
-        <Now {...props} run={!!run} />
+        <>
+          {ask}
+          <Now {...props} run={!!run} />
+        </>
       )}
       {linked && (!s.ended || !isOwnRun(s)) && (
         <footer className="rnSessionActions">
@@ -111,7 +135,7 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
             />
           )}
           {!s.ended && (
-            <button className="btn primary" onClick={() => showLive(ctx, s)}>
+            <button className={asker ? 'btn' : 'btn primary'} onClick={() => openSession(s)}>
               {t('running.openInSessions')}
               <ArrowUpRight />
             </button>

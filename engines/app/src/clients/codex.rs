@@ -1,7 +1,10 @@
 //! Codex. Sources: developers.openai.com/codex/guides/agents-md, and
 //! learn.chatgpt.com/docs/customization/memories with the source of version 0.180.0. Its rules were
 //! also checked with that version itself.
+mod asks;
+
 use super::{
+    dialog::{Answer, Asks, Desk, Dialog, Screen},
     direct::SECONDS,
     guides::{is_file, place, project_of, says, size_of, texts, upward, Found, Kind::*, Scope::*},
     held::Held,
@@ -52,6 +55,15 @@ const FOR_FREEHAND: [&str; 6] = [
 
 pub struct Codex;
 impl Own for Codex {
+    fn dialog(&self, screen: &Screen) -> Option<Dialog> {
+        asks::dialog(screen)
+    }
+    fn waits_silently(&self) -> bool {
+        true
+    }
+    fn answer(&self, desk: &dyn Desk, asks: &Asks, answers: &[Answer]) -> Res<()> {
+        asks::answer(desk, asks, answers)
+    }
     fn home(&self, world: &World) -> String {
         world.folder("CODEX_HOME", ".codex")
     }

@@ -1,0 +1,38 @@
+
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[m [2C[0;1mClaude Code[m [38;2;168;168;168mv2.1.358[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[2C[38;2;168;168;168mOpus 5.6 · API Usage Billing[m
+[38;2;215;119;87m ▝▝   ▝▝ [2C[38;2;168;168;168m~\shop[m
+
+
+[38;2;168;168;168;48;2;50;50;50m❯ [38;2;255;255;255mplease ask me                                                                                     [m
+
+[38;2;168;168;168m●[C[mAnswered[CClaude's[Cquestions:
+[38;2;168;168;168m  ⎿  · Which color? → Blue[m
+[5C[38;2;168;168;168m· Which sizes? → Small, Large[m
+
+[38;2;255;255;255m●[C[mok
+
+[38;2;168;168;168m✻[CWorked for 0s · done 1:50 PM[m
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                                                                        
+
+[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[2C[0;1;38;2;177;185;249mMake auto mode your default permission mode?[m
+[2C [C  [C   
+[2CAuto[Cmode[Clets[CClaude[Chandle[Cpermission[Cprompts[Cautomatically.[CClaude[Cchecks[Ceach[Ctool[Ccall[Cfor
+[2Crisky[Cactions[Cand[Cprompt[Cinjection[Cbefore[Cexecuting,[Cruns[Cthe[Cones[Cit[Cassesses[Cas[Clower-risk,
+ [38;2;215;119;87m [mand blocks the rest.
+
+  [38;2;177;185;249m❯ Yes, set auto mode as my default permission mode                                                [m   [CNo,[Ckeep[Cmanual[Cmode
+                                                                                                      [38;2;168;168;168menter to confirm · esc to decline[m

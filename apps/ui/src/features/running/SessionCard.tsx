@@ -1,5 +1,5 @@
 import type { LiveTree } from '@fledgent/contracts'
-import { MessagesSquare, TriangleAlert } from 'lucide-react'
+import { MessageCircleQuestion, MessagesSquare, TriangleAlert } from 'lucide-react'
 import { memo } from 'react'
 import type { Port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -7,6 +7,7 @@ import { names } from '../../lib/clients'
 import { elapsed } from '../../lib/elapsed'
 import { Beat } from './Beat'
 import { canClose, useActs } from './acts'
+import { canAnswer, lineOf } from './asks/model'
 import { effortIn, freshOf, type Usual } from './effort'
 import { Elapsed } from './Elapsed'
 import { Level } from './Level'
@@ -30,6 +31,7 @@ export const SessionCard = memo(function SessionCard({
   usual,
   port,
   open,
+  ask,
 }: {
   s: Session
   to: string
@@ -39,6 +41,8 @@ export const SessionCard = memo(function SessionCard({
   usual?: Usual
   port: Port
   open: Open
+  /** Shows what it asks. */
+  ask: (id: string) => void
 }) {
   const { t, fmt } = useI18n()
   const state = s.ended ? 'ended' : s.state
@@ -88,7 +92,14 @@ export const SessionCard = memo(function SessionCard({
           )}
         </span>
       </span>
-      {busy && (state === 'working' || s.doing) && (
+      {s.asks && !s.ended && (
+        <button className="rnAsked" onClick={() => ask(s.id)}>
+          <MessageCircleQuestion />
+          <span className="cut">{lineOf(s.asks)}</span>
+          <b>{t(canAnswer(s) ? 'running.answer' : 'running.askRead')}</b>
+        </button>
+      )}
+      {busy && (state === 'working' || (s.doing && !s.asks)) && (
         <span className="rnDoing">
           <NowLine doing={s.doing} steps={s.steps} />
           {state === 'working' && <Beat beat={s.beat} live bars={18} />}

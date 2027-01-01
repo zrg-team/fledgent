@@ -243,6 +243,12 @@ impl Watch {
             s.state = if on { State::Working } else { State::Idle };
             s.since = at;
         }
+        if let Some((asks, at, holds)) = t.asks() {
+            if holds || s.state != State::Working {
+                (s.state, s.since) = (State::Waiting, at);
+            }
+            s.asks = Some(asks);
+        }
     }
     /// Takes the state of a log out, brought up to date. Put it back with `keep`.
     pub fn follow(

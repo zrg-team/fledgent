@@ -24,6 +24,8 @@ export type DetailsProps = {
   /** Undefined until it is known. */
   usual?: Usual
   open: Open
+  /** Called with the question of a session that was answered here. */
+  answered: (ask: string) => void
 }
 
 /** Everything about one node, beside the map. */
