@@ -40,6 +40,11 @@
     0 0 0 1px color-mix(in srgb, var(--accent) 17%, var(--hair2)),
     var(--lift);
 }
+/* Keep the working border inside the canvas selection and search rings. */
+.rnCard[data-state='working'] > .rnOpen {
+  border: 2px solid color-mix(in srgb, var(--accent) 70%, var(--accent-edge));
+  outline-offset: -6px;
+}
 /* The canvas sets the actual width of the sheet, including when a panel opens beside it. */
 @container stage (max-width: 1140px) {
   .rnBoard {
