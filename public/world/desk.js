@@ -3,7 +3,7 @@
  * screen all the time. The screen is a hole in the wall, so the system behind it is the real one.
  */
 Fl.desk = (kit) => {
-  const { turn, light, random, PI } = Fl.math
+  const { turn, light, random, unit, PI } = Fl.math
   const m = Fl.boxes.model(),
     r = random(9)
   const shot = { at: [0, 0, 0], yaw: 0.16, pitch: 0.3, far: 215, fov: 30, shift: [0, 0], blur: 0, focus: 0 }
@@ -165,9 +165,9 @@ Fl.desk = (kit) => {
     }
   })
   const batch = Fl.boxes.batch(kit, m.list, { turns: 0 })
-  batch.shown = false
   return {
-    batch,
+    /** The room as the renderer wants it, with a light of its own. */
+    world: { at: [0, 0, 0], batches: [batch], sun: unit([-0.5, 0.75, 0.52]), color: light('#fff0dc', 1.1), shade: { middle: world(0, 0, 8), reach: 130 } },
     shot,
     /** The opening of the monitor, and how far it is from the middle of the system. */
     size: [W * K, T * K],

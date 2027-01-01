@@ -4,14 +4,14 @@
  */
 Fl.tales = {
   sync: {
-    spots: ['rules', 'skill', 'server'],
+    spots: ['rules', 'news', 'gap'],
     talks: [
       [[0, 'Tabs. CLAUDE.md says so.'], [3, 'Spaces. AGENTS.md says so.'], [6, 'I have no file. I guess.']],
-      [[5, 'Who has the release skill?'], [2, 'Me. Only me.']],
-      [[7, 'Is there a database?'], [0, 'For me, yes.']],
+      [[2, 'We have a new rule!'], [5, 'Since when?']],
       [[1, 'My half is ready!'], [4, 'Mine, too. Just a bit lower.']],
+      [[7, 'Who uses tabs here?'], [0, 'Everybody who is right.']],
     ],
-    good: [[0, 'Same rules, same bridge.'], [3, 'It fits!'], [5, 'I have the release skill, too.'], [6, 'The database? Right here.']],
+    good: [[0, 'Same rules, same bridge.'], [5, 'I heard about the new rule, too.'], [4, 'It fits!'], [6, 'Now I have rules, too.']],
   },
   memory: {
     spots: ['told', 'start', 'truth'],
@@ -57,10 +57,30 @@ Fl.tales = {
     spots: ['voice', 'skill', 'wall'],
     talks: [
       [['you', 'Test first. I said so yesterday!'], [4, 'Good point! I will remember it.'], [2, 'Until tonight.']],
-      [[6, 'It has a thousand stars.'], [5, 'And does it help?']],
+      [[6, 'I learned something new!'], [5, 'And does it help?']],
       [[0, 'The wall fell again.'], [1, 'Yesterday I was not born yet.']],
       [[3, 'I planted this yesterday, too.'], [2, 'We all did.']],
     ],
     good: [[4, 'Test first. It is a rule now.'], [5, 'This one helps. It stays.'], [0, 'And the wall stands!'], [2, 'I just water it.']],
+  },
+  skills: {
+    spots: ['one', 'stars', 'gate'],
+    talks: [
+      [[1, 'Who has the release skill?'], [0, 'Me. Only me.'], [2, 'I do it by hand.']],
+      [[4, 'It has a thousand stars.'], [5, 'And does it help?'], [4, 'A thousand stars!']],
+      [[3, 'I just ran it from the internet.'], [6, 'What does it do?'], [3, 'No idea.']],
+      [[7, 'I have a release skill, too!'], [1, 'Yours releases balloons.']],
+    ],
+    good: [[1, 'I can ship a release now, too.'], [5, 'Tested. It helps.'], [3, 'First checked, then installed.'], [2, 'One install, and all of us can.']],
+  },
+  tools: {
+    spots: ['data', 'built', 'pack'],
+    talks: [
+      [[2, 'Is there a database?'], [0, 'For me, yes.']],
+      [[3, 'There must be a server for that.'], [4, 'I know seven. None of them starts.']],
+      [[5, 'I carry 60 tools to work. Every day.'], [6, 'How many do you need?'], [5, 'One.']],
+      [[1, 'A bit more force, and it fits.'], [7, 'Try a bigger hammer.']],
+    ],
+    good: [[2, 'The database? Right here.'], [3, 'It was built in. All the time!'], [5, 'One tool, when I need it. Ah!'], [1, 'It just fits.']],
   },
 }

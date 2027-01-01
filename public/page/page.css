@@ -480,6 +480,16 @@ h1 {
 .spots.off .spot {
   pointer-events: none;
 }
+/* Behind words. The keyboard still gets there. */
+.live .spot.off {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Behind the name of another planet: it comes when somebody points at this one. */
+.live .spot.quiet:not(:hover, :focus-visible, .aim) span {
+  opacity: 0;
+  pointer-events: none;
+}
 .spot {
   text-decoration: none;
 }
@@ -491,6 +501,7 @@ h1 {
   height: 0;
   will-change: transform;
   cursor: pointer;
+  transition: opacity 0.25s;
 }
 /* The place to click is as big as the planet. */
 .live .spot::before {
@@ -524,6 +535,9 @@ h1 {
 .live .spot:focus-visible {
   outline: 0;
 }
+.live .spot:is(:hover, :focus-visible, .aim) {
+  z-index: 1;
+}
 .spot span {
   display: inline-flex;
   align-items: center;
@@ -539,12 +553,13 @@ h1 {
   letter-spacing: -0.012em;
   white-space: nowrap;
   transition:
+    opacity 0.25s,
     background 0.2s,
     color 0.2s;
 }
 .live .spot span {
   position: absolute;
-  top: calc(var(--size) * 0.5 + 3px);
+  top: calc(var(--size) * 0.5 + 3px + var(--up, 0px));
   left: var(--side, 0);
   transform: translateX(-50%);
 }
@@ -654,38 +669,90 @@ main p a:hover {
   display: grid;
   gap: 10px;
 }
-#today,
 #next {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
-#today > *,
 #next > * {
   display: flex;
   align-items: center;
   gap: 7px;
   padding: 4px 11px 4px 4px;
   border-radius: 11px;
-  background: #ffffff12;
-  font-size: 14px;
-  font-weight: 600;
-}
-#next > :not(.others) {
-  background: none;
   box-shadow: inset 0 0 0 1.5px #ffffff3d;
   color: #cfdbee;
+  font-size: 14px;
   font-weight: 500;
 }
 #next > .others {
-  background: none;
+  box-shadow: none;
   color: #aebcd3;
-  font-weight: 500;
 }
-#today canvas,
-#next canvas {
+#next canvas,
+#today canvas {
   width: 29px;
   height: 29px;
+}
+/* What all of them share: one column for each, and everywhere the same. */
+.same {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 14.5px;
+}
+.same caption {
+  padding-bottom: 7px;
+  color: #c6d3e8;
+  text-align: left;
+}
+.same :is(th, td) {
+  width: 25%;
+  padding: 0;
+  border-top: 1px solid #ffffff1c;
+  text-align: center;
+}
+.same thead :is(th, td) {
+  border: 0;
+}
+.same tbody th {
+  font-weight: 600;
+  text-align: left;
+}
+.same tbody a {
+  display: block;
+  padding: 6px 0;
+  color: #fff;
+  text-decoration: none;
+}
+.same tbody a:hover {
+  color: var(--lime);
+}
+.same thead span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 7px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.same td:has(.yes) {
+  background: #d1fe690d;
+}
+.yes {
+  display: inline-block;
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%2318300a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.6 9.6 3 3 5.8-6.8'/%3E%3C/svg%3E") center / 100%;
+  vertical-align: middle;
+}
+.yes span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 .open p {
   color: #c6d3e8;
@@ -951,7 +1018,7 @@ main p a:hover {
   font-weight: 750;
   text-align: center;
 }
-/* All four have the same room, so that nothing jumps. */
+/* All of them have the same room, so that nothing jumps. */
 .views {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1046,6 +1113,7 @@ button.card:enabled:hover {
 }
 .rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   padding-top: 3px;
@@ -1160,6 +1228,54 @@ button.row:hover {
   border: 0;
   background: #c9f55c;
   box-shadow: 0 0 14px #c9f55c80;
+}
+/* One switch, and every client has the server. */
+.server .fruit {
+  border: 0;
+  background: var(--c);
+}
+.server .who {
+  display: flex;
+  gap: 5px;
+}
+.server .who canvas {
+  width: 25px;
+  height: 25px;
+  transition:
+    opacity 0.25s,
+    filter 0.25s;
+}
+.server[data-on='false'] .who canvas {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.server[data-on='false'] .fruit {
+  opacity: 0.4;
+}
+.knob {
+  flex: none;
+  width: 42px;
+  height: 26px;
+  margin-left: 4px;
+  padding: 3px !important;
+  border-radius: 13px;
+  background: #ffffff2b !important;
+  transition: background 0.2s;
+}
+.knob i {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.24s var(--ease);
+}
+.knob[aria-checked='true'] {
+  background: var(--accent) !important;
+}
+.knob[aria-checked='true'] i {
+  background: #0b2a22;
+  transform: translateX(16px);
 }
 .row u {
   position: relative;
@@ -1440,7 +1556,7 @@ button.row:hover {
   z-index: 18;
   bottom: max(24px, env(safe-area-inset-bottom));
   left: 50%;
-  width: min(592px, calc(100vw - 28px));
+  width: min(744px, calc(100vw - 28px));
   padding: 13px 16px 12px;
   border-radius: 16px;
   background: #0a1426ed;
@@ -1481,7 +1597,7 @@ button.row:hover {
 }
 .hud ul {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 6px;
   margin: 12px 0 0;
   padding: 0;
@@ -2032,6 +2148,12 @@ html:not(.live, .still) .spots {
     padding-bottom: 0;
   }
 }
+/* One row of those who could be next. */
+@media (max-height: 850px) and (min-width: 701px) {
+  #next > :nth-child(n + 4):not(.others) {
+    display: none;
+  }
+}
 /* A low screen, like on many laptops: the small window is lower, too. */
 @media (max-height: 790px) and (min-width: 701px) {
   .eyebrow {
@@ -2064,9 +2186,21 @@ html:not(.live, .still) .spots {
   .chapter .acts {
     margin-top: 15px;
   }
+  .same tbody a {
+    padding-block: 3px;
+  }
+}
+@media (max-height: 750px) and (min-width: 701px), (max-height: 850px) and (min-width: 701px) and (max-width: 1300px) {
+  #next,
+  .open .more {
+    display: none;
+  }
+  .open .less {
+    display: inline;
+  }
 }
 @media (max-height: 690px) and (min-width: 701px) {
-  #see .more {
+  :is(#see, #center) .more {
     display: none;
   }
   #see .less {
@@ -2079,6 +2213,10 @@ html:not(.live, .still) .spots {
   }
   .top {
     padding-block: 11px;
+  }
+  /* The words of a chapter go up behind it. */
+  .moved .top {
+    background: linear-gradient(#060d1ef2, #060d1ee0 74%, transparent);
   }
   .brand {
     font-size: 19px;
@@ -2158,8 +2296,36 @@ html:not(.live, .still) .spots {
     font-size: 14.5px !important;
     white-space: nowrap;
   }
-  #next > :nth-child(n + 5):not(.others) {
+  #next {
     display: none;
+  }
+  .same {
+    font-size: 14px;
+  }
+  /* The words above it say the same already. */
+  .same caption {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .same tr > :first-child {
+    width: 31%;
+  }
+  /* Every logo is above its name. */
+  .same thead span {
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 5px;
+    font-size: 12.5px;
+  }
+  .same tbody a {
+    padding-block: 3px;
+  }
+  .open p {
+    font-size: 14px;
+    line-height: 1.38;
   }
   .cta {
     height: 50px;
@@ -2281,7 +2447,9 @@ html:not(.live, .still) .spots {
     bottom: 14px;
     padding: 11px 12px 12px;
   }
+  /* Two rows, or the names would run into each other. */
   .hud ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
     margin-top: 9px;
   }
@@ -2305,8 +2473,32 @@ html:not(.live, .still) .spots {
     padding-bottom: 74px;
   }
 }
+/* Five tabs in one row, on every phone. */
+@media (max-width: 430px) {
+  .tabs button {
+    padding-inline: 7px;
+    font-size: 14px;
+  }
+  .tabs button[aria-pressed='true']::after {
+    right: 7px;
+    left: 7px;
+  }
+}
 /* The narrowest phones. */
-@media (max-width: 359px) {
+@media (max-width: 367px) {
+  .tabs {
+    gap: 0;
+    padding-inline: 5px;
+  }
+  .tabs button {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 13.5px;
+  }
+  .tabs button[aria-pressed='true']::after {
+    right: 6px;
+    left: 6px;
+  }
   .planet .acts {
     gap: 2px;
   }
@@ -2321,6 +2513,43 @@ html:not(.live, .still) .spots {
   }
 }
 @media (max-width: 339px) {
+  .tabs {
+    padding-inline: 4px;
+  }
+  .tabs button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .tabs button[aria-pressed='true']::after {
+    right: 4px;
+    left: 4px;
+  }
+  .same {
+    font-size: 13px;
+  }
+  .same thead span {
+    font-size: 11px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+  .row.asks .choices {
+    gap: 4px;
+    margin-left: 0;
+  }
+  .choices button {
+    padding: 0 9px !important;
+    font-size: 13px !important;
+  }
+  .server .who {
+    gap: 3px;
+  }
+  .server .who canvas {
+    width: 22px;
+    height: 22px;
+  }
+  .planet .acts {
+    flex-wrap: wrap;
+  }
   .planet .acts .cta {
     padding: 0 10px !important;
     font-size: 13.5px !important;
@@ -2341,19 +2570,6 @@ html:not(.live, .still) .spots {
   }
   .hero .cta small {
     display: none;
-  }
-  .tabs {
-    gap: 0;
-    padding-inline: 5px;
-  }
-  .tabs button {
-    gap: 4px;
-    padding-inline: 6px;
-    font-size: 13.5px;
-  }
-  .tabs button[aria-pressed='true']::after {
-    right: 6px;
-    left: 6px;
   }
 }
 /* A short phone: less around the words, so that they fit above the buttons and the star system stays visible. */
@@ -2383,6 +2599,9 @@ html:not(.live, .still) .spots {
   .row {
     min-height: 42px;
     padding-block: 4px !important;
+  }
+  .open p {
+    display: none;
   }
   .last h2 {
     font-size: 34px;
@@ -2502,17 +2721,34 @@ html:not(.live, .still) .spots {
   .open p {
     font-size: 13.5px;
   }
-  #today > *,
-  #next > * {
+  .same {
     font-size: 13px;
   }
-  #today canvas,
-  #next canvas {
-    width: 24px;
-    height: 24px;
+  .same caption {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .same thead span {
+    gap: 5px;
+    padding-bottom: 3px;
+  }
+  .same tbody a {
+    padding-block: 1px;
+  }
+  .yes {
+    width: 16px;
+    height: 16px;
+  }
+  #today canvas {
+    width: 22px;
+    height: 22px;
   }
   .more,
-  #next > :nth-child(n + 5):not(.others),
+  #next,
+  .open p,
   #see br,
   #see .words > p:not(.eyebrow) {
     display: none;
@@ -2607,6 +2843,11 @@ html:not(.live, .still) .spots {
   }
   .say > span {
     font-size: 12.5px;
+  }
+}
+@media (max-height: 420px) and (min-aspect-ratio: 1/1) {
+  .planet .words > p:not(.eyebrow) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

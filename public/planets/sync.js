@@ -5,6 +5,7 @@
 Fl.plans = []
 Fl.plans.push({
   id: 'sync',
+  face: 0.4,
   seed: 11,
   air: '#63e6d6',
   heart: [0, 13.4, 1],
@@ -24,7 +25,7 @@ Fl.plans.push({
   },
   draw(t) {
     const { m, r, top, lamp } = t,
-      { turn, PI, TAU } = Fl.math,
+      { turn, spin, PI, TAU } = Fl.math,
       { C, Y, Z, dial, text, cable, tree, post } = Fl.shapes
     const CLAUDE = '#ff8a62',
       CODEX = '#b9ea4e'
@@ -142,7 +143,7 @@ Fl.plans.push({
     crane(-7.1, -4.3, 16, '#ffc84a')
     t.grows(() => crane(7.1, -4.5, 17, '#ffc84a'), 7)
 
-    // ---- The server at the spring, and who is connected with it -------------------------------------------------------
+    // ---- From here everybody hears what is new. Before, only one side does ---------------------------------------------
     const SX = -4.7,
       SZ = -7.3,
       sy = top(SX, SZ)
@@ -191,13 +192,26 @@ Fl.plans.push({
       { at: [-4.4, top(-4.4, 7.4), 7.4], sign: 2, act: 'stand', then: { act: 'wave' } },
     )
     t.spots.rules = [-7.3, top(-7.3, 4.4) + 3, 4.6]
-    t.spots.skill = [-7.1, top(-7.1, -4.3) + 6, -4.3]
-    t.spots.server = [SX + 1, sy + 4, SZ]
+    t.spots.news = [SX + 1, sy + 4, SZ]
+    t.spots.gap = [0, DECK + 1, 0.6]
+    // Even the moon is out of two halves, until both sides go by the same rules.
+    for (const [g, side, tones] of [[83, -1, ['#b45c44', '#d98a55', '#f0c48a']], [84, 1, ['#2f9a8c', '#48b9a8', '#8fe0cf']]]) {
+      const size = 2.3,
+        soft = Fl.planet.hills(g)
+      m.at({ group: g, x: 20.5 }, () =>
+        m.solid([-size, -size, -size], [size, size, size], t.cell * 0.55, (x, y, z) => Math.hypot(x, y, z) <= size && z * side > 0, (x, y, z) => tones[Math.floor(soft(x * 0.9, y * 1.5, z * 0.9) * 2.99)], 'rock'))
+    }
+    const way = turn(Z, 0.22)
     void dial
     void text
     void TAU
     return {
       moves: (s, on) => [
+        ...[[83, -1], [84, 1]].map(([g, side]) => {
+          const at = spin(way, turn(Y, s * 0.14 + 0.6)),
+            apart = 1 - Fl.math.smooth(0.5, 1, on)
+          return [g, { turn: at, move: Fl.math.rotate(at, [0, side * 0.5 * apart, side * (0.02 + 1.3 * apart)]) }]
+        }),
         [16, { turn: turn(Y, Math.sin(s * 0.33) * 0.9 - 0.4), pivot: [-7.1, 0, -4.3] }],
         [17, { turn: turn(Y, PI + Math.sin(s * 0.3 + 1) * 0.9 + 0.4), pivot: [7.1, 0, -4.5] }],
         // There and back again, as soon as there is a way.

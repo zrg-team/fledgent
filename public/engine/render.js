@@ -21,6 +21,7 @@ Fl.renderer = (canvas) => {
     sprite: kit.program(S.spriteVertex, S.spriteFragment),
     spriteShade: kit.program(S.spriteVertex, S.spriteShade, '#define DEPTH\n'),
     plate: kit.program(S.plateVertex, S.plateFragment),
+    orbit: kit.program(S.orbitVertex, S.orbitFragment),
     space: kit.program(S.cover, S.spaceFragment),
     sky: kit.program(S.cover, S.skyFragment),
     halo: kit.program(S.haloVertex, S.haloFragment),
@@ -34,7 +35,7 @@ Fl.renderer = (canvas) => {
     last: kit.program(S.cover, S.lastFragment),
   }
   const GROUPS = 96
-  const frame = kit.block(0, 120),
+  const frame = kit.block(0, 100),
     groups = kit.block(1, GROUPS * 12)
   const G = groups.data
   for (let g = 0; g < GROUPS; g++) {
@@ -46,6 +47,7 @@ Fl.renderer = (canvas) => {
     width = 0,
     height = 0,
     fine = 1,
+    dots = 1, // pixels of the picture for each one of the page
     roof = 0, // how many pixels a picture may have, once a level was measured
     pane = [2, 2], // the part of the canvas that is in the window
     shadow = null,
@@ -133,6 +135,7 @@ Fl.renderer = (canvas) => {
     const less = Math.min(1, Math.sqrt(q.pixels / (pane[0] * pane[1]))),
       [w, h] = pane.map((n) => Math.round(n * less)),
       more = clamp(Math.floor(Math.sqrt(q.pixels / (w * h)) * 8) / 8, 1, q.fine)
+    dots = h / Math.max(1, box.height)
     if (w === width && h === height && more === fine && made) return box
     fine = more
     width = w
@@ -193,7 +196,42 @@ Fl.renderer = (canvas) => {
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]))
     return tex
   })()
-  const nowhere = { at: [0, 0, 0], lamps: 0, wave: [0, 0, 0, 1e6], tone: [0, 0, 0, 0], air: [0, 0, 0, 1], light: open, mess: open }
+  const nowhere = { at: [0, 0, 0], turn: [0, 0, 0, 1], size: 1, lamps: 0, wave: [0, 0, 0, 1e6], tone: [0, 0, 0, 0], air: [0, 0, 0, 1], light: open, mess: open, batches: [] }
+  /**
+   * Every planet has its own picture of its shadows, because the sun is on another side of each. All of them are parts
+   * of one big picture: the planet in front gets most of it, and the further away the others are, the smaller is theirs.
+   */
+  const TILES = [[0, 0, 0.75], [0.75, 0, 0.25], [0.75, 0.25, 0.25], [0.75, 0.5, 0.25], [0.75, 0.75, 0.25], [0, 0.75, 0.25], [0.25, 0.75, 0.25], [0.5, 0.75, 0.125], [0.625, 0.75, 0.125], [0.5, 0.875, 0.125], [0.625, 0.875, 0.125]],
+    HALF = new Float32Array([0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1])
+  /** Looks at a planet from where its light comes from. */
+  function shadeOf(o, size) {
+    const m = M.add(o.at, M.rotate(o.turn, M.times(o.shade.middle, o.size))),
+      r = o.shade.reach * o.size,
+      eye = M.add(m, M.times(o.sun, 2 * r)),
+      look = M.lookAt(eye, m, Math.abs(o.sun[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0])
+    o.shadow = M.multiply(HALF, M.multiply(M.orthographic(r, 0, 4 * r), look))
+    o.texel = (2 * r) / size
+  }
+  /** From the ground of a planet into the world. */
+  const landOf = ({ at, turn, size }) => new Float32Array([...M.rotate(turn, [size, 0, 0]), 0, ...M.rotate(turn, [0, size, 0]), 0, ...M.rotate(turn, [0, 0, size]), 0, ...at, 1])
+  /**
+   * The planet in front gets new shadows for every picture, and those further away take turns. In between their shadows
+   * stay where they are on the ground, and nobody can see that from there.
+   */
+  const shades = []
+  let round = 0
+  function shadeAgain(o, i, size, all) {
+    const old = shades[o.key],
+      every = i < 1 ? 1 : i < 4 ? 2 : 4
+    o.fresh = all || !old || old.i !== i || old.size !== size || old.map !== shadow || round - old.round > every || (round + o.key) % every === 0
+    if (o.fresh) {
+      shadeOf(o, size)
+      shades[o.key] = { i, size, round, map: shadow, texel: o.texel, land: M.multiply(o.shadow, landOf(o)) }
+      return
+    }
+    o.shadow = M.multiply(old.land, M.invert(landOf(o)))
+    o.texel = old.texel
+  }
 
   const HALOS = 64,
     halo = { data: new Float32Array(HALOS * 8), vao: gl.createVertexArray() }
@@ -215,37 +253,22 @@ Fl.renderer = (canvas) => {
     const lens = M.perspective(fov, aspect, near, far, shift),
       view = M.multiply(lens, M.lookAt(eye, at, camera.up)),
       back = M.invert(view)
-    // The picture of the shadows covers what the camera looks at, in whole pixels so that nothing flickers.
-    const reach = light.reach,
-      texel = (2 * reach) / q.shadow,
-      deepest = reach + 60
-    const sunView = M.lookAt(light.sun, [0, 0, 0], Math.abs(light.sun[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0])
-    const c = light.center,
-      along = (i) => sunView[i] * c[0] + sunView[4 + i] * c[1] + sunView[8 + i] * c[2]
-    sunView[12] = -Math.round(along(0) / texel) * texel
-    sunView[13] = -Math.round(along(1) / texel) * texel
-    sunView[14] = -deepest - along(2)
-    const shade = M.multiply(M.orthographic(reach, 0, 2 * deepest), sunView)
-    const uv = M.multiply(new Float32Array([0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1]), shade)
-
     const F = frame.data
     F.set(view, 0)
     F.set(back, 16)
-    F.set(uv, 32)
-    F.set([...eye, scene.seconds % 3600], 48)
-    F.set([...light.sun, light.stars], 52)
-    F.set([...light.color, light.warm], 56)
-    F.set([...light.star.at, light.star.reach], 60)
-    F.set([...light.star.color, 0], 64)
-    F.set([...light.haze, light.thick], 68)
-    F.set([...light.above, light.clear], 72)
-    F.set([...light.below, texel], 76)
-    F.set([...scene.room.min, scene.room.cell], 80)
-    F.set([...scene.room.size, 0], 84)
+    F.set([...eye, scene.seconds % 3600], 32)
+    F.set([light.stars, light.warm, (2 * Math.tan(fov / 2)) / (height * fine), 0], 36)
+    F.set([...light.star.at, light.star.reach], 40)
+    F.set([...light.star.color, 0], 44)
+    F.set([...light.haze, light.thick], 48)
+    F.set([...light.above, light.clear], 52)
+    F.set([...light.below, 0], 56)
+    F.set([...scene.room.min, scene.room.cell], 60)
+    F.set([...scene.room.size, 0], 64)
     for (let i = 0; i < 4; i++) {
       const p = scene.points?.[i]
-      F.set(p ? [...p.at, p.reach] : [0, 0, 0, 0], 88 + i * 4)
-      F.set(p ? [...p.color, 0] : [0, 0, 0, 0], 104 + i * 4)
+      F.set(p ? [...p.at, p.reach] : [0, 0, 0, 0], 68 + i * 4)
+      F.set(p ? [...p.color, 0] : [0, 0, 0, 0], 84 + i * 4)
     }
     frame.send()
     groups.send()
@@ -259,49 +282,53 @@ Fl.renderer = (canvas) => {
         planes.push(p.map((x) => x / l))
       }
     const seen = (m, r) => planes.every((p) => p[0] * m[0] + p[1] * m[1] + p[2] * m[2] + p[3] > -r)
-    const lit = (m, r) => {
-      const x = shade[0] * m[0] + shade[4] * m[1] + shade[8] * m[2] + shade[12],
-        y = shade[1] * m[0] + shade[5] * m[1] + shade[9] * m[2] + shade[13],
-        z = shade[2] * m[0] + shade[6] * m[1] + shade[10] * m[2] + shade[14],
-        k = r / reach
-      return Math.abs(x) < 1 + k && Math.abs(y) < 1 + k && Math.abs(z) < 1 + r / deepest
-    }
     let drawn = 0
-    // What is near comes first, so that the graphics card does not paint what is hidden behind it.
-    const order = [],
-      worlds = [...scene.worlds, { ...nowhere, batches: scene.free }]
-    for (const o of worlds) {
+    // What is near comes first, so that the graphics card does not paint what is hidden behind it. And one planet comes
+    // after the other, because for each of them it needs other light.
+    const worlds = []
+    for (const [key, world] of [...scene.worlds, { ...scene.open, batches: scene.free }].entries()) {
+      const o = { ...nowhere, ...world, key, parts: [], texel: 0, shadow: HALF, tile: [0, 0, 1] }
+      o.near = Math.hypot(...M.sub(o.at, eye))
+      o.shows = !o.shade || seen(o.at, 27 * o.size)
+      if (!o.shows) continue
       let first = 1e9
-      const from = order.length
       for (const b of o.batches) {
         if (!b.shown) continue
         for (const p of b.parts) {
           if (!p.count || (p.group && G[p.group * 12 + 3] <= 0)) continue
-          const m = M.add(centerOf(p), o.at),
-            r = p.radius * (p.group ? Math.max(1, G[p.group * 12 + 3]) : 1)
-          const far = Math.hypot(m[0] - eye[0], m[1] - eye[1], m[2] - eye[2]) - r
+          const m = M.add(M.rotate(o.turn, M.times(centerOf(p), o.size)), o.at),
+            r = p.radius * (p.group ? Math.max(1, G[p.group * 12 + 3]) : 1) * o.size,
+            far = Math.hypot(m[0] - eye[0], m[1] - eye[1], m[2] - eye[2]) - r
           first = Math.min(first, far)
-          order.push({ o, b, p, m, r, far, first: 0 })
+          o.parts.push({ b, p, far, seen: seen(m, r) })
         }
       }
-      for (let i = from; i < order.length; i++) order[i].first = first
+      o.first = first
+      o.parts.sort((a, b) => a.far - b.far)
+      worlds.push(o)
     }
-    // One planet after the other: for each of them the graphics card needs other light.
-    order.sort((a, b) => a.first - b.first || a.far - b.far)
+    worlds.sort((a, b) => a.first - b.first)
+    const shaded = worlds.filter((o) => o.shade).sort((a, b) => a.near / a.size - b.near / b.size).slice(0, TILES.length)
+    round++
+    shaded.forEach((o, i) => {
+      o.tile = TILES[i]
+      shadeAgain(o, i, TILES[i][2] * q.shadow, scene.fresh)
+    })
     /** Tells a program about the planet on which the next things stand. */
     const stand = (program, o, shading) => {
-      program.set({ uHere: [...o.at, o.lamps], uWave: o.wave })
+      program.set({ uHere: [...o.at, o.lamps], uRoll: o.turn, uSun: [...o.sun, o.size], uWave: o.wave, uShade: o.shadow })
       if (shading) return
-      program.set({ uTone: o.tone, uAir: o.air }).bind('uLight', 1, o.light, gl.TEXTURE_3D).bind('uMess', 3, o.mess, gl.TEXTURE_3D)
+      program
+        .set({ uSunColor: [...o.color, o.texel], uTile: [o.tile[0], o.tile[1], o.tile[2], o.tile[2]], uTone: o.tone, uAir: o.air })
+        .bind('uLight', 1, o.light, gl.TEXTURE_3D)
+        .bind('uMess', 3, o.mess, gl.TEXTURE_3D)
     }
-    const boxes = (program, check, shading) => {
-      let batch = null,
-        here = null
-      for (const { o, b, p, m, r } of order) {
-        if (!check(m, r) || (shading && b.bright)) continue
-        if (o !== here) stand(program, o, shading)
+    const boxes = (program, o, shading) => {
+      let batch = null
+      for (const { b, p, seen } of o.parts) {
+        if (shading ? b.bright : !seen) continue
+        if (!batch) stand(program, o, shading)
         if (b !== batch) program.set({ uClock: [b.clock, b.arc, b.turns, b.leaves ? 1 : b.waits ? 2 : 0], uRoom: b.room ?? 0 })
-        here = o
         batch = b
         gl.bindVertexArray(p.vao)
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, p.count)
@@ -313,30 +340,47 @@ Fl.renderer = (canvas) => {
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fb)
-    gl.viewport(0, 0, shadow.size, shadow.size)
-    gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.SCISSOR_TEST)
     gl.enable(gl.POLYGON_OFFSET_FILL)
     gl.polygonOffset(1.6, 2.5)
-    boxes(programs.boxShade.use(), lit, true)
-    for (const o of scene.worlds) if (o.crew?.count && lit(o.at, 30)) o.crew.draw({ shade: true, program: programs.spriteShade, sun: light.sun, stand: (p) => stand(p, o, true) })
+    for (const o of shaded) {
+      if (!o.fresh) continue
+      const part = [...o.tile, o.tile[2]].map((n) => n * shadow.size)
+      gl.viewport(...part)
+      gl.scissor(...part)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      boxes(programs.boxShade.use(), o, true)
+      if (o.crew?.count) o.crew.draw({ shade: true, program: programs.spriteShade, sun: o.sun, stand: (p) => stand(p, o, true) })
+    }
     gl.disable(gl.POLYGON_OFFSET_FILL)
+    gl.disable(gl.SCISSOR_TEST)
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, made.world.fb)
     gl.viewport(0, 0, made.world.w, made.world.h)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    boxes(programs.box.use().bind('uShadow', 0, shadow.z).set({ uHot: scene.hot, uGlow: scene.glow }), seen)
-    for (const o of scene.worlds) if (o.crew?.count && seen(o.at, 30)) o.crew.draw({ program: programs.sprite, camera, soft: q.samples > 0, stand: (p) => stand(p.bind('uShadow', 0, shadow.z), o) })
+    programs.box.use().bind('uShadow', 0, shadow.z).set({ uHot: scene.hot, uGlow: scene.glow })
+    for (const o of worlds) boxes(programs.box, o)
+    for (const o of worlds) if (o.crew?.count) o.crew.draw({ program: programs.sprite, camera, soft: q.samples > 0, stand: (p) => stand(p.bind('uShadow', 0, shadow.z), o) })
     // Space comes last: only where nothing else is.
     gl.depthMask(false)
     programs.sky.use().bind('uSpace', 0, space.tex).set({ uGalaxy: scene.galaxy.at, uDisc: scene.galaxy.up })
     kit.cover()
+    if (scene.orbits?.length) {
+      gl.enable(gl.BLEND)
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+      programs.orbit.use()
+      kit.nothing()
+      for (const { middle = [0, 0, 0], out, along, at, whole, wide, seed, color, base } of scene.orbits) {
+        programs.orbit.set({ uMiddle: middle, uOut: out, uAlong: along, uRun: [at, whole, wide * dots * fine, seed], uTint: [...color, base] })
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 442)
+      }
+      gl.disable(gl.BLEND)
+    }
     gl.depthMask(true)
     if (scene.plates?.count) {
       gl.enable(gl.BLEND)
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
-      gl.depthMask(false)
       scene.plates.draw(programs.plate.use(), kit)
-      gl.depthMask(true)
       gl.disable(gl.BLEND)
     }
 

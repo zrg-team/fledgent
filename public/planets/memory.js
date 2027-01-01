@@ -4,6 +4,7 @@
  */
 Fl.plans.push({
   id: 'memory',
+  face: 0,
   seed: 23,
   air: '#c3a2ff',
   heart: [0, 14, 1.4],
@@ -17,7 +18,7 @@ Fl.plans.push({
   },
   draw(t) {
     const { m, r, top, lamp } = t,
-      { turn, PI, mix } = Fl.math,
+      { turn, spin, PI, mix } = Fl.math,
       { C, Y, Z, text, tree, post } = Fl.shapes
     const books = ['#ff7a5c', '#ffc84a', '#79e2c1', '#5bb7ff', '#ff8fbd', '#c9f55c', '#fff1cf', '#a57bff', '#e2503f', '#2f9f97']
     const F = 12 // the floor
@@ -189,8 +190,10 @@ Fl.plans.push({
     t.spots.told = [0, top(0, 6) + 3.4, 6.4]
     t.spots.start = [DX, dy + 3.2, DZ]
     t.spots.truth = [SX, sy + 4, SZ]
+    // A cold moon, far outside.
+    t.moon(82, 21, 1.9, ['#8f7fd0', '#b6a4ea', '#dccff8', '#f3b6dd'])
     return {
-      moves: (s) => [[24, { move: [0, Math.sin(s * 1.1) * 0.16 + 0.1, 0], turn: turn(Y, Math.sin(s * 0.5) * 0.12), pivot: [0, floor + 2, 0.1] }]],
+      moves: (s) => [[82, { turn: spin(turn(Z, -0.3), turn(Y, 3.6 - s * 0.13)) }], [24, { move: [0, Math.sin(s * 1.1) * 0.16 + 0.1, 0], turn: turn(Y, Math.sin(s * 0.5) * 0.12), pivot: [0, floor + 2, 0.1] }]],
     }
   },
 })

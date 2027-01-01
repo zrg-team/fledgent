@@ -27,17 +27,19 @@ Fl.cast = (sky) => {
       say.from && h('small.obFrom.cut', { title: say.from }, say.from),
     )
   }
-  /** Who has something to say needs more room than an open place. */
+  /** Who has something to say needs more room than an open place. In a narrow window only the first ones have a place. */
   function places() {
     row.style.setProperty('--places', list.length + 1)
-    row.style.gridTemplateColumns = list.map((c) => `minmax(0, ${c.open ? 0.85 : 1.55}fr)`).join(' ') + ' minmax(0, .8fr)'
+    for (const [name, most] of [['--all', 99], ['--some', 6], ['--few', 5]])
+      row.style.setProperty(name, list.slice(0, most).map((c) => `minmax(0, ${c.open ? 0.85 : 1.55}fr)`).join(' ') + ' minmax(0, .8fr)')
   }
   function add(sign, open) {
     const c = { sign, open, name: S[sign].name, said: h('div.obSaid'), foot: h('div.obName', { 'data-node': `c${sign}-foot` }) }
     c.plate = open
       ? h('button.obPlate', { type: 'button', 'data-node': node(c), 'aria-label': `${c.name}: let it join`, title: 'Click to let it join', onclick: () => join(c) }, logo(sign))
       : h('div.obPlate', { 'data-node': node(c) }, logo(sign))
-    c.foot.append(h('b', c.name), ...(open ? [h('small', 'Could be next')] : []))
+    // Where there is hardly any room, the short name is enough.
+    c.foot.append(h('b', c.name.startsWith('GitHub ') ? [h('span.obLong', 'GitHub '), c.name.slice(7)] : c.name), ...(open ? [h('small', 'Could be next')] : []))
     const i = list.length
     c.el = h('div.obClient' + (open ? '.obFuture' : ''), { style: `--i:${i}`, 'data-extra': i > 5 ? 2 : i > 4 ? 1 : null }, c.said, c.plate, c.foot)
     list.push(c)
@@ -80,9 +82,9 @@ Fl.cast = (sky) => {
     return { el: cell, button }
   })()
   function more() {
-    const open = list.find((c) => c.open)
+    const open = list.find((c) => c.open && c.el.offsetWidth)
     if (open) return join(open)
-    if (list.length >= 9) {
+    if (list.length >= 9 || list.some((c) => !c.el.offsetWidth)) {
       plus.button.disabled = true
       plus.el.querySelector('b').textContent = 'And so on …'
       return

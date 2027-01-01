@@ -1,11 +1,10 @@
 /**
- * From the simulated window into the star system. The project folder flies to the middle and becomes the star around
+ * From the simulated window into the star system. The project folder flies to the middle and becomes the sun around
  * which everything turns. From then on the visitor has a ship at the pointer, and every planet that they click has its
  * problems solved.
  */
 Fl.flight = ({ stage, story, phone, calm }) => {
   const { h, folder, beat } = Fl.ui
-  const { add } = Fl.math
   const $ = (s) => document.querySelector(s)
   const root = document.documentElement,
     sound = Fl.sound,
@@ -20,9 +19,12 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   const lives = () => !!stage && !stage.state.tired,
     /** Somebody has stopped it, or does not want any movement. Then there is only the result. */
     stands = () => calm || !stage?.state.running
+  const ALL = stops.length,
+    NUMBER = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][ALL]
   let setup = null,
     plan = null, // the project of the visitor
     leaving = false, // the folder is on its way
+    lifting = false, // the rocket is on its round, and everybody only watches
     first = null, // the planet for which they wanted a project
     at = null, // where they are, or nothing for the whole system
     mine = 0 // goes up when something else begins, so that what was planned before does not happen any more
@@ -126,20 +128,21 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   const touch = matchMedia('(hover: none)').matches
   function tell() {
     const n = count()
-    title.textContent = n === 6 ? 'All six are solved' : at != null ? stops[at].name : n ? 'And now the next one' : touch || !lives() ? 'Tap a planet to solve it' : 'Your ship is here. Click a planet'
-    figures.textContent = `${n} of 6`
-    action.textContent = n === 6 ? 'See your project' : 'Solve all'
-    action.classList.toggle('call', n === 6)
+    title.textContent = n === ALL ? `All ${NUMBER} are solved` : at != null ? stops[at].name : n ? 'And now the next one' : touch || !lives() ? 'Tap a planet to solve it' : 'Your ship is here. Click a planet'
+    figures.textContent = `${n} of ${ALL}`
+    action.textContent = n === ALL ? 'See your project' : 'Solve all'
+    action.classList.toggle('call', n === ALL)
     for (const p of stops) {
       p.chip.classList.toggle('solved', !!solved(p.i))
       p.i === at ? p.chip.setAttribute('aria-current', 'true') : p.chip.removeAttribute('aria-current')
     }
   }
-  action.onclick = () => (count() === 6 ? finale() : all())
+  action.onclick = () => (count() === ALL ? finale() : all())
   /** All planets, and the visitor chooses. */
   function board(news) {
     mine++
     at = null
+    lifting = false
     card.hidden = ready.hidden = true
     root.classList.remove('carded')
     hud.hidden = false
@@ -155,19 +158,18 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   /** From close by, with room for the card beside it. */
   function near(i) {
     const v = story.views[i]
-    return { on: i, at: [0, 7.4 + (v.up ?? 0), 0], yaw: v.yaw, pitch: v.pitch + 0.02, far: story.tall ? 82 : 68, shift: story.tall ? [0, 0.42] : [-0.3, -0.08], blur: 0.9 }
+    return { on: i, at: [0, 7.4 + (v.up ?? 0), 0], aside: v.aside, pitch: v.pitch + 0.02, far: story.tall ? 82 : 68, shift: story.tall ? [0, 0.42] : [-0.3, -0.08], blur: 0.9 }
   }
   /** The ship leaves the pointer, and its light brings order. `then` is called when it is there. */
   function send(i, more = {}) {
     const p = stage.planets[i],
-      { yaw } = story.views[i],
-      side = yaw + 0.5
+      side = p.face + 0.5
     stage.ship.state.goal = 1
     stage.ship.send(
-      () => add(p.at, [Math.sin(side) * 15, 16.5, Math.cos(side) * 15]),
-      () => add(p.at, p.heart),
+      () => stage.there(p, [Math.sin(side) * 15, 16.5, Math.cos(side) * 15]),
+      () => stage.there(p, p.heart),
       {
-        seconds: 1.5, shines: 1.5, ...more,
+        seconds: 1.5, shines: 1.5, size: p.size, ...more,
         arrive() {
           stage.solve(i)
           sound.play('work')
@@ -207,7 +209,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   /** What is different on this planet from now on. */
   function show(i) {
     const p = stops[i],
-      left = [1, 2, 3, 4, 5].map((k) => (i + k) % 6).filter((k) => !solved(k))
+      left = stops.map((_, k) => (i + k) % ALL).filter((k) => k !== i && !solved(k))
     tell()
     card.querySelector('h2').textContent = p.heading[1]
     card.querySelector('ul').replaceChildren(...p.answers.map((text, k) => h('li', { style: `--i:${k}` }, text)))
@@ -261,7 +263,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     if (!busy() && story.now?.planet === p.i) story.praise(p.i)
   })
   stage?.on('counted', () => {
-    if (!plan || count() < 6) return
+    if (!plan || count() < ALL) return
     if (!busy()) {
       // Somewhere on the page: nobody is taken away from what they read.
       at = null
@@ -292,13 +294,13 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     for (const k of ['dim', 'blur']) s[k] = Math.abs(goal[k] - s[k]) < 0.004 ? goal[k] : Fl.math.ease(s[k], goal[k], 5, dt)
     // The ship is there as long as there is a project, except where one reads or looks at the desk.
     const at_ = story.now
-    stage.ship.state.goal = plan && !calm && stage.center.state.lit > 0.9 && (busy() ? ready.hidden : (!touch && !!stage.state.pointer && (at_?.planet != null || at_?.id === 'top' || at_?.id === 'center')) || !!stage.ship.state.task) ? 1 : 0
+    stage.ship.state.goal = plan && !calm && stage.center.state.lit > 0.9 && (busy() ? ready.hidden && !lifting : (!touch && !!stage.state.pointer && (at_?.planet != null || at_?.id === 'top' || at_?.id === 'center')) || !!stage.ship.state.task) ? 1 : 0
     root.classList.toggle('ship', stage.ship.state.goal === 1 && !touch)
   })
 
   // ---- When all of it is done ---------------------------------------------------------------------------------------------
   /** The project from close by, aside from the card. */
-  const view = (more) => ({ at: [0, 11.5, 0], yaw: 0.5, pitch: 0.2, far: story.tall ? 104 : 78, shift: story.tall ? [0, 0.3] : [-0.28, 0], blur: 1, ...more })
+  const view = (more) => ({ at: [0, 21, 0], yaw: 0.5, pitch: 0.2, far: story.tall ? 192 : 144, shift: story.tall ? [0, 0.3] : [-0.28, 0], blur: 1, clear: true, ...more })
   function finale() {
     begin()
     const kind = Fl.works.choose(plan.name, plan.idea)
@@ -307,7 +309,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
       return ask(kind)
     }
     stage.talk.hush()
-    stage.look(view({ shift: [0, story.tall ? 0.1 : -0.04], far: story.tall ? 120 : 92 }), { seconds: 2 })
+    stage.look(view({ shift: [0, story.tall ? 0.1 : -0.04], far: story.tall ? 222 : 170 }), { seconds: 2 })
     const wait = () => {
       if (!stage.center.state.project?.done) return later(120, wait)
       stage.party(phone ? 7 : 11)
@@ -346,11 +348,11 @@ Fl.flight = ({ stage, story, phone, calm }) => {
       ...list.slice(0, 4).map(([q, a]) =>
         h('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => {
           asks.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)))
-          said.replaceChildren(h('b', 'All six planets: '), a)
+          said.replaceChildren(h('b', `All ${NUMBER} planets: `), a)
           sound.play('good')
           if (!lives()) return
           // Far enough away that one sees every one of them.
-          stage.look({ ...story.shots.wide, far: story.tall ? 360 : Math.max(262, story.shots.wide.far), shift: story.tall ? [0, 0.36] : [-0.3, 0.02] }, stands() ? { cut: true } : { seconds: 1.3 })
+          stage.look({ ...story.shots.wide, shift: story.tall ? [0, 0.36] : [-0.3, 0.02] }, stands() ? { cut: true } : { seconds: 1.3 })
           later(stands() ? 0 : 700, () => story.chorus(a))
         } }, q),
       ),
@@ -371,12 +373,12 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     const c = stage.center.state
     if (!c.project) return
     c.lift = stage.state.seconds + 0.2
-    ready.hidden = true
-    stage.look(view({ at: [0, 20, 0], far: story.tall ? 150 : 112, shift: [0, 0] }), { seconds: 1.6 })
+    lifting = ready.hidden = true
+    stage.look(view({ at: [0, 37, 0], far: story.tall ? 278 : 207, shift: [0, 0] }), { seconds: 1.6 })
     sound.play('fly')
     later(7300, () => {
       stage.look(view(), { seconds: 2 })
-      ready.hidden = false
+      lifting = ready.hidden = false
     })
   }
   let stopPlay = null
@@ -408,6 +410,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   }
   function hide() {
     ready.hidden = card.hidden = hud.hidden = true
+    lifting = false
     hud.classList.remove('short')
     root.classList.remove('carded')
   }
@@ -440,7 +443,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     },
     /** Whether the whole system is there to choose from. */
     get chooses() {
-      return busy() && at == null && ready.hidden
+      return busy() && at == null && ready.hidden && !lifting
     },
     get own() {
       return !!plan

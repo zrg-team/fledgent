@@ -4,6 +4,7 @@
  */
 Fl.plans.push({
   id: 'credits',
+  face: 0,
   seed: 41,
   air: '#ff9d7d',
   heart: [0, 14, 2.4],
@@ -22,7 +23,7 @@ Fl.plans.push({
   },
   draw(t) {
     const { m, r, top, lamp } = t,
-      { turn, PI, TAU, mix, clamp, smooth } = Fl.math,
+      { turn, spin, PI, TAU, mix, clamp, smooth } = Fl.math,
       { C, X, Y, Z, dial, ring, scaffold, text, cable, post } = Fl.shapes
     const PAD = 12,
       RX = 0.6,
@@ -174,6 +175,13 @@ Fl.plans.push({
       const k = lap(s)
       return k < 5 ? 0 : k < 9.4 ? 46 * ((k - 5) / 4.4) ** 2.4 : k < 14 ? 46 : k < 18 ? 46 * (1 - (k - 14) / 4) ** 2.2 : 0
     }
+    // It has two small moons again: what is left of each plan, in gold.
+    for (const [g, far, s] of [[80, 17.4, 1.5], [81, 20.6, 1.1]])
+      t.grows(() => m.at({ group: g, x: far }, () => {
+        dial(m, 0, 0, 0, s, 0.5, '#ffc84a', 'plain', { cell: 0.3, shine: 1 })
+        for (const k of [-1, 1]) dial(m, 0, 0, k * 0.28, s * 0.72, 0.1, '#ffe08a', 'plain', { cell: 0.3, shine: 1, glow: 0.2 })
+        for (const k of [-1, 1]) m.box(0, -s * 0.34, k * 0.36, s * 0.26, s * 0.68, 0.1, '#c98a2a', 'flat')
+      }), 6)
     return {
       fly,
       /** Somebody does not want to wait for the next start. */
@@ -184,6 +192,8 @@ Fl.plans.push({
           up = on > 0.99 ? fly(s) : 0,
           burns = on > 0.99 && ((k > 4 && k < 9.4) || (k > 14 && k < 18.2))
         return [
+          [80, { turn: spin(turn(Z, 0.2), turn(Y, s * 0.36)) }],
+          [81, { turn: spin(turn(X, 0.24), turn(Y, s * 0.27 + 2.4)) }],
           [40, { glow: s % 1.2 < 0.5 ? 1.3 : 0.06 }],
           [41, { move: [burns ? Math.sin(s * 47) * 0.03 : 0, up, 0], size: up > 45.5 ? 0 : 1 }],
           [42, { move: [0, up, 0], size: burns ? 1.3 + Math.sin(s * 31) * 0.2 : 0, pivot: [RX, BASE - 0.6, RZ] }],

@@ -1,6 +1,7 @@
 /**
- * The small window of the chapter "One window". It shows the star system the way the app shows a project: its tasks, who
- * is running, what everybody remembers and what they can do. Whatever one does in it happens in the system.
+ * The small window of the chapter "One window". It shows the solar system the way the app shows a project: its tasks, who
+ * is running, what everybody remembers, what they can do and which servers they have. Whatever one does in it happens in
+ * the system.
  */
 Fl.panel = ({ stage, story, phone }) => {
   const { h } = Fl.ui
@@ -11,12 +12,14 @@ Fl.panel = ({ stage, story, phone }) => {
     lives = () => !!stage && !stage.state.tired
   const sign = (i, size = 44) => Fl.signs.canvasOf(S[i], size)
   const wait = (ms, fn) => setTimeout(fn, ms)
+  /** The number of a planet. */
+  const on = (id) => Fl.planets.list.findIndex((p) => p.id === id)
 
   // ---- The star system -----------------------------------------------------------------------------------------------
   /** One planet from close by, beside the window. */
   const near = (i) => {
     const v = story.views[i]
-    return { on: i, at: [0, 7.4 + (v.up ?? 0), 0], yaw: v.yaw, pitch: v.pitch + 0.03, far: story.tall ? 80 : 70, shift: story.tall ? [0, 0.4] : [-0.33, -0.08], blur: 0.9 }
+    return { on: i, at: [0, 7.4 + (v.up ?? 0), 0], aside: v.aside, pitch: v.pitch + 0.03, far: story.tall ? 80 : 70, shift: story.tall ? [0, 0.4] : [-0.33, -0.08], blur: 0.9 }
   }
   let back = 0
   /** The whole system for some seconds, because something happens there. */
@@ -39,8 +42,8 @@ Fl.panel = ({ stage, story, phone }) => {
   const tasks = [
     { text: 'Throw a party', back: 'Another party', at: 0, run: () => stage.party(10), says: ['Cake is a dependency.', 'Again? Again!'] },
     { text: 'Call the comet', back: 'One more comet', at: 0, run: () => stage.space.call(stage.state.seconds), says: ['It is on its way.', 'It said: fine, once more.'] },
-    { text: 'Launch the rocket', back: 'Launch it again', at: 0, run: () => stage.planets[3].scene.launch(stage.state.seconds), says: ['Three, two, one …', 'It knows the way by now.'] },
-    { text: 'Water the garden', at: 1, sign: 2, run: () => stage.planets[5].people.bits.forEach((b) => (b.hop = 1)) },
+    { text: 'Launch the rocket', back: 'Launch it again', at: 0, run: () => stage.planets[on('credits')].scene.launch(stage.state.seconds), says: ['Three, two, one …', 'It knows the way by now.'] },
+    { text: 'Water the garden', at: 1, sign: 2, run: () => stage.planets[on('grow')].people.bits.forEach((b) => (b.hop = 1)) },
     { text: 'Close the bridge', at: 2, sign: 1 },
   ]
   const lanes = LANES.map((name) => {
@@ -116,10 +119,10 @@ Fl.panel = ({ stage, story, phone }) => {
 
   // ---- Running -----------------------------------------------------------------------------------------------------
   const runs = [
-    { sign: 0, on: 0, text: 'Builds the second half of the bridge', from: 252 },
-    { sign: 2, on: 3, text: 'Checks the rocket. Then checks it again', from: 723 },
-    { sign: 1, on: 2, text: 'Sorts the cards on the board', from: 95 },
-    { sign: 0, on: 5, text: 'Tells the garden what it has learned', from: 5025 },
+    { sign: 0, on: on('sync'), text: 'Builds the second half of the bridge', from: 252 },
+    { sign: 2, on: on('credits'), text: 'Checks the rocket. Then checks it again', from: 723 },
+    { sign: 1, on: on('tasks'), text: 'Sorts the cards on the board', from: 95 },
+    { sign: 0, on: on('grow'), text: 'Tells the garden what it has learned', from: 5025 },
   ]
   const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + String(Math.floor(s / 60) % 60) + ':' + String(Math.floor(s) % 60).padStart(2, '0')
   const colors = [
@@ -127,14 +130,14 @@ Fl.panel = ({ stage, story, phone }) => {
     ['Violet', '#b77aff', 'violet', 'Very royal.'],
     ['Gold', '#ffb45c', 'gold', 'Back to gold. A classic.'],
   ]
-  const asked = h('p', h('b', 'Codex'), h('span', 'Which color should your star have?'))
+  const asked = h('p', h('b', 'Codex'), h('span', 'Which color should your sun have?'))
   const running = h(
     'div.rows.running',
     h(
       'div.row.asks',
       sign(1),
       asked,
-      h('div.choices', { role: 'group', 'aria-label': 'Color of your star' }, colors.map(([name, hex, tone, answer]) =>
+      h('div.choices', { role: 'group', 'aria-label': 'Color of your sun' }, colors.map(([name, hex, tone, answer]) =>
         h('button', { type: 'button', style: `--c:${hex}`, onclick: () => {
           asked.lastChild.textContent = `${answer} Or rather another one?`
           sound.play('good')
@@ -220,16 +223,45 @@ Fl.panel = ({ stage, story, phone }) => {
     row(s)
     sound.play('done')
     if (!lives()) return
-    const [x, y, z] = stage.planets[5].at
-    stage.sparks.burst(x, y + 20, z, ['#dcff8c', '#79e2c1', '#ffffff', '#ffd45c'], { count: 70, speed: 9, up: 3, life: 1.4, glow: 0.6, size: 0.24 })
+    const market = stage.planets[on('skills')]
+    stage.sparks.burst(...stage.there(market, [0, 20, 0]), ['#dcff8c', '#79e2c1', '#ffffff', '#ffd45c'], { count: 70, speed: 9, up: 3, life: 1.4, glow: 0.6, size: 0.24 })
     wait(900, () => peek(5200))
     wait(1600, () => story.chorus(s.says))
   }
 
+  // ---- MCP servers -------------------------------------------------------------------------------------------------
+  const servers = [
+    { name: 'Database', color: '#5bb7ff', on: true, does: 'The bridge has carried 1,204 Bits today.' },
+    { name: 'Telescope', color: '#ffd45c', does: 'I can see a comet!', run: () => stage.space.call(stage.state.seconds) },
+    { name: 'Weather', color: '#79e2c1', does: 'No rain in space. I checked.' },
+  ]
+  /** One switch for the whole project. All three clients get it, or none of them. */
+  function plug(s) {
+    const set = () => {
+      s.knob.setAttribute('aria-checked', String(!!s.on))
+      s.el.dataset.on = !!s.on
+      s.text.textContent = s.on ? 'On for every client' : 'Off. Nobody can use it'
+    }
+    s.knob = h('button.knob', { type: 'button', role: 'switch', 'aria-label': `${s.name} for the whole project`, onclick: () => {
+      s.on = !s.on
+      set()
+      sound.play(s.on ? 'good' : 'hop')
+      if (!s.on || !lives()) return
+      peek(5600)
+      wait(500, () => s.run?.())
+      wait(800, () => story.chorus(s.does))
+    } }, h('i', { 'aria-hidden': 'true' }))
+    s.text = h('span')
+    s.el = h('div.row.server', { style: `--c:${s.color}` }, h('i.fruit', { 'aria-hidden': 'true' }), h('p', h('b', s.name), s.text), h('div.who', { 'aria-hidden': 'true' }, [0, 1, 2].map((i) => sign(i))), s.knob)
+    set()
+    return s.el
+  }
+  const plugs = h('div.rows', servers.map(plug))
+
   // ---- The window --------------------------------------------------------------------------------------------------
-  const views = { tasks: ['Tasks', board], running: ['Running', running], memory: ['Memory', memory], skills: ['Skills', learned] }
+  const views = { tasks: ['Tasks', board], running: ['Running', running], memory: ['Memory', memory], skills: ['Skills', learned], mcp: ['MCP', plugs] }
   /** The planet that belongs to each view. */
-  const places = { tasks: 2, running: 4, memory: 1, skills: 5 }
+  const places = { tasks: on('tasks'), running: on('running'), memory: on('memory'), skills: on('skills'), mcp: on('tools') }
   let view = 'tasks'
   const name = h('b', 'your-project')
   const tabs = h(
@@ -252,9 +284,9 @@ Fl.panel = ({ stage, story, phone }) => {
   }
   for (const [, el] of Object.values(views)) el.classList.add('view')
   box.append(
-    h('div.bar', h('img', { src: 'bit.svg', width: 22, height: 22, alt: '' }), name, h('span', phone ? '3 clients' : '3 clients · 6 planets')),
+    h('div.bar', h('img', { src: 'bit.svg', width: 22, height: 22, alt: '' }), name, h('span', phone ? '3 clients' : `3 clients · ${Fl.planets.list.length} planets`)),
     tabs,
-    h('div.views', board, running, memory, learned),
+    h('div.views', board, running, memory, learned, plugs),
   )
   show('tasks', true)
   return {

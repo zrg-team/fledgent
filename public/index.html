@@ -7,7 +7,7 @@
     <title>Fledgent · Put your project in the center.</title>
     <meta
       name="description"
-      content="Claude Code, Codex, OpenCode and whatever comes next, all working around one thing: your project. One set of rules, one memory, one board, one window. Free, open source, on your own computer."
+      content="Claude Code, Codex, OpenCode and whatever comes next, all working around one thing: your project. One set of rules, one memory, one board, the same skills and MCP servers, one window. Free, open source, on your own computer."
     />
     <link rel="canonical" href="https://zrg-team.github.io/fledgent/" />
     <meta property="og:type" content="website" />
@@ -16,14 +16,14 @@
     <meta property="og:title" content="Put your project in the center." />
     <meta
       property="og:description"
-      content="Six planets, six problems you may know from working with coding agents. Create a project, take the ship and solve them. Free and open source."
+      content="Eight planets, eight problems you may know from working with coding agents. Create a project, take the ship and solve them: one set of rules, one memory, the same skills and MCP servers for every harness."
     />
     <meta property="og:image" content="https://zrg-team.github.io/fledgent/cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="A star system out of voxels. Six planets with a bridge, a library, a board, a rocket, a city and a garden go around a burning star, and on the star stands a project. Next to it: Put your project in the center."
+      content="A solar system out of voxels. Eight planets go around a burning sun, and on the sun stands a project. Next to it: Put your project in the center."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="bit.svg" type="image/svg+xml" />
@@ -47,9 +47,11 @@
     <script defer src="planets/sync.js"></script>
     <script defer src="planets/memory.js"></script>
     <script defer src="planets/tasks.js"></script>
-    <script defer src="planets/credits.js"></script>
     <script defer src="planets/running.js"></script>
+    <script defer src="planets/credits.js"></script>
     <script defer src="planets/grow.js"></script>
+    <script defer src="planets/skills.js"></script>
+    <script defer src="planets/tools.js"></script>
     <script defer src="world/works.js"></script>
     <script defer src="world/team.js"></script>
     <script defer src="world/bits.js"></script>
@@ -59,6 +61,7 @@
     <script defer src="world/talk.js"></script>
     <script defer src="world/tales.js"></script>
     <script defer src="world/center.js"></script>
+    <script defer src="world/orbits.js"></script>
     <script defer src="world/space.js"></script>
     <script defer src="world/ship.js"></script>
     <script defer src="world/desk.js"></script>
@@ -89,6 +92,7 @@
       <a class="brand" href="#top"><img src="bit.svg" width="36" height="36" alt="" />Fledgent</a>
       <nav aria-label="Main">
         <a href="#sync">Problems</a>
+        <a href="#skills">Skills &amp; MCP</a>
         <a href="#center">Solution</a>
         <a href="#film">Film</a>
         <a href="#faq">Questions</a>
@@ -111,8 +115,8 @@
         <div class="words">
           <h1 aria-label="Put your project in the center."><span>Put your project</span> <span class="pixel">in the center.</span></h1>
           <p>
-            Today you work around your tools: Claude Code, Codex and the one that comes out next week. With Fledgent, all
-            of them work around what you want to build.
+            Today you work around your tools: Claude Code, Codex and the one that comes out next week. Fledgent unifies
+            them. Same rules, same memory, same skills and MCP servers, all around what you want to build.
           </p>
           <div class="acts">
             <button class="cta" type="button" data-create>
@@ -124,32 +128,34 @@
               <span><span class="more">Watch the film</span><span class="less">Film</span></span> <small>1:00</small>
             </a>
           </div>
-          <p class="hint" id="hint">Six planets, six problems you may know. <b>Click one.</b></p>
+          <p class="hint" id="hint">Eight planets, eight problems you may know. <b>Click one.</b></p>
         </div>
-        <nav class="spots" id="spots" aria-label="Six planets, six problems">
+        <nav class="spots" id="spots" aria-label="Eight planets, eight problems">
           <a class="spot" href="#sync" data-after="One set of rules"><span>Who is right?</span></a>
           <a class="spot" href="#memory" data-after="Known by all"><span>Why did you forget?</span></a>
           <a class="spot" href="#tasks" data-after="On the board"><span>Where are the tasks?</span></a>
-          <a class="spot" href="#credits" data-after="Handed over"><span>Out of credits</span></a>
           <a class="spot" href="#running" data-after="All in view"><span>Who is doing what?</span></a>
+          <a class="spot" href="#credits" data-after="Handed over"><span>Out of credits</span></a>
           <a class="spot" href="#grow" data-after="Learned"><span>The same mistake again</span></a>
+          <a class="spot" href="#skills" data-after="All can do it"><span>Who can do this?</span></a>
+          <a class="spot" href="#tools" data-after="Plugged in"><span>Which database?</span></a>
         </nav>
       </section>
 
       <section id="sync" class="chapter planet" data-side="left">
         <div class="words">
-          <p class="eyebrow">Problem 1 of 6</p>
+          <p class="eyebrow">Problem 1 of 8</p>
           <h2 data-after="One set of rules.">Who is right?</h2>
           <p data-after="One set of rules for all of them. The bridge meets in the middle, and your files are still as you wrote them.">Each harness reads a file of its own. So they build one bridge by two sets of rules, and it does not meet in the middle.</p>
           <ul class="issues">
             <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>CLAUDE.md says tabs. AGENTS.md says spaces.</b> One click, and one rule settles every difference. Your files stay as they are.</span></button>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>CLAUDE.md says tabs. AGENTS.md says spaces.</b> One click settles it. Your files stay as they are.</span></button>
             </li>
             <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>Only one of them has the release skill.</b> Skills belong to the project, so every client has them.</span></button>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“We have a new rule!” “Since when?”</b> When two files come apart, Fledgent shows it, and one click brings them together.</span></button>
             </li>
             <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>The database server? Set up in one client.</b> Turn it on once for the project. It is there for everybody.</span></button>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“My half is ready.” “Mine, too. Just a bit lower.”</b> You choose once what counts: the newest, what most of them say, or one client.</span></button>
             </li>
           </ul>
           <div class="acts">
@@ -161,7 +167,7 @@
 
       <section id="memory" class="chapter planet" data-side="right">
         <div class="words">
-          <p class="eyebrow">Problem 2 of 6</p>
+          <p class="eyebrow">Problem 2 of 8</p>
           <h2 data-after="Told once. Known by all.">I told you last week!</h2>
           <p data-after="What you tell one of them, the next one reads before it begins. In whichever harness it works, and next week as well.">You told Claude Code. Codex was not there. Each one keeps notes of its own, and each session starts with the same questions.</p>
           <ul class="issues">
@@ -184,7 +190,7 @@
 
       <section id="tasks" class="chapter planet" data-side="left">
         <div class="words">
-          <p class="eyebrow">Problem 3 of 6</p>
+          <p class="eyebrow">Problem 3 of 8</p>
           <h2 data-after="They are on the board.">Where are the tasks?</h2>
           <p data-after="In your project, where everybody looks. Each one says where it stands, and which sessions worked on it.">In a chat. From Tuesday. Or was it March? With every answer, what is left to do scrolls a little further away.</p>
           <ul class="issues">
@@ -200,37 +206,14 @@
           </ul>
           <div class="acts">
             <button class="cta small" type="button" data-solve>Create a project to solve it</button>
-            <a class="next" href="#credits">Next planet</a>
-          </div>
-        </div>
-      </section>
-
-      <section id="credits" class="chapter planet" data-side="right">
-        <div class="words">
-          <p class="eyebrow">Problem 4 of 6</p>
-          <h2 data-after="Somebody else takes over.">Out of credits. At step 4 of 9.</h2>
-          <p data-after="Claude Code sleeps until 5 pm. Codex has read the task and the summary, and goes on at step 4. And the rocket flies.">Claude Code stops in the middle of it. Codex has time, but no idea what this is about. And the rocket waits.</p>
-          <ul class="issues">
-            <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“See you at 5 pm.”</b> Choose who takes over. The next client goes on where this one stopped.</span></button>
-            </li>
-            <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Codex, please go on.” “Sure! With what?”</b> It gets the task and a summary of the session. You read it first.</span></button>
-            </li>
-            <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It was at 97 percent.” “You tell me now?”</b> Cost shows what is left of each plan, and when it resets.</span></button>
-            </li>
-          </ul>
-          <div class="acts">
-            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
             <a class="next" href="#running">Next planet</a>
           </div>
         </div>
       </section>
 
-      <section id="running" class="chapter planet" data-side="left">
+      <section id="running" class="chapter planet" data-side="right">
         <div class="words">
-          <p class="eyebrow">Problem 5 of 6</p>
+          <p class="eyebrow">Problem 4 of 8</p>
           <h2 data-after="Now you see every one.">How many are working in here?</h2>
           <p data-after="One window shows who works on what, who waits for you, and where two of them change the same file.">Six windows, three terminals, and nobody knows who does what. Least of all the ones who do it.</p>
           <ul class="issues">
@@ -246,6 +229,29 @@
           </ul>
           <div class="acts">
             <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#credits">Next planet</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="credits" class="chapter planet" data-side="left">
+        <div class="words">
+          <p class="eyebrow">Problem 5 of 8</p>
+          <h2 data-after="Somebody else takes over.">Out of credits. At step 4 of 9.</h2>
+          <p data-after="Claude Code sleeps until 5 pm. Codex has read the task and the summary, and goes on at step 4. And the rocket flies.">Claude Code stops in the middle of it. Codex has time, but no idea what this is about. And the rocket waits.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“See you at 5 pm.”</b> Choose who takes over. The next client goes on where this one stopped.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Codex, please go on.” “Sure! With what?”</b> It gets the task and a summary of the session. You read it first.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It was at 97 percent.” “You tell me now?”</b> Cost shows what is left of each plan, and when it resets.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
             <a class="next" href="#grow">Next planet</a>
           </div>
         </div>
@@ -253,7 +259,7 @@
 
       <section id="grow" class="chapter planet" data-side="right">
         <div class="words">
-          <p class="eyebrow">Problem 6 of 6</p>
+          <p class="eyebrow">Problem 6 of 8</p>
           <h2 data-after="Say it once. It stays.">The same mistake. Every day.</h2>
           <p data-after="Your correction is a rule now. Tomorrow a new session knows it before you say a word, in every harness.">You correct it, it says sorry, and tomorrow a new session does it again. Nobody here learns, so you repeat yourself.</p>
           <ul class="issues">
@@ -261,7 +267,7 @@
               <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Good point! I will remember it.”</b> Your correction becomes a rule. Publish it, and it counts for every client.</span></button>
             </li>
             <li>
-              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It has a thousand stars.” “And does it help?”</b> Skills are tested with and without. Only what helps stays.</span></button>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“I learned something new!” “And does it help?”</b> What it learns is tested, with it and without it. Only what helps stays.</span></button>
             </li>
             <li>
               <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Yesterday? I was not born yet.”</b> What your project has learned is there in the next session, in every harness.</span></button>
@@ -269,25 +275,82 @@
           </ul>
           <div class="acts">
             <button class="cta small" type="button" data-solve>Create a project to solve it</button>
-            <a class="next" href="#center">To the middle</a>
+            <a class="next" href="#skills">Next planet</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="skills" class="chapter planet" data-side="left">
+        <div class="words">
+          <p class="eyebrow">Problem 7 of 8</p>
+          <h2 data-after="Learned once. Everybody can.">Only one of them can do it.</h2>
+          <p data-after="Skills belong to your project now. Install one, and every harness can use it. And you see how good it is before you install it.">Claude Code knows how you ship a release. Codex does it by hand. And nobody knows what is in all those skills from the internet.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Who has the release skill?” “Me. Only me.”</b> Install a skill once for the project. Every client can use it.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It has a thousand stars.” “And does it help?”</b> Every skill has a grade. Test it on three small tasks, with it and without it.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“I just ran it from the internet.”</b> First you see its files, its licence and what safety scanners say. Then you install it.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#tools">Next planet</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="tools" class="chapter planet" data-side="right">
+        <div class="words">
+          <p class="eyebrow">Problem 8 of 8</p>
+          <h2 data-after="Plugged in. For everybody.">The database? Which database?</h2>
+          <p data-after="Turn an MCP server on once, for the project. Every harness finds the same tools, and they come when somebody needs them.">Every client has its own list of MCP servers. One of them can see your data, and the others guess what is in it.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Is there a database?” “For me, yes.”</b> Share an MCP server with the project, and all clients are connected with it.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“There must be a server for that.”</b> 91 read-only ones are built in. They run on your computer, and only when somebody calls them.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“I carry 60 tools to work. Every day.”</b> Tools and skills come when a session needs them, so it starts with less on its back.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#center">To the sun</a>
           </div>
         </div>
       </section>
 
       <section id="center" class="chapter" data-side="left">
         <div class="words">
-          <p class="eyebrow">What changes</p>
+          <p class="eyebrow">All of them, unified</p>
           <h2>Turn it around.</h2>
           <p>
-            Until now you went from harness to harness and explained your project again. Now the project knows, and they
-            come to it. <span class="more">Same rules, same tasks, same memory.</span> You lead, they work.
+            <span class="more">Until now you went from harness to harness and explained your project again.</span> Now the
+            project knows, and they come to it. You lead, they work.
           </p>
           <div class="tool open">
-            <p>Works with these today</p>
-            <div id="today"></div>
+            <table class="same">
+              <caption>What counts for your project counts in every harness</caption>
+              <thead>
+                <tr id="today"><td></td><th scope="col"><span>Claude Code</span></th><th scope="col"><span>Codex</span></th><th scope="col"><span>OpenCode</span></th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><a href="#sync">Rules</a></th><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td></tr>
+                <tr><th scope="row"><a href="#memory">Memory</a></th><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td></tr>
+                <tr><th scope="row"><a href="#tasks">Tasks</a></th><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td></tr>
+                <tr><th scope="row"><a href="#skills">Skills</a></th><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td></tr>
+                <tr><th scope="row"><a href="#tools">MCP servers</a></th><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td><td><i class="yes"><span>Yes</span></i></td></tr>
+              </tbody>
+            </table>
             <p>
-              These could be next. <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Add yours</a>:
-              a few new files and two new lines.
+              <span class="more">These could be next.</span><span class="less">Hermes, Copilot and others could be next.</span>
+              <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Add yours</a><span class="more">: a few new files and two new lines</span>.
             </p>
             <div id="next"></div>
           </div>
@@ -387,7 +450,7 @@
             </article>
             <article data-bit="Voxel">
               <div>
-                <h3>Was the star system on this page real?</h3>
+                <h3>Was the solar system on this page real?</h3>
                 <p>
                   It is drawn live in your browser, cube by cube. The windows you clicked through are a simulation. No
                   session ran, and nothing on your computer was read.
@@ -462,6 +525,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /><path class="off" d="M8 5v14m8-14v14" stroke-width="3.5" /></svg>
       </button>
     </div>
-    <noscript><p class="noscript">The star system needs JavaScript. Everything about Fledgent is here to read without it.</p></noscript>
+    <noscript><p class="noscript">The solar system needs JavaScript. Everything about Fledgent is here to read without it.</p></noscript>
   </body>
 </html>

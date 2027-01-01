@@ -134,6 +134,22 @@ Fl.planet = (() => {
           i++
         }
       },
+      /**
+       * A moon in a group of its own, so far away from the middle. The planet turns the group around itself, and the moon
+       * always shows the same side to it, like ours.
+       */
+      moon(group, far, size, tones, { y = 0, soft = hills(group), dents = 5, more } = {}) {
+        const pits = Array.from({ length: dents }, () => M.times(M.unit([r() - 0.5, r() - 0.5, r() - 0.5]), size * 1.06))
+        model.at({ group, x: far, y }, () => {
+          model.solid(
+            [-size, -size, -size], [size, size, size], cell * (size < 1.6 ? 0.5 : 0.62),
+            (a, b, c) => Math.hypot(a, b, c) <= size && pits.every(([x, y, z], i) => Math.hypot(a - x, b - y, c - z) > size * (0.24 + 0.07 * (i % 3))),
+            (a, b, c) => tones[Math.min(tones.length - 1, Math.floor(soft(a * 0.9 + 7, b * 0.9, c * 0.9) * tones.length))],
+            'rock',
+          )
+          more?.(model)
+        })
+      },
       /** A free place on the ground, not further than `far` from the middle and not closer than `near`. */
       around(near, far, from = 0, to = TAU) {
         const a = from + r() * (to - from),
