@@ -495,16 +495,22 @@ The databases are small and fast. Time is lost by opening them too often and by 
 
 ### Saved projects and undo
 
-On Windows on January 2, 2027, listing 12 unchanged projects took **0.75 ms** with undo stored separately, down from **6.02 ms** with 0.21.0. That is 87.5% less time. In all ten rounds the new build took less than half the time of the old one.
+On Windows on January 2, 2027, the full round trip for the window’s regular `list` request took **4.46 ms** with 12 unchanged projects, down from **20.73 ms** with 0.21.0. Both kinds of request took less than half the old time in every round.
 
-| Median across ten rounds | 0.21.0 | Separate undo table |
-| --- | ---: | ---: |
-| Bytes per project in `agents.body` | 305,982 | 48,523 |
-| Time per warm `Store::list` | 6.02 ms | 0.75 ms |
+| Request to a running app | 0.21.0 | Release 1 | Time saved | Rounds below half |
+| --- | ---: | ---: | ---: | ---: |
+| Send the previous mark and receive `unchanged` | 20.73 ms | 4.46 ms | 78.5% | 10/10 |
+| Ask for the full list without a mark | 28.41 ms | 10.69 ms | 62.4% | 10/10 |
 
-Both release builds used 16 code generation units with LTO off. The builds took turns going first. Each executable created 12 projects with 12 skills, 120 history entries and ten undo steps apiece, warmed the cache once, then timed 100 lists. This measures the store alone. The byte counts cover the project data each list reads. The database on disk also holds the separate undo table.
+The earlier 87.5% figure measured only `Store::list`. That left out checking client settings, reading skill counters, preparing the window’s answer, hashing it and sending it. In a separate timing of 12 projects, checking client settings alone took about 3.7 ms and reading usage took 1.2 ms.
 
-To repeat, run `cargo test --manifest-path engines/app/Cargo.toml --release --lib warm_project_list -- --ignored --nocapture`. For the baseline, add the same benchmark to `v0.21.0` and keep its test executable. Alternate the executables on the same machine. For the two-version upgrade check, set `FLEDGENT_021` to the absolute path of the saved 0.21.0 app executable and run `node --test tests/upgrade.test.mjs` after building the current app.
+The first open moves inline undo into its own table in one write transaction. The project version changes so a window of 0.21.0 with an outdated copy must reload before writing. History and the policy revision stay unchanged. Steps written later by 0.21.0 go above the earlier steps on the next save or undo.
+
+A poll now reads the project rows once and shares unchanged projects. It checks live data on each request, including worker activity, counters, file changes and permissions. Missing settings folders take one check each, and the database reads for all project views share a read transaction. When the project rows and live data match the previous answer, the app reuses its JSON and mark.
+
+**Method.** Two release builds with LTO off and 16 code generation units ran side by side in `--session` mode. Each opened a separate synthetic 0.21.0 home with 12 projects, each with 12 skills, 120 history entries and ten inline undo steps. No project was manually saved after upgrading. The test checks that all 12 still have undo and verifies the stored rows after opening. It warms each session with five requests, then alternates which build goes first across ten rounds of 25 requests per build per response type. The table gives medians of the round averages. Each measurement includes the pipes and parsing the answer in Node. Startup, migration and drawing the page are outside the timing.
+
+To repeat after building the current app, set `FLEDGENT_021` to the absolute path of the saved 0.21.0 app beside its helper programs and `FLEDGENT_TIME_LIST=1`. Run `node --test --test-name-pattern="time the complete" tests/upgrade.test.mjs`. The last two columns of each `list-ms` line give the old and new times in milliseconds.
 
 ### Databases
 
