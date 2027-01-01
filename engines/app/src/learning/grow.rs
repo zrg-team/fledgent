@@ -80,7 +80,10 @@ fn waited(a: &Agent) -> bool {
 pub fn testable<'a>(a: &Agent, ids: impl Iterator<Item = &'a str>) -> bool {
     let seen = a.grow.as_ref().and_then(|g| g.seen.as_deref()).unwrap_or_default();
     let new = ids.filter(|id| !seen.iter().any(|s| s == id)).count();
-    waited(a) && new >= limit("minExamples")
+    let previous = a.policy.skills().iter().find(|s| s.origin == Origin::Sleep);
+    let fits = previous.is_some() || a.policy.skills().len() < limit("maxSkills");
+    let own = previous.and_then(|s| s.auto) == Some(true) || super::documents::own_room(a) > 0;
+    fits && own && waited(a) && new >= limit("minExamples")
 }
 /// Whether a test that the agent prepared can start. After a failure it waits a day.
 pub fn test_due(a: &Agent) -> bool {

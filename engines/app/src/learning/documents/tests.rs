@@ -81,9 +81,10 @@ fn an_agent_that_learns_keeps_a_place_for_its_sessions() {
     let most = limit("maxSkills") as isize;
     assert_eq!((room(&a), openings(&a)), (most, most - 1));
     grows(&mut a);
+    let most = limit("maxOwnSkills") as isize;
     assert_eq!(room(&a), most - 1);
     let learned = Skill { origin: Origin::Sleep, ..skill("s", "- s", "") };
-    a.policy.skills = Some(vec![learned, skill("a", "- old", "docs/a.md")]);
+    a.policy.skills = Some(vec![auto(learned), auto(skill("a", "- old", "docs/a.md"))]);
     // A new text for a skill needs no place of its own.
     assert_eq!((room(&a), openings(&a)), (most - 2, most - 2));
     assert!(updates(&a, "a") && !updates(&a, "b"));
@@ -321,4 +322,34 @@ fn only_as_many_drafts_as_a_person_wants_to_read() {
     assert_eq!(pick(false, true, 0, 2).len(), DRAFTS_PER_READING);
     // The agent has the last one already, so its new text needs no place.
     assert_eq!(pick(true, false, 2, 3), ["s-0", "s-1", "s-8"]);
+}
+
+#[test]
+fn release_one_only_automatic_skills_use_the_twelve_places() {
+    let desk = Desk::new("own-skills");
+    let mut a = agent(&desk);
+    for i in 0..12 {
+        apply(&mut a, &skill(&format!("manual-{i}"), "read", ""), None).unwrap();
+    }
+    for i in 0..12 {
+        apply(&mut a, &auto(skill(&format!("own-{i}"), "read", "")), None).unwrap();
+    }
+    assert_eq!(a.policy.skills().len(), 24);
+    assert!(apply(&mut a, &auto(skill("extra", "read", "")), None).is_err());
+    apply(&mut a, &auto(skill("own-1", "update", "")), None).unwrap();
+    apply(&mut a, &skill("extra", "read", ""), None).unwrap();
+}
+
+#[test]
+fn following_existing_skills_respects_the_automatic_limit() {
+    let desk = Desk::new("follow-existing");
+    let mut a = reader(&desk, vec![]);
+    grows(&mut a);
+    a.policy.skills =
+        Some((0..24).map(|i| skill(&format!("approved-{i}"), "read", "docs/a.md")).collect());
+    let mut r = reading(&["docs/a.md"], vec![]);
+    r.found = a.policy.skills().iter().map(|s| s.name.clone()).collect();
+    keep(&mut a, r);
+    assert_eq!(a.policy.skills().iter().filter(|s| own(s)).count(), 11);
+    assert_eq!(a.policy.skills().len(), 24);
 }

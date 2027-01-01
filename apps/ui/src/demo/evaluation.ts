@@ -1,6 +1,7 @@
 import {
   callsPerTest,
   maxSkills,
+  maxOwnSkills,
   type Client,
   type Evaluation,
   type LearnedFrom,
@@ -161,7 +162,11 @@ export function advance(a: View, save: () => void) {
     if (item.step < item.steps) continue
     const draft = a.documents!.drafts.find((s) => s.name === item.name)
     // Every third one shows no gain, so that both results can be seen.
-    const helps = i % 3 !== 2 && (a.policy.skills?.length ?? 0) < maxSkills
+    const skills = a.policy.skills ?? []
+    const fits =
+      skills.length < maxSkills &&
+      (!documents.auto || skills.filter((s) => s.auto).length < maxOwnSkills)
+    const helps = i % 3 !== 2 && (fits || skills.some((s) => s.name === item.name))
     Object.assign(item, { before: helps ? 0.44 : 0.67, after: helps ? 0.89 : 0.67 })
     item.state = helps ? 'added' : 'same'
     const same = { tasks: 3, with: 0.67, without: 0.67, trigger: 1, at: now, client: documents.client }

@@ -83,9 +83,29 @@ jobs:
           cache: check-${{ matrix.os }}
           programs: ${{ steps.setup.outputs.programs }}
           libraries: ${{ steps.setup.outputs.libraries }}
+      # Keep the old writer separate from the program under test. Only its executable is cached.
+      - id: old
+        uses: actions/cache@v6
+        with:
+          path: trial/compat/release/fledgent-app${{ runner.os == 'Windows' && '.exe' || '' }}
+          key: upgrade-0.21.0-fef7928-${{ matrix.os }}-${{ runner.arch }}
+      - if: steps.old.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: fef792862e19a89a5c8d00efc70493e41ef1b127
+          path: trial/source-0.21.0
+          persist-credentials: false
+          sparse-checkout: |
+            engines/app
+            engines/clients
+            engines/js
+            engines/sync
+      - if: steps.old.outputs.cache-hit != 'true'
+        run: cargo build --release --locked --manifest-path trial/source-0.21.0/engines/app/Cargo.toml --target-dir trial/compat
       # On Windows the usual folder has a short name (RUNNER~1), which is not its real path.
       - run: node --test tests/*.test.mjs
         env:
+          FLEDGENT_021: ${{ github.workspace }}/trial/compat/release/fledgent-app${{ runner.os == 'Windows' && '.exe' || '' }}
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
   rust:

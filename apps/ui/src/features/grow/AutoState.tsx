@@ -1,4 +1,4 @@
-import { maxSkills, type View } from '@fledgent/contracts'
+import { maxOwnSkills, type View } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import type { ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
@@ -53,7 +53,7 @@ export function AutoState({ ctx, from }: { ctx: Ctx; from: From }) {
       )}
       <LastResult a={a} from={from} />
       {documents && <TestNote a={a} as={Line} />}
-      {!!left && <small>{t('grow.left', { count: left, most: maxSkills })}</small>}
+      {!!left && <small>{t('grow.left', { count: left, most: maxOwnSkills })}</small>}
       {problem && <small className="autoProblem">{problem}</small>}
     </>
   )

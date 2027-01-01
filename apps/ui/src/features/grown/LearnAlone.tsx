@@ -1,4 +1,4 @@
-import { callsPerTest, maxSkills, ownDraftTests, ownTestLimit } from '@fledgent/contracts'
+import { callsPerTest, maxOwnSkills, ownDraftTests, ownTestLimit } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import type { Ctx } from '../../app/context'
 import { Toggle } from '../../components/Toggle'
@@ -72,7 +72,7 @@ function State({ ctx: { a, send }, from }: { ctx: Ctx; from: From }) {
         </small>
       )}
       <LastResult a={a} from={from} />
-      {!!left && <small>{t('grow.left', { count: left, most: maxSkills })}</small>}
+      {!!left && <small>{t('grow.left', { count: left, most: maxOwnSkills })}</small>}
       {problem && (
         <small className="autoProblem">
           {problem} {!!next && t('review.nextTest', { time: fmt.time(next) })}

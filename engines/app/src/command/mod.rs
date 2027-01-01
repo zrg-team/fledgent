@@ -212,10 +212,7 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
             app.pool.get()?.count(o.word(1), versions, "loaded", client.name())?;
             return Ok(0);
         }
-        "list" => {
-            let agents = app.pool.get()?.list()?;
-            return print(world, js::parse(&app.snapshot(&agents)?)?);
-        }
+        "list" => return print(world, js::parse(&app.projects()?)?),
         "migrate" => return print(world, app.migrate(&root)?.id.into()),
         "init" => {
             let dir = resolve(&[&root, o.word(1)]);

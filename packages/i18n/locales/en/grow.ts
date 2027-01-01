@@ -21,8 +21,8 @@ export const grow = {
   updated: '{count} updated',
   removed: '{count} deleted',
   left: {
-    one: '{count} more section waits for a free place. A project has at most {most} skills.',
-    other: '{count} more sections wait for a free place. A project has at most {most} skills.',
+    one: '{count} more section waits for a free place. Fledgent learns up to {most} skills automatically.',
+    other: '{count} more sections wait for a free place. Fledgent learns up to {most} skills automatically.',
   },
   tag: 'auto',
   tagHint: 'The project wrote this and keeps it up to date',

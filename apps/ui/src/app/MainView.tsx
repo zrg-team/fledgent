@@ -46,7 +46,7 @@ export function MainView({
   ref: Ref<HTMLElement>
 }) {
   const { agents } = ctx.db
-  if (page === 'projects' && !agents.length)
+  if (page === 'projects' && !agents.length && !ctx.db.unreadable?.length)
     return (
       <main className="welcome">
         {error}

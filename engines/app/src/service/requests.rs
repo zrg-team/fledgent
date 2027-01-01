@@ -370,12 +370,15 @@ impl Service {
                 })?;
                 self.wake(&next)?;
             }
-            r => _ = self.change(&a, |x| self.adjust(x, r))?,
+            r => {
+                let store = self.pool.get()?;
+                store.change(&a.id, a.version, |x| self.adjust(&store, x, r))?;
+            }
         }
         Ok(())
     }
     /// Small changes of the agent itself.
-    fn adjust(&self, x: &mut Agent, r: Request) -> Res<()> {
+    fn adjust(&self, store: &crate::store::Store, x: &mut Agent, r: Request) -> Res<()> {
         let world = &*self.world;
         match r {
             Request::Route { key, enabled } => {
@@ -447,7 +450,7 @@ impl Service {
             }
             Request::Rollback => {
                 let before = x.policy.skills().to_vec();
-                x.rollback()?;
+                store.rollback(x)?;
                 let has: HashSet<(&str, &str)> =
                     x.policy.skills().iter().map(|s| (&*s.name, &*s.body)).collect();
                 let gone = before.iter().filter(|s| !has.contains(&(&s.name, &s.body)));

@@ -22,7 +22,7 @@ export const grow: Translated<'grow'> = {
   added: 'phát hành {count}',
   updated: 'cập nhật {count}',
   removed: 'xóa {count}',
-  left: 'Còn {count} mục đang chờ chỗ trống. Mỗi dự án có tối đa {most} skill.',
+  left: 'Còn {count} mục đang chờ chỗ trống. Fledgent tự học tối đa {most} skill.',
   tag: 'tự động',
   tagHint: 'Dự án tự viết và tự cập nhật mục này',
   addedIn: 'Tự học ở v{rev}',

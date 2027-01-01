@@ -11,13 +11,25 @@ pub fn command(text: &str) -> Option<&str> {
     let text = (js::length(text) <= 128).then(|| js::trim(text))?;
     known.is_match(text).then_some(text)
 }
-/// A convention in one line, without anything that looks private or like a command.
-pub fn rule(text: &str) -> Option<String> {
+/// Even an explicit Rule line must fit on one line and leave out likely credentials.
+fn convention(text: &str, written: bool) -> Option<String> {
     let s: String = js::trim(text).nfc().collect();
     let private = pattern!(
-        r"(?i)[\p{C}\p{Zl}\p{Zp}<>`{};|]|password|passphrase|authorization|credential|token|secret|api[_ -]?key|cookie|private key|mật khẩu|[a-z0-9_-]{24,}|\d{8,}|@|https?:\/\/|[/\\](home|Users)[/\\]|\$\("
+        r"(?i)[\p{C}\p{Zl}\p{Zp}<>;|]|password|passphrase|authorization|credential|token|secret|api[_ -]?key|cookie|private key|mật khẩu|[a-z0-9_-]{24,}|\d{8,}|@|[/\\](home|Users)[/\\]|\$\("
     );
-    ((8..=240).contains(&js::length(&s)) && !private.is_match(&s)).then_some(s)
+    if !(8..=240).contains(&js::length(&s)) || private.is_match(&s) {
+        return None;
+    }
+    let markup = pattern!(r"(?i)[`{}]|https?://");
+    (written || !markup.is_match(&s)).then_some(s)
+}
+/// Text mined from sessions, agent suggestions and ordinary document sections.
+pub fn rule(text: &str) -> Option<String> {
+    convention(text, false)
+}
+/// Only an explicit rule in a file chosen by the user may contain code marks and links.
+pub fn project_rule(text: &str, source: crate::types::NoteSource) -> Option<String> {
+    convention(text, source == crate::types::NoteSource::Resource)
 }
 /// What the user wants from now on. Only sentences that say so clearly.
 pub fn correction(text: &str) -> Option<String> {
@@ -164,6 +176,21 @@ mod tests {
             assert_eq!(rule(no), None, "{no}");
         }
         assert_eq!(rule(&"ab ".repeat(100)), None);
+    }
+    #[test]
+    fn only_written_rules_allow_markup() {
+        use crate::types::NoteSource::*;
+        for text in
+            ["Always use `npm test`", "Always check https://example.org", "Always return {}"]
+        {
+            assert_eq!(project_rule(text, Resource).as_deref(), Some(text));
+            assert!(correction(text).is_none() && project_rule(text, Agent).is_none());
+        }
+        for text in
+            ["password XXX123", "API_KEY={private}", "first line\nsecond line", "use $(command)"]
+        {
+            assert_eq!(project_rule(text, Resource), None);
+        }
     }
     #[test]
     fn a_correction_says_what_is_wanted_from_now_on() {

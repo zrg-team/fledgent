@@ -47,7 +47,7 @@ use crate::{
     paths::inside,
     project::{folder_there, hash, short},
     skills::{market, Kits},
-    store::{Pool, SkillUse},
+    store::{Pool, SkillUse, Unreadable},
     terminal::{State, Terminals},
     types::{now, Agent, Client, OnDemand},
 };
@@ -157,6 +157,7 @@ struct Snapshot<'a> {
     vault: VaultState,
     tidied: Option<tidy::Tidied>,
     agents: Vec<Box<RawValue>>,
+    unreadable: Option<Vec<Unreadable>>,
 }
 /// The projects as the page shows them.
 struct Listing {
@@ -330,7 +331,7 @@ impl Service {
                 refusing: Some(shown.refusing).filter(|all| !all.is_empty()),
                 own_skills: Some(shown.own_skills).filter(|all| !all.is_empty()),
             },
-            can_undo: !a.undo.is_empty(),
+            can_undo: store.can_undo(a)?,
             against: against(a),
             folder_gone: gone.then_some(true),
             awake,
@@ -342,18 +343,43 @@ impl Service {
         Ok(RawValue::from_string(js::text(&view))?)
     }
     /// Everything that the interface shows about the agents, as a JSON text.
+    pub fn projects(self: &Arc<Self>) -> Res<String> {
+        let (agents, unreadable) = self.pool.get()?.projects()?;
+        self.shown(&agents, Some(unreadable))
+    }
     pub fn snapshot(self: &Arc<Self>, agents: &[Agent]) -> Res<String> {
+        self.shown(agents, None)
+    }
+    fn shown(
+        self: &Arc<Self>,
+        agents: &[Agent],
+        mut unreadable: Option<Vec<Unreadable>>,
+    ) -> Res<String> {
         let mut seen = Seen::default();
         let rates = self.pool.get()?.rates()?;
         let vault = self.vault.lock().status(&self.world);
         let tidies = self.memory.tidy.chosen(self);
-        let agents: Res<Vec<_>> = agents.iter().map(|a| self.view(a, &mut seen, &tidies)).collect();
+        let mut views = Vec::with_capacity(agents.len());
+        for a in agents {
+            match self.view(a, &mut seen, &tidies) {
+                Ok(view) => views.push(view),
+                Err(e) => {
+                    let Some(issues) = &mut unreadable else { return Err(e) };
+                    issues.push(Unreadable {
+                        name: a.name.clone(),
+                        root: a.root.clone(),
+                        problem: e.0,
+                    });
+                }
+            }
+        }
         Ok(js::text(&Snapshot {
             cli: &self.world.app,
             rates,
             vault,
             tidied: self.memory.tidy.tidied(),
-            agents: agents?,
+            agents: views,
+            unreadable: unreadable.filter(|issues| !issues.is_empty()),
         }))
     }
 
@@ -365,8 +391,7 @@ impl Service {
             return Ok(last.clone());
         }
         let begun = Instant::now();
-        let agents = self.pool.get()?.list()?;
-        let text = self.snapshot(&agents)?;
+        let text = self.projects()?;
         let made = Arc::new(Listing { begun, mark: short(&text), text });
         *last = Some(made.clone());
         Ok(made)

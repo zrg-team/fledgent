@@ -19,7 +19,7 @@ import {
   type OnDemand,
 } from '@fledgent/contracts'
 import { isInstalled } from './get'
-import { AppError } from '@fledgent/i18n'
+import { AppError, message } from '@fledgent/i18n'
 import { recent } from '../lib/dates'
 import { simulateApp, simulateDrop, suggested } from './apps'
 import { inTest, sampleDocuments, samplePayments, simulateDocuments } from './documents'
@@ -299,6 +299,7 @@ export function simulate(r: Request) {
       { client: 'claude', model: sampleModels[0], input: 3, output: 15, read: 0.3, write: 3.75 },
       { client: 'codex', model: sampleModels[1], input: 2, output: 10, read: 0.2, write: 0 },
     ],
+    unreadable: [{ name: 'archive', root: '/projects/archive', problem: message('projectJson') }],
     agents: [
       agent('atlas-demo', 'claude', 0),
       agent('payments-api', 'codex', 1),

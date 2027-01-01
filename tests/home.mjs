@@ -115,8 +115,8 @@ export async function home(t, clients = {}) {
       return JSON.parse(made.stdout)
     },
     /** Opens a window of the app. Several of them share everything on the disk. */
-    start() {
-      const child = start(program, ['--session'], {
+    start(executable = program) {
+      const child = start(executable, ['--session'], {
         stdio: ['pipe', 'pipe', 'inherit'],
         cwd: base,
       })

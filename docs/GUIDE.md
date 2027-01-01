@@ -84,6 +84,7 @@ The main menu is on the left. The button beside the logo collapses it to its ico
 
 - **Search**, at the top, leads to anything in the app, wherever you are. Ctrl+K opens it too. See [Searching](#searching).
 - **Projects** lists your projects, each with its folder. Select one to open it, or **Add project** to add another one. See [Adding a project](#adding-a-project). The **…** menu of a card changes its icon or deletes the project. See [Deleting a project](#deleting-a-project).
+  If a saved project cannot be read, its card shows the name, folder and reason. The folder name stands in when the saved name is missing. This card has no actions. Other projects still open normally.
 - **Sessions** is where your agents work, as many at the same time as you like. A number shows how many run, and it turns orange when one needs you. See [Working with agents](#working-with-agents).
 - **Memory** shows what your clients remember, for all projects and for each of them. See [Memory](#memory).
 - **Apps** makes a project ready for one kind of work, such as short videos, slides or sprite stacks. See [Apps](#apps).
@@ -385,7 +386,11 @@ Skills you made about a topic of your own are never updated or deleted. When a d
 - When there are three new examples, a client you are signed in to tests a new skill. This uses your plan: up to 24 short questions, at most once a day. The project keeps the skill only if the answers are better with it.
 - The skill is deleted when its check commands are no longer in `package.json`.
 
-A project has at most 12 skills. When it learns from documents by itself, one place stays free for a skill from sessions. If there are more sections than places, the **Map** tells you how many wait. What the project wrote by itself is marked **auto**. To take a change back, select **Undo** on the **Learned** page, up to 10 steps. The project does not make the same change again.
+A project can hold 64 skills. Fledgent learns up to 12 of them automatically, marked **auto** on **Grown**. Skills you add by hand leave those places free. When learning from documents, Fledgent reserves one place for a skill from sessions. The **Map** shows how many sections are waiting.
+
+An explicit rule in a file you select with `fledgent resource RULES.md` can include backticks, links and braces. For example, write ``Rule: Run `npm test` before changing {project}.`` on one line. Keep it to 8–240 characters and leave out private information. Fledgent still filters out code and links when it looks for rules in sessions.
+
+**Undo** takes you back up to ten steps. On the next save, Fledgent moves those steps into a separate table in `agents.db`. History stays in the project. You can share a home with 0.21.0 while projects stay within its 12-skill limit. That version can undo its own new changes. Use the newer app to reach earlier steps and to include changes saved by either version.
 
 The background process runs while the computer is on, and starts again when you open Fledgent.
 

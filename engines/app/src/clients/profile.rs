@@ -14,7 +14,7 @@ use crate::{
     paths::{dirname, inside, is_absolute, join, real},
     programs::{can_run, on_path},
     project::{check_root, folder_there, hash, short},
-    rules::{command, rule},
+    rules::{command, project_rule},
     types::{Agent, Client, OnDemand, Origin, Policy, Skill, ToldMemory},
 };
 use fledgent_js as js;
@@ -268,7 +268,12 @@ fn role_lines(a: &Agent, member: &Member) -> Vec<String> {
     let p = &a.policy;
     let mut lines = vec![];
     lines.push("[Always]".to_owned());
-    lines.extend(p.rules.iter().filter_map(|n| rule(&n.text)).map(|text| format!("- {text}")));
+    lines.extend(
+        p.rules
+            .iter()
+            .filter_map(|n| project_rule(&n.text, n.source))
+            .map(|text| format!("- {text}")),
+    );
     lines.extend(member.always.iter().map(|text| format!("- {text}")));
     lines.push("[/Always]".into());
     let role = if member.title.is_empty() { &member.role } else { &member.title };
@@ -400,7 +405,12 @@ pub(super) fn compose(
         lines.push(checks);
     }
     if member.is_none() {
-        lines.extend(p.rules.iter().filter_map(|n| rule(&n.text)).map(|text| format!("- {text}")));
+        lines.extend(
+            p.rules
+                .iter()
+                .filter_map(|n| project_rule(&n.text, n.source))
+                .map(|text| format!("- {text}")),
+        );
     }
     lines.extend(member.filter(|_| !free).map(told_skills).unwrap_or_default());
     if let Some(m) = member.filter(|_| free) {
@@ -799,5 +809,51 @@ mod tests {
         a.sync = None;
         let long = js::length(&full) - js::length(&of(&a, None));
         assert!(long < 6700, "{long}");
+    }
+
+    #[test]
+    fn startup_text_for_each_client() {
+        let (_desk, w, mut a) = setup("startup");
+        a.settings.freehand = Some(false);
+        a.settings.on_demand = Some(OnDemand::Off);
+        a.policy.instructions = Some("Use the local tools.".into());
+        a.memories = Some(
+            Client::ALL
+                .iter()
+                .map(|&c| ToldMemory {
+                    id: "0".repeat(12),
+                    title: None,
+                    text: format!("For {}", c.name()),
+                    kind: "project".into(),
+                    clients: vec![c],
+                    at: 0.0,
+                })
+                .collect(),
+        );
+        let id = a
+            .propose("Always use tabs", crate::types::NoteSource::History, &[], None)
+            .unwrap()
+            .unwrap();
+        a.review(crate::agent::Review::Adopt, &id).unwrap();
+        for &c in Client::ALL {
+            let expected = format!(
+                "Work in this project with your own tools.
+Keep client approval requirements. Preserve local edits and follow repository and user instructions.
+
+[Project instructions]
+Use the local tools.
+[/Project instructions]
+
+
+[Project memory]
+What the user wants you to remember in this project:
+- For {}
+[/Project memory]
+
+- Always use tabs",
+                c.name()
+            );
+            assert_eq!(guide(&w, &a, false, Some(c), None), expected);
+        }
     }
 }

@@ -9,6 +9,8 @@ use crate::{
     types::{now, Agent, Client, Event, Note, NoteSource, Policy, Scan, Settings},
 };
 
+pub(crate) const UNDO_LIMIT: usize = 10;
+
 pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
     if !is_absolute(root) {
         return Err(fault!("absolutePathRequired"));
@@ -72,7 +74,7 @@ impl Agent {
     /// Keeps the present state, so that the user can go back to it.
     pub fn checkpoint(&mut self) {
         self.undo.insert(0, self.policy.clone());
-        self.undo.truncate(10);
+        self.undo.truncate(UNDO_LIMIT);
         self.rev += 1.0;
     }
     /// The ID of the proposal. None when the user has decided about this text already.
@@ -83,7 +85,7 @@ impl Agent {
         sessions: &[String],
         resource: Option<String>,
     ) -> Res<Option<String>> {
-        let text = rules::rule(line).ok_or_else(|| fault!("ruleInvalid"))?;
+        let text = rules::project_rule(line, source).ok_or_else(|| fault!("ruleInvalid"))?;
         let id = short(&format!("{}\n{}", self.id, text.to_lowercase()));
         let p = &self.policy;
         if p.blocked.contains(&id) || p.rules.iter().any(|r| r.id == id) {
@@ -294,5 +296,19 @@ mod tests {
         // That was one step.
         a.rollback().unwrap();
         assert_eq!(texts(&a), ["Always use tabs", "Never edit the generated files"]);
+    }
+
+    #[test]
+    fn ten_steps_back_then_no_more() {
+        let (_desk, mut a) = agent("ten");
+        for i in 0..11 {
+            a.policy.instructions = Some(format!("Step {i}"));
+            a.checkpoint();
+        }
+        for i in (1..=10).rev() {
+            a.rollback().unwrap();
+            assert_eq!(a.policy.instructions, Some(format!("Step {i}")));
+        }
+        assert!(a.rollback().unwrap_err().is("noPreviousVersion"));
     }
 }

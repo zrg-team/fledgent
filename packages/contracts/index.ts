@@ -495,6 +495,8 @@ export type VaultState = { count: number; unlocked: boolean }
 export type Snapshot = {
   vault?: VaultState
   agents: View[]
+  /** Kept out of agent selection and all actions that require a writable project. */
+  unreadable?: { name: string; root: string; problem: Text }[]
   cli: string
   rates?: Price[]
   /** Changes with everything else in here. */

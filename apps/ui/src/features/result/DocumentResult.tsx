@@ -1,4 +1,4 @@
-import { maxSkills, type AgentDocuments } from '@fledgent/contracts'
+import { maxOwnSkills, type AgentDocuments } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { ArrowRight, FileText } from 'lucide-react'
 import { Modal } from '../../components/Modal'
@@ -22,7 +22,7 @@ function reason(
   if (last.left && auto)
     return {
       title: t('grow.limitTitle'),
-      body: t('grow.left', { count: last.left, most: maxSkills }),
+      body: t('grow.left', { count: last.left, most: maxOwnSkills }),
     }
   if (last.left) return { title: t('result.fullTitle'), body: t('result.fullBody') }
   if (last.plain === last.changed)

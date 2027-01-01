@@ -493,6 +493,19 @@ All six run with made-up sessions and a stand-in for the client, so they never u
 
 The databases are small and fast. Time is lost by opening them too often and by looking at the same file many times.
 
+### Saved projects and undo
+
+On Windows on January 2, 2027, listing 12 unchanged projects took **0.75 ms** with undo stored separately, down from **6.02 ms** with 0.21.0. That is 87.5% less time. In all ten rounds the new build took less than half the time of the old one.
+
+| Median across ten rounds | 0.21.0 | Separate undo table |
+| --- | ---: | ---: |
+| Bytes per project in `agents.body` | 305,982 | 48,523 |
+| Time per warm `Store::list` | 6.02 ms | 0.75 ms |
+
+Both release builds used 16 code generation units with LTO off. The builds took turns going first. Each executable created 12 projects with 12 skills, 120 history entries and ten undo steps apiece, warmed the cache once, then timed 100 lists. This measures the store alone. The byte counts cover the project data each list reads. The database on disk also holds the separate undo table.
+
+To repeat, run `cargo test --manifest-path engines/app/Cargo.toml --release --lib warm_project_list -- --ignored --nocapture`. For the baseline, add the same benchmark to `v0.21.0` and keep its test executable. Alternate the executables on the same machine. For the two-version upgrade check, set `FLEDGENT_021` to the absolute path of the saved 0.21.0 app executable and run `node --test tests/upgrade.test.mjs` after building the current app.
+
 ### Databases
 
 - **Open once.** A connection belongs to the program, not to a request. The app keeps a few open and lends them to its threads (`Pool` in `store.rs`).

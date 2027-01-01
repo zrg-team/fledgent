@@ -1,4 +1,4 @@
-import { maxSkills, skillSet } from '@fledgent/contracts'
+import { maxOwnSkills, skillSet } from '@fledgent/contracts'
 import { BookOpen, Braces, ChevronRight, FlaskConical, Plus } from 'lucide-react'
 import { memo } from 'react'
 import type { Ctx } from '../../app/context'
@@ -94,15 +94,16 @@ export const AgentNode = memo(function AgentNode({
   )
 })
 
-const gap = 0.09
-/** One mark for each skill that a project can have, around its figure. */
+/** Show the first twelve places, then make room for every additional skill. */
 function Places({ added, testing }: { added: number; testing: number }) {
   const at = (angle: number) =>
     `${(48 + 43 * Math.sin(angle)).toFixed(2)} ${(48 - 43 * Math.cos(angle)).toFixed(2)}`
-  const part = (2 * Math.PI) / maxSkills
+  const count = Math.max(maxOwnSkills, added + testing)
+  const part = (2 * Math.PI) / count
+  const gap = part * 0.17
   return (
-    <svg viewBox="0 0 96 96" aria-hidden="true">
-      {Array.from({ length: maxSkills }, (_, i) => (
+    <svg data-dense={count > 20 || undefined} viewBox="0 0 96 96" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
         <path
           key={i}
           data-s={i < added ? 'added' : i < added + testing ? 'testing' : undefined}

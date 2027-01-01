@@ -51,8 +51,21 @@ pub fn updates(a: &Agent, name: &str) -> bool {
 /// from its sessions.
 pub fn room(a: &Agent) -> isize {
     let skills = a.policy.skills();
-    let saved = learns(a) && !skills.iter().any(|s| s.origin == Origin::Sleep);
-    limit("maxSkills") as isize - skills.len() as isize - isize::from(saved)
+    let total = limit("maxSkills") as isize - skills.len() as isize;
+    if !learns(a) {
+        return total;
+    }
+    (total - reserved(a)).min(document_room(a))
+}
+fn reserved(a: &Agent) -> isize {
+    isize::from(!a.policy.skills().iter().any(|s| s.origin == Origin::Sleep))
+}
+fn document_room(a: &Agent) -> isize {
+    own_room(a) - reserved(a)
+}
+pub fn own_room(a: &Agent) -> isize {
+    let count = a.policy.skills().iter().filter(|s| s.auto == Some(true)).count();
+    limit("maxOwnSkills") as isize - count as isize
 }
 fn drafts(a: &Agent) -> &[Draft] {
     a.documents.as_ref().map(|d| &*d.drafts).unwrap_or_default()
@@ -487,10 +500,18 @@ fn drop_skills(a: &mut Agent, gone: impl Fn(&Skill) -> bool) -> usize {
 fn follow(a: &mut Agent, r: &Reading) {
     let removed = drop_skills(a, |s| own(s) && r.gone.contains(&s.name));
     // What the user approved or drafted earlier is followed from now on.
-    let drafts = a.documents.iter_mut().flat_map(|d| &mut d.drafts).map(|d| &mut d.skill);
-    for s in a.policy.skills.iter_mut().flatten().chain(drafts) {
-        if s.origin == Origin::Resource && r.found.contains(&s.name) {
+    let found = |s: &Skill| s.origin == Origin::Resource && r.found.contains(&s.name);
+    let mut free = document_room(a);
+    for s in a.policy.skills.iter_mut().flatten() {
+        if free > 0 && !own(s) && found(s) {
             s.auto = Some(true);
+            free -= 1;
+        }
+    }
+    // Drafts take a place only when they are applied.
+    for d in a.documents.iter_mut().flat_map(|d| &mut d.drafts) {
+        if found(&d.skill) {
+            d.skill.auto = Some(true);
         }
     }
     if let Some(last) = a.documents.as_mut().and_then(|d| d.last.as_mut()) {
@@ -688,8 +709,12 @@ fn current(a: &Agent, skill: &Skill) -> Res<Skill> {
 /// Puts a draft into the profile. A run that made version `rev` already adds to that version.
 pub fn apply(a: &mut Agent, draft: &Skill, rev: Option<f64>) -> Res<()> {
     let mut skill: Skill = schema::read("Skill", serde_json::to_value(current(a, draft)?)?)?;
-    if a.policy.skills().len() >= limit("maxSkills") && !updates(a, &skill.name) {
-        return Err(fault!("skillLimit"));
+    let previous = a.policy.skills().iter().find(|s| s.name == skill.name);
+    if previous.is_none() && a.policy.skills().len() >= limit("maxSkills") {
+        return Err(fault!("skillLimit", most = limit("maxSkills")));
+    }
+    if skill.auto == Some(true) && previous.and_then(|s| s.auto) != Some(true) && own_room(a) <= 0 {
+        return Err(fault!("skillLimit", most = limit("maxOwnSkills")));
     }
     if rev != Some(a.rev) {
         a.checkpoint();
