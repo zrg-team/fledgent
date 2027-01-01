@@ -23,7 +23,7 @@
     console.warn('The star system stays a picture:', e)
   }
   const story = stage && Fl.story(stage, { phone, calm }),
-    flight = Fl.flight({ stage, story, phone, calm })
+    flight = Fl.flight({ stage, story, phone, calm, guide })
   // The world of the project has a name as well, as soon as the visitor has created one.
   const spots = $('#spots'),
     mine = { i: stops.length, spot: h('a.spot.mine.off', { href: '#center', tabindex: '-1', hidden: true }, h('span')) },
@@ -71,11 +71,12 @@
     if (!story || stage.state.tired) return $('#' + id).scrollIntoView({ behavior: 'instant' })
     sound.play('fly')
     story.go(id, more)
+    guide(story.now?.id)
     once()
     // Whoever uses the keyboard goes on from there.
-    const title = $(`#${id} h2`)
+    const title = id === 'film' ? play : $(`#${id} h2`)
     if (!title) return
-    title.tabIndex = -1
+    if (title !== play) title.tabIndex = -1
     title.focus({ preventScroll: true })
   }
   addEventListener('click', (e) => {
@@ -84,6 +85,7 @@
     const id = a.hash.slice(1),
       stop = stops.find((p) => p.spot === a)
     e.preventDefault()
+    if (a === advance && flight.busy && readPanel()) return
     if (a === mine.spot) return flight.visit()
     // For a ship the planets are goals, and before there is one they are places to read.
     if (stop && (flight.busy || flight.own)) return flight.fly(stop.i)
@@ -100,13 +102,18 @@
   // ---- The film ------------------------------------------------------------------------------------------------------
   const video = $('#video'),
     play = $('#play'),
-    cuts = [['Add a project', 3], ['It learns', 15], ['Your team', 27], ['Tasks', 33], ['Results', 42]]
+    cuts = [['The bug', 0], ['Set a goal', 7], ['Your team', 12], ['Review', 17], ['Save a rule', 28], ['Results', 43]]
   video.controls = false
   function film(at) {
     root.classList.add('rolling')
     video.controls = true
     if (at != null) video.currentTime = at
-    video.play().catch(() => {})
+    video.play().catch(() => {
+      if (video.paused) {
+        root.classList.remove('rolling')
+        if (stage) stage.state.lazy = 0
+      }
+    })
     if (stage) stage.state.lazy = 4
   }
   play.onclick = () => film()
@@ -142,13 +149,71 @@
   }
   $('#pause').onclick = (e) => {
     paused = !paused
+    root.classList.toggle('paused', paused)
     pressed(e.currentTarget, paused)
     e.currentTarget.setAttribute('aria-label', paused ? 'Play the animation' : 'Pause the animation')
     run()
   }
 
   // ---- Scrolling and size --------------------------------------------------------------------------------------------
-  const top = () => root.classList.toggle('moved', scrollY > 30)
+  // A visible next stop also works with a tap or the keyboard.
+  const advance = $('#advance')
+  const namesById = new Map([
+    ['top', 'Back to top'], ...stops.map((p) => [p.id, p.name]), ['center', 'Solution'],
+    ['see', 'Why try Fledgent?'], ['film', 'Film'], ['faq', 'Questions'], ['get', 'Get started'],
+  ])
+  const route = [...namesById.keys()]
+  const gesture = matchMedia('(hover: none)').matches ? 'Swipe up' : 'Scroll'
+  const panels = [$('#ready'), $('#solved')]
+  const remainingPanel = () => panels.find((el) => !el.hidden && el.scrollHeight - el.clientHeight - el.scrollTop > 2)
+  let current = 'top'
+  function guide(id = current) {
+    current = id
+    const panel = flight.busy && remainingPanel()
+    let next = route[route.indexOf(id) + 1]
+    if (flight.busy) next = panel?.id ?? flight.next
+    else if (id === 'get') next = scrollY + innerHeight >= root.scrollHeight - 2 ? 'top' : 'get'
+    advance.hidden = !next
+    if (!next) return
+    let label = gesture + ' · ' + namesById.get(next)
+    if (panel) label = gesture + ' for more'
+    else if (next === 'top') label = namesById.get(next)
+    else if (!flight.busy && id === 'top') label = gesture + ' to explore'
+    if (advance.getAttribute('href') !== '#' + next) advance.setAttribute('href', '#' + next)
+    const span = advance.querySelector('span')
+    if (span.textContent !== label) span.textContent = label
+  }
+  const panelSize = new ResizeObserver(() => {
+    if (flight.busy) guide()
+  })
+  for (const panel of panels) {
+    panel.addEventListener('scroll', () => guide(), { passive: true })
+    panelSize.observe(panel)
+    for (const child of panel.children) panelSize.observe(child)
+  }
+  function readPanel() {
+    const panel = remainingPanel()
+    if (!panel) return false
+    panel.scrollBy({ top: panel.clientHeight * 0.8, behavior: calm ? 'instant' : 'smooth' })
+    return true
+  }
+  const top = () => {
+    root.classList.toggle('moved', scrollY > 30)
+    if (flight.busy) {
+      // Keep ordinary panel scrolling local. Only actual page movement exits the demo.
+      const next = flight.next
+      if (next && scrollY >= 50 && !$('dialog[open]')) {
+        if (readPanel()) return scrollTo({ top: 0, behavior: 'instant' })
+        flight.release()
+        go(next)
+      }
+      return
+    }
+    if (!stage || stage.state.tired) {
+      const chapter = [...document.querySelectorAll('main > section')].findLast((el) => el.getBoundingClientRect().top <= innerHeight / 2)
+      guide(chapter?.id ?? 'top')
+    } else if (current === 'get') guide()
+  }
   let still = 0,
     wait = 0, // how much happens before the next picture, in seconds
     seen = null,
@@ -183,12 +248,18 @@
     settling = 0
     root.classList.remove('wheeling')
     // A short, deliberate gesture on a chapter that fits should advance one stop. Leave long
-    // gestures, oversized chapters, and the questions and footer to native scrolling.
+    // gestures and the middle of long answers to native scrolling.
     if (!wheelStart || story.now !== wheelStart || flight.busy || !root.classList.contains('live') || $('dialog[open]')) return
-    if (Math.abs(distance) < 60 || wheelStart.side === 'bottom' || wheelStart.side === 'dark') return
-    if (wheelStart.headroom + wheelStart.words.offsetHeight > innerHeight) return
+    if (Math.abs(distance) < 60) return
     const next = story.chapters[story.chapters.indexOf(wheelStart) + Math.sign(distance)]
-    if (next) scrollTo({ top: next.start })
+    if (!next) return
+    if (wheelStart.id === 'faq') {
+      const box = wheelStart.words.getBoundingClientRect()
+      if (distance > 0 ? box.bottom > innerHeight - 64 : box.top < 58) return
+    } else if (wheelStart.id !== 'get' && wheelStart.headroom + wheelStart.words.offsetHeight > innerHeight) return
+    // Coming back from the footer, land on the last answer.
+    const end = next.id === 'faq' && distance < 0 ? next.words.getBoundingClientRect().bottom + scrollY - innerHeight + 70 : 0
+    scrollTo({ top: Math.max(next.start, end) })
   }
   addEventListener('wheel', (e) => {
     if (!e.deltaY || e.ctrlKey || flight.busy || e.target.closest?.('dialog')) return
@@ -239,7 +310,7 @@
       checked = now
       const at = story.now,
         busy = root.classList.contains('busy')
-      solid = [$('.top'), $('#hud'), $('#solved'), $('#ready'), !busy && $('#top .words'), !busy && at?.id !== 'top' && at?.words]
+      solid = [$('.top'), advance, $('#hud'), $('#solved'), $('#ready'), !busy && $('#top .words'), !busy && at?.id !== 'top' && at?.words]
         .filter((el) => el && !el.hidden)
         .map((el) => {
           const b = el.getBoundingClientRect()
@@ -463,6 +534,7 @@
     // In the next chapter the camera looks straight again.
     if (story.now === chapter) return
     chapter = story.now
+    guide(chapter?.id ?? 'top')
     cam.turnGoal = [0, 0]
     checked = 0
   })

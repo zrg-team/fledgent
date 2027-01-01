@@ -16,6 +16,7 @@ Fl.setup = ({ done, closed, chime = () => {} }) => {
   const top = h('header.obTop'),
     page = h('div.obMain')
   ob.append(sky.el, top, page)
+  Fl.ui.scrollHint(page)
   const x10 = Fl.ui.from('<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10"/></svg>'),
     line10 = Fl.ui.from('<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10"/></svg>'),
     box10 = Fl.ui.from('<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5h9v9h-9z"/></svg>')

@@ -3,7 +3,7 @@
  * which everything turns. From then on the visitor has a ship at the pointer, and every planet that they click has its
  * problems solved.
  */
-Fl.flight = ({ stage, story, phone, calm }) => {
+Fl.flight = ({ stage, story, phone, calm, guide }) => {
   const { h, folder, beat } = Fl.ui
   const $ = (s) => document.querySelector(s)
   const root = document.documentElement,
@@ -140,6 +140,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   }
   const touch = matchMedia('(hover: none)').matches
   function tell() {
+    guide()
     const n = count()
     title.textContent = n === ALL ? `All ${NUMBER} are solved` : at === ALL ? 'It grows with every planet' : at != null ? stops[at].name : n ? 'And now the next one' : touch || !lives() ? 'Tap a planet to solve it' : 'Your ship is here. Click a planet'
     figures.textContent = `${n} of ${ALL}`
@@ -236,6 +237,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     card.querySelector('h2').tabIndex = -1
     card.querySelector('h2').focus({ preventScroll: true })
     root.classList.add('carded')
+    guide()
     if (lives() && !stands()) story.praise(i)
   }
   card.querySelector('.x').onclick = () => board()
@@ -358,8 +360,18 @@ Fl.flight = ({ stage, story, phone, calm }) => {
   function ask(kind, recap = false) {
     const fixes = ready.querySelector('.fixes')
     fixes.hidden = !recap
+    ready.classList.toggle('recap', recap)
+    const victory = ready.querySelector('.victory')
+    victory.hidden = !recap
+    if (recap) {
+      const crew = victory.querySelector('.crew')
+      if (!crew.childElementCount) {
+        for (const bit of Fl.team.slice(0, 3)) crew.append(Fl.bits.face(h('canvas'), bit, 3))
+      }
+      victory.querySelector('strong').textContent = `${count()} of ${ALL} solved`
+    }
     if (recap) fixes.replaceChildren(...stops.map((p) =>
-      h('li', { style: `--i:${p.i};--c:${p.color}` }, h('b', p.name), p.fix),
+      h('li', { style: `--i:${p.i};--c:${p.color}` }, h('b', p.name), h('span', p.fix)),
     ))
     ready.querySelector('h2').textContent = `${plan.name} is ready`
     const said = ready.querySelector('.said'),
@@ -396,7 +408,12 @@ Fl.flight = ({ stage, story, phone, calm }) => {
       ].filter(Boolean),
     )
     ready.hidden = false
+    // Keep the primary action in view on short screens. Questions remain available.
+    const details = ready.querySelector('.team-questions')
+    details.open = true
+    if (recap && ready.scrollHeight > ready.clientHeight) details.open = false
     ready.scrollTop = 0
+    guide()
     ready.querySelector('h2').tabIndex = -1
     ready.querySelector('h2').focus({ preventScroll: true })
   }
@@ -404,18 +421,23 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     if (!stage.project.now) return
     stage.project.state.lift = stage.state.seconds + 0.2
     lifting = ready.hidden = true
+    guide()
     stage.look(view({ at: [0, 20, 0], far: story.tall ? 150 : 112, shift: [0, 0] }), { seconds: 1.6 })
     sound.play('fly')
     later(7300, () => {
       stage.look(view(), { seconds: 2 })
       lifting = ready.hidden = false
+      guide()
     })
   }
+  const example = dialog.querySelector('.try-page')
+  Fl.ui.scrollHint(example)
   let stopPlay = null
   function attempt({ title, hint, rule, render }) {
     dialog.querySelector('h2').textContent = title
     dialog.querySelector('p').textContent = hint
     dialog.showModal()
+    example.scrollTop = 0
     stopPlay = render(dialog.querySelector('.out'), rule)
     if (stage) stage.state.lazy = 3
   }
@@ -435,6 +457,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     at = null
     hide()
     root.classList.add('busy')
+    guide()
     if (story) story.held = true
     scrollTo({ top: 0, behavior: 'instant' })
   }
@@ -452,6 +475,7 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     at = null
     root.classList.remove('busy')
     if (story) story.held = false
+    guide()
   }
   function tour() {
     release()
@@ -459,7 +483,6 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     else $('#see').scrollIntoView({ behavior: 'instant' })
   }
   ready.querySelector('.x').onclick = release
-  addEventListener('scroll', () => busy() && !leaving && scrollY > innerHeight * 0.3 && release(), { passive: true })
   addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !busy() || document.querySelector('dialog[open]')) return
     if (at != null) board()
@@ -470,6 +493,14 @@ Fl.flight = ({ stage, story, phone, calm }) => {
     copies: () => window_().copies(),
     get busy() {
       return leaving || busy()
+    },
+    /** Scrolling continues the story without sending the ship or solving another planet. */
+    get next() {
+      if (leaving || lifting) return null
+      if (!ready.hidden) return 'see'
+      if (hud.hidden) return null
+      if (at != null && at < ALL) return stops[at + 1]?.id ?? 'center'
+      return stops.find((p) => !solved(p.i))?.id ?? 'center'
     },
     /** Whether the whole system is there to choose from. */
     get chooses() {

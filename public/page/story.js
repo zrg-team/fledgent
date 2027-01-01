@@ -166,7 +166,7 @@ Fl.story = (stage, { phone, calm }) => {
     }
     const end = root.scrollHeight - high,
       last = chapters.at(-1)
-    last.start = last.middle = Math.min(last.middle, end)
+    last.start = last.middle = end
     // Native scroll snaps rest at the same place as a link, even when the words sit below the planet.
     for (const c of chapters) {
       if (c.id !== 'top' && c.side !== 'dark' && c.side !== 'bottom') c.words.style.scrollMarginTop = c.headroom + 'px'
@@ -220,7 +220,7 @@ Fl.story = (stage, { phone, calm }) => {
     const b = screen.getBoundingClientRect(),
       off = Math.abs(b.top + b.height / 2 - high / 2) / high,
       k = 1 - smooth(0.2, 0.62, off)
-    root.classList.toggle('fits', k > 0.98 && !calm)
+    root.classList.toggle('fits', k > 0.98 && (!calm || now?.id === 'film'))
     if (k <= 0) return shot
     const { width, height } = stage.box
     const f = lens(desk.shot.fov, width / Math.max(1, height)),
@@ -264,7 +264,8 @@ Fl.story = (stage, { phone, calm }) => {
     else root.classList.remove('fits')
     if (calm) {
       const key = near.id + (near.view ?? '')
-      if (key !== seen) stage.look(near.close ?? near.shot, { cut: true })
+      if (near.id === 'film') stage.look(shot, { cut: true })
+      else if (key !== seen) stage.look(near.close ?? near.shot, { cut: true })
       seen = key
     } else if (!flight) stage.look(shot, { speed: near.id === 'film' || inside ? 9 : a === b ? 3.2 : 6 })
     else if (state.seconds > flight.end) flight = null
