@@ -38,6 +38,80 @@ async function open(t, locale = 'en-US') {
 const part = (page, name) =>
   page.locator('.memberPart > h3').getByRole('button', { name, expanded: false }).click()
 
+test('role search filters locally and adding a member requires confirmation', async (t) => {
+  const { l, page } = await open(t)
+  if (await l('.toast .iconBtn').isVisible()) await l('.toast .iconBtn').click()
+  await page.getByRole('button', { name: 'Browse roles' }).click()
+  const dialog = l('dialog.rolePicker')
+  const search = dialog.getByLabel('Search by role, name or skill')
+  const roles = dialog.locator('.role')
+  const confirm = dialog.getByRole('button', { name: 'Add member' })
+  const cancel = dialog.getByRole('button', { name: 'Cancel' })
+  assert.ok(await search.evaluate((el) => el === document.activeElement))
+  assert.equal(await roles.count(), 24)
+  assert.equal(await roles.first().locator('b').innerText(), 'Builder')
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  const top = (await search.boundingBox()).y
+  if (process.env.TEAM_CHAT_SHOTS)
+    await dialog.screenshot({ path: path.join(process.env.TEAM_CHAT_SHOTS, 'team-roles.png') })
+  await search.fill('no such role')
+  await search.press('Enter')
+  assert.equal(await roles.count(), 0)
+  assert.equal(await dialog.locator('section').count(), 0)
+  assert.ok(await dialog.getByText('No matching roles').isVisible())
+  await search.press('Escape')
+  assert.equal(await roles.count(), 24)
+  await search.fill('smallest change')
+  assert.equal(await roles.locator('b').innerText(), 'Builder')
+  await search.fill('LENS reviewer')
+  assert.equal(await roles.count(), 1)
+  assert.equal((await search.boundingBox()).y, top)
+  await search.press('Enter')
+  assert.equal(await confirm.count(), 0)
+  await roles.click()
+  assert.ok(await confirm.isVisible())
+  assert.match(await dialog.locator('.rolePreview').innerText(), /Lens · Reviewer/)
+  if (process.env.TEAM_CHAT_SHOTS)
+    await dialog.screenshot({
+      path: path.join(process.env.TEAM_CHAT_SHOTS, 'team-role-search.png'),
+    })
+  await cancel.click()
+  await dialog.getByRole('button', { name: 'Ready teams' }).click()
+  await l('.addSources').getByRole('button', { name: 'Roles' }).click()
+  assert.equal(await search.inputValue(), 'LENS reviewer')
+  assert.ok(await search.evaluate((el) => el === document.activeElement))
+  await dialog.getByRole('button', { name: 'Start from scratch' }).click()
+  assert.match(await dialog.locator('.rolePreview').innerText(), /No role yet/)
+  await cancel.click()
+  await dialog.getByRole('button', { name: 'Clear search' }).click()
+  await search.fill('writes down how')
+  assert.equal(await roles.locator('b').innerText(), 'Tester')
+  await roles.click()
+  await confirm.click()
+  await l('.memberSide').waitFor()
+  assert.equal(await l('.person').count(), 1)
+  assert.match(await l('.person').innerText(), /Fizz/)
+})
+
+test('role search matches unaccented Vietnamese and fits narrow screens', async (t) => {
+  const { l, page } = await open(t, 'vi-VN')
+  if (await l('.toast .iconBtn').isVisible()) await l('.toast .iconBtn').click()
+  await page.setViewportSize({ width: 400, height: 800 })
+  await page.getByRole('button', { name: 'Xem vai trò' }).click()
+  const dialog = l('dialog.rolePicker')
+  await dialog.getByLabel('Tìm theo vai trò, tên hoặc kỹ năng').fill('kiem thu')
+  assert.equal(await dialog.locator('.role b').innerText(), 'Kiểm thử')
+  await dialog.locator('.role').click()
+  assert.ok(await dialog.locator('.dialogBody').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  assert.ok(
+    await dialog
+      .locator('.roleFooter .primary')
+      .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+  )
+  if (process.env.TEAM_CHAT_SHOTS)
+    await dialog.screenshot({ path: path.join(process.env.TEAM_CHAT_SHOTS, 'team-role-vi.png') })
+})
+
 test('Create with AI previews the project character and keeps an editable draft on small screens', async (t) => {
   const { page, l } = await open(t, 'vi-VN')
   await page.setViewportSize({ width: 400, height: 800 })
@@ -310,7 +384,8 @@ test('a member keeps their look, rules and private notes through edits, sharing 
   assert.equal(await l('.asked').count(), 1)
   await l('.bar .seg button').first().click()
   await l('.bar .primary').click()
-  await l('.role:not(.blank)').nth(4).click()
+  await l('.role').nth(4).click()
+  await l('.roleFooter .primary').click()
   await l('.memberSide').waitFor()
   await l('.memberSide .sideTop button').last().click()
   assert.equal(await l('.person').count(), 4)
@@ -450,6 +525,32 @@ test('instructions and rules are written like the description of a task', async 
     .waitFor()
 })
 
+test('a card opens Update with AI for that member in one click', async (t) => {
+  const { l, page } = await open(t)
+  await l('.first .set').first().click()
+  const card = l('.person').nth(1)
+  const name = await card.locator('.about b').innerText()
+  const update = card.getByRole('button', { name: 'Update with AI · ' + name })
+  const actions = card.locator('.quick')
+  const opacity = () =>
+    actions.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished))
+      return getComputedStyle(el).opacity
+    })
+  await page.mouse.move(0, 0)
+  assert.equal(await opacity(), '0')
+  await card.hover()
+  assert.equal(await opacity(), '1')
+  assert.equal(await update.getAttribute('data-tip'), 'Update with AI')
+  await update.click()
+  assert.equal(await l('.questionStart h1').innerText(), 'Editing ' + name)
+  assert.equal(await l('.draftChat .ask textarea').inputValue(), '@' + name + ' ')
+  assert.ok(await l('.draftChat .ask [type=submit]').isDisabled())
+  await page.getByRole('button', { name: 'Back to members' }).click()
+  await card.waitFor()
+  assert.equal(await l('.memberSide').count(), 0)
+})
+
 test('the sessions of a member are on the card and in the panel, and each one opens its page', async (t) => {
   const { l, page } = await open(t)
   await l('.first .set').first().click()
@@ -461,9 +562,24 @@ test('the sessions of a member are on the card and in the panel, and each one op
   assert.equal(await lately.count(), 3)
   await card.getByText('Free', { exact: true }).waitFor()
   assert.match(await lately.last().innerText(), /^All \d+ sessions$/)
+  await page.mouse.move(0, 0)
+  const [recent, , all] = await lately.evaluateAll((buttons) =>
+    buttons.map((b) => {
+      const { color, backgroundColor, boxShadow } = getComputedStyle(b)
+      return { color, backgroundColor, boxShadow }
+    }),
+  )
+  assert.notEqual(all.color, recent.color)
+  assert.equal(all.backgroundColor, recent.backgroundColor)
+  assert.equal(all.boxShadow, recent.boxShadow)
+  assert.equal(await lately.last().locator('svg').count(), 0)
+  await lately.last().click()
+  await l('.filtered').getByText('Rivet').waitFor()
+  await l('#agentTab-team').click()
   await card.locator('.open').click()
   assert.equal(await lines.count(), 6)
   assert.equal(await lines.last().innerText(), await lately.last().innerText())
+  assert.equal(await lines.last().evaluate((b) => getComputedStyle(b).color), all.color)
   const titles = await lines.locator('.cut').allInnerTexts()
   assert.equal(new Set(titles).size, 6)
   // With one line for each there is room for them, whatever their titles are.
@@ -497,7 +613,8 @@ test('filtering a large roster keeps the cards and their selection', async (t) =
   await l('.first .set').first().click()
   for (let i = 3; i < 13; i++) {
     await l('.bar .primary').click()
-    await l('.role:not(.blank)').nth(i).click()
+    await l('.role').nth(i).click()
+    await l('.roleFooter .primary').click()
     await l('.memberSide .sideTop button').last().click()
   }
   const visible = l('.person:visible')
@@ -513,6 +630,10 @@ test('filtering a large roster keeps the cards and their selection', async (t) =
   assert.equal(await visible.first().locator('.open').getAttribute('aria-pressed'), 'true')
   await filter.fill('')
   assert.equal(await visible.count(), 13)
+
+  const update = visible.first().getByRole('button', { name: 'Update with AI · Rivet' })
+  await update.press('Enter')
+  assert.equal(await l('.draftChat .ask textarea').inputValue(), '@Rivet ')
 
   await l('#agentTab-skills').click()
   await l('.shelfName').getByText('browser-testing', { exact: true }).click()
@@ -1032,9 +1153,15 @@ test('Create with AI saves a reviewed profile and retries only missing private n
     return request.fallback()
   })
   await l('#agentTab-team').click()
-  await page.getByRole('button', { name: 'Pick them one by one' }).click()
+  await page.getByRole('button', { name: 'Browse roles' }).click()
   const setup = l('.adds').getByRole('button', { name: 'Create with AI' })
-  assert.equal(await setup.getAttribute('aria-pressed'), 'false')
+  const search = l('.adds').getByLabel('Search by role, name or skill')
+  await search.fill('QA')
+  await search.press('Enter')
+  assert.deepEqual(await read(), [])
+  assert.deepEqual(await w.ask({ op: 'terminalList' }), [])
+  await setup.click()
+  assert.equal(await l('.ask textarea').inputValue(), '')
   reply({
     reply: 'Review the draft.',
     role: 'reviewer',
@@ -1051,9 +1178,8 @@ test('Create with AI saves a reviewed profile and retries only missing private n
     },
     memory: { project: false, notes: ['Friday releases.', 'Monday reviews.'] },
   })
-  await l('.describe input').fill('Design a QA reviewer')
-  assert.ok(await l('.describe').getByRole('button', { name: 'Start session' }).isVisible())
-  await l('.describe input').press('Enter')
+  await l('.ask textarea').fill('Design a QA reviewer')
+  await l('.ask textarea').press('Enter')
   await l('.asked').getByText('Review the draft.').waitFor({ timeout: 20000 })
   const [session] = await w.ask({ op: 'terminalList' })
   assert.equal(session.agent, id)

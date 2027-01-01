@@ -4,6 +4,7 @@ import { UsersRound, MessagesSquare, ListChecks, UserRoundPlus, Plus, Search } f
 import type { Ctx } from '../../app/context'
 import { teamRequest, demo } from '../../services/api'
 import { useI18n } from '../../i18n/I18nProvider'
+import { useSteady } from '../../lib/useSteady'
 import { useTeamTasks } from '../tasks/team'
 import { StartAgent } from '../terminals/StartAgent'
 import { useTeam, saveTeam, refreshTeam, teamOf } from './store'
@@ -252,7 +253,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
   )
   const free = tasks.ready ? tasks.open.filter((t) => !t.owners.length) : []
   const [designer, design] = useState(() => openSetups.get(a.id))
-  const [starter, prefill] = useState<string | { member: string }>('')
+  const [starter, prefill] = useState<string | { member: string; returnTo?: string }>('')
   const quick =
     typeof starter === 'string' ? undefined : members.find((m) => m.id === starter.member)
   const initialPrompt = typeof starter === 'string' ? starter : quick && '@' + quick.name + ' '
@@ -263,14 +264,16 @@ export function Team({ ctx }: { ctx: Ctx }) {
     openSetups.set(a.id, id)
     design(id)
   }
+  const { updateWithAI } = useSteady({
+    updateWithAI: (member: string) => setup(undefined, { member, returnTo: selected }),
+  })
   function leaveSetup() {
     openSetups.delete(a.id)
     design(undefined)
-    if (quick) select(quick.id)
+    if (typeof starter !== 'string') select(starter.returnTo)
     prefill('')
   }
-  const start = (tab: AddTab = 'roles') =>
-    tab === 'createWithAI' ? setup() : show({ kind: 'add', tab })
+  const start = (tab: AddTab = 'roles') => show({ kind: 'add', tab })
   const [verified, verify] = useState<View['available']>()
   useEffect(() => {
     if (demo) return
@@ -388,7 +391,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
             </div>
           )}
           {showFirst ? (
-            <First ctx={ctx} start={start} add={add} />
+            <First ctx={ctx} start={start} setup={setup} add={add} />
           ) : (
             <div className={history ? 'questionSpace' : 'teamSpace'}>
               <div className="bar">
@@ -451,6 +454,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
                         hidden={matching ? !matching.has(m) : false}
                         select={select}
                         ask={ask}
+                        updateWithAI={saving ? undefined : updateWithAI}
                         show={show}
                         status={activity.get(m.id) ?? idle}
                         sessions={sessions.of[m.id]}
@@ -494,7 +498,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
             saving={saving}
             saved={savedOf(active)}
             close={() => select(undefined)}
-            updateWithAI={() => setup(undefined, { member: active.id })}
+            updateWithAI={() => updateWithAI(active.id)}
             ask={() => ask(active.id)}
             remove={() => remove(active)}
             copy={() =>
@@ -514,7 +518,15 @@ export function Team({ ctx }: { ctx: Ctx }) {
         )}
       </div>
       {dialog?.kind === 'add' && (
-        <Add ctx={here} tab={dialog.tab} book={book} close={close} add={add} setup={setup} />
+        <Add
+          ctx={here}
+          tab={dialog.tab}
+          book={book}
+          close={close}
+          add={add}
+          setup={setup}
+          saving={saving}
+        />
       )}
       {dialog?.kind === 'deal' && (
         <Assign tasks={tasks} list={free} members={members} close={close} notify={notify} />

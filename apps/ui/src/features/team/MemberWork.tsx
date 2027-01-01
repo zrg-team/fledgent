@@ -60,7 +60,6 @@ export function MemberWork({
               onClick={() => open(m.id, list[0]!, true)}
             >
               <AllSessions total={total} asks={askLater(list, few)} />
-              <ChevronRight />
             </button>
           )}
           {unread && (

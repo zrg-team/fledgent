@@ -219,7 +219,7 @@
   }
   .lately > .rest {
     padding-left: 30px;
-    color: var(--muted);
+    color: var(--accent);
     font-weight: 500;
   }
   .quick {
@@ -227,6 +227,7 @@
     top: 9px;
     right: 9px;
     display: flex;
+    flex-direction: column;
     gap: 4px;
     opacity: 0;
     transition: opacity var(--fast);
@@ -298,7 +299,7 @@
     height: 44px;
   }
   .many .about {
-    padding: 0;
+    padding: 0 36px 0 0;
     gap: 0;
   }
   .many .about b {
@@ -488,21 +489,39 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 15px;
   }
-  .group {
-    display: flex;
-    align-items: baseline;
-    gap: 9px;
-    margin-top: 5px;
+  .adds .shelfSearch {
+    width: 100%;
+  }
+  .roleResults {
+    overflow-y: auto;
+    margin: -4px -12px;
+    padding: 4px 12px;
+    overscroll-behavior: contain;
+  }
+  .roleResults section + section {
+    margin-top: 20px;
+  }
+  .roleEmpty {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    min-height: 142px;
+    gap: 10px;
+  }
+  .roleEmpty > svg {
+    width: 26px;
+    height: 26px;
+    color: var(--muted);
   }
   .roles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(216px, 100%), 1fr));
     gap: 9px;
   }
   .role {
     position: relative;
     display: grid;
-    grid-template-columns: 62px minmax(0, 1fr);
+    grid-template-columns: 56px minmax(0, 1fr);
     align-items: center;
     gap: 0 11px;
     padding: 9px 12px 9px 8px;
@@ -516,9 +535,17 @@
     background: var(--hov);
     box-shadow: inset 0 0 0 1px var(--accent-edge);
   }
+  button.role[aria-pressed='true'] {
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
   .role .member {
     width: 56px;
     height: 56px;
+  }
+  .role .member,
+  .rolePreview .member {
+    translate: 0 -12%;
   }
   .role .col {
     gap: 1px;
@@ -537,40 +564,30 @@
     width: 14px;
     height: 14px;
   }
-  .role.blank {
-    min-height: 0;
-    color: inherit;
-  }
-  .role.blank svg:not(.member) {
-    width: 22px;
-    height: 22px;
-    justify-self: center;
-    color: var(--accent);
-  }
   .adds .seg button {
     flex-grow: 1;
   }
-  .adds .seg .aiSetup {
-    color: var(--accent);
-    background: var(--soft);
-    font-weight: 650;
-  }
-  .adds .seg .aiSetup:hover {
-    background: var(--selected);
-  }
-  .adds .seg .aiSetup:active {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .adds .seg .aiSetup svg {
-    color: inherit;
-    width: 16px;
-    height: 16px;
-  }
-  .describe {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .roleFooter {
+    display: flex;
+    align-items: center;
     gap: 9px;
+    min-height: 55px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hair);
+  }
+  .roleFooter > :first-child {
+    margin-right: auto;
+  }
+  .roleFooter .aiSetup svg {
+    color: var(--accent);
+  }
+  .rolePreview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .rolePreview .col {
+    gap: 2px;
   }
   .mixedCharacters {
     flex-direction: row;
@@ -1040,22 +1057,27 @@
     }
   }
   @media (max-width: 560px) {
-    .describe {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .adds > .seg:first-child {
+    .addSources .seg {
       display: grid;
       grid-template-columns: 1fr 1fr;
       width: 100%;
     }
-    .adds > .seg button {
+    .addSources .seg button,
+    .roleFooter .btn {
       white-space: normal;
       height: auto;
       min-height: 32px;
       padding: 6px;
     }
-    .adds > .seg button:last-child {
-      grid-column: 1 / -1;
+    .roleFooter {
+      flex-wrap: wrap;
+      padding-top: 10px;
+    }
+    .roleFooter > :first-child {
+      width: 100%;
+    }
+    .roleFooter .btn {
+      flex: 1;
     }
     .dress {
       grid-template-columns: minmax(0, 1fr);
@@ -1192,6 +1214,20 @@
 }
 dialog.teamPage.wide {
   width: min(1010px, 95vw);
+}
+dialog.teamPage.rolePicker {
+  /* Keep search stationary as the results shrink. */
+  align-self: start;
+  margin-top: max(0px, 50cqh - 370px);
+  max-height: min(740px, 100%);
+}
+dialog.teamPage.rolePicker .dialogBody {
+  display: flex;
+}
+dialog.teamPage.rolePicker .adds {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: auto auto minmax(96px, 1fr) auto;
 }
 dialog.teamPage.wear {
   width: min(960px, 95vw);

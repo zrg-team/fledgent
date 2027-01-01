@@ -6,6 +6,7 @@ import {
   MessageCircle,
   MessageCircleQuestionMark,
   Shirt,
+  Sparkles,
 } from 'lucide-react'
 import { memo } from 'react'
 import { Logo } from '../../components/Logo'
@@ -29,6 +30,7 @@ export const Card = memo(function Card({
   open,
   select,
   ask,
+  updateWithAI,
   show,
   status,
   sessions: { total, list } = none,
@@ -43,6 +45,7 @@ export const Card = memo(function Card({
   open: boolean
   select: (id?: string) => void
   ask: (id: string) => void
+  updateWithAI?: (id: string) => void
   show: (d: Dialog) => void
   status: Status
   sessions?: Sessions[string]
@@ -100,7 +103,12 @@ export const Card = memo(function Card({
           {few.map((s) => {
             const title = s.title ?? t('running.untitled')
             return (
-              <button key={s.id} data-s={stateOf(s)} title={title} onClick={() => openSession(m.id, s)}>
+              <button
+                key={s.id}
+                data-s={stateOf(s)}
+                title={title}
+                onClick={() => openSession(m.id, s)}
+              >
                 <SessionSign s={s} label={goesOn(s) ? t(`terminals.mood_${s.mood}`) : undefined} />
                 <span className="cut">{title}</span>
                 <Ago since={s.at} />
@@ -114,36 +122,48 @@ export const Card = memo(function Card({
           )}
         </div>
       )}
-      {!many && (
-        <div className="quick">
-          <button
-            className="iconBtn"
-            data-tip={t('team.ask')}
-            aria-label={t('team.ask') + ' ' + m.name}
-            onClick={() => ask(m.id)}
-          >
-            <MessageCircle />
-          </button>
-          {canGive && (
+      <div className="quick">
+        <button
+          type="button"
+          className="iconBtn"
+          data-tip={t('team.updateWithAI')}
+          aria-label={t('team.updateWithAI') + ' · ' + m.name}
+          disabled={!updateWithAI}
+          onClick={() => updateWithAI?.(m.id)}
+        >
+          <Sparkles aria-hidden />
+        </button>
+        {!many && (
+          <>
             <button
               className="iconBtn"
-              data-tip={t('team.give')}
-              aria-label={t('team.give')}
-              onClick={() => show({ kind: 'give', id: m.id })}
+              data-tip={t('team.ask')}
+              aria-label={t('team.ask') + ' ' + m.name}
+              onClick={() => ask(m.id)}
             >
-              <ListPlus />
+              <MessageCircle />
             </button>
-          )}
-          <button
-            className="iconBtn"
-            data-tip={t('team.dress')}
-            aria-label={t('team.dress')}
-            onClick={() => show({ kind: 'dress', id: m.id })}
-          >
-            <Shirt />
-          </button>
-        </div>
-      )}
+            {canGive && (
+              <button
+                className="iconBtn"
+                data-tip={t('team.give')}
+                aria-label={t('team.give')}
+                onClick={() => show({ kind: 'give', id: m.id })}
+              >
+                <ListPlus />
+              </button>
+            )}
+            <button
+              className="iconBtn"
+              data-tip={t('team.dress')}
+              aria-label={t('team.dress')}
+              onClick={() => show({ kind: 'dress', id: m.id })}
+            >
+              <Shirt />
+            </button>
+          </>
+        )}
+      </div>
     </article>
   )
 })

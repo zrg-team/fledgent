@@ -536,9 +536,13 @@ A session has one current file under `handoffs/<project-key>/<client>-<session-i
 - Choose **Hand off** beside a note on a task or in the store. Check the first message and select a client. Launching from the store includes a task when exactly one linked task is eligible. Launch from a task to choose it explicitly.
 - For an existing run, choose **Handoff → Add handoff to this run**. This saves a reference and shows the text. Use **Copy summary** and paste it into the terminal when you are ready. Linking a file never sends a message.
 
+### Add a team member
+
+In **Team**, choose **Browse roles** for your first member or **Add member** for an existing team. In **Roles**, search by role, name or skill. Select a role to preview the member and their skills, or choose **Start from scratch** for a blank profile. Click **Add member** to confirm. Searching and previewing run locally without starting an AI session.
+
 ### Create a member with AI
 
-In **Team**, choose **Create with AI** for your first member or open **Add member → Create with AI**. You can also describe the member directly in **Roles**. For example, “Create a reviewer named Sage with a blue cap. Always list risks first. Use read-only MCP tools and remember we release on Fridays.”
+In **Team**, choose **Create with AI** for your first member or open **Add member → Create with AI**. Describe the member in the chat. For example, “Create a reviewer named Sage with a blue cap. Always list risks first. Use read-only MCP tools and remember we release on Fridays.”
 
 Review the preview and ask for changes, such as “Give Sage the review-by-weight skill and turn off project memory.” You can edit the preview directly. Click the portrait to change clothes, accessories or expressions. The avatar keeps the project’s character and base color.
 
