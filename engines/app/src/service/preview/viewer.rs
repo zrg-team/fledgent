@@ -12,7 +12,7 @@ const MOST: (usize, usize) = (400_000, 300);
 const FIRST: (usize, usize) = (6_000, 12);
 const STYLE: &str = include_str!("viewer.css");
 /// Shows a small picture larger, and a large one in its real size after a click.
-const PICTURE: &str = include_str!("picture.js");
+const PICTURE: &str = include_str!("picture.txt");
 
 fn safe(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -46,12 +46,17 @@ fn body(name: &str, found: &Found, still: bool, say: Say) -> String {
     let (letters, many) = if still { FIRST } else { MOST };
     let file = &*found.file;
     if found.is.is_dir() {
-        return pictures(name, file, many);
+        return pictures(name, file, many, still, say);
     }
     let (end, src) = (end_of(file), source(name));
     let shown = type_of(&end).unwrap_or_default();
     if shown.starts_with("image/") {
-        return format!("<img src=\"{src}\" alt=\"\"><script>{PICTURE}</script>");
+        if still {
+            return format!("<img src=\"{src}\" alt=\"\">");
+        }
+        return picture_controls(say)
+            .replace("{{src}}", &src)
+            .replace("{{name}}", &safe(basename(name)));
     }
     if shown.starts_with("video/") {
         return format!("<video src=\"{src}\" controls loop playsinline></video>");
@@ -77,7 +82,22 @@ fn body(name: &str, found: &Found, still: bool, say: Say) -> String {
         _ => format!("<article><pre>{}</pre></article>", safe(text)),
     }
 }
-fn pictures(name: &str, dir: &str, many: usize) -> String {
+fn picture_controls(say: Say) -> String {
+    let mut html = PICTURE.to_owned();
+    for key in [
+        "map.zoomIn",
+        "map.zoomOut",
+        "map.fit",
+        "preview.previous",
+        "preview.next",
+        "preview.gallery",
+    ] {
+        html = html.replace(&format!("{{{{{key}}}}}"), &safe(&say.say(key, Value::Null)));
+    }
+    html
+}
+
+fn pictures(name: &str, dir: &str, many: usize, still: bool, say: Say) -> String {
     let all = fs::read_dir(dir).into_iter().flatten().flatten();
     let mut all: Vec<String> = all.map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     let picture = |x: &str| type_of(&end_of(x)).is_some_and(|t| t.starts_with("image/"));
@@ -86,10 +106,23 @@ fn pictures(name: &str, dir: &str, many: usize) -> String {
     let one = |x: &String| {
         let path = if name.is_empty() { x.clone() } else { format!("{name}/{x}") };
         let (src, x) = (source(&path), safe(x));
-        format!("<figure><img loading=\"lazy\" src=\"{src}\" alt=\"\"><figcaption title=\"{x}\">{x}</figcaption></figure>")
+        if still {
+            format!(
+                r#"<figure><img loading="lazy" src="{src}" alt=""><figcaption>{x}</figcaption></figure>"#
+            )
+        } else {
+            format!(
+                r#"<figure><button title="{x}"><img loading="lazy" src="{src}" alt=""><span>{x}</span></button></figure>"#
+            )
+        }
     };
     let all: String = all.iter().take(many).map(one).collect();
-    format!("<div class=\"many\">{all}</div>")
+    let controls = if still {
+        String::new()
+    } else {
+        picture_controls(say).replace(r#"src="{{src}}" "#, "").replace("{{name}}", "")
+    };
+    format!("<div class=\"many\">{all}</div>{controls}")
 }
 
 /// The first row is the head.
@@ -166,7 +199,7 @@ mod tests {
         let vi = viewer("m.stl", &within(&desk.0, "m.stl").unwrap(), Say::named("vi").unwrap());
         let said = |page: &str| page.split("data-empty=\"").nth(1).unwrap().to_owned();
         assert_ne!(said(&vi), said(&page("m.stl")));
-        assert!(page("p/a 2.png").contains("<img src=\"/p/a%202.png\" alt=\"\"><script>"));
+        assert!(page("p/a 2.png").contains("<img src=\"/p/a%202.png\" alt=\"a 2.png\">"));
         assert!(page("v.mp4").contains("<video src=\"/v.mp4\""));
         assert!(page("t.csv").contains("<th>x</th><th>y</th>"));
         assert!(page("p/c.txt").contains("<pre>x,y</pre>"));

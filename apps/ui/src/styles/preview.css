@@ -504,3 +504,24 @@
     display: none;
   }
 }
+
+.pvChange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--caution-soft);
+  color: var(--caution);
+  border-bottom: 1px solid var(--caution-edge);
+}
+.pvChange > span { display: flex; align-items: center; gap: 6px; margin-right: auto; }
+.pvVersions { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.pvVersion { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.pvVersion + .pvVersion { border-inline-start: 1px solid var(--edge); }
+.pvVersion > strong { padding: 5px 12px; font-size: 12px; }
+.pvWatching { container-type: inline-size; }
+@container (max-width: 550px) {
+  .pvVersions[data-compare='true'] { flex-direction: column; }
+  .pvVersion + .pvVersion { border-inline-start: 0; border-top: 1px solid var(--edge); }
+}

@@ -9,8 +9,6 @@ body { display: grid; place-items: center; min-height: 100vh; margin: 0; padding
   background: var(--back); color: var(--ink); font: 15px/1.65 system-ui, sans-serif; }
 img, video { max-width: 100%; max-height: calc(100vh - 56px); border-radius: 4px; }
 img { cursor: zoom-in; background: repeating-conic-gradient(var(--tile) 0 25%, var(--tile2) 0 50%) 0 0/20px 20px; }
-img.small { image-rendering: pixelated; }
-body.real { place-items: start; } body.real img { max-width: none; max-height: none; cursor: zoom-out; }
 audio { width: min(620px, 90vw); }
 /* In a small frame, a video goes to the edges and a sound nearly does. */
 @media (max-height: 420px) { body:has(> video) { padding: 0; } video { width: 100vw; height: 100vh; max-height: none; border-radius: 0; }

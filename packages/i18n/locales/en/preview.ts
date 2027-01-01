@@ -1,4 +1,10 @@
 export const preview = {
+  changedResult: 'This result has changed.',
+  compareVersions: 'Compare versions',
+  openedVersion: 'Version you opened',
+  latestVersion: 'Latest version',
+  showLatest: 'Show latest',
+  closeComparison: 'Close comparison',
   selectFile: 'Select a file to read it',
   searchPaths: 'Files & folders',
   findFile: 'Find files or folders',

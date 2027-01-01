@@ -78,7 +78,7 @@ export function SessionResults({
       onKeyDown={key}
     >
       {file ? (
-        <Viewer key={file.path} {...view} x={file} line={picked?.line} />
+        <Viewer watch key={ctx.a.id + '/' + file.path} {...view} x={file} line={picked?.line} />
       ) : site ? (
         <SiteView {...view} site={site} run={results?.run} refresh={refresh} />
       ) : (

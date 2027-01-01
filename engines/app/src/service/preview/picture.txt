@@ -1,0 +1,169 @@
+<style>
+  .picture-view { display: flex; flex-direction: column; align-items: stretch; width: 100%; height: 100vh; min-width: 0; margin: 0; padding: 0; }
+  .picture-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px;
+    padding: 5px; font: 13px system-ui; border-bottom: 1px solid var(--edge, #8885); }
+  .picture-tools button { min-height: 30px; min-width: 32px; padding: 2px 8px; color: inherit;
+    background: transparent; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+  .picture-tools button:hover, .picture-tools button[aria-pressed=true] { background: var(--code, #8882); }
+  .picture-tools button:disabled { opacity: .4; }
+  .picture-tools output { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+  .dimensions { color: var(--muted, inherit); font-size: 12px; }
+  .picture-room { display: flex; flex: 1; min-height: 0; overflow: auto; }
+  .picture-room img { display: block; flex: none; margin: auto; max-width: none; max-height: none; }
+  body.picture-page { display: block; padding: 0; }
+  .picture-view[hidden], .many[hidden], .picture-tools [hidden] { display: none; }
+  .picture-tools svg { display: block; width: 18px; height: 18px; margin: auto; }
+  .picture-tools button:focus-visible, .many button:focus-visible { outline: 2px solid var(--link, Highlight); }
+  .picture-tools button:hover { border-color: var(--bar, #8886); }
+  .picture-room img { user-select: none; }
+  .picture-name { max-width: min(40vw, 32ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .many button { display: block; width: 100%; border: 0; background: transparent; color: inherit; padding: 0; text-align: start; cursor: zoom-in; }
+  .many button img { cursor: zoom-in; }
+  .many button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+<section class="picture-view">
+<div class="picture-tools">
+  <button id="back" aria-label="{{preview.gallery}}" title="{{preview.gallery}} (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+  <button id="previous" aria-label="{{preview.previous}}" title="{{preview.previous}} (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+  <span class="picture-name"></span>
+  <button id="next" aria-label="{{preview.next}}" title="{{preview.next}} (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+  <button id="smaller" aria-label="{{map.zoomOut}}" title="{{map.zoomOut}} (−)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg></button>
+  <output></output>
+  <button id="larger" aria-label="{{map.zoomIn}}" title="{{map.zoomIn}} (+)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></button>
+  <button id="actual" title="100% (1)">1:1</button>
+  <button id="fit" aria-label="{{map.fit}}" title="{{map.fit}} (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><rect x="7" y="8" width="10" height="8" rx="1"/></svg></button>
+  <span class="dimensions"></span>
+</div>
+<div class="picture-room" tabindex="0"><img src="{{src}}" alt="{{name}}"></div>
+</section>
+<script>
+(() => {
+  const byId = id => document.getElementById(id)
+  const room = document.querySelector('.picture-room')
+  const img = room.querySelector('img')
+  const view = document.querySelector('.picture-view')
+  const gallery = document.querySelector('.many')
+  const tiles = Array.from(gallery?.querySelectorAll('button') ?? [])
+  let index = -1
+  let savedScroll = 0
+  function showTile(n) {
+    if (n < 0 || n >= tiles.length) return
+    if (index < 0) savedScroll = window.scrollY
+    index = n
+    const tile = tiles[n]
+    img.alt = tile.title || tile.textContent.trim()
+    if (window.name === 'fledgent-result') parent.postMessage({ fledgent: { galleryFile: img.alt } }, '*')
+    img.src = tile.querySelector('img').src
+    document.querySelector('.picture-name').textContent = img.alt
+    byId('previous').disabled = n === 0
+    byId('next').disabled = n === tiles.length - 1
+    gallery.hidden = true
+    view.hidden = false
+    document.body.classList.add('picture-page')
+    choose(null)
+    room.focus()
+  }
+  function showGrid() {
+    view.hidden = true
+    gallery.hidden = false
+    document.body.classList.remove('picture-page')
+    tiles[index]?.focus({ preventScroll: true })
+    window.scrollTo(0, savedScroll)
+    index = -1
+    if (window.name === 'fledgent-result') parent.postMessage({ fledgent: { galleryFile: null } }, '*')
+  }
+  for (const id of ['back', 'previous', 'next']) byId(id).hidden = !gallery
+  view.hidden = !!gallery
+  document.body.classList.toggle('picture-page', !gallery)
+  tiles.forEach((tile, n) => tile.onclick = () => showTile(n))
+  byId('back').onclick = showGrid
+  byId('previous').onclick = () => showTile(index - 1)
+  byId('next').onclick = () => showTile(index + 1)
+  const steps = [.0625, .125, .25, .5, .75, 1, 1.5, 2, 3, 4, 8, 12, 16]
+  let chosen = null
+  let scale = 1
+  function draw() {
+    if (!img.naturalWidth || !room.clientWidth || !room.clientHeight) return
+    document.querySelector('.dimensions').textContent = img.naturalWidth + ' × ' + img.naturalHeight + ' px'
+    const fit = Math.min(room.clientWidth / img.naturalWidth, room.clientHeight / img.naturalHeight)
+    const small = Math.max(img.naturalWidth, img.naturalHeight) <= 200
+    scale = chosen ?? (small && fit >= 2 ? Math.min(12, Math.floor(fit)) : Math.min(1, fit))
+    img.style.width = img.naturalWidth * scale + 'px'
+    img.style.height = img.naturalHeight * scale + 'px'
+    img.style.imageRendering = small && scale > 1 && !img.alt.toLowerCase().endsWith('.svg') ? 'pixelated' : 'auto'
+    img.style.cursor = chosen === null && scale < 1 ? 'zoom-in' : chosen === null && scale > 1 ? 'zoom-out' : 'pointer'
+    document.querySelector('output').textContent = Math.round(scale * 100) + '%'
+    byId('smaller').disabled = scale <= steps[0]
+    byId('larger').disabled = scale >= steps.at(-1)
+    byId('fit').setAttribute('aria-pressed', String(chosen === null))
+  }
+  function choose(value, x, y) {
+    const box = room.getBoundingClientRect()
+    x ??= box.left + room.clientWidth / 2
+    y ??= box.top + room.clientHeight / 2
+    const before = img.getBoundingClientRect()
+    chosen = value
+    draw()
+    if (value === null || !before.width || !before.height) return
+    const after = img.getBoundingClientRect()
+    room.scrollLeft += after.left + (x - before.left) * after.width / before.width - x
+    room.scrollTop += after.top + (y - before.top) * after.height / before.height - y
+  }
+  function step(up, x, y) {
+    choose(up ? steps.find(n => n > scale) ?? steps.at(-1) : steps.findLast(n => n < scale) ?? steps[0], x, y)
+  }
+  byId('larger').onclick = () => step(true)
+  byId('smaller').onclick = () => step(false)
+  byId('actual').onclick = () => choose(1)
+  byId('fit').onclick = () => choose(null)
+  room.addEventListener('wheel', event => {
+    if (!(event.ctrlKey || event.metaKey) || !event.deltaY) return
+    event.preventDefault()
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? room.clientHeight : 1)
+    choose(Math.max(steps[0], Math.min(steps.at(-1), scale * Math.exp(-delta * .006))), event.clientX, event.clientY)
+  }, { passive: false })
+  document.addEventListener('keydown', event => {
+    if (view.hidden || event.altKey) return
+    switch (event.key) {
+      case '+': case '=': step(true); break
+      case '-': step(false); break
+      case '0': case 'f': case 'F':
+        if (event.key !== '0' && (event.ctrlKey || event.metaKey)) return
+        choose(null); break
+      case '1': choose(1); break
+      case 'Escape': if (!gallery) return; showGrid(); break
+      case 'ArrowLeft': case 'ArrowRight':
+        if (!gallery || event.ctrlKey || event.metaKey || event.shiftKey) return
+        showTile(index + (event.key === 'ArrowLeft' ? -1 : 1)); break
+      default: return
+    }
+    event.preventDefault()
+  })
+  let drag
+  let moved = false
+  img.draggable = false
+  img.onpointerdown = event => {
+    moved = false
+    if (event.button !== 0 || event.pointerType === 'touch') return
+    room.focus()
+    drag = { x: event.clientX, y: event.clientY, left: room.scrollLeft, top: room.scrollTop }
+    img.setPointerCapture(event.pointerId)
+  }
+  img.onpointermove = event => {
+    if (!drag) return
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y
+    if (!moved && Math.hypot(dx, dy) < 4) return
+    moved = true
+    room.scrollTo(drag.left - dx, drag.top - dy)
+  }
+  img.onlostpointercapture = () => { drag = undefined }
+  img.onclick = event => {
+    if (!moved) choose(chosen === null ? (scale === 1 ? 2 : 1) : null, event.clientX, event.clientY)
+  }
+  img.onload = draw
+  new ResizeObserver(draw).observe(room)
+  draw()
+  const initial = new URLSearchParams(location.hash.slice(1)).get('picture')
+  if (initial) showTile(tiles.findIndex(tile => (tile.title || tile.textContent.trim()) === initial))
+})()
+</script>

@@ -82,6 +82,7 @@ export function Reader({ ctx, file, line, previewHash, others, edits, save, reve
         previewHash={previewHash}
         sessions={listeners(ctx.terminals.list, id)}
         others={others}
+        hasSourceControl={!!modes}
         actions={actions}
       />
     )

@@ -9,6 +9,7 @@ const margin = 20
 /** The frame with the result. A page keeps the width of the device and is made smaller to fit. */
 export function Stage({
   shown,
+  hold,
   title,
   device,
   open,
@@ -16,6 +17,7 @@ export function Stage({
   ref,
   children,
 }: {
+  hold?: boolean
   shown?: { url: string; page?: string }
   title: string
   device?: Device
@@ -59,6 +61,7 @@ export function Stage({
         >
           <iframe
             ref={ref}
+            name={hold ? 'fledgent-result' : undefined}
             title={title}
             src={shown.page === undefined ? shown.url : undefined}
             srcDoc={shown.page === undefined ? undefined : localizeSample(shown.page, t)}

@@ -1,6 +1,12 @@
 import type { Translated } from '../../types'
 
 export const preview: Translated<'preview'> = {
+  changedResult: 'Kết quả này đã thay đổi.',
+  compareVersions: 'So sánh phiên bản',
+  openedVersion: 'Phiên bản đã mở',
+  latestVersion: 'Phiên bản mới nhất',
+  showLatest: 'Xem bản mới nhất',
+  closeComparison: 'Đóng so sánh',
   selectFile: 'Chọn tệp để đọc',
   searchPaths: 'Tệp và thư mục',
   findFile: 'Tìm tệp hoặc thư mục',

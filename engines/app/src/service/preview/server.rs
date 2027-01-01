@@ -114,7 +114,7 @@ impl Target {
 #[derive(Default)]
 struct State {
     /// Only the images explicitly opened in the app. Pages cannot request a client path.
-    images: IndexMap<String, Image>,
+    images: IndexMap<String, (Image, Say)>,
     /// The folder of the page that is open. Pages often count from there and not from the project.
     home: String,
     viewers: HashMap<u64, TcpStream>,
@@ -124,6 +124,19 @@ struct State {
     /// The last question.
     asked: Option<Instant>,
     closed: bool,
+}
+impl State {
+    // Another frame can request the new bytes before the watcher sees the write. Keep the
+    // last observed stamp until changes() has notified the frames that saw the older bytes.
+    fn watch(&mut self, url: String, file: String, stamp: (f64, u64)) {
+        if let Some(entry) = self.sent.get_mut(&url) {
+            if entry.0 != file {
+                *entry = (file, stamp);
+            }
+        } else if self.sent.len() < 400 {
+            self.sent.insert(url, (file, stamp));
+        }
+    }
 }
 struct Shop {
     root: String,
@@ -181,9 +194,8 @@ impl PreviewServer {
             let home = name.rsplit_once('/').map_or("", |(home, _)| home);
             self.shop.state.lock().home = home.to_owned();
         }
-        // Only the page of a 3D file has something to say itself.
         let own = match kind {
-            Some(Kind::Model) => format!("{IN}{}", say.language()),
+            Some(Kind::Model | Kind::Picture) | None => format!("{IN}{}", say.language()),
             _ => String::new(),
         };
         format!("{}{}{own}", self.url(), view_path(name, kind))
@@ -192,13 +204,13 @@ impl PreviewServer {
     pub fn still(&self, name: &str) -> String {
         format!("{}{STILL}{}", self.url(), link(name))
     }
-    pub fn image(&self, image: Image) -> String {
+    pub fn image(&self, image: Image, say: Say) -> String {
         let key = random(20);
         let mut state = self.shop.state.lock();
         if state.images.len() >= 64 {
             state.images.shift_remove_index(0);
         }
-        state.images.insert(key.clone(), image);
+        state.images.insert(key.clone(), (image, say));
         format!("{}{OWN}image/{key}", self.url())
     }
     pub fn close(&self) {
@@ -257,7 +269,7 @@ impl Shop {
             }
             let (key, file) =
                 path.split_once('/').map_or((path.as_str(), None), |(key, file)| (key, Some(file)));
-            let Some(image) = self.state.lock().images.get(key).cloned() else {
+            let Some((image, say)) = self.state.lock().images.get(key).cloned() else {
                 return refuse(asked, 404);
             };
             let Some(found) = image.found() else { return refuse(asked, 404) };
@@ -267,7 +279,7 @@ impl Shop {
                 return send(asked, &found.file, found.is.len(), kind);
             }
             let name = format!("__fledgent/image/{key}/{}", image.name());
-            let page = viewer(&name, &found, Say::english());
+            let page = viewer(&name, &found, say);
             return asked.answer(200, &with(&[("Content-Type", PAGE)]), page.as_bytes());
         }
         let script = |asked: &mut Asked, text: &[u8]| {
@@ -298,7 +310,10 @@ impl Shop {
         let found = found.filter(|x| !x.is.is_file() || kind_of(&x.file).is_some());
         let (Some(wanted), Some(found)) = (wanted, found) else { return refuse(asked, 404) };
         let state = state_of(&found.is);
-        self.state.lock().sent.insert(String::new(), (found.file.clone(), state));
+        // The results scan tracks gallery membership. A directory timestamp also changes for unrelated files.
+        if found.is.is_file() {
+            self.state.lock().watch(format!("{OWN}view/{wanted}"), found.file.clone(), state);
+        }
         let name = wanted.strip_suffix('/').unwrap_or(&wanted);
         let language = asked.url.split_once(IN).and_then(|(_, name)| Say::named(name));
         let say = language.unwrap_or_else(Say::english);
@@ -365,8 +380,8 @@ impl Shop {
         {
             let mut state = self.state.lock();
             // A page can ask for thousands of files. The first ones are those it is made of.
-            if state.sent.len() < 400 && !is_small {
-                state.sent.insert(name, (file.clone(), state_of(&is)));
+            if !is_small {
+                state.watch(name, file.clone(), state_of(&is));
             }
         }
         if kind == PAGE && is.len() < WHOLE_PAGE && asked.method == "GET" {
@@ -495,10 +510,10 @@ fn send(asked: &mut Asked, file: &str, size: u64, kind: &str) -> io::Result<()> 
 fn changes(state: &mut State) {
     let mut changed = vec![];
     for (name, (file, known)) in &mut state.sent {
-        // A file is gone for a moment while a program replaces it, and empty before it is written.
+        // A file is gone for a moment while a program replaces it.
         let Ok(is) = fs::metadata(file) else { continue };
         let now = state_of(&is);
-        if now == *known || is.len() == 0 {
+        if now == *known {
             continue;
         }
         *known = now;

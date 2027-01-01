@@ -7,6 +7,8 @@ import {
   type ResultText,
 } from '@fledgent/contracts'
 
+import picture from '../../../../engines/app/src/service/preview/picture.txt'
+
 const minute = 60000
 const born = Date.now()
 const result = (path: string, kind: Result['kind'], ago: number, size: number, more = {}): Result => ({
@@ -112,7 +114,7 @@ body {
 const frame = (head: string, body: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><script>${reviewScript}</script><style>${head}</style></head><body>${body}</body></html>`
 const loaf = (hue: number) =>
-  `<svg viewBox="0 0 120 80"><ellipse cx="60" cy="66" rx="50" ry="8" fill="#0002"/><path d="M10 48c0-22 24-34 50-34s50 12 50 34c0 12-10 18-20 18H30c-10 0-20-6-20-18z" fill="hsl(${hue} 58% 52%)"/><path d="M34 26l12 22M56 22l12 24M78 26l12 20" stroke="hsl(${hue} 70% 82%)" stroke-width="5" stroke-linecap="round"/></svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><ellipse cx="60" cy="66" rx="50" ry="8" fill="#0002"/><path d="M10 48c0-22 24-34 50-34s50 12 50 34c0 12-10 18-20 18H30c-10 0-20-6-20-18z" fill="hsl(${hue} 58% 52%)"/><path d="M34 26l12 22M56 22l12 24M78 26l12 20" stroke="hsl(${hue} 70% 82%)" stroke-width="5" stroke-linecap="round"/></svg>`
 const site = frame(
   `*{box-sizing:border-box;margin:0}body{background:#fbf5ea;color:#2c2118;font:17px/1.6 Georgia,serif}
   nav{display:flex;gap:28px;align-items:center;padding:24px 6vw;font:600 15px system-ui}nav b{margin-right:auto;font:700 21px Georgia}
@@ -128,6 +130,7 @@ const site = frame(
 // Like packages/service/preview/viewer.ts
 const plain =
   'body{margin:0;padding:34px;background:#14171a;color:#e6ecea;font:15px/1.7 system-ui}@media(prefers-color-scheme:light){body{background:#fafbfb;color:#1d2020}}'
+const sourceOf = (path: string) => (path === 'site/icons/loaf.svg' ? loaf(28) : code[path])
 const pages: Record<string, string> = {
   'site/index.html': site,
   'site/icons/loaf.svg': frame(plain, loaf(28)),
@@ -146,10 +149,42 @@ export const samplePreview = {
   list: async (_: string, session?: ResultSession): Promise<Results> => ({
     ...{ files: session ? own : files, more: 0, site: null },
   }),
-  read: async (_: string, path: string): Promise<ResultText> => ({ text: code[path] ?? '', cut: false }),
+  read: async (id: string, path: string): Promise<ResultText> => ({
+    text: edits.get(id + '/' + path) ?? sourceOf(path) ?? '',
+    cut: false,
+  }),
   open: async (id: string, path: string) => ({
     url: 'about:srcdoc',
-    page: edits.get(id + '/' + path) ?? pages[path] ?? '',
+    page:
+      path === 'site/icons'
+        ? frame(
+            plain +
+              '.many{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.many img{width:100%}.many figure{margin:0}',
+            '<div class="many">' +
+              [10, 22, 34, 46, 58, 70, 82, 94]
+                .map(
+                  (hue, i) =>
+                    '<figure><button><img alt="" src="data:image/svg+xml,' +
+                    encodeURIComponent(loaf(hue)) +
+                    '"><span>loaf-' +
+                    (i + 1) +
+                    '.svg</span></button></figure>',
+                )
+                .join('') +
+              '</div>' +
+              picture.replace('src="{{src}}" ', '').replace('{{name}}', ''),
+          )
+        : path === 'site/icons/loaf.svg'
+          ? frame(
+              plain,
+              picture
+                .replace(
+                  '{{src}}',
+                  'data:image/svg+xml,' + encodeURIComponent(edits.get(id + '/' + path) ?? loaf(28)),
+                )
+                .replace('{{name}}', 'loaf.svg'),
+            )
+          : (edits.get(id + '/' + path) ?? pages[path] ?? ''),
   }),
   still: async (_: string, path: string) => ({ url: null, page: pages[path] }),
   run: async () => null,
@@ -184,7 +219,7 @@ export const sampleFiles = {
   },
   async open(id: string, path: string): Promise<ProjectFile> {
     const entry = entries.get(path)!
-    const text = edits.get(id + '/' + path) ?? code[path] ?? pages[path]
+    const text = edits.get(id + '/' + path) ?? sourceOf(path) ?? pages[path]
     if (text === undefined) return { ...entry, stamp: '' }
     return { ...entry, size: text.length, stamp: '', source: { text, revision: '' } }
   },

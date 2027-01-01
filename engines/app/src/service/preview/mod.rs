@@ -167,11 +167,12 @@ impl Previews {
         locale: Option<String>,
         generated: Option<&ResultSession>,
     ) -> Res<String> {
+        let say = locale.and_then(|name| Say::named(&name)).unwrap_or_else(|| Say::new(&app.world));
         if let Some(session) = generated {
             let image = generated::Image::selected(&app.world, session, name)
                 .filter(|image| image.found().is_some())
                 .ok_or_else(|| fault!("resultGone"))?;
-            return Ok(self.server_of(app, a)?.image(image));
+            return Ok(self.server_of(app, a)?.image(image, say));
         }
         let found = within(&a.root, name).ok_or_else(|| fault!("resultGone"))?;
         let kind = kind_of(&found.file);
@@ -179,7 +180,6 @@ impl Previews {
             return Err(fault!("resultGone"));
         }
         let kind = kind.filter(|_| found.is.is_file());
-        let say = locale.and_then(|name| Say::named(&name)).unwrap_or_else(|| Say::new(&app.world));
         Ok(self.server_of(app, a)?.open(name, kind, say))
     }
     /// The address of a small picture of a file, or nothing when there is nothing to draw.

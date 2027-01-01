@@ -27,6 +27,7 @@ export function Preview({ ctx }: { ctx: Ctx }) {
   )
   /** Everything that is newer than the page has come while the user was looking. */
   const [since] = useState(Date.now)
+  const openedProject = useRef<string>(undefined)
   if (!results)
     return (
       <div className="pvEmpty">
@@ -37,7 +38,8 @@ export function Preview({ ctx }: { ctx: Ctx }) {
         )}
       </div>
     )
-  if (!results.files.length && !results.site)
+  if (results.files.length || results.site) openedProject.current = a.id
+  if (openedProject.current !== a.id)
     return (
       <div className="blank">
         <FileCheck />
@@ -53,7 +55,7 @@ export function Preview({ ctx }: { ctx: Ctx }) {
         </span>
       </div>
     )
-  return <Found {...{ ctx, sessions, results, refresh, since }} />
+  return <Found key={a.id} {...{ ctx, sessions, results, refresh, since }} />
 }
 
 function Found({
@@ -72,11 +74,16 @@ function Found({
   const { files, site, run } = results
   const page = useRef<HTMLDivElement>(null),
     narrow = useNarrow(page, wide)
-  const [picked, choose] = useState<string>(ctx.tab),
+  const [chosen, choose] = useState<string>(() =>
+      (ctx.tab === website && site) || files.some((x) => x.path === ctx.tab)
+        ? ctx.tab
+        : (firstOf(results) ?? ''),
+    ),
     [hidden, hide] = useState(false)
-  const known = picked === website ? !!site : files.some((x) => x.path === picked)
-  const chosen = known ? picked : firstOf(results)
-  const file = files.find((x) => x.path === chosen)
+  const current = files.find((x) => x.path === chosen)
+  const retained = useRef(current)
+  if (current) retained.current = current
+  const file = current ?? (retained.current?.path === chosen ? retained.current : undefined)
   const count = files.length + (site ? 1 : 0)
   const list = (done?: () => void) => (
     <ResultList
@@ -99,7 +106,7 @@ function Found({
     <div className="pvPage" data-list={beside} ref={page}>
       {beside && list()}
       {file ? (
-        <Viewer key={file.path} {...view} x={file} />
+        <Viewer watch key={ctx.a.id + '/' + file.path} {...view} x={file} />
       ) : site ? (
         <SiteView {...view} site={site} run={run} refresh={refresh} />
       ) : (

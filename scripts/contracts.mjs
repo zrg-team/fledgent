@@ -123,7 +123,14 @@ function texts({ meta, messages }, clients) {
     command,
     drive,
     terminals: { bash: terminals.bash },
-    preview: { modelEmpty: preview.modelEmpty, modelUnreadable: preview.modelUnreadable },
+    map: { zoomIn: messages.map.zoomIn, zoomOut: messages.map.zoomOut, fit: messages.map.fit },
+    preview: {
+      gallery: preview.gallery,
+      previous: preview.previous,
+      next: preview.next,
+      modelEmpty: preview.modelEmpty,
+      modelUnreadable: preview.modelUnreadable,
+    },
     appText: Object.fromEntries(ofApps),
     // What only this client has to say about something.
     ...Object.fromEntries(clients.map((x) => [x, { tests: messages[x]?.tests }])),

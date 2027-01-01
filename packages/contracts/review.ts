@@ -26,6 +26,26 @@ function review() {
   if (changes)
     changes.onmessage = ({ data }) => {
       const files: string[] = JSON.parse(data)
+      if (inApp && window.name === 'fledgent-result') {
+        // A preview server is shared by several open results. Keep this frame's loaded view intact.
+        const pathOf = (url: string) => {
+          try {
+            const resource = new URL(url, location.href)
+            if (resource.origin === location.origin) return decodeURIComponent(resource.pathname)
+          } catch {}
+          return undefined
+        }
+        const image = document.querySelector<HTMLImageElement>('body.picture-page .picture-room img')
+        const tile = document.querySelector('.many') && image
+        const paths = tile
+          ? [pathOf(tile.src)]
+          : [
+              pathOf(location.href),
+              ...performance.getEntriesByType('resource').map((entry) => pathOf(entry.name)),
+            ]
+        if (files.some((file) => paths.includes(file))) tell({ resultChanged: true })
+        return
+      }
       const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]')]
       const own = files.map((file) => links.filter((l) => new URL(l.href).pathname === file))
       if (!own.every((list) => list.length)) return location.reload()
