@@ -1,4 +1,4 @@
-import { clients, type Client } from '@fledgent/contracts'
+import { clients, type Client, type View } from '@fledgent/contracts'
 import { useRef, type ReactNode } from 'react'
 import { CanvasTools } from '../../components/canvas/CanvasTools'
 import type { GraphBoard } from '../../components/graph/board'
@@ -16,7 +16,7 @@ export function MemoryStage({
   board,
   drawn,
   blank,
-  agent,
+  project,
   matches,
   busy,
   chosen,
@@ -37,7 +37,7 @@ export function MemoryStage({
   /** Stands there instead. */
   blank?: ReactNode
   /** The project whose memories these are. */
-  agent?: string
+  project?: View
   matches?: (id: string) => boolean
   /** A client compares the memories. A light goes over them. */
   busy: boolean
@@ -75,7 +75,7 @@ export function MemoryStage({
           board={board}
           drawn={drawn}
           tight={tight}
-          agent={agent}
+          project={project}
           matches={matches}
           chosen={chosen}
           open={open}

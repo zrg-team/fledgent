@@ -1,4 +1,11 @@
-import { clients, type Client, type Memory, type MemoryKind, type MemoryPage } from '@fledgent/contracts'
+import {
+  clients,
+  type Client,
+  type Memory,
+  type MemoryKind,
+  type MemoryPage,
+  type View,
+} from '@fledgent/contracts'
 import { Folder } from 'lucide-react'
 import { useCallback, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bit } from '../../components/Bit'
@@ -13,10 +20,12 @@ import { useTheme } from '../../theme/store'
 import { AgentAvatar, useIsAgent } from '../agents/AgentAvatars'
 import { accentHue, clientHue, kindHues, placeHues } from './hues'
 import { allKinds, kindIcons } from './kinds'
-import { everywhere, isNew } from './model'
+import { OwnerMark } from './MemberMemory'
+import { everyone, everywhere, isNew, ownerOf } from './model'
+import type { Owners } from './useOwners'
 
 /** What the memories are grouped by on the map. */
-export type By = 'place' | 'client' | 'kind'
+export type By = 'place' | 'client' | 'kind' | 'member'
 /** What a hub stands for. The one in the middle stands for all of them. */
 export type Group = { by: By; id: string }
 
@@ -77,6 +86,7 @@ export function usePicture(
   whole: string,
   /** The colors that the user has chosen for the figures of projects. */
   figures: ReadonlyMap<string, string>,
+  owners: Owners,
 ): MemoryPicture | undefined {
   const { t, fmt } = useI18n()
   const theme = useTheme()
@@ -84,7 +94,13 @@ export function usePicture(
     if (!page) return
     const { shown, wires } = onMap(page)
     const groupsOf = (m: Memory): readonly string[] =>
-      by === 'place' ? [m.place] : by === 'client' ? m.clients : [m.kind]
+      by === 'place'
+        ? [m.place]
+        : by === 'client'
+          ? m.clients
+          : by === 'member'
+            ? [ownerOf(m)]
+            : [m.kind]
     const count = new Map<string, number>()
     for (const m of page.list) for (const id of groupsOf(m)) count.set(id, (count.get(id) ?? 0) + 1)
     const order: readonly string[] =
@@ -92,21 +108,25 @@ export function usePicture(
         ? clients
         : by === 'kind'
           ? allKinds
-          : [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1))
+          : by === 'member'
+            ? [...owners.names.keys()]
+            : [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1))
     const nameOf = (id: string) =>
       by === 'client'
         ? names[id as Client]
         : by === 'kind'
           ? t(`memory.kind_${id as MemoryKind}`)
-          : (places.get(id) ?? '')
-    const own = order.filter((id) => count.has(id) && !(by === 'place' && id === everywhere))
-    // Projects hang on what counts in all of them. Kinds hang on the project, or on all of them.
-    const root = by === 'place' ? everywhere : by === 'kind' ? '' : undefined
+          : ((by === 'member' ? owners.names : places).get(id) ?? '')
+    // Projects hang on what counts in all of them, and the members on what all of them know. Kinds hang
+    // on the project, or on all of them.
+    const root = { place: everywhere, member: everyone, kind: '', client: undefined }[by]
+    const own = order.filter((id) => count.has(id) && id !== root)
     const ids = root === undefined ? own : [root, ...own],
       index = new Map(ids.map((id, i) => [id, i]))
     /* The colors: a hue for each group, and what is linked with each other has almost the same one. */
     const scheme = document.documentElement.dataset.scheme === 'light' ? 'light' : 'dark',
-      hues = by === 'place' ? placeHues(new Map(own.map((id) => [id, count.get(id)!])), figures) : null
+      chosen = by === 'place' ? figures : by === 'member' ? owners.colors : undefined,
+      hues = chosen && placeHues(new Map(own.map((id) => [id, count.get(id)!])), chosen)
     const hueOf = (id: string) =>
       id === root
         ? accentHue()
@@ -141,7 +161,7 @@ export function usePicture(
       scale: [-1, 0, 1].map((tone) => ink(hueOf(largest), scheme, tone)),
       more: page.list.length - shown.length,
     }
-  }, [of, page, by, places, whole, figures, theme, t, fmt])
+  }, [of, page, by, places, whole, figures, owners, theme, t, fmt])
 }
 
 /**
@@ -153,7 +173,7 @@ export function MemoryGraph({
   board,
   drawn: { picture, groups, byId, colors },
   tight,
-  agent,
+  project,
   matches,
   chosen,
   open,
@@ -164,7 +184,7 @@ export function MemoryGraph({
   /** There is little room. */
   tight: boolean
   /** The project whose memories these are. Without one they are from all of them. */
-  agent?: string
+  project?: View
   /** Those that the filters leave. Missing while there are none. */
   matches?: (id: string) => boolean
   chosen?: string
@@ -181,7 +201,8 @@ export function MemoryGraph({
           <Logo index={clients.indexOf(of as Client)} />
         </i>
       )
-    if (root) return agent ? <AgentAvatar id={agent} /> : <Bit />
+    if (by === 'member') return <OwnerMark id={of} project={project} size={36} />
+    if (root) return project ? <AgentAvatar id={project.id} /> : <Bit />
     if (by === 'place') return <PlaceMark id={of} />
     const Icon = kindIcons[of as MemoryKind]
     return <Icon />

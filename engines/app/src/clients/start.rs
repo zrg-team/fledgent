@@ -1,6 +1,6 @@
 //! Starts a client, with what the agent gives to its sessions.
 use super::{
-    broker,
+    badge, broker,
     broker::{ask_passcode, claim, ForApp},
     calls,
     members::{self, Member, SESSION_MEMBER},
@@ -571,6 +571,10 @@ pub fn run(
     let code = wait_for(plan);
     if let Some(session) = held {
         session.close();
+    }
+    if let Some(claimed) = claimed.as_ref().filter(|_| going.member.is_some()) {
+        // The app does the same, but it can have closed before the client.
+        let _ = badge::take(world, &claimed.token);
     }
     drop(claimed);
     Ok(Done::Code(code?))

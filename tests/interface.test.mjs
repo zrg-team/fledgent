@@ -317,6 +317,13 @@ test('a memory does not say its title twice', async () => {
   assert.ok(fits(m, { ...everything, sort: 'new', client: 'codex' }))
   assert.ok(!fits(m, { ...everything, sort: 'check' }))
   assert.ok(!fits(m, { ...everything, client: 'claude' }))
+  // What no member has noted for itself is for everyone.
+  const mine = { ...m, member: 'm-lens' }
+  assert.ok(fits(m, { ...everything, member: 'everyone' }) && fits(mine, everything))
+  assert.ok(fits(mine, { ...everything, member: 'm-lens' }))
+  assert.ok(
+    !fits(mine, { ...everything, member: 'everyone' }) && !fits(m, { ...everything, member: 'm-lens' }),
+  )
 })
 
 test('how complicated a session is, compared with the others of its project', async () => {

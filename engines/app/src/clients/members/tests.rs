@@ -1,12 +1,14 @@
 use super::*;
 use crate::{
     clients::{
-        approval,
+        approval, badge,
         broker::{ask_session, claim},
         calls,
+        profile::{compose, Known},
         routes::registry,
         start::{from_app, plan, tests::setup},
         vault::{self, Vault},
+        ways::Ways,
     },
     store::Store,
     testing::{agent, world, Desk},
@@ -117,6 +119,8 @@ fn an_unprotected_project_still_checks_members_and_live_locks() {
     session.set("FLEDGENT_MCP_PIPE", s.capability.clone());
     session.set(SESSION_MEMBER, "m-lens".into());
     assert_eq!(ask_session(&session, &[]).unwrap().text, "[\"test\"]\n");
+    let known = || badge::shown(&session, &store).unwrap().is_some();
+    assert!(known());
     assert!(
         ask_session(&session, &["call".into(), "test".into(), "locked".into()]).unwrap().failed
     );
@@ -128,6 +132,71 @@ fn an_unprotected_project_still_checks_members_and_live_locks() {
     assert!(ask_session(&wrong, &[]).unwrap().failed);
     store.db.execute("DELETE FROM members WHERE agent=?", [&a.id]).unwrap();
     assert!(ask_session(&session, &[]).unwrap().failed);
+    // The client ends.
+    assert!(known());
+    drop(s);
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while known() {
+        assert!(std::time::Instant::now() < end, "the badge is still there");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_member_has_one_memory_and_the_programs_of_its_session_do_not_hear_of_it() {
+    const NEVER: &str = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
+    for (name, set) in [("unset", None), ("on", Some("0")), ("never", Some("1"))] {
+        let vars: Vec<_> = set.iter().map(|v| (NEVER, *v)).collect();
+        let s = setup(&format!("member-memory-{name}"), &vars);
+        Store::open(&s.w).unwrap().add(&s.a).unwrap();
+        save(&s.w, &s.a, &profile());
+        let with = |member: Option<&str>| {
+            let going = Going { member: member.map(str::to_owned), ..Going::default() };
+            plan(&s.w, &s.a, Client::Claude, &going, false).unwrap()
+        };
+        let p = with(Some("m-lens"));
+        let at = p.run.iter().position(|arg| arg == "--settings").unwrap();
+        assert_eq!(js::parse(&p.run[at + 1]).unwrap()["autoMemoryEnabled"], false);
+        // A 0 would count more than the setting, and a 1 is the wish of the user.
+        let gone = p.env.get(NEVER) == Some(&None);
+        assert_eq!(gone, set != Some("1"), "{name}");
+        let ordinary = with(None);
+        assert!(!ordinary.env.contains_key(NEVER));
+        assert!(!ordinary.run.join(" ").contains("autoMemoryEnabled"));
+    }
+}
+
+#[test]
+fn a_member_hears_what_it_remembers_and_when_to_write_something_down() {
+    let mut s = setup("member-told", &[]);
+    let known = |lines: &[&str]| Known {
+        lines: lines.iter().map(|l| l.to_string()).collect(),
+        more: 0,
+        keeps: false,
+    };
+    let told = |a: &Agent, project: bool, k: &Known| {
+        let mut body = profile();
+        body["memory"]["project"] = project.into();
+        save(&s.w, a, &body);
+        let m = load(&s.w, &a.id, "m-lens").unwrap();
+        compose(&s.w, a, false, Ways::of(a, false), Some(Client::Claude), Some(k), Some(&m))
+    };
+    Store::open(&s.w).unwrap().add(&s.a).unwrap();
+    // The first note is the one that nobody writes without being told.
+    let first = told(&s.a, false, &known(&[]));
+    assert!(first.contains("[Member memory]\nYou have a memory of your own"));
+    assert!(first.contains("It has no notes yet.") && first.contains("without being asked"));
+    assert!(!first.contains("Notes of the project"));
+    s.a.sync = Some(crate::types::SyncState { share: Some(true), ..Default::default() });
+    let both = known(&["- own/a — Mine", "- b — Ours"]);
+    let text = told(&s.a, true, &both);
+    assert!(text.contains("no other member reads:\n- own/a — Mine\nNotes of the project"));
+    assert!(text.contains("which everybody reads:\n- b — Ours\n"));
+    assert!(
+        text.contains("freehand memory own add KIND") && text.contains("freehand memory add KIND")
+    );
+    // One that only has its own notes does not hear how to write for everybody.
+    assert!(!told(&s.a, false, &known(&["- own/a — Mine"])).contains("freehand memory add"));
 }
 
 /// A real local MCP server records only actual calls. No model or network service is used.

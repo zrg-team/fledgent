@@ -1,6 +1,7 @@
 //! The clients: their settings, their MCP servers, and how they are started. What is special about
 //! one of them is in its own file, which says it with the trait `Own`. All other code asks there.
 pub mod approval;
+pub mod badge;
 pub mod broker;
 pub mod calls;
 pub mod choice;

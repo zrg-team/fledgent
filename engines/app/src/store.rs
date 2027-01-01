@@ -152,6 +152,7 @@ impl Store {
    PRIMARY KEY(agent,question),
    FOREIGN KEY(agent,question) REFERENCES team_questions(agent,id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS member_servers(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,member TEXT NOT NULL,route TEXT NOT NULL,local TEXT,PRIMARY KEY(agent,member,route));
+ CREATE TABLE IF NOT EXISTS member_badges(token TEXT PRIMARY KEY,agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,client TEXT NOT NULL,member TEXT NOT NULL,terminal TEXT,at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS member_sessions(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,client TEXT NOT NULL,session TEXT NOT NULL,member TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(agent,client,session));
  CREATE UNIQUE INDEX IF NOT EXISTS by_member_session ON member_sessions(client,session);
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",

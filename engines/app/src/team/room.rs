@@ -12,7 +12,7 @@ fn addressed(answers: &[Value], member: &str) -> bool {
     })
 }
 
-/// Only the terminal's authenticated broker can identify a room. Resolve
+/// Only the badge of a session names its terminal, and with it the room. Resolve
 /// in-flight peers from their own saved session and exact turn boundary.
 pub(crate) fn live_replies(
     app: &Service,

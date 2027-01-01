@@ -1,6 +1,7 @@
 //! Holds the keys of protected servers for one session. The client only gets the right to have a
 //! tool called, and never a key. The keys are gone when the client ends or the vault is locked.
 use super::{
+    badge,
     calls::Reply,
     routes::Route,
     vault,
@@ -63,7 +64,8 @@ struct Inner {
     at: SocketAddr,
     token: String,
     app: Option<ForApp>,
-    terminal: std::sync::OnceLock<String>,
+    /// Where the badge of a member is. Missing in a session of nobody.
+    badges: Option<World>,
     chat_pass: std::sync::OnceLock<Pass>,
     call: Call,
     open: Mutex<Open>,
@@ -77,7 +79,10 @@ pub struct Session {
 impl Session {
     /// The launcher supplies this ID. A client cannot choose another conversation.
     pub fn bind_terminal(&self, id: &str) {
-        let _ = self.inner.terminal.set(id.to_owned());
+        if let Some(world) = &self.inner.badges {
+            // The terminal runs already. Without this, only the chat of the team stays closed to it.
+            let _ = badge::place(world, &self.inner.token, id);
+        }
     }
     /// Only a Team chat launcher can grant this session-local action.
     pub(crate) fn bind_chat_pass(&self, pass: Pass) {
@@ -104,6 +109,10 @@ impl Inner {
         drop(open);
         if let (Some(app), Some(number), true) = (&self.app, attached, detach) {
             app.vault.lock().detach(number);
+        }
+        // When only the vault was locked, the session goes on with its own notes and skills.
+        if let Some(world) = self.badges.as_ref().filter(|_| detach) {
+            let _ = badge::take(world, &self.token);
         }
         // The thread that waits for connections notices with the next one that it can end.
         let _ = TcpStream::connect(self.at);
@@ -184,15 +193,6 @@ impl Inner {
         js::ensure(request["member"].as_str() == member)?;
         if let Some(app) = self.app.as_ref().filter(|_| member.is_some()) {
             js::ensure(request["agent"] == app.agent && request["client"] == app.client)?;
-            if params.as_slice() == ["identify"] {
-                return Ok(Reply { text: "ok".into(), failed: false });
-            }
-            if params.as_slice() == ["chat-terminal"] {
-                return Ok(Reply {
-                    text: self.terminal.get().ok_or(js::Wrong)?.clone(),
-                    failed: false,
-                });
-            }
             if params.as_slice() == ["chat-tools"] {
                 js::ensure(self.chat_pass.get().is_some())?;
                 return Ok(Reply { text: "ok".into(), failed: false });
@@ -239,11 +239,16 @@ pub fn start(
         next: 0,
         attached: None,
     };
+    let member = app.as_ref().and_then(|app| Some((app, app.member.as_deref()?)));
+    if let Some((app, member)) = member {
+        badge::give(world, &token, &app.agent, &app.client, member)?;
+    }
+    let badges = member.map(|_| world.clone());
     let inner = Arc::new(Inner {
         at,
         token: token.clone(),
         app,
-        terminal: Default::default(),
+        badges,
         chat_pass: Default::default(),
         call,
         open: Mutex::new(open),
@@ -273,6 +278,7 @@ pub fn start(
 /// The right to use the protected servers, while the connection behind it stays open.
 pub struct Claimed {
     pub capability: String,
+    pub token: String,
     _open: TcpStream,
 }
 /// Turns the ticket of the app into the right for one session.
@@ -289,7 +295,7 @@ pub fn claim(ticket: &str, agent: &str, client: &str, member: Option<&str>) -> R
         let reply = js::parse(&line).ok()?;
         let token = reply["token"].as_str().filter(|t| t.len() == 64)?;
         let capability = js::text(&json!({ "endpoint": port, "token": token }));
-        Some(Claimed { capability, _open: socket })
+        Some(Claimed { capability, token: token.to_owned(), _open: socket })
     };
     claimed().ok_or_else(|| fault!("mcpUnavailable"))
 }

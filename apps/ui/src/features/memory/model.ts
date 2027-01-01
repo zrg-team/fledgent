@@ -118,13 +118,19 @@ export type Choice = {
   kind: MemoryKind | ''
   place: string
   client: Client | ''
+  /** A member of the team, or `everyone`. */
+  member: string
 }
-export const everything: Choice = { sort: 'all', kind: '', place: '', client: '' }
+export const everything: Choice = { sort: 'all', kind: '', place: '', client: '', member: '' }
+/** Whose memory it is: that of a member, or the one of the project, which everyone reads. */
+export const everyone = 'everyone'
+export const ownerOf = (m: Pick<Memory, 'member'>) => m.member ?? everyone
 export const sorts = { all: () => true, new: isNew, check: isLost }
-export const fits = (m: Memory, { sort, kind, place, client }: Choice) =>
+export const fits = (m: Memory, { sort, kind, place, client, member }: Choice) =>
   (!kind || m.kind === kind) &&
   (!place || m.place === place) &&
   (!client || m.clients.includes(client)) &&
+  (!member || ownerOf(m) === member) &&
   sorts[sort](m)
 
 /** Who else gets it: one that reads the same file knows it, too. */

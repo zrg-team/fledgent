@@ -243,6 +243,15 @@ impl Own for Claude {
         if !skills.is_empty() {
             set.insert("skillOverrides".into(), skills.into());
         }
+        if s.going.member.is_some() {
+            // A member has notes of its own. A variable would turn these off as well, but the programs of
+            // the session get that too, and Fledgent would take it for the wish of the user there.
+            set.insert("autoMemoryEnabled".into(), false.into());
+            if !never_notes(s.world) {
+                // With another value than 1, it counts more than the setting.
+                s.env.insert(NEVER_NOTES.into(), None);
+            }
+        }
         if !set.is_empty() {
             args.extend(["--settings".into(), js::text(&set)]);
         }
@@ -266,9 +275,6 @@ impl Own for Claude {
         }
         if supply.ways.shelf {
             args.extend(["--plugin-dir".into(), shelf::folder(s.world, &s.a.id)]);
-        }
-        if s.going.member.is_some() {
-            s.env.insert("CLAUDE_CODE_DISABLE_AUTO_MEMORY".into(), Some("1".into()));
         }
         if let Some(model) = &s.options.model {
             args.extend(words(&["--model", model]));
@@ -345,8 +351,9 @@ fn scratch(world: &World) -> String {
     let own = join(&[&world.temp(), "claude"]);
     own
 }
+const NEVER_NOTES: &str = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
 fn never_notes(world: &World) -> bool {
-    world.is("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+    world.is(NEVER_NOTES, "1")
 }
 /// The folder that the user chose for all its notes.
 fn memory_folder(world: &World, set: &Dict) -> Option<String> {

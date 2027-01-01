@@ -2,6 +2,11 @@
 
 The part of a version is shown in the app before people update to it, so it is a short list for users.
 
+## 0.22.0
+
+- **Each team member builds up its own memory.** Members are now told to note down by themselves what you correct and how you like things done, and they know it next time. This also works when Fledgent was closed or updated while the session went on. What everybody has to know goes into the memory of the project.
+- **See who remembers what.** In the **Memory** tab of a project, filter and group by **Members**.
+
 ## 0.21.0
 
 - **Choose how each project starts.** In **Project settings → Run defaults**, set the model and reasoning effort of every client side by side, and select the one that starts new sessions. Each choice is saved at once. In **New session**, search for an agent by name or role and change these choices for one run.

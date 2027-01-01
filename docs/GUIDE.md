@@ -556,6 +556,14 @@ A session has one current file under `handoffs/<project-key>/<client>-<session-i
 
 In **Team**, choose **Browse roles** for your first member or **Add member** for an existing team. In **Roles**, search by role, name or skill. Select a role to preview the member and their skills, or choose **Start from scratch** for a blank profile. Click **Add member** to confirm. Searching and previewing run locally without starting an AI session.
 
+### What a member remembers
+
+Each member has a memory of its own, which no other member reads. It starts empty and grows with the work. Every session of a member is told to write something down without being asked when you correct it, confirm a way of working, or tell it what it needs again in its role. It knows that in its next session, whichever client it works with. What everybody has to know goes into the memory of the project instead.
+
+- **See it.** Open the member and its **Memory**, or the [Memory](#memory) tab of the project. There, the filter and **Grouped by** have **Members** as soon as one of them has noted something. What nobody owns is under **Everyone**.
+- **Share it.** Only you can give a note of one member to all of them, with **Share with the project**.
+- **Keep a member apart.** Turn off **From the project** in its **Memory**. It then knows only its own notes, such as a second reviewer who should look without knowing the story.
+
 ### Create a member with AI
 
 In **Team**, choose **Create with AI** for your first member or open **Add member → Create with AI**. Describe the member in the chat. For example, “Create a reviewer named Sage with a blue cap. Always list risks first. Use read-only MCP tools and remember we release on Fridays.”
@@ -917,7 +925,7 @@ Open **Memory** in the main menu to see what your clients remember, in all proje
 
 The graph shows all of them and how they belong together. The panel beside it has the same memories as a list, the newest first, and what you open takes the place of the list until you go **Back to the list**. Pull the edge between both to make the list wider. In a narrow window, **List** and **Graph** switch between them.
 
-**Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project or client, or to what is **New this week**, and the graph follows.
+**Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project, member or client, or to what is **New this week**, and the graph follows.
 
 Each client remembers in its own way. Select its name at the lower left of the graph, or under **How each client remembers** below the list, to see how it stores, and how much:
 
@@ -931,7 +939,7 @@ Each client remembers in its own way. Select its name at the lower left of the g
 - **Change, move or delete it.** Select a memory to open it. The arrow keys go on to the next one. **Who knows it** brings the same memory to another client. What Codex has written itself cannot be changed, so **Correct it** leaves a note for it. **Undo** takes back the last change, and what you delete stays under **Recently deleted** for 30 days.
 - **Search words** are other names for a memory, such as *mute, audio, âm thanh* for *The app never plays a sound*. A search finds it by these, too. Your clients write some for each new memory, **Optimize** [adds them to older ones](#optimize-memories), and you can change them where you change its text.
 - **To check**, in orange above the list, has the notes that Claude Code does not find, because neither its list nor another note leads to them. They are marked **Sessions don’t find it**. Select one, and then **Put it on the list**.
-- **Read the colors.** Every memory is a dot, and a line means that one links to the other. The dots are grouped by **Projects**, **Clients** or **Kinds**, and each group has a color of its own. Memories that link to each other have almost the same color, so it changes step by step from one circle of them to the next. The more connections, the larger the dot and the stronger its color. In the list, the icon of a memory has the color of its dot.
+- **Read the colors.** Every memory is a dot, and a line means that one links to the other. The dots are grouped by **Projects**, **Clients**, **Kinds** or **Members**, and each group has a color of its own. Memories that link to each other have almost the same color, so it changes step by step from one circle of them to the next. The more connections, the larger the dot and the stronger its color. In the list, the icon of a memory has the color of its dot.
 - **Look around.** Point at a dot: its neighbors stay clear, and the others fade the more, the more links they are away. Select it to read it. Pull a dot, and the others follow. It stays where you put it, and one that you throw comes back by itself. Zoom with the wheel, and drag the background to look around. With the keyboard, the arrow keys go from dot to dot, Shift and an arrow key move one, Enter opens it, and Ctrl+Z takes a move back.
 - **Folders that are no project yet** can have memories as well. **Add as a project** makes one of it.
 

@@ -13,7 +13,7 @@ mod ui;
 
 use crate::{
     clients::{
-        broker::ask_session,
+        badge,
         calls,
         calls::Of,
         direct, get,
@@ -247,7 +247,7 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     let session = session.as_deref().filter(|_| own).and_then(Client::of);
     let member = d.app.world.var(SESSION_MEMBER);
     if let Some(id) = member {
-        if session.is_none() || ask_session(world, &["identify".to_owned()])?.failed {
+        if session.is_none() || badge::shown(world, &*d.app.pool.get()?)?.is_none() {
             return Err(fault!("wrongSession"));
         }
         crate::team::member(world, &d.a.id, id)?;
@@ -328,11 +328,9 @@ fn invoke(d: &Desk, params: &[String], of: Of) -> Res<i32> {
 fn team_messages(d: &Desk, client: Client) -> Res<i32> {
     let world = &d.app.world;
     let member = world.var(SESSION_MEMBER).ok_or_else(|| fault!("wrongSession"))?;
-    let terminal = ask_session(world, &["chat-terminal".into()])?;
-    if terminal.failed {
-        return Err(fault!("wrongSession"));
-    }
-    put(&crate::team::live_replies(&d.app, &d.a.id, member, client, &terminal.text)?);
+    let badge = badge::shown(world, &*d.app.pool.get()?)?;
+    let terminal = badge.and_then(|b| b.terminal).ok_or_else(|| fault!("wrongSession"))?;
+    put(&crate::team::live_replies(&d.app, &d.a.id, member, client, &terminal)?);
     Ok(0)
 }
 fn print_guide(d: &Desk, optimize: bool) -> Res<i32> {

@@ -1,4 +1,4 @@
-import { clients, type Memory } from '@fledgent/contracts'
+import { clients, type Memory, type View } from '@fledgent/contracts'
 import { CalendarDays, Globe, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Filtered, FilterMenu, type FilterGroup } from '../../components/FilterMenu'
@@ -8,8 +8,10 @@ import { ToolRow } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { allKinds, kindIcons } from './kinds'
+import { OwnerMark } from './MemberMemory'
 import { PlaceMark } from './MemoryGraph'
-import { type Choice, everywhere, fits } from './model'
+import { type Choice, everywhere, fits, ownerOf } from './model'
+import type { Owners } from './useOwners'
 
 /**
  * One line above the list: a search, all that can narrow it behind one button, and what can be done
@@ -20,6 +22,8 @@ export function MemoryFilters({
   choice,
   change,
   places,
+  owners,
+  project,
   text,
   write,
   children,
@@ -30,6 +34,9 @@ export function MemoryFilters({
   change: (next: Partial<Choice>) => void
   /** The names of all places. Missing where all memories are from the same one. */
   places?: ReadonlyMap<string, string>
+  /** Whose memories they are, in this project. */
+  owners: Owners
+  project?: View
   /** What is looked for. */
   text: string
   write: (text: string) => void
@@ -41,7 +48,7 @@ export function MemoryFilters({
   const left = (free: Partial<Choice>) => list.filter((m) => fits(m, { ...choice, ...free }))
   /** One choice for each value that some memory has, with how many it would show. */
   const group = <Id extends string>(
-    id: 'kind' | 'place' | 'client',
+    id: 'kind' | 'place' | 'client' | 'member',
     name: string,
     values: readonly Id[],
     of: (m: Memory) => readonly string[],
@@ -95,6 +102,16 @@ export function MemoryFilters({
           ),
         ]
       : []),
+    group(
+      'member',
+      t('memory.by_member'),
+      [...owners.names.keys()],
+      (m) => [ownerOf(m)],
+      (id) => ({
+        name: owners.names.get(id)!,
+        mark: <OwnerMark id={id} project={project} size={20} />,
+      }),
+    ),
     group(
       'client',
       t('memory.by_client'),

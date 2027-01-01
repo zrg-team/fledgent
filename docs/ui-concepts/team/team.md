@@ -203,13 +203,19 @@ With one try each, this is 240 runs. It costs a part of your plan, so I have not
 - Turn it off for somebody who should look without knowing the story, such as a second reviewer.
 - A member can write a project note directly when project sharing is enabled. A note saved as its own stays with that member.
 - Only your click on **Share with the project** moves a member’s own note into project memory. **Undo** returns it to the member. A session that already received the text keeps it.
-- You see all notes on the page Memory, as today. A note of a member shows its figure there. Members do not read each other's own notes.
+- You see all notes on the page Memory, as today. A note of a member shows its figure there, and in the tab of the project you can filter and group by member. Members do not read each other's own notes.
 - **Optimize** keeps identical notes from different members separate. Matching text, repeated corrections and automatic learning never make an own note public to the team.
 - When a member leaves, its notes stay on the page Memory until you delete them.
 
 Own notes are Markdown files in `~/.fledgent/memory/projects/<id>/members/<member>/`. Exclude `members/` from the shared scanner before saving the first own note. Use the member ID when listing, reading, searching, editing and deduplicating notes. A session gets its own notes first, then relevant project notes if enabled, within 4,800 characters. A member writes an own note with `freehand memory own add`.
 
-For member sessions, Fledgent disables automatic memory in Claude Code and Codex at launch so a client cannot automatically copy an own note into project memory. This leaves the user’s saved client settings unchanged. OpenCode has no separate automatic memory. With Freehand on, the member gets the eligible notes at launch and can use `freehand memory own add` for a private note or `freehand memory add` for a shared one when permitted. Ordinary sessions keep their current behavior. The launch settings and memory commands have local tests. The clients’ behavior in signed-in sessions still needs checking.
+For member sessions, Fledgent disables automatic memory in Claude Code and Codex at launch so a client cannot automatically copy an own note into project memory. This leaves the user’s saved client settings unchanged. OpenCode has no separate automatic memory. With Freehand on, the member gets the eligible notes at launch and can use `freehand memory own add` for a private note or `freehand memory add` for a shared one when permitted. Ordinary sessions keep their current behavior. The launch settings and memory commands have local tests. How often a signed-in client writes a note by itself still needs checking.
+
+**What went wrong at first.** On 2027-01-02, after 15 sessions with three members, none of them had an own note. There were three reasons, and all are repaired:
+
+1. Only the app that had started a session knew its member. After a restart of the app, `freehand memory own add` was refused. In 5 of 13 sessions with Claude Code, `freehand` was refused with the message that comes then, and one note got lost. Now [the database knows it](../../ENGINES.md).
+2. The instructions said how to write an own note, and not when. Now they say it, and name what belongs to the project instead.
+3. What a member wrote for everybody landed in a second folder, because `freehand` took the switch for the notes of Claude Code for the wish of the user. Now it is where the other notes are.
 
 ### How a note is found
 

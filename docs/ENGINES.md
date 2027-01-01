@@ -174,6 +174,10 @@ fledgent-wait run -- fledgent-app _server PROJECT SERVER
 
 **A team member** always gets only what is its own. A session reads the skills of its member through Fledgent. When there is no way to do so, `told_skills` in `clients/profile.rs` writes their text into the instructions, at most 4,000 characters in all. Its tool permissions and MCP servers need MCP & Skills Optimization, because Fledgent can only watch over calls that go through it. Its private memories need one of the two features.
 
+**Who a session works for** is a badge in the database (`clients/badge.rs`, table `member_badges`). The app writes one when it starts a session for a member. The session has the token, and the table has only its hash, with the project, the client, the member and the terminal. Its notes and skills need nothing else, so they also work after the app was closed or started again. The badge goes when the client ends, and after 90 days at the latest. Keys and calls of MCP servers still need the app that started the session (`clients/broker.rs`), and after a restart a session has to be started again for them.
+
+Claude Code must not keep notes of its own for a member, so its session gets `autoMemoryEnabled: false` with `--settings`. The variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY` would do the same, but every program of the session inherits it. `freehand memory add` then took it for the wish of the user and wrote the note beside those of the project.
+
 **Installing for good** is a separate step that only the user can start (`clients/install.rs`, `fledgent mcp install NAME --client CLIENT`). It uses the client's own `mcp add`. Codex has only one list for all projects, and a server with variables is not offered there.
 
 `run --client freehand` has been removed. Choose `claude`, `codex` or `opencode`. The old flag `--bash-only` is compatible with the default behavior. Only sessions opened through Fledgent get this configuration. The replay of SkillOpt-Sleep turns all tools off, because it only compares text.

@@ -32,6 +32,7 @@ import { MemoryStage } from './MemoryStage'
 import {
   countBy,
   keepersOf,
+  everyone,
   everything,
   everywhere,
   fits,
@@ -49,6 +50,7 @@ import { askFor, useAsked, useFound, useHome, usePlace } from './store'
 import { doneIn, waitsIn } from './tidy/model'
 import { TidyButton } from './tidy/TidyButton'
 import { useTidy, useWanted } from './tidy/useTidy'
+import { useOwners } from './useOwners'
 
 /** This stays as somebody has left it, also on the page of another project. */
 const last = {
@@ -59,10 +61,10 @@ const last = {
   width: undefined as number | undefined,
 }
 const none: Shown[] = []
-/** What the memories can be grouped by. In one project there is no other one. */
+/** What the memories can be grouped by. In one project there is no other one, but it can have a team. */
 const ways: Record<'machine' | 'project', By[]> = {
   machine: ['place', 'client', 'kind'],
-  project: ['kind', 'client'],
+  project: ['kind', 'client', 'member'],
 }
 
 /**
@@ -110,14 +112,18 @@ export function MemoryPage({
 
   const found = useFound(text, own?.id ?? (place || undefined)),
     list: readonly Shown[] = found?.list ?? page?.list ?? none
-  const { kind, client } = picked,
+  const owners = useOwners(page?.list ?? none, own),
+    { kind, client } = picked,
+    // The last note of a member can go while only its notes are shown.
+    member = owners.names.has(picked.member) ? picked.member : '',
+    grouped = by === 'member' && !owners.names.size ? 'kind' : by,
     // After the last one is on the list again, nothing is left to check.
     sort = picked.sort === 'check' && !list.some(isLost) ? 'all' : picked.sort
   const shown = useMemo(
-    () => list.filter((m) => fits(m, { sort, kind, place, client })),
-    [list, sort, kind, place, client],
+    () => list.filter((m) => fits(m, { sort, kind, place, client, member })),
+    [list, sort, kind, place, client, member],
   )
-  const narrowed = !!(found || kind || client || place) || sort !== 'all',
+  const narrowed = !!(found || kind || client || member || place) || sort !== 'all',
     lost = shown.filter(isLost).length,
     // Where one agent knows all of them, its logo on every row says nothing.
     mixed = useMemo(() => new Set(page?.list.map((m) => String(m.clients))).size > 1, [page])
@@ -246,6 +252,7 @@ export function MemoryPage({
       if (by === 'place') change({ place: id === now.current.place ? '' : id })
       else if (by === 'client')
         setPicked((p) => ({ ...p, client: p.client === id ? '' : (id as Client) }))
+      else if (by === 'member') setPicked((p) => ({ ...p, member: p.member === id ? '' : id }))
       else if (id) setPicked((p) => ({ ...p, kind: p.kind === id ? '' : (id as Choice['kind']) }))
       else showAll()
     },
@@ -270,7 +277,7 @@ export function MemoryPage({
   const board = useBoard(of)
   const chosenColors = db.agents.flatMap((a) => (a.icon ? [[a.id, a.icon.color]] : [])),
     figures = useMemo(() => new Map(chosenColors as [string, string][]), [JSON.stringify(chosenColors)])
-  const drawn = usePicture(of, page, by, places, own?.name ?? t('memory.whole'), figures),
+  const drawn = usePicture(of, page, grouped, places, own?.name ?? t('memory.whole'), figures, owners),
     count = useMemo(() => countBy(page?.list ?? none), [page]),
     keepers = keepersOf(here, count)
 
@@ -283,6 +290,8 @@ export function MemoryPage({
       ...(sort === 'check' && { sort: 'all' }),
       ...(kind && kind !== k && { kind: '' }),
       ...(client && !who.includes(client) && { client: '' }),
+      // What the user writes here is for everyone.
+      ...(member && member !== everyone && { member: '' }),
     })
     setAdded(id)
     board.expect(id, { x: from.left + from.width / 2, y: from.top + from.height / 2 })
@@ -322,8 +331,10 @@ export function MemoryPage({
     arrange = map && (
       <Choices
         label={t('memory.arrange')}
-        items={ways[side].map((id) => ({ id, name: t(`memory.by_${id}`) }))}
-        chosen={by}
+        items={ways[side]
+          .filter((id) => id !== 'member' || owners.names.size)
+          .map((id) => ({ id, name: t(`memory.by_${id}`) }))}
+        chosen={grouped}
         choose={(next) => setBy((last.by[side] = next))}
       />
     )
@@ -359,14 +370,14 @@ export function MemoryPage({
         )}
       </PageBar>
       <MemoryStage
-        {...{ board, chosen, pick, by, count, keepers, keeper, openKeeper }}
+        {...{ board, chosen, pick, by: grouped, count, keepers, keeper, openKeeper }}
         drawn={asGraph ? map : undefined}
         blank={asGraph && blank}
         under={!one}
         top={one && arrange}
         matches={onMap}
         busy={!!tidy?.run}
-        agent={own?.id}
+        project={own}
         open={press}
       >
         <Composer
@@ -391,8 +402,9 @@ export function MemoryPage({
           <div className="memBook">
             {some && (
               <MemoryFilters
-                {...{ list, change, text, write }}
-                choice={{ sort, kind, place, client }}
+                {...{ list, change, text, write, owners }}
+                project={own}
+                choice={{ sort, kind, place, client, member }}
                 places={own ? undefined : places}
               >
                 <TidyButton

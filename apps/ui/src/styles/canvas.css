@@ -279,7 +279,7 @@
   color: var(--k);
   translate: -50% -50%;
 }
-.graphFace > svg:not(.bit) {
+.graphFace > svg:not(.bit, .member) {
   width: 17px;
   height: 17px;
 }
@@ -288,7 +288,7 @@
   height: 28px;
 }
 /* The map rests while nobody touches it, and so do the figures on it. They move in the side panel. */
-.graphHubs .graphFace .avatar * {
+.graphHubs .graphFace :is(.avatar, .member) * {
   animation: none;
 }
 .graphFace > [data-client] {
