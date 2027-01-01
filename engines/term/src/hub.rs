@@ -377,7 +377,7 @@ mod tests {
             .iter()
             .any(|x| x["screen"].as_str().is_some_and(|x| x.contains("bad option"))));
         assert_eq!(said.iter().filter_map(|x| x["exit"].as_u64()).collect::<Vec<_>>(), [9]);
-        socket.shutdown(Shutdown::Both).unwrap();
+        drop(socket);
         end.join().unwrap();
         // Nothing holds it up once the window has gone.
         assert!(start.elapsed() < FIRST);

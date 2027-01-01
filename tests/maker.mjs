@@ -10,13 +10,14 @@ const fs = require('fs'), path = require('path'), args = process.argv.slice(2).j
 const file = path.join(process.env.FLEDGENT_HOME, 'signed')
 if (args === 'auth list --format json') console.log(fs.existsSync(file) ? '[{"id":"somebody@example.com"}]' : '[]')
 else if (args === 'auth login') {
-  console.log('Press Enter')
   process.stdin.setRawMode(true)
   process.stdin.once('data', (key) => {
     if (String(key) === '\\r') fs.writeFileSync(file, '')
     console.log(fs.existsSync(file) ? 'Signed in' : 'Given up')
     process.exit()
   })
+  // Only now a key arrives as it is. Before, the terminal makes a new line of Enter.
+  console.log('Press Enter')
 } else process.exit(3)
 `
 /** Stands in for the installer. Its command gets it with curl, and \`broken\` is a computer without a network. */
