@@ -3,7 +3,7 @@ import { translateText } from '@fledgent/i18n'
 import { Container } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
-import { useBoard } from '../../components/canvas/useBoard'
+import { port, useBoard } from '../../components/canvas/useBoard'
 import { Notice } from '../../components/Notice'
 import { PageBar } from '../../components/PageBar'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -28,6 +28,8 @@ import { servicesOf } from './services'
 import { useBuilds } from './useBuilds'
 import { useContainers } from './useContainers'
 import { useKept } from './useKept'
+import { SourceNode } from './SourceNode'
+import { useSource } from './useSource'
 import { useUsual, useWork } from './useWork'
 
 const none: LiveService[] = []
@@ -56,14 +58,15 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
     { sessions } = asking
   const { seen: containers, refresh } = useContainers(id, true)
   const builds = useBuilds(id, ctx.a.settings.builds !== false)
+  const source = useSource(id, scanned)
   const services = useShared(
     useMemo(() => (live ? servicesOf(live, containers) : none), [live, containers]),
   )
   const acts = useMakeActs(ctx, refresh)
   const board = useBoard(ctx.a.id + '/sessions', undefined, true, 320)
   const news = useMemo(
-    () => live && sessions && { live, sessions, containers, builds, services },
-    [live, sessions, containers, builds, services],
+    () => live && sessions && { live, sessions, containers, builds, services, source },
+    [live, sessions, containers, builds, services, source],
   )
   const [matches, show] = useState<Matches>()
   const boxes = !!containers?.containers.length
@@ -78,7 +81,10 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
         facts={
           sessions &&
           live && (
-            <Totals {...{ live, sessions, containers, builds, open, asking }} problem={now.problem} />
+            <Totals
+              {...{ live, sessions, containers, builds, source, open, asking }}
+              problem={now.problem}
+            />
           )
         }
       >
@@ -122,6 +128,17 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
           {t(`containers.${containers.problem}`, { file: containers.file })}
         </p>
       )}
+      {/* After the agents have stopped, their work can still wait to be committed. */}
+      {live && sessions && !hasMap && !!source?.places.length && (
+        <div className="rnLone">
+          <SourceNode
+            {...{ sessions, port, open }}
+            root={ctx.a.root}
+            seen={source}
+            runs={builds?.runs}
+          />
+        </div>
+      )}
       {hasMap && (
         <Board
           agent={ctx.a.id}
@@ -137,7 +154,7 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
       )}
       {sel && live && sessions && (
         <Details
-          {...{ ctx, sel, live, sessions, containers, builds, services, usual, open, close }}
+          {...{ ctx, sel, live, sessions, containers, builds, services, source, usual, open, close }}
           answered={asking.done}
         />
       )}

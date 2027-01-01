@@ -376,3 +376,38 @@ test('CI runs and services are found by their name, branch, commit and port', ()
   assert.equal(explain(all, 'builds', 'build:filter')[0].text, 'Add a filter')
   assert.equal(explain(all, 'services', 'service:postgres')[0].text, 'PostgreSQL')
 })
+
+test('Source control is found by its branch, a commit and a changed file', () => {
+  const place = (more) => ({
+    files: [],
+    commits: [],
+    incoming: [],
+    path: 'C:/Work/shop',
+    ...more,
+  })
+  const source = {
+    system: 'Git',
+    places: [
+      place({
+        id: '',
+        branch: 'main',
+        commits: [{ id: 'abcdef1234567', title: 'Sửa giỏ hàng' }],
+        files: [
+          { path: 'src/cart.ts', at: 5 },
+          { path: 'src/theirs.ts', at: 5 },
+        ],
+      }),
+      place({ id: 't', branch: 'feature/find', path: 'C:/Work/shop-search' }),
+    ],
+  }
+  const s = session('s', { files: [{ path: 'src/theirs.ts', at: 5, tree: null }] })
+  const node = get(searchNodes('C:/Work/shop', live, [s], en, { source }), 'source')
+  assert.match(node.fields.branch, /main[^]*feature\/find/)
+  assert.match(node.fields.commit, /Sửa giỏ hàng[^]*abcdef1/)
+  // A file of a running session is found there, and not a second time here.
+  assert.equal(node.fields.file, 'src/cart.ts')
+  const without = searchNodes('C:/Work/shop', live, [], en, {
+    source: { system: null, places: [] },
+  })
+  assert.ok(!without.some((n) => n.id === 'source'))
+})

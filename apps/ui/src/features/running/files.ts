@@ -18,7 +18,7 @@ export function fileSummary(files: LiveFile[], t: Translator) {
 
 export type FileGroup = { key: string; kind: 'folder' | 'same' | 'made'; list: LiveFile[] }
 /** A picture or an unreadable file contributes neither a zero nor an exact line count. */
-export function linesOf(list: LiveFile[]) {
+export function linesOf(list: Pick<LiveFile, 'more' | 'less'>[]) {
   let more = 0,
     less = 0,
     known = 0

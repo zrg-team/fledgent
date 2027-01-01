@@ -1,11 +1,26 @@
-import type { Live, LiveBuilds, LiveContainers, LiveService, LiveStep } from '@fledgent/contracts'
+import type {
+  Live,
+  LiveBuilds,
+  LiveContainers,
+  LiveService,
+  LiveSource,
+  LiveStep,
+} from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { names } from '../../lib/clients'
 import { lastPart } from '../../lib/paths'
 import { groupSessions, treePort } from './groups'
 import { branches, titleOf, type Session, type Task } from './model'
 import { stateOf } from './containers'
-import { buildsPort, containersPort, filesPort, serversPort, servicesPort, taskPort } from './nodes'
+import {
+  buildsPort,
+  containersPort,
+  filesPort,
+  serversPort,
+  servicesPort,
+  sourcePort,
+  taskPort,
+} from './nodes'
 import { isOwnRun } from './ownRuns'
 
 export type SearchNode = {
@@ -55,7 +70,12 @@ function activity(
 }
 
 /** What belongs to the project without a session of its own. */
-type Others = { containers?: LiveContainers; builds?: LiveBuilds; services?: LiveService[] }
+type Others = {
+  containers?: LiveContainers
+  builds?: LiveBuilds
+  services?: LiveService[]
+  source?: LiveSource
+}
 
 /** Build a search document for each real port, including folded sessions and tasks. */
 export function searchNodes(
@@ -63,7 +83,7 @@ export function searchNodes(
   live: Live,
   sessions: Session[],
   t: Translator,
-  { containers, builds, services }: Others = {},
+  { containers, builds, services, source }: Others = {},
 ): SearchNode[] {
   const nodes: SearchNode[] = []
   const indices = new Map<string, number>()
@@ -203,6 +223,25 @@ export function searchNodes(
       add(node, 'program', p.name)
       add(node, 'command', p.command)
     }
+  }
+  if (source?.system) {
+    const node = insert(sourcePort, [0])
+    add(node, 'kind', t('source.title'))
+    add(node, 'kind', source.system)
+    for (const place of source.places) {
+      add(node, 'branch', place.branch)
+      add(node, 'folder', lastPart(place.id ? place.path : root))
+      for (const c of [...place.commits, ...place.incoming]) {
+        add(node, 'commit', c.title)
+        add(node, 'commit', c.id.slice(0, 7))
+      }
+    }
+    // What the log of a session names is found at the session.
+    const known = new Set(sessions.flatMap((s) => s.files.map((f) => f.path)))
+    node.fields.file = source.places
+      .flatMap((place) => place.files.map((f) => f.path).filter((path) => !known.has(path)))
+      .join('\n')
+      .slice(0, 40000)
   }
   if (builds?.runs.length) {
     const node = insert(buildsPort, [0])

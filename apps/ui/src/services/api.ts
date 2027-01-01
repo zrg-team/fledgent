@@ -21,6 +21,9 @@ import type {
   LiveContainerLog,
   LiveContainers,
   LiveJobs,
+  LiveSource,
+  LiveCommitted,
+  LiveDiff,
   LiveOf,
   LiveUsual,
   LiveWorks,
@@ -233,6 +236,14 @@ const looks = {
   builds: (id: string) => ask<LiveBuilds>({ op: 'liveBuilds', id }),
   /** The jobs of one of them. */
   build: (id: string, build: string) => ask<LiveJobs>({ op: 'liveBuild', id, build }),
+  /** What is changed and committed in the folders of the project. Sessions run in those that are `busy`. */
+  source: (id: string, sessions: { client: Client; key: string; tree?: string }[]) =>
+    ask<LiveSource>({ op: 'liveSource', id, sessions }),
+  commit: (id: string, tree: string, commit: string) =>
+    ask<LiveCommitted>({ op: 'liveCommit', id, tree, commit }),
+  /** What is changed in a file since the last commit, or in one commit. */
+  diff: (id: string, about: { tree: string; path: string; from?: string; commit?: string }) =>
+    ask<LiveDiff>({ op: 'liveDiff', id, ...about }),
   /** Gives the answers of the user to what the session in a terminal asks. */
   answer: (id: string, terminal: string, question: string, answers: LiveAnswer[]) =>
     ask<null>({ op: 'liveAnswer', id, terminal, ask: question, answers }),

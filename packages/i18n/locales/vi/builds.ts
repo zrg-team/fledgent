@@ -42,8 +42,8 @@ export const builds: Translated<'builds'> = {
   jobs: 'Các job',
   noJobs: 'Chưa có job nào.',
   failedAt: 'Lỗi ở bước: {step}',
-  open: 'Mở trên GitHub',
-  openIt: 'Mở “{name}” trên GitHub',
+  open: 'Mở trên {site}',
+  openIt: 'Mở “{name}” trên {site}',
 
   commit: 'Commit',
   change: 'Thay đổi',

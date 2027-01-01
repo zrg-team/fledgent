@@ -19,6 +19,7 @@ export const running = {
   hit_result: 'Tool output',
   hit_app: 'App',
   hit_branch: 'Branch',
+  hit_commit: 'Commit',
   hit_build: 'CI run',
   hit_client: 'Client',
   hit_container: 'Container',

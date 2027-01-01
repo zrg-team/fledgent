@@ -19,13 +19,7 @@ export function BuildsPane({ ctx, seen, open }: { ctx: Ctx; seen: LiveBuilds; op
   const note = noteOf(seen)
   const own = [...front, ...seen.runs.filter((b) => !isOfOthers(b) && !front.includes(b))]
   const others = seen.runs.filter(isOfOthers)
-  const rows = (list: LiveBuild[]) => (
-    <ul className="rowList">
-      {list.map((b) => (
-        <Row key={b.id} b={b} at={seen.at ?? 0} open={open} />
-      ))}
-    </ul>
-  )
+  const rows = (list: LiveBuild[]) => <BuildRows list={list} at={seen.at ?? 0} open={open} />
   return (
     <>
       <div className="eyeline">
@@ -41,6 +35,16 @@ export function BuildsPane({ ctx, seen, open }: { ctx: Ctx; seen: LiveBuilds; op
       {others.length > 0 && <Part name={t('builds.ofOthers')}>{rows(others)}</Part>}
       {seen.on && seen.at !== null && <Asked at={seen.at} />}
     </>
+  )
+}
+
+export function BuildRows({ list, at, open }: { list: LiveBuild[]; at: number; open: Open }) {
+  return (
+    <ul className="rowList">
+      {list.map((b) => (
+        <Row key={b.id} b={b} at={at} open={open} />
+      ))}
+    </ul>
   )
 }
 

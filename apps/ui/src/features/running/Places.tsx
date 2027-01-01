@@ -1,4 +1,4 @@
-import type { Live, LiveBuilds, LiveContainers, LiveService } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveService, LiveSource } from '@fledgent/contracts'
 import {
   AppWindow,
   Bot,
@@ -18,7 +18,7 @@ import { AgentAvatar } from '../agents/AgentAvatars'
 import { hasBuilds } from './builds'
 import { morePort, type Host, type Place } from './groups'
 import type { Session } from './model'
-import { buildsPort, containersPort, servicesPort, type Open } from './nodes'
+import { buildsPort, containersPort, servicesPort, sourcePort, type Open } from './nodes'
 import { wholeOf } from './resources'
 
 type Props = {
@@ -30,6 +30,7 @@ type Props = {
   containers?: LiveContainers
   builds?: LiveBuilds
   services: LiveService[]
+  source?: LiveSource
   open: Open
 }
 
@@ -47,12 +48,14 @@ export const Places = memo(function Places({
   containers,
   builds,
   services,
+  source,
   open,
 }: Props) {
   const { t, fmt } = useI18n()
   const all = wholeOf(live, sessions, containers)
   const known = all.count > 0 || all.memory > 0
   const to = hosts.map((host) => host.id)
+  if (source?.system) to.push(sourcePort + '~')
   if (hasBuilds(builds)) to.push(buildsPort + '~')
   if (containers?.containers.length) to.push(containersPort + '~')
   if (services.length) to.push(servicesPort + '~')

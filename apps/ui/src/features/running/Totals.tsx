@@ -1,4 +1,4 @@
-import type { Live, LiveBuilds, LiveContainers } from '@fledgent/contracts'
+import type { Live, LiveBuilds, LiveContainers, LiveSource } from '@fledgent/contracts'
 import type { Text } from '@fledgent/i18n'
 import { memo } from 'react'
 import { Fact } from '../../components/PageBar'
@@ -9,6 +9,7 @@ import type { Open } from './nodes'
 import { runs } from './runs'
 import { count, type Session } from './model'
 import { wholeOf } from './resources'
+import { conflictsOf } from './source'
 
 /** How many agents work, and what they have started. */
 export const Totals = memo(function Totals({
@@ -16,6 +17,7 @@ export const Totals = memo(function Totals({
   sessions,
   containers,
   builds,
+  source,
   asking,
   problem,
   open,
@@ -24,6 +26,7 @@ export const Totals = memo(function Totals({
   sessions: Session[]
   containers?: LiveContainers
   builds?: LiveBuilds
+  source?: LiveSource
   asking: Asking
   problem?: Text
   open: Open
@@ -32,6 +35,7 @@ export const Totals = memo(function Totals({
   const all = wholeOf(live, sessions, containers)
   const boxes = containers?.containers.filter(runs).length ?? 0
   const look = builds ? toLookAt(builds) : []
+  const torn = source?.places.filter((p) => conflictsOf(p)) ?? []
   const ci = builds?.runs.filter((b) => isOn(b) && !isOfOthers(b) && !look.includes(b)).length ?? 0
   const { working, waiting, resting, unknown, kinds } = count(sessions)
   return (
@@ -56,6 +60,11 @@ export const Totals = memo(function Totals({
           {t(look.every((b) => b.state === 'failed') ? 'builds.failed' : 'builds.look', {
             count: look.length,
           })}
+        </button>
+      )}
+      {torn.length > 0 && (
+        <button className="rnAsk" onClick={() => open({ pane: 'source', tree: torn[0]!.id })}>
+          {t('source.conflicts', { count: torn.reduce((n, p) => n + conflictsOf(p), 0) })}
         </button>
       )}
       {(working > 0 || (!waiting && !resting && !unknown)) && (

@@ -368,7 +368,7 @@ test('Conversation excerpts lead when the same word also matches the map', async
 })
 
 test('The containers of the project are one box, and each says why it is there', async (t) => {
-  const page = await open(t, { viewport: { width: 1366, height: 1560 } })
+  const page = await open(t, { viewport: { width: 1366, height: 2000 } })
   const box = page.locator('[data-port=containers]')
   const pane = page.locator('.rnPane')
   // What needs a look comes first. What was stopped is only counted.
@@ -406,7 +406,7 @@ test('The containers of the project are one box, and each says why it is there',
 })
 
 test('CI runs show what failed and where, and a switch decides whether GitHub is asked', async (t) => {
-  const page = await open(t, { viewport: { width: 1366, height: 1560 } })
+  const page = await open(t, { viewport: { width: 1366, height: 1760 } })
   const box = page.locator('[data-port=builds]')
   const pane = page.locator('.rnPane')
   // The line at the top leads to what has failed, as the box can be far down.
@@ -441,7 +441,7 @@ test('CI runs show what failed and where, and a switch decides whether GitHub is
 })
 
 test('Services that the project uses say who uses them, and nobody can stop them here', async (t) => {
-  const page = await open(t, { viewport: { width: 1366, height: 1900 } })
+  const page = await open(t, { viewport: { width: 1366, height: 2100 } })
   const box = page.locator('[data-port=services]')
   const pane = page.locator('.rnPane')
   assert.match(await box.textContent(), /Used by this project.*Chrome:9222.*Ollama:11434/)
@@ -451,4 +451,37 @@ test('Services that the project uses say who uses them, and nobody can stop them
   assert.equal(await pane.locator('[data-stop]').count(), 0)
   await pane.locator('.rnUser', { hasText: 'playwright' }).click()
   await pane.locator('h2', { hasText: 'playwright' }).waitFor()
+})
+
+test('Source control says what is not committed, who wrote it and what is not pushed', async (t) => {
+  const page = await open(t, { viewport: { width: 1440, height: 1400 } })
+  const box = page.locator('[data-port=source]')
+  const pane = page.locator('.rnPane')
+  assert.match(
+    await box.textContent(),
+    /Source control.*main.*37 local changes.*2 to push.*1 to pull.*feature\/filters.*2 local changes.*All commits pushed.*1 worktree with nothing open/,
+  )
+  // Changes are normal while people work, so nothing of this is orange.
+  assert.equal(await box.locator('[data-mood=look]:not(.rnRun)').count(), 0)
+  await box.locator('.rnSpot').first().click()
+  await pane.locator('h2', { hasText: 'main' }).waitFor()
+  assert.equal(await pane.locator('.rnFold').count(), 4)
+  await pane.locator('.rnFolder', { hasText: 'Not traced to a running session' }).click()
+  await pane.locator('.rnFile', { hasText: 'theme.css' }).click()
+  await pane.getByText('--gap: 12px;').waitFor()
+  await pane.locator('.rnBack').click()
+  await pane
+    .locator('.rnCommits button', {
+      hasText: 'Load the projects in one question',
+    })
+    .click()
+  await pane.getByText('took seconds with many of them').waitFor()
+  assert.match(
+    await pane.getByRole('link', { name: 'Open on GitHub', exact: true }).first().getAttribute('href'),
+    /^https:\/\/github\.com\//,
+  )
+  await pane.locator('.rnBack').click()
+  // From a change to the session that wrote it.
+  await pane.getByRole('button', { name: 'Open this session' }).first().click()
+  await pane.locator('h2', { hasText: 'Make the project list load faster' }).waitFor()
 })

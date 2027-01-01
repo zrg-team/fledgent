@@ -1,4 +1,11 @@
-import type { Live, LiveBuilds, LiveContainers, LiveService, LiveTree } from '@fledgent/contracts'
+import type {
+  Live,
+  LiveBuilds,
+  LiveContainers,
+  LiveService,
+  LiveSource,
+  LiveTree,
+} from '@fledgent/contracts'
 import { ChevronDown } from 'lucide-react'
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
@@ -20,6 +27,7 @@ import {
   containersPort,
   filesPort,
   serversPort,
+  sourcePort,
   taskPort,
   type Open,
   type Selection,
@@ -30,6 +38,8 @@ import { Outside } from './Outside'
 import { PlaceHead, Places } from './Places'
 import { ServicesNode } from './ServicesNode'
 import { SessionCard } from './SessionCard'
+import { openFiles, type Uncommitted } from './source'
+import { SourceNode } from './SourceNode'
 import { FilesNode, ServersNode } from './QuietNodes'
 import { TaskNode } from './TaskNode'
 
@@ -42,6 +52,7 @@ type Props = {
     containers?: LiveContainers
     builds?: LiveBuilds
     services: LiveService[]
+    source?: LiveSource
   }
   usual?: Usual
   board: CanvasBoard
@@ -62,6 +73,7 @@ function chosenPort(sel?: Selection) {
   if (sel.pane === 'tree') return treePort(sel.id)
   if (sel.pane === 'container') return containersPort
   if (sel.pane === 'build') return buildsPort
+  if (sel.pane === 'commit' || sel.pane === 'sourceFile') return sourcePort
   return sel.pane
 }
 
@@ -78,7 +90,7 @@ export const Board = memo(function Board({
   open,
 }: Props) {
   const { t } = useI18n()
-  const { live, sessions: all, containers, builds, services } = useStill(board, news)
+  const { live, sessions: all, containers, builds, services, source } = useStill(board, news)
   // The current result may be a task that started after its row went off screen.
   const owner = matches?.current?.session
   const refresh = useCallback((s: Session) => !!s.ended || s.id === owner, [owner])
@@ -116,6 +128,8 @@ export const Board = memo(function Board({
   )
   const hosts = useShared(groups.hosts)
   const places = useShared(groups.places)
+  // How much of the work of each session is not committed yet.
+  const uncommitted = useShared(useMemo(() => openFiles(source, all), [source, all]))
   const task = sel?.pane === 'task' ? sel : undefined
   const rows = useShared(
     useMemo(() => {
@@ -126,10 +140,11 @@ export const Board = memo(function Board({
             byId.get(id)!,
             expanded.has(id) || !!reveal?.tasks.has(id),
             id === task?.session ? task.id : undefined,
+            !!uncommitted[id],
           ),
         ),
       )
-    }, [sessions, places, expanded, task, reveal]),
+    }, [sessions, places, expanded, task, reveal, uncommitted]),
   )
   const byId = useMemo(() => new Map(rows.map((row) => [row.s.id, row])), [rows])
   // Meter values, titles and clocks do not change the graph. ResizeObserver handles size changes.
@@ -146,7 +161,8 @@ export const Board = memo(function Board({
   )
   const boxes = !!containers?.containers.length
   const runs = hasBuilds(builds)
-  const others = [!!live.programs.length, boxes, runs, !!services.length]
+  const hasSource = !!source?.system
+  const others = [!!live.programs.length, boxes, runs, !!services.length, hasSource]
   usePorts(board, chosenPort(sel), shape, hosts, places, ...others)
   useLayoutEffect(() => {
     board.pointing.filter(
@@ -202,8 +218,14 @@ export const Board = memo(function Board({
   )
   return (
     <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow} overlay={overlay}>
-      <Places {...{ agent, root, live, hosts, containers, builds, services, open }} sessions={all} />
+      <Places
+        {...{ agent, root, live, hosts, containers, builds, services, source, open }}
+        sessions={all}
+      />
       <div className="rnGroups">
+        {hasSource && (
+          <SourceNode {...{ root, port, open }} seen={source} sessions={all} runs={builds?.runs} />
+        )}
         {places.map((place) => (
           <section key={place.id} className="rnGroup">
             <PlaceHead {...{ place, root, open }} branch={live.branch} />
@@ -216,6 +238,7 @@ export const Board = memo(function Board({
                   {...{ root, usual, open, toggle }}
                   ask={asking.show}
                   trees={live.trees}
+                  uncommitted={uncommitted[id]}
                 />
               ))}
             </div>
@@ -261,6 +284,7 @@ const SessionRow = memo(function SessionRow({
   open,
   toggle,
   ask,
+  uncommitted,
 }: {
   row: Row
   host: string
@@ -270,6 +294,7 @@ const SessionRow = memo(function SessionRow({
   open: Open
   toggle: (id: string, on: boolean) => void
   ask: (id: string) => void
+  uncommitted?: Uncommitted
 }) {
   const { t } = useI18n()
   const { s, to, shown, more, expanded, hasServers } = row
@@ -321,7 +346,7 @@ const SessionRow = memo(function SessionRow({
               {expanded ? t('terminals.less') : t('running.showTasks', { count: more })}
             </button>
           )}
-          {s.files.length > 0 && <FilesNode s={s} port={port} open={open} />}
+          {(s.files.length > 0 || uncommitted) && <FilesNode {...{ s, port, open, uncommitted }} />}
           {hasServers && <ServersNode s={s} port={port} open={open} />}
         </div>
       )}

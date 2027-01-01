@@ -181,6 +181,15 @@ What is left with 60 sessions is a drag that begins while rows still glide to th
 
 In a separate 60 Hz headless Chromium check at 1440 × 900, the sample had 60 busy sessions across two checkouts and one Fledgent run. Four alternating runs of 125 wheel steps gave a median of 395 ms of browser main-thread work before grouping and 243 ms with the groups folded. The 95th percentile frame interval stayed at 16.7–16.8 ms. Expanding both checkouts restored all 61 cards and took 395–398 ms of main-thread work for the same scroll in two runs. Three more runs on the final build measured medians of 456 ms before grouping and 316 ms with the groups folded, a 31% reduction. These numbers measure scrolling, excluding page load.
 
+**Source control in Running, January 2, 2027.** The page asks every 4 seconds while it is open. The app decides which folders it looks at again, in `service/source.rs`:
+
+- One look starts Git once, for `status`. Lines are counted and commits are read only when its answer, the time of a changed file or a branch is new.
+- A folder is looked at every 4 seconds after a change, every 15 seconds once nothing has changed for 20 looks, and a worktree without a session once a minute. Looking never takes more than a twentieth of the time, however large the repository is. Of more than 12 folders, only those with the latest work are looked at.
+- Nothing is written. `--no-optional-locks` keeps Git from touching its index, so it does not get in the way of an agent that commits.
+- Which session has written a file comes from the logs that the program for the changed files keeps open anyway. It holds a number of 8 bytes for each name in a command instead of the name.
+
+Measured on Windows in a clone of this repository with 6 worktrees, while other agents compiled: 1.2 s for the first look at all 7 folders, a median of 0.4 s for a look without news, and 4 s until a new change was seen. Asking 8 real sessions about 119 changed files took 0.8 s the first time and 16 ms after that. The processor time was not measured.
+
 **Search in Running.** The map builds its searchable fields only with a nonempty query. A 65 ms delay groups keystrokes, and updates to clocks and resource meters alone do not trigger another search. Each child refers to its ancestors by index, so a command can match its app and branch without repeating those names in every task.
 
 Conversation search waits 180 ms after typing. Field-only queries skip it. The UI allows one native conversation request at a time, discards stale answers and keeps up to 20 excerpts per source for the current query. It reuses answers while the log and session state stay the same. A change in the turn count, output tokens or sub-agent steps refreshes the affected conversation, including a search that previously returned zero matches. The map can show results while more logs are being searched. A single popover sits outside the zoomed layer.

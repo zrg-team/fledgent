@@ -278,6 +278,12 @@ fn offers_project_views_only_for_the_sessions_own_checkout() {
         place.add(log, &[calls(1, name, "Edit", &input, 1), answers(2, name, false, &result)]);
     }
     let mut works = Works::default();
+    // Each file says in which checkout it is, because both can have one with the same name.
+    let told = works.tell(&place.ask("claude", &["one"], serde_json::json!({})), 0);
+    let told = serde_json::to_value(told).unwrap();
+    let files = told["sessions"][0]["files"].as_array().unwrap();
+    let tree = |name: &str| files.iter().find(|f| f["path"] == name).unwrap()["tree"].clone();
+    assert_eq!((tree("image.png"), tree("diagram.svg")), ("other".into(), Value::Null));
     let mut read = |path: &str| {
         let q = place.ask("claude", &["one"], serde_json::json!({ "file": path }));
         serde_json::to_value(works.tell(&q, 0)).unwrap()

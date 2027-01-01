@@ -14,6 +14,7 @@ Correct a member once, and it notes that down by itself for the next time. Its n
 
 ### Also new
 
+- 🌿 **See source control in Running.** Each folder shows its local changes and which session made them, what is left to push, and the latest commits.
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
 - 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. One that only reads the project never changes its notes. This is the same in Claude Code, Codex and OpenCode, and none of them asks you before each note.

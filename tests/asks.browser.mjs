@@ -35,7 +35,7 @@ async function open(t, options = {}) {
   // In a small window the session is further down, and only the user moves the map.
   if (page.viewportSize().width < 500) {
     assert.equal(await pop.count(), 0)
-    await page.locator('.rnAsk').click()
+    await page.locator('.rnAsk').first().click()
   }
   await pop.waitFor()
   return { page, pop, card: page.locator('.rnCard', { has: page.locator('.rnAsked') }).first() }

@@ -1,0 +1,58 @@
+import type { Translated } from '../../types'
+
+export const source: Translated<'source'> = {
+  title: 'Quản lý mã nguồn',
+  local: 'Thay đổi trên máy',
+  changes: '{count} thay đổi trên máy',
+  clean: 'Không có thay đổi',
+  cleanBody: 'Mọi thứ trong thư mục này đã được commit.',
+  notCommitted: '{count} chưa commit',
+  openFiles: '{count} file chưa commit',
+  detached: 'Không ở nhánh nào',
+
+  toPush: '{count} cần push',
+  toPull: '{count} cần pull',
+  allSent: 'Đã push hết',
+  noRemote: 'Chưa có remote',
+  fetched: 'Lần fetch gần nhất',
+  follows: 'Nhánh trên remote',
+  stashed: 'Stash',
+  stashes: '{count} stash',
+
+  conflicts: '{count} file bị xung đột',
+  doing_merge: 'Merge chưa xong',
+  doing_rebase: 'Rebase chưa xong',
+  doing_cherryPick: 'Cherry-pick chưa xong',
+  doing_revert: 'Revert chưa xong',
+  doing_bisect: 'Đang bisect',
+
+  missing: 'Máy này chưa cài Git nên không đọc được dự án này.',
+  denied: 'Thư mục này thuộc về người dùng khác của máy nên Git không đọc.',
+  slow: 'Git trả lời quá lâu.',
+  failed: 'Git không đọc được thư mục này.',
+  other: 'Dự án này dùng {name}. Hiện Fledgent chỉ đọc được Git.',
+
+  moreTrees: 'thêm {count} worktree',
+  quietTrees: '{count} worktree không còn gì dang dở',
+  otherFolders: 'Các thư mục khác',
+
+  byNobody: 'Chưa rõ của phiên nào',
+  openSession: 'Mở phiên này',
+  notPushed: 'Chỉ có trên máy này',
+  notHere: 'Có trên remote, chưa có ở đây',
+  latest: 'Commit gần đây',
+  isSent: 'Đã push',
+  isNotSent: 'Chưa push',
+  goneCommit: 'Commit này không còn ở đây nữa.',
+  committed: 'File này không còn thay đổi nào.',
+  noLines: 'Không có dòng nào khác. Chỉ tên hoặc thiết lập của file thay đổi.',
+  wasAt: 'Trước đây: {path}',
+  cut: 'Nội dung rất dài nên chỉ hiện phần đầu.',
+  staged: 'Đã stage',
+
+  how_new: 'Mới',
+  how_changed: 'Đã sửa',
+  how_gone: 'Đã xóa',
+  how_moved: 'Đã chuyển',
+  how_conflict: 'Xung đột',
+}

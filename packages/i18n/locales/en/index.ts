@@ -24,6 +24,7 @@ import { preview } from './preview'
 import { containers } from './containers'
 import { builds } from './builds'
 import { services } from './services'
+import { source } from './source'
 import { shells } from './shells'
 import { running } from './running'
 import { features } from './features'
@@ -91,7 +92,8 @@ export const en = {
     containers,
     builds,
     services,
-  shells,
+    source,
+    shells,
     running,
     features,
     freehand,

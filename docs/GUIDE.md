@@ -652,6 +652,7 @@ The **Running** page is a live map of everything that runs in the project's fold
 - **Sessions.** Sessions are grouped by checkout. A session can be working, waiting for you, resting or showing unknown activity. You see its current step, its activity in the last ten minutes, how complex its work is, its tokens, and the processor time and memory it takes.
 - **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers, MCP servers and the files it has changed. A line connects each one to its session.
 - **What Fledgent itself asks,** such as the test of a skill. It looks like a session with the name **Fledgent**. Questions that are open at the same time hang on lines beside it. See [What Fledgent itself asks](#what-fledgent-itself-asks).
+- **Source control.** What is changed, committed and pushed in the folder of the project and in each worktree. A conflict, or a merge that was not finished, is orange. See [Source control](#source-control).
 - **Containers.** The Docker containers that belong to the project, with their state, their port and how long they have been running. One that has ended with an error comes first. See [Containers](#containers).
 - **CI runs.** What GitHub runs for the branches of the project, and how the last run ended. One that has failed or needs your approval comes first. See [CI runs](#ci-runs).
 - **Used by this project.** Services that the project is connected to and that other projects can use too, such as a database or a local model. See [Services](#services).
@@ -699,6 +700,19 @@ A container belongs to the project when one of these is true. Open it to see whi
 A container that a script or a test library has started, and that uses no folder of the project, says nothing about where it belongs. So it is not listed.
 
 Select a container to see its output, the processor time and memory it takes, its addresses and its image. Both count in the figures of the project. **Stop** gives it ten seconds to end, and **Start** starts it again. What it has stored stays. One that was started with `--rm` is deleted by Docker when it ends, and Fledgent says so before you confirm.
+
+### Source control
+
+The box at the top of the map has one line for the folder of the project, and one for each worktree in which something is open or a session runs. It shows the branch, how many files and lines differ from the last commit, how many commits are left to push or pull, and the last commit. A dot beside a commit says how its [CI runs](#ci-runs) ended.
+
+Select a folder to see:
+
+- **The local changes, grouped by the session that wrote each file last.** Fledgent takes this from the logs of the sessions: what their tool for editing has changed, and which files a command names that was running when the file was written. What you changed yourself, what a session left that has ended, and what no log explains is under **Not traced to a running session**. Select a file to see what is different. Two sessions can change the same file. It is then listed under the one that wrote it last.
+- **The commits that are only on this computer,** those that are on the remote and not here yet, and the latest others. Select one for its message, its files and its page on GitHub, GitLab or Bitbucket.
+
+The card of a session says how many of its files are not committed yet. When nothing runs, the box stays on the page, so you can see what your agents left behind.
+
+Fledgent only reads here. It never commits, pushes or fetches. What others have pushed is therefore known only since the **Last fetch**, which the box shows. This works with Git. For Subversion, Mercurial and other systems, the box says which one the project uses and that it cannot be read yet.
 
 ### CI runs
 
