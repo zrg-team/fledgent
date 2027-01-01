@@ -197,6 +197,15 @@ test('a saved 0.21.0 home works in both directions with another connection open'
   const before = ok(['show'])
   assert.deepEqual(before.policy, saved.policy)
   assert.equal(before.canUndo, true)
+  // Even a home that is only opened must get the improvement. The old writer may still
+  // have the previous version in memory, so it must see that its copy is stale.
+  const stored = () => JSON.parse(db.prepare('SELECT body FROM agents').get().body)
+  assert.deepEqual(stored().undo, [])
+  assert.equal(stored().version, saved.version + 1)
+  assert.equal(stored().rev, saved.rev)
+  assert.deepEqual(stored().events, saved.events)
+  assert.equal(ok(['show']).version, stored().version)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM undo').get().n, 1)
   ok(['freehand', 'on'])
   assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1)
   if (process.env.FLEDGENT_021) {
@@ -236,3 +245,103 @@ test(
     assert.equal((await project(current)).canUndo, false)
   },
 )
+
+test(
+  'a 0.21.0 window open across the migration cannot replay stale undo',
+  { skip: !process.env.FLEDGENT_021 },
+  async (t) => {
+    const w = await home(t)
+    const old = w.start(process.env.FLEDGENT_021)
+    const root = w.dir('migrate')
+    const created = await old.ask({ op: 'create', root, name: 'migrate', client: 'claude' })
+    const { id, version } = created.agents[0]
+    const set = (version, text) => ({ op: 'instructions', id, version, text })
+    const before = (await old.ask(set(version, 'First'))).agents[0]
+    const current = w.start()
+    const read = async () => (await current.ask({ op: 'list' })).agents[0]
+    const moved = await read()
+    assert.equal(moved.version, before.version + 1)
+    assert.equal(moved.canUndo, true)
+    assert.equal((await old.reply(set(before.version, 'Stale'))).message.code, 'versionChanged')
+    await old.ask(set(moved.version, 'Second'))
+    for (const expected of ['First', undefined]) {
+      const { version } = await read()
+      const back = (await current.ask({ op: 'rollback', id, version })).agents[0]
+      assert.equal(back.policy.instructions, expected)
+    }
+    assert.equal((await read()).canUndo, false)
+  },
+)
+
+if (process.env.FLEDGENT_TIME_LIST === '1') {
+  test('time the complete list request in turns against 0.21.0', async (t) => {
+    const old = process.env.FLEDGENT_021
+    assert.ok(old)
+    async function prepare(executable) {
+      const w = await home(t)
+      const created = spawnSync(old, ['init', '--name', 'seed', '--client', 'claude'], {
+        cwd: w.dir('seed'),
+        env: w.env,
+        encoding: 'utf8',
+      })
+      assert.equal(created.status, 0, created.stderr)
+      const db = new DatabaseSync(path.join(w.env.FLEDGENT_HOME, 'agents.db'))
+      const seed = JSON.parse(db.prepare('SELECT body FROM agents').get().body)
+      db.exec('DELETE FROM agents')
+      const insert = db.prepare('INSERT INTO agents VALUES (?,?,?)')
+      for (let i = 0; i < 12; i++) {
+        const name = 'project-' + i,
+          id = 'ra-' + String(i).padStart(24, '0')
+        const policy = {
+          ...seed.policy,
+          skills: Array.from({ length: 12 }, (_, j) => ({
+            name: 'skill-' + j,
+            description: 'Example',
+            body: 'x'.repeat(2050),
+            source_trajectories: [],
+            origin: 'resource',
+          })),
+        }
+        const undo = Array.from({ length: 10 }, (_, j) => ({ ...policy, instructions: 'Step ' + j }))
+        const events = Array.from({ length: 120 }, () => ({
+          at: 1700000000000,
+          rev: 10,
+          kind: 'scan',
+          detail: 'y'.repeat(130),
+        }))
+        const root = w.dir(name)
+        insert.run(id, root, JSON.stringify({ ...seed, id, root, name, policy, undo, events }))
+      }
+      const window = w.start(executable)
+      let seen
+      for (let i = 0; i < 5; i++) {
+        const data = await window.ask({ op: 'list' })
+        assert.equal(data.agents.length, 12)
+        assert.ok(data.agents.every((a) => a.canUndo && a.policy.skills.length === 12))
+        seen = data.mark
+      }
+      const rows = db.prepare('SELECT body FROM agents').all()
+      db.close()
+      const inline = executable === old ? 10 : 0
+      assert.ok(rows.every((row) => JSON.parse(row.body).undo.length === inline))
+      return async (poll) => {
+        const request = poll ? { op: 'list', seen } : { op: 'list' }
+        const start = performance.now()
+        for (let i = 0; i < 25; i++) {
+          const data = await window.ask(request)
+          if (poll) assert.equal(data.unchanged, true)
+          else assert.equal(data.agents.length, 12)
+        }
+        return (performance.now() - start) / 25
+      }
+    }
+    const runs = [await prepare(old), await prepare(program)]
+    for (let round = 0; round < 10; round++) {
+      for (const poll of [true, false]) {
+        const times = []
+        for (const index of round % 2 ? [1, 0] : [0, 1]) times[index] = await runs[index](poll)
+        console.log('list-ms', round + 1, poll ? 'seen' : 'full', ...times.map((n) => n.toFixed(3)))
+      }
+    }
+  })
+}

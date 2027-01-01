@@ -47,7 +47,7 @@ use crate::{
     paths::inside,
     project::{folder_there, hash, short},
     skills::{market, Kits},
-    store::{Pool, SkillUse, Unreadable},
+    store::{Pool, SkillUse, Store, Unreadable},
     terminal::{State, Terminals},
     types::{now, Agent, Client, OnDemand},
 };
@@ -127,8 +127,6 @@ struct ShownFreehand<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct View<'a> {
-    #[serde(flatten)]
-    agent: Map<String, Value>,
     guidance: &'a str,
     available: &'a Map<String, Value>,
     profiles: &'a IndexMap<&'static str, Status>,
@@ -159,11 +157,30 @@ struct Snapshot<'a> {
     agents: Vec<Box<RawValue>>,
     unreadable: Option<Vec<Unreadable>>,
 }
+impl Snapshot<'_> {
+    /// Each live view is an object. Only add the much larger project fields when a new
+    /// answer is needed, and never send private profile state or undo to the window.
+    fn complete(mut self, shown: &[&Agent]) -> Res<String> {
+        for (live, a) in self.agents.iter_mut().zip(shown) {
+            let mut agent = fields(a);
+            agent.retain(|name, _| name != "profiles" && name != "undo");
+            let mut text = js::text(&agent);
+            text.pop();
+            text.push(',');
+            text.push_str(&live.get()[1..]);
+            *live = RawValue::from_string(text)?;
+        }
+        Ok(js::text(&self))
+    }
+}
 /// The projects as the page shows them.
 struct Listing {
     begun: Instant,
     text: String,
     mark: String,
+    // Exact inputs to the last rendering. The store shares a project only for identical JSON.
+    saved: Vec<Arc<Agent>>,
+    live: String,
 }
 /// Only a change of the storage, of a memory or of a mismatch has a result of its own.
 pub enum Own {
@@ -295,19 +312,16 @@ impl Service {
     fn view(
         self: &Arc<Self>,
         a: &Agent,
+        store: &Store,
         seen: &mut Seen,
         tidies: &tidy::Chosen,
     ) -> Res<Box<RawValue>> {
-        let store = self.pool.get()?;
         let pulse = store.worker(&a.id)?.map_or(0.0, |worker| worker.pulse);
         let (gone, awake) = (!folder_there(&a.root), now() - pulse < AWAKE);
         let around = self.look(a, gone);
         let shown = servers(&self.world, a, seen);
-        let mut agent = fields(a);
-        agent.retain(|name, _| name != "profiles" && name != "undo");
         let tools = self.tools.lock();
         let view = View {
-            agent,
             guidance: &around.guidance,
             available: &around.available,
             profiles: &around.profiles,
@@ -345,24 +359,35 @@ impl Service {
     /// Everything that the interface shows about the agents, as a JSON text.
     pub fn projects(self: &Arc<Self>) -> Res<String> {
         let (agents, unreadable) = self.pool.get()?.projects()?;
-        self.shown(&agents, Some(unreadable))
+        let (live, shown) = self.shown(agents.iter().map(Arc::as_ref), Some(unreadable))?;
+        live.complete(&shown)
     }
     pub fn snapshot(self: &Arc<Self>, agents: &[Agent]) -> Res<String> {
-        self.shown(agents, None)
+        let (live, shown) = self.shown(agents.iter(), None)?;
+        live.complete(&shown)
     }
-    fn shown(
-        self: &Arc<Self>,
-        agents: &[Agent],
+    /// Everything that can change independently of the project row, including permissions.
+    fn shown<'a, 'b>(
+        self: &'a Arc<Self>,
+        agents: impl ExactSizeIterator<Item = &'b Agent>,
         mut unreadable: Option<Vec<Unreadable>>,
-    ) -> Res<String> {
+    ) -> Res<(Snapshot<'a>, Vec<&'b Agent>)> {
         let mut seen = Seen::default();
-        let rates = self.pool.get()?.rates()?;
+        // Read counters, undo flags and reports in one WAL snapshot. In autocommit mode
+        // each of these small queries would acquire its own read lock.
+        let store = self.pool.get()?;
+        let read = store.db.unchecked_transaction()?;
+        let rates = store.rates()?;
         let vault = self.vault.lock().status(&self.world);
         let tidies = self.memory.tidy.chosen(self);
         let mut views = Vec::with_capacity(agents.len());
+        let mut shown = Vec::with_capacity(agents.len());
         for a in agents {
-            match self.view(a, &mut seen, &tidies) {
-                Ok(view) => views.push(view),
+            match self.view(a, &store, &mut seen, &tidies) {
+                Ok(view) => {
+                    views.push(view);
+                    shown.push(a);
+                }
                 Err(e) => {
                     let Some(issues) = &mut unreadable else { return Err(e) };
                     issues.push(Unreadable {
@@ -373,26 +398,49 @@ impl Service {
                 }
             }
         }
-        Ok(js::text(&Snapshot {
-            cli: &self.world.app,
-            rates,
-            vault,
-            tidied: self.memory.tidy.tidied(),
-            agents: views,
-            unreadable: unreadable.filter(|issues| !issues.is_empty()),
-        }))
+        read.commit()?;
+        Ok((
+            Snapshot {
+                cli: &self.world.app,
+                rates,
+                vault,
+                tidied: self.memory.tidy.tidied(),
+                agents: views,
+                unreadable: unreadable.filter(|issues| !issues.is_empty()),
+            },
+            shown,
+        ))
     }
 
     /// All projects as they are now or later than `since`. Questions at the same time share one answer,
     /// because making it takes much more memory than the answer itself.
     fn listing(self: &Arc<Self>, since: Instant) -> Res<Arc<Listing>> {
+        self.list_with_skills(since, false)
+    }
+    fn list_with_skills(self: &Arc<Self>, since: Instant, poll: bool) -> Res<Arc<Listing>> {
         let mut last = self.listing.lock();
         if let Some(last) = last.as_ref().filter(|last| last.begun >= since) {
             return Ok(last.clone());
         }
         let begun = Instant::now();
-        let text = self.projects()?;
-        let made = Arc::new(Listing { begun, mark: short(&text), text });
+        let (saved, unreadable) = self.pool.get()?.projects()?;
+        if poll {
+            self.look_at_skills(&saved, false);
+        }
+        let (snapshot, shown) = self.shown(saved.iter().map(Arc::as_ref), Some(unreadable))?;
+        let live = js::text(&snapshot);
+        // A failed view can change which rows were included. Rebuild when one is missing.
+        if shown.len() == saved.len() {
+            if let Some(previous) = last.as_ref().filter(|old| {
+                old.live == live
+                    && old.saved.len() == saved.len()
+                    && old.saved.iter().zip(&saved).all(|(a, b)| Arc::ptr_eq(a, b))
+            }) {
+                return Ok(previous.clone());
+            }
+        }
+        let text = snapshot.complete(&shown)?;
+        let made = Arc::new(Listing { begun, mark: short(&text), text, saved, live });
         *last = Some(made.clone());
         Ok(made)
     }
@@ -645,17 +693,23 @@ impl Service {
         }
         // A change can add an agent or a skill, so its answer waits for the new list. The regular
         // update and a reading that the app started do not wait. They get it the next time.
-        let changed = !list && op != "setIcon" && !auto;
-        let agents = self.pool.get()?.list()?;
-        self.look_at_skills(&agents, changed);
-        let all = self.listing(Instant::now())?;
+        if !list {
+            // A refresh after a write may wait seconds for a client. Keep that wait outside
+            // the listing lock and take a fresh snapshot after it finishes.
+            let (agents, _) = self.pool.get()?.projects()?;
+            self.look_at_skills(&agents, op != "setIcon" && !auto);
+        }
+        let all = self.list_with_skills(Instant::now(), list)?;
         if list && seen.as_ref() == Some(&all.mark) {
             return told(&json!({ "unchanged": true }));
         }
-        told(&with(&all.text, "mark", &js::text(&all.mark))?)
+        // The snapshot is already valid JSON. Append its hexadecimal mark in the same
+        // allocation as the RPC envelope instead of parsing and copying the entire reply.
+        let body = &all.text[..all.text.len() - 1];
+        Ok(format!(r#"{{"ok":true,"data":{body},"mark":"{}"}}}}"#, all.mark))
     }
     /// Starts to read the skills again when that is due, and waits for it when an answer needs it.
-    fn look_at_skills(self: &Arc<Self>, agents: &[Agent], changed: bool) {
+    fn look_at_skills(self: &Arc<Self>, agents: &[Arc<Agent>], changed: bool) {
         let of = |a: &Agent| {
             let skills = a.policy.skills().iter().map(|s| {
                 let at = s.proof.as_ref().and_then(|p| p.applied_at);
@@ -667,7 +721,7 @@ impl Service {
             let last = a.events.iter().find(|e| moved(&e.kind)).map(|e| e.at);
             skills.chain([format!("{last:?}")]).collect::<Vec<_>>()
         };
-        let grown = hash(agents.iter().flat_map(of).collect::<Vec<_>>().join(","));
+        let grown = hash(agents.iter().flat_map(|a| of(a)).collect::<Vec<_>>().join(","));
         let before = self.grown.lock().replace(grown.clone());
         if changed || before.is_some_and(|before| before != grown) {
             self.kits.expire();

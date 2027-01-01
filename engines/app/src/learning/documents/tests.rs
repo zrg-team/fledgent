@@ -328,6 +328,7 @@ fn only_as_many_drafts_as_a_person_wants_to_read() {
 fn release_one_only_automatic_skills_use_the_twelve_places() {
     let desk = Desk::new("own-skills");
     let mut a = agent(&desk);
+    a.settings.allow_more_skills = Some(true);
     for i in 0..12 {
         apply(&mut a, &skill(&format!("manual-{i}"), "read", ""), None).unwrap();
     }

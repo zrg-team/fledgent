@@ -410,6 +410,7 @@ pub enum Request {
     OnDemand {
         enabled: bool,
     },
+    AllowMoreSkills,
     Builds {
         enabled: bool,
     },

@@ -1,4 +1,5 @@
 export const grow = {
+  allowMoreSkills: 'Allow more than 12 skills',
   title: 'Learn automatically',
   subtitle:
     'The project writes, updates and deletes without asking. To take a change back, use Undo on the Learned page.',

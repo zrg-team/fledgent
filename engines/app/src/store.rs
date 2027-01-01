@@ -74,7 +74,7 @@ pub struct ReadLog {
 
 /// The agents that were read, each with the text it was made from. Reading and checking that text is
 /// most of the work of a project list, and it rarely changes.
-type Read = Arc<Mutex<HashMap<String, (String, Agent)>>>;
+type Read = Arc<Mutex<HashMap<String, (String, Arc<Agent>)>>>;
 
 /// Enough to identify a broken project, without giving the interface a writable agent.
 #[derive(serde::Serialize)]
@@ -198,6 +198,9 @@ impl Store {
  CREATE UNIQUE INDEX IF NOT EXISTS by_member_session ON member_sessions(client,session);
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
         )?;
+        // Take the write lock before reading. Incrementing version invalidates any draft
+        // of this row still held by 0.21.0, which must reload before it can save again.
+        store.once("separate-undo", |a| !a.undo.is_empty())?;
         Ok(store)
     }
     fn format(&self) -> Res<i64> {
@@ -238,6 +241,10 @@ impl Store {
     /// Brings agents of an older version up to date, one time only. `change` tells which changed.
     pub fn once(&self, name: &str, mut change: impl FnMut(&mut Agent) -> bool) -> Res<()> {
         self.db.execute_batch("CREATE TABLE IF NOT EXISTS upgrade(name TEXT PRIMARY KEY)")?;
+        // Pool connections opened during another write must not wait on a completed upgrade.
+        if self.body("SELECT name FROM upgrade WHERE name=?", [name])?.is_some() {
+            return Ok(());
+        }
         self.transaction(|| {
             if self.sql("INSERT OR IGNORE INTO upgrade VALUES(?)")?.execute([name])? == 0 {
                 return Ok(());
@@ -307,10 +314,10 @@ impl Store {
         Ok(())
     }
     pub fn list(&self) -> Res<Vec<Agent>> {
-        Ok(self.projects()?.0)
+        Ok(self.projects()?.0.into_iter().map(Arc::unwrap_or_clone).collect())
     }
     /// Only a failure of the query itself prevents a list. A bad row stays in the database.
-    pub fn projects(&self) -> Res<(Vec<Agent>, Vec<Unreadable>)> {
+    pub fn projects(&self) -> Res<(Vec<Arc<Agent>>, Vec<Unreadable>)> {
         let mut sql = self.sql("SELECT id,root,body FROM agents ORDER BY rowid")?;
         let mut rows = sql.query([])?;
         let (mut agents, mut unreadable) = (vec![], vec![]);
@@ -327,13 +334,13 @@ impl Store {
         Ok((agents, unreadable))
     }
     /// The agent that is saved as this text.
-    fn made(&self, id: &str, root: &str, body: &str) -> Res<Agent> {
+    fn made(&self, id: &str, root: &str, body: &str) -> Res<Arc<Agent>> {
         if let Some((_, a)) =
             self.read.lock().get(id).filter(|(known, a)| known == body && a.root == root)
         {
             return Ok(a.clone());
         }
-        let a = agent(body)?;
+        let a = Arc::new(agent(body)?);
         if a.id != id || a.root != root {
             return Err(fault!("projectData"));
         }
@@ -354,7 +361,7 @@ impl Store {
         let row = rows.next()?.ok_or_else(|| fault!("agentMissing"))?;
         let root: String = row.get(0)?;
         let body: String = row.get(1)?;
-        Ok((self.made(id, &root, &body)?, hash(&body)))
+        Ok((Arc::unwrap_or_clone(self.made(id, &root, &body)?), hash(&body)))
     }
     /// The agent of the project that a folder belongs to.
     pub fn find(&self, dir: &str) -> Res<Agent> {
@@ -410,7 +417,13 @@ impl Store {
     ) -> Res<(Agent, T)> {
         self.transaction(|| {
             let mut a = self.get(id)?;
+            let old_limit = crate::contracts::limit("maxSkills021");
+            let large = a.policy.skills().len() > old_limit;
             let said = change(&mut a)?;
+            // Once compatible again, the next crossing needs a fresh choice, including Undo.
+            if large && a.policy.skills().len() <= old_limit {
+                a.settings.allow_more_skills = Some(false);
+            }
             self.write(&mut a)?;
             Ok((a, said))
         })
@@ -457,7 +470,16 @@ impl Store {
         if let Some(body) = self.body(sql, [&a.id])? {
             a.undo.push(serde_json::from_str(&body)?);
         }
-        a.rollback()
+        let before = a.policy.skills().len();
+        a.rollback()?;
+        let old = crate::contracts::limit("maxSkills021");
+        if before <= old
+            && a.policy.skills().len() > old
+            && a.settings.allow_more_skills != Some(true)
+        {
+            return Err(fault!("skillCompatibility"));
+        }
+        Ok(())
     }
     fn write(&self, a: &mut Agent) -> Res<()> {
         a.version += 1.0;
@@ -484,6 +506,15 @@ impl Store {
         })
     }
     pub fn usage(&self, a: &Agent) -> Res<Vec<SkillUse>> {
+        // Most projects have no counters. Avoid hashing every skill body and probing the
+        // index once per skill until at least one counter exists.
+        if a.policy.skills().is_empty()
+            || !self
+                .sql("SELECT EXISTS(SELECT 1 FROM skill_usage WHERE agent=?)")?
+                .query_row([&a.id], |row| row.get::<_, bool>(0))?
+        {
+            return Ok(vec![]);
+        }
         let sql = "SELECT kind,client,count,last FROM skill_usage WHERE agent=? AND digest=?";
         let mut all = vec![];
         for skill in a.policy.skills() {
@@ -624,6 +655,38 @@ mod tests {
         }
     }
     #[test]
+    fn opening_an_old_home_moves_undo_once_without_overwriting_another_writer() {
+        let h = home("opening");
+        let a = h.agent("normal");
+        let bad = h.agent("bad");
+        let mut before = a.clone();
+        before.checkpoint();
+        before.policy.instructions = Some("first".into());
+        let db = &h.store.db;
+        db.execute_batch("DROP TABLE IF EXISTS upgrade").unwrap();
+        db.execute("UPDATE agents SET body='{' WHERE id=?", [&bad.id]).unwrap();
+        db.execute("UPDATE agents SET body=? WHERE id=?", [&js::text(&before), &a.id]).unwrap();
+        let open = || Store::open_in(&h.store.dir).unwrap();
+        let upgraded = open();
+        let now = upgraded.get(&a.id).unwrap();
+        assert!(now.undo.is_empty() && upgraded.can_undo(&now).unwrap());
+        assert!(h.store.change(&a.id, before.version, |_| Ok(())).unwrap_err().is("dataChanged"));
+        assert_eq!(upgraded.projects().unwrap().1.len(), 1);
+        // A 0.21.0 window reloads, then writes again. A second open must not redo the upgrade.
+        let mut old = now.clone();
+        old.checkpoint();
+        old.policy.instructions = Some("second".into());
+        old.version += 1.0;
+        db.execute("UPDATE agents SET body=? WHERE id=?", [&js::text(&old), &a.id]).unwrap();
+        assert_eq!(open().get(&a.id).unwrap(), old);
+        for expected in [Some("first"), None] {
+            let (back, _) = upgraded.commit(&a.id, |x| upgraded.rollback(x)).unwrap();
+            assert_eq!(back.policy.instructions.as_deref(), expected);
+        }
+        assert!(!upgraded.can_undo(&upgraded.get(&a.id).unwrap()).unwrap());
+    }
+
+    #[test]
     fn an_agent_is_read_again_only_after_a_change() {
         let mut home = home("read-once");
         home.agent("one");
@@ -634,7 +697,7 @@ mod tests {
         let same = Store { read: read.clone(), ..Store::open_in(&dir).unwrap() };
         assert_eq!(home.store.list().unwrap().len(), 2);
         // What is kept is used, also by another connection of this program.
-        read.lock().get_mut(&two.id).unwrap().1.name = "kept".into();
+        Arc::make_mut(&mut read.lock().get_mut(&two.id).unwrap().1).name = "kept".into();
         assert_eq!(same.get(&two.id).unwrap().name, "kept");
         assert_eq!(same.list().unwrap()[1].name, "kept");
         // Another program changes it.

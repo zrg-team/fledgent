@@ -1,4 +1,5 @@
 export const errors = {
+  skillCompatibility: 'Adding a 13th skill will prevent Fledgent 0.21.0 from listing any projects in this home. Update all open copies before continuing.',
   projectJson: 'The saved project contains incomplete or invalid JSON.',
   projectName: 'The saved project name is missing or invalid.',
   projectData: 'The saved project data does not match the expected format.',

@@ -285,6 +285,7 @@ pub struct Settings {
     pub auto_profiles: Option<bool>,
     /// Off: the Running page never asks GitHub for the CI runs. Missing means on.
     pub builds: Option<bool>,
+    pub allow_more_skills: Option<bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub run_defaults: BTreeMap<Client, RunOptions>,
 }

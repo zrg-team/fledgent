@@ -81,7 +81,7 @@ pub fn testable<'a>(a: &Agent, ids: impl Iterator<Item = &'a str>) -> bool {
     let seen = a.grow.as_ref().and_then(|g| g.seen.as_deref()).unwrap_or_default();
     let new = ids.filter(|id| !seen.iter().any(|s| s == id)).count();
     let previous = a.policy.skills().iter().find(|s| s.origin == Origin::Sleep);
-    let fits = previous.is_some() || a.policy.skills().len() < limit("maxSkills");
+    let fits = previous.is_some() || super::documents::compatible_room(a) > 0;
     let own = previous.and_then(|s| s.auto) == Some(true) || super::documents::own_room(a) > 0;
     fits && own && waited(a) && new >= limit("minExamples")
 }

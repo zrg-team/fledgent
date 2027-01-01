@@ -6,7 +6,7 @@ import { FolderGone } from '../features/projects/FolderGone'
 import { runningIn } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import type { LiveState } from '../lib/useLive'
-import { AgentActions, ProjectPicker } from './AgentHeader'
+import { AgentActions, ProjectPicker, SkillWarning } from './AgentHeader'
 import { AgentTabs } from './AgentTabs'
 import { part } from '../lib/part'
 import { panelId, tabId, tabOf } from './tabs'
@@ -100,6 +100,10 @@ export function AgentView({ live, ctx, page, aim, mapKey, showMap, swapTo, add, 
       <DetailsFrame>
         <ViewBar page={page} back={() => openTab(tab ?? 'home')} place={setPlace} />
         {a.folderGone && <FolderGone ctx={ctx} />}
+        {!a.folderGone &&
+          ['home', 'grown', 'studio', 'documents', 'library', 'skills', 'settings'].includes(page) && (
+            <SkillWarning ctx={ctx} />
+          )}
         <div
           className="world"
           key={a.id}

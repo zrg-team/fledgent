@@ -146,6 +146,16 @@ pub struct Collector<'a> {
     sure: bool,
 }
 impl Collector<'_> {
+    /// A missing settings folder can stand for all its files until it first appears.
+    /// Record that absence before any read, so a concurrent creation invalidates the cache.
+    fn watch(&mut self, file: &str) {
+        let parent = dirname(file);
+        if fs::symlink_metadata(&parent).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            self.files.push((parent, String::new()));
+        } else {
+            self.files.push((file.to_owned(), stamp(file)));
+        }
+    }
     pub fn read(&mut self, file: &str) -> Rc<Dict> {
         if let Some(known) = self.read.get(file) {
             return known.clone();
@@ -159,7 +169,7 @@ impl Collector<'_> {
         if !is_absolute(dir) {
             return vec![];
         }
-        self.files.push((dir.to_owned(), stamp(dir)));
+        self.watch(dir);
         let all = fs::read_dir(dir).into_iter().flatten().flatten();
         let names = all.filter_map(|x| x.file_name().into_string().ok());
         let files = names.filter(|n| n.ends_with(".md")).map(|n| join(&[dir, &n]));
@@ -176,7 +186,7 @@ impl Collector<'_> {
         if !is_absolute(file) {
             return Dict::new();
         }
-        self.files.push((file.to_owned(), stamp(file)));
+        self.watch(file);
         let Ok(found) = fs::symlink_metadata(file) else { return Dict::new() };
         let parsed = || -> Option<Dict> {
             let real = found.is_file().then(|| real(file).ok()).flatten()?;
@@ -698,6 +708,24 @@ mod tests {
         ] {
             assert_eq!(problem(&spec(v)), None);
         }
+    }
+    #[test]
+    fn missing_settings_share_one_directory_check_and_new_permissions_are_seen() {
+        let desk = Desk::new("missing-settings");
+        let w = world(&desk, &[]);
+        let a = agent(&desk);
+        let mut seen = Seen::default();
+        servers(&w, &a, &mut seen);
+        servers(&w, &a, &mut seen);
+        assert!(seen.stamps.contains_key(&desk.at("project/.codex")));
+        assert!(!seen.stamps.contains_key(&desk.at("project/.codex/config.toml")));
+        let visible =
+            || servers(&w, &a, &mut Seen::default()).routes.iter().any(|r| r.name == "new");
+        assert!(!visible());
+        let file = desk.write("project/.codex/config.toml", "[mcp_servers.new]\ncommand = 'own'\n");
+        assert!(visible());
+        fs::remove_file(file).unwrap();
+        assert!(!visible());
     }
     #[test]
     fn the_settings_of_all_clients_are_one_list() {

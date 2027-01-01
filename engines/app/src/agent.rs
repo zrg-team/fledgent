@@ -41,6 +41,7 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
             on_demand: None,
             auto_profiles: None,
             builds: None,
+            allow_more_skills: None,
             run_defaults: Default::default(),
         },
         profiles: Default::default(),

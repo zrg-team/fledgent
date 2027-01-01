@@ -1,3 +1,5 @@
+import { maxSkills021 } from '@fledgent/contracts'
+import { Notice } from '../components/Notice'
 import { ChevronDown, Play } from 'lucide-react'
 import { memo, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
@@ -107,3 +109,27 @@ export const AgentActions = memo(function AgentActions({ ctx, page }: { ctx: Ctx
     </>
   )
 })
+
+/** Give the user a choice before a manual batch or a background test can break an older window. */
+export function SkillWarning({ ctx }: { ctx: Ctx }) {
+  const { t } = useI18n()
+  const { a, send, working } = ctx
+  const skills = a.policy.skills ?? []
+  if (a.settings.allowMoreSkills || skills.length > maxSkills021) return null
+  if (skills.length < maxSkills021 && a.settings.allowMoreSkills !== false) {
+    const names = new Set(skills.map((s) => s.name))
+    for (const draft of a.documents?.drafts ?? []) names.add(draft.name)
+    if (a.trial?.skill) names.add(a.trial.skill.name)
+    if (names.size <= maxSkills021) return null
+  }
+  return (
+    <Notice kind="warn skillWarning">
+      <div className="between" role="alert">
+        <span>{t('errors.skillCompatibility')}</span>
+        <button className="btn small" disabled={working} onClick={() => send({ op: 'allowMoreSkills' })}>
+          {t('grow.allowMoreSkills')}
+        </button>
+      </div>
+    </Notice>
+  )
+}

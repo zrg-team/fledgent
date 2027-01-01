@@ -63,6 +63,17 @@ fn reserved(a: &Agent) -> isize {
 fn document_room(a: &Agent) -> isize {
     own_room(a) - reserved(a)
 }
+/// A project imported with more than twelve skills already needs the newer app.
+pub fn compatible_room(a: &Agent) -> isize {
+    let n = a.policy.skills().len();
+    let old = limit("maxSkills021");
+    let max = if n > old || a.settings.allow_more_skills == Some(true) {
+        limit("maxSkills")
+    } else {
+        old
+    };
+    max as isize - n as isize
+}
 pub fn own_room(a: &Agent) -> isize {
     let count = a.policy.skills().iter().filter(|s| s.auto == Some(true)).count();
     limit("maxOwnSkills") as isize - count as isize
@@ -715,6 +726,9 @@ pub fn apply(a: &mut Agent, draft: &Skill, rev: Option<f64>) -> Res<()> {
     }
     if skill.auto == Some(true) && previous.and_then(|s| s.auto) != Some(true) && own_room(a) <= 0 {
         return Err(fault!("skillLimit", most = limit("maxOwnSkills")));
+    }
+    if previous.is_none() && compatible_room(a) <= 0 {
+        return Err(fault!("skillCompatibility"));
     }
     if rev != Some(a.rev) {
         a.checkpoint();

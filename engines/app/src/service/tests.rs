@@ -1010,3 +1010,62 @@ fn release_one_written_rules_reach_clients_but_are_never_mined() {
     assert!(crate::rules::correction(rule).is_none());
     assert!(h.agent().propose(rule, crate::types::NoteSource::Agent, &[], None).is_err());
 }
+
+#[test]
+fn skill_thirteen_waits_for_the_warning_even_for_batches_and_background_work() {
+    let h = home("skill-warning");
+    let a = h.change(|a| {
+        a.policy.skills =
+            Some((0..11).map(|i| Skill { auto: None, ..skill(&format!("s{i}")) }).collect());
+        a.documents = Some(drafts(&["tea", "coffee"]));
+    });
+    let request = json!({"names":["tea","coffee"],"accept":true});
+    assert_eq!(h.problem("documentDraft", request.clone()), "skillCompatibility");
+    assert_eq!(h.agent(), a);
+    h.ask("documentDraft", json!({"names":["tea"],"accept":true})).unwrap();
+    let mut full = h.agent();
+    assert_eq!(full.policy.skills().len(), 12);
+    use crate::learning::documents::apply;
+    apply(&mut full, &skill("tea"), None).unwrap();
+    assert!(apply(&mut full, &skill("coffee"), None).unwrap_err().is("skillCompatibility"));
+    assert_eq!(
+        h.problem("testDrafts", json!({"names":["coffee"],"client":"claude"})),
+        "skillCompatibility"
+    );
+    h.ask("allowMoreSkills", json!({})).unwrap();
+    h.ask("documentDraft", request).unwrap();
+    assert_eq!(h.agent().policy.skills().len(), 13);
+    h.ask("removeSkill", json!({"name":"coffee"})).unwrap();
+    assert_eq!(h.agent().policy.skills().len(), 12);
+    assert_eq!(h.problem("rollback", json!({})), "skillCompatibility");
+    h.ask("allowMoreSkills", json!({})).unwrap();
+    h.ask("rollback", json!({})).unwrap();
+    assert_eq!(h.agent().policy.skills().len(), 13);
+}
+#[test]
+fn an_unchanged_list_still_detects_usage_workers_and_external_edits() {
+    let h = home("warm-list");
+    let a = h.change(|a| a.policy.skills = Some(vec![skill("tea")]));
+    let list = |seen: &str| {
+        js::parse(&h.app.rpc(json!({"op":"list","seen":seen}))).unwrap()["data"].take()
+    };
+    let first = list("");
+    let mark = first["mark"].as_str().unwrap();
+    assert_eq!(list(""), first);
+    // A second window without a mark still gets exactly the complete current answer.
+    let plain = js::parse(&h.app.projects().unwrap()).unwrap();
+    assert_eq!(plain["agents"], first["agents"]);
+    assert_eq!(mark, short(&h.app.projects().unwrap()));
+    assert_eq!(list(mark), json!({"unchanged":true}));
+    let other = crate::store::Store::open_in(&h.app.pool.dir).unwrap();
+    other.lease(&a.id, GENERATION).unwrap();
+    let awake = list(mark);
+    assert_eq!(awake["agents"][0]["awake"], true);
+    other.count(&a.id, &[crate::store::skill_version(&skill("tea"))], "loaded", "cli").unwrap();
+    let used = list(awake["mark"].as_str().unwrap());
+    assert_eq!(used["agents"][0]["usage"][0]["count"], 1);
+    other.commit(&a.id, |x| Ok(x.name = "changed".into())).unwrap();
+    assert_eq!(list(used["mark"].as_str().unwrap())["agents"][0]["name"], "changed");
+    other.db.execute("UPDATE agents SET body='{' WHERE id=?", [&a.id]).unwrap();
+    assert_eq!(list("")["unreadable"][0]["problem"]["code"], "projectJson");
+}

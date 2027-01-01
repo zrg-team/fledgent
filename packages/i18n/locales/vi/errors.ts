@@ -1,6 +1,7 @@
 import type { Translated } from '../../types'
 
 export const errors: Translated<'errors'> = {
+  skillCompatibility: 'Khi dự án có skill thứ 13, Fledgent 0.21.0 sẽ không liệt kê được bất kỳ dự án nào trong cùng thư mục dữ liệu. Hãy cập nhật tất cả các bản đang mở trước khi tiếp tục.',
   projectJson: 'Dữ liệu JSON của dự án đã lưu bị thiếu hoặc không hợp lệ.',
   projectName: 'Tên dự án đã lưu bị thiếu hoặc không hợp lệ.',
   projectData: 'Dữ liệu dự án đã lưu không đúng định dạng.',

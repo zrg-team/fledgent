@@ -2,7 +2,7 @@
 //! that do not are stopped. It runs in the background process, for the user and for an agent that
 //! learns by itself.
 use super::{
-    documents::{digest, judge, room, stop as take_away, updates, Became},
+    documents::{compatible_room, digest, judge, room, stop as take_away, updates, Became},
     runs::How,
     trial::{chance, try_skill},
 };
@@ -133,9 +133,9 @@ fn plan(a: &Agent, busy: &Busy, open: &Unproven) -> Vec<Job> {
 }
 fn available(a: &Agent, job: &Job) -> isize {
     if job.skill.auto == Some(true) || !job.asked {
-        room(a)
+        room(a).min(compatible_room(a))
     } else {
-        limit("maxSkills") as isize - a.policy.skills().len() as isize
+        compatible_room(a)
     }
 }
 /// The next skill with a place for it. The user gets an answer also when there is none.
@@ -375,6 +375,9 @@ impl Work<'_> {
         let (world, tested) = (self.app.world, &job.skill);
         let mut a = self.agent()?;
         if !updates(&a, &tested.name) && available(&a, job) <= 0 {
+            if a.policy.skills().len() == limit("maxSkills021") && compatible_room(&a) == 0 {
+                return Err(fault!("skillCompatibility"));
+            }
             let most = if tested.auto == Some(true) { "maxOwnSkills" } else { "maxSkills" };
             return Err(fault!("skillLimit", most = limit(most)));
         }

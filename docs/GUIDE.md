@@ -386,11 +386,13 @@ Skills you made about a topic of your own are never updated or deleted. When a d
 - When there are three new examples, a client you are signed in to tests a new skill. This uses your plan: up to 24 short questions, at most once a day. The project keeps the skill only if the answers are better with it.
 - The skill is deleted when its check commands are no longer in `package.json`.
 
-A project can hold 64 skills. Fledgent learns up to 12 of them automatically, marked **auto** on **Grown**. Skills you add by hand leave those places free. When learning from documents, Fledgent reserves one place for a skill from sessions. The **Map** shows how many sections are waiting.
+A project can hold 64 skills. At 12, Fledgent pauses new additions, including automatic ones. You can still update existing skills. A warning also appears before adding a batch that would take you over 12. **With even one project at 13 skills, Fledgent 0.21.0 cannot list any project in the same home.** Update every copy before choosing **Allow more than 12 skills** on **Grown**. The choice applies to this project. If the count later returns to 12 or fewer, the warning applies again.
+
+Fledgent learns up to 12 skills automatically, marked **auto** on **Grown**. Skills you add by hand leave those places free. When learning from documents, Fledgent reserves one place for a skill from sessions. The **Map** shows how many sections are waiting.
 
 An explicit rule in a file you select with `fledgent resource RULES.md` can include backticks, links and braces. For example, write ``Rule: Run `npm test` before changing {project}.`` on one line. Keep it to 8–240 characters and leave out private information. Fledgent still filters out code and links when it looks for rules in sessions.
 
-**Undo** takes you back up to ten steps. On the next save, Fledgent moves those steps into a separate table in `agents.db`. History stays in the project. You can share a home with 0.21.0 while projects stay within its 12-skill limit. That version can undo its own new changes. Use the newer app to reach earlier steps and to include changes saved by either version.
+**Undo** takes you back up to ten steps. The first time the new app opens your home, it moves those steps into a separate table in `agents.db` for all readable projects. You do not need to save them. History stays in each project. You can share a home with 0.21.0 while projects stay within its 12-skill limit. If an older window has an outdated copy, reload the project before saving. That version can undo its own new changes. Use the newer app to reach earlier steps and to include changes saved by either version.
 
 The background process runs while the computer is on, and starts again when you open Fledgent.
 

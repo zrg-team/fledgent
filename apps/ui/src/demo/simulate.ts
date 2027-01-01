@@ -7,6 +7,7 @@ import {
   emptyScan,
   isRunning,
   minExamples,
+  maxSkills021,
   builtins,
   presetOf,
   type Note,
@@ -395,6 +396,19 @@ export function simulate(r: Request) {
   }
   if ('id' in r) {
     const a = db.agents.find((x) => x.id === r.id)!
+    const skills = a.policy.skills ?? []
+    if (!a.settings.allowMoreSkills && skills.length <= maxSkills021) {
+      const names = new Set(skills.map((s) => s.name))
+      if (r.op === 'testDrafts' || (r.op === 'documentDraft' && r.accept))
+        for (const name of r.names) names.add(name)
+      if (r.op === 'resolve' && r.accept && a.trial?.skill) names.add(a.trial.skill.name)
+      if (names.size > maxSkills021) throw new AppError('skillCompatibility')
+    }
+    if (r.op === 'allowMoreSkills') {
+      a.settings.allowMoreSkills = true
+      a.version++
+      return structuredClone(db)
+    }
     if (r.op === 'setIcon') {
       if (r.icon) a.icon = r.icon
       else delete a.icon
@@ -576,6 +590,12 @@ export function simulate(r: Request) {
     }
     if (r.op === 'install') a.profiles[r.client].state = 'ready'
     if (r.op === 'rollback' && stack.length) {
+      if (
+        !a.settings.allowMoreSkills &&
+        skills.length <= maxSkills021 &&
+        (stack.at(-1)?.policy.skills?.length ?? 0) > maxSkills021
+      )
+        throw new AppError('skillCompatibility')
       Object.assign(a, stack.pop()!)
       a.rev++
     }
@@ -641,6 +661,8 @@ export function simulate(r: Request) {
               : named,
     })
     // It decides what a page shows, and nothing that an agent knows.
+    if (skills.length > maxSkills021 && (a.policy.skills?.length ?? 0) <= maxSkills021)
+      a.settings.allowMoreSkills = false
     if (r.op === 'builds') a.events.shift()
     undo.set(a.id, stack)
     a.canUndo = !!stack.length

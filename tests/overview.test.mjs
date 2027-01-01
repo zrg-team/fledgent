@@ -8,10 +8,11 @@ const { outputFiles } = await build({
     contents: [
       "import { renderToStaticMarkup } from 'react-dom/server.edge'",
       "import { I18nProvider } from './i18n/I18nProvider'",
+      "import { SkillWarning } from './app/AgentHeader'",
       "import { Projects } from './features/projects/Projects'",
       "import { AgentNode } from './features/grown/AgentNode'",
       'export const draw = (node, props) => {',
-      "  const Component = node === 'projects' ? Projects : AgentNode",
+      "  const Component = node === 'warning' ? SkillWarning : node === 'projects' ? Projects : AgentNode",
       '  return renderToStaticMarkup(<I18nProvider><Component {...props}/></I18nProvider>)',
       '}',
       "export * from './features/grown/growing'",
@@ -54,9 +55,7 @@ const {
   progressOf,
   recent,
   loadLocale,
-} = await import(
-  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
-)
+} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 await loadLocale('en')
 const t = createTranslator('en')
 
@@ -175,10 +174,7 @@ test('Grown shows all 24 skills, including the ones added by hand', () => {
 })
 
 test('a rule is a skill like the others, and waits only while nothing is automatic', () => {
-  const pending = [
-    note('b', 'Use pnpm.'),
-    note('a', 'Dates in UTC.', { source: 'agent', sessions: [] }),
-  ]
+  const pending = [note('b', 'Use pnpm.'), note('a', 'Dates in UTC.', { source: 'agent', sessions: [] })]
   assert.deepEqual(says(project({ pending })), [
     ['rule-a', 'ready', false],
     ['rule-b', 'ready', false],
@@ -259,4 +255,29 @@ test('what waits has a row on the map, and a wire never ends at a skill without 
   assert.ok(rowsOf(skills, folds(['in-skill-' + hidden[0].key])).shown.includes(hidden[0]))
   assert.equal(rowsOf(skills, folds(['skills'])).hidden.length, 0)
   assert.deepEqual(endsOf([], [], folds([])), ['skills~'])
+})
+
+test('the compatibility warning comes before skill 13, including a batch, in both languages', async () => {
+  const render = (count, drafts = [], allowed = undefined) => {
+    const skills = Array.from({ length: count }, (_, i) => ({ name: 's' + i }))
+    const a = {
+      policy: { skills },
+      settings: { allowMoreSkills: allowed },
+      documents: { drafts: drafts.map((name) => ({ name })) },
+    }
+    return draw('warning', { ctx: { a } })
+  }
+  assert.equal(render(11, ['s0', 'new']), '')
+  assert.match(render(12), /0\.21\.0/)
+  assert.match(render(12), /<button/)
+  assert.match(render(11, ['a', 'b']), /0\.21\.0/)
+  assert.equal(render(12, [], true), '')
+  assert.equal(render(13), '')
+  await loadLocale('vi')
+  for (const locale of ['en', 'vi']) {
+    const warning = createTranslator(locale)('errors.skillCompatibility')
+    assert.match(warning, /0\.21\.0/)
+    assert.match(warning, /13/)
+    assert.match(warning, locale === 'vi' ? /dự án/ : /projects/)
+  }
 })
