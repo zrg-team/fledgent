@@ -84,6 +84,9 @@ pub struct Get {
     /// The command for Windows needs Bash.
     #[serde(default)]
     pub bash: bool,
+    /// Variables that keep it from asking about something else at its end.
+    #[serde(default)]
+    pub quiet: IndexMap<String, String>,
     /// Where its program is then, with `{home}` and `{local}` for folders of the user.
     pub folder: Both,
     pub services: Vec<Account>,

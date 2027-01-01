@@ -94,21 +94,49 @@ fn in_powershell(world: &World, command: &str) -> Start {
 pub fn installer(world: &World, client: Client) -> Res<Start> {
     let get = get(client)?;
     let command = get.install.here();
-    if WINDOWS && !get.bash {
-        Ok(in_powershell(world, command))
-    } else {
-        in_bash(world, command)
-    }
+    let mut start =
+        if WINDOWS && !get.bash { in_powershell(world, command) } else { in_bash(world, command)? };
+    start.env.extend(get.quiet.clone());
+    Ok(start)
 }
 /// A folder that no program of a client is in. Nothing here is about a project.
 fn program(world: &World, client: Client) -> Res<Vec<String>> {
     executable(world, &world.data, client, &world.data)
 }
+fn login(client: Client, service: &str) -> Res<&'static [String]> {
+    let found = get(client)?.services.iter().find(|x| x.id == service);
+    Ok(&found.ok_or_else(|| fault!("invalidInput"))?.login)
+}
 /// Its own way to sign in with this account. The user does it there, and this app learns nothing of it.
 pub fn sign_in(world: &World, client: Client, service: &str) -> Res<Start> {
-    let found = get(client)?.services.iter().find(|x| x.id == service);
-    let login = &found.ok_or_else(|| fault!("invalidInput"))?.login;
+    let login = login(client, service)?;
     Ok(Start { run: [&*program(world, client)?, login].concat(), env: vec![] })
+}
+/// A program the way somebody writes it in a terminal: PowerShell on Windows, where the same line also
+/// works in the older one unless there is a space in it.
+fn written(world: &World, file: &str) -> String {
+    let simple = |text: &str| text.chars().all(|c| c.is_alphanumeric() || "/\\:._-".contains(c));
+    if WINDOWS {
+        let file = file.replace('/', "\\");
+        return if simple(&file) { file } else { format!("& '{}'", file.replace('\'', "''")) };
+    }
+    match file.strip_prefix(&*world.home).filter(|rest| rest.starts_with('/') && simple(rest)) {
+        Some(rest) => format!("~{rest}"),
+        None if simple(file) => file.to_owned(),
+        None => format!("'{}'", file.replace('\'', "'\\''")),
+    }
+}
+/// The same as a line for a terminal of the user. One that was open before the installer ran does not
+/// know the new folder, and not every installer tells the next ones, so the program has it in front.
+pub fn sign_in_line(world: &World, client: Client, service: &str) -> Res<String> {
+    let login = login(client, service)?.join(" ");
+    program(world, client)?;
+    let names = ["", ".exe", ".cmd"].map(|end| format!("{client}{end}"));
+    let names: Vec<&str> = names.iter().map(|x| &**x).skip(usize::from(WINDOWS)).collect();
+    let file = on_path(world, &names).into_iter().next().unwrap_or_default();
+    let new = folders(world).iter().any(|dir| dirname(&file) == *dir);
+    let name = if new { written(world, &file) } else { client.to_string() };
+    Ok(format!("{name} {login}"))
 }
 /// Whether somebody is signed in. What else the client says about the account goes no further.
 pub fn signed_in(world: &World, client: Client) -> Res<bool> {
@@ -170,6 +198,30 @@ mod tests {
         assert!(all.iter().all(|dir| dir.starts_with(&desk.0)) && !all.is_empty());
     }
     #[test]
+    fn a_terminal_of_the_user_can_run_what_is_new() {
+        let desk = Desk::new("get-line");
+        let w = reached(world(&desk, &[("PATH", &desk.at("first"))]));
+        for client in Client::ALL.iter().copied() {
+            let Some(get) = &facts(client).get else { continue };
+            let dir = get.folder.here().replace("{home}", &desk.0);
+            let file = file_in(&dir.replace("{local}", &desk.at("AppData/Local")), client);
+            stand_in(&file);
+            sleep(MOMENT);
+            let line = sign_in_line(&w, client, &get.services[0].id).unwrap();
+            let login = get.services[0].login.join(" ");
+            assert_eq!(line, format!("{} {login}", written(&w, &file)));
+            assert!(line.contains(if WINDOWS { "\\" } else { "~/" }));
+        }
+        let says = |file: &str| written(&w, file);
+        if WINDOWS {
+            assert_eq!(says("C:/Users/Zoë/.local/bin/a.exe"), r"C:\Users\Zoë\.local\bin\a.exe");
+            assert_eq!(says("C:/Users/J O'Neil/a.exe"), r"& 'C:\Users\J O''Neil\a.exe'");
+        } else {
+            assert_eq!(says(&desk.at("bin/a")), "~/bin/a");
+            assert_eq!(says("/opt/it's/a"), r"'/opt/it'\''s/a'");
+        }
+    }
+    #[test]
     fn the_command_that_was_shown_runs() {
         let desk = Desk::new("get-command");
         let w = world(&desk, &[("PATH", "/usr/bin"), ("ProgramFiles", &desk.at("programs"))]);
@@ -181,6 +233,7 @@ mod tests {
             }
             let start = installer(&w, client).unwrap();
             assert_eq!(start.run.last().unwrap(), get.install.here());
+            assert!(get.quiet.iter().all(|(k, v)| start.env.contains(&(k.clone(), v.clone()))));
             assert!(get.install.here().contains("https://"));
             // Somebody has to be able to sign in, and only with an account that the client names.
             stand_in(&file_in(&desk.at("usr"), client));
@@ -190,6 +243,10 @@ mod tests {
             let run = sign_in(&w, client, &account.id).unwrap().run;
             assert!(run.ends_with(&account.login) && run.len() == 1 + account.login.len());
             assert!(sign_in(&w, client, "--help").unwrap_err().is("invalidInput"));
+            // A terminal finds it by its name.
+            let line = format!("{client} {}", account.login.join(" "));
+            assert_eq!(sign_in_line(&w, client, &account.id).unwrap(), line);
+            assert!(sign_in_line(&w, client, "; whoami").unwrap_err().is("invalidInput"));
         }
     }
 }

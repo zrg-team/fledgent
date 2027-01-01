@@ -2,6 +2,7 @@
 // browser tests it needs a build and Playwright.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { home, until } from './home.mjs'
@@ -9,6 +10,7 @@ import { maker } from './maker.mjs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
 const ui = path.resolve('dist/ui')
+const win = process.platform === 'win32'
 
 /** The page of the app. Its questions go to the process of this home. */
 async function open(t) {
@@ -87,6 +89,19 @@ test('the page installs a client and signs in, and says what did not work', asyn
   connect()
   await button('Try again').click()
   await title('Sign in with OpenCode')
+  // In their own terminal, which does not know the new folder yet. Nothing runs here meanwhile.
+  await says('Waiting for you to sign in. This page then continues by itself.')
+  const line = await page.locator('.obRuns code').innerText()
+  assert.match(
+    line,
+    win
+      ? /^\S+\\\.opencode\\bin\\opencode\.cmd auth login$/
+      : /^~\/\.opencode\/bin\/opencode auth login$/,
+  )
+  assert.equal(await page.locator('.terminalBox').count(), 0)
+  await shot('own-terminal')
+
+  await button('Sign in here').click()
   await prints(3, 'Press Enter')
   await page.keyboard.press('q')
   await says('You are not signed in yet.')
@@ -106,6 +121,29 @@ test('the page installs a client and signs in, and says what did not work', asyn
     return all.every((x) => !x.ok)
   }, 'the terminals to close')
   assert.deepEqual(errors, [])
+})
+
+test('both commands can run in a terminal of the user, and the page goes on', async (t) => {
+  const { w, connect, page, button, title, errors, terminals } = await open(t)
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await title('Use the AI you already have')
+  const self = win ? 'You can also run it in Git Bash.' : 'You can also run it yourself.'
+  await page.locator('.obRuns').getByText(self).waitFor()
+  // Coming back without it changes nothing.
+  await back()
+  await page.waitForTimeout(600)
+  await title('Use the AI you already have')
+  connect()
+  w.install()
+  await back()
+  await title('Sign in with OpenCode')
+  await page.locator('.obRuns code').waitFor()
+  // What the client keeps once somebody is signed in. Nobody comes back to the page this time.
+  fs.writeFileSync(path.join(w.env.FLEDGENT_HOME, 'signed'), '')
+  await title('Open your project')
+  await page.getByText('OpenCode is ready. Now choose the folder of your project.').waitFor()
+  assert.deepEqual([terminals, errors], [[], []])
+  assert.ok(await button('Install one').isHidden())
 })
 
 test('nobody has to install anything, and can still do it later', async (t) => {

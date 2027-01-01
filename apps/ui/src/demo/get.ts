@@ -15,6 +15,13 @@ const installed = new Set<Client>(clients.filter((c) => some.split(',').includes
   signedIn = new Set<Client>()
 export const isInstalled = (client: Client) => !without || installed.has(client)
 export const sampleSignedIn = async (client: Client) => signedIn.has(client)
+/** Nobody can run it here, so after a while it is as if somebody had. */
+export async function sampleSignInLine(client: Client, service: string) {
+  const get = getFacts[client],
+    login = get?.services.find((x) => x.id === service)?.login ?? []
+  setTimeout(() => signedIn.add(client), 9000)
+  return [get?.folder.unix.replace('{home}', '~') + '/' + client, ...login].join(' ')
+}
 
 const grey = (text: string) => `\x1b[90m${text}\x1b[0m\r\n`
 const good = (text: string) => `\x1b[32m✓\x1b[0m ${text}\r\n`

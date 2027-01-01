@@ -699,6 +699,8 @@ export type Ask =
   | { op: 'machine' }
   /** Whether somebody is signed in to an installed client. The client itself answers, in seconds. */
   | { op: 'signedIn'; client: Client }
+  /** The line that signs somebody in with a client, for a terminal of their own. */
+  | { op: 'signInLine'; client: Client; service: string }
   | NearbyAsk
   | GuideAsk
   | SyncAsk

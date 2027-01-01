@@ -1,6 +1,6 @@
 import type { GetFacts } from '../types'
 
-// Checked with version 2.1.358, like the two commands to sign in and to ask about it.
+// Checked with version 2.1.358 on an empty Linux, like the two commands to sign in and to ask about it.
 export const claude = {
   page: 'https://claude.com/product/claude-code',
   mark: [

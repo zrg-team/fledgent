@@ -280,6 +280,9 @@ export const machineInfo = async (): Promise<Machine> =>
 /** Whether somebody is signed in to an installed client. The client itself says so. */
 export const isSignedIn = async (client: Client): Promise<boolean> =>
   demo ? sample.sampleSignedIn(client) : ask<boolean>({ op: 'signedIn', client })
+/** What the user writes in a terminal of their own to sign in with it. */
+export const signInLine = async (client: Client, service: string): Promise<string> =>
+  demo ? sample.sampleSignInLine(client, service) : ask<string>({ op: 'signInLine', client, service })
 
 /** Both lists are asked for all the time, so only what is new in them comes over. */
 const mine = new Latest(

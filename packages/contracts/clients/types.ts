@@ -100,6 +100,8 @@ export type GetFacts = {
   install: Both
   /** The command for Windows needs Bash, too. */
   bash?: true
+  /** Settings of the installer itself, so that it ends without a question about something else. */
+  quiet?: Readonly<Record<string, string>>
   /** Where that puts its program. `{home}` and `{local}` are the folders of the user. */
   folder: Both
   /**

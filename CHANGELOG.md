@@ -5,7 +5,7 @@ The part of a version is shown in the app before people update to it, so it is a
 ## 0.21.0
 
 - **The window opens without a flash.** It has the colors of your theme from its first moment, and the page appears in it softly. Nothing is white and nothing jumps any more, also when you open it with the icon beside the clock.
-- **Use the AI you already have, at no extra AI cost and without an API key.** If your computer has no client yet, **Add project** sets one up: OpenCode, Claude Code or Codex. Each has a link to the page of its maker. Fledgent installs it with the official command, which you see before it runs, and you sign in right there with your own account.
+- **Use the AI you already have, at no extra AI cost and without an API key.** If your computer has no client yet, **Add project** sets one up: OpenCode, Claude Code or Codex. Each has a link to the page of its maker. Fledgent installs it with the official command, which you see before it runs. You sign in with your own account in your own terminal, and Fledgent goes on by itself. You can also do it right there.
 - **Only the clients that you have.** Wherever you choose a client, only those on this computer are in the list, and with a single one you are not asked at all. Filters still show a client that has left sessions, costs or memories.
 - **The picture for a new project shows real names.** GitHub Copilot, pi, Cursor and goose stand where made-up clients were, as examples of what could be next.
 - **Keep tasks out of source control.** Agents can still edit files in `.tasks/`. Fledgent can set up a local Git exclusion or check an existing SVN rule. The menu explains when this option is unavailable.

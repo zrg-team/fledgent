@@ -28,7 +28,7 @@ mod watch;
 use crate::{
     clients::{
         choice::{present, suggested},
-        get::signed_in,
+        get::{sign_in_line, signed_in},
         guides::guides,
         profile::{freehand, guide, status, uninstall, Freehand, Status},
         routes::{servers, Route, Seen},
@@ -502,6 +502,12 @@ impl Service {
                 let client = Client::deserialize(&raw["client"]);
                 let client = client.map_err(|_| fault!("invalidInput"))?;
                 return told(&signed_in(&self.world, client)?);
+            }
+            "signInLine" => {
+                let fault = |_| fault!("invalidInput");
+                let client = Client::deserialize(&raw["client"]).map_err(fault)?;
+                let service = String::deserialize(&raw["service"]).map_err(fault)?;
+                return told(&sign_in_line(&self.world, client, &service)?);
             }
             "guides" => return told(&guides(&self.world, &self.agent(&id)?.root)),
             "syncLook" => {

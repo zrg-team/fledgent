@@ -8,7 +8,8 @@ import { Notice } from '../../components/Notice'
 import { Terminal } from '../../components/Terminal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names, ownText } from '../../lib/clients'
-import { isSignedIn, machineInfo, terminal } from '../../services/api'
+import { useSteady } from '../../lib/useSteady'
+import { isSignedIn, machineInfo, signInLine, terminal } from '../../services/api'
 
 /** What can be set up: each client with the accounts that work with it. */
 const accounts = every.flatMap((client) => {
@@ -17,14 +18,14 @@ const accounts = every.flatMap((client) => {
 })
 type Account = (typeof accounts)[number]
 const first = accounts.find((x) => x.get.first) ?? accounts[0]!
-/** What goes on: the installer runs, the user signs in, or the client is asked whether they are. */
-type Step = 'install' | 'signIn' | 'check'
-
 /**
- * For a computer without any client. It shows the clients that people know, the plans that they may
- * have already, and the page of each maker. Then the installer of the maker runs in a terminal that they see, and after it the
- * client's own way to sign in.
+ * What goes on: the installer runs, the user signs in with a terminal of their own or with one on this
+ * page, or the client is asked whether they are.
  */
+type Step = 'install' | 'own' | 'signIn' | 'check'
+/** Each time the program of the client starts, so it is not asked all the time. */
+const again = 4000
+
 const Mark = ({ paths }: { paths: readonly string[] }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true">
     {paths.map((d) => (
@@ -40,6 +41,11 @@ const Out = ({ to, children }: { to: string; children: string }) => (
   </a>
 )
 
+/**
+ * For a computer without any client. It shows the clients that people know, the plans that they may have
+ * already, and the page of each maker. Then the installer of the maker runs in a terminal that they see.
+ * They sign in with a terminal of their own, so that it is plain that Fledgent has no part in it, or here.
+ */
 export function GetClient({
   windows,
   copy,
@@ -56,6 +62,7 @@ export function GetClient({
   const [chosen, choose] = useState<Account>(first),
     [step, go] = useState<Step>(),
     [shown, show] = useState<string>(),
+    [line, write] = useState<string>(),
     [failed, fail] = useState<'install' | 'signIn'>(),
     [problem, say] = useState<Text>('')
   /** The terminal that runs now. Nobody would see it after this page, so it ends with it. */
@@ -92,6 +99,74 @@ export function GetClient({
       fail(next)
     }
   }
+  /** What the user does in a terminal of their own. Without its line they can still do it here. */
+  async function outside({ client, id }: Account) {
+    drop()
+    show(undefined)
+    fail(undefined)
+    say('')
+    go('own')
+    try {
+      const line = await signInLine(client, id)
+      if (alive.current) write(line)
+    } catch (e) {
+      if (alive.current) say(toText(e))
+    }
+  }
+  /** It is there already, because they have installed it in a terminal of their own. */
+  async function take(found: Account) {
+    choose(found)
+    go('check')
+    const signed = await isSignedIn(found.client).catch(() => false)
+    if (!alive.current) return
+    if (signed) done(found.client)
+    else void outside(found)
+  }
+  const now = useSteady({
+    take,
+    async find() {
+      const { clients } = await machineInfo()
+      return [chosen, ...accounts].find((x) => clients[x.client])
+    },
+    signed: () => isSignedIn(chosen.client),
+    done: () => done(chosen.client),
+  })
+  useEffect(() => {
+    if (step && step !== 'own') return
+    let gone = false,
+      asks = false,
+      missed = false,
+      timer: ReturnType<typeof setTimeout> | undefined
+    async function check() {
+      clearTimeout(timer)
+      if (gone) return
+      // The answer on its way can be from before they came back.
+      if (asks) return void (missed = true)
+      asks = true
+      missed = false
+      try {
+        if (!step) {
+          const found = await now.find()
+          if (found && !gone) void now.take(found)
+        } else if (!document.hidden && (await now.signed()) && !gone) return now.done()
+      } catch {
+        // The next time can be better, and both ways to go on are still there.
+      } finally {
+        asks = false
+      }
+      if (missed) return void check()
+      if (step && !gone) timer = setTimeout(check, again)
+    }
+    if (step) timer = setTimeout(check, again)
+    // Whoever comes back from the terminal does not have to wait.
+    const back = () => void check()
+    window.addEventListener('focus', back)
+    return () => {
+      gone = true
+      clearTimeout(timer)
+      window.removeEventListener('focus', back)
+    }
+  }, [step])
   /** What a command says at its end can mean anything, so the computer and the client are asked. */
   async function ended(id: string, account: Account) {
     if (id !== open.current) return
@@ -104,7 +179,7 @@ export function GetClient({
       if (!alive.current || id !== open.current) return
       if (signed) return done(client)
       // Right after installing, this is simply what comes next.
-      if (was === 'install') return void run('signIn', account)
+      if (was === 'install') return void outside(account)
       go('signIn')
       fail('signIn')
     } catch (e) {
@@ -152,7 +227,8 @@ export function GetClient({
         </div>
         <div className="obRuns" key={chosen.key}>
           <p>
-            {t('setup.getRuns', { client: names[chosen.client] })}
+            {t('setup.getRuns', { client: names[chosen.client] })}{' '}
+            {t(windows && chosen.get.bash ? 'setup.getRunsBash' : 'setup.getRunsSelf')}
             <Out to={chosen.get.site}>{t('setup.getDocs')}</Out>
           </p>
           <CopyLine text={chosen.get.install[windows ? 'windows' : 'unix']} copy={copy} />
@@ -170,7 +246,8 @@ export function GetClient({
     )
 
   const { client } = chosen,
-    installs = step === 'install'
+    installs = step === 'install',
+    own = step === 'own'
   const steps = [
     { text: t('setup.getInstall', { client: names[client] }), done: !installs, now: installs },
     {
@@ -191,7 +268,15 @@ export function GetClient({
             { client: names[client] },
           )}
         </h1>
-        {failed !== 'install' && <p>{t(installs ? 'setup.getInstallingSub' : 'setup.getSigningSub')}</p>}
+        {failed !== 'install' && (
+          <p>
+            {installs
+              ? t('setup.getInstallingSub')
+              : own
+                ? t('setup.getOwnSub', { client: names[client] })
+                : t('setup.getSigningSub')}
+          </p>
+        )}
       </header>
       <ol className="obGetSteps">
         {steps.map((x) => (
@@ -205,6 +290,15 @@ export function GetClient({
           </li>
         ))}
       </ol>
+      {own && line && (
+        <div className="obRuns">
+          <p>
+            {t(windows ? 'setup.getOwnWindows' : 'setup.getOwnRun')}
+            <Out to={chosen.get.site}>{t('setup.getDocs')}</Out>
+          </p>
+          <CopyLine text={line} copy={copy} />
+        </div>
+      )}
       {shown && (
         <Terminal
           key={shown}
@@ -216,7 +310,7 @@ export function GetClient({
         />
       )}
       <div className="obGetEnd" role="status">
-        {failed ? (
+        {failed || problem ? (
           <Notice kind="warn">
             {problem
               ? translateText(problem, t)
@@ -225,7 +319,7 @@ export function GetClient({
                 })}
           </Notice>
         ) : (
-          step === 'check' && <p>{t('setup.getChecking')}</p>
+          (own || step === 'check') && <p>{t(own ? 'setup.getWaiting' : 'setup.getChecking')}</p>
         )}
       </div>
       <div className="obActs">
@@ -235,6 +329,7 @@ export function GetClient({
             onClick={() => {
               drop()
               show(undefined)
+              say('')
               go(undefined)
               fail(undefined)
             }}
@@ -245,6 +340,16 @@ export function GetClient({
         {!installs && (
           <button className="btn ghost obLarge" onClick={() => done(client)}>
             {t('setup.getLater')}
+          </button>
+        )}
+        {own && (
+          <button className="btn obLarge" onClick={() => void run('signIn', chosen)}>
+            {t('setup.getHere')}
+          </button>
+        )}
+        {step === 'signIn' && (
+          <button className="btn ghost obLarge" onClick={() => void outside(chosen)}>
+            {t('setup.getOwn')}
           </button>
         )}
         {failed && (

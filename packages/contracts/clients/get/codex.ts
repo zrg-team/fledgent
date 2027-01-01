@@ -1,6 +1,6 @@
 import type { GetFacts } from '../types'
 
-// Checked with version 0.180.0, like the two commands to sign in and to ask about it.
+// Checked with version 0.180.0 on an empty Linux, like the two commands to sign in and to ask about it.
 export const codex = {
   page: 'https://openai.com/codex/',
   mark: [
@@ -11,6 +11,8 @@ export const codex = {
     windows: 'irm https://chatgpt.com/codex/install.ps1 | iex',
     unix: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
   },
+  // In a terminal it would ask at the end whether it should start Codex, and wait for the answer.
+  quiet: { CODEX_NON_INTERACTIVE: '1' },
   folder: { windows: '{local}/Programs/OpenAI/Codex/bin', unix: '{home}/.local/bin' },
   services: [
     {

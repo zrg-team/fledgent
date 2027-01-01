@@ -1,5 +1,7 @@
 // The maker of a client and its installer, for the tests on a computer without any client.
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import path from 'node:path'
 
 const win = process.platform === 'win32'
 /** Stands in for the client. Enter in its terminal signs somebody in, and any other key gives up. */
@@ -44,5 +46,19 @@ export function maker(w) {
     `#!/bin/sh\n[ "$*" = "-fsSL https://opencode.ai/v2/install" ] || exit 9\n[ -d '${own}/broken' ] && { echo 'No network' >&2; exit 6; }\ncat '${own}/script.sh'\n`,
     0o755,
   )
+  /** The user runs the installer in a terminal of their own. */
+  w.install = () =>
+    execFileSync(
+      win ? path.resolve('dist/bash/usr/bin/bash.exe') : 'bash',
+      [path.join(w.base, 'script.sh')],
+      {
+        env: {
+          ...w.env,
+          HOME: own,
+          PATH: (win ? path.resolve('dist/bash/usr/bin') + ';' : '') + w.env.PATH,
+        },
+        windowsHide: true,
+      },
+    )
   return () => fs.rmdirSync(broken)
 }

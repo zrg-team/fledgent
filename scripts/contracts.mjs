@@ -148,6 +148,7 @@ export async function contractList(plugins = []) {
         get = from && {
           install: from.install,
           bash: from.bash,
+          quiet: from.quiet,
           folder: from.folder,
           services: from.services.map(({ id, login }) => ({ id, login })),
           check: from.check,

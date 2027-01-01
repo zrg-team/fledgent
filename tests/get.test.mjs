@@ -48,6 +48,10 @@ test('the first client is installed, and somebody signs in with it', async (t) =
   assert.deepEqual([after.client, after.clients.opencode], ['opencode', true])
   assert.equal(await ask({ op: 'signedIn', client: 'opencode' }), false)
 
+  // The same for a terminal of the user, which does not know the new folder.
+  const line = await ask({ op: 'signInLine', client: 'opencode', service: 'other' })
+  assert.match(line, /^\S+[\\/]\.opencode[\\/]bin[\\/]opencode(\.cmd)? auth login$/)
+
   const login = await ask({ ...get, service: 'other' })
   await read(login, 'Press Enter')
   // It belongs to no project, so no list of sessions has it.
@@ -89,4 +93,6 @@ test('only what a client names itself can run', async (t) => {
   assert.equal(await code({ op: 'terminalGet', client: 'nobody' }), 'invalidInput')
   assert.equal(await code({ op: 'terminalGet', client: 'opencode', command: 'whoami' }), 'invalidInput')
   assert.equal(await code({ op: 'signedIn', client: 'nobody' }), 'invalidInput')
+  for (const service of ['--help', '; whoami', undefined])
+    assert.equal(await code({ op: 'signInLine', client: 'opencode', service }), 'invalidInput')
 })

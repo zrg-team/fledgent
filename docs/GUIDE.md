@@ -137,8 +137,8 @@ If none of Claude Code, Codex and OpenCode is on your computer, **Add project** 
    | [Codex](https://openai.com/codex/) | Your ChatGPT plan | Included in Plus, Pro, Business, Edu and Enterprise |
    | [OpenCode](https://opencode.ai/) | GitHub Copilot, Google, Azure, Amazon Bedrock, models on your computer and many more | It asks for your provider when you sign in. GitHub Copilot works with every plan that has Copilot Chat, also the free one. Some other providers need a key of their own, which you give to OpenCode |
 
-2. **See the command, and set it up.** It is the one from the maker of the tool. It runs in a terminal on the page, so you can follow it.
-3. **Sign in.** This starts by itself in the same place, and most tools open a page in your browser. Your login stays in the tool. Fledgent only asks it whether somebody is signed in.
+2. **See the command, and set it up.** It is the one from the maker of the tool. It runs in a terminal on the page, so you can follow it. Fledgent only tells the installer of Codex not to ask whether it should start Codex. You can also run it in a terminal of your own, and the page goes on when you come back. On Windows, the command of OpenCode needs Git Bash for that.
+3. **Sign in, in your own terminal.** Copy the command from the page and run it, on Windows in PowerShell. Most tools then open a page in your browser. So your login stays between you and the tool. Fledgent only asks the tool every few seconds whether somebody is signed in, and the page goes on by itself. If you prefer, **Sign in here** does the same in a terminal on the page.
 
 If something does not work, the terminal says why. You can try again, choose another one, or sign in later. **Continue without one** adds the project first, and **Install one** brings you back.
 
