@@ -15,7 +15,6 @@ import { Evidence, type Selection } from './Evidence'
 import { Overview } from './Overview'
 import { activity, compare, type Breakdown } from './outcomes'
 import { useOutcomes } from './useOutcomes'
-import './productivity.css'
 
 export function AgentProductivity({ ctx }: { ctx: Ctx }) {
   return <Productivity ctx={ctx} project={ctx.a.id} />

@@ -61,6 +61,11 @@ test('the page starts without the parts that are not needed yet', () => {
   assert.doesNotMatch(code, /xterm-viewport/)
 })
 
+test('lazy pages use only the shared stylesheet', () => {
+  assert.deepEqual(parts.filter((name) => name.endsWith('.css')), [])
+  assert.match(read('app.css'), /\.prodHero\b/)
+})
+
 test('the preview is one file that works by itself', () => {
   const preview = fs.readFileSync('dist/preview.html', 'utf8')
   const outside = preview.slice(0, preview.indexOf('<style>')) + preview.slice(-200)

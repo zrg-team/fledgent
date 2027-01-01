@@ -28,6 +28,7 @@
 @import './guides.css';
 @import './flow.css';
 @import './report.css';
+@import '../features/productivity/productivity.css';
 @import './costs.css';
 @import './storage.css';
 @import './memory.css';

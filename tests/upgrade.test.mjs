@@ -85,7 +85,8 @@ test('a program that starts while another one writes to a new database waits for
   ok(['init', '--name', 'my-agent', '--client', 'claude'], { FLEDGENT_HOME: home })
   const writer = new DatabaseSync(path.join(home, 'agents.db'))
   opened.push(writer)
-  writer.exec('PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE')
+  // COMMIT may need to wait for the other connection's journal-mode check to release its read lock.
+  writer.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE')
   const start = spawn(program, ['show'], {
     cwd: root,
     env: { ...env, FLEDGENT_HOME: home },
