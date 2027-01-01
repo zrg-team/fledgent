@@ -34,7 +34,7 @@ Fl.renderer = (canvas) => {
     rays: kit.program(S.cover, S.raysFragment),
     last: kit.program(S.cover, S.lastFragment),
   }
-  const GROUPS = 96
+  const GROUPS = 256
   const frame = kit.block(0, 100),
     groups = kit.block(1, GROUPS * 12)
   const G = groups.data

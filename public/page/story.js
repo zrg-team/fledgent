@@ -25,8 +25,8 @@ Fl.story = (stage, { phone, calm }) => {
     { id: 'running', sun: -12, pitch: 0.17, side: -1, up: 1 },
     { id: 'credits', sun: 12, pitch: 0.18, side: 1, up: 1.4 },
     { id: 'grow', sun: -14, pitch: 0.17, side: -1, up: 0.6 },
-    { id: 'skills', sun: 16, pitch: 0.19, side: 1, up: 0.6 },
-    { id: 'tools', sun: -20, pitch: 0.19, side: -1, up: 0.8 },
+    { id: 'skills', sun: 16, pitch: 0.19, side: 1, up: 1 },
+    { id: 'nest', sun: -20, pitch: 0.19, side: -1, up: 0.8 },
   ]
   /** From which side one has to look at a planet so that the sun is there in the picture, seen from so far away. */
   function asideOf({ id, sun }, far) {
@@ -89,7 +89,8 @@ Fl.story = (stage, { phone, calm }) => {
       },
       /** The same without words: the whole system, above the row of planets at the lower edge. */
       wide: tall ? { at: mid, yaw: 0, pitch: 0.66, far: fits(300), shift: [0, 0.14] } : { at: mid, yaw: 0, pitch: 0.42, far: whole, shift: [0, 1 - (2 * middle) / innerHeight] },
-      center: { at: [0, 8, 0], yaw: -0.42, pitch: 0.3, far: big(190, fits(104)), shift: beside(0.3, -0.04), clear: true },
+      // The words are never on the name of Fledgent: on a phone that is higher, and on its side further to the right.
+      center: { at: [0, 15, 0], yaw: -0.42, pitch: 0.24, far: big(innerHeight < 561 ? 215 : 205, fits(innerWidth < 560 ? 124 : 112)), shift: tall ? [0, innerWidth < 560 ? 0.57 : 0.4] : [innerHeight < 561 ? 0.66 : 0.3, -0.04], clear: true },
       see: { at: mid, yaw: tall ? 0 : 0.2, pitch: 0.5, far: big(430, fits(230)), shift: tall ? [0, 0.52] : [-0.34, -0.02] },
       door: { ...desk.shot, far: desk.away * 0.84 },
       home: { ...desk.shot, far: Math.max(desk.away * big(2.06, 2.2), desk.away + under), shift: [0, lift] },
@@ -212,7 +213,7 @@ Fl.story = (stage, { phone, calm }) => {
   }
 
   // ---- Order follows the page -------------------------------------------------------------------------------------------
-  const own = () => !!center.state.project?.own
+  const own = () => !!stage.project?.now?.own
   /** Without a project of their own the visitors see what would happen with one. */
   function example(part) {
     const c = center.state
@@ -288,6 +289,11 @@ Fl.story = (stage, { phone, calm }) => {
   const yours = (p) => () => (stage.ship.state.on > 0.5 && !stage.ship.state.task ? add(stage.ship.state.at, [0, 0.9, 0]) : stage.there(p, p.scene.voice ?? p.spots.told ?? [1.6, 19.5, 4]))
   function speak(i, [who, text], more) {
     const p = planets[i]
+    if (who === 'fledgent') {
+      const { at, high } = p.help
+      p.nods = 1
+      return talk.say(() => stage.there(p, [at[0], at[1] + high + 0.7, at[2]]), text, { who: 'Fledgent', force: true, ms: 2100 + text.length * 40, ...more })
+    }
     if (who === 'you') return talk.say(yours(p), text, { who: 'You', ms: 2100 + text.length * 40, cls: 'you', ...more })
     return stage.say(i, who, text, { ms: 2100 + text.length * 40, ...more })
   }
@@ -299,11 +305,19 @@ Fl.story = (stage, { phone, calm }) => {
     list.forEach((line, n) => later(0.1 + n * 1.25, () => good(i) || speak(i, line, { close: true, ...more })))
     return list.length * 1.25 + 2.2
   }
-  /** What they say when everything has its place. */
-  function praise(i, most = phone ? 2 : 4) {
+  /** What they say when everything has its place. Fledgent comes first. */
+  function praise(i, most = phone ? 1 : 3) {
     talk.hush()
-    tale(i).good.slice(0, most).forEach((line, n) => later(0.15 + n * 0.55, () => speak(i, line, { cls: 'good', close: true, ms: 4200 })))
-    next = state.seconds + 8
+    later(0.25, () => speak(i, ['fledgent', tale(i).help], { cls: 'good', close: true, ms: 5600 }))
+    tale(i).good.slice(0, most).forEach((line, n) => later(1.5 + n * 0.6, () => speak(i, line, { cls: 'good', close: true, ms: 4200 })))
+    next = state.seconds + 9
+  }
+  /** Fledgent in the middle says something. */
+  function fledgent(text) {
+    talk.hush()
+    center.state.hop = 1
+    talk.say(() => add(center.head, [0, 2, 0]), text, { who: 'Fledgent', cls: 'good', ms: 2600 + text.length * 40, force: true })
+    next = state.seconds + 5
   }
   /** All planets say the same, because they know the same. */
   function chorus(text) {
@@ -394,7 +408,11 @@ Fl.story = (stage, { phone, calm }) => {
   stage.look(shots.top, { cut: true })
   state.veil = veil(named('top'))
   return {
-    measure, follow, go, closer, praise, chorus, speak, good, desk, shots, chapters, views, named,
+    measure, follow, go, closer, praise, chorus, speak, fledgent, good, desk, shots, chapters, views, named,
+    /** From which side one looks at the project, so that the sun is beside it in the picture. */
+    get behind() {
+      return asideOf({ id: 'project', sun: 15 }, tall ? 104 : 78)
+    },
     /** The picture belongs to somebody else for a while, and scrolling does not move the camera. */
     set held(v) {
       held = v

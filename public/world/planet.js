@@ -182,6 +182,10 @@ Fl.planet = (() => {
       t = site(R, plan.seed, cell)
     ball(t, { R, cell, dig: plan.dig, paint: plan.paint(t) })
     const scene = plan.draw(t) ?? {}
+    // Fledgent comes here, too, with the right thing for this planet in front of it. It floats a bit above the ground.
+    const { x, z, y = 1.3, ...as } = plan.help ?? {},
+      help = plan.help ? Fl.bit.make({ at: [x, t.top(x, z) + y, z], high: 4.6, ...as }) : null
+    help?.draw(t.m)
     const heart = plan.heart ?? [0, R, R * 0.5]
     // The wave comes to each brick after as many units as it is away from the heart.
     for (const b of t.m.list) if (b.from) b.start = Math.max(0, Math.hypot(b.x - heart[0], b.y - heart[1], b.z - heart[2]) - Math.abs(b.needs) * 0.3)
@@ -196,7 +200,7 @@ Fl.planet = (() => {
     const batch = Fl.boxes.batch(kit, t.m.list, { tile: 14, turns: 1, arc: 1.2, waits: true }),
       gone = t.old.list.length ? Fl.boxes.batch(kit, t.old.list, { tile: 30, turns: 0 }) : null
     if (gone) gone.leaves = true
-    return { ...plan, R, cell, heart, far, batch, gone, before, after: t.m.list, lamps: t.lamps, cold: t.cold, spots: t.spots, crew: t.crew, moves: t.moves, top: t.top, scene, boxes: t.m.list.length + t.old.list.length }
+    return { ...plan, R, cell, heart, far, help, batch, gone, before, after: t.m.list, lamps: t.lamps, cold: t.cold, spots: t.spots, crew: t.crew, moves: t.moves, top: t.top, scene, boxes: t.m.list.length + t.old.list.length }
   }
   /** A number between 0 and 1 for two whole ones, always the same. */
   const dice = (a, b) => {

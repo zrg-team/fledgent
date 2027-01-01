@@ -223,8 +223,7 @@ Fl.panel = ({ stage, story, phone }) => {
     row(s)
     sound.play('done')
     if (!lives()) return
-    const market = stage.planets[on('skills')]
-    stage.sparks.burst(...stage.there(market, [0, 20, 0]), ['#dcff8c', '#79e2c1', '#ffffff', '#ffd45c'], { count: 70, speed: 9, up: 3, life: 1.4, glow: 0.6, size: 0.24 })
+    stage.sparks.burst(...stage.there(stage.planets[on('nest')], [0, 20, 0]), ['#dcff8c', '#79e2c1', '#ffffff', '#ffd45c'], { count: 70, speed: 9, up: 3, life: 1.4, glow: 0.6, size: 0.24 })
     wait(900, () => peek(5200))
     wait(1600, () => story.chorus(s.says))
   }
@@ -261,7 +260,7 @@ Fl.panel = ({ stage, story, phone }) => {
   // ---- The window --------------------------------------------------------------------------------------------------
   const views = { tasks: ['Tasks', board], running: ['Running', running], memory: ['Memory', memory], skills: ['Skills', learned], mcp: ['MCP', plugs] }
   /** The planet that belongs to each view. */
-  const places = { tasks: on('tasks'), running: on('running'), memory: on('memory'), skills: on('skills'), mcp: on('tools') }
+  const places = { tasks: on('tasks'), running: on('running'), memory: on('memory'), skills: on('nest'), mcp: on('skills') }
   let view = 'tasks'
   const name = h('b', 'your-project')
   const tabs = h(

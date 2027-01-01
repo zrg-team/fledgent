@@ -19,11 +19,14 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     crews = Fl.crew(kit, sheet),
     sparks = Fl.sparks(kit),
     plates = Fl.signs.plates(kit),
-    center = Fl.center(kit, R, room, { sparks }),
-    space = Fl.space(kit, R, Fl.plans.map((p) => p.id), { phone }),
+    center = Fl.center(kit, R),
+    space = Fl.space(kit, R, [...Fl.plans.map((p) => p.id), 'project'], { phone }),
     ship = Fl.ship(kit, R)
   const planets = [],
+    bodies = [], // all of them, and the world of the project comes last
+    OWN = Fl.plans.length,
     line = Fl.volume.line
+  let project = null
   // Without movement the first picture has to be right, so there the page waits for its light.
   if (!calm) line.open()
   const FROM = -2
@@ -44,15 +47,24 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
         over: 0, // how much somebody points at it
         pointed: false,
         solved: false,
-        counted: 0, // whether the project knows about it
+        heard: 0, // whether Fledgent in the middle knows about it
+        counted: 0, // whether the project has its part for it
+        helps: 0, // how far Fledgent has come down here
+        orbit: space.orbits[i],
       })
       p.batch.clock = FROM
       if (p.gone) p.gone.clock = FROM
       // What one sees first comes first.
       p.mess.light([p.before], p.cold)
       planets.push(p)
+      bodies.push(p)
       yield
     }
+    project = Fl.project(kit, R, crews, room, { sparks, phone })
+    const o = space.orbits[OWN]
+    space.settle(o, 1)
+    bodies.push(Object.assign(project, { i: OWN, orbit: o, size: o.size, at: space.place(o), turn: [0, 0, 0, 1], spin: 0, close: 0, over: 0, pointed: false }))
+    yield
     for (const p of planets) p.light.light([p.after], p.lamps)
   }
 
@@ -92,10 +104,11 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
    */
   const settle = (shot) => {
     const s = { ...base, ...shot },
-      p = planets[s.on]
+      p = bodies[s.on]
     if (!p) return s
-    const yaw = space.orbits[s.on].angle + s.aside
-    return { ...s, at: add(p.at, rotate(turn([0, 1, 0], yaw - (s.face ?? p.face)), times(s.at, p.size))), yaw, far: s.far * p.size, on: null }
+    const { angle, size } = p.orbit,
+      yaw = angle + s.aside
+    return { ...s, at: add(p.at, rotate(turn([0, 1, 0], yaw - (s.face ?? p.face)), times(s.at, size))), yaw, far: s.far * size, on: null }
   }
   /**
    * Between two shots. With `wide` the camera flies out on the way, as far as it is from one to the other, so that one
@@ -180,7 +193,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   const head = (p, b, more = 0.35) => there(p, p.people.head(b, more + p.close * 1.15))
   /** Somebody on a planet says something. */
   const say = (i, who, text, more) => {
-    const p = planets[i],
+    const p = bodies[i],
       b = p?.people.bits[who]
     if (!b) return false
     const said = talk.say(() => head(p, b), text, { sign: b.sign, ...more })
@@ -210,16 +223,38 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
         p.gone.shown = !over
       }
       if (over && before < p.far) done(p)
-      p.counted = p.solved ? p.counted : smooth(0.75, 1, part(p))
+      if (!p.solved) p.heard = p.counted = smooth(0.75, 1, part(p))
     }
   }
   const light3 = Fl.signs.real.map((s) => s.color),
     pulses = []
-  /** A planet has everything in its place. The project hears about it: light runs to the middle, and one more part is done. */
+  const LIT = ['#d1fe69', '#ffffff', '#ffd98a']
+  /** Light runs from one place to another one in a high bow. Both are functions, because everything moves. */
+  const pulse = (from, to, arrive, more) => pulses.push({ from, to, arrive, age: 0, seconds: 1.05, rise: 26, ...more })
+  /** Above a planet, and above the building of the project. */
+  const above = (p) => add(p.at, [0, (p.R + 5) * p.size, 0]),
+    site = () => there(project, [0, mix(project.FLOOR, project.now?.high ?? project.FLOOR, project.state.parts / OWN) + 1, 0])
+  /**
+   * A planet has everything in its place. Fledgent in the middle hears about it and gets a feather, and from there the
+   * light goes on to the project, where one more part is done.
+   */
   function done(p) {
-    if (p.solved && !p.counted) {
-      if (calm || !state.running) p.counted = 1
-      else pulses.push({ p, age: 0, seconds: 1.15 })
+    if (p.solved && !p.heard) {
+      if (calm || !state.running) p.heard = p.counted = 1
+      else
+        pulse(() => above(p), () => center.heart, () => {
+          p.heard = 1
+          center.state.hop = 1
+          center.state.flash = Math.max(center.state.flash, 0.45)
+          sparks.burst(...center.heart, LIT, { count: 46, speed: 24, life: 1, glow: 0.9, size: 0.55, fall: 1 })
+          tell('heard', p)
+          pulse(() => center.heart, site, () => {
+            p.counted = 1
+            project.state.hop = 1
+            sparks.burst(...site(), LIT, { count: 40, speed: 13, life: 0.9, glow: 0.9, size: 0.34, fall: 1 })
+            tell('counted', p)
+          }, { seconds: 0.8, rise: 9 })
+        })
     }
     tell('solved', p)
   }
@@ -248,33 +283,47 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   function reset() {
     for (const p of planets) {
       p.solved = false
-      p.counted = 0
+      p.heard = p.counted = 0
       p.wave.far = p.wave.goal = FROM
       p.wave.runs = false
     }
     pulses.length = 0
-    center.state.goal = 0
-    center.clear()
+    center.state.goal = center.state.parts = center.state.wanted = 0
+    project?.clear()
   }
 
-  // ---- The project in the middle ----------------------------------------------------------------------------------------
-  /** The visitor has created a project: a star lights up in the middle, and all planets go around it from now on. */
-  function ignite(project, { now } = {}) {
-    const p = center.make(project),
-      c = center.state
+  // ---- Fledgent in the middle, and the project --------------------------------------------------------------------------
+  /**
+   * The visitor has created a project. The sun lights up with Fledgent on it, and then the project gets a world of its
+   * own close to it. From now on all planets go around both.
+   */
+  function ignite(wish, { now } = {}) {
+    // Somebody was faster than the making of the planets.
+    if (making) make(1e9)
+    const c = center.state
+    project.make(wish)
+    // It begins where one sees it best: in front of the sun, on the right side.
+    project.orbit.angle = camera.now.yaw + 0.85
     c.goal = 1
-    c.since = 0
-    if (now || calm) c.lit = 1
-    else {
-      c.flash = 1
-      sparks.ring([0, 0, 0], { far: 210, seconds: 2.4, size: 1.5 })
-      sparks.ring([0, 0, 0], { far: 110, seconds: 1.5, colors: ['#ffffff', '#ffd98a'], size: 1.9, tilt: M.turn([1, 0, 0.3], 0.5) })
-      sparks.burst(0, 0, 0, ['#ffd98a', '#ffffff', '#ffb45c', '#d1fe69'], { count: 210, speed: 62, life: 1.9, glow: 1, size: 1, fall: 0, drag: 1.3 })
+    if (now || calm) {
+      c.lit = project.state.goal = project.state.there = 1
+      return
     }
-    return p
+    c.flash = 1
+    sparks.ring([0, 0, 0], { far: 210, seconds: 2.4, size: 1.5 })
+    sparks.ring([0, 0, 0], { far: 110, seconds: 1.5, colors: ['#ffffff', '#ffd98a'], size: 1.9, tilt: M.turn([1, 0, 0.3], 0.5) })
+    sparks.burst(0, 0, 0, ['#ffd98a', '#ffffff', '#ffb45c', '#d1fe69'], { count: 210, speed: 62, life: 1.9, glow: 1, size: 1, fall: 0, drag: 1.3 })
+    pulse(() => center.heart, () => project.at, () => {
+      project.state.goal = 1
+      sparks.ring(project.at, { far: 34, seconds: 1.3, colors: ['#8ccfff', '#ffffff', '#d1fe69'], size: 0.8 })
+      sparks.burst(...project.at, ['#8ccfff', '#ffffff', '#d1fe69', '#8fd45c'], { count: 110, speed: 26, life: 1.3, glow: 0.9, size: 0.6, fall: 0, drag: 1.5 })
+      tell('born')
+    }, { age: -1, rise: 20 })
   }
   function darken(now) {
     center.state.goal = 0
+    pulses.length = 0
+    if (project) project.state.goal = 0
     if (now || calm) center.state.lit = 0
   }
   /** Fireworks around the project, and everybody is glad. */
@@ -282,26 +331,26 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     if (calm) return
     const tones = ['#d1fe69', '#79e2c1', '#ff9a72', '#c6a7ff', '#ffd45c', '#ffffff'],
       r = Math.random
-    center.state.flash = 1
-    sparks.ring([0, 0, 0], { far: 190, seconds: 2.4, colors: tones, size: 1.4 })
+    center.state.flash = center.state.hop = project.state.hop = 1
+    sparks.ring(project.at, { far: 80, seconds: 2, colors: tones, size: 0.7 })
     for (let i = 0; i < rockets; i++)
       setTimeout(
         () => {
           if (!state.running) return
           const a = r() * 6.28,
-            far = 30 + r() * 36
-          sparks.firework([Math.sin(a) * 12, center.FLOOR * SUN + 3, Math.cos(a) * 9], [Math.sin(a) * far, 30 + r() * 28, Math.cos(a) * far * 0.6 - 12], [tones[i % 6], tones[(i + 2) % 6], '#fff8d8'])
+            far = 13 + r() * 15
+          sparks.firework(there(project, [Math.sin(a) * 9, project.FLOOR + 1, Math.cos(a) * 9]), add(project.at, [Math.sin(a) * far, 16 + r() * 12, Math.cos(a) * far]), [tones[i % 6], tones[(i + 2) % 6], '#fff8d8'], { big: 0.44 })
         },
         200 + i * 290,
       )
-    for (const p of planets) for (const b of p.people.bits) b.mood = state.seconds + 5
+    for (const p of bodies) for (const b of p.people.bits) b.mood = state.seconds + 5
   }
 
   // ---- One picture --------------------------------------------------------------------------------------------------------
   /** When somebody looks at one planet, or at the project, the others do not get in the way. */
   function free() {
     const g = camera.goal,
-      p = planets[g.on]
+      p = bodies[g.on]
     if (!p && !g.clear) return []
     const from = eyeOf({ ...settle(g), straight: true }).eye
     /** What has to stay free: this much around a place, up to so far behind it, for everybody who looks bigger than `least`. */
@@ -318,20 +367,20 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
           cone([0, 0, 0], 10 * SUN, { more: 0.02, least: 0.05 }),
         ]
       : [
-          // A small planet may cross the sun, but not the project on it. And nobody is so close that it fills the picture.
-          cone([0, (center.FLOOR + 6) * SUN, 0], 12 * SUN, {}),
-          cone([0, (center.FLOOR + 6) * SUN, 0], 0, { more: 0.5, least: 0.13 }),
+          // A small planet may cross the sun, but not Fledgent on it. And nobody is so close that it fills the picture.
+          cone(center.heart, 11 * SUN, {}),
+          cone(center.heart, 0, { more: 0.5, least: 0.13 }),
         ]
     const blocks = (i, at) => {
-      if (i === g.on) return false
+      if (i === g.on || (i === OWN && !project.shown)) return false
       const o = sub(at, from),
         d = Math.hypot(...o),
-        size = (planets[i].R + 4) * planets[i].size
+        size = (bodies[i].R + 4) * bodies[i].size
       if (d < size + 6) return true
       const own = Math.asin(Math.min(0.99, size / d))
       return cones.some((c) => own > c.least && d < c.far + size && Math.acos(clamp(dot(o, c.way) / d, -1, 1)) < own + c.wide)
     }
-    return [blocks, p ? TAU / space.orbits[g.on].year : 0]
+    return [blocks, p ? TAU / p.orbit.year : 0]
   }
   // It begins to move as softly as it can, because until then there was only a picture of it.
   let pace = 0
@@ -339,36 +388,63 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     const t = state.seconds,
       goal = camera.goal
     // Time goes slowly for whoever reads about a planet, and even more for whoever points at one to click it.
-    pace = ease(pace, planets.some((p) => p.pointed) ? 0.08 : planets[goal.on] ? 0.3 : 1, state.clock < 4 ? 1.1 : 4, dt)
+    pace = ease(pace, bodies.some((p) => p.pointed) ? 0.08 : bodies[goal.on] ? 0.3 : 1, state.clock < 4 ? 1.1 : 4, dt)
     if (!calm) space.run(dt * pace, dt, ...free())
-    for (const p of planets) {
-      const o = space.orbits[p.i],
+    const { yaw, pitch } = eyeOf(camera.now)
+    for (const p of bodies) {
+      const o = p.orbit,
         wants = goal.on === p.i
-      space.settle(o, center.state.goal ? smooth(0.3, 1, part(p)) : ease(o.tidy, 0, 4, dt || 9))
+      if (p !== project) space.settle(o, center.state.goal ? smooth(0.3, 1, part(p)) : ease(o.tidy, 0, 4, dt || 9))
       p.at = space.place(o)
-      p.close = smooth(150, 92, camera.now.far / p.size) * smooth(44, 18, Math.hypot(...sub(camera.now.at, p.at)) / p.size)
-      // From far away it turns like every planet. Whoever comes closer sees its front.
-      const k = Math.max(p.close, wants ? 0.7 : 0),
+      p.close = smooth(150, 92, camera.now.far / o.size) * smooth(44, 18, Math.hypot(...sub(camera.now.at, p.at)) / o.size)
+      // From far away it turns like every planet. Whoever comes closer sees its front, and the project always shows its name.
+      const k = p === project ? 1 : Math.max(p.close, wants ? 0.7 : 0),
         front = (wants ? o.angle + goal.aside : camera.now.yaw) - ((wants && goal.face) || p.face)
       if (!calm) p.spin += ((1 - k) * dt * pace * TAU) / o.day
       if (k > 0.001) p.spin += (beside(front, p.spin) - p.spin) * (calm ? 1 : 1 - Math.exp(-7 * k * dt))
       p.turn = spin(turn([Math.cos(p.i * 2.1), 0, Math.sin(p.i * 2.1)], o.lean * (1 - k)), turn([0, 1, 0], p.spin))
       p.over = ease(p.over, p.pointed ? 1 : 0, 10, dt || 1)
+      if (p === project) {
+        p.update(t, dt, { calm, yaw, pitch })
+        continue
+      }
       for (const [g, v] of p.scene.moves?.(t, part(p)) ?? []) R.group(g, v)
       p.people.update(t, dt, p.wave.runs || !calm ? p.wave.far : p.wave.goal, calm)
+      p.scene.figure?.(R, { t, dt, on: part(p), yaw: yaw - p.spin, calm })
+      if (p.help) helper(p, t, dt, yaw, pitch)
     }
+  }
+  /** Fledgent comes down to a planet as soon as order has passed its place there, and looks at whoever watches. */
+  function helper(p, t, dt, yaw, pitch) {
+    const on = part(p) > 0.42,
+      was = p.helps
+    p.helps = calm ? Number(on) : clamp(was + (on ? dt / 0.95 : -dt * 4))
+    p.nods = Math.max(0, (p.nods ?? 0) - dt * 1.1)
+    if (on && was < 0.62 && p.helps >= 0.62 && p.close > 0.3) {
+      const { at } = p.help
+      for (let i = 0; i < 9; i++) sparks.smoke(...there(p, [at[0] + Math.sin(i * 0.7) * 1.4, at[1] + 0.1, at[2] + Math.cos(i * 0.7) * 1.4]))
+    }
+    const k = p.helps,
+      fall = clamp(k / 0.62),
+      lands = clamp((k - 0.62) / 0.38)
+    p.help.pose(R, {
+      t: t + p.i * 1.7, yaw: yaw - p.spin, lean: clamp(pitch * 0.5, 0, 0.4), size: k <= 0 ? 0 : clamp(0.3 + k * 2),
+      move: [0, (1 - fall * fall) * 13 + Math.sin(lands * Math.PI) * 0.7 + Math.sin(clamp(p.nods) * Math.PI) * 1.1, 0],
+      arms: clamp(1.5 - lands * 1.5 + p.nods * 1.5), hop: Math.sin(t * 2.1 + p.i) * 0.6,
+    })
   }
   function things(dt) {
     const t = state.seconds
     sparks.begin()
     sparks.update(dt, t)
     for (let i = pulses.length - 1; i >= 0; i--) {
-      const o = pulses[i],
-        from = add(o.p.at, [0, (o.p.R + 5) * o.p.size, 0]),
-        to = [0, (center.FLOOR + 4) * SUN, 0]
+      const o = pulses[i]
       o.age += dt
-      const u = o.age / o.seconds,
-        mid = add(mix3(from, to, 0.5), [0, 26, 0]),
+      if (o.age < 0) continue
+      const from = o.from(),
+        to = o.to(),
+        u = o.age / o.seconds,
+        mid = add(mix3(from, to, 0.5), [0, o.rise, 0]),
         at = (e) => add(add(times(from, (1 - e) ** 2), times(mid, 2 * e * (1 - e))), times(to, e * e))
       for (let k = 0; k < 26; k++) {
         const e = clamp(smooth(0, 1, u) - k * 0.013 * Math.sin(clamp(u) * Math.PI))
@@ -378,10 +454,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       }
       if (u >= 1) {
         pulses.splice(i, 1)
-        o.p.counted = 1
-        sparks.burst(0, (center.FLOOR + 5) * SUN, 0, ['#d1fe69', '#ffffff', '#ffd98a'], { count: 46, speed: 20, life: 1, glow: 0.9, size: 0.5, fall: 1 })
-        center.state.flash = Math.max(center.state.flash, 0.45)
-        tell('counted', o.p)
+        o.arrive()
       }
     }
     for (const p of planets) {
@@ -397,7 +470,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       const up = scene.fly && part(p) > 0.99 ? scene.fly(t) : 0
       if (up > 0.2 && up < 45 && !calm && Math.random() < 0.5) sparks.smoke(...there(p, add(scene.pad, [0, Math.max(0, up - 3), 0])))
     }
-    // All of them bring something to the same project.
+    // All of them meet in the middle.
     if (center.state.lit > 0.97 && center.state.parts > 0 && camera.now.far < 300)
       for (const i of [0, 1, 2]) {
         const [x, y, z] = center.seats[i],
@@ -417,15 +490,15 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
   function signs() {
     plates.start()
     // The harnesses have their places around the project. Two of them are still free, so whoever could be next looks in.
-    const lit = smooth(0.7, 1, center.state.lit) * smooth(420, 300, camera.now.far) * (1 - Math.max(...planets.map((p) => p.close)))
+    const lit = smooth(0.7, 1, center.state.lit) * smooth(420, 300, camera.now.far) * (1 - Math.max(...bodies.map((p) => p.close)))
     if (lit > 0.01)
       center.seats.forEach((at, i) => {
         const guest = i > 2,
           turnsOut = Math.sin(state.seconds * 0.5 + i * 3) * 0.12
         plates.add(guest ? Fl.signs.real.length + ((Math.floor(state.seconds / 7) * 2 + i - 3) % Fl.signs.free.length) : i, ...at, (guest ? 1.5 : 2.1) * SUN * lit, guest ? 0.5 * clamp(Math.sin(((state.seconds % 7) / 7) * Math.PI) * 5) : 1, turnsOut)
       })
-    for (const p of planets) {
-      if (p.close < 0.02) continue
+    for (const p of bodies) {
+      if (p.close < 0.02 || (p === project && !p.shown)) continue
       for (const b of p.people.bits) if (b.shown === 1) plates.add(b.sign, ...there(p, p.people.head(b, 0.72)), 0.47 * p.close * p.size, 1, Math.sin(state.seconds * 1.4 + b.i) * 0.34)
     }
   }
@@ -437,10 +510,12 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     if (!sheet.done) sheet.sew(state.clock < 1 ? 2 : 6)
     if (!blind) line.work(calm ? 1e9 : state.clock < 1.5 ? 4 : 6)
     moveWaves(dt)
-    center.state.wanted = center.state.project ? planets.reduce((n, p) => n + p.counted, 0) : 0
+    const sum = (k) => planets.reduce((n, p) => n + p[k], 0)
+    center.state.wanted = center.state.goal ? sum('heard') : 0
+    if (project) project.state.wanted = project.now ? sum('counted') : 0
     center.state.over = ease(center.state.over, state.plusHover ? 1 : 0, 9, dt)
     burns = burns.map((c, i) => c.map((v, k) => ease(v, wanted[i][k], 3, dt || 9)))
-    center.update(state.seconds, dt, { calm, yaw: camera.now.yaw })
+    center.update(state.seconds, dt, { calm, near: smooth(152, 100, camera.now.far), ...eyeOf(camera.now) })
     movePlanets(dt)
     moveCamera(dt)
     if (state.veilGoal) for (let i = 0; i < 8; i++) state.veil[i] = ease(state.veil[i], state.veilGoal[i], 5, dt || 9)
@@ -453,7 +528,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     signs()
     things(dt)
     if (!blind) {
-      for (const p of planets) p.people.pack(dt)
+      for (const p of bodies) p.people.pack(dt)
       paint()
       talk.frame()
     }
@@ -466,10 +541,13 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       camera.tween = null
       for (const p of planets) {
         p.wave.far = p.wave.runs ? p.far - 0.01 : p.wave.goal
-        if (p.solved) p.counted = 1
+        if (p.solved) p.heard = p.counted = 1
       }
+      // What is on its way is there.
+      for (const o of pulses.splice(0)) o.arrive()
       pulses.length = 0
       center.state.lit = center.state.goal
+      if (project) project.state.there = project.state.goal
       frame(0)
     }
     arrive()
@@ -517,7 +595,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       day = mix3(DIM, WARM, warm)
     eye = e
     const points = [...(extra.points ?? [])]
-    if (c.flash > 0.01) points.push({ at: [0, (center.FLOOR + 3) * SUN, 0], reach: 130, color: times([2.6, 2.3, 1.5], c.flash) })
+    if (c.flash > 0.01) points.push({ at: center.heart, reach: 130, color: times([2.6, 2.3, 1.5], c.flash) })
     if (ship.state.beam) points.push({ at: ship.state.beam.to, reach: 17 * ship.state.beam.size, color: light('#d1fe69', 2.2 * ship.state.beam.much) })
     if (c.plus > 0.02) points.push({ at: center.plus, reach: 30, color: light('#c9f55c', 1.3 * c.plus * (1 + c.over)) })
     return {
@@ -534,21 +612,28 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       fresh: !state.running,
       worlds: [
         ...planets.map((p) => ({
-          at: p.at, turn: p.turn, size: p.size, sun: sunOf(p), color: times(day, mix(1.18, 0.9, clamp(space.orbits[p.i].far / 194))),
+          at: p.at, turn: p.turn, size: p.size, sun: sunOf(p), color: times(day, mix(1.18, 0.9, clamp(p.orbit.far / 194))),
           shade: { middle: [0, 5, 0], reach: 21.5 },
           lamps: 0.25 + 0.75 * warm, wave: [...p.heart, p.wave.far >= p.far ? 1e6 : p.wave.far],
           tone: [p.wave.edge, p.over, 0.3, 0.9], air: [...light(p.air, 1), p.R],
           light: p.light.tex, mess: p.mess.tex, batches: p.gone ? [p.batch, p.gone] : [p.batch], crew: p.people,
         })),
-        { ...center.world, size: SUN, sun: KEY, color: day, shade: { middle: [0, 16, 0], reach: 19 } },
+        { ...center.world, size: SUN, sun: KEY, color: day, light: R.open, mess: R.open, shade: { middle: [0, 16, 0], reach: 19 } },
+        ...(project?.shown ? [{
+          at: project.at, turn: project.turn, size: project.size, sun: sunOf(project), color: times(day, 1.16),
+          shade: { middle: [0, 7, 0], reach: 21.5 },
+          lamps: 0.25 + 0.75 * warm, wave: [0, 0, 0, 1e6], tone: [0, project.over, 0.3, 0.9], air: [...light(project.air, 1), project.R],
+          light: project.light.tex, mess: project.light.tex, batches: project.batches, crew: project.people,
+        }] : []),
         ...(extra.worlds ?? []),
       ],
       open: { sun: KEY, color: times(day, 0.3) },
       free: [...space.batches, sparks.batch, ...(ship.batch.shown ? [ship.batch] : [])],
-      orbits: extra.points ? [] : space.lines(mix(0.8, 1, warm)),
+      orbits: extra.points ? [] : space.lines(mix(0.8, 1, warm)).filter((_, i) => i < OWN || project?.shown),
       hot: times(burns[0], mix(1.55, 1.8, warm)), glow: times(burns[1], mix(1.02, 1.3, warm)),
       halos: [
         ...planets.map((p) => ({ at: p.at, size: p.R * p.size, color: light(p.air, mix(0.5, 0.8, warm) * (1 + p.over * 0.9 + p.wave.edge * 0.6)) })),
+        ...(project?.shown ? [{ at: project.at, size: project.R * project.size, color: light(project.air, 0.9 * (1 + project.over * 0.9 + project.state.hop * 0.6)) }] : []),
         { at: [0, 0, 0], size: mix(96, 124, warm), color: times(burns[3], burn * 1.1 + c.flash * 0.9), kind: 1 },
         ...(c.plus > 0.02 ? [{ at: center.plus, size: 17 + c.over * 4, color: light('#c9f55c', 0.5 * c.plus), kind: 2 }] : []),
         ...ship.halos(),
@@ -698,7 +783,7 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     cancelAnimationFrame(handle)
   }
 
-  /** What is under the pointer: a planet, the plus or the project, whatever is closest to the eye. */
+  /** What is under the pointer: a planet, the project, or what is in the middle, whatever is closest to the eye. */
   function under(x, y) {
     let best = {},
       low = 1e9
@@ -711,7 +796,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
       }
     }
     for (const p of planets) spot(add(p.at, [0, 2 * p.size, 0]), p.R * 1.2 * p.size, { planet: p.i })
-    const it = center.state.project ? { project: true } : { plus: true }
+    if (project?.shown) spot(add(project.at, [0, 4 * project.size, 0]), project.R * 1.3 * project.size, { project: true })
+    const it = center.state.goal ? { center: true } : { plus: true }
     spot([0, 0, 0], center.BALL * SUN, it)
     spot([0, 17 * SUN, 0], 7 * SUN, it)
     return best
@@ -745,11 +831,15 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     while (!sheet.done) sheet.sew(50)
   }
   return {
-    R, state, camera, planets, center, space, ship, crews, sparks, plates, talk, sheet, extra,
+    R, state, camera, planets, bodies, OWN, center, space, ship, crews, sparks, plates, talk, sheet, extra,
     on, tell, look, blendShot, settle, there, solve, order, reset, ignite, darken, party, tone, say, head, part,
     start, stop, tire, resize, frame, still, where, sizeOf, ray, under, bitAt,
     get box() {
       return box
+    },
+    /** The world of the project, as soon as all planets are made. */
+    get project() {
+      return project
     },
     get drawn() {
       return drawn

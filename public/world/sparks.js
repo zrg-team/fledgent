@@ -20,8 +20,8 @@ Fl.sparks = (kit, most = 5200) => {
     if (live.length > 1700) live = live.slice(-1700)
   }
   /** A rocket that flies from one place to another and opens there. */
-  function firework(from, to, colors, seconds = 0.9) {
-    live.push({ x: from[0], y: from[1], z: from[2], vx: (to[0] - from[0]) / seconds, vy: (to[1] - from[1]) / seconds, vz: (to[2] - from[2]) / seconds, hex: '#fff2c4', size: 0.4, age: 0, life: seconds, glow: 1, fall: 0, drag: 0, spin: 0, trail: true, then: colors })
+  function firework(from, to, colors, { seconds = 0.9, big = 1 } = {}) {
+    live.push({ x: from[0], y: from[1], z: from[2], vx: (to[0] - from[0]) / seconds, vy: (to[1] - from[1]) / seconds, vz: (to[2] - from[2]) / seconds, hex: '#fff2c4', size: 0.4 * big, age: 0, life: seconds, glow: 1, fall: 0, drag: 0, spin: 0, trail: true, then: colors, big })
   }
   /** A ring of light that runs outwards, flat like the ways of the planets. */
   const rings = []
@@ -38,7 +38,7 @@ Fl.sparks = (kit, most = 5200) => {
     for (const p of live) {
       p.age += dt
       if (p.age >= p.life) {
-        if (p.then) burst(p.x, p.y, p.z, p.then, { count: 90, speed: 17, life: 1.7, size: 0.5, fall: 1.4, drag: 1.5, glow: 0.9 })
+        if (p.then) burst(p.x, p.y, p.z, p.then, { count: 90, speed: 17 * p.big, life: 1.7, size: 0.5 * p.big, fall: 1.4 * p.big, drag: 1.5, glow: 0.9 })
         continue
       }
       const k = Math.exp(-p.drag * dt)

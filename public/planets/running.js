@@ -8,6 +8,8 @@ Fl.plans.push({
   seed: 53,
   air: '#8cc8ff',
   heart: [0, 14, 1.6],
+  // Where Fledgent comes down, and with what.
+  help: { x: -5.5, z: 8.1, tool: 'screen' },
   paint(t) {
     const soft = Fl.planet.hills(53)
     return (x, y, z, up) => {

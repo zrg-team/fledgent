@@ -5,7 +5,7 @@
 Fl.planets = (() => {
   const { h } = Fl.ui
   const $ = (s) => document.querySelector(s)
-  const short = { sync: ['Rules', '#3fc4ae'], memory: ['Memory', '#b58cff'], tasks: ['Tasks', '#ffc04d'], running: ['Sessions', '#6fa8ff'], credits: ['Limits', '#ff7350'], grow: ['Learning', '#8fdc5a'], skills: ['Skills', '#ffa6b4'], tools: ['MCP', '#cdd8f2'] }
+  const short = { sync: ['Rules', '#3fc4ae'], memory: ['Memory', '#b58cff'], tasks: ['Tasks', '#ffc04d'], running: ['Sessions', '#6fa8ff'], credits: ['Limits', '#ff7350'], grow: ['Lessons', '#8fdc5a'], skills: ['Skills & MCP', '#8fe3ff'], nest: ['Growth', '#ffa6b4'] }
   const list = [...document.querySelectorAll('.planet')].map((el, i) => {
     const title = el.querySelector('h2'),
       text = el.querySelector('p[data-after]'),
@@ -31,7 +31,7 @@ Fl.planets = (() => {
   // ---- The map at the edge ---------------------------------------------------------------------------------------------
   const dot = (id, name, color) => h('a', { href: '#' + id, style: `--c:${color}` }, h('span', name))
   for (const p of list) p.dot = dot(p.id, p.words[0], p.color)
-  const middle = dot('center', 'Your project', '#ffd45c')
+  const middle = dot('center', 'Fledgent', '#ffd45c')
   $('#map').append(...list.map((p) => p.dot), middle)
   /** Which place the visitor is at. Somewhere else there is no map. */
   function here(id) {
@@ -40,6 +40,7 @@ Fl.planets = (() => {
     for (const [k, el] of all) k === id ? el.setAttribute('aria-current', 'true') : el.removeAttribute('aria-current')
   }
 
+  let helps = 'Solved'
   /** Its problems are solved, or they are back. With `slow` the rows follow one after the other. */
   function mark(i, on, slow) {
     const p = list[i]
@@ -48,7 +49,7 @@ Fl.planets = (() => {
     const k = on ? 1 : 0
     p.title.textContent = p.heading[k]
     p.text.textContent = p.lines[k]
-    p.eyebrow.textContent = on ? 'Solved' : p.number
+    p.eyebrow.textContent = on ? helps : p.number
     p.tag.textContent = p.words[k]
     p.dot.firstChild.textContent = p.words[k]
     for (const el of [p.el, p.spot, p.dot]) el.classList.toggle('solved', on)
@@ -61,7 +62,8 @@ Fl.planets = (() => {
     p.button.hidden = on
   }
   /** What a click does depends on whether there is a project already: then there is a ship, too. */
-  function own() {
+  function own(name) {
+    helps = `Fledgent helps ${name}`
     for (const p of list) p.button.textContent = 'Send your ship'
     $('#hint').replaceChildren('Your ship is ready. ', h('b', 'Send it to a planet.'))
   }

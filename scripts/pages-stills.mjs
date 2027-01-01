@@ -30,7 +30,8 @@ const pictures = {
 function draw() {
   const { stage } = Fl.page,
     n = (v) => String(Math.round(v * 10) / 10)
-  const lines = stage.space.orbits.map((o) => {
+  // The world of the project comes only when there is a project.
+  const lines = stage.space.orbits.filter((o) => o.id !== 'project').map((o) => {
     // A circle that one sees from the side is an ellipse. Its five numbers come from many points on it.
     const points = Array.from({ length: 60 }, (_, i) => stage.where(stage.space.place(o, (i / 60) * 2 * Math.PI)))
       .filter(Boolean)
@@ -127,10 +128,12 @@ try {
         if (how.solved) {
           // Everybody has a place in the picture where one sees them well.
           const where = how.words
-            ? { sync: 2.25, memory: -2.3, tasks: 1.5, running: -0.95, credits: 2.3, grow: 0.95, skills: -1.7, tools: 0.35 }
-            : { sync: 2.42, memory: -2.45, tasks: 1.0, running: -0.72, credits: 2.02, grow: 0.5, skills: -1.75, tools: -0.45 }
+            ? { sync: 2.25, memory: -2.3, tasks: 1.5, running: -0.95, credits: 2.3, grow: 0.95, skills: -1.7, nest: 0.3, project: 1.35 }
+            : { sync: 2.42, memory: -2.45, tasks: 1.0, running: -0.72, credits: 2.02, grow: 0.5, skills: -1.75, nest: -0.45, project: 1.25 }
           for (const o of stage.space.orbits) o.angle = where[o.id]
           stage.look({ ...story.shots.wide, ...(how.words ? { shift: [0, 0.26], far: 415, pitch: 0.36 } : { shift: [0, -0.02], far: 400, pitch: 0.4 }) }, { cut: true })
+          // At this moment the cursor in the face of Fledgent is there.
+          stage.state.seconds = 0.4
           return stage.still(2)
         }
         for (const o of stage.space.orbits) o.angle = Fl.orbits[o.id].from

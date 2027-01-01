@@ -8,6 +8,8 @@ Fl.plans.push({
   seed: 41,
   air: '#ff9d7d',
   heart: [0, 14, 2.4],
+  // Where Fledgent comes down, and with what.
+  help: { x: 7.4, z: 5.8, tool: 'coins' },
   // Craters.
   dig(x, y, z) {
     for (const [a, b, c, R] of [[7.6, -1.5, 9.4, 3.2], [-8.8, 1.2, 8, 2.6], [-2.4, -7.2, 9.4, 2.8], [10.8, 4, 3.4, 2.4], [-11.6, -2.6, 2.6, 3], [2.4, -3.2, 12.4, 1.9]]) if ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < R * R) return true
@@ -162,7 +164,7 @@ Fl.plans.push({
       { at: [2.7, floor, 2.3], sign: 1, act: 'ask', look: -1, then: { at: [2.5, floor, 1.9], act: 'hammer', look: -1 } },
       { at: [4.8, top(4.8, 3.6), 3.6], sign: 1, act: 'ask', look: 1, then: { act: 'carry', path: [[4.8, 3.6], [3, 1.6]], load: '#eef2fb' } },
       { at: [1.2, top(1.2, 6), 6], sign: 1, act: 'walk', path: [[1.2, 6], [3.4, 7.6]], then: { at: [-0.8, floor, 2.3], act: 'cheer' } },
-      { at: [6.8, top(6.8, 5), 5], sign: 2, act: 'stand', look: -1, then: { act: 'wave' } },
+      { at: [6.8, top(6.8, 5), 5], sign: 2, act: 'stand', look: -1, then: { at: [3.4, top(3.4, 5.6), 5.6], act: 'wave' } },
     )
     t.spots.stop = [TX + 1, floor + 5.4, TZ + 1.6]
     t.spots.next = [4, top(4, 4.6) + 3, 4.4]

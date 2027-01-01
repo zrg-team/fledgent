@@ -8,7 +8,8 @@
   })
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)]
-  const { h } = Fl.ui
+  const { h } = Fl.ui,
+    { add } = Fl.math
   const S = Fl.signs,
     sound = Fl.sound,
     stops = Fl.planets.list
@@ -23,6 +24,12 @@
   }
   const story = stage && Fl.story(stage, { phone, calm }),
     flight = Fl.flight({ stage, story, phone, calm })
+  // The world of the project has a name as well, as soon as the visitor has created one.
+  const spots = $('#spots'),
+    mine = { i: stops.length, spot: h('a.spot.mine.off', { href: '#center', tabindex: '-1', hidden: true }, h('span')) },
+    places = [...stops, mine]
+  mine.tag = mine.spot.firstChild
+  spots.append(mine.spot)
   if (!stage) root.classList.add('still')
   root.dataset.side = 'top'
   root.dataset.at ??= 'top'
@@ -66,6 +73,7 @@
     const id = a.hash.slice(1),
       stop = stops.find((p) => p.spot === a)
     e.preventDefault()
+    if (a === mine.spot) return flight.visit()
     // For a ship the planets are goals, and before there is one they are places to read.
     if (stop && (flight.busy || flight.own)) return flight.fly(stop.i)
     if (flight.busy) flight.release()
@@ -202,35 +210,43 @@
     }
     return solid
   }
-  /** The project with its name, where one sees it well. Nobody speaks in front of it. */
+  /** Fledgent in the middle and the project with its name, where one sees them well. Nobody speaks in front of them. */
   function built() {
-    const { state: c, FLOOR } = stage.center,
-      size = Fl.orbits.SUN,
-      foot = c.project && c.lit > 0.5 && stage.where([0, FLOOR * size, 0]),
-      roof = foot && stage.where([0, c.project.high * size, 0]),
-      wide = roof ? stage.sizeOf(8 * size, foot[2]) : 0
-    return wide > 30 ? [{ left: foot[0] - wide, right: foot[0] + wide, top: roof[1], bottom: foot[1] }] : []
+    const { center, project } = stage,
+      size = Fl.orbits.SUN
+    const from = (low, high, half) => {
+      const foot = stage.where(low),
+        roof = foot && stage.where(high),
+        wide = roof ? stage.sizeOf(half, foot[2]) : 0
+      return wide > 30 ? [{ left: foot[0] - wide, right: foot[0] + wide, top: roof[1], bottom: foot[1] }] : []
+    }
+    return [
+      ...(center.state.lit > 0.5 && center.state.here > 0.5 ? [...from([0, (center.FLOOR - 1.4) * size, 0], [0, center.FEET * size, 0], 12.4 * size), ...from([0, center.FEET * size, 0], center.head, 6.6 * size)] : []),
+      // And Fledgent on the planet that one looks at.
+      ...stage.planets.flatMap(({ helps, close, help, size, i }) => (helps > 0.5 && close > 0.5 ? from(stage.there(stage.planets[i], help.at), stage.there(stage.planets[i], add(help.at, [0, help.high, 0])), help.high * 0.52 * size) : [])),
+      ...(project?.now && project.shown ? from(stage.there(project, [0, project.FLOOR, 0]), stage.there(project, project.head), 8 * project.size) : []),
+    ]
   }
   stage.where.busy = (x, y, w) =>
     [...covers(), ...built()].some((b) => x + w / 2 > b.left - 6 && x - w / 2 < b.right + 6 && y + 26 > b.top && y - 30 < b.bottom) ||
     tags().some((b) => x + w / 2 > b.x - b.w && x - w / 2 < b.x + b.w && y + 22 > b.y && y - 24 < b.y + 28)
 
   // ---- The planets as links --------------------------------------------------------------------------------------------
-  const spots = $('#spots')
   let shown = false
   spots.classList.add('off')
   spots.inert = true
   /** Where the names of the planets are, so that nobody speaks over them. */
-  const tags = () => (shown ? stops.filter((p) => p.y != null && !p.off).map((p) => ({ x: p.x + p.side, y: p.foot, w: p.half })) : [])
+  const tags = () => (shown ? places.filter((p) => p.y != null && !p.off).map((p) => ({ x: p.x + p.side, y: p.foot, w: p.half })) : [])
   /**
    * The planets move, and so do their names. Who would stand over words has none for a moment. Who would stand over the
    * name of a planet further in front shows it only to somebody who points at the planet. It takes a bit more room to
    * come back than to stay.
    */
   function sort() {
-    const taken = [],
+    // Fledgent in the middle and its name are free of other names.
+    const taken = shown && stage.center.state.goal ? built().slice(0, 2) : [],
       words = covers()
-    for (const p of stops.filter((p) => p.y != null).sort((a, b) => a.far - b.far)) {
+    for (const p of places.filter((p) => p.y != null).sort((a, b) => (b === mine) - (a === mine) || a.far - b.far)) {
       const gap = p.off ? 12 : 3,
         x = p.x + p.side,
         box = { left: x - p.half - gap, right: x + p.half + gap, top: p.foot - gap, bottom: p.foot + 32 + gap },
@@ -243,6 +259,7 @@
     if (how === p.off) return
     p.off = how
     for (const k of ['off', 'shy']) p.spot.classList.toggle(k, k === how)
+    if (p === mine) p.spot.tabIndex = how === 'off' ? -1 : 0
   }
   function place() {
     const { far, shift } = stage.camera.now,
@@ -259,10 +276,16 @@
     // Before anything moves, or the browser would have to lay out the page once more.
     covers()
     const { width, height } = stage.box
-    for (const p of stops) {
-      const w = stage.planets[p.i],
-        at = w && stage.where([w.at[0], w.at[1] + 3 * w.size, w.at[2]]),
-        size = at ? Math.round(stage.sizeOf(w.R * w.size * 2.5, at[2])) : 0,
+    const { name } = flight
+    if (name && name !== mine.name) {
+      mine.tag.textContent = mine.name = name
+      mine.spot.hidden = false
+      mine.half = 0
+    }
+    for (const p of places) {
+      const w = p === mine && !(name && stage.project?.shown) ? null : stage.bodies[p.i],
+        at = w && stage.where([w.at[0], w.at[1] + (p === mine ? 6 : 3) * w.size, w.at[2]]),
+        size = at ? Math.round(stage.sizeOf(w.R * w.size * (p === mine ? 3 : 2.5), at[2])) : 0,
         // This much of it has to be in the picture. A planet that has left it has no name there.
         least = size * 0.3
       p.y = null
@@ -277,7 +300,9 @@
       // At the edge the name moves in, so that one can read all of it, also beside the buttons below.
       const up = Math.round(Math.min(0, height - 38 - p.y - size / 2)),
         room = p.y + size / 2 + up + 30 > height - 72 ? 106 : 6,
-        side = Math.round(Math.max(p.half + room - p.x, Math.min(0, width - p.half - 6 - p.x)))
+        // The name of the project goes away from the middle, where the name of Fledgent is.
+        out = p === mine ? Math.max(-1, Math.min(1, (p.x - (stage.where([0, 0, 0])?.[0] ?? p.x)) / 30)) * p.half * 0.85 : 0,
+        side = Math.round(Math.max(p.half + room - p.x, Math.min(out, width - p.half - 6 - p.x)))
       p.foot = p.y + size / 2 + up
       if (up !== p.up) p.spot.style.setProperty('--up', (p.up = up) + 'px')
       if (side !== p.side) p.spot.style.setProperty('--side', (p.side = side) + 'px')
@@ -286,8 +311,8 @@
     }
     sort()
   }
-  const point = (i) => stage.planets.forEach((p) => (p.pointed = p.i === i))
-  for (const p of stops) {
+  const point = (i) => stage.bodies.forEach((p) => (p.pointed = p.i === i))
+  for (const p of places) {
     for (const k of ['pointerenter', 'focus']) p.spot.addEventListener(k, () => (point(p.i), sort()))
     for (const k of ['pointerleave', 'blur']) p.spot.addEventListener(k, () => point(-1))
     // Another word, another width.
@@ -327,11 +352,13 @@
     looked = now
     const it = inRoom() ? {} : stage.under(e.clientX, e.clientY)
     stage.state.plusHover = !!it.plus
-    if (!shown) point(it.planet ?? -1)
-    canvas.classList.toggle('over', !!it.plus || it.planet != null || (it.project && flight.own))
+    if (!shown) point(it.planet ?? (it.project ? mine.i : -1))
+    canvas.classList.toggle('over', !!it.plus || !!it.project || !!it.center || it.planet != null)
   })
   const before = ['I only read my own file.', 'Ask the others. I did not.', 'Nobody told me that.', 'I was here first. I think.'],
-    after = ['We all know that.', 'All clear here!', 'Ask anybody. Same answer.', 'This is fun now.']
+    after = ['We all know that.', 'All clear here!', 'Ask anybody. Same answer.', 'This is fun now.'],
+    /** What Fledgent says to whoever clicks it. */
+    hello = ['You lead. I hold it together.', 'Tell me once. I tell all of them.', 'Choose a planet. I help you there.']
   let said = 0
   const drop = (e) => {
     canvas.classList.remove('held')
@@ -343,7 +370,9 @@
     if (it.plus) return flight.create()
     if (flight.busy) {
       if (it.planet != null) flight.fly(it.planet)
-      else if (flight.chooses === false) flight.board()
+      else if (it.project) flight.visit()
+      else if (!flight.chooses) flight.board()
+      else if (it.center) story.fledgent(hello[said++ % 3])
       return
     }
     // Somebody on the planet who is in the picture: they have something to say.
@@ -354,7 +383,15 @@
       story.speak(who.p.i, [who.b.i % who.p.people.bits.length, list[said++ % 4]], { force: true, cls: list === after ? 'good' : '' })
       return once()
     }
-    if (it.planet == null) return it.project && story.now?.id !== 'center' ? go('center') : undefined
+    // The project in the chapters is only an example. Whoever wants it gets one of their own.
+    if (it.project) return flight.own ? flight.visit() : flight.create()
+    if (it.center) {
+      if (story.now?.id !== 'center') return go('center')
+      sound.play('hop')
+      story.fledgent(flight.own ? hello[said++ % 3] : 'Create a project, and I help you with it.')
+      return once()
+    }
+    if (it.planet == null) return
     if (flight.own && story.now?.id === 'top') return flight.fly(it.planet)
     if (story.now?.planet !== it.planet) {
       history.pushState(null, '', '#' + stops[it.planet].id)
@@ -422,6 +459,7 @@
     // The names stand below each other now, and no longer at their planets.
     spots.classList.remove('off')
     spots.inert = false
+    mine.spot.remove()
     for (const p of stops) p.spot.removeAttribute('style')
   })
   document.addEventListener('visibilitychange', run)

@@ -157,7 +157,7 @@ layout(location = 2) in vec4 aColor; // w: sides where it goes on, and how it li
 layout(location = 3) in vec4 aKind;  // glow, pattern, shine, wind
 layout(location = 4) in vec4 aTurn;
 layout(location = 5) in vec4 aFrom;  // where it comes from, w: how long it needs
-layout(std140) uniform Groups { vec4 uGroup[288]; };
+layout(std140) uniform Groups { vec4 uGroup[768]; };
 uniform vec4 uClock;                 // x: time of this batch, y: height of the flight, z: turns, w: 1 it leaves, 2 it waits
 uniform float uRoom;                 // closer to the eye than this, boxes get smaller and vanish
 #ifndef DEPTH
