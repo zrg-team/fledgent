@@ -1773,6 +1773,58 @@ test('task runs honor local model choices and override this project only once', 
   assert.deepEqual(errors, [])
 })
 
+test('task cards keep co-owners when a different member starts a run', { timeout: 45000 }, async (t) => {
+  const { w, p, l, b, errors } = await project(t)
+  const file = w.put('atlas-demo/.tasks/t-001.md', '---\ntype: task\ntitle: Review the roster\n---\n')
+  const read = () => fs.readFileSync(file, 'utf8')
+  await l('#agentTab-team').click()
+  await l('.first .set').first().click()
+  await l('.person').first().waitFor()
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  const assignees = l('.ftCardFoot .ftAssigned')
+  const option = (name) => p.getByRole('menuitemcheckbox', { name })
+  await assignees.click()
+  await option('You').click()
+  await option(/^Rivet/).click()
+  assert(await option('You').isChecked())
+  assert(await option(/^Rivet/).isChecked())
+  await p.keyboard.press('Escape')
+  assert.equal(await assignees.getAttribute('title'), 'You, Rivet')
+  await b('Run', '.ftCardFoot').click()
+  await b('Agent: Rivet', '.startDialog').click()
+  await p.getByRole('grid', { name: 'Agent' }).getByRole('button', { name: /^Lens/ }).click()
+  await chooseRunClient(l, 'Codex')
+  await l('.startDialog button.primary').click()
+  await until(() => read().includes('codex/'), 'member run', 15000)
+  assert.match(read(), /x-fledgent-status: in-progress/)
+  assert.match(read(), /x-fledgent-assignees:\s+- You\s+- Rivet\s+- Lens/)
+  assert.equal(await b('Assignees', '.ftManager').getAttribute('title'), 'You, Rivet, Lens')
+
+  // A second run for an existing owner must not add that owner twice.
+  await b('New run', '.ftManager').click()
+  await b('Agent: Rivet', '.startDialog').waitFor()
+  await chooseRunClient(l, 'Codex')
+  await l('.startDialog button.primary').click()
+  await until(() => read().split('codex/').length === 3, 'second run', 15000)
+  await p.reload()
+  await l('.projectOpen').first().click()
+  await openTasks(p)
+  await b('List', '.ftTabs').click()
+  assert.equal(await assignees.getAttribute('title'), 'You, Rivet, Lens')
+  assert(await assignees.locator('.cut').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await assignees.click()
+  await option(/^Rivet/).click()
+  assert.equal(await assignees.getAttribute('title'), 'You, Lens')
+  await option('Unassigned').click()
+  await p.keyboard.press('Escape')
+  await until(() => !/x-fledgent-(owner|assignees)/.test(read()), 'cleared owners', 5000)
+  assert.equal(await assignees.getAttribute('title'), 'Unassigned')
+  assert.match(read(), /codex\//)
+  assert.deepEqual(errors, [])
+})
+
 test('board columns, assignees and tags persist in the task folder', { timeout: 55000 }, async (t) => {
   const { w, p, l, b, errors } = await project(t)
   const folder = path.join(w.base, 'atlas-demo', '.tasks')
@@ -1903,6 +1955,62 @@ test('board columns, assignees and tags persist in the task folder', { timeout: 
   assert.equal(await first.locator('.ftTag').getAttribute('data-tint'), '#34a5b6')
   assert.equal(await lane('Shipped').count(), 0)
   assert.equal(await lane('Ready to ship').count(), 1)
+  assert.deepEqual(errors, [])
+})
+
+test('status headers stay visible as tasks scroll in Board and List', async (t) => {
+  const { w, p, l, b, errors } = await project(t)
+  for (let i = 1; i <= 24; i++) {
+    w.put(
+      'atlas-demo/.tasks/t-' + String(i).padStart(3, '0') + '.md',
+      '---\ntype: task\ntitle: Card ' + i + '\nx-fledgent-status: in-progress\n---\n',
+    )
+  }
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  const canvas = l('.ftCanvas')
+  const lane = l('.ftLane[data-column="in-progress"]')
+  const header = lane.locator('header')
+  await lane.locator('[data-card]').last().waitFor()
+  const scroll = async () => {
+    await canvas.evaluate((el) => (el.scrollTop = 310))
+    const top = (await canvas.boundingBox()).y
+    assert(Math.abs((await header.boundingBox()).y - top) <= 1)
+    assert(
+      await header
+        .locator('button')
+        .last()
+        .evaluate((btn) => {
+          const r = btn.getBoundingClientRect()
+          return btn.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        }),
+    )
+  }
+  await scroll()
+  // Empty columns must also keep their headings when a neighboring column is long.
+  assert.equal(
+    (await l('.ftLane').first().locator('header').boundingBox()).y,
+    (await header.boundingBox()).y,
+  )
+  const start = await header.boundingBox()
+  await p.mouse.move(start.x + 35, start.y + 20)
+  await p.mouse.down()
+  await p.mouse.move(start.x + 75, start.y + 20, { steps: 5 })
+  const ghost = await l('.ftDragGhost header').boundingBox()
+  assert(Math.abs(ghost.y - start.y) <= 1)
+  assert.equal(await canvas.evaluate((el) => el.scrollTop), 310)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await b('List', '.ftTabs').click()
+  await scroll()
+  const first = lane.locator('[data-card]').first()
+  await first.evaluate((el) => el.scrollIntoView({ block: 'nearest' }))
+  const pinned = await header.boundingBox()
+  assert((await first.boundingBox()).y >= pinned.y + pinned.height - 1)
+  await p.setViewportSize({ width: 580, height: 720 })
+  await b('Board', '.ftTabs').click()
+  await scroll()
   assert.deepEqual(errors, [])
 })
 
@@ -2206,6 +2314,9 @@ test('hand off a task with a note from the store or a run', { timeout: 60000 }, 
   await b('Cancel', '.startDialog').click()
   assert.deepEqual(await files(), [])
 
+  const task = () => fs.readFileSync(path.join(w.base, 'atlas-demo/.tasks/t-001.md'), 'utf8')
+  assert.doesNotMatch(task(), /x-fledgent-(owner|assignees|status|runs)/)
+
   // From a run without a compact. The draft becomes a file of this task and goes along at once.
   await b('Hand off', '.ftPanel').click()
   await b('Generate from a run', '.ftLibrary').click()
@@ -2226,6 +2337,9 @@ test('hand off a task with a note from the store or a run', { timeout: 60000 }, 
   assert(!note.name.includes(key))
   await l('.startDialog button.primary').click()
   await until(async () => (await files())[0].text.includes('codex/'), 'the run is noted', 15000)
+  await until(() => task().includes('codex/'), 'the task has the new run', 15000)
+  assert.match(task(), /x-fledgent-owner: codex/)
+  assert.match(task(), /x-fledgent-status: in-progress/)
   assert.deepEqual(errors, [])
 })
 

@@ -9,6 +9,8 @@ import {
   ListChecks,
   Network,
   Plus,
+  Square,
+  SquareCheck,
   SquareTerminal,
   UserRound,
   X,
@@ -166,7 +168,7 @@ export function TextFields({
   )
 }
 type PropertyProps = { w: Work; t: Task; change: Change }
-function Assignees({ w, t, change }: PropertyProps) {
+export function Assignees({ w, t, change, card }: PropertyProps & { card?: boolean }) {
   const { t: tr } = useI18n()
   const at = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)
@@ -195,18 +197,21 @@ function Assignees({ w, t, change }: PropertyProps) {
           <span className="cut">{owner(id, tr)}</span>
           {about && <small className="cut">{about}</small>}
         </span>
-        {match && <Check />}
+        {match ? <SquareCheck /> : <Square />}
       </button>
     )
   }
   return (
     <>
       <button
-        className="ftProperty"
+        className={card ? 'ftAssigned' : 'ftProperty'}
         type="button"
         ref={at}
+        aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={tr('tasks.assignees')}
+        aria-label={
+          card ? tr('tasks.assignees') + ' · ' + t.title + ' · ' + label : tr('tasks.assignees')
+        }
         title={label}
         onClick={() => show(!open)}
       >

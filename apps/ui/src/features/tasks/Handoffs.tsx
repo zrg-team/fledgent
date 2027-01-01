@@ -32,6 +32,7 @@ import {
   taskPrompt,
   taskId,
   toggleTask,
+  uniqueLabels,
   type Handoff,
   type Task,
 } from './model'
@@ -161,7 +162,7 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
           task: task?.name,
           handoff: h && selection(w, h, task?.name),
           source: task && taskTitle(task),
-          started(next, client) {
+          started(next, client, memberName) {
             const live = ctx.terminals.find(next)
             const r = live
               ? runOf(live)
@@ -176,6 +177,7 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
                     columnOf(tasks.columns, old.state).stage === 'in-progress'
                       ? old.state
                       : (tasks.columns.find((c) => c.stage === 'in-progress')?.id ?? old.state),
+                  owners: uniqueLabels([...old.owners, live?.memberName ?? memberName ?? r.client]),
                   runs: [r, ...old.runs],
                 },
                 true,

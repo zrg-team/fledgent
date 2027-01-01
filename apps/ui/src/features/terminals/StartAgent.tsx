@@ -61,7 +61,7 @@ export function StartAgent({
     source?: string
     /** They go along with the prompt, unless somebody takes them out. */
     files?: () => Promise<File[]>
-    started?: (id: string, client: Client) => void
+    started?: (id: string, client: Client, memberName?: string) => void
   }
   submit: (r: Request) => Promise<boolean>
   close: () => void
@@ -187,7 +187,7 @@ export function StartAgent({
       })
       handoff?.usedBy(next, client)
       await ctx.terminals.refresh()
-      if (from.started) from.started(next, client)
+      if (from.started) from.started(next, client, member?.name)
       else ctx.openTerminal(next)
     })
   const outside = () => start(() => own.send({ op: 'launch', client, options: run.options }))

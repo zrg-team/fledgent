@@ -40,6 +40,10 @@ function lift(
     node.removeAttribute('data-card')
     node.removeAttribute('data-column')
   }
+  if (!task) {
+    // The clone leaves the scroll container, so keep the header where it was grabbed.
+    copy.querySelector('header')!.style.top = handle.getBoundingClientRect().top - rect.top + 'px'
+  }
   ghost.append(copy)
   above().append(ghost)
   board.dataset.dragging = task ? 'card' : 'column'
@@ -143,6 +147,7 @@ function lift(
     next = before
   }
   return {
+    horizontalColumn: !task && horizontal,
     move(x: number, y: number) {
       // Never center, clamp or ease the drag image. The point the user grabbed stays under the pointer.
       ghost.style.transform = `translate3d(${snap(rect.left + x - startX)}px, ${snap(rect.top + y - startY)}px, 0)`
@@ -202,7 +207,7 @@ export function useBoardDrag(drop: Drop) {
       }
       const { scrollLeft, scrollTop } = canvas
       const dx = step(x, r.left, r.right),
-        dy = step(y, r.top, r.bottom)
+        dy = drag?.horizontalColumn ? 0 : step(y, r.top, r.bottom)
       if (dx || dy) canvas.scrollBy(dx, dy)
       drag?.preview(x, y)
       if (canvas.scrollLeft !== scrollLeft || canvas.scrollTop !== scrollTop)

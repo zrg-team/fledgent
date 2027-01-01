@@ -208,8 +208,13 @@
   opacity: 0;
   cursor: pointer;
 }
+.ftCanvas,
+.ftDragGhost {
+  --ftStatusHeight: 46px;
+}
 .ftCanvas {
   flex: 1;
+  scroll-padding-top: var(--ftStatusHeight);
   min-height: 0;
   overflow: auto;
   padding: 0 20px 16px;
@@ -310,6 +315,10 @@
     var(--float);
   display: flow-root;
 }
+.ftDragGhost > .ftLane > header {
+  position: relative;
+  background: var(--nav);
+}
 .ftLane > header > :is(svg, button, small) {
   flex-shrink: 0;
 }
@@ -349,16 +358,32 @@
 .ftAssigned > svg {
   flex-shrink: 0;
 }
+.ftCardFoot .ftAssigned {
+  min-width: 0;
+  overflow: hidden;
+  text-transform: none;
+  border-radius: 6px;
+  padding: 4px;
+  margin: -4px;
+}
+.ftCardFoot .ftAssigned:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+}
 .ftCardFoot .ftAssigned > .cut {
   display: block;
+  color: inherit;
 }
 .ftEntry .ftAssigned {
-  max-width: 145px;
+  max-width: 190px;
 }
 .ftLane > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--ftStatusHeight);
+  background: var(--bg);
   font-size: 14px;
   font-weight: 600;
-  height: 46px;
 }
 .ftLane > header small {
   padding: 0 6px;
@@ -725,7 +750,8 @@
 }
 .ftEntry .ftCardFoot {
   border: 0;
-  min-width: 190px;
+  flex: none;
+  min-width: 240px;
 }
 .ftEntry .ftTag {
   max-width: 125px;
@@ -1707,7 +1733,7 @@ input.ftAdd:focus {
   }
   .ftEntry .ftMark,
   .ftEntry .ftTag,
-  .ftEntry .ftCardFoot span {
+  .ftEntry .ftCardFoot .ftAssigned > .cut {
     display: none;
   }
   .ftEntry .ftCardFoot {

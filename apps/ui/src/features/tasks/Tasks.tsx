@@ -47,8 +47,8 @@ import {
 } from './model'
 import { dialog, resolve, status, useWork, working, type Work } from './work'
 import {
+  Assignees,
   Checklist,
-  ClientIcon,
   Connections,
   NewTask,
   owner,
@@ -106,6 +106,7 @@ function TaskCard({
   t,
   w,
   pick,
+  change,
   addChild,
   selected,
   list = false,
@@ -113,6 +114,7 @@ function TaskCard({
   t: Task
   w: Work
   pick: () => void
+  change: Change
   addChild: () => void
   selected: boolean
   list?: boolean
@@ -157,8 +159,6 @@ function TaskCard({
       {t.tags.length > (list ? 1 : 3) && <small>+{t.tags.length - (list ? 1 : 3)}</small>}
     </span>
   )
-  const assigned = t.owners.length ? t.owners : [run?.client ?? 'Unassigned']
-  const labels = assigned.map((id) => owner(id, tr)).join(', ')
   const meter = !!t.checks.length && (
     <small>
       <ListChecks />
@@ -217,14 +217,7 @@ function TaskCard({
         )}
       </button>
       <div className="ftCardFoot">
-        <span title={labels} className="ftAssigned">
-          {assigned.slice(0, 3).map((id) => (
-            <ClientIcon key={id} w={w} id={id} />
-          ))}
-          <span className="cut">
-            {assigned.length > 2 ? tr('tasks.assignedCount', { count: assigned.length }) : labels}
-          </span>
-        </span>
+        <Assignees w={w} t={t} change={change} card />
         <button
           className="ftQuickChild"
           aria-label={tr('tasks.addChildTask') + ' · ' + t.title}
@@ -750,6 +743,7 @@ export function Tasks({ ctx }: { ctx: Ctx }) {
                         selected={t === current}
                         list={view === 'List'}
                         pick={() => pick(t.name)}
+                        change={(patch) => update(t, patch)}
                         addChild={() => {
                           pick(t.name)
                           showChild(true)
