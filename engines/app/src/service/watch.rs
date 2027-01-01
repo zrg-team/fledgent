@@ -82,6 +82,7 @@ impl Service {
     /// Background work ends with the computer. The app starts it again when it opens.
     pub fn resume(self: &Arc<Self>) -> Res<()> {
         self.terminals.restore()?;
+        crate::team::resume_departures(self)?;
         self.memory.tidy.wake(self);
         // Reading the sessions every minute was the default. Now events tell when there is news.
         self.pool.get()?.once("hourly", |a| {

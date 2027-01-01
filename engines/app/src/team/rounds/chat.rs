@@ -229,8 +229,8 @@ pub(super) fn stay(s: &Store, agent: &str, root: &str) -> Res<()> {
     Ok(())
 }
 
-/// Called on leave and when the last observer for a turn finishes. Keep the
-/// native session links and each member's read position for the next visit.
+/// Check on leave, at startup and when the last observer for a turn finishes.
+/// Keep native session links and each member's read position for the next visit.
 pub(super) fn close_if_left(app: &Arc<Service>, s: &Store, agent: &str, root: &str) -> Res<()> {
     let Some(turn) = departure(s, agent, root)? else { return Ok(()) };
     {
@@ -314,6 +314,12 @@ fn release_if_idle(app: &Service, s: &Store, agent: &str, root: &str, turn: &str
         .collect();
     if app.chat_busy(&s.get(agent)?.root, &active)? {
         return Ok(false);
+    }
+    // Shutdown detaches the terminals. Leave the departure for the next window
+    // if shutdown began while we were checking the client.
+    let state = app.team.0.lock();
+    if state.closed {
+        return Ok(true);
     }
     // A concurrent enter or send cancels this departure, even in another window.
     s.transaction(|| {
@@ -420,13 +426,19 @@ pub(super) fn release(app: &Service, agent: &str, terminals: Vec<ChatTerminal>) 
 
 /// The terminal and its native session outlive an app window. Reconnect only
 /// the observer, never replay the task or type anything on window startup.
-pub(in crate::team) fn reconnect(app: &Arc<Service>, s: &Store, agent: &str) -> Res<()> {
+pub(in crate::team) fn reconnect(
+    app: &Arc<Service>,
+    s: &Store,
+    agent: &str,
+    root: Option<&str>,
+) -> Res<()> {
     let mut q = s.db.prepare_cached(
         "SELECT t.question,t.member,t.client,d.terminal,d.offset,q.body,d.preceding FROM team_deliveries d
          JOIN team_terminals t ON t.agent=d.agent AND t.member=d.member AND t.terminal=d.terminal
-         JOIN team_questions q ON q.agent=d.agent AND q.id=d.message WHERE d.agent=?",
+         JOIN team_questions q ON q.agent=d.agent AND q.id=d.message
+         WHERE d.agent=?1 AND (?2 IS NULL OR t.question=?2)",
     )?;
-    let mut rows = q.query([agent])?;
+    let mut rows = q.query(params![agent, root])?;
     let mut observers = Vec::new();
     while let Some(row) = rows.next()? {
         let round = js::parse(&row.get::<_, String>(5)?)?;
@@ -458,6 +470,9 @@ pub(in crate::team) fn reconnect(app: &Arc<Service>, s: &Store, agent: &str) -> 
         return Ok(());
     }
     let mut state = app.team.0.lock();
+    if state.closed {
+        return Ok(());
+    }
     let existing: std::collections::HashSet<_> = state.open.keys().cloned().collect();
     for mut job in observers {
         if existing.contains(&job.key) {

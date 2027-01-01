@@ -275,6 +275,34 @@ fn run(app: &Arc<Service>, job: &Job) {
         }
     }
 }
+
+/// A restart loses the threads waiting for replies and terminal commands.
+/// Resume those checks for chats the user left, even if Team is never opened.
+pub(crate) fn resume_departures(app: &Arc<Service>) -> Res<()> {
+    let pending = {
+        let s = app.pool.get()?;
+        let mut query = s.db.prepare("SELECT agent,question FROM team_departures")?;
+        let rows = query.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    if pending.is_empty() {
+        return Ok(());
+    }
+    // The first look at a project's live sessions can read long logs.
+    let app = app.clone();
+    thread::Builder::new().name("team-departures".into()).spawn(move || {
+        let Ok(s) = app.pool.get() else { return };
+        for (agent, root) in pending {
+            if app.team.0.lock().closed {
+                break;
+            }
+            let _ = chat::reconnect(&app, &s, &agent, Some(&root));
+            let _ = chat::close_if_left(&app, &s, &agent, &root);
+        }
+    })?;
+    Ok(())
+}
+
 /// A slow tool or a permission dialog in one session must never occupy
 /// another member's slot. Each observer stops when its own message resolves.
 fn dispatch(app: &Arc<Service>, state: &mut State, job: Job) {
@@ -454,7 +482,7 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
         });
     }
     if parent.is_some() {
-        chat::reconnect(app, s, &a.id)?;
+        chat::reconnect(app, s, &a.id, None)?;
     }
     let mut state = app.team.0.lock();
     if state.closed {

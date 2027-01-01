@@ -404,27 +404,84 @@ test(
   },
 )
 
+async function leaveDuringCommand(t) {
+  const room = await chat(t)
+  const { w, id, ask, finish } = room
+  const terminals = () => w.ask({ op: 'terminalList' })
+  await ask('q-start', 'Hello')
+  const [saved] = await finish()
+  const command = saved.answers[0].session
+  await w.ask({ op: 'terminalWrite', id: command, text: '\x1b[200~Needs approval\x1b[201~\r' })
+  await until(async () => (await terminals())[0]?.look?.state === 'waiting', 'terminal approval', 12000)
+  await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-start' })
+  return { ...room, command, terminals }
+}
+
 test(
   'leaving waits for work typed directly in an otherwise idle team terminal',
   { timeout: 35000 },
   async (t) => {
-    const { w, id, ask, finish, log } = await chat(t)
-    await ask('q-start', 'Hello')
-    const [saved] = await finish()
-    const session = saved.answers[0].session
-    const write = (text) => w.ask({ op: 'terminalWrite', id: session, text })
-    const terminals = () => w.ask({ op: 'terminalList' })
-    await write('\x1b[200~Needs approval\x1b[201~\r')
-    await until(
-      async () => (await terminals())[0]?.look?.state === 'waiting',
-      'terminal approval',
-      12000,
-    )
-    await w.ask({ op: 'teamLeave', id, key: 'q-start', turn: 'q-start' })
+    const { w, command, terminals, log } = await leaveDuringCommand(t)
     assert.equal((await terminals()).length, 1)
-    await write('y')
+    await w.ask({ op: 'terminalWrite', id: command, text: 'y' })
     await until(async () => !(await terminals()).length, 'terminal work finished', 8000)
     assert.equal(log().length, 2)
+  },
+)
+
+test(
+  'after restart, chats close independently as terminal commands and Team replies finish',
+  { timeout: 60000 },
+  async (t) => {
+    const { w, id, read, members, log, restart, command, terminals } = await leaveDuringCommand(t)
+    const approve = (id) => w.ask({ op: 'terminalWrite', id, text: 'y' })
+
+    await w.ask({
+      op: 'teamAsk',
+      id,
+      key: 'q-other',
+      mode: 'ask',
+      text: 'Needs approval',
+      members: [members[0].id],
+      locale: 'en',
+    })
+    const reply = await until(
+      async () => {
+        const answer = (await read()).questions[0].answers[0]
+        return answer.waiting && answer.session
+      },
+      'Team approval',
+      12000,
+    )
+    await w.ask({ op: 'teamLeave', id, key: 'q-other', turn: 'q-other' })
+    await restart()
+
+    // Neither chat should need a teamRead to finish closing.
+    await until(
+      async () => {
+        const list = await terminals()
+        return list.length === 2 && list.every((x) => x.look?.state === 'waiting')
+      },
+      'both prompts survive restart',
+      8000,
+    )
+    await approve(command)
+    await until(
+      async () => !(await terminals()).some((x) => x.id === command),
+      'finished terminal command closes',
+      8000,
+    )
+    assert.deepEqual(
+      (await terminals()).map((x) => x.id),
+      [reply],
+    )
+    const { sessionId } = log()[0]
+    const transcript = path.join(w.env.CLAUDE_CONFIG_DIR, 'projects', 'demo', sessionId + '.jsonl')
+    assert.match(fs.readFileSync(transcript, 'utf8'), /Member 0 turn 2/)
+    await approve(reply)
+    await until(async () => !(await terminals()).length, 'finished Team reply closes', 8000)
+    assert.equal((await read()).questions[0].answers[0].state, 'done')
+    assert.equal(log().length, 3)
   },
 )
 
@@ -651,7 +708,14 @@ async function chat(t, count = 1) {
   })
   const id = w.init('alpha')
   w.put('alpha/README.md', 'Do not inject this file into every message')
-  const window = w.start()
+  let window = w.start()
+  const restart = async () => {
+    await new Promise((done) => {
+      window.child.once('close', done)
+      window.child.stdin.end()
+    })
+    window = w.start()
+  }
   const members = Array.from({ length: count }, (_, i) => member('claude', i))
   await w.ask({ op: 'teamSave', id, revision: 0, members })
   const ask = (key, text, people = members, files = []) =>
@@ -684,7 +748,7 @@ async function chat(t, count = 1) {
       'chat completion',
       20000,
     )
-  return { w, id, ask, read, log, members, finish, window }
+  return { w, id, ask, read, log, members, finish, restart }
 }
 
 test(
@@ -891,18 +955,14 @@ test(
   'closing the window during a turn reconnects the observer without submitting again',
   { timeout: 50000 },
   async (t) => {
-    const { w, ask, read, finish, log, window } = await chat(t)
+    const { w, ask, read, finish, log, restart } = await chat(t)
     await ask('q-start', 'Group kickoff')
     await until(() => log().length === 1, 'interactive client launch', 10000)
     const [turn] = log()
     const session = (await read()).questions[0].answers[0].session
     assert.ok(session)
     await ask('q-never', 'Queued in the old window')
-    await new Promise((done) => {
-      window.child.once('close', done)
-      window.child.stdin.end()
-    })
-    w.start()
+    await restart()
     const reconnected = await read()
     assert.equal(reconnected.active, true)
     fs.writeFileSync(w.env.OPENCODE_DB + '.go-' + turn.name, 'go')
@@ -925,7 +985,7 @@ test(
   'completed pasted replies survive an app restart after the terminals have closed',
   { timeout: 45000 },
   async (t) => {
-    const { w, ask, read, finish, log, window } = await chat(t, 2)
+    const { w, ask, read, finish, log, restart } = await chat(t, 2)
     await ask('q-start', 'Count to 100')
     await finish()
     await ask('q-pasted', 'Needs approval')
@@ -937,11 +997,7 @@ test(
       'both native sessions waiting',
       12000,
     )
-    await new Promise((done) => {
-      window.child.once('close', done)
-      window.child.stdin.end()
-    })
-    w.start()
+    await restart()
     // Finish the native turns without anyone watching the chat. Do not call
     // teamRead until both clients have gone away.
     for (const a of waiting.answers) {

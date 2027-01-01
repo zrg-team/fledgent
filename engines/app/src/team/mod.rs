@@ -6,7 +6,7 @@ mod room;
 mod rounds;
 mod stream;
 pub(crate) use room::live_replies;
-pub(crate) use rounds::Queue;
+pub(crate) use rounds::{resume_departures, Queue};
 mod servers;
 pub(crate) mod setup;
 pub(crate) mod skills;
@@ -248,7 +248,7 @@ pub fn request(app: &Arc<Service>, q: &Value) -> Res<Value> {
                 documents::flush(&store)?;
             }
             if q["history"] == true && q.get("pending").is_none() {
-                rounds::reconnect(app, &store, project)?;
+                rounds::reconnect(app, &store, project, None)?;
             }
             let open = rounds::open(app, project);
             let active = !open.is_empty();
