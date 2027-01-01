@@ -1,4 +1,4 @@
-import type { Live } from '@fledgent/contracts'
+import type { Live, LiveContainers } from '@fledgent/contracts'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -32,11 +32,18 @@ type Props = {
   root: string
   live: Live
   sessions: Session[]
+  containers?: LiveContainers
   show: (matches: Matches | undefined) => void
 }
 
 /** Typing changes only this field. The map receives ranked port IDs once the engine has replied. */
-export const RunningSearch = memo(function RunningSearch({ root, live, sessions, show }: Props) {
+export const RunningSearch = memo(function RunningSearch({
+  root,
+  live,
+  sessions,
+  containers,
+  show,
+}: Props) {
   const { t } = useI18n()
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
@@ -50,8 +57,8 @@ export const RunningSearch = memo(function RunningSearch({ root, live, sessions,
   // No index while the field is empty. Changes to clocks and resource meters do not repeat a query.
   const nodes = useShared(
     useMemo(
-      () => (mapNeeded ? searchNodes(root, live, sessions, t) : []),
-      [mapNeeded, root, live, sessions, t],
+      () => (mapNeeded ? searchNodes(root, live, sessions, t, containers) : []),
+      [mapNeeded, root, live, sessions, t, containers],
     ),
   )
   const snapshot = useMemo(() => nodes.map(({ fields, parents }) => ({ fields, parents })), [nodes])

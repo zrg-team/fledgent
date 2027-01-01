@@ -20,6 +20,7 @@ export const running: Translated<'running'> = {
   hit_app: 'Ứng dụng',
   hit_branch: 'Nhánh',
   hit_client: 'Client',
+  hit_container: 'Container',
   hit_file: 'File đã thay đổi',
   hit_folder: 'Thư mục',
   hit_mcp: 'Máy chủ MCP',

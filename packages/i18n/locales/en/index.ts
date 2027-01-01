@@ -21,6 +21,7 @@ import { grown } from './grown'
 import { way } from './way'
 import { terminals } from './terminals'
 import { preview } from './preview'
+import { containers } from './containers'
 import { running } from './running'
 import { features } from './features'
 import { freehand } from './freehand'
@@ -83,6 +84,7 @@ export const en = {
     way,
     terminals,
     preview,
+    containers,
     running,
     features,
     freehand,

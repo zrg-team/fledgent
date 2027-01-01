@@ -7,7 +7,7 @@ import { localizeSample } from '../../../demo/localize'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { running } from '../../../services/api'
-import { Output } from '../../terminals/Output'
+import { Output, outputOf } from '../../terminals/Output'
 import type { DetailsProps, TalkProps } from '../Details'
 import { Elapsed } from '../Elapsed'
 import { iconOf } from '../icons'
@@ -119,7 +119,7 @@ export function TaskPane({
             <Part name={t('running.writes')}>
               {task.detail && <CopyLine text={task.detail} copy={ctx.copy} />}
               <div className="rnOutput">
-                <Output from={from} label={title} ended={!!task.ended} />
+                <Output {...outputOf(from)} label={title} ended={!!task.ended} />
               </div>
             </Part>
           )}

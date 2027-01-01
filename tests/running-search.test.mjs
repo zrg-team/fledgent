@@ -332,3 +332,31 @@ test('numeric explanations select the exact port and PID even after longer lines
   const mixed = [{ id: 'shell', fields: { command: 'listen 8080 then 80' } }]
   assert.deepEqual(explain(mixed, 'shell', 'command:80')[0].marks, [[17, 19]])
 })
+
+test('the containers are one box, found by their service, image, port and state', () => {
+  const one = { health: null, failed: false, stack: 'shop', service: null, ports: [] }
+  const containers = [
+    { ...one, name: 'shop-db-1', service: 'db', image: 'postgres:17', state: 'running' },
+    { ...one, name: 'cache', image: 'redis:8', state: 'exited', stack: null, failed: true, code: 3 },
+  ]
+  containers[0].ports = [{ port: 5433, inside: 5432, page: false }]
+  const seen = { at: 1, containers }
+  const all = searchNodes('C:/Work/shop', live, [], en, seen)
+  const { fields, parents } = get(all, 'containers')
+  assert.deepEqual(parents, [0])
+  assert.deepEqual(fields.container.split('\n'), [
+    'db',
+    'shop-db-1',
+    'postgres:17',
+    'shop',
+    'cache',
+    'redis:8',
+  ])
+  assert.deepEqual([fields.port, fields.state], ['5433', 'Running\nEnded with error 3'])
+  assert.deepEqual(explain(all, 'containers', 'container:redis')[0].text, 'redis:8')
+  assert.ok(
+    !searchNodes('C:/Work/shop', live, [], en, { at: 1, containers: [] }).some(
+      (n) => n.id === 'containers',
+    ),
+  )
+})

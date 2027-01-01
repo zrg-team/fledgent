@@ -6,6 +6,7 @@ import { Resume, type PatchLine } from './terminal'
 
 const id = z.string().min(1).max(100)
 const port = z.number().int().min(1).max(65535)
+const container = z.string().regex(/^[0-9a-f]{12,64}$/)
 /** A session of a client, by the ID that the client gave it. `runs` means that its client is open. */
 const LiveOf = z.object({ client: Client, key: Resume, runs: z.boolean().optional() }).strict()
 export type LiveOf = z.infer<typeof LiveOf>
@@ -50,6 +51,15 @@ export const LiveAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('livePage'), id, port }).strict(),
   /** Opens something that answers on this computer in the browser. */
   z.object({ op: z.literal('liveShow'), id, port }).strict(),
+  /**
+   * The containers that belong to the project. `search` also looks in the logs of its sessions for the
+   * ones that say nothing about where they belong. That takes longer, so it is a second question.
+   */
+  z.object({ op: z.literal('liveContainers'), id, search: z.boolean().optional() }).strict(),
+  /** Stops or starts one of them. Nothing in it gets lost. */
+  z.object({ op: z.literal('liveContainer'), id, container, how: z.enum(['start', 'stop']) }).strict(),
+  /** What one of them has written after `from`, or the last of it. */
+  z.object({ op: z.literal('liveContainerLog'), id, container, from: z.number().int().min(0) }).strict(),
 ])
 export type LiveAsk = z.infer<typeof LiveAsk>
 
@@ -306,4 +316,47 @@ export type LiveProgram = {
   port: number | null
   load: LiveLoad
 }
+/** The containers of a project, by the programs on this computer that run them. */
+export type LiveContainers = {
+  at: number
+  containers: LiveContainer[]
+  /** Why nobody knows them: no such program runs, or this user may not ask it. */
+  problem: 'off' | 'denied' | null
+  /** A file of the project that says that it uses containers. */
+  file: string | null
+  /** There are containers that only the logs of sessions can tell about. Ask again with `search`. */
+  unsure: number | null
+}
+export type LiveContainer = {
+  id: string
+  name: string
+  image: string
+  state: 'created' | 'running' | 'paused' | 'restarting' | 'removing' | 'exited' | 'dead'
+  health: 'starting' | 'healthy' | 'unhealthy' | null
+  /** When it was started, or when it ended. */
+  since: number
+  created: number
+  /** The exit code of one that does not run. */
+  code: number | null
+  /** It has ended, but nobody has stopped it. */
+  failed: boolean
+  /** It is deleted when it ends, so nobody can start it again. */
+  temporary: boolean
+  /** The Compose project and its service. */
+  stack: string | null
+  service: string | null
+  /** Where it answers on this computer, and its own port for that. A browser can open a `page`. */
+  ports: { port: number; inside: number; page: boolean }[]
+  /** `threads` are its processes and threads. Null while it does not run or nobody knows it yet. */
+  load: LiveLoad | null
+  /** The name that `docker` has for the program that runs it. */
+  engine: string
+  why: LiveWhy
+}
+/** How we know that it belongs to the project. A path is empty for the folder of the project itself. */
+export type LiveWhy =
+  | { kind: 'compose' | 'dev' | 'supabase' | 'mount'; path: string }
+  | { kind: 'session'; client: Client; key: string; title: string | null; at: number }
+/** The next question starts at `to`. */
+export type LiveContainerLog = { from: number; to: number; text: string }
 export type LiveTree = { id: string; path: string; branch: string | null }

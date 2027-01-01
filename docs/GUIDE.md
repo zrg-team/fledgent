@@ -557,11 +557,12 @@ The **Running** page is a live map of everything that runs in the project's fold
 - **Sessions.** Sessions are grouped by checkout. A session can be working, waiting for you, resting or showing unknown activity. You see its current step, its activity in the last ten minutes, how complex its work is, its tokens, and the processor time and memory it takes.
 - **What a session started.** Sub-agents, workflows with their phases, background commands with their last line of output, monitors, timers, MCP servers and the files it has changed. A line connects each one to its session.
 - **What Fledgent itself asks,** such as the test of a skill. It looks like a session with the name **Fledgent**. Questions that are open at the same time hang on lines beside it. See [What Fledgent itself asks](#what-fledgent-itself-asks).
+- **Containers.** The Docker containers that belong to the project, with their state, their port and how long they have been running. One that has ended with an error comes first. See [Containers](#containers).
 - **Not started by an agent.** Other programs that run in the folder, such as a dev server from your terminal, programs that an ended session left behind, and helpers of your code editor.
 
 Use **Search map** at the top right or press **Ctrl+F** (**⌘ F** on macOS). The current match has a bright outline. Related nodes and their connections stay lit while the rest of the map fades. Press **Enter** for the next match, **Shift+Enter** for the previous one, or **Esc** in the field to clear the search.
 
-Type words in any order or narrow the search with fields. Try `app:wu file:projects.ts` to find a changed file in a session hosted by Wu, `state:waiting` to see who needs an answer, or `port:5173` to locate a server. You can also search by `branch:`, `client:`, `command:`, `mcp:`, `member:`, `model:`, `path:`, `pid:`, `program:`, `session:` and `task:`. The search includes folded rows, recent steps and the latest command output.
+Type words in any order or narrow the search with fields. Try `app:wu file:projects.ts` to find a changed file in a session hosted by Wu, `state:waiting` to see who needs an answer, or `port:5173` to locate a server. You can also search by `branch:`, `client:`, `command:`, `container:`, `mcp:`, `member:`, `model:`, `path:`, `pid:`, `program:`, `session:` and `task:`. The search includes folded rows, recent steps and the latest command output.
 
 Plain words also search messages in active sessions and their active sub-agents. For example, `wu` shows mentions of Wu in conversations first. The Wu app is a separate match. From its popover you can jump back to the matching conversations. Use `message:wu` for conversations alone or `tools:wu` to include tool inputs and outputs. Combine a filter with a message search, such as `app:fledgent message:wu`. The number in the search field counts matching boxes. The popover highlights what matched in the selected box. Its arrows browse the 20 most recent matches in that conversation, newest first. Choose **View in conversation** to jump to the highlighted entry. Use **Sessions** to include past sessions.
 
@@ -574,6 +575,23 @@ Select a session, task or file group to open its details beside the map.
 **Complexity** compares a session with the last ones in the same project: requests, thinking, working time, tokens, changed files, sub-agents and failed steps. It says nothing about how good the work is. **Memory** is what the programs of a session use for themselves. Memory that several programs share is left out, because it would be counted several times.
 
 Orange means that something waits for you or needs a look, for example when two sessions change the same file or the same command fails again and again. The number on the tab counts the sessions that work. It turns orange and counts the sessions that wait for you when there are any.
+
+### Containers
+
+If Docker runs on your computer, **Running** lists every container that belongs to the project, also the stopped ones. It works with Docker Desktop, OrbStack, Colima, Podman and everything else that `docker context ls` shows for this computer. Fledgent only looks: it never starts Docker, and it never deletes a container or a volume. If Docker is not running and the project has a Compose file, the page says that the containers are not known.
+
+A container belongs to the project when one of these is true. Open it to see which one:
+
+- Compose has started it from a file or folder of the project, or of one of its worktrees.
+- It is the dev container in which an editor opens the project, or Supabase has started it for the project.
+- It uses a folder or a file of the project.
+- An agent has started it with `docker run` or `docker create` in a session of this project. Fledgent finds this in the log of the session. It compares the name, or without a name the image, the arguments and the time.
+
+A container that a script or a test library has started, and that uses no folder of the project, says nothing about where it belongs. So it is not listed.
+
+Select a container to see its output, the processor time and memory it takes, its addresses and its image. Both count in the figures of the project. **Stop** gives it ten seconds to end, and **Start** starts it again. What it has stored stays. One that was started with `--rm` is deleted by Docker when it ends, and Fledgent says so before you confirm.
+
+### Stop something
 
 When you select **Stop**, Fledgent tells you what will end and what will keep running before you confirm. A session that another app has started can only be closed there. Fledgent never answers an agent for you. The clients record different things, so one session can show more than another.
 

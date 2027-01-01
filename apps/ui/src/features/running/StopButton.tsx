@@ -16,12 +16,15 @@ export function StopButton({
   end,
   name,
   sum,
+  ends,
   stays,
   words,
 }: {
   end: () => Promise<unknown>
   name: string
   sum?: Pick<LiveLoad, 'count' | 'memory'>
+  /** How it ends, when that is not at once. */
+  ends?: string
   /** What is not lost by it. */
   stays: string
   /** Shows a word beside the icon. */
@@ -58,9 +61,10 @@ export function StopButton({
         <Popover at={button} close={() => ask(false)} label={label} align="right" name="rnAskStop">
           <b>{label}</b>
           <p>
-            {sum?.count
-              ? t('running.stopEnds', { count: sum.count, memory: fmt.bytes(sum.memory) })
-              : t('running.stopPlain')}{' '}
+            {ends ??
+              (sum?.count
+                ? t('running.stopEnds', { count: sum.count, memory: fmt.bytes(sum.memory) })
+                : t('running.stopPlain'))}{' '}
             {stays}
           </p>
           <div>

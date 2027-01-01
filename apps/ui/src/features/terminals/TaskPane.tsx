@@ -11,7 +11,7 @@ import { Conversation } from './Conversation'
 import { useFind } from './find'
 import { FindButton } from './FindButton'
 import { endOf, type Owner, type Work } from './model'
-import { Output } from './Output'
+import { Output, outputOf } from './Output'
 import { PaneTitle } from './Picker'
 import { Tree } from './Tree'
 import { WorkRow } from './WorkRow'
@@ -99,7 +99,7 @@ export function TaskPane({
       {work.kind === 'agent' && key ? (
         <Conversation key={work.id} from={from} ended={!!ended} find={find} />
       ) : work.reads && key ? (
-        <Output key={work.id} from={from} label={title} ended={!!ended} />
+        <Output key={work.id} {...outputOf(from)} label={title} ended={!!ended} />
       ) : (
         <div className="tmFacts">
           {!!now?.phases.length && <Phases list={now.phases} />}

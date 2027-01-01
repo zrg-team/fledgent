@@ -728,6 +728,85 @@
   color: var(--caution);
 }
 
+/* ---------- Containers ---------- */
+.node.rnContainers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px 10px;
+  width: 100%;
+  padding: 11px 14px;
+}
+.rnContainers > :not(.rnOpen, button) {
+  position: relative;
+  pointer-events: none;
+}
+.rnContainers .rnOutsideHead :is(b, small) {
+  font-variant-numeric: tabular-nums;
+}
+.rnContainers .rnOutsideHead b {
+  color: var(--ink);
+  font-weight: 550;
+}
+button.rnPill {
+  position: relative;
+  color: var(--body);
+}
+button.rnPill:hover {
+  background: var(--selected);
+  color: var(--ink);
+}
+.rnPill b {
+  font-weight: 550;
+}
+.rnPill :is(time, small) {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.rnDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--placeholder);
+}
+[data-mood='on'] > .rnDot {
+  background: var(--accent);
+}
+[data-mood='look'] > .rnDot {
+  background: var(--caution);
+}
+.rnPill[data-mood='look'] {
+  box-shadow: inset 0 0 0 1px var(--caution-edge);
+}
+.rnPill[data-mood='look'] small {
+  color: var(--caution);
+}
+.rnContainer em {
+  font-style: normal;
+}
+.rnContainer[data-mood='on'] em {
+  color: var(--accent);
+}
+.rnContainer[data-mood='look'] em {
+  color: var(--caution);
+}
+.rnHint {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.rnHint svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
 /* ---------- Nobody here ---------- */
 .rnBlank .rnOrb {
   width: 68px;

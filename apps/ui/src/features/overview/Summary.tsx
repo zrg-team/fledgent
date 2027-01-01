@@ -7,6 +7,7 @@ import {
   Brain,
   Cable,
   ChevronRight,
+  Container,
   FileCheck,
   Files,
   FolderOpen,
@@ -40,6 +41,8 @@ import { wantTidy } from '../memory/tidy/useTidy'
 import { commandOf, nameOf, website } from '../preview/model'
 import { sumUp } from '../sync/model'
 import { useApprovals } from '../team/approvals'
+import { runs as isOn } from '../running/runs'
+import { useContainers } from '../running/useContainers'
 import { showLive } from '../terminals/seen'
 import { Thumb } from './Glance'
 import { connected, hurdle, hurdles, type Reveal } from './model'
@@ -188,6 +191,7 @@ function Sessions({ ctx, whole: { runs }, now }: Project & { now: LiveState }) {
   const { t, fmt } = useI18n()
   const unread = now.live?.unread
   const all = () => ctx.go('running')
+  const boxes = useContainers(ctx.a.id, false).seen?.containers.filter(isOn).length
   return (
     <SummarySection
       icon={Activity}
@@ -202,7 +206,7 @@ function Sessions({ ctx, whole: { runs }, now }: Project & { now: LiveState }) {
           <p role="status">{t('running.unread', { clients: fmt.list(namesOf(unread)) })}</p>
         )
       )}
-      {!runs?.length && !now.problem && (
+      {!runs?.length && !boxes && !now.problem && (
         <div className="summaryEmpty">
           <p>{t(runs ? 'overview.noSessions' : 'common.reading')}</p>
           {runs && (
@@ -227,6 +231,13 @@ function Sessions({ ctx, whole: { runs }, now }: Project & { now: LiveState }) {
           <small className="summaryStatus">{t(`running.state_${run.state}`)}</small>
         </button>
       ))}
+      {!!boxes && (
+        <button className="summaryRow" data-state="working" onClick={all}>
+          <Container />
+          <span className="cut">{t('containers.count', { count: boxes })}</span>
+          <small className="summaryStatus">{t('containers.state_running')}</small>
+        </button>
+      )}
       {runs && runs.length > 5 && (
         <button className="summaryMore" onClick={all}>
           {t('overview.others', { count: runs.length - 5 })}

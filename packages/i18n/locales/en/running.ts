@@ -20,6 +20,7 @@ export const running = {
   hit_app: 'App',
   hit_branch: 'Branch',
   hit_client: 'Client',
+  hit_container: 'Container',
   hit_file: 'Changed file',
   hit_folder: 'Folder',
   hit_mcp: 'MCP server',

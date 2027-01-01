@@ -19,8 +19,19 @@ struct Node {
 }
 
 const NAMES: &[&str] = &[
-    "app", "branch", "client", "file", "folder", "mcp", "member", "program", "project", "session",
-    "task", "tree",
+    "app",
+    "branch",
+    "client",
+    "container",
+    "file",
+    "folder",
+    "mcp",
+    "member",
+    "program",
+    "project",
+    "session",
+    "task",
+    "tree",
 ];
 const LITERAL: &[&str] = &["command", "kind", "model", "path", "pid", "port", "state"];
 

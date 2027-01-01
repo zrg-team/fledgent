@@ -16,6 +16,8 @@ import type {
   Guides,
   Live,
   LiveChanged,
+  LiveContainerLog,
+  LiveContainers,
   LiveOf,
   LiveUsual,
   LiveWorks,
@@ -176,7 +178,9 @@ export async function progress(): Promise<Progress[] | undefined> {
 }
 
 /** A question that needs an answer of its own, not the snapshot. */
-export const teamRequest = <T extends import('@fledgent/contracts').TeamReply>(q: import('@fledgent/contracts').TeamAsk) => ask<T>(q)
+export const teamRequest = <T extends import('@fledgent/contracts').TeamReply>(
+  q: import('@fledgent/contracts').TeamAsk,
+) => ask<T>(q)
 
 async function ask<T extends AskReply['data']>(message: Ask): Promise<T> {
   const result = native ? await desktop(message) : await web(message)
@@ -212,6 +216,13 @@ const looks = {
     ask<null>({ op: 'liveEndProgram', id, pid, since }),
   endSession: (id: string, client: Client, key: string) =>
     ask<null>({ op: 'liveEndSession', id, client, key }),
+  /** The containers of the project. `search` also finds those that one of its sessions has started. */
+  containers: (id: string, search?: boolean) =>
+    ask<LiveContainers>({ op: 'liveContainers', id, search }),
+  container: (id: string, container: string, how: 'start' | 'stop') =>
+    ask<null>({ op: 'liveContainer', id, container, how }),
+  containerLog: (id: string, container: string, from: number) =>
+    ask<LiveContainerLog>({ op: 'liveContainerLog', id, container, from }),
   /** Opens what answers at a port in the browser of the user. */
   show: (id: string, port: number) => ask<null>({ op: 'liveShow', id, port }),
   /** The address of the same thing for a frame in the app. */

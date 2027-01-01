@@ -136,6 +136,9 @@ pub enum LiveAsk {
     LiveEndSession { client: Client, key: String },
     LivePage { port: u16 },
     LiveShow { port: u16 },
+    LiveContainers { search: Option<bool> },
+    LiveContainer { container: String, how: String },
+    LiveContainerLog { container: String, from: i64 },
 }
 
 #[derive(Deserialize)]

@@ -4,6 +4,7 @@ use crate::{
     fault::{Fault, Res, Text},
     helpers::{ask_with, fields, Steady},
     home::World,
+    paths::join,
     places::{asked, sessions, Places},
     types::Client,
 };
@@ -199,6 +200,68 @@ impl Maker {
     pub fn close(&self) {
         self.program.close();
     }
+}
+
+/// The containers of a project. The program that runs them can take its time to answer, so no look waits
+/// for this one either.
+pub struct Docks {
+    world: Arc<World>,
+    program: Steady,
+}
+impl Docks {
+    pub fn new(world: &Arc<World>) -> Self {
+        let program = Steady::new(world, "live", &["docker"], Some("live"), 60);
+        Docks { world: world.clone(), program }
+    }
+    /// The same settings that `docker` itself reads.
+    fn question(&self, root: &str, more: Value) -> Map<String, Value> {
+        let w = &self.world;
+        let folder =
+            w.var("DOCKER_CONFIG").map_or_else(|| join(&[&w.home, ".docker"]), str::to_owned);
+        let mut all = place(w);
+        all.insert("root".into(), root.into());
+        all.insert("docker".into(), json!({ "folder": folder, "host": w.var("DOCKER_HOST") }));
+        all.extend(fields(more));
+        all
+    }
+    /// With `sessions` it also finds those that one of them has started.
+    pub fn look(&self, root: &str, sessions: Option<Vec<Value>>) -> Res<Box<RawValue>> {
+        self.program.raw(&self.question(root, json!({ "sessions": sessions })))
+    }
+    /// What it has written after `from`.
+    pub fn log(&self, root: &str, container: &str, from: i64) -> Res<Box<RawValue>> {
+        let question = json!({ "log": { "container": container, "from": from } });
+        let said = self.program.raw(&self.question(root, question));
+        said.map_err(|e| if is_gone(&e) { fault!("viewGone") } else { e })
+    }
+    /// Stops or starts one, if it belongs to the project. It can take a while until one has ended, so
+    /// this has a program for itself.
+    pub fn act(&self, root: &str, container: &str, how: &str, sessions: Vec<Value>) -> Res<()> {
+        #[derive(Deserialize)]
+        struct Done {
+            done: bool,
+            why: Option<String>,
+            says: Option<String>,
+        }
+        let act = json!({ "sessions": sessions, "act": { "container": container, "how": how } });
+        let question = self.question(root, act);
+        let wait = Duration::from_secs(90);
+        let said = ask_with(&self.world, "live", &["docker"], question, None, wait)?;
+        let Said { live } = serde_json::from_str::<Said<Done>>(&said)?;
+        match live {
+            Some(Done { done: true, .. }) => Ok(()),
+            Some(Done { says: Some(says), .. }) => Err(fault!("containerSays", detail = says)),
+            Some(Done { why: Some(_), .. }) => Err(fault!("containerGone")),
+            _ => Err(fault!("containerStays")),
+        }
+    }
+    pub fn close(&self) {
+        self.program.close();
+    }
+}
+#[derive(Deserialize)]
+struct Said<T> {
+    live: Option<T>,
 }
 
 /// Null when it has ended, or else a word that says why not.

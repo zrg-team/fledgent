@@ -6,6 +6,7 @@ import { names } from '../../../lib/clients'
 import type { DetailsProps } from '../Details'
 import { Elapsed } from '../Elapsed'
 import { acrossTrees } from '../groups'
+import { loadOfAll } from '../containers'
 import { titleOf } from '../model'
 import { useActs } from '../acts'
 import { loadOf, outsideOf, sumOf, wholeOf } from '../resources'
@@ -14,11 +15,19 @@ import { StopButton } from '../StopButton'
 import { Figures, LeadRow, Part, UseHead } from './parts'
 
 /** The project folder or one of its worktrees: who works there, and what all of it takes together. */
-export function FolderPane({ ctx, live, sessions, open, tree }: DetailsProps & { tree?: LiveTree }) {
+export function FolderPane({
+  ctx,
+  live,
+  sessions,
+  containers,
+  open,
+  tree,
+}: DetailsProps & { tree?: LiveTree }) {
   const { t, fmt } = useI18n()
   const here = sessions.filter((s) => !s.ended && (!tree || s.tree === tree.id))
   const linked = tree ? [...acrossTrees(sessions)].filter((x) => x.tree === tree.id) : []
-  const all = tree ? sumOf(here.flatMap((s) => s.processes)) : wholeOf(live, sessions)
+  const all = tree ? sumOf(here.flatMap((s) => s.processes)) : wholeOf(live, sessions, containers)
+  const boxes = loadOfAll(containers)
   const outside = live.programs
   const counts = new Map<string, number>()
   if (!tree) for (const s of here) if (s.tree) counts.set(s.tree, (counts.get(s.tree) ?? 0) + 1)
@@ -45,7 +54,7 @@ export function FolderPane({ ctx, live, sessions, open, tree }: DetailsProps & {
         <Part
           name={t('running.computer')}
           value={
-            all.count > 0 &&
+            all.memory > 0 &&
             t('running.loadShort', {
               cpu: fmt.percent(all.cpu / 100),
               memory: fmt.bytes(all.memory),
@@ -65,6 +74,18 @@ export function FolderPane({ ctx, live, sessions, open, tree }: DetailsProps & {
                 <Figures sum={loadOf(s)} />
               </div>
             ))}
+            {!tree && !!containers?.containers.length && (
+              <div role="row">
+                <span role="cell">
+                  <button className="rnUnfold" onClick={() => open({ pane: 'containers' })}>
+                    <span className="cut">
+                      {t('containers.count', { count: containers.containers.length })}
+                    </span>
+                  </button>
+                </span>
+                <Figures sum={boxes} />
+              </div>
+            )}
             {!tree && outside.length > 0 && (
               <div role="row">
                 <span role="cell">
@@ -77,11 +98,11 @@ export function FolderPane({ ctx, live, sessions, open, tree }: DetailsProps & {
             )}
             <div role="row" data-sum>
               <span role="cell">{t('running.processes', { count: all.count })}</span>
-              <Figures sum={all} />
+              <Figures sum={{ ...all, count: all.count + boxes.count }} />
             </div>
           </div>
           <small>
-            {all.count > 0 &&
+            {all.memory > 0 &&
               live.room > 0 &&
               t('running.ofComputer', {
                 percent: fmt.percent(all.memory / live.room),

@@ -10,6 +10,8 @@ export type Acts = {
   endSession: (s: Kept) => Promise<void>
   endTask: (session: string, task: Task) => Promise<unknown>
   endProgram: (p: { pid: number; since: number }) => Promise<unknown>
+  /** Starts or stops a container. */
+  turn: (container: string, how: 'start' | 'stop') => Promise<void>
   /** Opens what answers at a port of this computer in the browser. */
   show: (port: number) => void
 }
@@ -22,7 +24,7 @@ export const useActs = () => use(ActsContext)!
  */
 export const canClose = (s: Kept) => !s.ended && (!!s.terminal || (s.closes && !!s.key))
 
-export function useMakeActs({ a, terminals, fail }: Ctx): Acts {
+export function useMakeActs({ a, terminals, fail }: Ctx, lookAgain: () => Promise<void>): Acts {
   const { refresh } = terminals
   return useMemo(
     () => ({
@@ -44,8 +46,12 @@ export function useMakeActs({ a, terminals, fail }: Ctx): Acts {
       },
       endTask: (session, task) => running.endTask(a.id, session, task.id),
       endProgram: (p) => running.endProgram(a.id, p.pid, p.since),
+      async turn(container, how) {
+        await running.container(a.id, container, how)
+        await lookAgain()
+      },
       show: (port) => void running.show(a.id, port).catch(fail),
     }),
-    [a.id, refresh, fail],
+    [a.id, refresh, fail, lookAgain],
   )
 }

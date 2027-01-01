@@ -13,7 +13,10 @@ export type Selection =
   | { pane: 'folder' }
   | { pane: 'tree'; id: string }
   | { pane: 'outside' }
+  | { pane: 'containers' }
+  | { pane: 'container'; id: string }
 export type Open = (sel: Selection) => void
+export const containersPort = 'containers'
 export const taskPort = (session: string, task: string) => session + '/' + task
 export const filesPort = (session: string) => session + '/:files'
 export const serversPort = (session: string) => session + '/:servers'

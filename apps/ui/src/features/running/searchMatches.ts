@@ -9,6 +9,7 @@ const nameFields = [
   'app',
   'branch',
   'client',
+  'container',
   'file',
   'folder',
   'mcp',

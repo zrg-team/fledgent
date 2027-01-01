@@ -686,6 +686,7 @@
   font-size: 12px;
   font-style: normal;
 }
+.whRun > svg,
 .whRun .clientLogo svg {
   width: 15px;
   height: 15px;

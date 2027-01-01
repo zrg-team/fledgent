@@ -56,6 +56,10 @@ pub trait Own: Sync {
     fn talks(&self, _at: &Homes, _of: &[Of]) -> Vec<Vec<Talk>> {
         vec![]
     }
+    /// The conversations of the sub-agents of a session, for a client that writes them down apart.
+    fn helpers(&self, _at: &Homes, _key: &str) -> Vec<Talk> {
+        vec![]
+    }
     /// A byte string in every log line that can carry a readable compact.
     /// Without a hint the same reader can still check every row.
     fn compact_mark(&self) -> &'static [u8] {

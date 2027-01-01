@@ -1,6 +1,8 @@
 import type {
   Client,
   Live,
+  LiveContainer,
+  LiveContainers,
   LiveDone,
   LiveOf,
   LiveProcess,
@@ -437,7 +439,13 @@ export function sampleLive(agent?: string): Live {
   const sessions = live.sessions.filter((s) => s.client === client)
   return {
     ...{ ...live, trees: [], programs: [] },
-    sessions: sessions.map((s) => ({ ...s, tree: null, branch: live.branch, terminal: terminal!, app: null })),
+    sessions: sessions.map((s) => ({
+      ...s,
+      tree: null,
+      branch: live.branch,
+      terminal: terminal!,
+      app: null,
+    })),
   }
 }
 function busy(agent?: string): Live {
@@ -469,6 +477,79 @@ async function stop(id: string) {
   stopSample(id)
   return null
 }
+type Box = Pick<LiveContainer, 'name' | 'image'> & Partial<LiveContainer>
+const boxes: [ago: number, about: Box, load?: LiveContainer['load']][] = [
+  [
+    262,
+    {
+      name: 'dashboard-web-1',
+      service: 'web',
+      image: 'dashboard-web',
+      ports: [{ port: 8090, inside: 80, page: true }],
+    },
+    load(0.4, 88, 9, 1),
+  ],
+  [
+    263,
+    {
+      ...{ name: 'dashboard-db-1', service: 'db', image: 'postgres:17', health: 'healthy' },
+      ports: [{ port: 5432, inside: 5432, page: false }],
+    },
+    load(0.6, 142, 14, 1),
+  ],
+  [
+    264,
+    {
+      name: 'dashboard-migrate-1',
+      service: 'migrate',
+      image: 'dashboard-web',
+      state: 'exited',
+      code: 1,
+      failed: true,
+    },
+  ],
+  [2900, { name: 'dashboard-mail-1', service: 'mail', image: 'mailpit', state: 'exited', code: 0 }],
+  [
+    47,
+    {
+      ...{ name: 'cache-test', image: 'redis:8', temporary: true, stack: null },
+      ports: [{ port: 6390, inside: 6379, page: false }],
+      why: { kind: 'session', client: 'claude', key: 'sample-1', title: null, at: born - 47 * minute },
+    },
+    load(0.2, 11, 6, 1),
+  ],
+]
+function sampleContainers(agent: string): LiveContainers {
+  const on = (name: string) => !stopped.has('container ' + name)
+  const containers = boxes.map(([ago, about, load]): LiveContainer => {
+    const runs = on(about.name) && (!!load || started.has(about.name))
+    return {
+      ...{ id: about.name, state: 'running', health: null, code: null, failed: false, temporary: false },
+      ...{ created: born - ago * minute, since: born - ago * minute, service: null, ports: [] },
+      ...{ stack: 'dashboard', engine: 'docker', why: { kind: 'compose', path: 'compose.yaml' } },
+      ...about,
+      ...(runs
+        ? {
+            state: 'running',
+            code: null,
+            failed: false,
+            load: load ?? { cpu: 0.1, memory: 24e6, count: 1, threads: 5 },
+          }
+        : { state: 'exited', health: null, code: about.code ?? 0, load: null }),
+    }
+  })
+  const here = agent === 'demo-0' ? containers.filter((c) => c.state === 'running' || !c.temporary) : []
+  return { at: Date.now(), containers: here, problem: null, file: null, unsure: null }
+}
+const started = new Set<string>()
+const logs: Record<string, string> = {
+  'dashboard-web-1': '172.19.0.1 "GET / HTTP/1.1" 200\n172.19.0.1 "GET /api/projects HTTP/1.1" 200\n',
+  'dashboard-db-1':
+    'LOG:  starting PostgreSQL 17.2\nLOG:  listening on IPv4 address "0.0.0.0", port 5432\nLOG:  database system is ready to accept connections\n',
+  'dashboard-migrate-1': 'Applying 0012_filters.sql\nERROR:  relation "filters" already exists\n',
+  'dashboard-mail-1': 'level=info msg="[smtpd] starting on [::]:1025"\n',
+  'cache-test': '* Ready to accept connections tcp\n',
+}
 const site = () => samplePreview.open('', 'site/index.html')
 export const sampleRunning = {
   async work(_: string, sessions: LiveOf[]): Promise<LiveWorks> {
@@ -486,6 +567,19 @@ export const sampleRunning = {
   endTask: (_: string, __: string, task: string) => stop(task),
   endProgram: (_: string, pid: number) => stop('' + pid),
   endSession: (_: string, __: Client, key: string) => stop(key),
+  containers: async (agent: string) => sampleContainers(agent),
+  async container(_: string, name: string, how: 'start' | 'stop') {
+    if (how === 'start') {
+      started.add(name)
+      stopped.delete('container ' + name)
+    } else await stop('container ' + name)
+    return null
+  },
+  containerLog: async (_: string, name: string, from: number) => ({
+    from,
+    to: 1,
+    text: from ? '' : (logs[name] ?? ''),
+  }),
   /** There is no server behind an address of the sample, so it shows a page of its own. */
   async show() {
     const t = createTranslator(matchLocale([document.documentElement.lang]))

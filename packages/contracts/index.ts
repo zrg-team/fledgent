@@ -27,7 +27,15 @@ export * from './setup'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import { OnDemand, type RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
-import type { Live, LiveAsk, LiveChanged, LiveUsual, LiveWorks } from './live'
+import type {
+  Live,
+  LiveAsk,
+  LiveChanged,
+  LiveContainerLog,
+  LiveContainers,
+  LiveUsual,
+  LiveWorks,
+} from './live'
 import {
   ToldMemory,
   maxTold,
@@ -711,6 +719,8 @@ export type AskReply = {
     | LiveWorks
     | LiveUsual
     | LiveChanged
+    | LiveContainers
+    | LiveContainerLog
     | Machine
     | Guides
     | SyncLook

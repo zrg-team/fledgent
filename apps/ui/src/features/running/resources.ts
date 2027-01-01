@@ -1,4 +1,5 @@
-import type { Live, LiveLoad, LiveProcess } from '@fledgent/contracts'
+import type { Live, LiveContainers, LiveLoad, LiveProcess } from '@fledgent/contracts'
+import { loadOfAll } from './containers'
 import type { Session, Task } from './model'
 import { isOwnRun } from './ownRuns'
 
@@ -78,11 +79,20 @@ function inOrder(list: LiveProcess[]) {
 }
 export const ofTask = (s: Session, id: string) => s.processes.filter((p) => p.task === id)
 
-/** Everything in the folder: the sessions, and what nobody here has started. */
-export function wholeOf(live: Live, sessions: Session[]): LiveLoad {
+/**
+ * Everything in the folder: the sessions, what nobody here has started, and the containers. `count` stays
+ * the number of programs, because a container is none.
+ */
+export function wholeOf(live: Live, sessions: Session[], seen?: LiveContainers): LiveLoad {
   const all = outsideOf(live)
   for (const s of sessions) if (!s.ended) add(all, loadOf(s))
-  return all
+  const { cpu, memory, threads } = loadOfAll(seen)
+  return {
+    count: all.count,
+    cpu: all.cpu + cpu,
+    memory: all.memory + memory,
+    threads: all.threads + threads,
+  }
 }
 
 export const outsideOf = (live: Live) =>

@@ -1,10 +1,11 @@
-import type { Live, LiveStep } from '@fledgent/contracts'
+import type { Live, LiveContainers, LiveStep } from '@fledgent/contracts'
 import type { Translator } from '@fledgent/i18n'
 import { names } from '../../lib/clients'
 import { lastPart } from '../../lib/paths'
 import { groupSessions, treePort } from './groups'
 import { branches, titleOf, type Session, type Task } from './model'
-import { filesPort, serversPort, taskPort } from './nodes'
+import { stateOf } from './containers'
+import { containersPort, filesPort, serversPort, taskPort } from './nodes'
 import { isOwnRun } from './ownRuns'
 
 export type SearchNode = {
@@ -54,7 +55,13 @@ function activity(
 }
 
 /** Build a search document for each real port, including folded sessions and tasks. */
-export function searchNodes(root: string, live: Live, sessions: Session[], t: Translator): SearchNode[] {
+export function searchNodes(
+  root: string,
+  live: Live,
+  sessions: Session[],
+  t: Translator,
+  seen?: LiveContainers,
+): SearchNode[] {
   const nodes: SearchNode[] = []
   const indices = new Map<string, number>()
   function insert(id: string, parents?: number[], session?: string, task?: string): SearchNode {
@@ -192,6 +199,16 @@ export function searchNodes(root: string, live: Live, sessions: Session[], t: Tr
       if (p.pid !== s.pid || node !== owner) add(node, 'pid', p.pid)
       add(node, 'program', p.name)
       add(node, 'command', p.command)
+    }
+  }
+  if (seen?.containers.length) {
+    const node = insert(containersPort, [0])
+    add(node, 'kind', t('containers.title'))
+    for (const c of seen.containers) {
+      for (const value of new Set([c.service, c.name, c.image])) add(node, 'container', value)
+      add(node, 'container', c.stack)
+      add(node, 'state', stateOf(c, t))
+      for (const { port } of c.ports) add(node, 'port', port)
     }
   }
   if (live.programs.length) {

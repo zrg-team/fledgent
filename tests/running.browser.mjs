@@ -332,3 +332,41 @@ test('Conversation excerpts lead when the same word also matches the map', async
   await pop.locator('mark').first().waitFor()
   assert.equal(await pop.locator('.rnFindConversation,.rnFindRelated').count(), 0)
 })
+
+test('The containers of the project are one box, and each says why it is there', async (t) => {
+  const page = await open(t, { viewport: { width: 1366, height: 1560 } })
+  const box = page.locator('.rnContainers')
+  const pane = page.locator('.rnPane')
+  // What needs a look comes first. What was stopped is only counted.
+  assert.match(
+    await box.textContent(),
+    /5 containers.*migrate.*Ended with error 1.*web.*:8090.*1 stopped/,
+  )
+  assert.equal(await box.locator('[data-mood=look]').count(), 1)
+  await box.locator('.rnOpen').click({ position: { x: 20, y: 12 } })
+  await pane.locator('.rnContainer').nth(4).waitFor()
+  assert.equal(await box.getAttribute('data-dim'), null)
+
+  await pane.locator('.rowOpen', { hasText: 'web' }).click()
+  await pane.locator('h2', { hasText: 'web' }).waitFor()
+  assert.match(await pane.textContent(), /Compose has started it.*compose\.yaml/)
+  await pane.locator('.tmOutput[data-empty=false]').waitFor()
+
+  // One that an agent has started with --rm is gone when it ends, and the question says so.
+  await box.locator('.rnPill', { hasText: 'cache-test' }).click()
+  await pane.getByText('An agent has started it').waitFor()
+  await pane.locator('[data-stop]').click()
+  const asks = page.locator('.rnAskStop')
+  assert.match(await asks.textContent(), /deleted when it ends/)
+  await asks.locator('.danger').click()
+  await pane.getByText('This has ended').waitFor()
+  await box.getByText('4 containers').waitFor()
+
+  // The others can be started again.
+  await box.locator('.rnPill', { hasText: 'web' }).click()
+  await pane.locator('[data-stop]').click()
+  assert.match(await asks.textContent(), /you can start it again/)
+  await asks.locator('.danger').click()
+  await pane.getByRole('button', { name: 'Start', exact: true }).click()
+  await pane.locator('[data-stop]').waitFor()
+})

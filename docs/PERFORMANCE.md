@@ -316,7 +316,7 @@ Work that reads many files, compares, counts or waits belongs in a program under
 | --- | --- | --- |
 | `fledgent-app` | Answers the window, the browser and the command line, and learns in the background | 8.7 MB after 180 questions, short commands after 19 ms |
 | `fledgent-scan` | Finds projects, tools and clients | 80 ms for a machine check, was 425 ms |
-| `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines, and [answers for all folders at once](#one-question-for-all-folders) |
+| `fledgent-live` | What runs now, conversations, search | 22–25 ms processor time per look at all sessions on a busy computer, was 78–203. Reads only new lines, and [answers for all folders at once](#one-question-for-all-folders). A look at 12 containers takes 4.5 ms over a pipe, was 15: four lines to Docker carry all questions, not one line for each |
 | `fledgent-term` | Holds the terminals | 0 ms/s for ten sessions while nobody looks, was 27 |
 | `fledgent-wait` | Waits in place of the larger program | 0.6 MB each. Looks at the documents every 15 s, was 3 s |
 | `fledgent-tray` | The icon beside the clock, also without a window | 1.9 MB of its own on Windows, 5 MB on Linux, 20 to 43 MB on a Mac, and no processor time in 20 s while nothing runs |

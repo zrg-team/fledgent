@@ -21,6 +21,11 @@ const BY_CHANCE: u16 = 49152;
 const NO_PAGE: [u16; 12] =
     [5432, 5433, 3306, 6379, 27017, 9229, 9230, 9222, 5672, 9092, 11211, 1433];
 
+/// Whether a program that waits there probably speaks to browsers.
+pub fn has_page(port: u16) -> bool {
+    port < BY_CHANCE && !NO_PAGE.contains(&port)
+}
+
 /// The port that a person would open. `said` is what the program wrote and how it was started, and
 /// an address in there decides. Otherwise it is the lowest port that is not known for other things.
 pub fn page(mut ports: Vec<u16>, said: &str) -> Option<u16> {
@@ -31,7 +36,7 @@ pub fn page(mut ports: Vec<u16>, said: &str) -> Option<u16> {
     ports.sort_unstable();
     let told = ADDRESS.captures_iter(said).filter_map(|c| c[1].parse().ok());
     let told = told.filter(|p| ports.contains(p)).last();
-    told.or_else(|| ports.iter().copied().find(|p| *p < BY_CHANCE && !NO_PAGE.contains(p)))
+    told.or_else(|| ports.iter().copied().find(|p| has_page(*p)))
 }
 
 #[cfg(windows)]

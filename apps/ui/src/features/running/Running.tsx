@@ -1,4 +1,5 @@
 import { translateText } from '@fledgent/i18n'
+import { Container } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { useBoard } from '../../components/canvas/useBoard'
@@ -20,6 +21,7 @@ import type { Selection } from './nodes'
 import { Orb } from './Orb'
 import { RunningSearch, type Matches } from './RunningSearch'
 import { Totals } from './Totals'
+import { useContainers } from './useContainers'
 import { useKept } from './useKept'
 import { useUsual, useWork } from './useWork'
 
@@ -38,18 +40,23 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
       [scanned, ctx.terminals.list, live?.runs, id, icon, team.members],
     ),
   )
-  const acts = useMakeActs(ctx)
+  const { seen: containers, refresh } = useContainers(id, true)
+  const acts = useMakeActs(ctx, refresh)
   const board = useBoard(ctx.a.id + '/sessions', undefined, true, 320)
-  const news = useMemo(() => live && sessions && { live, sessions }, [live, sessions])
+  const news = useMemo(
+    () => live && sessions && { live, sessions, containers },
+    [live, sessions, containers],
+  )
   const [sel, open] = useState<Selection>()
   const [matches, show] = useState<Matches>()
-  const hasMap = !!news && !!(news.sessions.length || news.live.programs.length)
+  const boxes = !!containers?.containers.length
+  const hasMap = !!news && !!(news.sessions.length || news.live.programs.length || boxes)
   const close = useCallback(() => open(undefined), [])
 
   return (
     <ActsContext value={acts}>
       <PageBar
-        facts={sessions && live && <Totals live={live} sessions={sessions} problem={now.problem} />}
+        facts={sessions && live && <Totals {...{ live, sessions, containers }} problem={now.problem} />}
       >
         {hasMap && <RunningSearch key={id} root={ctx.a.root} {...news} show={show} />}
       </PageBar>
@@ -80,9 +87,16 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
         sessions &&
         !sessions.length &&
         !live.programs.length &&
+        !boxes &&
         !queued.length &&
         !now.problem &&
         !live.unread.length && <Empty ctx={ctx} />}
+      {containers?.problem && containers.file && (
+        <p className="rnHint" role="status">
+          <Container />
+          {t(`containers.${containers.problem}`, { file: containers.file })}
+        </p>
+      )}
       {hasMap && (
         <Board
           agent={ctx.a.id}
@@ -95,7 +109,9 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
           open={open}
         />
       )}
-      {sel && live && sessions && <Details {...{ ctx, sel, live, sessions, usual, open, close }} />}
+      {sel && live && sessions && (
+        <Details {...{ ctx, sel, live, sessions, containers, usual, open, close }} />
+      )}
     </ActsContext>
   )
 })

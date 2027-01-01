@@ -1,7 +1,9 @@
-import type { Live } from '@fledgent/contracts'
+import type { Live, LiveContainers } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { DetailsPanel } from '../../components/details/DetailsPanel'
 import { useI18n } from '../../i18n/I18nProvider'
+import { ContainerPane } from './details/ContainerPane'
+import { ContainersPane } from './details/ContainersPane'
 import { FilePane } from './details/FilePane'
 import { FilesPane } from './details/FilesPane'
 import { FolderPane, ProgramsPane } from './details/FolderPane'
@@ -18,6 +20,7 @@ export type DetailsProps = {
   ctx: Ctx
   live: Live
   sessions: Session[]
+  containers?: LiveContainers
   /** Undefined until it is known. */
   usual?: Usual
   open: Open
@@ -40,11 +43,21 @@ export function Details({ sel, close, ...props }: DetailsProps & { sel: Selectio
 }
 
 function Body({ sel, talk, match, ...props }: DetailsProps & TalkProps & { sel: Selection }) {
-  const { live, sessions } = props
+  const { live, sessions, containers, ctx, open } = props
   if (sel.pane === 'folder') return <FolderPane {...props} />
   if (sel.pane === 'tree') {
     const tree = live.trees.find((x) => x.id === sel.id)
     return tree ? <FolderPane {...props} tree={tree} /> : <Gone />
+  }
+  if (sel.pane === 'containers')
+    return containers?.containers.length ? <ContainersPane seen={containers} open={open} /> : <Gone />
+  if (sel.pane === 'container') {
+    const c = containers?.containers.find((x) => x.id === sel.id)
+    return c ? (
+      <ContainerPane key={c.id} {...{ ctx, c, sessions, open }} at={containers!.at} />
+    ) : (
+      <Gone />
+    )
   }
   if (sel.pane === 'outside') return <ProgramsPane {...props} />
   const s = sessions.find((x) => x.id === (sel.pane === 'session' ? sel.id : sel.session))

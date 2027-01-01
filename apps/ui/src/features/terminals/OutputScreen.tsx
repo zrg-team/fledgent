@@ -7,16 +7,21 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { useEvery } from '../../lib/useEvery'
 import { useVisible } from '../../lib/useVisible'
 import { openScreen } from '../../lib/xterm'
-import { demo, terminal } from '../../services/api'
-import type { Source } from './source'
+import { demo } from '../../services/api'
+
+/** A part of what was written, and the place where the next one begins. */
+export type Piece = { from: number; to: number; more?: boolean; text?: string }
 
 /** What a command in the background writes, as it would look in a terminal. Nobody types here. */
 export function OutputScreen({
-  from: source,
+  about,
+  read,
   label,
   ended,
 }: {
-  from: Source
+  /** What writes it. Another one needs a new screen. */
+  about: string
+  read: (from: number) => Promise<Piece>
   label: string
   ended?: boolean
 }) {
@@ -52,13 +57,12 @@ export function OutputScreen({
       shown.current = null
     }
   }, [])
-  const { client, key, agent, task } = source
-  useEvery(visible ? (ended ? 30000 : 700) : 0, [client, key, task].join(), async (current) => {
+  useEvery(visible ? (ended ? 30000 : 700) : 0, about, async (current) => {
     for (;;) {
       const from = at.current
       let page
       try {
-        page = await terminal.view({ client, key, agent, task, from })
+        page = await read(from)
       } catch (e) {
         if (current()) setProblem(toText(e))
         return

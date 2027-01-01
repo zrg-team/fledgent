@@ -1,8 +1,10 @@
 import { clients, type Guides, type SyncLook } from '@fledgent/contracts'
-import { Activity, ArrowUpRight } from 'lucide-react'
+import { Activity, ArrowUpRight, Container } from 'lucide-react'
 import { memo } from 'react'
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
+import { runs as isOn } from '../running/runs'
+import { useContainers } from '../running/useContainers'
 import { showLive } from '../terminals/seen'
 import type { Shared } from './Board'
 import { Clients } from './Clients'
@@ -31,6 +33,7 @@ const Running = memo(function Running({ ctx, whole: { runs }, port }: Shared) {
   const { t } = useI18n()
   const { go } = ctx
   const all = () => go('running')
+  const boxes = useContainers(ctx.a.id, false).seen?.containers.filter(isOn).length
   return (
     <div className="node" data-move="running" {...port('running')}>
       <div className="nodeHead isQuiet whHead" data-anchor>
@@ -45,7 +48,7 @@ const Running = memo(function Running({ ctx, whole: { runs }, port }: Shared) {
         />
       </div>
       <div className="whRuns">
-        {!runs?.length && <small>{t(runs ? 'overview.quiet' : 'common.reading')}</small>}
+        {!runs?.length && !boxes && <small>{t(runs ? 'overview.quiet' : 'common.reading')}</small>}
         {runs?.slice(0, most).map((r) => (
           <button
             key={r.id}
@@ -59,6 +62,13 @@ const Running = memo(function Running({ ctx, whole: { runs }, port }: Shared) {
             <em>{t(`running.state_${r.state}`)}</em>
           </button>
         ))}
+        {!!boxes && (
+          <button type="button" className="whRun" data-state="working" onClick={all}>
+            <Container />
+            <span className="cut">{t('containers.count', { count: boxes })}</span>
+            <em>{t('containers.state_running')}</em>
+          </button>
+        )}
         {runs && runs.length > most && (
           <button type="button" className="whRun isMore" onClick={all}>
             {t('running.more', { count: runs.length - most })}

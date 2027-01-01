@@ -62,6 +62,9 @@ export const errors = {
   moveStays: 'The session could not be closed where it runs. Close it there and try again.',
   endOwn: 'Fledgent itself was started from there, so it can’t end this. End it where it runs.',
   endStays: 'This program could not be ended.',
+  containerGone: 'This container is not there any more.',
+  containerStays: 'The program that runs this container did not answer in time.',
+  containerSays: 'This did not work: {detail}',
   moveMissing: 'This session is not there any more.',
   moveChoose:
     'Other projects are inside the folder of this session. Choose the project that goes on with it.',

@@ -1,4 +1,4 @@
-import type { Live } from '@fledgent/contracts'
+import type { Live, LiveContainers } from '@fledgent/contracts'
 import {
   AppWindow,
   Bot,
@@ -17,7 +17,7 @@ import { lastPart } from '../../lib/paths'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import { morePort, type Host, type Place } from './groups'
 import type { Session } from './model'
-import type { Open } from './nodes'
+import { containersPort, type Open } from './nodes'
 import { wholeOf } from './resources'
 
 type Props = {
@@ -26,6 +26,7 @@ type Props = {
   live: Live
   sessions: Session[]
   hosts: Host[]
+  containers?: LiveContainers
   open: Open
 }
 
@@ -34,10 +35,20 @@ const full = (percent: number) => ({
 })
 
 /** Project totals include all checkouts, Fledgent runs and independent programs. */
-export const Places = memo(function Places({ agent, root, live, sessions, hosts, open }: Props) {
+export const Places = memo(function Places({
+  agent,
+  root,
+  live,
+  sessions,
+  hosts,
+  containers,
+  open,
+}: Props) {
   const { t, fmt } = useI18n()
-  const all = wholeOf(live, sessions)
+  const all = wholeOf(live, sessions, containers)
+  const known = all.count > 0 || all.memory > 0
   const to = hosts.map((host) => host.id)
+  if (containers?.containers.length) to.push(containersPort + '~')
   if (live.programs.length) to.push('outside~')
   return (
     <>
@@ -57,14 +68,14 @@ export const Places = memo(function Places({ agent, root, live, sessions, hosts,
           <span className="rnWhole">
             <span>
               <small>{t('running.cpu')}</small>
-              <b>{all.count ? fmt.percent(all.cpu / 100) : '–'}</b>
+              <b>{known ? fmt.percent(all.cpu / 100) : '–'}</b>
             </span>
             <span className="meter">
               <i style={full(all.cpu)} />
             </span>
             <span>
               <small>{t('running.memory')}</small>
-              <b>{all.count ? fmt.bytes(all.memory).replace(' ', '\u00a0') : '–'}</b>
+              <b>{known ? fmt.bytes(all.memory).replace(' ', '\u00a0') : '–'}</b>
             </span>
             <span className="meter">
               <i style={full(live.room > 0 ? (100 * all.memory) / live.room : 0)} />

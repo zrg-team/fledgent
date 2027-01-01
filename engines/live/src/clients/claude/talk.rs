@@ -38,6 +38,9 @@ pub fn logs(home: &Home, key: &str) -> (Option<PathBuf>, Vec<PathBuf>) {
     let kept = || Some(archived(&home.archive, key)?.with_extension("jsonl.zst"));
     (log(&home.claude, key, None).or_else(kept), agent_logs(&home.claude, key))
 }
+pub fn helpers(home: &Home, key: &str) -> Vec<Talk> {
+    agent_logs(&home.claude, key).into_iter().map(|path| Talk::Log(path, row)).collect()
+}
 /// The logs by the ID of their session. One look at the folders is enough for all.
 fn index(home: &Path, end: &str) -> HashMap<String, PathBuf> {
     let mut all: HashMap<String, PathBuf> = HashMap::new();

@@ -1,4 +1,4 @@
-import type { Live, LiveTree } from '@fledgent/contracts'
+import type { Live, LiveContainers, LiveTree } from '@fledgent/contracts'
 import { ChevronDown } from 'lucide-react'
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
@@ -10,7 +10,8 @@ import { useShared } from '../../lib/useSteady'
 import type { Usual } from './effort'
 import { groupSessions, morePort, rowOf, treePort, type Row } from './groups'
 import type { Session, Task } from './model'
-import { filesPort, serversPort, taskPort, type Open, type Selection } from './nodes'
+import { ContainersNode } from './ContainersNode'
+import { containersPort, filesPort, serversPort, taskPort, type Open, type Selection } from './nodes'
 import type { Matches } from './RunningSearch'
 import { MatchPopover } from './MatchPopover'
 import { Outside } from './Outside'
@@ -22,7 +23,7 @@ import { TaskNode } from './TaskNode'
 type Props = {
   agent: string
   root: string
-  news: { live: Live; sessions: Session[] }
+  news: { live: Live; sessions: Session[]; containers?: LiveContainers }
   usual?: Usual
   board: CanvasBoard
   sel?: Selection
@@ -39,6 +40,7 @@ function chosenPort(sel?: Selection) {
   if (sel.pane === 'files' || sel.pane === 'file') return filesPort(sel.session)
   if (sel.pane === 'servers') return serversPort(sel.session)
   if (sel.pane === 'tree') return treePort(sel.id)
+  if (sel.pane === 'container') return containersPort
   return sel.pane
 }
 
@@ -54,7 +56,7 @@ export const Board = memo(function Board({
   open,
 }: Props) {
   const { t } = useI18n()
-  const { live, sessions: all } = useStill(board, news)
+  const { live, sessions: all, containers } = useStill(board, news)
   // The current result may be a task that started after its row went off screen.
   const owner = matches?.current?.session
   const refresh = useCallback((s: Session) => !!s.ended || s.id === owner, [owner])
@@ -119,7 +121,8 @@ export const Board = memo(function Board({
       ),
     [rows],
   )
-  usePorts(board, chosenPort(sel), shape, hosts, places, !!live.programs.length)
+  const boxes = !!containers?.containers.length
+  usePorts(board, chosenPort(sel), shape, hosts, places, !!live.programs.length, boxes)
   useLayoutEffect(() => {
     board.pointing.filter(
       matches?.hits.map((hit) => hit.id),
@@ -166,7 +169,7 @@ export const Board = memo(function Board({
   )
   return (
     <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow} overlay={overlay}>
-      <Places {...{ agent, root, live, hosts, open }} sessions={all} />
+      <Places {...{ agent, root, live, hosts, containers, open }} sessions={all} />
       <div className="rnGroups">
         {places.map((place) => (
           <section key={place.id} className="rnGroup">
@@ -206,6 +209,7 @@ export const Board = memo(function Board({
             )}
           </section>
         ))}
+        {boxes && <ContainersNode seen={containers} port={port} open={open} />}
         {live.programs.length > 0 && <Outside live={live} port={port} open={open} />}
       </div>
     </Canvas>

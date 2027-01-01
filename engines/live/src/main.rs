@@ -4,11 +4,13 @@
 //! connections, and it ends when stdin does. Only for a file that a log names without its changes it
 //! asks Git for the last commit.
 //! With `find` it is another one of its kind for searching, and with `made` one for the files and the
-//! work of sessions. They take longer, and so a look never waits for them.
+//! work of sessions, and with `docker` one for containers. They take longer, and so a look never waits
+//! for them.
 //! Only `end` changes something: it closes one client in another terminal, or stops one command or
-//! server, also for one request.
+//! server, also for one request. The one for containers can also stop and start a container.
 mod acts;
 mod clients;
+mod docker;
 mod end;
 mod find;
 mod gauge;
@@ -46,6 +48,7 @@ enum Question {
     Find(find::Ask),
     Work(work::Ask),
     Made(made::Made),
+    Docker(docker::Ask),
     Runs(runs::Ask),
     Look(Ask),
 }
@@ -88,6 +91,7 @@ fn main() {
     }
     let mut watches = Watches::default();
     let (mut makers, mut works) = (Makers::default(), Works::default());
+    let mut docker = docker::Docker::default();
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let now = now();
@@ -103,6 +107,7 @@ fn main() {
                 Question::Find(q) => serde_json::to_value(find::find(&q)).map_err(json),
                 Question::Work(q) => serde_json::to_value(works.tell(&q, now)).map_err(json),
                 Question::Made(q) => serde_json::to_value(makers.made(&q)?).map_err(json),
+                Question::Docker(q) => docker.answer(&q, now),
                 Question::Runs(q) => serde_json::to_value(watches.runs(&q, now)).map_err(json),
                 Question::Look(q) if !q.roots.is_empty() => {
                     serde_json::to_value(watches.looks(&q, now)).map_err(json)
@@ -119,7 +124,7 @@ fn main() {
             Ok(Err(error)) => json!({ "error": error }),
             Err(_) => {
                 // Half of an update can be missing, so start over.
-                (watches, makers, works) = Default::default();
+                (watches, makers, works, docker) = Default::default();
                 json!({ "error": "unexpected data" })
             }
         };
