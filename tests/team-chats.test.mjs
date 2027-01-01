@@ -735,8 +735,9 @@ async function chat(t, count = 1) {
     fs.existsSync(w.env.OPENCODE_DB + '.turns')
       ? fs
           .readFileSync(w.env.OPENCODE_DB + '.turns', 'utf8')
-          .trim()
           .split('\n')
+          // The last one is empty, or somebody is still writing it.
+          .slice(0, -1)
           .map((s) => JSON.parse(s))
       : []
   const finish = async () =>

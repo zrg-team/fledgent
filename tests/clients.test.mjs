@@ -41,6 +41,7 @@ const allowed = [
   ['engines/skills/src/stack.rs', /^(Claude API|claude-api anthropic)$/, 'a library of a project'],
   ['engines/skills/src/topic.rs', /\bagents?\b.*\bmcp\b|^claude$/, 'words that a skill is about'],
   ['engines/app/src/service/learn.rs', /unwrap_or\(Client::Claude\)/, 'from before there was a choice'],
+  ['scripts/landing-film/scenes.js', /^Codex$/, 'a film in which a project changes its client'],
   ['engines/freehand/__main__.py', /^claude$/, 'sessions from before an update'],
 ]
 test('no shared code names a client', async () => {
