@@ -151,8 +151,11 @@ impl Tray {
     }
     /// It was started together with the computer, so no window tells it anything.
     pub fn alone(start: Start, kept: login::Kept) -> Self {
-        let words = Some(kept.words);
-        Self { words, notify: kept.notify, ..Self::new(start) }
+        let mut tray = Self { words: Some(kept.words), notify: kept.notify, ..Self::new(start) };
+        if !kept.icon_only {
+            tray.open(None);
+        }
+        tray
     }
     /// Says whether this program goes on.
     pub fn take(&mut self, event: Event) -> bool {
@@ -252,9 +255,9 @@ impl Tray {
             self.update = say.update;
         }
         // When this fails, the user starts the app as before.
-        let _ = match (&self.words, say.login, say.mini) {
+        let _ = match (&self.words, say.login, say.icon_only) {
             (_, None, None) => Ok(()),
-            (Some(words), login, mini) => login::keep(&self.start, words, self.notify, login, mini),
+            (Some(words), login, icon_only) => login::keep(&self.start, words, self.notify, login, icon_only),
             (None, Some(false), _) => login::forget(&self.start.file),
             _ => Ok(()),
         };

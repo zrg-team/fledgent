@@ -6,10 +6,9 @@ export const tray: Translated<'tray'> = {
   notify: 'Thông báo trên màn hình',
   notifyHint: 'Khi một phiên cần bạn trả lời, hoặc có việc vừa xong trong lúc bạn đang xem thứ khác.',
   login: 'Khởi động cùng máy tính',
-  loginHint: 'Chỉ biểu tượng khởi động. Cửa sổ mở ra khi bạn bấm vào đó.',
-  mini: 'Khởi động thành biểu tượng',
-  miniHint:
-    'Khi mở Fledgent, chỉ biểu tượng hiện ra. Bấm vào đó, hoặc mở Fledgent lần nữa, để thấy cửa sổ.',
+  loginHint: 'Tự động khởi động Fledgent khi bạn đăng nhập.',
+  iconOnly: 'Chỉ hiện biểu tượng khi đăng nhập',
+  iconOnlyHint: 'Giữ cửa sổ đóng khi đăng nhập. Khi bạn tự mở Fledgent, cửa sổ luôn hiện ra ngay.',
   open: 'Mở Fledgent',
   quit: 'Thoát',
   working: '{count} phiên đang làm việc',

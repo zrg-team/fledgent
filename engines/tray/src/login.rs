@@ -1,5 +1,4 @@
-//! Starts this program together with the computer, or in place of the window when somebody opens the app,
-//! when the user wants that. The window with its browser waits for a click then.
+//! Registers the tray helper for automatic startup and remembers what to show at login.
 use crate::{desk::Words, own_dir, own_program, Start};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,12 +12,12 @@ pub struct Kept {
     pub app: PathBuf,
     pub words: Words,
     pub notify: bool,
-    /// What the user has chosen. The first version of this file was only there for the start with the
-    /// computer. The window reads `mini` before it opens, see `apps/desktop/src-tauri/src/tray.rs`.
+    /// The first version of this file always meant an icon alone at login.
     #[serde(default = "yes")]
     pub login: bool,
-    #[serde(default)]
-    pub mini: bool,
+    /// Old files could have `mini: false` even though login always started just the icon.
+    #[serde(default = "yes", rename = "iconOnly")]
+    pub icon_only: bool,
 }
 fn yes() -> bool {
     true
@@ -46,16 +45,22 @@ pub fn forget(place: &Path) -> io::Result<()> {
 }
 /// Does what the user has chosen, and changes only what is different. A choice that this window does not
 /// know stays as it is, because another one can have it.
-pub fn keep(start: &Start, words: &Words, notify: bool, login: Option<bool>, mini: Option<bool>) -> io::Result<()> {
+pub fn keep(
+    start: &Start,
+    words: &Words,
+    notify: bool,
+    login: Option<bool>,
+    icon_only: Option<bool>,
+) -> io::Result<()> {
     let (file, old) = (kept(&start.file), read(&start.file));
     let kept = Kept {
         app: start.app.clone(),
         words: words.clone(),
         notify,
         login: login.unwrap_or(old.as_ref().is_some_and(|old| old.login)),
-        mini: mini.unwrap_or(old.is_some_and(|old| old.mini)),
+        icon_only: icon_only.unwrap_or(old.is_none_or(|old| old.icon_only)),
     };
-    if kept.login || kept.mini {
+    if kept.login {
         let text = serde_json::to_string(&kept)?;
         if fs::read_to_string(&file).ok().as_deref() != Some(&text) {
             fs::write(&file, text)?;
@@ -199,19 +204,21 @@ mod tests {
         let words = crate::tray::tests::words();
         let start = Start { app: "app".into(), file: place.clone() };
         // Nothing here chooses the start with the computer, so the system of whoever tests this stays as it is.
-        let now = |login, mini| {
-            keep(&start, &words, true, login, mini).unwrap();
-            read(&place).map(|kept| (kept.login, kept.mini))
+        let now = |login, icon_only| {
+            keep(&start, &words, true, login, icon_only).unwrap();
+            read(&place).map(|kept| (kept.login, kept.icon_only))
         };
-        assert_eq!(now(None, Some(false)), None);
-        assert_eq!(now(None, Some(true)), Some((false, true)));
-        assert_eq!(read(&place).unwrap().words, words);
-        assert_eq!(now(None, None), Some((false, true)), "another window does not know the choice");
-        assert_eq!(now(None, Some(false)), None);
+        assert_eq!(now(None, Some(true)), None, "the icon choice alone never enables login");
         // From the version that only knew the start with the computer.
         let old = serde_json::json!({ "app": "app", "words": words, "notify": true });
         fs::write(kept(&place), old.to_string()).unwrap();
-        assert_eq!(now(None, None), Some((true, false)));
+        assert_eq!(now(None, None), Some((true, true)));
+        assert_eq!(read(&place).unwrap().words, words);
+        let previous = serde_json::json!({ "app": "app", "words": words, "notify": true, "login": true, "mini": false });
+        fs::write(kept(&place), previous.to_string()).unwrap();
+        assert_eq!(now(None, None), Some((true, true)), "an upgrade keeps login quiet");
+        assert_eq!(now(None, Some(false)), Some((true, false)));
+        assert_eq!(now(None, None), Some((true, false)), "another window does not know the choice");
         assert_eq!(now(None, Some(true)), Some((true, true)));
         fs::remove_dir_all(dir).unwrap();
     }

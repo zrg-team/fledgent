@@ -5,10 +5,9 @@ export const tray = {
   notifyHint:
     'When a session needs your answer, or something has finished while you look at something else.',
   login: 'Start with the computer',
-  loginHint: 'Only the icon starts. The window opens when you click on it.',
-  mini: 'Start as an icon',
-  miniHint:
-    'Opening Fledgent shows only the icon. Click on it, or open Fledgent again, to see the window.',
+  loginHint: 'Start Fledgent automatically when you sign in.',
+  iconOnly: 'Show only the icon at sign-in',
+  iconOnlyHint: 'Keep the window closed at sign-in. Opening Fledgent yourself always shows the window.',
   open: 'Open Fledgent',
   quit: 'Quit',
   working: { one: '{count} session is working', other: '{count} sessions are working' },

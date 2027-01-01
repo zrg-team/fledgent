@@ -6,8 +6,8 @@
 //! session still runs, it asks `fledgent-app` now and then how that session is doing.
 //!
 //! It gets one JSON line on stdin and answers with one, see `Start` and `desk.rs`. With `--start` it
-//! begins together with the computer, or in place of the window, and knows the rest itself. With `--end`, which the uninstaller
-//! uses, it asks the one that runs to go. With `--now` it only says what it sees without a window.
+//! begins at login and uses the saved preferences. With `--end`, which the uninstaller uses, it asks
+//! the one that runs to go. With `--now` it only says what it sees without a window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod desk;
 mod face;
@@ -68,12 +68,12 @@ pub fn own_program() -> Option<PathBuf> {
 
 /// Without a window that tells it something, it takes what the last one has said.
 fn alone() -> Option<tray::Tray> {
-    // Another one is there already.
-    if desk::reach().is_some() {
-        return None;
-    }
     let file = desk::place()?;
     let kept = login::read(&file)?;
+    // Older versions also saved this file for manual launches with login disabled.
+    if !kept.login || desk::reach().is_some() {
+        return None;
+    }
     let start = Start { app: kept.app.clone(), file };
     desk::open(&start.file).ok()?;
     Some(tray::Tray::alone(start, kept))

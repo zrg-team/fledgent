@@ -201,6 +201,14 @@ test('starts together with the computer, and only once', { timeout: 60000 }, asy
   await until(() => none.exitCode === 0, 'the end of one without a choice')
   assert.equal(fs.existsSync(at('tray.json')), false)
 
+  // A previous version saved this even if the user never enabled automatic startup.
+  const old = { app, words, notify: true, login: false, mini: true }
+  fs.writeFileSync(at('tray-start.json'), JSON.stringify(old))
+  const disabled = start('--start')
+  await until(() => disabled.exitCode === 0, 'the end with startup disabled')
+  assert.equal(fs.existsSync(at('tray.json')), false)
+
+  // Before the icon choice existed, login always started just the icon.
   fs.writeFileSync(at('tray-start.json'), JSON.stringify({ app, words, notify: true }))
   const tray = start('--start')
   t.after(async () => {
@@ -214,6 +222,7 @@ test('starts together with the computer, and only once', { timeout: 60000 }, asy
   await until(() => second.exitCode === 0, 'the end of the second one')
   assert.equal(fs.readFileSync(at('tray.json'), 'utf8'), place)
   assert.equal(tray.exitCode, null)
+  assert.equal(times(), 0)
   if (windows) {
     const args = ['-NoProfile', '-NonInteractive', '-Command', click(tray.pid)]
     assert.match(spawnSync('powershell', args, { encoding: 'utf8' }).stdout, /True/)
@@ -225,32 +234,49 @@ test('starts together with the computer, and only once', { timeout: 60000 }, asy
   assert.equal(fs.existsSync(at('tray.json')), false)
 })
 
-test('the app can open as an icon, and that choice survives', { timeout: 30000 }, async (t) => {
+test('the icon-only choice controls the window at login', { timeout: 30000 }, async (t) => {
   const w = await world(t)
   const file = path.join(path.dirname(w.file), 'tray-start.json')
   const kept = () => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))
-  const own = await w.window({ words, now: now(0), mini: true })
+  const own = await w.window({ words, now: now(0), login: true, iconOnly: true })
   await until(kept, 'the choice')
-  assert.deepEqual([kept().mini, kept().login, kept().words], [true, false, words])
+  assert.deepEqual([kept().iconOnly, kept().login, kept().words], [true, true, words])
   // A window that knows nothing of the choice leaves it alone.
   own.say({ words, notify: false })
   await sleep(200)
-  assert.equal(kept().mini, true)
+  assert.equal(kept().iconOnly, true)
   own.say({ quit: true })
   await until(() => w.tray.exitCode === 0, 'its end')
-  assert.equal(kept().mini, true)
+  assert.equal(kept().iconOnly, true)
 
-  // This is what the app does with it. The icon comes alone, and says where it is.
   const env = { ...process.env, FLEDGENT_HOME: path.dirname(w.file) }
-  const alone = spawn(program, ['--start'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
-  t.after(() => alone.kill())
-  const place = JSON.parse(await new Promise((done) => alone.stdout.once('data', done)))
+  const login = async () => {
+    const tray = spawn(program, ['--start'], { env, stdio: 'ignore' })
+    t.after(() => tray.kill())
+    await until(() => fs.existsSync(w.file), 'the icon at login')
+    const { port, key } = JSON.parse(fs.readFileSync(w.file, 'utf8'))
+    const socket = net.connect(port, '127.0.0.1').on('error', () => {})
+    const say = (what) => socket.write(JSON.stringify({ key, ...what }) + '\n')
+    return {
+      say,
+      async quit() {
+        say({ quit: true })
+        await until(() => tray.exitCode === 0, 'the end of the icon')
+      },
+    }
+  }
+  const icon = await login()
+  icon.say({ iconOnly: false })
+  await until(() => kept().iconOnly === false, 'the new login preference')
+  await icon.quit()
   assert.equal(w.opened(), 0)
-  const socket = net.connect(place.port, '127.0.0.1').on('error', () => {})
-  socket.write(JSON.stringify({ key: place.key, mini: false }) + '\n')
-  await until(() => !kept(), 'the end of the choice')
-  socket.write(JSON.stringify({ quit: true }) + '\n')
-  await until(() => alone.exitCode === 0, 'its end')
+
+  const visible = await login()
+  await until(w.opened, 'the window at login')
+  assert.equal(w.opened(), 1)
+  visible.say({ login: false, iconOnly: true })
+  await until(() => !kept(), 'disabling automatic startup')
+  await visible.quit()
 })
 
 test('the icon knows each session like the page, in the language of the user', async () => {

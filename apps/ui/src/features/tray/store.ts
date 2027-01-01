@@ -2,16 +2,16 @@ import { useSyncExternalStore } from 'react'
 import { save, saved } from '../../lib/saved'
 import { trays } from '../../services/api'
 
-/** The icon itself, its notifications, and whether it starts alone: together with the computer, and when
- * somebody opens the app. */
-export type Choice = 'tray' | 'notify' | 'login' | 'mini'
+/** The icon, its notifications and what happens at sign-in. */
+export type Choice = 'tray' | 'notify' | 'login' | 'iconOnly'
 const place = (what: Choice) => 'fledgent-' + what
 let now: Record<Choice, boolean> = {
   tray: saved(place('tray')) !== 'no',
   notify: saved(place('notify')) !== 'no',
   // Nothing starts by itself before the user wants it.
   login: saved(place('login')) === 'yes',
-  mini: saved(place('mini')) === 'yes',
+  // The old mini preference was for manual opens. Keep existing logins quiet by default.
+  iconOnly: saved(place('iconOnly')) !== 'no',
 }
 const watchers = new Set<() => void>()
 const watch = (w: () => void) => {
@@ -23,8 +23,10 @@ const watch = (w: () => void) => {
 export const trayOn = () => trays.able && now.tray
 export const useTrayChoices = () => useSyncExternalStore(watch, () => now)
 /** Undefined until the user has chosen. Another window of the app can know it. */
-const known = (what: Choice) => (saved(place(what)) ? now[what] : undefined)
-export const startChoices = () => ({ login: known('login'), mini: known('mini') })
+export const startChoices = () => ({
+  login: saved(place('login')) ? now.login : undefined,
+  iconOnly: now.login ? now.iconOnly : undefined,
+})
 export function choose(what: Choice, on: boolean) {
   now = { ...now, [what]: on }
   save(place(what), on ? 'yes' : 'no')
@@ -33,6 +35,6 @@ export function choose(what: Choice, on: boolean) {
 }
 /** Without the icon there is nothing to start. It comes back together with the icon. */
 async function leave() {
-  if (now.login || now.mini) await trays.tell({ login: false, mini: false })
+  if (now.login) await trays.tell({ login: false })
   await trays.end()
 }

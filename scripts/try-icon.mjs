@@ -224,7 +224,7 @@ export const atLogin = () => {
 async function tryLogin({ out, check, until }, file, env) {
   const window = pretend(JSON.parse(fs.readFileSync(file, 'utf8')))
   check('nothing starts with the computer by itself', !atLogin())
-  window.say({ login: true })
+  window.say({ login: true, iconOnly: true })
   const what = await until('the entry of the system', atLogin, 15)
   window.say({ quit: true })
   await until('the end of the icon', () => !programs('fledgent-tray').length)
@@ -319,10 +319,10 @@ export async function tryIcon({ out, check, log, until }, dir) {
   )
   check('Quit ends the icon', !programs('fledgent-tray').length && !fs.existsSync(file))
   if (mac) await tryClick({ out, check, until }, file)
-  await tryMini({ out, check, until }, file, dir, env)
+  await tryManualOpen({ out, check, until }, file, dir, env)
 }
-/** With `Start as an icon`, the app shows only the icon. Whoever opens it again wants the window. */
-async function tryMini({ out, check, until }, file, dir, env) {
+/** A manual launch with the login preference enabled must show the window on the first try. */
+async function tryManualOpen({ out, check, until }, file, dir, env) {
   const kept = path.join(path.dirname(file), 'tray-start.json')
   const app = mac ? 'open' : windows ? path.join(dir, '../fledgent.exe') : '/usr/bin/fledgent'
   const start = () =>
@@ -334,26 +334,24 @@ async function tryMini({ out, check, until }, file, dir, env) {
   start()
   await until('the window', () => fs.existsSync(file) && programs('fledgent').length)
   await sleep(6000)
-  tell({ mini: true })
-  await until('the choice', () => fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept)).mini)
+  tell({ login: true, iconOnly: true })
+  await until('the choice', () => fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept)).iconOnly)
   await closeWindow(until)
   tell({ quit: true })
   await until('the end of the icon', () => !programs('fledgent-tray').length)
 
+  // Upgrades can still have the old preference that used to swallow the first manual launch.
+  const choice = JSON.parse(fs.readFileSync(kept, 'utf8'))
+  fs.writeFileSync(kept, JSON.stringify({ ...choice, mini: true }))
   start()
   await until('the icon', () => fs.existsSync(file) && programs('fledgent-tray').length)
   await sleep(5000)
-  picture(`${out}/icon-10-mini.png`, env)
-  check(
-    'the app opens as an icon',
-    !programs('fledgent').length && programs('fledgent-tray').length === 1,
-  )
-  if (mac) check('which is to be seen', seenIn(`${out}/icon-10-mini.png`))
-  start()
-  await sleep(6000)
-  picture(`${out}/icon-11-mini-again.png`, env)
-  check('and the second time with its window', programs('fledgent').length === 1)
-  tell({ mini: false, login: false })
+  picture(`${out}/icon-10-manual.png`, env)
+  check('the first manual launch opens one window', programs('fledgent').length === 1)
+  check('there is one icon beside it', programs('fledgent-tray').length === 1)
+  if (mac) check('the icon is visible', seenIn(`${out}/icon-10-manual.png`))
+  tell({ login: false })
+  await until('automatic startup to be off', () => !fs.existsSync(kept))
   tell({ quit: true })
   await closeWindow(until)
   await until('the end of the icon', () => !programs('fledgent-tray').length, 10)

@@ -65,14 +65,10 @@ fn closed<E>(_: E) -> String {
 }
 
 fn runtime(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    runtime_of(app.package_info(), &app.env())
-}
-/// The same before there is an app.
-fn runtime_of(about: &tauri::PackageInfo, env: &tauri::Env) -> Result<PathBuf, String> {
     let dir = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     } else {
-        tauri::utils::platform::resource_dir(about, env).map_err(|e| e.to_string())?
+        app.path().resource_dir().map_err(|e| e.to_string())?
     };
     Ok(plain(dir.join("runtime")))
 }
@@ -248,10 +244,7 @@ fn rest(window: &tauri::Window, resting: &AtomicBool) {
 
 fn main() {
     let mut context = tauri::generate_context!();
-    // The end of a development window would also end `tauri dev`.
-    if !cfg!(debug_assertions) && tray::instead(context.package_info()) {
-        return;
-    }
+    // Only the login entry starts fledgent-tray --start. Opening the app always means a window.
     if let Some(window) = context.config_mut().app.windows.first_mut() {
         opening::dress(window);
     }
