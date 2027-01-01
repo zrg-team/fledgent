@@ -3,10 +3,12 @@
 mod cards;
 mod env;
 mod host;
+mod shells;
 mod view;
 
 pub use cards::{About, Card, Ended, Kind, State};
 pub use env::clean;
+pub use shells::shells;
 pub use view::{Part, Shown, Size};
 
 use crate::{
@@ -19,7 +21,9 @@ use cards::Cards;
 use host::{host, Line, Run, Wire};
 use indexmap::IndexMap;
 use parking_lot::Mutex;
+use serde::Serialize;
 use serde_json::{json, Value};
+use serde_with::skip_serializing_none;
 use std::{
     net::Shutdown,
     sync::{
@@ -31,6 +35,9 @@ use std::{
 use view::View;
 
 const USUAL: Size = Size { cols: 80.0, rows: 18.0 };
+/// A shell that fails this soon, before somebody has typed anything, could not start. What it says
+/// stays. A Linux inside of Windows needs some seconds for that.
+const AT_ONCE: f64 = 30_000.0;
 
 /// One terminal, and the connection to its program, which can be older than this process.
 struct Terminal {
@@ -42,6 +49,8 @@ struct Terminal {
     stopped: AtomicBool,
     /// This process does not care any more how it ends.
     left: AtomicBool,
+    /// Somebody has typed in it.
+    used: AtomicBool,
 }
 impl Terminal {
     fn new(card: Card, size: Size, cards: &Arc<Cards>) -> Res<Arc<Self>> {
@@ -56,6 +65,7 @@ impl Terminal {
             wire,
             stopped: AtomicBool::new(false),
             left: AtomicBool::new(false),
+            used: AtomicBool::new(false),
         });
         if ended {
             terminal.view.end();
@@ -140,11 +150,34 @@ pub struct Task {
     pub env: Vec<(String, String)>,
     pub size: Option<Size>,
 }
+/// A terminal of **Files**.
+#[skip_serializing_none]
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Opened {
+    pub id: String,
+    pub shell: String,
+    /// The name of the shell, with a number when it is open more than once.
+    pub name: String,
+    pub since: f64,
+    /// Only when it could not start.
+    pub ended: Option<Ended>,
+}
 #[derive(Default)]
 struct Open {
     all: IndexMap<String, Arc<Terminal>>,
     /// The cards at the last look.
     known: Option<Arc<Vec<Card>>>,
+}
+/// The name with the lowest number that is free, so a second one of the same kind can be told apart.
+fn numbered(open: &Open, agent: &str, name: String) -> String {
+    let used = |one: &str| {
+        open.all.values().any(|terminal| {
+            let Card { about, kind, .. } = &*terminal.card.lock();
+            *kind == Kind::Shell && about.agent == agent && about.title.as_deref() == Some(one)
+        })
+    };
+    let more = (2..).map(|n| format!("{name} {n}"));
+    [name.clone()].into_iter().chain(more).find(|one| !used(one)).unwrap_or(name)
 }
 pub struct Terminals {
     world: Arc<World>,
@@ -194,14 +227,25 @@ impl Terminals {
         (about.id, about.since) = (random(8), now());
         let mut env = clean(&self.world);
         env.extend(task.env);
-        env.push(("FLEDGENT_TERMINAL".into(), about.id.clone()));
+        let by_hand = task.kind == Kind::Shell;
+        if by_hand {
+            // The app can have been started by one PowerShell, and the other one cannot load its
+            // modules. Each of them finds its own when nobody has said where they are.
+            env.retain(|(name, _)| !name.eq_ignore_ascii_case("PSModulePath"));
+        } else {
+            env.push(("FLEDGENT_TERMINAL".into(), about.id.clone()));
+        }
         let size = task.size.unwrap_or(USUAL);
-        let bound = task.kind != Kind::Agent;
-        let at = host(&self.world, Run { run: task.run, cwd: task.cwd, env, size, bound })?;
+        let bound = !task.kind.goes_on();
+        let at =
+            host(&self.world, Run { run: task.run, cwd: task.cwd, env, size, bound, by_hand })?;
         let id = about.id.clone();
-        let card = Card { about, kind: task.kind, at: Some(at) };
         // Both at once, or another request would think that a window has closed it.
         let mut open = self.open.lock();
+        if by_hand {
+            about.title = about.title.map(|name| numbered(&open, &about.agent, name));
+        }
+        let card = Card { about, kind: task.kind, at: Some(at) };
         if card.kind.is_kept() {
             self.cards.save(&card)?;
         }
@@ -269,6 +313,40 @@ impl Terminals {
         all.sort_by(|a, b| a.since.total_cmp(&b.since));
         Ok(all)
     }
+    /// The terminals of a project that somebody works in themselves, oldest first. One whose shell
+    /// has ended is gone, as in any other terminal, unless it could not even start.
+    pub fn shells(&self, agent: &str) -> Res<Vec<Opened>> {
+        self.restore()?;
+        let (mut all, mut over) = (vec![], vec![]);
+        for terminal in self.all() {
+            let card = terminal.card.lock();
+            if card.kind != Kind::Shell || card.about.agent != agent {
+                continue;
+            }
+            let about = card.about.clone();
+            drop(card);
+            terminal.view.tidy();
+            let used = terminal.used.load(Ordering::Relaxed);
+            let failed = |end: &Ended| {
+                let well = end.code == 0.0 || end.lost.is_some() || end.stopped.is_some();
+                !well && !used && end.at - about.since < AT_ONCE
+            };
+            if about.ended.as_ref().is_some_and(|end| !failed(end)) {
+                over.push(about.id);
+                continue;
+            }
+            all.push(Opened {
+                id: about.id,
+                shell: about.shell.unwrap_or_default(),
+                name: about.title.unwrap_or_default(),
+                since: about.since,
+                ended: about.ended,
+            });
+        }
+        over.iter().for_each(|id| self.end(id));
+        all.sort_by(|a, b| a.since.total_cmp(&b.since));
+        Ok(all)
+    }
     /// Writes down what is needed to go on with a session after it has ended.
     pub fn learn(&self, id: &str, title: Option<&str>, resume: Option<&str>) -> Res<()> {
         let Some(terminal) = self.get(id) else { return Ok(()) };
@@ -283,12 +361,12 @@ impl Terminals {
         }
         Ok(())
     }
-    /// Leaves the agents running. The others end, because nobody would see what they do.
+    /// Leaves the agents running, and the shells of the user.
     pub fn close(&self) {
         let all = std::mem::take(&mut self.open.lock().all);
         for (id, terminal) in all {
             let kind = terminal.card.lock().kind;
-            if kind == Kind::Agent {
+            if kind.goes_on() {
                 terminal.leave();
             } else {
                 self.cards.remove(&id);
@@ -318,7 +396,14 @@ impl Terminals {
         let id = q["id"].as_str().unwrap_or_default();
         let terminal = self.found(id)?;
         match q["op"].as_str() {
-            Some("terminalWrite") => terminal.tell(json!({ "write": q["text"] })),
+            Some("terminalWrite") => {
+                // The page itself answers what a program asks about the screen, and that starts with
+                // an escape sign.
+                if q["text"].as_str().is_some_and(|text| !text.starts_with('\x1b')) {
+                    terminal.used.store(true, Ordering::Relaxed);
+                }
+                terminal.tell(json!({ "write": q["text"] }))
+            }
             Some("terminalSize") => {
                 terminal.tell(json!({ "resize": { "cols": q["cols"], "rows": q["rows"] } }))
             }
@@ -466,6 +551,50 @@ mod tests {
         after.drop_all("a").unwrap();
         thread::sleep(Duration::from_millis(150));
         assert_eq!(window.agents().unwrap().len(), 0);
+    }
+    #[test]
+    fn shells_go_on_without_the_app_and_are_gone_when_they_end() {
+        let (_desk, world) = world("shells");
+        let shell = |agent: &str| {
+            let mut task = task(&world, agent, Kind::Shell);
+            (task.about.shell, task.about.title) = (Some("sh".into()), Some("Shell".into()));
+            task
+        };
+        let before = terminals(&world);
+        let first = before.start(shell("a")).unwrap();
+        let second = before.start(shell("a")).unwrap();
+        before.start(shell("b")).unwrap();
+        let names = |all: &Terminals| -> Vec<String> {
+            all.shells("a").unwrap().into_iter().map(|x| x.name).collect()
+        };
+        assert_eq!(names(&before), ["Shell", "Shell 2"]);
+        // No agent runs in it, and it does not look like one to what it starts.
+        assert!(before.agents().unwrap().is_empty());
+        assert_eq!(before.read(&first, 0, true).unwrap().text, "claude false");
+        before.close();
+        let after = terminals(&world);
+        assert_eq!(names(&after), ["Shell", "Shell 2"]);
+        // The number that is free is taken first.
+        after.ask(&json!({ "op": "terminalClose", "id": first })).unwrap();
+        after.start(shell("a")).unwrap();
+        assert_eq!(names(&after), ["Shell 2", "Shell"]);
+        after.ask(&json!({ "op": "terminalStop", "id": second })).unwrap();
+        assert_eq!(ended(&after, &second).stopped, Some(true));
+        assert_eq!(names(&after), ["Shell"]);
+        assert!(after.state(&second).is_none());
+        // The last command of somebody can have failed. That is not about the shell.
+        let left = after.start(shell("a")).unwrap();
+        write(&after, &left, "ends");
+        assert_eq!(ended(&after, &left).code, 3.0);
+        assert_eq!(names(&after), ["Shell"]);
+        // One that could not start says why, so it stays until somebody has seen that.
+        let failed = after.start(shell("a")).unwrap();
+        after.found(&failed).unwrap().tell(json!({ "write": "ends" }));
+        assert_eq!(ended(&after, &failed).code, 3.0);
+        let list = after.shells("a").unwrap();
+        assert!(list[1].id == failed && list[1].ended.is_some());
+        after.drop_all("a").unwrap();
+        assert!(names(&after).is_empty() && after.shells("b").unwrap().len() == 1);
     }
     #[test]
     fn it_is_noted_how_a_session_ended() {

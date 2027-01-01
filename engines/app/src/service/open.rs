@@ -18,8 +18,9 @@ use crate::{
     },
     fault,
     fault::Res,
+    project::check_root,
     team,
-    terminal::{About, Kind, Task},
+    terminal::{shells, About, Kind, Size, Task},
     types::{Agent, Client},
 };
 use fledgent_js as js;
@@ -276,6 +277,24 @@ impl Service {
         }
         opened
     }
+    /// Opens a shell in the folder of a project, for the user themselves.
+    fn start_shell(&self, agent: &str, shell: &str, size: Option<Size>) -> Res<String> {
+        let a = self.agent(agent)?;
+        check_root(&a.root)?;
+        let found = shells(&self.world).into_iter().find(|x| x.id == shell);
+        let found = found.ok_or_else(|| fault!("shellNotFound"))?;
+        // The client is not used. Every card has one, also for the apps from before this.
+        let mut about = About::new(&a.id, a.client);
+        (about.shell, about.title) = (Some(found.id), Some(found.name));
+        let (run, cwd, mut env) = (found.run, a.root, vec![]);
+        // A Mac says nothing about the letters to an app that was opened from its desktop. A shell
+        // then shows only some of them.
+        let said = ["LC_ALL", "LC_CTYPE", "LANG"].iter().any(|name| self.world.var(name).is_some());
+        if cfg!(target_os = "macos") && !said {
+            env.push(("LC_CTYPE".into(), "UTF-8".into()));
+        }
+        self.terminals.start(Task { about, kind: Kind::Shell, run, cwd, env, size })
+    }
     /// `known` is the same question in its checked form.
     pub fn ask_terminal(self: &Arc<Self>, q: TerminalAsk, known: &Value) -> Res<Box<RawValue>> {
         match q {
@@ -311,6 +330,11 @@ impl Service {
                 raw(&models)
             }
             TerminalAsk::TerminalStart(q) => Ok(to_raw_value(&self.start(q, None)?)?),
+            TerminalAsk::TerminalShells { agent } => raw(&self.terminals.shells(&agent)?),
+            TerminalAsk::TerminalShellKinds => raw(&shells(&self.world)),
+            TerminalAsk::TerminalShellStart { agent, shell, size } => {
+                raw(&self.start_shell(&agent, &shell, size)?)
+            }
             TerminalAsk::TerminalGet { client, service, size } => {
                 let start = match service {
                     Some(service) => sign_in(&self.world, client, &service)?,

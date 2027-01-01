@@ -57,6 +57,7 @@ export const errors: Translated<'errors'> = {
   terminalNotStarted: 'Terminal không khởi động được: {detail}',
   terminalBusy: 'Đang có một lượt chạy. Hãy dừng lượt đó trước.',
   terminalGone: 'Terminal này đã đóng.',
+  shellNotFound: 'Shell này không còn trên máy.',
   sessionFolderGone: 'Thư mục của phiên này không còn nữa: {path}',
   viewGone: 'Phần này không có gì để xem.',
   moveOwn:

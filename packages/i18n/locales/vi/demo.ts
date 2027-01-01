@@ -121,6 +121,7 @@ export const demo: Translated<'demo'> = {
   termYes: 'Có, bắt đầu ở trạng thái hoạt động',
   termNo: 'Không, hỏi từng lần',
   termDone: 'Ghi chú phát hành đã xong. Tôi mở pull request nhé?',
+  shellSample: 'Đây là bản mẫu nên không chạy được gì. Hãy thử ls, pwd, echo, clear hoặc exit.',
   termReply: 'Đây là bản mẫu. Với dự án của bạn, client sẽ trả lời tại đây.',
   siteTitle: 'Tiệm bánh Bến Cảng',
   siteName: 'Bến Cảng',

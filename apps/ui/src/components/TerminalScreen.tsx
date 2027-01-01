@@ -40,12 +40,14 @@ function isEmpty({ buffer: { active } }: Screen) {
  * Shows the terminal `id` of the service and passes on what is typed. It starts with the picture
  * as it is now and the rows above it, so a page can be left and opened again. `ended` is called at the end,
  * with whether there is anything to see.
- * With `client` the user works in it: it fills its place and gets every key that a client uses.
+ * With `client` the user works in it: it fills its place and gets every key that a client uses. So
+ * does a `shell`, which gets everything as it is typed.
  */
 export function TerminalScreen<Hit>({
   id,
   label,
   client,
+  shell = false,
   active = false,
   hidden = false,
   files,
@@ -54,6 +56,7 @@ export function TerminalScreen<Hit>({
   id: string
   label: string
   client?: Client
+  shell?: boolean
   /** The keyboard goes to this one. */
   active?: boolean
   /** It goes on without being seen, so it is there at once when it is needed again. */
@@ -74,10 +77,11 @@ export function TerminalScreen<Hit>({
   names.current = files
   const [lost, setLost] = useState(false),
     [ready, setReady] = useState(false)
+  const works = !!client || shell
 
   useEffect(() => {
     const place = box.current!
-    const { screen, room, used, close } = openScreen(place, client ? 'client' : 'log')
+    const { screen, room, used, close } = openScreen(place, works ? 'client' : 'log')
     shown.current = screen
     // A reused screen still has to replay this session before onData can accept input.
     setReady(false)
@@ -110,8 +114,8 @@ export function TerminalScreen<Hit>({
         key = e.key.toLowerCase()
       // The browser copies and pastes. Without a selection, Ctrl+C interrupts.
       if (ctrl && !e.altKey && (key === 'v' || (key === 'c' && screen.hasSelection()))) return false
-      // Without a client the keyboard must be able to leave the terminal.
-      if (e.key === 'Tab') return !!client
+      // Where nobody works, the keyboard must be able to leave the terminal.
+      if (e.key === 'Tab') return works
       if (client && e.key === 'Enter' && e.shiftKey) {
         // Terminals send the same for both, so a new line is sent the way clients know it.
         if (e.type === 'keydown') void type('\x1b\r')
@@ -190,7 +194,7 @@ export function TerminalScreen<Hit>({
         if (again) {
           clearTimeout(blank)
           const all = text
-          if (old && client && !part.ended) text = newest(text, rows)
+          if (old && works && !part.ended) text = newest(text, rows)
           short = text !== all
           // Rows that are about to go do not have to be laid out again.
           if (cols !== screen.cols || rows !== screen.rows) screen.reset()
@@ -246,7 +250,7 @@ export function TerminalScreen<Hit>({
       shown.current = null
       close()
     }
-  }, [id, client])
+  }, [id, client, works])
 
   useEffect(() => {
     if (active) shown.current?.focus()
@@ -259,7 +263,7 @@ export function TerminalScreen<Hit>({
         hidden={hidden}
         role="group"
         aria-label={label}
-        data-client={client}
+        data-client={client ?? (shell ? 'shell' : undefined)}
         data-ready={ready}
         // Escape belongs to the program. On the page around it, it would go back.
         onKeyDown={(e) => e.stopPropagation()}

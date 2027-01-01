@@ -42,6 +42,9 @@ pub struct Run {
     pub size: Size,
     /// Ends soon after the app does.
     pub bound: bool,
+    /// Somebody works in it themselves. What they start there is not a part of this app, and
+    /// `fledgent-live` knows it by this.
+    pub by_hand: bool,
 }
 pub fn host(world: &World, task: Run) -> Res<Address> {
     #[derive(Deserialize)]
@@ -59,6 +62,9 @@ pub fn host(world: &World, task: Run) -> Res<Address> {
     let word = || crate::home::random(32);
     let (key, proof) = (word(), word());
     let mut c = detached(&file);
+    if task.by_hand {
+        c.arg("shell");
+    }
     // Its own folder is the one of the data, so that it does not hold a project.
     c.current_dir(&world.data).env_clear().envs(task.env);
     c.stdin(Stdio::piped()).stdout(Stdio::piped());

@@ -15,7 +15,9 @@ import { Tool } from '../preview/Toolbar'
 import { changedFolders, FileTree } from './FileTree'
 import { editsFor, hasEdits } from './edits'
 import { Reader } from './Reader'
+import { Shells } from './Shells'
 import { Tree } from './tree'
+import { useShells } from './useShells'
 
 type Selection = { path: string; line?: number; previewHash?: string }
 const recent = new Map<string, string[]>()
@@ -45,6 +47,16 @@ export function Files({ ctx }: { ctx: Ctx }) {
   const [problem, fail] = useState<Text>()
   const [round, reload] = useState(0)
   const hidden = !!path && (narrow ? !browse : collapsed)
+  const split = !hidden && !narrow
+  const shells = useShells(id, {
+    root: ctx.a.root,
+    width: () => {
+      const { clientWidth } = page.current!
+      return split ? clientWidth - Math.min(width, clientWidth * 0.48) : clientWidth
+    },
+    pick: (path, line) => actions.pick(path, line),
+    fail: ctx.fail,
+  })
   useLayoutEffect(() => {
     edits.changed = (saved) => {
       mark(edits.paths())
@@ -58,6 +70,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
   const actions = useSteady({
     pick(next: string, line?: number, previewHash?: string) {
       locate(undefined)
+      shells.fill(false)
       select({ path: next, line, previewHash })
       const previous = recent.get(id) ?? []
       recent.set(id, [next, ...previous.filter((name) => name !== next).slice(0, 19)])
@@ -73,6 +86,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
     focus(where: 'editor' | 'tree' | 'search') {
       const editor = where === 'editor'
       if (editor && !path) return
+      if (editor || narrow) shells.fill(false)
       if (narrow) showTree(!editor)
       else if (!editor) collapse(false)
       requestAnimationFrame(() => {
@@ -99,7 +113,13 @@ export function Files({ ctx }: { ctx: Ctx }) {
         !target.closest('.agentTabs [aria-selected="true"]')
       )
         return
-      if (!e.altKey && !e.shiftKey && e.code === 'KeyP') actions.focus('search')
+      // A shell has its own use for most keys, such as Ctrl+P. Only these lead out of it.
+      const leaves = e.metaKey || e.code === (e.shiftKey ? 'KeyE' : 'Digit1') || e.code === 'Backquote'
+      if (!leaves && target instanceof Element && target.closest('.terminalBox')) return
+      if (e.ctrlKey && !e.altKey && e.code === 'Backquote') {
+        if (e.shiftKey) void shells.acts.start()
+        else if (shells.acts.toggle()) actions.focus(path ? 'editor' : 'tree')
+      } else if (!e.altKey && !e.shiftKey && e.code === 'KeyP') actions.focus('search')
       else if (!e.altKey && e.shiftKey && e.code === 'KeyE') actions.focus('tree')
       else if (!e.altKey && !e.shiftKey && e.code === 'Digit1') actions.focus('editor')
       else if (!e.altKey && !e.shiftKey && e.code === 'KeyB') {
@@ -179,21 +199,27 @@ export function Files({ ctx }: { ctx: Ctx }) {
     <div
       ref={page}
       className="filePage"
+      data-split={split}
       style={{
-        gridTemplateColumns:
-          hidden || narrow ? 'minmax(0, 1fr)' : 'min(' + width + 'px, 48%) minmax(0, 1fr)',
+        gridTemplateColumns: split ? 'min(' + width + 'px, 48%) minmax(0, 1fr)' : undefined,
+        gridTemplateRows: !shells.open
+          ? undefined
+          : shells.full
+            ? '0 minmax(0, 1fr)'
+            : `minmax(0, 1fr) min(${shells.height}px, 80%)`,
       }}
     >
       <FileTree
-        {...{ id, tree, hidden, path, edited, reveal }}
+        {...{ id, tree, path, edited, reveal }}
+        hidden={hidden || (narrow && shells.full)}
         recent={recent.get(id)}
         pick={actions.pick}
         revealFolder={actions.reveal}
         refresh={actions.refresh}
         back={actions.back}
       />
-      <div className="fileMain" hidden={narrow && !hidden}>
-        {!hidden && !narrow && (
+      <div className="fileMain" hidden={shells.full || (narrow && !hidden)}>
+        {split && (
           <Splitter
             resize={(right) =>
               resize(
@@ -233,6 +259,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
           </div>
         )}
       </div>
+      <Shells of={shells} />
     </div>
   )
 }

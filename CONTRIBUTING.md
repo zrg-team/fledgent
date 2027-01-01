@@ -261,7 +261,7 @@ What came out of the work is shown on the **Results** tab of a project, `apps/ui
 
 ### Project files
 
-The **Files** tab lives in `apps/ui/src/features/files`. It loads TanStack Virtual when the tab opens and CodeMirror when a source file needs it. A range of siblings occupies one entry in the tree index. The Rust module `engines/app/src/service/files.rs` returns up to 1,024 names at a time. Its `lines.rs` indexes large text incrementally and serves 128 rows per request, splitting exceptionally long lines at UTF-8 character boundaries. The authenticated app channel carries source and edits. Rendered previews use the existing Results server. Run `node --test tests/files.test.mjs` after a build to exercise both the tree and the Rust requests.
+The **Files** tab lives in `apps/ui/src/features/files`. It loads TanStack Virtual when the tab opens and CodeMirror when a source file needs it. A range of siblings occupies one entry in the tree index. The Rust module `engines/app/src/service/files.rs` returns up to 1,024 names at a time. Its `lines.rs` indexes large text incrementally and serves 128 rows per request, splitting exceptionally long lines at UTF-8 character boundaries. The authenticated app channel carries source and edits. Rendered previews use the existing Results server. The terminals at its bottom are `Shells.tsx` and `useShells.ts`. Only the chosen one is drawn, and none starts by itself. A new kind of shell is one entry in `engines/app/src/terminal/shells.rs`. Run `node --test tests/files.test.mjs tests/shells.test.mjs` after a build to exercise the tree, the Rust requests and a real shell.
 
 ### Speed and memory
 

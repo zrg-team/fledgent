@@ -120,6 +120,7 @@ export const demo = {
   termYes: 'Yes, start as active',
   termNo: 'No, ask each time',
   termDone: 'The release notes are ready. Shall I open a pull request?',
+  shellSample: 'This is a sample, so nothing runs here. Try ls, pwd, echo, clear or exit.',
   termReply: 'This is a sample. With your own project, your client answers here.',
   siteTitle: 'Harbor Bakery',
   siteName: 'Harbor Bakery',

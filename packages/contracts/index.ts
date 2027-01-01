@@ -82,7 +82,9 @@ import {
   type Matches,
   type SearchPage,
   type ListNews,
+  type OpenShell,
   type RunModel,
+  type Shell,
   type TerminalAsk,
   type TerminalPage,
   type TerminalPart,
@@ -759,6 +761,8 @@ export type AskReply = {
     | MarketNote[]
     | MarketDetail
     | RunModel[]
+    | Shell[]
+    | OpenShell[]
     | TerminalPart
     | TerminalPage
     | CompactPage[]

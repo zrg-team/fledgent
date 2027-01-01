@@ -1,0 +1,140 @@
+/* The terminals at the bottom of Files. Without an open one, only their line is there. */
+.shells {
+  position: relative;
+  container: shells / inline-size;
+  grid-area: shells;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--hair);
+  background: var(--bg);
+}
+.shells > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px;
+}
+.shells > header svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.shells .iconBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.shellsName {
+  flex: none;
+  gap: 7px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.shellsName:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.shells[data-open='true'] .shellsName {
+  color: var(--ink);
+}
+/* They take what they need and leave the rest. Then the row moves sideways, as tabs do. */
+.shellTabs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  padding-left: 5px;
+  border-left: 1px solid var(--hair);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.shellTabs > span {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 200px;
+  padding-right: 3px;
+  color: var(--muted);
+}
+.shellTabs > span:is(:hover, [data-on='true']) {
+  color: var(--ink);
+}
+.shellTabs > span[data-on='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 6px 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+.shellTabs > span[data-ended='true'] > [role='tab'] > svg {
+  color: var(--caution);
+}
+.shellTabs [role='tab'] {
+  gap: 7px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border-radius: 7px;
+  color: inherit;
+  font-size: 12.5px;
+}
+.shellTabs [role='tab']:focus-visible {
+  outline-offset: -2px;
+}
+.shellTabs .iconBtn {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.shellTabs .iconBtn svg {
+  width: 12px;
+  height: 12px;
+}
+/* A place for it is kept, so no tab moves under the pointer. */
+.shellTabs > span:not(:hover, :focus-within, [data-on='true']) > .iconBtn {
+  opacity: 0;
+}
+.shellsNew,
+.shellsRoom {
+  display: flex;
+  flex: none;
+}
+.shellsNew > .iconBtn + .iconBtn {
+  width: 18px;
+}
+.shellsNew > .iconBtn + .iconBtn svg {
+  width: 12px;
+  height: 12px;
+}
+.shellsRoom {
+  margin-left: auto;
+}
+.shells > .terminalBox {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 2px 8px 16px;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+}
+.shells > .notice {
+  margin: 0 12px 12px;
+}
+@container shells (max-width: 560px) {
+  .shellTabs {
+    padding-left: 3px;
+  }
+  .shells[data-some='true'] .shellsName > span {
+    display: none;
+  }
+}

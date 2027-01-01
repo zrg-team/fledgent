@@ -3,17 +3,28 @@ import { useI18n } from '../i18n/I18nProvider'
 const step = 32
 
 /**
- * The left edge of a panel. Dragging it, or the arrow keys, make the panel wider or narrower. How
- * far that goes is up to the styles of the panel.
+ * The left edge of a panel, or the top one. Dragging it, or the arrow keys, make the panel larger or
+ * smaller. How far that goes is up to the panel.
  */
-export function Splitter({ resize }: { resize: (width: number) => void }) {
+export function Splitter({
+  edge = 'left',
+  resize,
+}: {
+  edge?: 'left' | 'top'
+  /** With the new width, or the height at the top. */
+  resize: (size: number) => void
+}) {
   const { t } = useI18n()
-  const right = (x: Element) => x.parentElement!.getBoundingClientRect().right
+  const top = edge === 'top',
+    keys: Record<string, number> = top
+      ? { ArrowUp: step, ArrowDown: -step }
+      : { ArrowLeft: step, ArrowRight: -step }
   return (
     <div
       className="splitter"
       role="separator"
-      aria-orientation="vertical"
+      data-edge={edge}
+      aria-orientation={top ? 'horizontal' : 'vertical'}
       aria-label={t('common.resize')}
       title={t('common.resize')}
       tabIndex={0}
@@ -24,14 +35,16 @@ export function Splitter({ resize }: { resize: (width: number) => void }) {
         e.preventDefault()
       }}
       onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId))
-          resize(Math.round(right(e.currentTarget) - e.clientX))
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const { right, bottom } = e.currentTarget.parentElement!.getBoundingClientRect()
+        resize(Math.round(top ? bottom - e.clientY : right - e.clientX))
       }}
       onKeyDown={(e) => {
-        const by = { ArrowLeft: step, ArrowRight: -step }[e.key]
+        const by = keys[e.key]
         if (!by) return
         e.preventDefault()
-        resize(Math.round(e.currentTarget.parentElement!.offsetWidth + by))
+        const { offsetWidth, offsetHeight } = e.currentTarget.parentElement!
+        resize(Math.round((top ? offsetHeight : offsetWidth) + by))
       }}
     />
   )

@@ -95,6 +95,19 @@ export const TerminalAsk = z.discriminatedUnion('op', [
       size: TerminalSize.optional(),
     })
     .strict(),
+  /** The terminals of a project that the user works in themselves, see `OpenShell`. */
+  z.object({ op: z.literal('terminalShells'), agent: z.string().min(1).max(100) }).strict(),
+  /** The shells that are on this computer, the best one first. */
+  z.object({ op: z.literal('terminalShellKinds') }).strict(),
+  /** Opens one of them in the folder of a project. Resolves with the ID of the terminal. */
+  z
+    .object({
+      op: z.literal('terminalShellStart'),
+      agent: z.string().min(1).max(100),
+      shell: z.string().regex(/^[\w-]{1,100}$/),
+      size: TerminalSize.optional(),
+    })
+    .strict(),
   /** The sessions that run in other windows. */
   z.object({ op: z.literal('terminalElsewhere'), since }).strict(),
   /**
@@ -214,6 +227,16 @@ export type TerminalState = {
    * `lost` means that it ended while the app was closed, for example with the computer.
    */
   ended?: { at: number; code: number; stopped?: boolean; lost?: boolean }
+}
+
+/** A shell that can be opened. Its name is that of the product. */
+export type Shell = { id: string; name: string }
+/** A terminal of **Files**. It is gone when its shell has ended, except when that could not even start. */
+export type OpenShell = Pick<TerminalState, 'id' | 'since' | 'ended'> & {
+  /** The ID of the shell. */
+  shell: string
+  /** The name of the shell, with a number when it is open more than once. */
+  name: string
 }
 
 /** What an agent in a terminal does now, as far as its client records it. */

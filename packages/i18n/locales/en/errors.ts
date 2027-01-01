@@ -55,6 +55,7 @@ export const errors = {
   terminalNotStarted: 'The terminal did not start: {detail}',
   terminalBusy: 'A run is in progress already. Stop it first.',
   terminalGone: 'This terminal is closed.',
+  shellNotFound: 'This shell is not on this computer any more.',
   sessionFolderGone: 'The folder of this session is not there any more: {path}',
   viewGone: 'There is nothing to show here.',
   moveOwn:

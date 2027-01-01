@@ -292,6 +292,8 @@ Type directly in the source editor. A dot next to the file name marks unsaved ch
 | In Files | Windows and Linux | Mac |
 | --- | --- | --- |
 | Find a file or folder | Ctrl+P | ⌘P |
+| Show, focus or hide the terminal | Ctrl+` | ⌃` |
+| Open another terminal | Ctrl+Shift+` | ⌃⇧` |
 | Show or hide the folder tree | Ctrl+B | ⌘B |
 | Focus the tree or the editor | Ctrl+Shift+E or Ctrl+1 | ⇧⌘E or ⌘1 |
 | Save all files in this project | Ctrl+K, then S | ⌥⌘S |
@@ -303,6 +305,17 @@ Type directly in the source editor. A dot next to the file name marks unsaved ch
 | Wrap lines | Alt+Z | ⌥Z |
 
 Previews of long text files show only the beginning. Select **Source** to read the whole file. For files over 2 MiB or with more than 100,000 line breaks, the source is read-only and loads as you scroll.
+
+### Terminals in Files
+
+Select **Terminal** at the bottom of **Files** to open a shell in the folder of the project. Open as many as you need, each in a tab of its own:
+
+- **+** opens another one of the kind that you used last. The arrow beside it lists every shell on this computer: PowerShell, Windows PowerShell, Command Prompt, Git Bash and your WSL systems on Windows, and zsh, bash, fish and others on macOS and Linux. Your own shell comes first there.
+- Drag the top edge to change the height, or maximize the terminal to use the whole space of the editor.
+- Click a file path in the output to open it in the editor, at the line if there is one. With Ctrl (⌘ on Mac) it opens in its own program.
+- While you type in a terminal, it gets all keys except those that lead out of it: Ctrl+`, Ctrl+1 and Ctrl+Shift+E.
+
+A terminal goes on when you leave the page, hide it or close Fledgent, so a dev server keeps running. Close its tab to end it together with what runs in it, or type `exit`. What you start there is listed on **Running** under **Not started by an agent**. After a restart of the computer the terminals are gone. If a shell can’t start, its tab stays until you close it, so you can read why.
 
 ## Results
 

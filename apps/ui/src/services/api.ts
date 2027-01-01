@@ -60,6 +60,8 @@ import type {
   StoredPage,
   TeamSessions,
   StoredSession,
+  OpenShell,
+  Shell,
   TerminalAsk,
   CompactPage,
   TerminalPage,
@@ -316,6 +318,10 @@ const terminals = {
   start: (what: About<'terminalStart'>) => ask<string>({ op: 'terminalStart', ...what }),
   /** Installs a client, or lets the user sign in with it, and resolves with the ID of its terminal. */
   get: (what: About<'terminalGet'>) => ask<string>({ op: 'terminalGet', ...what }),
+  /** The terminals of a project that the user works in themselves, and what can be started in one. */
+  shells: (agent: string) => ask<OpenShell[]>({ op: 'terminalShells', agent }),
+  shellKinds: () => ask<Shell[]>({ op: 'terminalShellKinds' }),
+  startShell: (what: About<'terminalShellStart'>) => ask<string>({ op: 'terminalShellStart', ...what }),
   /** Takes it off the list, and ends what still runs in it. */
   close: (id: string) => ask<null>({ op: 'terminalClose', id }),
   read,

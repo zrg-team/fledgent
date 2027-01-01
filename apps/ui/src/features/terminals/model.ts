@@ -116,6 +116,7 @@ export const titleOf = (x: ElsewhereSession) =>
 
 /** The programs that people run agents in, by the name of their file. */
 const programs: Record<string, string> = {
+  'fledgent-term': 'Fledgent',
   windowsterminal: 'Windows Terminal',
   code: 'VS Code',
   'code - insiders': 'VS Code Insiders',

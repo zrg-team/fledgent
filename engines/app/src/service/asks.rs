@@ -82,6 +82,17 @@ pub enum TerminalAsk {
         service: Option<String>,
         size: Option<Size>,
     },
+    /// The terminals of a project that somebody works in themselves.
+    TerminalShells {
+        agent: String,
+    },
+    /// The shells that are on this computer.
+    TerminalShellKinds,
+    TerminalShellStart {
+        agent: String,
+        shell: String,
+        size: Option<Size>,
+    },
     TerminalElsewhere {
         since: Option<u64>,
     },

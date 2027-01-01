@@ -71,6 +71,8 @@ impl Default for Procs {
         Procs { system: None, read: None, cores, all, kids, heard, room: 0 }
     }
 }
+/// The program of a terminal of this app.
+const TERMINAL: &str = "fledgent-term";
 const SHELLS: &[&str] = &[
     "bash",
     "sh",
@@ -95,6 +97,10 @@ impl Proc {
     /// The window that Windows gives a console program. It can outlive that program.
     fn is_window(&self) -> bool {
         self.name == "conhost"
+    }
+    /// Whether it is a terminal of **Files**, see `terminal/host.rs` of the app.
+    pub fn holds_shell(&self) -> bool {
+        self.name == TERMINAL && self.args.get(1).is_some_and(|a| a == "shell")
     }
     pub fn is_shell(&self) -> bool {
         SHELLS.contains(&self.name.as_str())
@@ -421,6 +427,11 @@ impl Procs {
             at = self.parent(a);
         }
         None
+    }
+    /// Whether this program runs in a terminal of **Files**. Somebody works there themselves, so
+    /// what they start is not a part of the app, as little as in any other terminal.
+    pub fn in_shell(&self, p: &Proc) -> bool {
+        self.above(p, |a| a.name == TERMINAL).is_some_and(Proc::holds_shell)
     }
     /// The program with the window in which this one runs.
     pub fn app(&self, p: &Proc) -> Option<String> {

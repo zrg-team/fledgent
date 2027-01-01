@@ -22,6 +22,7 @@ import { AppError, createTranslator, matchLocale } from '@fledgent/i18n'
 import { sampleGet } from './get'
 import { sampleLive, stopSample } from './live'
 import { localizeSample } from './localize'
+import { sampleKinds, sampleShells } from './shells'
 import { dropRun, dropRuns, listedRuns, pageOfRun, stopRun } from './runs'
 import { sampleStorage, storedSession } from './storage'
 import { teamOf } from '../features/team/store'
@@ -300,6 +301,7 @@ const isOutside = (x: { client: Client; key: string }) => (s: ElsewhereSession) 
 /** A project was deleted, and its sessions with it. */
 export function dropSample(agent: string) {
   dropRuns(agent)
+  sampleShells.drop(agent)
   for (const x of list.filter((x) => x.agent === agent)) list.splice(list.indexOf(x), 1)
 }
 /** The terminals of the sample. Nothing runs in them, but they can be used like real ones. */
@@ -313,7 +315,11 @@ export const sampleTerminals = {
     })
     return [...own, ...listedRuns()]
   },
+  shells: sampleShells.list,
+  shellKinds: async () => sampleKinds,
+  startShell: sampleShells.start,
   async read(id: string, from: number): Promise<TerminalPart> {
+    if (sampleShells.has(id)) return sampleShells.read(id, from)
     for (;;) {
       const x = find(id)
       if (x.step && !x.ended && Date.now() - x.step > 6000) {
@@ -333,6 +339,7 @@ export const sampleTerminals = {
     }
   },
   async write(id: string, text: string) {
+    if (sampleShells.has(id)) return sampleShells.write(id, text)
     const x = find(id)
     const plain = text.replace(/\x1b\[20[01]~/g, '')
     if (x.live && plain.trim()) sayIn(x.live, plain.trim())
@@ -340,6 +347,7 @@ export const sampleTerminals = {
     return null
   },
   async resize(id: string, next: TerminalSize) {
+    if (sampleShells.has(id)) return sampleShells.resize(id, next)
     find(id).size = next
     return null
   },
@@ -456,6 +464,7 @@ export const sampleTerminals = {
     return null
   },
   async close(id: string) {
+    if (sampleShells.has(id)) return sampleShells.close(id)
     if (dropRun(id)) return null
     for (const x of outside) if (x.copy === id) delete x.copy
     list.splice(list.indexOf(find(id)), 1)

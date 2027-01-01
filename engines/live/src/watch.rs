@@ -356,7 +356,9 @@ impl Watch {
             // also have been started by Fledgent itself, outside any terminal.
             let inner = self.in_client(p);
             s.terminal = p.terminal.clone().filter(|_| !inner);
-            let asked = s.terminal.is_none() && self.procs.above(p, |a| a.pid == own).is_some();
+            let asked = s.terminal.is_none()
+                && !self.procs.in_shell(p)
+                && self.procs.above(p, |a| a.pid == own).is_some();
             let place = s.place.get_or_insert_with(Where::default);
             // The launcher above an in-app terminal can be a short-lived helper. The
             // terminal ID itself already tells Running where the session is shown.
@@ -478,7 +480,8 @@ impl Watch {
         // What starts a client in a terminal of the app is part of the app.
         let frame = |p: &Proc| p.terminal.is_some() && p.of.is_empty() && !self.in_client(p);
         let is_own = |p: &Proc| {
-            p.pid == q.own || self.procs.above(p, |a| a.pid == q.own).is_some() || frame(p)
+            let below = || self.procs.above(p, |a| a.pid == q.own).is_some();
+            p.pid == q.own || below() && !self.procs.in_shell(p) || frame(p)
         };
         let helper = |p: &Proc| Client::ALL.iter().any(|c| own(*c).is_helper(p));
         for p in self.procs.all.values() {
@@ -714,7 +717,8 @@ impl Watch {
         for g in self.procs.groups(&here) {
             let Some(main) = self.procs.main(&g) else { continue };
             // An open terminal is not work, but what runs in it is.
-            if now - main.start < SETTLED {
+            let open = self.procs.parent(main).is_some_and(Proc::holds_shell);
+            if open || now - main.start < SETTLED {
                 continue;
             }
             let whole = main.args.join(" ");
@@ -798,6 +802,45 @@ mod tests {
         assert_eq!(place.dir, "repo");
         assert!(place.own());
         assert_eq!(place.app.as_deref(), Some("code"));
+    }
+
+    /// A terminal of **Files** counts like one of any other program.
+    #[test]
+    fn what_somebody_starts_in_a_shell_of_the_app_is_theirs() {
+        let here = std::env::temp_dir();
+        let at = |mut p: Proc| {
+            p.cwd = Some(here.clone());
+            p
+        };
+        let procs = Procs::of(vec![
+            proc(99, 1, 1, &["fledgent-app"]),
+            proc(10, 99, 2, &["fledgent-term", "shell"]),
+            at(proc(11, 10, 3, &["pwsh"])),
+            at(proc(12, 11, 4, &["node", "server.js"])),
+            at(proc(13, 11, 5, &["claude"])),
+            // One with a Linux inside is no shell by its name.
+            proc(20, 99, 2, &["fledgent-term", "shell"]),
+            at(proc(21, 20, 3, &["wsl", "-d", "Ubuntu"])),
+            // The terminal of a session.
+            proc(30, 99, 2, &["fledgent-term"]),
+            at(proc(31, 30, 3, &["node", "start.js"])),
+        ]);
+        let in_shell = |pid: u32| procs.in_shell(&procs.all[&pid]);
+        assert!([11, 12, 13, 21].into_iter().all(in_shell) && !in_shell(10) && !in_shell(31));
+        let root = here.clone();
+        let mut w = Watch { procs, root, clients: [13].into(), ..Default::default() };
+        w.scope = Some((Instant::now(), Scope::any("")));
+        let session = Session { pid: Some(13), closes: true, ..Session::new(Client::Claude) };
+        let mut found = [Found { session, jobs: vec![] }];
+        w.hosts(&mut found, 99);
+        let wire = serde_json::to_value(&found[0].session).unwrap();
+        assert_eq!((&wire["host"], &wire["app"]), (&"terminal".into(), &"fledgent-term".into()));
+        let q = serde_json::from_value(serde_json::json!({ "home": "", "neutral": [], "own": 99 }));
+        let q = q.unwrap();
+        let mut out = Live::default();
+        w.match_programs(&q, &mut found, &mut out, 1_000_000);
+        let labels: Vec<_> = out.programs.iter().map(|p| &*p.label).collect();
+        assert_eq!(labels, ["node server.js"]);
     }
 
     #[test]

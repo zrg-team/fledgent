@@ -1275,6 +1275,15 @@ button.tmId:is(:hover, :focus-visible) {
   opacity: 0;
   transition: opacity 0.12s;
 }
+.splitter[data-edge='top'] {
+  inset: -5px 0 auto;
+  width: auto;
+  height: 9px;
+  cursor: row-resize;
+}
+.splitter[data-edge='top']::after {
+  inset: 4px 0 3px;
+}
 .splitter:is(:hover, :active, :focus-visible)::after {
   opacity: 1;
 }
@@ -1291,7 +1300,7 @@ button.tmId:is(:hover, :focus-visible) {
     border-top: 1px solid var(--hair);
     border-left: 0;
   }
-  .splitter {
+  .splitter:not([data-edge='top']) {
     display: none;
   }
 }

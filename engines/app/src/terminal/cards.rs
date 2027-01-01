@@ -64,6 +64,8 @@ pub struct About {
     pub optimize: Option<bool>,
     /// The client's own ID of the session. With it, an ended session can go on.
     pub resume: Option<String>,
+    /// The ID of the shell in a terminal of **Files**, see `shells.rs`. No client runs there.
+    pub shell: Option<String>,
     pub id: String,
     pub since: f64,
     pub ended: Option<Ended>,
@@ -81,6 +83,7 @@ impl About {
             dir: None,
             optimize: None,
             resume: None,
+            shell: None,
             id: String::new(),
             since: 0.0,
             ended: None,
@@ -107,11 +110,17 @@ pub enum Kind {
     Site,
     /// Installs a client or signs in with it, for the page that waits for it. Not written down either.
     Get,
+    /// A shell that somebody works in themselves, in **Files**.
+    Shell,
 }
 impl Kind {
     /// Whether other windows and the next start find it.
     pub fn is_kept(self) -> bool {
-        matches!(self, Kind::Check | Kind::Agent)
+        matches!(self, Kind::Check | Kind::Agent | Kind::Shell)
+    }
+    /// Whether it runs on without the app. The others end, because nobody would see what they do.
+    pub fn goes_on(self) -> bool {
+        matches!(self, Kind::Agent | Kind::Shell)
     }
 }
 #[skip_serializing_none]

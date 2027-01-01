@@ -3,7 +3,18 @@
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template: 'main' minmax(0, 1fr) 'shells' auto / minmax(0, 1fr);
+}
+/* The tree keeps its full height beside the terminals. */
+.filePage[data-split='true'] {
+  grid-template-areas: 'side main' 'side shells';
+}
+.fileMain,
+.fileSide {
+  grid-area: main;
+}
+.filePage[data-split='true'] > .fileSide {
+  grid-area: side;
 }
 .fileSide:not([hidden]),
 .fileMain:not([hidden]) {

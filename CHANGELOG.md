@@ -14,6 +14,7 @@ The part of a version is shown in the app before people update to it, so it is a
 - **See the Docker containers of your project in Running.** The ones from Compose, dev containers, Supabase, and those that an agent has started are all in one place, and each one says why it is listed. Read what a container writes, open its page, and stop it or start it again.
 - **See your CI runs in Running.** After a push you see there how the runs on GitHub are doing: what runs, what failed and at which step. It shows the branches that you have here. It uses the GitHub CLI (`gh`) that you are signed in with, and only asks GitHub while the page is open. A switch turns that off.
 - **See what your project uses.** A database, a local model or a browser that an agent steers is listed in Running as soon as a program of the project is connected to it, with who uses it.
+- **Terminals in Files.** Open one or more terminals right below your files, in the folder of the project: PowerShell, Command Prompt, Git Bash, WSL, zsh, bash, fish and whatever else is on your computer. They keep running when you leave the page or close the app. Click a path in the output to open the file. Ctrl+` shows and hides them.
 - **OpenCode works while it works.** A session of OpenCode was shown as resting while a command ran or a question was open. Now it says what it does, and that it waits for you.
 
 ## 0.20.0
