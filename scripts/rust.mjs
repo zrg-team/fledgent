@@ -16,7 +16,7 @@ function files(dir) {
     })
 }
 /** The folder of a program and those of the local programs it uses. */
-function folders(dir, found = new Set()) {
+export function folders(dir, found = new Set()) {
   if (found.has(dir)) return found
   found.add(dir)
   for (const [, at] of readFileSync(`${dir}/Cargo.toml`, 'utf8').matchAll(/\bpath\s*=\s*"([^"]+)"/g)) {
@@ -25,9 +25,15 @@ function folders(dir, found = new Set()) {
   }
   return found
 }
+/** The compiler and how it is told to work. The checks on GitHub set some of these variables. */
+export function compiler() {
+  version ??= run('rustc', ['-vV'], 'pipe')
+  const flags = Object.entries(process.env).filter(([name]) => name.startsWith('CARGO_PROFILE_'))
+  return JSON.stringify([version, process.env.RUSTFLAGS, ...flags.sort()])
+}
 /** Changes with the content of the sources, the compiler and its flags, but not with file dates. */
-function fingerprint(name, compiler) {
-  const sum = createHash('sha256').update(JSON.stringify([compiler, process.env.RUSTFLAGS]))
+export function fingerprint(name) {
+  const sum = createHash('sha256').update(compiler())
   for (const file of [...folders(`engines/${name}`)].flatMap(files)) {
     const body = readFileSync(file)
     sum.update(`\n${file} ${body.length}\n`).update(body)
@@ -54,16 +60,15 @@ function run(program, args, stdio) {
     throw e
   }
 }
-let compiler
+let version
 
 /**
  * Builds a program from `engines` and returns its path. Cargo compares file dates, so it builds
  * again after a file was only written back. This compares the content and then skips Cargo.
  */
 export function buildRust(name) {
-  compiler ??= run('rustc', ['-vV'], 'pipe')
   const file = `${target}/release/fledgent-${name}` + (process.platform === 'win32' ? '.exe' : '')
-  const source = fingerprint(name, compiler)
+  const source = fingerprint(name)
   const last = known()[name]
   if (last?.source === source && last.output === output(file)) {
     console.log(`fledgent-${name}: no changes`)
@@ -72,7 +77,7 @@ export function buildRust(name) {
   const place = ['--manifest-path', `engines/${name}/Cargo.toml`, '--target-dir', target]
   run('cargo', ['build', '--release', '--locked', ...place], 'inherit')
   // Sources that changed during the build may not be in the program, so it is not recorded.
-  if (fingerprint(name, compiler) === source)
+  if (fingerprint(name) === source)
     writeFileSync(record, JSON.stringify({ ...known(), [name]: { source, output: output(file) } }))
   return file
 }
