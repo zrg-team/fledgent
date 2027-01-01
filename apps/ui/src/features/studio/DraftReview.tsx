@@ -11,7 +11,9 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { installed } from '../../lib/agent'
 import { names } from '../../lib/clients'
 import { demo } from '../../services/api'
+import { oldRoom } from '../../lib/skillRoom'
 import { ReviewBar, ReviewCard } from '../grow/ReviewCard'
+import { SkillWarning } from '../grow/SkillWarning'
 import { LastRun } from './LastRun'
 import { SessionSet } from './SessionSet'
 
@@ -27,6 +29,11 @@ export function DraftReview({ ctx, trial, outdated }: { ctx: Ctx; trial: Trial; 
   const ready = installed(a)
     .map((c) => names[c])
     .join(', ')
+  /** A new text for a skill that the project has takes no place. */
+  const known = (a.policy.skills ?? []).some((s) =>
+      fromFile ? s.name === skill?.name : s.origin === 'sleep',
+    ),
+    adds = known || rejected ? 0 : 1
   async function apply() {
     if (!(await send({ op: 'resolve', accept: true }))) return
     if (skill) ctx.openSkill(skill)
@@ -76,6 +83,7 @@ export function DraftReview({ ctx, trial, outdated }: { ctx: Ctx; trial: Trial; 
         <LastRun ctx={ctx} />
       </div>
       <ReviewBar>
+        <SkillWarning ctx={ctx} adds={adds} />
         {fromFile && (
           <small className="grow">
             {skill?.file} ·{' '}
@@ -90,7 +98,7 @@ export function DraftReview({ ctx, trial, outdated }: { ctx: Ctx; trial: Trial; 
             {t('studio.discard')}
           </button>
           {!rejected && (
-            <button disabled={outdated} className="btn primary" onClick={apply}>
+            <button disabled={outdated || adds > oldRoom(a)} className="btn primary" onClick={apply}>
               <Check />
               {t('studio.apply')}
             </button>

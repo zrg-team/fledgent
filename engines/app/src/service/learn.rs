@@ -271,7 +271,7 @@ impl Service {
                     let line = line.strip_suffix('\r').unwrap_or(line);
                     let said = js::pattern!(r"(?i)^\s*(?:[-*]\s+)?(?:rule|quy ước)\s*:\s*(.+)$");
                     let Some(said) = said.captures(line) else { continue };
-                    if rule(&said[1]).is_some() {
+                    if crate::rules::project_rule(&said[1], NoteSource::Resource).is_some() {
                         x.propose(&said[1], NoteSource::Resource, &[], Some(name.clone()))?;
                     }
                 }

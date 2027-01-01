@@ -1,4 +1,5 @@
-import { FolderPlus, Plus, SquareTerminal } from 'lucide-react'
+import { translateText } from '@fledgent/i18n'
+import { FolderPlus, Plus, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Heading } from '../../components/Heading'
@@ -10,7 +11,7 @@ import { RemoveProject } from './RemoveProject'
 /** All agents, one for each project folder. The last place in the grid adds another one. */
 export function Projects({ ctx, add }: { ctx: Ctx; add: () => void }) {
   const { t } = useI18n()
-  const { agents } = ctx.db
+  const { agents, unreadable } = ctx.db
   const [removing, setRemoving] = useState<string>()
   const gone = agents.find((a) => a.id === removing)
   return (
@@ -33,6 +34,17 @@ export function Projects({ ctx, add }: { ctx: Ctx; add: () => void }) {
       <div className="projectGrid">
         {agents.map((a) => (
           <ProjectCard key={a.id} ctx={ctx} a={a} remove={() => setRemoving(a.id)} />
+        ))}
+        {unreadable?.map(({ name, root, problem }) => (
+          <article className="card projectUnreadable" key={root}>
+            <strong>
+              <TriangleAlert size={18} />
+              {t('projects.unreadable')}
+            </strong>
+            <b>{name}</b>
+            <small>{root}</small>
+            <span>{translateText(problem, t)}</span>
+          </article>
         ))}
         <button className="projectAdd" onClick={add}>
           <i>

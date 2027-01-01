@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { running, sessionTest, usualSteps } from '../../lib/evaluation'
 import { clientsHere, preferred } from '../../lib/here'
+import { oldRoom } from '../../lib/skillRoom'
 import { useSteady } from '../../lib/useSteady'
 import { terminal } from '../../services/api'
 import type { Way } from './ways'
@@ -44,7 +45,8 @@ export function useTests(ctx: Ctx) {
     client = preferred(ready, ctx.client)
   /** Places for new skills that are left. */
   const free = maxSkills - (a.policy.skills?.length ?? 0)
-  const fits = (list: Way[]) => free > 0 || list.some((w) => w.grown)
+  const fits = (list: Way[]) =>
+    (free > 0 || list.some((w) => w.grown)) && list.filter((w) => !w.grown).length <= oldRoom(a)
   const drafts = (list: Way[]) => list.filter((w) => !w.trial).map((w) => w.key)
   const decide = (w: Way, accept: boolean) =>
     void send(w.trial ? { op: 'resolve', accept } : { op: 'documentDraft', names: [w.key], accept })

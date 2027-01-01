@@ -216,7 +216,7 @@ function Test({ ctx, w, tests, test }: Props) {
         {t(w.state === 'failed' ? 'way.tryAgain' : 'way.testIt')}
       </button>
       {!w.trial && (
-        <button className="btn small" onClick={() => tests.add(w)}>
+        <button className="btn small" disabled={!tests.fits([w])} onClick={() => tests.add(w)}>
           {t('review.addUntested')}
         </button>
       )}
@@ -430,11 +430,7 @@ function End({ ctx, w, tests }: Props) {
     return (
       <Leg at="asks" title={t('way.readyTitle')} note={t('way.readyHint')}>
         <Acts>
-          <button
-            className="btn primary small"
-            disabled={!w.grown && tests.free <= 0}
-            onClick={() => tests.add(w)}
-          >
+          <button className="btn primary small" disabled={!tests.fits([w])} onClick={() => tests.add(w)}>
             <Upload />
             {t('overview.publish')}
           </button>

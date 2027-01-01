@@ -1,4 +1,4 @@
-import { maxSkills, type View } from '@fledgent/contracts'
+import { maxOwnSkills, type View } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import type { ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
@@ -8,6 +8,7 @@ import { outcomeOf, running } from '../../lib/evaluation'
 import { demo } from '../../services/api'
 import { changes, lastChange } from './changes'
 import { testProblem } from './problem'
+import { SkillPause } from './SkillWarning'
 import { TestNote } from './TestNote'
 import type { From } from './useGrow'
 
@@ -53,12 +54,13 @@ export function AutoState({ ctx, from }: { ctx: Ctx; from: From }) {
       )}
       <LastResult a={a} from={from} />
       {documents && <TestNote a={a} as={Line} />}
-      {!!left && <small>{t('grow.left', { count: left, most: maxSkills })}</small>}
+      <SkillPause ctx={ctx} as={Line} />
+      {!!left && <small>{t('grow.left', { count: left, most: maxOwnSkills })}</small>}
       {problem && <small className="autoProblem">{problem}</small>}
     </>
   )
 }
-function Line({ children, kind = '' }: { children: ReactNode; kind?: string }) {
+export function Line({ children, kind = '' }: { children: ReactNode; kind?: string }) {
   return <small className={kind && 'autoProblem'}>{children}</small>
 }
 

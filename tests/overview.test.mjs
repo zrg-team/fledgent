@@ -6,6 +6,17 @@ import { build } from 'esbuild'
 const { outputFiles } = await build({
   stdin: {
     contents: [
+      "import { renderToStaticMarkup } from 'react-dom/server.edge'",
+      "import { I18nProvider } from './i18n/I18nProvider'",
+      "import { SkillWarning } from './features/grow/SkillWarning'",
+      "import { StatePill } from './features/grown/Rail'",
+      "import { ErrorNotice } from './app/ErrorNotice'",
+      "import { Projects } from './features/projects/Projects'",
+      "import { AgentNode } from './features/grown/AgentNode'",
+      'export const draw = (node, props) => {',
+      '  const Component = { warning: SkillWarning, pill: StatePill, error: ErrorNotice, projects: Projects }[node] ?? AgentNode',
+      '  return renderToStaticMarkup(<I18nProvider><Component {...props}/></I18nProvider>)',
+      '}',
       "export * from './features/grown/growing'",
       "export { endsOf, rowsOf } from './features/overview/shown'",
       "export { weeklyUsage, bytesOf } from './features/overview/model'",
@@ -16,8 +27,16 @@ const { outputFiles } = await build({
       "export { maxOwnRules } from '@fledgent/contracts'",
     ].join('\n'),
     resolveDir: 'apps/ui/src',
-    loader: 'ts',
+    loader: 'tsx',
   },
+  jsx: 'automatic',
+  // Start the UI in sample mode without a desktop or a browser.
+  banner: {
+    js: `const window = { addEventListener() {} }
+         const document = { documentElement: { dataset: { demo: "yes" } } }
+         const location = { hash: "" }`,
+  },
+  define: { 'navigator.languages': '["en"]' },
   bundle: true,
   format: 'esm',
   platform: 'browser',
@@ -25,6 +44,7 @@ const { outputFiles } = await build({
 })
 const {
   createTranslator,
+  draw,
   endsOf,
   grownCount,
   growingOf,
@@ -37,9 +57,7 @@ const {
   progressOf,
   recent,
   loadLocale,
-} = await import(
-  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
-)
+} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 await loadLocale('en')
 const t = createTranslator('en')
 
@@ -117,17 +135,49 @@ const note = (id, text, more) => ({
 })
 const project = ({ rules = [], skills = [], checks = [], ...more } = {}) => ({
   ...{ rev: 1, pending: [], events: [], documents: { files: {}, drafts: [], at: 1 } },
+  settings: {},
   policy: { skills, rules, checks, automatic: [] },
   ...more,
 })
 const list = (a) => growingOf(a, waysOf(a, t), t)
 const says = (a) => list(a).map((x) => [x.key, x.state, x.has])
 
+test('an unreadable project shows its name, folder and problem with no actions', () => {
+  const unreadable = [{ name: 'archive', root: '/old/site', problem: { code: 'projectJson' } }]
+  const ctx = {
+    db: { agents: [], unreadable },
+    terminals: { list: [] },
+    outside: { list: [] },
+  }
+  const card = draw('projects', { ctx }).match(/<article.*?<\/article>/)?.[0]
+  assert.match(card, /archive/)
+  assert.ok(card.includes('/old/site') && card.includes(t('errors.projectJson')))
+  assert.doesNotMatch(card, /<button|<a |<input|tabindex/i)
+})
+
+test('Grown shows all 24 skills, including the ones added by hand', () => {
+  const skills = Array.from({ length: 24 }, (_, i) => ({
+    name: 'skill-' + i,
+    description: 'Skill ' + i,
+    origin: 'resource',
+    source_trajectories: [],
+    body: 'Steps',
+    auto: i < 12,
+  }))
+  const a = project({ skills })
+  const hub = draw('grown', {
+    ctx: { a },
+    all: skills.map(() => ({ scores: [], used: 0 })),
+    skills: list(a),
+    port: () => ({}),
+  })
+  assert.equal(hub.match(/data-s="added"/g)?.length, 24)
+  assert.equal(grownCount(a, t), 24)
+  assert.deepEqual(new Set(list(a).map((x) => x.key)), new Set(skills.map((s) => s.name)))
+})
+
 test('a rule is a skill like the others, and waits only while nothing is automatic', () => {
-  const pending = [
-    note('b', 'Use pnpm.'),
-    note('a', 'Dates in UTC.', { source: 'agent', sessions: [] }),
-  ]
+  const pending = [note('b', 'Use pnpm.'), note('a', 'Dates in UTC.', { source: 'agent', sessions: [] })]
   assert.deepEqual(says(project({ pending })), [
     ['rule-a', 'ready', false],
     ['rule-b', 'ready', false],
@@ -208,4 +258,59 @@ test('what waits has a row on the map, and a wire never ends at a skill without 
   assert.ok(rowsOf(skills, folds(['in-skill-' + hidden[0].key])).shown.includes(hidden[0]))
   assert.equal(rowsOf(skills, folds(['skills'])).hidden.length, 0)
   assert.deepEqual(endsOf([], [], folds([])), ['skills~'])
+})
+
+const withSkills = (count, allowed) => ({
+  policy: { skills: Array.from({ length: count }, (_, i) => ({ name: 's' + i })) },
+  settings: { allowMoreSkills: allowed },
+})
+
+test('the choice about skill 13 is only where a skill is about to be added, in both languages', async () => {
+  const render = (count, adds, allowed) =>
+    draw('warning', { ctx: { a: withSkills(count, allowed) }, adds })
+  // A project that simply has 12 skills is told nothing.
+  assert.equal(render(12, 0), '')
+  assert.equal(render(11, 1), '')
+  assert.match(render(12, 1), /0\.21\.0/)
+  assert.match(render(12, 1), /<button/)
+  assert.match(render(11, 2), /0\.21\.0/)
+  assert.equal(render(11, 1, false), '')
+  assert.match(render(12, 1, false), /0\.21\.0/)
+  assert.equal(render(12, 1, true), '')
+  assert.equal(render(13, 1), '')
+  await loadLocale('vi')
+  for (const locale of ['en', 'vi']) {
+    const warning = createTranslator(locale)('errors.skillCompatibility')
+    assert.match(warning, /0\.21\.0/)
+    assert.match(warning, /13/)
+    assert.match(warning, locale === 'vi' ? /dự án/ : /projects/)
+  }
+})
+
+test('a draft that waits for room says so in the list, and the others do not', () => {
+  const t = createTranslator('en')
+  const draft = (name) => ({
+    name,
+    description: name,
+    body: '## ' + name,
+    source_trajectories: ['docs/a.md#L1'],
+    origin: 'resource',
+  })
+  const held = (count, { allowed, name = 'new' } = {}) => {
+    const a = withSkills(count, allowed)
+    a.policy.skills = a.policy.skills.map((s) => ({ ...draft(s.name) }))
+    return waysOf({ ...a, rev: 1, documents: { drafts: [draft(name)] } }, t).find((w) => w.key === name)
+  }
+  assert.equal(held(12).held, true)
+  assert.match(draw('pill', { w: held(12) }), /Waits for your OK/)
+  for (const w of [held(11), held(12, { allowed: true }), held(12, { name: 's0' }), held(13)]) {
+    assert.ok(!w.held)
+    assert.doesNotMatch(draw('pill', { w }), /Waits for your OK/)
+  }
+})
+
+test('a refused change, such as an undo to 13 skills, offers the choice beside the reason', () => {
+  const error = { code: 'skillCompatibility', text: 'No room' }
+  assert.match(draw('error', { error, clear() {}, allow() {} }), /Allow more than 12 skills/)
+  assert.doesNotMatch(draw('error', { error: 'Other', clear() {}, allow() {} }), /Allow more/)
 })

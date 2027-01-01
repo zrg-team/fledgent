@@ -5,6 +5,24 @@
   grid-auto-rows: minmax(216px, auto);
   gap: 12px;
 }
+.projectUnreadable {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.projectUnreadable strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--caution);
+  margin-bottom: 6px;
+}
+.projectUnreadable small {
+  color: var(--muted);
+  user-select: text;
+}
 /* `--c` is the color of the agent. */
 .project {
   position: relative;
@@ -295,6 +313,19 @@ button.projectNow:hover {
 .notice.folderGone {
   flex: none;
   margin: 0 20px 12px;
+}
+.skillWarning {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.skillWarning > span {
+  flex: 1 1 240px;
+}
+.skillWarning > .btn {
+  flex: none;
+  width: auto;
 }
 .folderGone code {
   overflow-wrap: anywhere;

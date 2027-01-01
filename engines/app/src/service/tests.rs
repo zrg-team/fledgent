@@ -166,7 +166,8 @@ fn instructions_can_be_taken_back() {
     // The same text is no change, so it is no new version of the rules and no step back.
     h.ask("instructions", json!({ "text": "Use tabs." })).unwrap();
     let same = h.agent();
-    assert_eq!((same.rev, same.undo.len(), same.events.len()), (set.rev, 1, set.events.len()));
+    assert_eq!((same.rev, same.events.len()), (set.rev, set.events.len()));
+    assert!(h.app.pool.get().unwrap().can_undo(&same).unwrap());
     h.ask("instructions", json!({ "text": "" })).unwrap();
     assert_eq!(h.last(), ("instructions".into(), "cleared".into()));
     assert_eq!(h.agent().policy.instructions, None);
@@ -906,4 +907,165 @@ fn questions_at_the_same_time_share_one_list() {
     home.change(|a| a.name = "store".into());
     let next = home.app.listing(Instant::now()).unwrap();
     assert!(next.text.contains("\"name\":\"store\"") && next.mark != all[0].mark);
+}
+
+#[test]
+fn release_one_older_writes_go_on_top_of_stored_steps() {
+    let h = home("older-writes");
+    for i in 1..=9 {
+        h.ask("instructions", json!({"text":format!("Step {i}")})).unwrap();
+    }
+    let mut old = h.agent();
+    assert!(old.undo.is_empty());
+    for i in 10..=11 {
+        old.checkpoint();
+        old.policy.instructions = Some(format!("Step {i}"));
+        old.version += 1.0;
+    }
+    let store = h.app.pool.get().unwrap();
+    store.db.execute("UPDATE agents SET body=? WHERE id=?", [&js::text(&old), &old.id]).unwrap();
+    h.ask("instructions", json!({"text":"Step 12"})).unwrap();
+    assert!(h.agent().undo.is_empty());
+    for i in (2..=11).rev() {
+        h.ask("rollback", json!({})).unwrap();
+        assert_eq!(h.agent().policy.instructions, Some(format!("Step {i}")));
+    }
+    assert_eq!(h.problem("rollback", json!({})), "noPreviousVersion");
+}
+#[test]
+fn release_one_unreadable_projects_do_not_hide_the_rest() {
+    let h = home("unreadable");
+    let store = h.app.pool.get().unwrap();
+    let good = h.agent();
+    let add = |name| {
+        let root = h.desk.at(name);
+        fs::create_dir(&root).unwrap();
+        let a = crate::agent::create(&root, name, Client::Codex).unwrap();
+        store.add(&a).unwrap();
+        a
+    };
+    let (bad, partial, large, last) = (add("bad"), add("partial"), add("large"), add("last"));
+    let mut wrong = bad.clone();
+    wrong.name = "Wrong name".into();
+    let mut many = large.clone();
+    many.policy.skills = Some((0..13).map(|i| skill(&format!("s-{i}"))).collect());
+    for (id, body) in [
+        (&bad.id, js::text(&wrong)),
+        (&partial.id, r#"{"name":"archive","settings":{"#.into()),
+        (&large.id, js::text(&many)),
+    ] {
+        store.db.execute("UPDATE agents SET body=? WHERE id=?", [&body, id]).unwrap();
+    }
+    let reply = js::parse(&h.app.rpc(json!({"op":"list"}))).unwrap();
+    let data = &reply["data"];
+    assert_eq!(data["agents"][0]["id"], good.id, "{reply}");
+    assert_eq!(data["agents"][1]["policy"]["skills"].as_array().unwrap().len(), 13);
+    assert_eq!(data["agents"][2]["id"], last.id);
+    let issues = data["unreadable"].as_array().unwrap();
+    assert_eq!(issues.len(), 2);
+    assert_eq!(issues[0]["name"], "Wrong name");
+    assert_eq!(issues[0]["root"], bad.root);
+    assert_eq!(issues[1]["name"], "archive");
+    assert_eq!(issues[1]["root"], partial.root);
+    assert_eq!(issues[0]["problem"]["code"], "projectName");
+    assert_eq!(issues[1]["problem"]["code"], "projectJson");
+    assert!(store.find(&bad.root).is_err());
+    assert!(store.commit(&bad.id, |_| Ok(())).is_err());
+    store.commit(&last.id, |x| Ok(x.name = "changed".into())).unwrap();
+    assert_eq!(store.find(&last.root).unwrap().name, "changed");
+    store.db.execute("UPDATE agents SET body=? WHERE id=?", [&js::text(&bad), &bad.id]).unwrap();
+    let restored = js::parse(&h.app.projects().unwrap()).unwrap();
+    assert_eq!(restored["agents"][1]["name"], "bad");
+    assert_eq!(restored["unreadable"].as_array().unwrap().len(), 1);
+}
+#[test]
+fn release_one_twenty_four_skills_reach_the_page() {
+    let h = home("many-skills");
+    let a = h.change(|a| {
+        a.policy.skills = Some(
+            (0..24)
+                .map(|i| {
+                    let mut s = skill(&format!("s-{i}"));
+                    s.auto = (i < 12).then_some(true);
+                    s
+                })
+                .collect(),
+        )
+    });
+    let shown = js::parse(&h.app.snapshot(&[h.agent()]).unwrap()).unwrap();
+    assert_eq!(shown["agents"][0]["policy"]["skills"], json!(a.policy.skills));
+}
+#[test]
+fn release_one_written_rules_reach_clients_but_are_never_mined() {
+    let h = home("written-rules");
+    let rule = "Always use `npm test` for {project} per https://example.org/checks";
+    let file = h.desk.write("shop/conventions.md", &format!("Rule: {rule}\n"));
+    h.app.resource(&h.agent(), &file).unwrap();
+    let key = h.agent().pending[0].id.clone();
+    h.ask("review", json!({"action":"adopt","key":key})).unwrap();
+    for &c in Client::ALL {
+        assert!(crate::clients::profile::guide(&h.app.world, &h.agent(), false, Some(c), None)
+            .contains(rule));
+    }
+    assert!(crate::rules::correction(rule).is_none());
+    assert!(h.agent().propose(rule, crate::types::NoteSource::Agent, &[], None).is_err());
+}
+
+#[test]
+fn skill_thirteen_waits_for_the_warning_even_for_batches_and_background_work() {
+    let h = home("skill-warning");
+    let a = h.change(|a| {
+        a.policy.skills =
+            Some((0..11).map(|i| Skill { auto: None, ..skill(&format!("s{i}")) }).collect());
+        a.documents = Some(drafts(&["tea", "coffee"]));
+    });
+    let request = json!({"names":["tea","coffee"],"accept":true});
+    assert_eq!(h.problem("documentDraft", request.clone()), "skillCompatibility");
+    assert_eq!(h.agent(), a);
+    h.ask("documentDraft", json!({"names":["tea"],"accept":true})).unwrap();
+    let mut full = h.agent();
+    assert_eq!(full.policy.skills().len(), 12);
+    use crate::learning::documents::apply;
+    apply(&mut full, &skill("tea"), None).unwrap();
+    assert!(apply(&mut full, &skill("coffee"), None).unwrap_err().is("skillCompatibility"));
+    assert_eq!(
+        h.problem("testDrafts", json!({"names":["coffee"],"client":"claude"})),
+        "skillCompatibility"
+    );
+    h.ask("allowMoreSkills", json!({})).unwrap();
+    h.ask("documentDraft", request).unwrap();
+    assert_eq!(h.agent().policy.skills().len(), 13);
+    h.ask("removeSkill", json!({"name":"coffee"})).unwrap();
+    assert_eq!(h.agent().policy.skills().len(), 12);
+    assert_eq!(h.problem("rollback", json!({})), "skillCompatibility");
+    h.ask("allowMoreSkills", json!({})).unwrap();
+    h.ask("rollback", json!({})).unwrap();
+    assert_eq!(h.agent().policy.skills().len(), 13);
+}
+#[test]
+fn an_unchanged_list_still_detects_usage_workers_and_external_edits() {
+    let h = home("warm-list");
+    let a = h.change(|a| a.policy.skills = Some(vec![skill("tea")]));
+    let list = |seen: &str| {
+        js::parse(&h.app.rpc(json!({"op":"list","seen":seen}))).unwrap()["data"].take()
+    };
+    let first = list("");
+    let mark = first["mark"].as_str().unwrap();
+    assert_eq!(list(""), first);
+    // A second window without a mark still gets exactly the complete current answer.
+    let plain = js::parse(&h.app.projects().unwrap()).unwrap();
+    assert_eq!(plain["agents"], first["agents"]);
+    assert_eq!(mark, short(&h.app.projects().unwrap()));
+    assert_eq!(list(mark), json!({"unchanged":true}));
+    let other = crate::store::Store::open_in(&h.app.pool.dir).unwrap();
+    other.lease(&a.id, GENERATION).unwrap();
+    let awake = list(mark);
+    assert_eq!(awake["agents"][0]["awake"], true);
+    other.count(&a.id, &[crate::store::skill_version(&skill("tea"))], "loaded", "cli").unwrap();
+    let used = list(awake["mark"].as_str().unwrap());
+    assert_eq!(used["agents"][0]["usage"][0]["count"], 1);
+    other.commit(&a.id, |x| Ok(x.name = "changed".into())).unwrap();
+    assert_eq!(list(used["mark"].as_str().unwrap())["agents"][0]["name"], "changed");
+    other.db.execute("UPDATE agents SET body='{' WHERE id=?", [&a.id]).unwrap();
+    assert_eq!(list("")["unreadable"][0]["problem"]["code"], "projectJson");
 }

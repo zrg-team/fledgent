@@ -1,4 +1,8 @@
 export const errors = {
+  skillCompatibility: 'Adding a 13th skill will prevent Fledgent 0.21.0 from listing any projects in this home. Update all open copies before continuing.',
+  projectJson: 'The saved project contains incomplete or invalid JSON.',
+  projectName: 'The saved project name is missing or invalid.',
+  projectData: 'The saved project data does not match the expected format.',
   invalidInput: 'Invalid input. Check the name, client and path.',
   webSessionExpired: 'This session has expired. Open the link from the CLI again.',
   desktopSessionClosed: 'The session was closed. Unlock again.',
@@ -133,7 +137,7 @@ export const errors = {
   draftMissing: 'There is no draft.',
   draftOutdated: 'The guidance has changed or did not pass the check.',
   documentChanged: 'The document has changed. Extract it again.',
-  skillLimit: 'The limit is 12 skills. Remove one first.',
+  skillLimit: 'The limit is {most} skills. Remove one first.',
   agentMissing: 'This project is not in Fledgent any more.',
   projectBusy: 'Fledgent is still working on this project. Try again when that is done.',
   initRequired: 'Run init in the project folder first.',

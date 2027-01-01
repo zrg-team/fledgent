@@ -9,7 +9,9 @@ import { allNames, names } from '../../lib/clients'
 import { running } from '../../lib/evaluation'
 import { clientsHere, preferred } from '../../lib/here'
 import { open, type Row } from '../../lib/newSkills'
+import { oldRoom } from '../../lib/skillRoom'
 import { ReviewBar } from '../grow/ReviewCard'
+import { SkillWarning } from '../grow/SkillWarning'
 import { TestedBy } from '../grow/TestedBy'
 
 /** Starts the tests of the chosen skills with one click, and shows how far they are. */
@@ -46,7 +48,7 @@ export function TestBar({
   const chosen = picked.map((r) => r.name)
   const free = maxSkills - (a.policy.skills?.length ?? 0),
     fresh = picked.filter((r) => !r.update).length
-  const blocked = free <= 0 && fresh > 0 && fresh === picked.length
+  const blocked = (free <= 0 && fresh > 0 && fresh === picked.length) || fresh > oldRoom(a)
   async function decide(accept: boolean) {
     if (await send({ op: 'documentDraft', names: chosen, accept })) reset()
   }
@@ -55,6 +57,7 @@ export function TestBar({
       {!client && (
         <Notice kind="warn">{t('review.noClient', { clients: fmt.list(allNames, 'or') })}</Notice>
       )}
+      <SkillWarning ctx={ctx} adds={fresh} />
       {fresh > free && (
         <Notice kind="warn">
           {free > 0

@@ -7,6 +7,7 @@ import {
   emptyScan,
   isRunning,
   minExamples,
+  maxSkills021,
   builtins,
   presetOf,
   type Note,
@@ -19,7 +20,7 @@ import {
   type OnDemand,
 } from '@fledgent/contracts'
 import { isInstalled } from './get'
-import { AppError } from '@fledgent/i18n'
+import { AppError, message } from '@fledgent/i18n'
 import { recent } from '../lib/dates'
 import { simulateApp, simulateDrop, suggested } from './apps'
 import { inTest, sampleDocuments, samplePayments, simulateDocuments } from './documents'
@@ -311,6 +312,7 @@ export function simulate(r: Request) {
       { client: 'claude', model: sampleModels[0], input: 3, output: 15, read: 0.3, write: 3.75 },
       { client: 'codex', model: sampleModels[1], input: 2, output: 10, read: 0.2, write: 0 },
     ],
+    unreadable: [{ name: 'archive', root: '/projects/archive', problem: message('projectJson') }],
     agents: [
       agent('atlas-demo', 'claude', 0),
       agent('payments-api', 'codex', 1),
@@ -406,6 +408,19 @@ export function simulate(r: Request) {
   }
   if ('id' in r) {
     const a = db.agents.find((x) => x.id === r.id)!
+    const skills = a.policy.skills ?? []
+    if (!a.settings.allowMoreSkills && skills.length <= maxSkills021) {
+      const names = new Set(skills.map((s) => s.name))
+      if (r.op === 'testDrafts' || (r.op === 'documentDraft' && r.accept))
+        for (const name of r.names) names.add(name)
+      if (r.op === 'resolve' && r.accept && a.trial?.skill) names.add(a.trial.skill.name)
+      if (names.size > maxSkills021) throw new AppError('skillCompatibility')
+    }
+    if (r.op === 'allowMoreSkills') {
+      a.settings.allowMoreSkills = true
+      a.version++
+      return structuredClone(db)
+    }
     if (r.op === 'setIcon') {
       if (r.icon) a.icon = r.icon
       else delete a.icon
@@ -587,6 +602,12 @@ export function simulate(r: Request) {
     }
     if (r.op === 'install') a.profiles[r.client].state = 'ready'
     if (r.op === 'rollback' && stack.length) {
+      if (
+        !a.settings.allowMoreSkills &&
+        skills.length <= maxSkills021 &&
+        (stack.at(-1)?.policy.skills?.length ?? 0) > maxSkills021
+      )
+        throw new AppError('skillCompatibility')
       Object.assign(a, stack.pop()!)
       a.rev++
     }
@@ -652,6 +673,8 @@ export function simulate(r: Request) {
               : named,
     })
     // It decides what a page shows, and nothing that an agent knows.
+    if (skills.length > maxSkills021 && (a.policy.skills?.length ?? 0) <= maxSkills021)
+      a.settings.allowMoreSkills = false
     if (r.op === 'builds') a.events.shift()
     undo.set(a.id, stack)
     a.canUndo = !!stack.length

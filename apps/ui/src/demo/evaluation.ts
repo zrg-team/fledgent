@@ -1,6 +1,8 @@
 import {
   callsPerTest,
   maxSkills,
+  maxSkills021,
+  maxOwnSkills,
   type Client,
   type Evaluation,
   type LearnedFrom,
@@ -128,6 +130,16 @@ export function endSessions(a: View, save: () => void) {
   const run = a.evaluation!.sessions!,
     [item] = run.items
   const skill = learned(a)
+  if (
+    !a.settings.allowMoreSkills &&
+    a.policy.skills?.length === maxSkills021 &&
+    !a.policy.skills.some((s) => s.name === skill.name)
+  ) {
+    item.state = 'stopped'
+    run.ended = Date.now()
+    endRun(opOf.sessions, a.id, 'stopped')
+    return
+  }
   delete a.trial
   addSample(a, skill, save, run)
   Object.assign(item, { state: 'added', step: item.steps, before: 0.5, after: 1 })
@@ -161,7 +173,12 @@ export function advance(a: View, save: () => void) {
     if (item.step < item.steps) continue
     const draft = a.documents!.drafts.find((s) => s.name === item.name)
     // Every third one shows no gain, so that both results can be seen.
-    const helps = i % 3 !== 2 && (a.policy.skills?.length ?? 0) < maxSkills
+    const skills = a.policy.skills ?? []
+    const fits =
+      skills.length < maxSkills &&
+      (skills.length !== maxSkills021 || a.settings.allowMoreSkills) &&
+      (!documents.auto || skills.filter((s) => s.auto).length < maxOwnSkills)
+    const helps = i % 3 !== 2 && (fits || skills.some((s) => s.name === item.name))
     Object.assign(item, { before: helps ? 0.44 : 0.67, after: helps ? 0.89 : 0.67 })
     item.state = helps ? 'added' : 'same'
     const same = { tasks: 3, with: 0.67, without: 0.67, trigger: 1, at: now, client: documents.client }

@@ -10,6 +10,7 @@ export const way: Translated<'way'> = {
   tell_added: 'Câu trả lời tốt hơn, nên dự án của bạn đã có skill này.',
 
   inLine: 'đang chờ',
+  waitsForOk: 'Chờ bạn cho phép',
   untested: 'chưa kiểm tra',
   soon: 'sắp kiểm tra',
   testNow: 'Kiểm tra',

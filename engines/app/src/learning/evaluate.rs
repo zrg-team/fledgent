@@ -2,7 +2,7 @@
 //! that do not are stopped. It runs in the background process, for the user and for an agent that
 //! learns by itself.
 use super::{
-    documents::{digest, judge, room, stop as take_away, updates, Became},
+    documents::{compatible_room, digest, judge, room, stop as take_away, updates, Became},
     runs::How,
     trial::{chance, try_skill},
 };
@@ -131,11 +131,18 @@ fn plan(a: &Agent, busy: &Busy, open: &Unproven) -> Vec<Job> {
     jobs.extend(own.take(tests_left(a)));
     jobs
 }
+fn available(a: &Agent, job: &Job) -> isize {
+    if job.skill.auto == Some(true) || !job.asked {
+        room(a).min(compatible_room(a))
+    } else {
+        compatible_room(a)
+    }
+}
 /// The next skill with a place for it. The user gets an answer also when there is none.
 fn next(a: &Agent, busy: &Busy, open: &Unproven) -> Option<Job> {
     let taken = busy.values().filter(|(job, _)| !updates(a, &job.skill.name)).count() as isize;
     let jobs = plan(a, busy, open);
-    let fits = |j: &&Job| updates(a, &j.skill.name) || room(a) > taken;
+    let fits = |j: &&Job| updates(a, &j.skill.name) || available(a, j) > taken;
     let last = || jobs.iter().find(|j| j.asked && busy.is_empty());
     jobs.iter().find(fits).or_else(last).cloned()
 }
@@ -367,8 +374,12 @@ impl Work<'_> {
     fn test(&self, job: &Job, stop: &Stop) -> Res<()> {
         let (world, tested) = (self.app.world, &job.skill);
         let mut a = self.agent()?;
-        if !updates(&a, &tested.name) && room(&a) <= 0 {
-            return Err(fault!("skillLimit"));
+        if !updates(&a, &tested.name) && available(&a, job) <= 0 {
+            if a.policy.skills().len() == limit("maxSkills021") && compatible_room(&a) == 0 {
+                return Err(fault!("skillCompatibility"));
+            }
+            let most = if tested.auto == Some(true) { "maxOwnSkills" } else { "maxSkills" };
+            return Err(fault!("skillLimit", most = limit(most)));
         }
         let queue = a.documents.as_ref().and_then(|d| d.queue.as_ref()).filter(|_| job.asked);
         let client = queue.map_or_else(|| test_client(world, &a), |queue| Ok(queue.client))?;
@@ -637,7 +648,11 @@ mod tests {
         assert_eq!(left, [("has", true), ("two", true)]);
         assert_eq!(a.grow.as_ref().unwrap().tests.as_ref().unwrap().count, 4.0);
         // All changes of one run are one step back for the user.
-        assert_eq!((a.rev, a.undo.len()), (1.0, 1));
+        let store = shop.pool.get().unwrap();
+        assert_eq!(a.rev, 1.0);
+        let (back, ()) = store.commit(&a.id, |x| store.rollback(x)).unwrap();
+        assert!(!store.can_undo(&back).unwrap());
+        assert_eq!(back.policy.skills()[0].name, "has");
         assert!(!tests_due(&a, &shop.open.lock()));
     }
     #[test]
@@ -757,7 +772,7 @@ mod tests {
     #[test]
     fn no_place_is_told_only_to_the_user() {
         let mut a = shop("full").agent();
-        let all = (0..limit("maxSkills")).map(|i| skill(&format!("s{i}"), "x")).collect();
+        let all = (0..limit("maxOwnSkills")).map(|i| skill(&format!("s{i}"), "x")).collect();
         a.policy.skills = Some(all);
         assert!(!tests_due(&a, &Unproven::new()));
         let queue = Queue { names: vec!["two".into()], client: Client::Codex };

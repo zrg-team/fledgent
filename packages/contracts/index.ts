@@ -390,6 +390,8 @@ export const Agent = z.object({
     autoProfiles: z.boolean().optional(),
     /** Off: the Running page never asks GitHub for the CI runs. Missing means on. */
     builds: z.boolean().optional(),
+    /** The user has read the compatibility warning for this project. */
+    allowMoreSkills: z.boolean().optional(),
     runDefaults: z.record(Client, RunOptions).optional(),
   }),
   profiles: z.object(each(() => z.string().optional())),
@@ -509,6 +511,8 @@ export type VaultState = { count: number; unlocked: boolean }
 export type Snapshot = {
   vault?: VaultState
   agents: View[]
+  /** Kept out of agent selection and all actions that require a writable project. */
+  unreadable?: { name: string; root: string; problem: Text }[]
   cli: string
   rates?: Price[]
   /** Changes with everything else in here. */
@@ -657,6 +661,8 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('routeTools'), ...ref, key: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
   z.object({ op: z.literal('onDemand'), ...ref, enabled: z.boolean() }).strict(),
+  /** The user chose to let this project exceed the limit in 0.21.0. */
+  z.object({ op: z.literal('allowMoreSkills'), ...ref }).strict(),
   /** Whether the Running page may ask GitHub for the CI runs of the project. */
   z.object({ op: z.literal('builds'), ...ref, enabled: z.boolean() }).strict(),
   /** Whether the sessions of this project use a server of a client. Its settings stay as they are. */

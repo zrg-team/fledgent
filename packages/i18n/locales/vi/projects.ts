@@ -1,6 +1,7 @@
 import type { Translated } from '../../types'
 
 export const projects: Translated<'projects'> = {
+  unreadable: 'Không thể đọc dự án',
   subtitle: 'Mỗi dự án có một thư mục riêng.',
   addHint: 'Chọn thư mục dự án',
   sessions: 'Phiên',

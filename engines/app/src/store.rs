@@ -1,9 +1,10 @@
 //! The database with all agents. Several programs of this app have it open at the same time.
 use crate::{
+    agent::UNDO_LIMIT,
     fault,
-    fault::Res,
+    fault::{message, Res, Text},
     home::{private, there, World},
-    paths::{inside, join, real},
+    paths::{basename, inside, join, real},
     project::{hash, member},
     schema,
     types::{now, Agent, Client, Skill},
@@ -73,7 +74,45 @@ pub struct ReadLog {
 
 /// The agents that were read, each with the text it was made from. Reading and checking that text is
 /// most of the work of a project list, and it rarely changes.
-type Read = Arc<Mutex<HashMap<String, (String, Agent)>>>;
+type Read = Arc<Mutex<HashMap<String, (String, Arc<Agent>)>>>;
+
+/// Enough to identify a broken project, without giving the interface a writable agent.
+#[derive(serde::Serialize)]
+pub struct Unreadable {
+    pub name: String,
+    pub root: String,
+    pub problem: Text,
+}
+impl Unreadable {
+    fn from_body(root: String, body: &str) -> Self {
+        let parsed = js::parse(body).ok();
+        let name = parsed.as_ref().and_then(|v| v["name"].as_str());
+        let problem = match &parsed {
+            None => message("projectJson"),
+            Some(_) if !name.is_some_and(|s| schema::fits("slug", s)) => message("projectName"),
+            Some(v)
+                if v["policy"]["skills"]
+                    .as_array()
+                    .is_some_and(|s| s.len() > crate::contracts::limit("maxSkills")) =>
+            {
+                fault!("skillLimit", most = crate::contracts::limit("maxSkills")).0
+            }
+            _ => message("projectData"),
+        };
+        // In a truncated body the top-level name may still be intact before the policy.
+        let name = name
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                let head = body.split_once("\"settings\"").map_or(body, |(head, _)| head);
+                js::pattern!(r#""name"\s*:\s*"([a-z][a-z0-9-]{0,47})""#)
+                    .captures(head)
+                    .map(|found| found[1].to_owned())
+            })
+            .unwrap_or_else(|| basename(&root).to_owned());
+        Self { name, root, problem }
+    }
+}
 
 pub struct Store {
     pub dir: String,
@@ -126,6 +165,8 @@ impl Store {
       agent TEXT NOT NULL REFERENCES agents(id), digest TEXT NOT NULL, kind TEXT NOT NULL,
       client TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL,
       PRIMARY KEY(agent,digest,kind,client));
+ CREATE TABLE IF NOT EXISTS undo(step INTEGER PRIMARY KEY,agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,body TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS by_undo_agent ON undo(agent,step);
  CREATE TABLE IF NOT EXISTS cost_report(agent TEXT PRIMARY KEY REFERENCES agents(id),body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS rates(client TEXT,model TEXT,body TEXT NOT NULL,PRIMARY KEY(client,model));
  CREATE TABLE IF NOT EXISTS works(key TEXT PRIMARY KEY,body TEXT NOT NULL,pulse INTEGER NOT NULL);
@@ -157,6 +198,9 @@ impl Store {
  CREATE UNIQUE INDEX IF NOT EXISTS by_member_session ON member_sessions(client,session);
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
         )?;
+        // Take the write lock before reading. Incrementing version invalidates any draft
+        // of this row still held by 0.21.0, which must reload before it can save again.
+        store.once("separate-undo", |a| !a.undo.is_empty())?;
         Ok(store)
     }
     fn format(&self) -> Res<i64> {
@@ -197,6 +241,10 @@ impl Store {
     /// Brings agents of an older version up to date, one time only. `change` tells which changed.
     pub fn once(&self, name: &str, mut change: impl FnMut(&mut Agent) -> bool) -> Res<()> {
         self.db.execute_batch("CREATE TABLE IF NOT EXISTS upgrade(name TEXT PRIMARY KEY)")?;
+        // Pool connections opened during another write must not wait on a completed upgrade.
+        if self.body("SELECT name FROM upgrade WHERE name=?", [name])?.is_some() {
+            return Ok(());
+        }
         self.transaction(|| {
             if self.sql("INSERT OR IGNORE INTO upgrade VALUES(?)")?.execute([name])? == 0 {
                 return Ok(());
@@ -266,18 +314,37 @@ impl Store {
         Ok(())
     }
     pub fn list(&self) -> Res<Vec<Agent>> {
-        let sql = "SELECT id,body FROM agents ORDER BY rowid";
-        let rows: Vec<(String, String)> = self.rows(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        self.read.lock().retain(|id, _| rows.iter().any(|(known, _)| known == id));
-        rows.into_iter().map(|(id, body)| self.made(&id, body)).collect()
+        Ok(self.projects()?.0.into_iter().map(Arc::unwrap_or_clone).collect())
+    }
+    /// Only a failure of the query itself prevents a list. A bad row stays in the database.
+    pub fn projects(&self) -> Res<(Vec<Arc<Agent>>, Vec<Unreadable>)> {
+        let mut sql = self.sql("SELECT id,root,body FROM agents ORDER BY rowid")?;
+        let mut rows = sql.query([])?;
+        let (mut agents, mut unreadable) = (vec![], vec![]);
+        while let Some(row) = rows.next()? {
+            let id = row.get_ref(0)?.as_str().unwrap_or_default();
+            let root = row.get_ref(1)?.as_str().unwrap_or_default();
+            let body = row.get_ref(2)?.as_str().unwrap_or_default();
+            match self.made(id, root, body) {
+                Ok(a) => agents.push(a),
+                Err(_) => unreadable.push(Unreadable::from_body(root.into(), body)),
+            }
+        }
+        self.read.lock().retain(|id, _| agents.iter().any(|a| &a.id == id));
+        Ok((agents, unreadable))
     }
     /// The agent that is saved as this text.
-    fn made(&self, id: &str, body: String) -> Res<Agent> {
-        if let Some((_, a)) = self.read.lock().get(id).filter(|(known, _)| *known == body) {
+    fn made(&self, id: &str, root: &str, body: &str) -> Res<Arc<Agent>> {
+        if let Some((_, a)) =
+            self.read.lock().get(id).filter(|(known, a)| known == body && a.root == root)
+        {
             return Ok(a.clone());
         }
-        let a = agent(&body)?;
-        self.read.lock().insert(id.to_owned(), (body, a.clone()));
+        let a = Arc::new(agent(body)?);
+        if a.id != id || a.root != root {
+            return Err(fault!("projectData"));
+        }
+        self.read.lock().insert(id.to_owned(), (body.to_owned(), a.clone()));
         Ok(a)
     }
     /// The ID and folder of each agent. It does not read the agents, so it can be asked often.
@@ -289,15 +356,18 @@ impl Store {
     }
     /// The agent and the hash of its text, which `fledgent-wait` compares with the saved one.
     pub fn look(&self, id: &str) -> Res<(Agent, String)> {
-        let body = self.body("SELECT body FROM agents WHERE id=?", [id])?;
-        let body = body.ok_or_else(|| fault!("agentMissing"))?;
-        let mark = hash(&body);
-        Ok((self.made(id, body)?, mark))
+        let mut sql = self.sql("SELECT root,body FROM agents WHERE id=?")?;
+        let mut rows = sql.query([id])?;
+        let row = rows.next()?.ok_or_else(|| fault!("agentMissing"))?;
+        let root: String = row.get(0)?;
+        let body: String = row.get(1)?;
+        Ok((Arc::unwrap_or_clone(self.made(id, &root, &body)?), hash(&body)))
     }
     /// The agent of the project that a folder belongs to.
     pub fn find(&self, dir: &str) -> Res<Agent> {
-        let found = self.list()?.into_iter().find(|a| member(&a.root, dir));
-        found.ok_or_else(|| fault!("initRequired"))
+        let found = self.roots()?.into_iter().find(|(_, root)| member(root, dir));
+        let (id, _) = found.ok_or_else(|| fault!("initRequired"))?;
+        self.get(&id)
     }
     pub fn add(&self, a: &Agent) -> Res<()> {
         self.transaction(|| {
@@ -309,8 +379,9 @@ impl Store {
             {
                 return Err(fault!("folderOverlap"));
             }
-            let body = self.text(a)?;
+            let (body, undo) = self.text(a)?;
             self.sql("INSERT INTO agents VALUES (?,?,?)")?.execute([&a.id, &a.root, &body])?;
+            self.push_undo(&a.id, &undo)?;
             Ok(())
         })
     }
@@ -346,18 +417,75 @@ impl Store {
     ) -> Res<(Agent, T)> {
         self.transaction(|| {
             let mut a = self.get(id)?;
+            let old_limit = crate::contracts::limit("maxSkills021");
+            let large = a.policy.skills().len() > old_limit;
             let said = change(&mut a)?;
+            // Once compatible again, the next crossing needs a fresh choice, including Undo.
+            if large && a.policy.skills().len() <= old_limit {
+                a.settings.allow_more_skills = Some(false);
+            }
             self.write(&mut a)?;
             Ok((a, said))
         })
     }
     /// Nothing is saved that could not be read again.
-    fn text(&self, a: &Agent) -> Res<String> {
-        Ok(js::text(&schema::check("Agent", serde_json::to_value(a)?)?))
+    fn text(&self, a: &Agent) -> Res<(String, Vec<Value>)> {
+        let mut checked = schema::check("Agent", serde_json::to_value(a)?)?;
+        let undo = std::mem::take(checked["undo"].as_array_mut().expect("checked array"));
+        Ok((js::text(&checked), undo))
+    }
+    /// Inline steps (also those from an older program) are newest first, above the stored ones.
+    fn push_undo(&self, id: &str, steps: &[Value]) -> Res<()> {
+        if steps.is_empty() {
+            return Ok(());
+        }
+        let mut insert = self.sql("INSERT INTO undo(agent,body) VALUES(?,?)")?;
+        for policy in steps.iter().take(UNDO_LIMIT).rev() {
+            insert.execute([id, &js::text(policy)])?;
+        }
+        self.sql(
+            "DELETE FROM undo WHERE agent=?1 AND step IN
+            (SELECT step FROM undo WHERE agent=?1 ORDER BY step DESC LIMIT -1 OFFSET ?2)",
+        )?
+        .execute(params![id, UNDO_LIMIT as i64])?;
+        Ok(())
+    }
+    pub fn can_undo(&self, a: &Agent) -> Res<bool> {
+        Ok(!a.undo.is_empty()
+            || self
+                .sql("SELECT EXISTS(SELECT 1 FROM undo WHERE agent=?)")?
+                .query_row([&a.id], |r| r.get(0))?)
+    }
+    /// Called inside change, so a failed save also puts the step back.
+    pub fn rollback(&self, a: &mut Agent) -> Res<()> {
+        assert!(self.within.get(), "rollback must be part of a project change");
+        if !a.undo.is_empty() {
+            let steps: Vec<_> =
+                a.undo.iter().map(serde_json::to_value).collect::<Result<_, _>>()?;
+            self.push_undo(&a.id, &steps)?;
+            a.undo.clear();
+        }
+        let sql =
+            "DELETE FROM undo WHERE step=(SELECT max(step) FROM undo WHERE agent=?) RETURNING body";
+        if let Some(body) = self.body(sql, [&a.id])? {
+            a.undo.push(serde_json::from_str(&body)?);
+        }
+        let before = a.policy.skills().len();
+        a.rollback()?;
+        let old = crate::contracts::limit("maxSkills021");
+        if before <= old
+            && a.policy.skills().len() > old
+            && a.settings.allow_more_skills != Some(true)
+        {
+            return Err(fault!("skillCompatibility"));
+        }
+        Ok(())
     }
     fn write(&self, a: &mut Agent) -> Res<()> {
         a.version += 1.0;
-        let body = self.text(a)?;
+        let (body, undo) = self.text(a)?;
+        self.push_undo(&a.id, &undo)?;
+        a.undo.clear();
         self.sql("UPDATE agents SET body=? WHERE id=?")?.execute([&body, &a.id])?;
         Ok(())
     }
@@ -378,6 +506,15 @@ impl Store {
         })
     }
     pub fn usage(&self, a: &Agent) -> Res<Vec<SkillUse>> {
+        // Most projects have no counters. Avoid hashing every skill body and probing the
+        // index once per skill until at least one counter exists.
+        if a.policy.skills().is_empty()
+            || !self
+                .sql("SELECT EXISTS(SELECT 1 FROM skill_usage WHERE agent=?)")?
+                .query_row([&a.id], |row| row.get::<_, bool>(0))?
+        {
+            return Ok(vec![]);
+        }
         let sql = "SELECT kind,client,count,last FROM skill_usage WHERE agent=? AND digest=?";
         let mut all = vec![];
         for skill in a.policy.skills() {
@@ -518,6 +655,38 @@ mod tests {
         }
     }
     #[test]
+    fn opening_an_old_home_moves_undo_once_without_overwriting_another_writer() {
+        let h = home("opening");
+        let a = h.agent("normal");
+        let bad = h.agent("bad");
+        let mut before = a.clone();
+        before.checkpoint();
+        before.policy.instructions = Some("first".into());
+        let db = &h.store.db;
+        db.execute_batch("DROP TABLE IF EXISTS upgrade").unwrap();
+        db.execute("UPDATE agents SET body='{' WHERE id=?", [&bad.id]).unwrap();
+        db.execute("UPDATE agents SET body=? WHERE id=?", [&js::text(&before), &a.id]).unwrap();
+        let open = || Store::open_in(&h.store.dir).unwrap();
+        let upgraded = open();
+        let now = upgraded.get(&a.id).unwrap();
+        assert!(now.undo.is_empty() && upgraded.can_undo(&now).unwrap());
+        assert!(h.store.change(&a.id, before.version, |_| Ok(())).unwrap_err().is("dataChanged"));
+        assert_eq!(upgraded.projects().unwrap().1.len(), 1);
+        // A 0.21.0 window reloads, then writes again. A second open must not redo the upgrade.
+        let mut old = now.clone();
+        old.checkpoint();
+        old.policy.instructions = Some("second".into());
+        old.version += 1.0;
+        db.execute("UPDATE agents SET body=? WHERE id=?", [&js::text(&old), &a.id]).unwrap();
+        assert_eq!(open().get(&a.id).unwrap(), old);
+        for expected in [Some("first"), None] {
+            let (back, _) = upgraded.commit(&a.id, |x| upgraded.rollback(x)).unwrap();
+            assert_eq!(back.policy.instructions.as_deref(), expected);
+        }
+        assert!(!upgraded.can_undo(&upgraded.get(&a.id).unwrap()).unwrap());
+    }
+
+    #[test]
     fn an_agent_is_read_again_only_after_a_change() {
         let mut home = home("read-once");
         home.agent("one");
@@ -528,7 +697,7 @@ mod tests {
         let same = Store { read: read.clone(), ..Store::open_in(&dir).unwrap() };
         assert_eq!(home.store.list().unwrap().len(), 2);
         // What is kept is used, also by another connection of this program.
-        read.lock().get_mut(&two.id).unwrap().1.name = "kept".into();
+        Arc::make_mut(&mut read.lock().get_mut(&two.id).unwrap().1).name = "kept".into();
         assert_eq!(same.get(&two.id).unwrap().name, "kept");
         assert_eq!(same.list().unwrap()[1].name, "kept");
         // Another program changes it.
@@ -685,5 +854,103 @@ mod tests {
             Err(fault!("serverMissing"))
         });
         assert!(failed.unwrap_err().is("serverMissing") && h.store.get(&a.id).is_ok());
+    }
+
+    #[test]
+    fn a_full_project_round_trips_as_json() {
+        let h = home("full-project");
+        let a = h.agent("full");
+        let mut value = json!(a);
+        let check = json!({"id":"0123456789abcdef","command":"npm test","passes":3,"fails":0,"sessions":["one"]});
+        let note = json!({"id":"abcdef0123456789","text":"Always use tabs","source":"history","sessions":["one"]});
+        let learned = json!(skill("tea", "Bring water to a boil."));
+        value["icon"] = json!({"shape":"owl","motion":"blink","color":"#112233","speed":"normal"});
+        value["routeKeys"] = json!(["0".repeat(32)]);
+        value["unused"] = json!(["claude/docs"]);
+        value["unusedSkills"] = json!(["coffee"]);
+        value["grow"] = json!({"sessions":true,"documents":false});
+        value["profiles"] = json!({"codex":"installed"});
+        value["sleepAuto"] = json!(true);
+        value["sleepFingerprint"] = json!("seen");
+        value["sleepError"] = json!("paused");
+        value["sync"] = json!({"share":true,"rule":"newer"});
+        value["memories"] = json!([{"id":"0123456789ab","text":"Use tabs","kind":"project","clients":["codex"],"at":1}]);
+        value["documents"] = json!({"sources":[{"path":"docs","folder":true}],"at":1,"every":0,"files":{},"dropped":[],"drafts":[learned]});
+        value["trial"] = json!({"state":"review","mode":"sleep","rev":0,"round":1,"skill":learned});
+        value["pending"] = json!([note]);
+        value["scan"]["candidates"] = json!([check]);
+        value["policy"] = json!({"skills":[learned],"rules":[note],"checks":[check],"automatic":[check],"blocked":["1111111111111111"],"instructions":"Build first."});
+        value["events"] = json!([{"at":1,"rev":0,"kind":"create","detail":"claude"}]);
+        let mut expected: Agent = schema::read("Agent", value).unwrap();
+        h.store.commit(&a.id, |x| Ok(*x = expected.clone())).unwrap();
+        expected.version += 1.0;
+        let reopened = Store::open_in(&h.store.dir).unwrap();
+        assert_eq!(js::text(&reopened.get(&a.id).unwrap()), js::text(&expected));
+        assert_eq!(json!(reopened.list().unwrap()), json!([expected]));
+    }
+
+    #[test]
+    #[ignore = "time the warm list in a release build"]
+    fn warm_project_list() {
+        let h = home("warm-list");
+        for i in 0..12 {
+            let a = h.agent(&format!("project-{i}"));
+            h.store
+                .commit(&a.id, |x| {
+                    x.policy.skills = Some(
+                        (0..12).map(|j| skill(&format!("skill-{j}"), &"x".repeat(2050))).collect(),
+                    );
+                    for j in 0..10 {
+                        x.policy.instructions = Some(format!("Step {j}"));
+                        x.checkpoint();
+                    }
+                    for _ in 0..120 {
+                        x.event("scan", &"y".repeat(130));
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let bytes: i64 = h
+            .store
+            .db
+            .query_row("SELECT avg(length(body)) FROM agents", [], |r| r.get::<_, f64>(0))
+            .unwrap() as i64;
+        assert_eq!(h.store.list().unwrap().len(), 12);
+        let start = std::time::Instant::now();
+        for _ in 0..100 {
+            std::hint::black_box(h.store.list().unwrap());
+        }
+        println!("bytes={bytes} ms={:.4}", start.elapsed().as_secs_f64() * 10.0);
+    }
+
+    #[test]
+    fn release_one_undo_is_atomic_and_removed_with_the_project() {
+        let h = home("undo-write");
+        let a = h.agent("one");
+        let change = |x: &mut Agent| {
+            x.checkpoint();
+            x.policy.instructions = Some("Build first".into());
+            Ok(())
+        };
+        h.store.db.execute_batch("CREATE TRIGGER fail_save BEFORE UPDATE ON agents BEGIN SELECT RAISE(ABORT,'failed'); END").unwrap();
+        assert!(h.store.commit(&a.id, change).is_err());
+        assert_eq!(h.store.get(&a.id).unwrap(), a);
+        let count = || {
+            h.store.db.query_row("SELECT count(*) FROM undo", [], |r| r.get::<_, i64>(0)).unwrap()
+        };
+        assert_eq!(count(), 0);
+        h.store.db.execute_batch("DROP TRIGGER fail_save").unwrap();
+        h.store.commit(&a.id, change).unwrap();
+        let body = h.store.body("SELECT body FROM agents WHERE id=?", [&a.id]).unwrap().unwrap();
+        assert_eq!(js::parse(&body).unwrap()["undo"], json!([]));
+        assert_eq!(count(), 1);
+        // If the save after a rollback fails, the step is still available.
+        h.store.db.execute_batch("CREATE TRIGGER fail_undo BEFORE UPDATE ON agents BEGIN SELECT RAISE(ABORT,'failed'); END").unwrap();
+        assert!(h.store.commit(&a.id, |x| h.store.rollback(x)).is_err());
+        assert_eq!(count(), 1);
+        assert_eq!(h.store.get(&a.id).unwrap().policy.instructions.as_deref(), Some("Build first"));
+        h.store.remove(&a.id).unwrap();
+        assert_eq!(count(), 0);
     }
 }

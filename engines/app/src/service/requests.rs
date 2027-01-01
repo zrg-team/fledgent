@@ -21,7 +21,7 @@ use crate::{
     helpers::{fields, Follow},
     history::{collect, Limits},
     learning::{
-        documents::{configure, decide, distill, refuse, settled, stop, Want},
+        documents::{compatible_room, configure, decide, distill, refuse, settled, stop, Want},
         grow::allow,
         optimize::{optimize, resolve},
         rules::take_over,
@@ -281,6 +281,23 @@ impl Service {
                 done?;
             }
             Request::TestDrafts { names, client } => {
+                if a.settings.allow_more_skills != Some(true)
+                    && a.policy.skills().len() <= limit("maxSkills021")
+                {
+                    let mut all: HashSet<_> = a.policy.skills().iter().map(|s| &s.name).collect();
+                    if let Some(documents) = &a.documents {
+                        all.extend(
+                            documents
+                                .drafts
+                                .iter()
+                                .map(|d| &d.skill.name)
+                                .filter(|n| names.contains(n)),
+                        );
+                    }
+                    if all.len() > limit("maxSkills021") {
+                        return Err(fault!("skillCompatibility"));
+                    }
+                }
                 executable(world, &a.root, client, &a.root)?;
                 let next = self.change(&a, |x| line_up(x, &names, client))?;
                 self.rouse(&next)?;
@@ -315,6 +332,12 @@ impl Service {
                     |t: &&crate::types::Trial| t.state == TrialState::Waiting && t.rev == a.rev;
                 if a.trial.as_ref().filter(waits).is_none() {
                     return Err(fault!("noPendingRun"));
+                }
+                if !a.policy.skills().iter().any(|s| s.origin == crate::types::Origin::Sleep)
+                    && a.policy.skills().len() == crate::contracts::limit("maxSkills021")
+                    && compatible_room(&a) == 0
+                {
+                    return Err(fault!("skillCompatibility"));
                 }
                 executable(world, &a.root, client, &a.root)?;
                 // The user has agreed in the app already, so the terminal does not ask again.
@@ -370,12 +393,15 @@ impl Service {
                 })?;
                 self.wake(&next)?;
             }
-            r => _ = self.change(&a, |x| self.adjust(x, r))?,
+            r => {
+                let store = self.pool.get()?;
+                store.change(&a.id, a.version, |x| self.adjust(&store, x, r))?;
+            }
         }
         Ok(())
     }
     /// Small changes of the agent itself.
-    fn adjust(&self, x: &mut Agent, r: Request) -> Res<()> {
+    fn adjust(&self, store: &crate::store::Store, x: &mut Agent, r: Request) -> Res<()> {
         let world = &*self.world;
         match r {
             Request::Route { key, enabled } => {
@@ -430,6 +456,7 @@ impl Service {
                 refresh(world, x)?;
                 x.event(if enabled { "onDemandOn" } else { "onDemandOff" }, "");
             }
+            Request::AllowMoreSkills => x.settings.allow_more_skills = Some(true),
             Request::Builds { enabled } => x.settings.builds = Some(enabled),
             Request::ServerUse { key, used } => {
                 let name = use_own(world, x, &key, used)?;
@@ -447,7 +474,7 @@ impl Service {
             }
             Request::Rollback => {
                 let before = x.policy.skills().to_vec();
-                x.rollback()?;
+                store.rollback(x)?;
                 let has: HashSet<(&str, &str)> =
                     x.policy.skills().iter().map(|s| (&*s.name, &*s.body)).collect();
                 let gone = before.iter().filter(|s| !has.contains(&(&s.name, &s.body)));

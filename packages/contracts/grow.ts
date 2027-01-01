@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
-/** Skills an agent can have. */
-export const maxSkills = 12
+/** Total in the project, including skills the user added. */
+export const maxSkills = 64
+/** Fledgent 0.21.0 refuses the whole list if any one project exceeds this. */
+export const maxSkills021 = 12
+/** How many of them Fledgent can learn by itself. */
+export const maxOwnSkills = 12
 /** Conventions an agent may add by itself. All of them are part of every session. */
 export const maxOwnRules = 20
 /** Questions a client answers at most in one skill test the agent starts by itself. */

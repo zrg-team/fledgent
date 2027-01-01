@@ -646,6 +646,9 @@
   stroke-linecap: round;
   transition: stroke 0.5s;
 }
+.hubRing > svg[data-dense] path {
+  stroke-linecap: butt;
+}
 .hubRing > svg [data-s='added'] {
   stroke: var(--accent);
 }

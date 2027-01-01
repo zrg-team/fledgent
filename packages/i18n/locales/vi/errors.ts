@@ -1,6 +1,10 @@
 import type { Translated } from '../../types'
 
 export const errors: Translated<'errors'> = {
+  skillCompatibility: 'Khi dự án có skill thứ 13, Fledgent 0.21.0 sẽ không liệt kê được bất kỳ dự án nào trong cùng thư mục dữ liệu. Hãy cập nhật tất cả các bản đang mở trước khi tiếp tục.',
+  projectJson: 'Dữ liệu JSON của dự án đã lưu bị thiếu hoặc không hợp lệ.',
+  projectName: 'Tên dự án đã lưu bị thiếu hoặc không hợp lệ.',
+  projectData: 'Dữ liệu dự án đã lưu không đúng định dạng.',
   invalidInput: 'Thông tin không hợp lệ. Kiểm tra tên, client và đường dẫn.',
   webSessionExpired: 'Mở lại liên kết từ CLI.',
   desktopSessionClosed: 'Phiên đã đóng. Mở khóa lại.',
@@ -133,7 +137,7 @@ export const errors: Translated<'errors'> = {
   draftMissing: 'Chưa có bản nháp.',
   draftOutdated: 'Hướng dẫn đã thay đổi hoặc chưa đạt kiểm tra.',
   documentChanged: 'Tài liệu đã thay đổi. Cần trích xuất lại.',
-  skillLimit: 'Tối đa 12 skill. Gỡ một skill trước.',
+  skillLimit: 'Tối đa {most} skill. Gỡ một skill trước.',
   agentMissing: 'Dự án này không còn trong Fledgent.',
   projectBusy: 'Fledgent vẫn đang làm việc với dự án này. Hãy thử lại khi xong.',
   initRequired: 'Chạy init trong thư mục dự án trước.',

@@ -1,4 +1,5 @@
 export const projects = {
+  unreadable: 'Could not read project',
   subtitle: 'Each project has a folder of its own.',
   addHint: 'Choose a project folder',
   sessions: 'Sessions',
