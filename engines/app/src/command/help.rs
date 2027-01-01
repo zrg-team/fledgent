@@ -13,6 +13,7 @@ const GROUPS: &[&[Line]] = &[
         ("show", "show"),
         ("guide", "guide"),
         ("rollback", "rollback"),
+        ("files [all] | files restore", "files"),
         ("migrate", "migrate"),
     ],
     &[

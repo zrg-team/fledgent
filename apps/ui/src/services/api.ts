@@ -69,6 +69,8 @@ import type {
   TerminalSize,
   Usage,
   SyncLook,
+  WrittenAsk,
+  WrittenFiles,
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
 import type * as Sample from '../demo'
@@ -248,6 +250,10 @@ export let running: typeof looks = looks
 /** The files that each client reads by itself when it starts in the folder of an agent. */
 export const guides = async (id: string): Promise<Guides> =>
   demo ? sample.sampleGuides(id) : ask<Guides>({ op: 'guides', id })
+
+/** The files of a project beside the database, and where they say something else. */
+export const written = async (id: string, act?: WrittenAsk['act']): Promise<WrittenFiles> =>
+  demo ? sample.sampleWritten(id, act) : ask<WrittenFiles>({ op: 'written', id, act })
 
 /** What the clients on this computer do not have in common in a project. */
 export const syncLook = async (id: string): Promise<SyncLook> =>

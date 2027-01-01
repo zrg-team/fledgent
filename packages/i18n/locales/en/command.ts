@@ -23,6 +23,7 @@ export const command = {
   help_show: 'Show this project',
   help_guide: 'Print what a session of this project is told',
   help_rollback: 'Bring back the previous instructions',
+  help_files: 'Compare the files of this project with Fledgent, or write them again',
   help_migrate: 'Take over a project of the earlier version 0.4',
   help_run: 'Start a client with everything that this project has',
   help_resume: 'Go on with an earlier session. --folder is where it began, and --fork works on a copy',

@@ -44,6 +44,8 @@ const LINGER: f64 = 9_000.0;
 /// Tests of skills are counted by the day. This is how exactly the next day is noticed.
 const AT_LEAST_EVERY: f64 = 900_000.0;
 const HOUR: f64 = 3_600_000.0;
+/// How often files are tried again that could not be written.
+const FILES_AGAIN: Duration = Duration::from_secs(15);
 
 /// What the small program has to know that waits in place of this one.
 pub(super) struct Rest {
@@ -112,7 +114,26 @@ impl Service {
             }
             self.rouse(a)?;
         }
+        self.look_after_files();
         Ok(())
+    }
+    /// Makes the files of the projects that have none yet, and tries again what another program held.
+    /// Nothing waits for it.
+    fn look_after_files(self: &Arc<Self>) {
+        let app = Arc::downgrade(self);
+        thread::spawn(move || {
+            let mut first = true;
+            while let Some(app) = app.upgrade() {
+                // When this fails, the next look tries again.
+                let _ = app.pool.get().and_then(|store| match first {
+                    true => store.settle_files(),
+                    false => store.write_waiting(),
+                });
+                first = false;
+                drop(app);
+                thread::sleep(FILES_AGAIN);
+            }
+        });
     }
     /// What `fledgent-wait` needs to know. See `engines/wait/src/rest.rs`.
     pub(super) fn errand(

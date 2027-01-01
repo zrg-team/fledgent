@@ -14,8 +14,8 @@ use parking_lot::Mutex;
 use rusqlite::{ffi::ErrorCode, params, CachedStatement, Connection, OptionalExtension, Row};
 use serde_json::{json, Map, Value};
 use std::{
-    cell::Cell,
-    collections::{BTreeMap, HashMap, HashSet},
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     sync::Arc,
     time::Duration,
@@ -121,6 +121,8 @@ pub struct Store {
     read: Read,
     /// A transaction in a transaction is part of the outer one.
     within: Cell<bool>,
+    /// The projects whose files have another text now, until the transaction is over.
+    pub(crate) staged: RefCell<BTreeSet<String>>,
 }
 impl Store {
     pub fn open(world: &World) -> Res<Self> {
@@ -144,8 +146,13 @@ impl Store {
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF")?;
         keep_log(&db)?;
-        let store =
-            Store { dir: dir.to_owned(), db, read: Read::default(), within: Cell::new(false) };
+        let store = Store {
+            dir: dir.to_owned(),
+            db,
+            read: Read::default(),
+            within: Cell::new(false),
+            staged: RefCell::default(),
+        };
         if store.format()? == 0 {
             store.transaction(|| {
                 Ok(store.db.execute_batch(
@@ -196,6 +203,9 @@ impl Store {
  CREATE TABLE IF NOT EXISTS member_badges(token TEXT PRIMARY KEY,agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,client TEXT NOT NULL,member TEXT NOT NULL,terminal TEXT,at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS member_sessions(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,client TEXT NOT NULL,session TEXT NOT NULL,member TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(agent,client,session));
  CREATE UNIQUE INDEX IF NOT EXISTS by_member_session ON member_sessions(client,session);
+ CREATE TABLE IF NOT EXISTS project_files(agent TEXT NOT NULL,path TEXT NOT NULL,digest TEXT NOT NULL,seen TEXT,pending TEXT,PRIMARY KEY(agent,path));
+ CREATE INDEX IF NOT EXISTS by_waiting_file ON project_files(agent) WHERE pending IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS project_problems(agent TEXT NOT NULL,file TEXT NOT NULL,line INTEGER NOT NULL,why TEXT NOT NULL,PRIMARY KEY(agent,file));
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
         )?;
         // Take the write lock before reading. Incrementing version invalidates any draft
@@ -207,13 +217,13 @@ impl Store {
         Ok(self.db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
     /// Each question is prepared once. The project list alone asks forty of them.
-    fn sql(&self, text: &str) -> Res<CachedStatement<'_>> {
+    pub(crate) fn sql(&self, text: &str) -> Res<CachedStatement<'_>> {
         Ok(self.db.prepare_cached(text)?)
     }
     fn body(&self, sql: &str, key: impl rusqlite::Params) -> Res<Option<String>> {
         Ok(self.sql(sql)?.query_row(key, |r| r.get(0)).optional()?)
     }
-    fn rows<T>(
+    pub(crate) fn rows<T>(
         &self,
         sql: &str,
         key: impl rusqlite::Params,
@@ -233,8 +243,12 @@ impl Store {
             Ok(v)
         });
         self.within.set(false);
+        let staged = self.staged.take();
         if done.is_err() && !self.db.is_autocommit() {
             self.db.execute_batch("ROLLBACK")?;
+        }
+        if done.is_ok() {
+            self.publish(staged);
         }
         done
     }
@@ -382,7 +396,7 @@ impl Store {
             let (body, undo) = self.text(a)?;
             self.sql("INSERT INTO agents VALUES (?,?,?)")?.execute([&a.id, &a.root, &body])?;
             self.push_undo(&a.id, &undo)?;
-            Ok(())
+            self.stage(a)
         })
     }
     /// Its background process ends, because it finds no lease any more.
@@ -393,7 +407,7 @@ impl Store {
                 self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
             }
             self.sql("DELETE FROM agents WHERE id=?")?.execute([id])?;
-            Ok(())
+            self.stage_removal(id)
         })
     }
     /// Changes an agent if it is still at this version, and saves it with the next one.
@@ -487,7 +501,7 @@ impl Store {
         self.push_undo(&a.id, &undo)?;
         a.undo.clear();
         self.sql("UPDATE agents SET body=? WHERE id=?")?.execute([&body, &a.id])?;
-        Ok(())
+        self.stage(a)
     }
     /// Counts a use of these versions, which come from `skill_version`.
     pub fn count(&self, agent: &str, versions: &[String], kind: &str, client: &str) -> Res<()> {

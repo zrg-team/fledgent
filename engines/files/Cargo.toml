@@ -1,0 +1,18 @@
+[package]
+name = "fledgent-files"
+version = "0.21.0"
+edition = "2021"
+license = "MIT"
+description = "Writes what a project knows as files, reads them back, and joins what two have changed"
+
+[dependencies]
+diffy = "0.5"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

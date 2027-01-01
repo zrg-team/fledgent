@@ -15,6 +15,7 @@ import { AutoSettings } from '../grow/AutoSettings'
 import { Reading } from './Reading'
 import { RunDefaults } from './RunDefaults'
 import { Sources } from './Sources'
+import { Written } from './Written'
 
 /** What one agent learns from and how, and where its profile is. */
 export function Settings({ ctx }: { ctx: Ctx }) {
@@ -69,6 +70,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
               })}
             </div>
           </section>
+          <Written key={a.id} id={a.id} version={a.version} fail={ctx.fail} />
           <section className="card pad">
             <Setting title={t('agents.icon')} body={t('agents.iconHint')}>
               <button className="btn iconEdit" aria-haspopup="dialog" onClick={() => ctx.editIcon(a.id)}>

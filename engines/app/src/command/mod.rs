@@ -529,6 +529,26 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
             put(&memory::memory(&d, &args, session)?);
             return Ok(0);
         }
+        "files" => {
+            let store = d.app.pool.get()?;
+            return match what {
+                "" | "restore" => {
+                    let shown = store.show_files(&a.id, what == "restore")?;
+                    print(world, serde_json::to_value(shown)?)
+                }
+                "all" => {
+                    let mut all = vec![];
+                    for x in store.list()? {
+                        let shown = store.show_files(&x.id, false)?;
+                        let mut row = fields(json!({ "name": x.name }));
+                        row.extend(fields(shown));
+                        all.push(Value::Object(row));
+                    }
+                    print(world, all.into())
+                }
+                _ => Err(usage("files [all] | files restore")),
+            };
+        }
         "sync" => {
             return print(world, sync::sync(&d, o)?);
         }

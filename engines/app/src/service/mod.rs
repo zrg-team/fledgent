@@ -595,6 +595,15 @@ impl Service {
                     _ => told(&self.sync_look(&a)?),
                 };
             }
+            "written" => {
+                let a = self.agent(&id)?;
+                let store = self.pool.get()?;
+                let shown = store.show_files(&a.id, raw["act"] == "restore")?;
+                if raw["act"] == "folder" {
+                    crate::programs::show_folder(&shown.folder, false)?;
+                }
+                return told(&shown);
+            }
             "setupFound" => return told(&self.setup_found()?),
             "setupTaskExclusion" => {
                 // Only the open picker asks. Do not start source control programs when

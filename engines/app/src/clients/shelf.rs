@@ -7,9 +7,8 @@ use crate::{
     home::{private, World},
     paths::join,
     types::{Agent, Client, Origin, Skill},
+    written::skill,
 };
-use fledgent_js as js;
-use serde_json::json;
 use std::{collections::HashSet, fs};
 
 /// What a client puts before the names of these skills.
@@ -21,11 +20,6 @@ pub fn on_it(a: &Agent) -> impl Iterator<Item = &Skill> {
 }
 pub fn folder(world: &World, id: &str) -> String {
     join(&[&world.data, "session-skills", id])
-}
-fn text(s: &Skill) -> String {
-    // A text in JSON is one in YAML, too.
-    let [name, about] = [&s.name, &s.description].map(|t| js::text(&json!(t)));
-    format!("---\nname: {name}\ndescription: {about}\n---\n\n{}\n", s.body)
 }
 /// Brings the files up to date. What did not change is not written again, because another session can
 /// be reading it.
@@ -47,7 +41,7 @@ pub fn write(world: &World, a: &Agent) -> Res<()> {
     for s in on_it(a) {
         let place = join(&[&skills, &s.name]);
         fs::create_dir_all(&place)?;
-        put(&join(&[&place, "SKILL.md"]), text(s))?;
+        put(&join(&[&place, "SKILL.md"]), skill(s).text())?;
         now.insert(s.name.clone());
     }
     for old in fs::read_dir(&skills)?.flatten() {

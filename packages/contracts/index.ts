@@ -24,6 +24,7 @@ export * from './find'
 export * from './review'
 export * from './sync'
 export * from './setup'
+export * from './written'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import { OnDemand, type RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
@@ -57,6 +58,7 @@ import {
   type SyncLook,
 } from './sync'
 import { SetUp, type FolderLook, type FoundFolder, type SetupAsk } from './setup'
+import type { WrittenAsk, WrittenFiles } from './written'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
@@ -747,6 +749,7 @@ export type Ask =
   | GuideAsk
   | SyncAsk
   | SetupAsk
+  | WrittenAsk
   | MarketAsk
   | TerminalAsk
   | StorageAsk
@@ -773,6 +776,7 @@ export type AskReply = {
     | boolean
     | Guides
     | SyncLook
+    | WrittenFiles
     | FoundFolder[]
     | FolderLook
     | Nearby[]

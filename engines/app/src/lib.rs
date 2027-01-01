@@ -25,3 +25,4 @@ pub mod terminal;
 #[cfg(test)]
 mod testing;
 pub mod types;
+pub mod written;
