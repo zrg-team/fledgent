@@ -20,6 +20,11 @@ The part of a version is shown in the app before people update to it, so it is a
 - **From a session to its tasks.** A button above each session shows the tasks it belongs to. Click one to open it, or link another one right there.
 - **OpenCode works while it works.** A session of OpenCode was shown as resting while a command ran or a question was open. Now it says what it does, and that it waits for you.
 - **Mention files in the steps of a task.** **@** now works there as in the description, and so do bold, code and links.
+- **Jump to a message in a session.** Marks on the right show your requests in blue and the answers in green. Point at one to preview it, and click it to go there. The search can look only through your requests or only through the answers.
+- **Tasks and sessions move together.** Change the status of a task right in its session, and link the steps of a checklist to the session that does them. **Review** appears when all sessions of a task are resting. When you end the last one or go on with a finished task, Fledgent offers to move it.
+- **Find a session to link faster.** **Link run** filters by where a session runs, by client, date and status.
+- **Look closer at images in Results.** Zoom in, go from one image to the next, and see an SVG as a picture or as code. When the file changes while you look at it, compare both versions.
+- **Start with the computer, also without the icon.** Both are now separate switches. Opening Fledgent yourself always shows the window.
 
 ## 0.20.0
 
