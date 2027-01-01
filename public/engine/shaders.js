@@ -7,31 +7,18 @@ layout(std140) uniform Frame {
   mat4 uBack;        // screen to world
   mat4 uShade;       // world to the picture of the shadows
   vec4 uEye;         // w: seconds
-  vec4 uSun;         // direction to the sun, w: how bright the lamps are
-  vec4 uSunColor;    // w: stars
-  vec4 uTop;         // sky above, w: how far the horizon moves with the camera
-  vec4 uMiddle;      // w: size of the sun
-  vec4 uLow;         // horizon, w: haze for each unit
-  vec4 uDeep;        // below the horizon, w: where the haze begins
-  vec4 uAbove;       // light from above, w: shade of the clouds
+  vec4 uSun;         // direction to the far light that everything gets, w: how bright the stars are
+  vec4 uSunColor;    // w: how warm it is, 0 is before there is a project
+  vec4 uStar;        // the project in the middle of everything, w: how far its light reaches
+  vec4 uStarColor;
+  vec4 uHaze;        // what is far away gets this color, w: how much for each unit
+  vec4 uAbove;       // light from above, w: where the haze begins
   vec4 uBelow;       // light from below, w: size of a shadow pixel
-  vec4 uVolume;      // corner of the volume with the light, w: size of a cell
+  vec4 uVolume;      // corner of the light around a planet, counted from its middle, w: size of a cell
   vec4 uVolumeSize;
   vec4 uPoint[4];    // lights that move, w: how far they reach
   vec4 uPointColor[4];
-  vec4 uWave;        // where order spreads from, x and z. z: how far it has come, w: how thick the fog around it is
-  vec4 uLead;        // where the visitor is, x and z. z: how far one sees from there, w: how well
-  vec4 uRing;        // how bright the edge of the wave is, and the circle around the visitor
-  vec4 uRoof;        // the new color of the roofs, below 0 their own one. w: how far it has come, 0 is not at all
-  vec4 uRoofWas;     // the color before, w: 0 is their own one
 };
-/** 1 where everything has its place already. */
-float ordered(vec2 at) { return 1. - smoothstep(uWave.z - 1.5, uWave.z + .5, length(at - uWave.xy)); }
-/** 0 in the fog, 1 where somebody knows what to do: behind the wave, and around the visitor, but not far below. */
-float clear(vec3 at) {
-  float near = uLead.w * (1. - smoothstep(uLead.z * .7, uLead.z, length(at.xz - uLead.xy))) * smoothstep(-3.4, -.9, at.y);
-  return max(1. - uWave.w, max(ordered(at.xz) * smoothstep(-26., -14., at.y), near));
-}
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
@@ -42,24 +29,34 @@ float noise(vec2 p) {
   f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+float hash3(vec3 p) {
+  p = fract(p * .1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+float noise3(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  f = f * f * (3. - 2. * f);
+  vec2 e = vec2(0, 1);
+  return mix(
+    mix(mix(hash3(i), hash3(i + e.yxx), f.x), mix(hash3(i + e.xyx), hash3(i + e.yyx), f.x), f.y),
+    mix(mix(hash3(i + e.xxy), hash3(i + e.yxy), f.x), mix(hash3(i + e.xyy), hash3(i + 1.), f.x), f.y), f.z);
+}
 vec3 turned(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+`
+  // What a program knows about the planet on which something stands. Everything there is counted from its middle.
+  const planet = `
+uniform vec4 uHere;  // middle of the planet, w: how bright its lamps are
+uniform vec4 uWave;  // where order spreads from, w: how far it has come
+uniform vec4 uTone;  // brightness of the edge of the wave, how much it is pointed at, how pale it is before, its air
+uniform vec4 uAir;   // color of its air, w: radius
+/** 1 where everything has its place already. */
+float ordered(vec3 own) { return 1. - smoothstep(uWave.w - 1.5, uWave.w + .5, length(own - uWave.xyz)); }
 `
   // Several samples become one pixel. A very bright one would win over all others there and leave steps at the edges,
   // so until then light is kept between 0 and 1, and as a root so that ten bits are enough.
   const keep = `
 vec3 kept(vec3 c) { c = max(c, 0.); return sqrt(c / (1. + max(c.r, max(c.g, c.b)))); }
-`
-
-  const sky = `
-/** The horizon follows the camera a little, so there is always a sky behind the village. */
-vec3 sky(vec3 d) {
-  float e = d.y + uTop.w;
-  vec3 c = mix(uLow.rgb, uMiddle.rgb, smoothstep(-.03, .15, e));
-  c = mix(c, uTop.rgb, smoothstep(.08, .4, e));
-  c = mix(c, uDeep.rgb, smoothstep(.02, -.42, e));
-  float s = max(dot(normalize(vec3(d.x, e, d.z)), normalize(vec3(uSun.x, max(uSun.y * .6, .06), uSun.z))), 0.);
-  return c + uSunColor.rgb * (pow(s, 5.) * .07 + pow(s, 48.) * .16) * uMiddle.w;
-}
 `
 
   const light = `
@@ -79,55 +76,75 @@ float sunlight(vec3 at, vec3 n) {
   return s / 12.;
 }
 vec3 haze(vec3 c, vec3 at) {
-  vec3 d = at - uEye.xyz;
-  float far = length(d);
-  float f = 1. - exp(-max(far - uDeep.w, 0.) * uLow.w);
-  f = max(f, smoothstep(-5., -44., at.y) * .82);
-  return mix(c, sky(d / far), f);
+  float far = length(at - uEye.xyz);
+  return mix(c, uHaze.rgb, 1. - exp(-max(far - uAbove.w, 0.) * uHaze.w));
 }
-/** The sun with its shadows, the sky as far as it can be seen from here, lamps, and a little shine. */
+/** How much is open around this place, and the light of the lamps there. */
+vec4 nearby(vec3 own, vec3 side, float life) {
+  vec3 uvw = (own + side * uVolume.w * .85 - uVolume.xyz) / uVolumeSize.xyz;
+  vec3 inside = smoothstep(vec3(0.), vec3(.05), uvw) * smoothstep(vec3(1.), vec3(.95), uvw);
+  vec4 c = mix(textureLod(uMess, clamp(uvw, 0., 1.), 0.), textureLod(uLight, clamp(uvw, 0., 1.), 0.), life);
+  float in3 = inside.x * inside.y * inside.z;
+  return vec4(c.rgb * c.rgb * 5. * mix(1., uHere.w, life) * in3, mix(1., c.a, in3));
+}
+/** The far light with its shadows, the light of the project, lamps, and a little shine. */
 vec3 lit(vec3 at, vec3 n, vec3 side, vec3 base, float shine, vec3 glow) {
-  vec3 v = normalize(uEye.xyz - at);
+  vec3 own = at - uHere.xyz, v = normalize(uEye.xyz - at);
+  float life = ordered(own);
   float d = max(dot(n, uSun.xyz), 0.);
   float s = d > 0. ? sunlight(at, side) : 0.;
-  vec2 c = at.xz * .035 + uEye.w * vec2(.012, .007);
-  s *= mix(1., smoothstep(.3, .62, noise(c) * .65 + noise(c * 2.7) * .35), uAbove.w);
-  vec3 uvw = (at + side * uVolume.w * .85 - uVolume.xyz) / uVolumeSize.xyz;
-  vec3 inside = smoothstep(vec3(0.), vec3(.04), uvw) * smoothstep(vec3(1.), vec3(.96), uvw);
-  float in3 = inside.x * inside.y * inside.z;
-  vec4 around3 = texture(uLight, clamp(uvw, 0., 1.));
-  if (uWave.w > 0.) around3 = mix(texture(uMess, clamp(uvw, 0., 1.)), around3, ordered(at.xz));
-  float open = mix(1., around3.a, in3);
-  vec3 lamps = around3.rgb * around3.rgb * 5. * uSun.w * in3;
-  vec3 soft = mix(uBelow.rgb, uAbove.rgb, n.y * .5 + .5) * open;
-  // Light that the ground throws back.
-  soft += uSunColor.rgb * open * .055 * (1.2 - n.y);
-  vec3 sum = soft + uSunColor.rgb * d * s + lamps;
+  vec4 near = nearby(own, side, life);
+  vec3 soft = mix(uBelow.rgb, uAbove.rgb, n.y * .5 + .5) * near.a;
+  soft += uSunColor.rgb * near.a * .05 * (1.2 - n.y);
+  vec3 sum = soft + uSunColor.rgb * d * s + near.rgb;
+  vec3 to = uStar.xyz - at;
+  float r = length(to), k = max(1. - r / uStar.w, 0.);
+  to /= max(r, .01);
+  float facing = max(dot(n, to), 0.);
+  sum += uStarColor.rgb * k * (facing * .9 + .1) * (.35 + .65 * near.a);
   float gleam = pow(max(dot(n, normalize(v + uSun.xyz)), 0.), 36.) * s;
-  vec3 more = uSunColor.rgb * gleam * .35;
+  vec3 more = uSunColor.rgb * gleam * .35 + uStarColor.rgb * k * pow(max(dot(n, normalize(v + to)), 0.), 24.) * .3;
   for (int i = 0; i < 4; i++) {
     if (uPoint[i].w <= 0.) continue;
-    vec3 to = uPoint[i].xyz - at;
-    float r = length(to), k = max(1. - r / uPoint[i].w, 0.);
-    sum += uPointColor[i].rgb * k * k * (.35 + .65 * max(dot(n, to / r), 0.));
+    vec3 way = uPoint[i].xyz - at;
+    float l = length(way), q = max(1. - l / uPoint[i].w, 0.);
+    sum += uPointColor[i].rgb * q * q * (.35 + .65 * max(dot(n, way / l), 0.));
   }
   float rim = pow(1. - max(dot(n, v), 0.), 4.);
   more += soft * rim * .5;
+  // The air of a planet: seen along its edge there is more of it.
+  if (uTone.w > 0.) {
+    vec3 out_ = normalize(own);
+    float up = length(own) / uAir.w, low = smoothstep(.84, .97, up) * (1. - smoothstep(1.03, 1.15, up));
+    float air = pow(1. - max(dot(out_, v), 0.), 2.6) * low * (.3 + .7 * max(dot(out_, uSun.xyz), 0.) + .5 * k * max(dot(out_, to), 0.));
+    more += uAir.rgb * air * uTone.w * mix(.45, 1., life) / max(shine, .001);
+  }
   return haze(base * sum + more * shine + glow, at);
+}
+/** Before somebody brings order everything is a bit pale, and the edge of the wave is light. */
+vec3 pale(vec3 base, vec3 own) {
+  float g = dot(base, vec3(.3, .55, .15));
+  return mix(mix(base, vec3(g) * vec3(.84, .9, 1.12), uTone.z), base, ordered(own));
+}
+vec3 edgeOf(vec3 own) {
+  float d = length(own - uWave.xyz) - uWave.w;
+  return vec3(.62, 1., .3) * (exp(-d * d * .9) * 1.5 + (d < 0. ? exp(d * .45) * .35 : 0.)) * uTone.x;
 }
 `
 
   /** Boxes are most of the world. Only the three sides that the camera can see are drawn. */
   const boxVertex = `
 ${frame}
+${planet}
 layout(location = 0) in vec4 aAt;    // middle, w: when it comes
 layout(location = 1) in vec4 aHalf;  // half of its size, w: group
-layout(location = 2) in vec4 aColor;
+layout(location = 2) in vec4 aColor; // w: sides where it goes on, and how it lies before
 layout(location = 3) in vec4 aKind;  // glow, pattern, shine, wind
 layout(location = 4) in vec4 aTurn;
 layout(location = 5) in vec4 aFrom;  // where it comes from, w: how long it needs
 layout(std140) uniform Groups { vec4 uGroup[288]; };
 uniform vec4 uClock;                 // x: time of this batch, y: height of the flight, z: turns, w: 1 it leaves, 2 it waits
+uniform float uRoom;                 // closer to the eye than this, boxes get smaller and vanish
 #ifndef DEPTH
 out vec3 vAt, vIn, vHome;
 flat out vec3 vHalf;
@@ -140,12 +157,14 @@ void main() {
   gl_Position = vec4(2., 2., 2., 1.);
   vec3 at = aAt.xyz, h = aHalf.xyz;
   vec4 q = aTurn;
+  int code = int(aColor.a * 255. + .5), lies = code >> 4;
   float flash = 0., t = uClock.x - aAt.w;
   if (uClock.w > .5 && uClock.w < 1.5) {
     // An old brick stays until the new one is there.
-    float gone = clamp((t - aFrom.w * .4) * 9., 0., 1.);
+    float gone = clamp((t - aFrom.w * .4) / 1.6, 0., 1.);
     if (gone >= 1.) return;
-    h *= 1. - gone;
+    h *= 1. - gone * gone;
+    at += normalize(at + vec3(0., .001, 0.)) * gone * gone * 2.2;
   } else if (uClock.w > 1.5) {
     // Before there is a project, everything lies around somewhere. Its time is how far the wave has come. What needs
     // less than nothing is not there yet, and grows.
@@ -156,15 +175,24 @@ void main() {
       at = mix(aFrom.xyz, at, e);
       h *= e;
     } else if (p < 1.) {
-      float e = p * p * (3. - 2. * p), far = length(aAt.xz - aFrom.xz);
-      at = mix(aFrom.xyz, at, e);
-      at.y += (uClock.y + far * .11) * 4. * p * (1. - p);
-      if (far > .1) {
-        float a = (hash(aAt.xz + aAt.y) - .5) * 5.;
-        q = joined(vec4(0., sin(a * (1. - e)), 0., cos(a * (1. - e))), q);
+      float e = p * p * (3. - 2. * p), far = length(aAt.xyz - aFrom.xyz), a = hash(aAt.xz + aAt.y * 3.1);
+      vec3 up = normalize(mix(aFrom.xyz, at, .5) + vec3(0., 3., 0.));
+      at = mix(aFrom.xyz, at, e) + up * (uClock.y + far * .1) * 4. * p * (1. - p);
+      if (lies == 2) {
+        // It floats in space and turns slowly.
+        vec3 way = normalize(vec3(hash(aAt.xy + 3.), hash(aAt.yz + 9.), hash(aAt.zx + 5.)) - .5 + vec3(.01));
+        float b = (1. - e) * (a * 6.28 + uEye.w * (.25 + a * .35));
+        at += (1. - e) * .45 * sin(uEye.w * (.4 + a * .5) + a * 40. + vec3(0., 2., 4.));
+        q = joined(vec4(way * sin(b), cos(b)), q);
+      } else if (lies == 1) {
+        float b = (a - .5) * 4.6 * (1. - e), c = (hash(aAt.zy + 2.) - .5) * .5 * (1. - e);
+        q = joined(joined(vec4(0., sin(b), 0., cos(b)), vec4(sin(c), 0., 0., cos(c))), q);
+      } else if (far > .1) {
+        float b = (a - .5) * uClock.z * (1. - e) * p * 4.;
+        q = joined(vec4(0., sin(b), 0., cos(b)), q);
       }
     }
-    if (aFrom.w != 0. && p >= 1.) flash = exp((abs(aFrom.w) - t) * .55) * .34;
+    if (aFrom.w != 0. && p >= 1.) flash = exp((abs(aFrom.w) - t) * .5) * .3;
   } else if (aFrom.w > 0.) {
     if (t <= 0.) return;
     float p = clamp(t / aFrom.w, 0., 1.);
@@ -186,8 +214,9 @@ void main() {
   int g = int(aHalf.w + .5) * 3;
   vec4 move = uGroup[g], roll = uGroup[g + 1], pivot = uGroup[g + 2];
   if (move.w <= 0.) return;
-  at = pivot.xyz + move.xyz + turned(roll, (at - pivot.xyz) * move.w);
+  at = pivot.xyz + move.xyz + turned(roll, (at - pivot.xyz) * move.w) + uHere.xyz;
   h *= move.w;
+  if (uRoom > 0.) h *= smoothstep(uRoom * .55, uRoom, length(at - uEye.xyz));
   q = joined(roll, q);
 
 #ifdef DEPTH
@@ -212,10 +241,11 @@ void main() {
   vIn = inside;
   vHome = aAt.xyz + inside;
   vHalf = h;
-  vColor = vec4(pow(aColor.rgb, vec3(2.2)), aColor.a * 255.);
+  vColor = vec4(pow(aColor.rgb, vec3(2.2)), float(code & 15));
   vKind = aKind;
-  // Windows and lamps with more than half of the scale glow only when it is dark.
-  vKind.x = (aKind.x > .5 ? (aKind.x - .5) * 2. * (.12 + 1.5 * uSun.w) * mix(1., ordered(at.xz), uWave.w) : aKind.x * 2.) * pivot.w;
+  // Windows and lamps with more than half of the scale glow only when somebody has turned them on.
+  float life = ordered(aAt.xyz);
+  vKind.x = (aKind.x > .5 ? (aKind.x - .5) * 2. * (.06 + 1.5 * uHere.w * life) : aKind.x * 2.) * pivot.w;
   vTurn = q;
   vSide = vec4(n, flash);
 #endif
@@ -224,67 +254,72 @@ void main() {
 
   const boxFragment = `
 ${frame}
+${planet}
 ${keep}
-${sky}
 ${light}
+uniform vec3 uHot, uGlow;            // the colors of the project in the middle: its bright places, and the others
 in vec3 vAt, vIn, vHome;
 flat in vec3 vHalf;
 flat in vec4 vColor, vKind, vTurn, vSide;
 out vec4 color;
 void main() {
-  vec3 n = vSide.xyz, edge = vHalf - abs(vIn), base = vColor.rgb, m = n;
+  vec3 n = vSide.xyz, edge = vHalf - abs(vIn), m = n, own = vAt - uHere.xyz;
+  vec3 base = pale(vColor.rgb, own);
   float unit = length(fwidth(vIn)) * .7;                       // how much of the world one pixel shows
   int kind = int(vKind.y * 255. + .5);
   vec2 uv = abs(n.y) > .5 ? vHome.xz : abs(n.x) > .5 ? vHome.zy : vHome.xy;
   float near = clamp(1.55 - unit * 13., 0., 1.);
   float shine = vKind.z;
-  vec3 glow = vec3(0.);
+  vec3 glow = edgeOf(own) * (.35 + base);
 
   if (kind == 9) {
-    // Water: slow blocks of light, foam at the shore, and the sky in it.
-    vec2 cell = floor(vHome.xz * 8.) / 8.;
+    // Water: slow blocks of light, and foam at the shore.
+    vec2 cell = floor(vHome.xz * 6.) / 6.;
     float t = uEye.w;
     float a = noise(cell * 1.3 + vec2(t * .32, t * .21)), b = noise(cell * 2.9 - vec2(t * .27, -t * .36));
     float wave = a * .6 + b * .4;
-    base = mix(base * .82, base * 1.16, smoothstep(.25, .8, wave));
-    float line = smoothstep(.045, .0, abs(wave - .52));
-    base += line * vec3(.10, .17, .17);
+    base = mix(base * .82, base * 1.2, smoothstep(.25, .8, wave));
+    base += smoothstep(.045, .0, abs(wave - .52)) * vec3(.10, .17, .17);
     float foam = smoothstep(.62, .95, vKind.z + (b - .5) * .7 + sin(t * .9 + cell.x * 1.7 + cell.y) * .07);
     m = normalize(vec3((a - .5) * .5, 1., (b - .5) * .5));
     vec3 v = normalize(uEye.xyz - vAt), r = reflect(-v, m);
-    float f = .06 + .74 * pow(1. - max(dot(v, m), 0.), 3.);
-    vec3 c = lit(vAt, vec3(0, 1, 0), vec3(0, 1, 0), mix(base, vec3(.86, .97, .95), foam * .75), 0., vec3(0.));
-    r.y = abs(r.y);
-    vec3 mirror = mix(uTop.rgb, uMiddle.rgb, .5) * .55 + sky(vec3(r.x, r.y * .4 - uTop.w + .06, r.z)) * .45;
-    float glint = pow(max(dot(r, uSun.xyz), 0.), 90.) * step(.5, b) * sunlight(vAt, vec3(0, 1, 0));
-    c = mix(c, haze(mirror, vAt), f * (1. - foam)) + uSunColor.rgb * glint * 1.6;
+    float f = .05 + .5 * pow(1. - max(dot(v, m), 0.), 3.);
+    vec3 c = lit(vAt, vec3(0, 1, 0), vec3(0, 1, 0), mix(base, vec3(.86, .97, .95), foam * .75), 0., glow);
+    c += (uAir.rgb * .25 + uHaze.rgb) * f * (1. - foam);
+    c += uSunColor.rgb * pow(max(dot(r, uSun.xyz), 0.), 90.) * step(.5, b) * sunlight(vAt, vec3(0, 1, 0)) * 1.6;
     color = vec4(kept(c), 1.);
     return;
   }
   if (kind == 10) {
     // A waterfall.
-    vec2 cell = floor(vec2(abs(n.x) > .5 ? vHome.z : vHome.x, vHome.y) * vec2(7., 3.5)) / vec2(7., 3.5);
+    vec2 cell = floor(vec2(abs(n.x) > .5 ? vHome.z : vHome.x, vHome.y) * vec2(5., 2.5)) / vec2(5., 2.5);
     float t = uEye.w, w = noise(vec2(cell.x * 5., cell.y * .75 + t * 3.1)) * .6 + noise(vec2(cell.x * 11., cell.y * 1.7 + t * 4.7)) * .4;
-    base = mix(base, vec3(.88, .98, 1.), smoothstep(.42, .74, w + smoothstep(-9., -20., vHome.y) * .3));
-    color = vec4(kept(lit(vAt, normalize(n + vec3(0, .6, 0)), n, base, .5, base * .12)), 1.);
+    base = mix(base, vec3(.88, .98, 1.), smoothstep(.42, .74, w));
+    color = vec4(kept(lit(vAt, normalize(n + vec3(0, .6, 0)), n, base, .5, base * .12 + glow)), 1.);
+    return;
+  }
+  if (kind == 11) {
+    // The project in the middle burns. Slow clouds of light run over it, in blocks.
+    vec3 cell = floor(own * 1.02 + .5), d = normalize(own);
+    float t = uEye.w;
+    float a = noise3(cell * .21 + vec3(t * .11, -t * .07, t * .05)), b = noise3(cell * .47 - vec3(t * .16, t * .1, -t * .13));
+    float heat = smoothstep(.22, .82, a * .62 + b * .38) + (hash3(cell) - .5) * .12;
+    vec3 v = normalize(uEye.xyz - vAt);
+    float rim = pow(1. - max(dot(d, v), 0.), 2.2);
+    vec3 c = mix(uGlow, uHot, clamp(heat, 0., 1.)) * (.85 + .28 * dot(n, v) + heat * .35) + uGlow * rim * .9;
+    color = vec4(kept(c * vKind.x), 1.);
     return;
   }
 
-  if (uWave.w > 0. && (kind == 1 || kind == 4 || kind == 3)) {
-    // In the fog nothing grows: trampled soil, dry leaves and dust on the roads.
-    float soil = noise(vAt.xz * .33) * .6 + noise(vAt.xz * 1.1 + 7.) * .4;
-    vec3 dry = kind == 1 ? mix(vec3(.13, .078, .045), vec3(.27, .19, .10), soil) : kind == 4 ? mix(base, vec3(.23, .15, .07), .8) : base * .74;
-    base = mix(base, dry, uWave.w * (1. - clear(vAt)));
-  }
   if (kind == 1) {
-    // Grass on top, with an edge that hangs over the soil.
-    float h = hash(floor(uv * 7.));
+    // Ground with something that grows on it, and hangs a little over the soil.
+    float h = hash(floor(uv * 5.));
     if (n.y > .5) base *= 1. + near * (h > .86 ? .08 : h < .14 ? -.06 : 0.);
     else {
-      float drop = .13 + .17 * hash(vec2(floor(uv.x * 6.), 3.));
+      float drop = .16 + .2 * hash(vec2(floor(uv.x * 4.), 3.));
       float soil = step(drop, vHalf.y - vIn.y);
-      float layer = hash(floor(uv * vec2(4., 6.)));
-      base = mix(base * .9, vec3(.215, .108, .055) * (.92 + .16 * layer), soil);
+      float layer = hash(floor(uv * vec2(3., 4.)));
+      base = mix(base * .92, base * vec3(.6, .5, .56) * (.92 + .16 * layer), soil);
     }
   } else if (kind == 2) {
     // Planks along the longer side.
@@ -302,25 +337,21 @@ void main() {
     float h = hash(floor(uv * 6.) + floor(vHome.y * 2.));
     base *= 1. + near * ((h - .5) * .09 + step(.94, h) * .12);
   } else if (kind == 5) {
-    // Roof tiles. The visitor may want another color, and it runs over the island as well.
-    float l = .45 + dot(base, vec3(.4, .5, .3)) * 2.2, d = length(vAt.xz - uWave.xy) - uRoof.w;
-    vec3 was = mix(base, uRoofWas.rgb * l, uRoofWas.w), next = uRoof.r < 0. ? base : uRoof.rgb * l;
-    base = mix(next, was, uRoof.w > 0. ? smoothstep(-1.4, 0., d) : 1.);
-    if (uRoof.w > 0.) glow += vec3(.7, 1., .5) * exp(-d * d * .7) * .9;
+    // Roof tiles.
     vec2 s = uv * vec2(2.7, 3.);
     s.x += .5 * mod(floor(s.y), 2.);
     base *= 1. + near * ((hash(floor(s)) - .5) * .1 - smoothstep(.36, .5, abs(fract(s.x) - .5)) * .1);
   } else if (kind == 6) {
     // Rock.
-    float h = hash(floor(uv * vec2(2.1, 2.7))), f = hash(floor(uv * 6.));
-    base *= 1. + (h - .5) * .16 + near * (f - .5) * .06;
+    float h = hash(floor(uv * vec2(1.6, 2.1))), f = hash(floor(uv * 5.));
+    base *= 1. + (h - .5) * .14 + near * (f - .5) * .05;
   } else if (kind == 7) {
     // Snow.
     base *= 1. + near * step(.97, hash(floor(uv * 8.))) * .25;
   } else if (kind == 8) {
     // A screen: lines that run over it.
     float row = floor(uv.y * 8.);
-    glow = base * (.55 + .45 * step(.4, noise(vec2(uv.x * 3. + uEye.w * (hash(vec2(row, 1.)) + .4) * 3., row * 7.)))) * .8;
+    glow += base * (.55 + .45 * step(.4, noise(vec2(uv.x * 3. + uEye.w * (hash(vec2(row, 1.)) + .4) * 3., row * 7.)))) * .8;
   }
   // A little lighter at the top of each side, as if the light came around the corner.
   if (kind < 12 && abs(n.y) < .5) base *= 1. + .07 * vIn.y / max(vHalf.y, .2);
@@ -336,6 +367,7 @@ void main() {
   base *= 1. + .13 * max(max(abs(k.x), abs(k.y)), abs(k.z)) * round_;
   n = turned(vTurn, n);
   m = turned(vTurn, m);
+  base *= 1. + uTone.y * .35;
   glow += base * vKind.x * 3.2 + (base * 1.4 + .25) * vSide.w;
   color = vec4(kept(lit(vAt, m, n, base, shine, glow)), 1.);
 }
@@ -347,11 +379,11 @@ void main() {
    */
   const spriteVertex = `
 ${frame}
+${planet}
 #ifndef DEPTH
-${sky}
 ${light}
 #endif
-layout(location = 0) in vec4 aAt;    // where the feet are, w: size of one pixel
+layout(location = 0) in vec4 aAt;    // where the feet are, counted from the middle of the planet, w: size of one pixel
 layout(location = 1) in vec4 aLook;  // pose, turn of the paper, squeeze, lean
 layout(location = 2) in vec4 aMore;  // jump, glow
 uniform vec4 uFace;                  // to the right: x and z, w: how much longer it gets
@@ -370,7 +402,7 @@ void main() {
   vec2 p = vec2((c.x - .5) * 32. * aLook.y * (2. - aLook.z), (c.y * 32. - 1.) * aLook.z);
   float s = sin(aLook.w), k = cos(aLook.w);
   p = vec2(k * p.x + s * p.y, k * p.y - s * p.x) * aAt.w;
-  vec3 right = vec3(uFace.x, 0., uFace.y), feet = aAt.xyz + vec3(0., aMore.x, 0.);
+  vec3 right = vec3(uFace.x, 0., uFace.y), feet = aAt.xyz + uHere.xyz + vec3(0., aMore.x, 0.);
   vec3 world = feet + right * p.x + uUp * p.y * uFace.w;
 #ifdef DEPTH
   gl_Position = uShade * vec4(world, 1.);
@@ -378,34 +410,29 @@ void main() {
 #else
   gl_Position = uView * vec4(world, 1.);
   // One light for the whole figure, a little darker at the feet.
-  vec3 at = feet + vec3(0., aAt.w * (c.y > .5 ? 17. : 5.), 0.);
+  vec3 at = feet + vec3(0., aAt.w * (c.y > .5 ? 17. : 5.), 0.), own = at - uHere.xyz;
   vec3 v = uEye.xyz - at;
   float sun = sunlight(at + uSun.xyz * .3, vec3(0.));
-  vec2 q = at.xz * .035 + uEye.w * vec2(.012, .007);
-  sun *= mix(1., smoothstep(.3, .62, noise(q) * .65 + noise(q * 2.7) * .35), uAbove.w);
-  vec3 uvw = (at + vec3(0., uVolume.w * .4, 0.) - uVolume.xyz) / uVolumeSize.xyz;
-  vec3 in3 = smoothstep(vec3(0.), vec3(.04), uvw) * smoothstep(vec3(1.), vec3(.96), uvw);
-  float inside = in3.x * in3.y * in3.z;
-  vec4 around3 = textureLod(uLight, clamp(uvw, 0., 1.), 0.);
-  if (uWave.w > 0.) around3 = mix(textureLod(uMess, clamp(uvw, 0., 1.), 0.), around3, ordered(at.xz));
-  float open = mix(1., around3.a, inside);
+  vec4 near = nearby(own, vec3(0., .5, 0.), ordered(own));
   float facing = dot(normalize(v.xz + .0001), normalize(uSun.xz + .0001));
-  vec3 sum = mix(uBelow.rgb, uAbove.rgb, .8) * (.3 + .85 * open)
+  vec3 sum = mix(uBelow.rgb, uAbove.rgb, .8) * (.45 + .85 * near.a)
     + uSunColor.rgb * sun * (.62 + .26 * facing)
-    + around3.rgb * around3.rgb * 5. * uSun.w * inside * 1.1;
+    + near.rgb * 1.1;
+  vec3 to = uStar.xyz - at;
+  float l = length(to);
+  sum += uStarColor.rgb * max(1. - l / uStar.w, 0.) * (.3 + .2 * dot(normalize(v), to / l));
   for (int j = 0; j < 4; j++) {
     if (uPoint[j].w <= 0.) continue;
-    float near = max(1. - length(uPoint[j].xyz - at) / uPoint[j].w, 0.);
-    sum += uPointColor[j].rgb * near * near * .85;
+    float n = max(1. - length(uPoint[j].xyz - at) / uPoint[j].w, 0.);
+    sum += uPointColor[j].rgb * n * n * .85;
   }
-  vLight = sum * (c.y > .5 ? 1.04 : .8);
-  // The edge that looks at the sun gets a line of light, more of it when the sun is behind.
+  vLight = sum * (c.y > .5 ? 1.04 : .8) * (1. + uTone.y * .35);
+  // The edge that looks at the light gets a line of it, more of it when the light is behind.
   vec2 way = vec2(dot(uSun.xyz, right), dot(uSun.xyz, uUp));
   way /= max(length(way), .001);
   vWay = vec3(way.x * (aLook.y < 0. ? -1. : 1.), -way.y, aMore.y);
   vRim = uSunColor.rgb * sun * (.15 - .1 * facing) + uAbove.rgb * .05;
-  float far = length(v), f = 1. - exp(-max(far - uDeep.w, 0.) * uLow.w);
-  vHaze = vec4(sky(-v / far), max(f, smoothstep(-5., -44., at.y) * .82));
+  vHaze = vec4(uHaze.rgb, 1. - exp(-max(length(v) - uAbove.w, 0.) * uHaze.w));
 #endif
 }
 `
@@ -437,49 +464,6 @@ in vec2 vTexel;
 void main() { if (texture(uSheet, vTexel / vec2(textureSize(uSheet, 0))).a < .5) discard; }
 `
 
-  /** The sea of clouds below the village: columns that grow and sink with the wind. */
-  const cloudVertex = `
-${frame}
-${sky}
-uniform vec4 uCloud;                 // x: height, y: size of a column, z: columns in a row, w: how much
-uniform vec4 uCloudAt;               // middle
-uniform vec3 uCloudLit, uCloudDark;
-out vec3 vColor;
-float puff(vec2 c) {
-  vec2 p = c * .034 + uEye.w * vec2(.010, .004);
-  float n = noise(p) * .56 + noise(p * 2.3 + 5.) * .29 + noise(p * 5.1 + 11.) * .15;
-  return smoothstep(.34, .84, n);
-}
-void main() {
-  int row = int(uCloud.z);
-  vec2 cell = vec2(gl_InstanceID % row, gl_InstanceID / row) - .5 * uCloud.z + floor(uCloudAt.xz / uCloud.y);
-  vec2 at = cell * uCloud.y;
-  float n = puff(at), h = floor(n * 15. * uCloud.w / .9) * .9;
-  float slope = n - puff(at + normalize(uSun.xz + .001) * 5.);
-  vec3 toward = uEye.xyz - vec3(at.x, uCloud.x + h, at.y);
-  int axis = gl_VertexID / 6, i = gl_VertexID % 6;
-  vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : -1., i == 2 || i == 4 || i == 5 ? 1. : -1.);
-  vec3 p, s = vec3(0.);
-  if (axis == 0) { s.x = sign(toward.x); p = vec3(s.x, c); }
-  else if (axis == 1) { s.y = 1.; p = vec3(c.y, 1., c.x); }
-  else { s.z = sign(toward.z); p = vec3(c, s.z); }
-  vec3 world = vec3(at.x + p.x * uCloud.y * .5, p.y > 0. ? uCloud.x + h : uCloud.x - 14., at.y + p.z * uCloud.y * .5);
-  gl_Position = uView * vec4(world, 1.);
-  float bright = clamp(n * .85 + slope * 2.4 + .12, 0., 1.) * (axis == 1 ? 1. : .55 + .4 * max(dot(s, uSun.xyz), 0.));
-  vec3 base = mix(uCloudDark, uCloudLit, bright);
-  if (p.y < 0.) base = uCloudDark * .8;
-  vec3 d = world - uEye.xyz;
-  float far = length(d), f = 1. - exp(-max(far - uDeep.w - uCloudAt.w, 0.) * uLow.w * 1.5);
-  vColor = mix(base, sky(d / far), clamp(max(f, 1. - smoothstep(.02, .2, n)), 0., 1.));
-}
-`
-  const cloudFragment = `
-${keep}
-in vec3 vColor;
-out vec4 color;
-void main() { color = vec4(kept(vColor), 1.); }
-`
-
   const cover = `
 out vec2 uv;
 void main() {
@@ -487,26 +471,145 @@ void main() {
   gl_Position = vec4(uv * 2. - 1., .99999, 1.);
 }
 `
+  /** The clouds between the stars, painted once all around. Later every picture takes its part from it. */
+  const spaceFragment = `
+${frame}
+in vec2 uv;
+out vec4 color;
+float cloud(vec3 p) {
+  float s = 0., a = .5;
+  for (int i = 0; i < 5; i++) {
+    s += a * noise3(p);
+    p = p * 2.03 + vec3(1.7, 9.2, 3.1);
+    a *= .5;
+  }
+  return s / .97;
+}
+void main() {
+  float az = (uv.x - .5) * 6.2831853, el = (uv.y - .5) * 3.1415927;
+  vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
+  float w = cloud(d * 2.1 + 3.), v = cloud(d * 2.6 - 7.);
+  // A river of light goes across the sky.
+  float h = dot(d, normalize(vec3(-.42, .8, .3))) + .18 + (w - .5) * .62;
+  float band = exp(-h * h * 9.), wide = exp(-h * h * 2.6);
+  float a = cloud(d * 3.2 + w * 1.7), b = cloud(d * 6.1 + a * 1.9 + 11.), dust = cloud(d * 5.2 + v * 1.4 + 23.);
+  vec3 c = vec3(.0052, .0088, .0265);
+  c += vec3(.010, .017, .052) * wide * (.4 + a);
+  c += vec3(.085, .032, .190) * smoothstep(.40, .86, a) * wide;
+  c += vec3(.012, .120, .150) * smoothstep(.46, .90, b) * band * 1.25;
+  c += vec3(.300, .075, .110) * smoothstep(.56, .88, a * .55 + v * .5) * band * .62;
+  c += vec3(.28, .24, .34) * pow(smoothstep(.48, .92, b * .6 + a * .42), 2.) * band * .55;
+  c *= 1. - smoothstep(.46, .74, dust) * .72 * wide;
+  color = vec4(sqrt(c), 1.);
+}
+`
   const skyFragment = `
 ${frame}
 ${keep}
-${sky}
+uniform sampler2D uSpace;
+uniform vec4 uGalaxy;    // where a far galaxy is, w: its size
+uniform vec4 uDisc;      // what is above it, w: brightness
 in vec2 uv;
 out vec4 color;
+/** Stars in small squares, as everything here. */
+vec3 stars(vec2 s, float few, float size, float px) {
+  vec2 cell = floor(s), f = s - cell;
+  float h = hash(cell + 40.);
+  if (h < few) return vec3(0.);
+  vec2 at = vec2(hash(cell + 7.), hash(cell + 13.)) * .6 + .2;
+  float big = size * (.5 + 1.1 * pow(hash(cell + 3.), 3.)), real = max(big, px * .62);
+  float r = max(abs(f.x - at.x), abs(f.y - at.y));
+  float b = (1. - smoothstep(real - px * .5, real + px * .5, r)) * min(1., big * big / (real * real));
+  float k = hash(cell + 21.);
+  vec3 tone = k < .55 ? vec3(.82, .9, 1.15) : k < .82 ? vec3(1.1, 1., .86) : k < .93 ? vec3(1.1, .74, .6) : vec3(.62, 1.1, .96);
+  return tone * b * (.62 + .38 * sin(uEye.w * (.7 + h * 2.6) + h * 90.));
+}
+/** Another galaxy, far away. It turns, and it is made of squares that lie in its plane. */
+vec3 galaxy(vec3 d) {
+  float side = dot(d, uDisc.xyz), k = dot(uGalaxy.xyz, uDisc.xyz) / side;
+  if (dot(d, uGalaxy.xyz) < .8 || k <= 0. || k > 6.) return vec3(0.);
+  vec3 p = d * k - uGalaxy.xyz, e = normalize(cross(uDisc.xyz, vec3(.31, .2, .93)));
+  vec2 g = vec2(dot(p, e), dot(p, cross(uDisc.xyz, e))) / uGalaxy.w;
+  float r = length(g);
+  if (r > 1.3) return vec3(0.);
+  float a = uEye.w * .012, s = sin(a), q = cos(a);
+  g = vec2(q * g.x - s * g.y, s * g.x + q * g.y);
+  vec2 cell = floor(g * 58.), mid = (cell + .5) / 58.;
+  float l = length(mid), arm = .5 + .5 * cos(2. * atan(mid.y, mid.x) + 8.5 * log(l + .09));
+  float body = exp(-l * 3.1) * (.22 + .78 * arm * arm) * smoothstep(1.2, .45, l);
+  float soft = exp(-r * 3.4) * smoothstep(1.3, .2, r);
+  vec3 tone = mix(mix(vec3(.22, .5, 1.1), vec3(.9, .42, .95), smoothstep(.2, .8, arm)), vec3(1.2, .82, .5), exp(-l * 6.));
+  float h = hash(cell + 71.);
+  vec3 c = tone * (soft * .26 + body * (.35 + 1.5 * h * h));
+  c += tone * step(.93, h) * body * 2.4 * (.6 + .4 * sin(uEye.w * (1. + h * 3.) + h * 50.));
+  return c + vec3(1.3, .98, .66) * (exp(-r * r * 150.) * 1.5 + exp(-r * 15.) * .5);
+}
 void main() {
   vec4 a = uBack * vec4(uv * 2. - 1., 1., 1.);
   vec3 d = normalize(a.xyz / a.w - uEye.xyz);
-  vec3 c = sky(d);
-  float e = d.y + uTop.w;
-  // Stars in small squares, as everything here.
-  if (uSunColor.w > 0.) {
-    vec2 s = vec2(atan(d.x, -d.z), e) * 95.;
-    vec2 cell = floor(s), in_ = abs(fract(s) - .5);
-    float h = hash(cell + 40.), size = .06 + .12 * hash(cell + 3.);
-    float star = step(.955, h) * step(max(in_.x, in_.y), size) * (.6 + .4 * sin(uEye.w * (1. + h * 3.) + h * 60.));
-    c += star * uSunColor.w * smoothstep(-.02, .22, e) * vec3(.9, .95, 1.1);
-  }
+  vec2 way = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1., 1.)));
+  vec3 c = textureLod(uSpace, way / vec2(6.2831853, 3.1415927) + .5, 0.).rgb;
+  c *= c * mix(vec3(.86, .94, 1.08), vec3(1.16, 1.06, 1.1), uSunColor.w);
+  float px = length(fwidth(d)) * .72;
+  c += stars(way * 118., .955, .085, px * 118.) * .8 * uSun.w;
+  c += stars(way * 47. + 9., .965, .06, px * 47.) * 1.5 * uSun.w;
+  if (uDisc.w > 0.) c += galaxy(d) * uDisc.w;
   color = vec4(kept(c), 1.);
+}
+`
+
+  /** Soft light around round things: the air of a planet, the project in the middle, and lamps of a ship. */
+  const haloVertex = `
+${frame}
+layout(location = 0) in vec4 aAt;    // w: radius
+layout(location = 1) in vec4 aTint;  // w: 0 air, 1 the project, 2 a small light
+out vec2 vQ;
+out vec3 vPlace;
+flat out vec4 vTint;
+flat out vec3 vSun;
+void main() {
+  int i = gl_VertexID;
+  vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : -1., i == 2 || i == 4 || i == 5 ? 1. : -1.);
+  vec4 p = uView * vec4(aAt.xyz, 1.);
+  vec3 x = vec3(uView[0][0], uView[1][0], uView[2][0]), y = vec3(uView[0][1], uView[1][1], uView[2][1]);
+  float size = aAt.w * (aTint.w < .5 ? 1.62 : 1.);
+  p.xy += c * size * vec2(length(x), length(y));
+  gl_Position = p;
+  vQ = c * (aTint.w < .5 ? 1.62 : 1.);
+  vPlace = vec3(p.xy / p.w * .5 + .5, p.w);
+  vTint = aTint;
+  vec3 to = aTint.w < .5 ? uSun.xyz : vec3(0., 0., 1.);
+  vSun = vec3(dot(normalize(x), to), dot(normalize(y), to), aAt.w);
+}
+`
+  const haloFragment = `
+uniform sampler2D uDepth;
+uniform vec4 uLens;
+uniform vec2 uSize;
+in vec2 vQ;
+in vec3 vPlace;
+flat in vec4 vTint;
+flat in vec3 vSun;
+out vec4 color;
+float away(float d) { return 2. * uLens.z * uLens.w / (uLens.w + uLens.z - (2. * d - 1.) * (uLens.w - uLens.z)); }
+void main() {
+  float r = length(vQ), a = 0., far = away(texture(uDepth, gl_FragCoord.xy / uSize).r), z = vPlace.z;
+  if (vTint.w < .5) {
+    float side = .5 + .5 * dot(vQ / max(r, .01), normalize(vSun.xy + .0001));
+    a = (r > .985 ? exp(-(r - .985) * 8.5) * smoothstep(1.6, 1.25, r) : smoothstep(.55, .985, r) * .5) * (.16 + .84 * side * side);
+    // Only what is behind the planet gets this light, and the planet itself not at all.
+    a *= smoothstep(z - .2 * vSun.z, z + .9 * vSun.z, far);
+  } else if (vTint.w < 1.5) {
+    float l = max(1. - r, 0.);
+    a = l * l * l * .34 + exp(-r * 10.) * .5;
+    // It shines around the star. What stands in front of it, and the star itself, stay clear.
+    a *= smoothstep(z - 12., z + 26., far) * .86 + .14;
+  } else {
+    float l = max(1. - r, 0.);
+    a = l * l * l;
+    a *= smoothstep(z - 1.2, z + .2, far);
+  }
+  color = vec4(vTint.rgb * a, 1.);
 }
 `
 
@@ -622,7 +725,8 @@ uniform sampler2D uImage;
 uniform vec4 uFocus;     // distance, strength, most, blur of everything
 in vec2 uv;
 out vec4 color;
-float blur(float z) { return clamp(abs(1. - uFocus.x / z) * uFocus.y + uFocus.w, 0., uFocus.z); }
+// What is closer than the focus gets hardly softer: the ship of the visitor flies there.
+float blur(float z) { return clamp((z < uFocus.x ? (1. - z / uFocus.x) * .5 : 1. - uFocus.x / z) * uFocus.y + uFocus.w, 0., uFocus.z); }
 void main() {
   vec2 px = 1. / vec2(textureSize(uImage, 0));
   float z = away(texture(uDepth, uv).r), own = blur(z);
@@ -640,25 +744,23 @@ void main() {
 }
 `
 
-  /** Rays from the sun: what is bright near it, drawn out away from it. */
+  /** Rays from the project: what is bright there, drawn out away from it. */
   const raysFragment = `
 uniform sampler2D uImage;
-${depthTools}
-uniform vec4 uSource;    // where on the screen, strength
+uniform vec4 uSource;    // where on the screen, strength, and how wide the screen is
 in vec2 uv;
 out vec4 color;
 void main() {
-  vec2 d = (uSource.xy - uv) / 28.;
+  vec2 d = (uSource.xy - uv) / 30.;
   vec2 p = uv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
   vec3 c = vec3(0.);
   float w = 1.;
-  for (int i = 0; i < 28; i++) {
+  for (int i = 0; i < 30; i++) {
     p += d;
-    float free = step(.99999, texture(uDepth, p).r);
-    c += texture(uImage, p).rgb * free * w;
-    w *= .965;
+    c += min(max(texture(uImage, p).rgb - .9, 0.), 3.) * w;
+    w *= .962;
   }
-  color = vec4(c / 28. * uSource.z * smoothstep(1.1, .1, length((uSource.xy - uv) * vec2(1.3, 1.))), 1.);
+  color = vec4(c / 30. * uSource.z * smoothstep(.85, .05, length((uSource.xy - uv) * vec2(uSource.w, 1.)) * .8), 1.);
 }
 `
 
@@ -686,32 +788,21 @@ void main() {
   if (uUse.x > 0.) c *= mix(1., texture(uAo, uv).r, uUse.x);
   if (uUse.y > 0.) {
     float z = away(texture(uDepth, uv).r);
-    float b = clamp(abs(1. - uFocus.x / z) * uFocus.y + uFocus.w, 0., uFocus.z);
+    float b = clamp((z < uFocus.x ? (1. - z / uFocus.x) * .5 : 1. - uFocus.x / z) * uFocus.y + uFocus.w, 0., uFocus.z);
     c = mix(c, texture(uSoft, uv).rgb, smoothstep(.35, 1.5, b));
   }
   c += texture(uBloom, uv).rgb * uGrade.z;
-  if (uUse.z > 0.) c += texture(uRays, uv).rgb;
+  if (uUse.z > 0.) {
+    // Each pixel of the rays looked at other places. Together they are even.
+    vec2 px = 1. / vec2(textureSize(uRays, 0));
+    vec3 r = vec3(0.);
+    for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) r += texture(uRays, uv + (vec2(x, y) + .5) * px).rgb;
+    c += r / 16.;
+  }
   c = film(c * uGrade.x);
   float grey = dot(c, vec3(.2126, .7152, .0722));
   c = max(mix(vec3(grey), c, uGrade.y), 0.);
   c = pow(c, vec3(1. / 2.2));
-  if (uWave.w + uRing.x + uRing.y > 0.) {
-    // Fog lies over everything that nobody leads. The edge of the wave and the circle around the visitor are drawn on
-    // whatever is there: the ground, roofs and hats.
-    float d = texture(uDepth, uv).r;
-    vec4 a = uBack * vec4(vec3(uv, d) * 2. - 1., 1.);
-    vec3 all = a.xyz / a.w;
-    vec2 at = all.xz;
-    float air = step(.99999, d), k = mix(clear(all), 1. - uWave.w, air);
-    float g = dot(c, vec3(.2126, .7152, .0722));
-    c = mix(mix(vec3(g), c, .3) * vec3(.7, .73, .92) + vec3(.012, .018, .05), c, k);
-    float r = length(at - uWave.xy) - uWave.z;
-    float edge = exp(-r * r * .9) + exp(-r * r * .09) * .3 + (r < 0. ? exp(r * .3) * .22 : 0.);
-    c += vec3(.62, 1., .3) * edge * uRing.x * (1. - air);
-    vec2 to = at - uLead.xy;
-    float l = length(to) - uLead.z * .8, dash = smoothstep(.12, .2, abs(fract(atan(to.y, to.x) * 2.546 + uEye.w * .22) - .5));
-    c += vec3(.62, 1., .3) * (smoothstep(.17, .05, abs(l)) * dash * .75 + exp(-l * l * 1.6) * .1) * uRing.y * (1. - air) * smoothstep(-3.4, -.9, all.y);
-  }
   vec2 q = uv - .5;
   c *= 1. - dot(q, q) * uGrade.w;
   // A little night behind the words, on the side where they are. It is dark enough where they begin.
@@ -724,12 +815,6 @@ void main() {
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
   color = vec4(c, 1.);
 }
-`
-  const copyFragment = `
-uniform sampler2D uImage;
-in vec2 uv;
-out vec4 color;
-void main() { color = texture(uImage, uv); }
 `
   const none = 'void main() {}'
 
@@ -772,8 +857,7 @@ void main() {
 `
 
   return {
-    boxVertex, boxFragment, spriteVertex, spriteFragment, spriteShade, cloudVertex, cloudFragment, cover, skyFragment, aoFragment,
-    aoBlur, evenFragment, downFragment, upFragment, lensFragment, raysFragment, lastFragment, copyFragment, none, plateVertex,
-    plateFragment,
+    boxVertex, boxFragment, spriteVertex, spriteFragment, spriteShade, cover, spaceFragment, skyFragment, haloVertex, haloFragment,
+    aoFragment, aoBlur, evenFragment, downFragment, upFragment, lensFragment, raysFragment, lastFragment, none, plateVertex, plateFragment,
   }
 })()

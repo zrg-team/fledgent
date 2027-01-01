@@ -18,7 +18,7 @@ const { outputFiles } = await build({
 const { figure, roles, sprites, dyes, PARTS } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 )
-const COUNT = 216,
+const COUNT = 48,
   SIZE = 28
 const palette = ['#ff9471', '#ffda71', '#8ee68a', '#69e0c8', '#8fcdff', '#cc9bff', '#f8a8ce', '#f3c584']
 const shapes = Object.keys(sprites)

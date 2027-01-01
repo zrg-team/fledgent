@@ -1,50 +1,47 @@
 /**
- * The small window of the chapter "One place". It shows the village the way the app shows a project: its tasks, who is
- * running, what everybody remembers and what they can do. Whatever one does in it happens in the village.
+ * The small window of the chapter "One window". It shows the star system the way the app shows a project: its tasks, who
+ * is running, what everybody remembers and what they can do. Whatever one does in it happens in the system.
  */
-Fl.panel = ({ stage, story, phone, paint }) => {
-  const { h, number } = Fl.ui
+Fl.panel = ({ stage, story, phone }) => {
+  const { h } = Fl.ui
   const S = Fl.signs.all,
     sound = Fl.sound,
     box = document.querySelector('#panel'),
-    /** Without a village the window still works, only nobody runs. */
+    /** Without a star system the window still works, only nobody runs. */
     lives = () => !!stage && !stage.state.tired
   const sign = (i, size = 44) => Fl.signs.canvasOf(S[i], size)
   const wait = (ms, fn) => setTimeout(fn, ms)
 
-  // ---- The village -------------------------------------------------------------------------------------------------
-  /** Somebody with this sign who can be seen, close to the flag if possible. */
-  function somebody(i) {
-    const { army, flag } = stage
-    let best = null,
-      low = 1e9
-    for (const s of army.squads) {
-      if (s.islet || (i != null && s.sign !== i)) continue
-      const b = s.bearer,
-        p = stage.where([b.x, b.y + 1, b.z])
-      if (!p || p[0] < 40 || p[0] > innerWidth - 40 || p[1] < 90 || p[1] > innerHeight - 60) continue
-      const far = Math.hypot(b.x - flag.x, b.z - flag.z)
-      if (far < low) {
-        low = far
-        best = b
-      }
-    }
-    return best
+  // ---- The star system -----------------------------------------------------------------------------------------------
+  /** One planet from close by, beside the window. */
+  const near = (i) => {
+    const v = story.views[i]
+    return { on: i, at: [0, 7.4 + (v.up ?? 0), 0], yaw: v.yaw, pitch: v.pitch + 0.03, far: story.tall ? 80 : 70, shift: story.tall ? [0, 0.4] : [-0.33, -0.08], blur: 0.9 }
   }
-  function say(i, text, more = {}) {
+  let back = 0
+  /** The whole system for some seconds, because something happens there. */
+  function peek(ms) {
+    clearTimeout(back)
+    story.see(null)
+    back = wait(ms, () => places[view] != null && story.see(near(places[view])))
+  }
+  /** Somebody with this sign on this planet, or on any other. */
+  function say(i, text, { on, ...more } = {}) {
     if (!lives()) return
-    const b = somebody(i) ?? somebody()
-    if (b) stage.talk.say(() => stage.head(b, 0.9), text, { sign: i ?? b.sign, ms: 2600, ...more })
+    for (const p of on != null ? [stage.planets[on]] : [...stage.planets].sort(() => Math.random() - 0.5)) {
+      const b = p.people.bits.find((b) => b.sign === i)
+      if (b && stage.say(p.i, p.people.bits.indexOf(b), text, { ms: 2800, ...more })) return
+    }
   }
 
   // ---- Tasks -------------------------------------------------------------------------------------------------------
   const LANES = ['To do', 'In progress', 'Done']
   const tasks = [
-    { text: 'Turn on the lights', back: 'Let the sun rise', at: 0, run: (on) => story?.hour(on ? 4 : null), says: ['Click. Click. Click.', 'Good morning again!'] },
-    { text: 'Throw a party', back: 'Another party', at: 0, run: () => stage.party(16), says: ['Cake is a dependency.', 'Again? Again!'] },
-    { text: 'Build it in gold', back: 'Take the gold off', at: 0, run: (on) => paint(on ? 'Gold' : 'As it was'), says: ['Shiny! It costs nothing.', 'It was heavy, anyway.'] },
-    { text: 'Water the tree', at: 1, sign: 5, run: () => (Fl.places.grown = Math.min(1, Fl.places.grown + 0.16)) },
-    { text: 'Turn the houses over', at: 2, sign: 1 },
+    { text: 'Throw a party', back: 'Another party', at: 0, run: () => stage.party(10), says: ['Cake is a dependency.', 'Again? Again!'] },
+    { text: 'Call the comet', back: 'One more comet', at: 0, run: () => stage.space.call(stage.state.seconds), says: ['It is on its way.', 'It said: fine, once more.'] },
+    { text: 'Launch the rocket', back: 'Launch it again', at: 0, run: () => stage.planets[3].scene.launch(stage.state.seconds), says: ['Three, two, one …', 'It knows the way by now.'] },
+    { text: 'Water the garden', at: 1, sign: 2, run: () => stage.planets[5].people.bits.forEach((b) => (b.hop = 1)) },
+    { text: 'Close the bridge', at: 2, sign: 1 },
   ]
   const lanes = LANES.map((name) => {
       const count = h('small'),
@@ -78,14 +75,14 @@ Fl.panel = ({ stage, story, phone, paint }) => {
   }
   function start(t) {
     // The next one takes it, whichever harness that is.
-    t.sign = [0, 1, 2, 8, 11, 4, 16][hands++ % 7]
+    t.sign = hands++ % 3
     t.at = 1
     draw()
     sound.play('hop')
     say(t.sign, 'On it.')
-    wait(700, () => lives() && story.peek(4.6))
+    wait(700, () => lives() && peek(5600))
     wait(1200, () => {
-      if (lives()) t.run(!t.turned)
+      if (lives()) t.run()
       sound.play('work')
     })
     wait(2000, () => say(t.sign, t.says[t.turned ? 1 : 0], { ms: 3200 }))
@@ -119,30 +116,31 @@ Fl.panel = ({ stage, story, phone, paint }) => {
 
   // ---- Running -----------------------------------------------------------------------------------------------------
   const runs = [
-    { sign: 0, text: 'Carries bricks to the library', from: 252 },
-    { sign: 2, text: 'Checks the bridge. Then checks it again', from: 723 },
-    { sign: 11, text: 'Toasts bread for everybody', from: 95 },
-    { sign: 5, text: 'Waits to be released', from: 5025 },
+    { sign: 0, on: 0, text: 'Builds the second half of the bridge', from: 252 },
+    { sign: 2, on: 3, text: 'Checks the rocket. Then checks it again', from: 723 },
+    { sign: 1, on: 2, text: 'Sorts the cards on the board', from: 95 },
+    { sign: 0, on: 5, text: 'Tells the garden what it has learned', from: 5025 },
   ]
   const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + String(Math.floor(s / 60) % 60) + ':' + String(Math.floor(s) % 60).padStart(2, '0')
   const colors = [
-    ['Blue', '#3f6fe0', 'Blue it is.'],
-    ['Violet', '#7d4fd0', 'Very royal.'],
-    ['Red', null, 'Back to red. A classic.'],
+    ['Blue', '#62a8ff', 'blue', 'Blue it is. Very cool, and very hot.'],
+    ['Violet', '#b77aff', 'violet', 'Very royal.'],
+    ['Gold', '#ffb45c', 'gold', 'Back to gold. A classic.'],
   ]
-  const asked = h('p', h('b', 'Codex'), h('span', 'Which color should the roofs get?'))
+  const asked = h('p', h('b', 'Codex'), h('span', 'Which color should your star have?'))
   const running = h(
     'div.rows.running',
     h(
       'div.row.asks',
       sign(1),
       asked,
-      h('div.choices', { role: 'group', 'aria-label': 'Color of the roofs' }, colors.map(([name, hex, answer]) =>
-        h('button', { type: 'button', style: `--c:${hex ?? '#e2503f'}`, onclick: () => {
+      h('div.choices', { role: 'group', 'aria-label': 'Color of your star' }, colors.map(([name, hex, tone, answer]) =>
+        h('button', { type: 'button', style: `--c:${hex}`, onclick: () => {
           asked.lastChild.textContent = `${answer} Or rather another one?`
           sound.play('good')
           if (!lives()) return
-          stage.roofs(hex)
+          peek(5200)
+          stage.tone(tone)
           say(1, answer, { cls: 'good' })
         } }, h('i', { 'aria-hidden': 'true' }), name),
       )),
@@ -151,10 +149,9 @@ Fl.panel = ({ stage, story, phone, paint }) => {
       h('button.row', { type: 'button', onclick: () => {
         sound.play('hop')
         if (!lives()) return
-        const b = somebody(r.sign)
-        if (!b) return
-        for (const o of b.squad.list) o.hop = 1.2
-        say(r.sign, 'Here!')
+        clearTimeout(back)
+        story.see(near(r.on))
+        wait(900, () => say(r.sign, 'Here!', { on: r.on, force: true }))
       } }, sign(r.sign), h('p', h('b', S[r.sign].name), h('span', r.text)), (r.time = h('time', clock(r.from)))),
     ),
   )
@@ -167,7 +164,7 @@ Fl.panel = ({ stage, story, phone, paint }) => {
   // ---- Memory ------------------------------------------------------------------------------------------------------
   const notes = [
     ['The bridge holds 40 Bits. Not 41.', 0],
-    ['The lake was always a lake.', 2],
+    ['The port is 3000. It was always 3000.', 2],
     ['Fridays are for bread, not for releases.', 1],
   ]
   const memory = h(
@@ -175,7 +172,9 @@ Fl.panel = ({ stage, story, phone, paint }) => {
     notes.map(([text, i]) =>
       h('button.row', { type: 'button', onclick: () => {
         sound.play('good')
-        story?.chorus(text)
+        if (!lives()) return
+        peek(5200)
+        wait(700, () => story.chorus(text))
       } }, sign(i), h('p', h('b', text), h('span', `Written down by ${S[i].name}. Everybody knows it.`)), h('em', 'Ask them')),
     ),
   )
@@ -184,7 +183,7 @@ Fl.panel = ({ stage, story, phone, paint }) => {
   const skills = [
     { name: 'Build bridges', stage: 2 },
     { name: 'Make coffee', stage: 0, without: 4, with: 9, says: 'I can make coffee now.' },
-    { name: 'Park a dragon', stage: 0, without: 1, with: 8, says: 'The dragon is parked.' },
+    { name: 'Land a rocket', stage: 0, without: 1, with: 8, says: 'We can land it now.' },
   ]
   /** One row. It is made anew when something happens to it, and the others stay as they are. */
   function row(s) {
@@ -220,15 +219,17 @@ Fl.panel = ({ stage, story, phone, paint }) => {
     s.stage = 2
     row(s)
     sound.play('done')
-    Fl.places.grown = Math.min(1, Fl.places.grown + 0.28)
     if (!lives()) return
-    const [, , , tree] = Fl.places.at
-    stage.sparks.burst(tree.x, 8, tree.z, ['#dcff8c', '#79e2c1', '#ffffff', '#ffd45c'], { count: 70, speed: 9, up: 3, life: 1.4, glow: 0.6, size: 0.2 })
-    story.chorus(s.says)
+    const [x, y, z] = stage.planets[5].at
+    stage.sparks.burst(x, y + 20, z, ['#dcff8c', '#79e2c1', '#ffffff', '#ffd45c'], { count: 70, speed: 9, up: 3, life: 1.4, glow: 0.6, size: 0.24 })
+    wait(900, () => peek(5200))
+    wait(1600, () => story.chorus(s.says))
   }
 
   // ---- The window --------------------------------------------------------------------------------------------------
   const views = { tasks: ['Tasks', board], running: ['Running', running], memory: ['Memory', memory], skills: ['Skills', learned] }
+  /** The planet that belongs to each view. */
+  const places = { tasks: 2, running: 4, memory: 1, skills: 5 }
   let view = 'tasks'
   const name = h('b', 'your-project')
   const tabs = h(
@@ -243,12 +244,15 @@ Fl.panel = ({ stage, story, phone, paint }) => {
       views[k][1].inert = k !== id
       views[k][1].classList.toggle('on', k === id)
     })
-    story?.see(id)
-    if (!quiet) sound.play('hop')
+    if (quiet) return
+    sound.play('hop')
+    if (!lives()) return
+    clearTimeout(back)
+    story.see(near(places[id]))
   }
   for (const [, el] of Object.values(views)) el.classList.add('view')
   box.append(
-    h('div.bar', h('img', { src: 'bit.svg', width: 22, height: 22, alt: '' }), name, h('span', phone ? '17 harnesses' : `${number(stage?.army.size ?? 2400)} Bits · 17 harnesses`)),
+    h('div.bar', h('img', { src: 'bit.svg', width: 22, height: 22, alt: '' }), name, h('span', phone ? '3 clients' : '3 clients · 6 planets')),
     tabs,
     h('div.views', board, running, memory, learned),
   )

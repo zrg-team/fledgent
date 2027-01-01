@@ -486,9 +486,6 @@
 .win button.obPlate > .ico {
   color: inherit;
 }
-.win .obAdd .obPlate {
-  box-shadow: none;
-}
 .win .obFuture .obName b {
   font-weight: 500;
 }
@@ -883,4 +880,8 @@
   .osBack {
     animation: none !important;
   }
+}
+/* On a phone this line has little room, and it has to be read. */
+.win .obBubble[data-tone='good'] .obFrom {
+  white-space: normal;
 }

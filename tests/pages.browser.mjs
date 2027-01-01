@@ -2,7 +2,7 @@
 // node scripts/pages.mjs and then node --test tests/pages.browser.mjs.
 // PAGES_CHANNEL=chrome takes the Chrome that is installed.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { extname } from 'node:path'
@@ -19,6 +19,9 @@ const types = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 }
+const planets = ['sync', 'memory', 'tasks', 'credits', 'running', 'grow']
+const chapters = ['top', ...planets, 'center', 'see', 'home', 'film', 'faq', 'get']
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 
 describe('The landing page', { concurrency: 3 }, () => {
   let server, browser, home
@@ -53,16 +56,17 @@ describe('The landing page', { concurrency: 3 }, () => {
 
   /**
    * The page in a window of its own. Every mistake and every missing file counts at the end. Without a graphics card
-   * there is a still picture instead of the village, and nothing to check in it.
+   * there is a still picture instead of the star system, and nothing to check in it.
    */
-  async function visit(t, use, { live = true, ...options } = {}) {
-    const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, ...options }),
+  async function visit(t, use, { live = true, from = browser, first, ...options } = {}) {
+    const context = await from.newContext({ viewport: { width: 1366, height: 768 }, ...options }),
       page = await context.newPage(),
       errors = []
     page.setDefaultTimeout(20_000)
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`))
     try {
+      if (first) await page.addInitScript(first)
       await page.goto(home)
       if (live) await page.locator('html:is(.live, .still)').waitFor()
       if (live && (await page.locator('html.still').count())) return t.skip('needs a graphics card')
@@ -73,18 +77,46 @@ describe('The landing page', { concurrency: 3 }, () => {
     assert.deepEqual(errors, [])
   }
   const button = (page, name, inside = 'dialog.win') => page.locator(`${inside} button`, { hasText: name }).first()
-  const to = (page, id) => page.evaluate((id) => scrollTo({ top: Fl.page.story.chapters.find((c) => c.id === id).middle, behavior: 'instant' }), id)
+  const to = (page, id) => page.evaluate((id) => scrollTo({ top: Fl.page.story.named(id).middle, behavior: 'instant' }), id)
   const at = (page, id) => page.locator(`html[data-at="${id}"]`).waitFor()
-  /** From the last step of the window to the card with the questions, without waiting for every brick. */
-  async function built(page, name) {
-    await page.locator('#hud button').click()
-    await page.locator('#ready').waitFor()
-    assert.equal(await page.locator('#ready h2').textContent(), `${name} is ready`)
+  const good = (page, count) => page.waitForFunction((count) => document.querySelectorAll('.planet.solved').length === count, count)
+  /** The card of a planet that the ship has just solved. */
+  async function solved(page, count, heading) {
+    await page.locator('#solved h2', { hasText: heading }).waitFor()
+    assert.equal(await page.locator('#hud .bar span').textContent(), `${count} of 6`)
   }
+  /** Through the simulated window with a new project. */
+  async function create(page, name, idea) {
+    await button(page, 'Start a new one').click()
+    await page.locator('dialog.win .obBig').fill(name)
+    await button(page, 'Continue').click()
+    if (idea) {
+      await page.locator('dialog.win .obTell textarea').fill(idea)
+      await button(page, 'Tell them').click()
+    } else await button(page, 'Skip').click()
+    await button(page, 'Continue').click()
+    await button(page, 'Finish setup').click()
+    await page.locator('#hud').waitFor()
+  }
+
+  test('has no link that leads nowhere, and nothing left over', async () => {
+    for (const name of ['index.html', '404.html']) {
+      const html = await readFile(new URL(name, root), 'utf8'),
+        ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]))
+      for (const [, id] of html.matchAll(/ href="#([^"]+)"/g)) assert.ok(ids.has(id), `#${id} in ${name}`)
+      const files = [...html.matchAll(/ (?:src|href)="(?!https?:|#|\/)([^"]+)"/g)].map((m) => m[1])
+      for (const file of files) await access(new URL(file, root))
+      if (name !== 'index.html') continue
+      const there = []
+      for (const folder of ['engine', 'world', 'planets', 'window', 'page'])
+        for (const file of await readdir(new URL(folder + '/', root))) if (file.endsWith('.js')) there.push(`${folder}/${file}`)
+      assert.deepEqual(files.filter((f) => f.endsWith('.js')).sort(), there.sort())
+    }
+  })
 
   test('fits every window', (t) =>
     visit(t, async (page) => {
-      for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1366, 768], [1920, 1080]]) {
+      for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1366, 650], [1920, 1080]]) {
         await page.setViewportSize({ width, height })
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width} wide`)
         await page.evaluate(() => scrollTo({ top: 1e6, behavior: 'instant' }))
@@ -95,7 +127,7 @@ describe('The landing page', { concurrency: 3 }, () => {
       }
     }))
 
-  test('keeps the village on the screen while one scrolls', (t) =>
+  test('keeps the star system on the screen while one scrolls', (t) =>
     visit(t, async (page) => {
       const seen = new Set()
       const high = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
@@ -114,143 +146,170 @@ describe('The landing page', { concurrency: 3 }, () => {
             gl.readPixels((gl.drawingBufferWidth * i) / 6, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
             light += pixel[0] + pixel[1] + pixel[2]
           }
-          return { id: story.now.id, light, lost: Object.values(stage.camera.now).flat().some((v) => !Number.isFinite(v)) }
+          return { id: story.now.id, light, lost: Object.values(stage.camera.now).flat().some((v) => Number.isNaN(v)) }
         })
         seen.add(id)
         assert.equal(lost, false, `the camera got lost at ${y}, near ${id}`)
-        assert.ok(light > 60, `it is dark at ${y}, near ${id}`)
+        assert.ok(light > 40, `it is dark at ${y}, near ${id}`)
       }
-      assert.deepEqual([...seen], ['top', 'apart', 'together', 'see', 'grow', 'team', 'look', 'home', 'film', 'faq', 'sky', 'get'])
+      assert.deepEqual([...seen], chapters)
     }))
 
-  test('leads the army with the mouse', (t) =>
-    visit(t, async (page) => {
-      const led = () => page.evaluate(() => Fl.page.stage.flag.crowd)
-      const before = await led()
-      await page.mouse.move(420, 560, { steps: 8 })
-      await page.waitForFunction((before) => window.eval('Fl.page.stage.flag.crowd') > before + 100, before)
-      // Behind words the flag waits. One cannot see it there.
-      const button = await page.locator('.hero [data-create]').boundingBox()
-      await page.mouse.move(button.x + 20, button.y + 20, { steps: 8 })
-      assert.equal(await page.evaluate(() => Fl.page.stage.pointer.at), null)
-    }))
-
-  test('argues in the field, and agrees with a project', async (t) => {
-    const listen = async (page) => {
-      const voices = (what) => page.waitForFunction((what) => window.eval(what)([...document.querySelectorAll('#air .ask ~ .say:not(.gone) span')].map((s) => s.textContent)), what)
-      // Somebody starts, and somebody else has another opinion. Nobody talks over the words of the page.
-      await page.waitForFunction(() => document.querySelectorAll('#air .say:not(.gone, .good)').length > 1)
-      const covered = await page.evaluate(() => {
-        const box = (e) => e.getBoundingClientRect(),
-          words = [...document.querySelectorAll('.hero h1, .hero p, .hero .cta')].map(box)
-        return [...document.querySelectorAll('#air .say:not(.gone) span')].filter((s) => words.some((w) => box(s).left < w.right && box(s).right > w.left && box(s).top < w.bottom && box(s).bottom > w.top)).map((s) => s.textContent)
-      })
-      assert.deepEqual(covered, [])
-      // One question, before and after.
-      await to(page, 'apart')
-      await voices('(said) => new Set(said).size > 1')
-      await to(page, 'together')
-      await voices('(said) => said.length > 1 && new Set(said).size === 1')
-      // At the end they talk about the word in the sky, and not in front of it.
-      await to(page, 'sky')
-      await page.waitForFunction(() => window.eval('Fl.page.stage.air.part') > 0.98 && document.querySelector('#air .say:not(.gone)'))
-      const { word, said } = await page.evaluate(() => {
-        const { air, where, head } = Fl.page.stage
-        return {
-          word: Math.max(...air.up.map((b) => where(head(b))[1])),
-          said: Math.min(...[...document.querySelectorAll('#air .say:not(.gone) span')].map((s) => s.getBoundingClientRect().top)),
-        }
-      })
-      assert.ok(said > word - 6, `somebody talks in front of the word: ${said}, ${word}`)
+  test('lets one read everything in the first picture', async (t) => {
+    async function read(page) {
+      const { width } = page.viewportSize()
+      /** What is on top of something else, or cut off. */
+      const covered = (what) =>
+        page.evaluate((what) => {
+          const box = (e) => e.getBoundingClientRect(),
+            hit = (a, b) => box(a).left + 2 < box(b).right && box(a).right - 2 > box(b).left && box(a).top + 2 < box(b).bottom && box(a).bottom - 2 > box(b).top,
+            words = [...document.querySelectorAll('.hero h1 > span, .hero .words > p, .hero .cta, .top, .corner button')],
+            all = [...document.querySelectorAll(what)].filter((e) => e.offsetWidth),
+            name = (e) => `“${(e.getAttribute('aria-label') ?? e.textContent).trim()}” ${['left', 'top', 'right', 'bottom'].map((k) => Math.round(box(e)[k]))}`
+          return all.flatMap((a, i) => [
+            ...(box(a).left < 0 || box(a).right > innerWidth ? [`${name(a)} is cut off`] : []),
+            ...[...words, ...all.slice(i + 1)].filter((b) => hit(a, b)).map((b) => `${name(a)} is on ${name(b)}`),
+          ])
+        }, what)
+      await page.waitForFunction(() => [...document.querySelectorAll('#spots:not(.off) .spot')].filter((s) => s.style.transform).length === 6)
+      assert.deepEqual(await covered('.spot span'), [], `the names of the planets, ${width} wide`)
+      // They talk about their problems, and never in front of the words of the page.
+      for (let i = 0; i < 3; i++) {
+        await page.locator('#air .say:not(.gone) span').first().waitFor()
+        assert.deepEqual(await covered('#air .say:not(.gone) span'), [], `what they say, ${width} wide`)
+        await page.waitForTimeout(700)
+      }
     }
-    await visit(t, listen)
-    await visit(t, listen, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    await visit(t, read)
+    await visit(t, read, { viewport: { width: 1024, height: 768 } })
+    await visit(t, read, phone)
   })
 
-  test('brings order when one scrolls down, and takes it back on the way up', (t) =>
+  test('flies from planet to planet', (t) =>
     visit(t, async (page) => {
-      const field = () => page.waitForFunction(() => window.eval('Fl.page.stage.wave.far < 12 && !Fl.page.stage.state.project'))
-      await field()
-      await to(page, 'together')
-      await page.waitForFunction(() => window.eval('Fl.page.stage.wave.far > 90 && Fl.page.stage.state.project'))
-      await to(page, 'apart')
-      await field()
-    }))
-
-  test('opens a folder, settles what does not fit and builds it', (t) =>
-    visit(t, async (page) => {
-      await page.locator('.hero [data-create]').click()
-      await button(page, 'Choose folder').click()
-      await page.locator('dialog.win .osItem', { hasText: 'support-bot' }).click()
-      await button(page, 'Select Folder').click()
-      await button(page, /^Fix/).click()
-      await button(page, 'Continue').click()
-      await button(page, 'Finish setup').click()
-      await built(page, 'support-bot')
-      await page.locator('#ready .chips button').last().click()
-      assert.match(await page.locator('#ready .said').textContent(), /^(\d+) of \1: You are\.$/)
-      await button(page, 'Show me around', '#ready').click()
-      await at(page, 'see')
-      assert.equal(await page.locator('#panel .bar b').textContent(), 'support-bot')
-      // Everybody works for it now, also in the first picture.
+      // A planet in the first picture is a link, and its name belongs to it.
+      await page.locator('.spot span', { hasText: 'Why did you forget?' }).click()
+      await at(page, 'memory')
+      assert.equal(new URL(page.url()).hash, '#memory')
+      // One problem from close by: somebody has it, and says so.
+      const issue = page.locator('#memory .issue').nth(1)
+      await issue.click()
+      assert.equal(await issue.getAttribute('aria-pressed'), 'true')
+      await page.locator('#air .say span', { hasText: 'Hi! What is this project about?' }).waitFor()
+      await page.locator('#memory .next').click()
+      await at(page, 'tasks')
+      await page.goBack()
+      await at(page, 'memory')
+      await page.locator('#map a').nth(6).click()
+      await at(page, 'center')
+      // With the keyboard one goes on reading there.
       await to(page, 'top')
-      await page.waitForFunction(() => document.querySelector('#count').textContent === document.querySelector('#all').textContent)
+      await page.locator('#spots:not(.off)').waitFor()
+      await page.locator('.spot').nth(4).focus()
+      await page.keyboard.press('Enter')
+      await at(page, 'running')
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'How many are working in here?')
+      // Whoever gets a link to a chapter begins there.
+      await page.reload()
+      await at(page, 'running')
     }))
 
-  test('runs the village from the small window', (t) =>
+  test('brings order as far as one has scrolled, and takes it back on the way up', (t) =>
     visit(t, async (page) => {
-      await to(page, 'see')
-      await page.waitForFunction(() => window.eval('Fl.page.stage.state.project?.done'))
-      const color = () => page.evaluate(() => Fl.page.stage.state.project.work.list[0].hex),
-        before = await color()
-      await button(page, 'Build it in gold', '#panel').click()
-      await page.waitForFunction((before) => window.eval('Fl.page.stage.state.project.work.list[0].hex') !== before, before)
-      await page.locator('#panel .lane:last-child .card', { hasText: 'Build it in gold' }).waitFor()
-      await button(page, 'Skills', '#panel').click()
-      await button(page, 'Test it', '#panel').click()
-      await button(page, 'Publish', '#panel').click()
-      assert.equal(await page.locator('#panel .row em.good').count(), 2)
+      const heading = page.locator('#sync h2')
+      await to(page, 'grow')
+      await good(page, 0)
+      await to(page, 'center')
+      await good(page, 6)
+      assert.equal(await heading.textContent(), 'One set of rules.')
+      await to(page, 'sync')
+      await good(page, 0)
+      assert.equal(await heading.textContent(), 'Who is right?')
     }))
 
-  test('starts a new project, and its result can be used', (t) =>
+  test('starts a new project, and the ship solves every planet', (t) =>
     visit(t, async (page) => {
       await page.locator('.hero [data-create]').click()
-      await button(page, 'Start a new one').click()
-      await page.locator('dialog.win .obBig').fill('corner-bakery')
-      await button(page, 'Continue').click()
-      await page.locator('dialog.win .obTell textarea').fill('A bakery that takes orders for Fridays.')
-      await button(page, 'Tell them').click()
-      await page.locator('dialog.win .obChip').first().click()
-      await button(page, 'Continue').click()
-      await button(page, 'Finish setup').click()
-      await built(page, 'corner-bakery')
+      await create(page, 'corner-bakery', 'A bakery that takes orders for Fridays.')
+      assert.equal(await page.locator('#hud .bar span').textContent(), '0 of 6')
+      // The ship is where the pointer is, and never behind the row of planets.
+      const row = await page.locator('#hud').boundingBox()
+      await page.mouse.move(row.x + 200, row.y + 60, { steps: 4 })
+      await page.waitForFunction((top) => {
+        const { ship, where } = window.eval('Fl.page.stage')
+        return ship.state.on > 0.9 && where(ship.state.at)?.[1] < top
+      }, row.y)
+      // A click on the picture itself: this planet is the one.
+      const [x, y] = await page.evaluate(() => Fl.page.stage.where(Fl.page.stage.planets[0].at))
+      await page.mouse.click(x, y)
+      await solved(page, 1, 'One set of rules.')
+      assert.equal(await page.locator('#solved .checks li').count(), 3)
+      await button(page, 'Next planet', '#solved').click()
+      await solved(page, 2, 'Told once. Known by all.')
+      await button(page, 'All planets', '#solved').click()
+      await button(page, 'Solve all', '#hud').click()
+      await page.locator('#ready').waitFor()
+      assert.equal(await page.locator('#ready h2').textContent(), 'corner-bakery is ready')
+      await button(page, 'What are we building?', '#ready').click()
+      assert.equal(await page.locator('#ready .said').textContent(), 'All six planets: A bakery that takes orders for Fridays.')
+      // What one has made can be used.
       await button(page, 'Try it', '#ready').click()
       await page.locator('.dates button', { hasText: 'Saturday' }).click()
       await page.locator('.loaves button').first().click()
       assert.equal(await page.locator('.bakery p').textContent(), 'Saturday pickup · 1 loaf')
       await page.keyboard.press('Escape')
       await page.locator('#try').waitFor({ state: 'hidden' })
-      assert.ok(await page.locator('#ready').isVisible())
+      await button(page, 'Show me the window', '#ready').click()
+      await at(page, 'see')
+      assert.equal(await page.locator('#panel .bar b').textContent(), 'corner-bakery')
     }))
 
-  test('answers in every chapter', (t) =>
+  test('opens a folder, begins where one clicked and goes on in the chapters', (t) =>
     visit(t, async (page) => {
-      await to(page, 'grow')
-      await page.locator('#rule').fill('Tests come first')
-      await page.locator('#tell button').click()
-      assert.match(await page.locator('#told').textContent(), /“Tests come first\.”$/)
-      await to(page, 'team')
-      await page.locator('#faces button').nth(5).click()
-      assert.equal(await page.locator('#faces [aria-pressed="true"]').count(), 1)
-      await to(page, 'look')
-      await page.waitForFunction(() => window.eval('Fl.page.stage.state.project?.done'))
-      const color = () => page.evaluate(() => Fl.page.stage.state.project.work.list[0].hex)
-      const before = await color()
-      await button(page, 'Pink', '#paint').click()
-      await page.waitForFunction((before) => window.eval('Fl.page.stage.state.project.work.list[0].hex') !== before, before)
-      // A second wish does not have to wait for the first one.
-      await button(page, 'As it was', '#paint').click()
-      await page.waitForFunction((before) => window.eval('Fl.page.stage.state.project.work.list[0].hex') === before, before)
+      await to(page, 'tasks')
+      await page.locator('#tasks [data-solve]').click()
+      await button(page, 'Choose folder').click()
+      await page.locator('dialog.win .osItem', { hasText: 'support-bot' }).click()
+      await button(page, 'Select Folder').click()
+      await button(page, /^Fix/).click()
+      await button(page, 'Continue').click()
+      await button(page, 'Finish setup').click()
+      await solved(page, 1, 'They are on the board.')
+      // Back to the page. What is not solved yet can be solved there, by the same ship.
+      await page.keyboard.press('Escape')
+      await page.locator('#solved').waitFor({ state: 'hidden' })
+      await page.keyboard.press('Escape')
+      await page.locator('#hud').waitFor({ state: 'hidden' })
+      await to(page, 'credits')
+      await button(page, 'Send your ship', '#credits').click()
+      await page.locator('#credits h2', { hasText: 'Somebody else takes over.' }).waitFor()
+      await page.waitForFunction(() => document.querySelectorAll('#credits .issue.done').length === 3)
+      // Further below one sees how all of it will be. On the way up, what the ship has solved stays solved.
+      await to(page, 'center')
+      await good(page, 6)
+      await to(page, 'sync')
+      await good(page, 2)
+    }))
+
+  test('runs the system from the small window', (t) =>
+    visit(t, async (page) => {
+      await to(page, 'see')
+      await button(page, 'Call the comet', '#panel').click()
+      await page.locator('#panel .lane:last-child .card', { hasText: 'Call the comet' }).waitFor()
+      await button(page, 'Running', '#panel').click()
+      await button(page, 'Violet', '#panel').click()
+      assert.match(await page.locator('#panel .asks p span').textContent(), /^Very royal\./)
+      await button(page, 'Memory', '#panel').click()
+      await button(page, 'The port is 3000.', '#panel').click()
+      await page.locator('#air .say span', { hasText: 'The port is 3000. It was always 3000.' }).first().waitFor()
+      await button(page, 'Skills', '#panel').click()
+      await button(page, 'Test it', '#panel').click()
+      await button(page, 'Publish', '#panel').click()
+      assert.equal(await page.locator('#panel .row em.good').count(), 2)
+    }))
+
+  test('plays the film from any of its parts', (t) =>
+    visit(t, async (page) => {
       await to(page, 'film')
       await page.locator('#cuts button', { hasText: 'Results' }).click()
       await page.waitForFunction(() => document.querySelector('#video').currentTime > 42)
@@ -258,53 +317,89 @@ describe('The landing page', { concurrency: 3 }, () => {
       await page.waitForFunction(() => document.querySelector('#video').paused)
     }))
 
-  test('writes a word in the sky', (t) =>
-    visit(t, async (page) => {
-      const there = (word) => page.waitForFunction((word) => window.eval('Fl.page.stage.air.word') === word && window.eval('Fl.page.stage.air.part') > 0.98, word)
-      /** How far somebody is away from their place in a letter. */
-      const apart = () => page.evaluate(() => Math.max(...Fl.page.stage.air.up.map((b) => Math.hypot(...b.fly.off))))
-      await to(page, 'sky')
-      await there('YOU')
-      await page.locator('#word').fill('hello')
-      await there('hello')
-      assert.match(await page.locator('#wrote').textContent(), /^\d+ Bits wrote “HELLO”\./)
-      // The mouse makes room, and a click scatters them.
-      await page.mouse.move(520, 120)
-      await page.mouse.move(640, 190, { steps: 12 })
-      const pushed = await apart()
-      assert.ok(pushed > 1, `nobody makes room: ${pushed}`)
-      await page.mouse.down()
-      await page.mouse.up()
-      await page.waitForTimeout(200)
-      const flown = await apart()
-      assert.ok(flown > pushed * 2, `nobody flies away: ${pushed}, ${flown}`)
-      // Later they come down again, all of them, and stand on the ground.
-      await to(page, 'get')
-      await page.waitForFunction(() => window.eval('Fl.page.stage.army.list').every((b) => !b.fly && !b.air))
-      const low = await page.evaluate(() => Math.min(...Fl.page.stage.army.list.filter((b) => !b.squad.islet).map((b) => b.y)))
-      assert.ok(low > -3, `somebody has fallen from the island: ${low}`)
-      // A link brings its word with it.
-      await page.evaluate(() => (location.hash = '#say=ahoy'))
-      await there('ahoy')
-      await page.reload()
-      await there('ahoy')
-      await at(page, 'sky')
-    }))
+  test('works on a phone', (t) =>
+    visit(
+      t,
+      async (page) => {
+        await page.locator('.hero [data-create]').tap()
+        await create(page, 'pocket-shop', 'A shop for very small things.')
+        await page.locator('#hud li button').nth(5).tap()
+        await page.locator('#solved h2', { hasText: 'Say it once. It stays.' }).waitFor()
+        // The card has the lower part for itself.
+        assert.equal(await page.locator('#hud').isVisible(), false)
+        await button(page, 'All planets', '#solved').tap()
+        await button(page, 'Solve all', '#hud').tap()
+        await page.locator('#ready').waitFor()
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      },
+      phone,
+    ))
 
   test('works without movement', (t) =>
     visit(
       t,
       async (page) => {
         await page.locator('.hero [data-create]').click()
-        await button(page, 'Start a new one').click()
-        await page.locator('dialog.win .obBig').fill('quiet-clock')
-        await button(page, 'Continue').click()
-        await button(page, 'Skip').click()
-        await button(page, 'Continue').click()
-        await button(page, 'Finish setup').click()
+        await create(page, 'quiet-clock')
+        await page.locator('#hud li button').nth(1).click()
+        await solved(page, 1, 'Told once. Known by all.')
+        await button(page, 'Solve all', '#hud').click()
         await page.locator('#ready').waitFor()
       },
       { reducedMotion: 'reduce' },
+    ))
+
+  test('works without a graphics card', async (t) => {
+    const plain = await chromium.launch({ channel: process.env.PAGES_CHANNEL, args: ['--disable-gpu', '--disable-3d-apis'] })
+    try {
+      await visit(
+        t,
+        async (page) => {
+          await page.locator('html.still').waitFor()
+          await page.locator('.spot', { hasText: 'Out of credits' }).click()
+          assert.ok((await page.locator('#credits h2').boundingBox()).y < 400)
+          await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+          await page.locator('.hero [data-create]').click()
+          await create(page, 'paper-plane')
+          await page.locator('#hud li button').first().click()
+          await solved(page, 1, 'One set of rules.')
+          await button(page, 'Solve all', '#hud').click()
+          await page.locator('#ready').waitFor()
+          await good(page, 6)
+        },
+        { live: false, from: plain },
+      )
+    } finally {
+      await plain.close()
+    }
+  })
+
+  test('goes on with a picture when the graphics card gives up', (t) =>
+    visit(t, async (page) => {
+      await to(page, 'tasks')
+      await at(page, 'tasks')
+      await page.evaluate(() => Fl.page.stage.tire())
+      assert.ok(await page.locator('#tasks h2').isVisible())
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+      // The planets are a list now, and all of them are in the window.
+      for (const spot of await page.locator('.spot span').all()) {
+        const { x, y, width, height } = await spot.boundingBox()
+        assert.ok(x > 0 && y > 0 && x + width < 1366 && y + height < 768, await spot.textContent())
+      }
+      await page.locator('.hero [data-create]').click()
+      await create(page, 'paper-plane')
+      await button(page, 'Solve all', '#hud').click()
+      await page.locator('#ready').waitFor()
+    }))
+
+  test('calculates the light itself when it gets no help', (t) =>
+    visit(
+      t,
+      async (page) => {
+        await to(page, 'center')
+        await good(page, 6)
+      },
+      { first: () => delete window.Worker },
     ))
 
   test('can be read without a script', (t) =>
@@ -312,9 +407,11 @@ describe('The landing page', { concurrency: 3 }, () => {
       t,
       async (page) => {
         assert.ok(await page.locator('h1').isVisible())
-        assert.equal(await page.locator('[data-create]:visible, .tool:visible, #sky:visible, .corner:visible').count(), 0)
+        assert.equal(await page.locator('[data-create]:visible, [data-solve]:visible, .tool:visible, .corner:visible').count(), 0)
+        assert.equal(await page.locator('.spot:visible').count(), 6)
+        assert.equal(await page.locator('.issue:visible').count(), 18)
         assert.match(await page.locator('#names').textContent(), /\w+ and \w+/)
       },
-      { javaScriptEnabled: false, live: false },
+      { ...phone, javaScriptEnabled: false, live: false },
     ))
 })

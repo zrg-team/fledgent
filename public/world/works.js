@@ -1,105 +1,11 @@
 /**
- * What a project becomes in the village. Its name and its idea decide which one: a shop, a giant phone, a globe.
- * Each `draw` fills a plot of 12 by 11 around 0, 0, and may have parts that move in groups of their own.
+ * What a project becomes in the middle of everything. Its name and its idea decide which one: a shop, a giant phone, a
+ * globe. Each `draw` fills a plot of 12 by 11 around 0, 0, and may have parts that move in groups of their own.
  */
 Fl.works = (() => {
   const { turn, spin, PI, TAU, random, clamp, smooth } = Fl.math
-  const C = {
-    coral: '#ff7a5c', red: '#e2503f', gold: '#ffc84a', lime: '#c9f55c', mint: '#79e2c1', teal: '#2f9f97', sky: '#5bb7ff',
-    blue: '#3a78d8', navy: '#25335f', violet: '#a57bff', plum: '#6a47a8', pink: '#ff8fbd', cream: '#fff1cf', white: '#ffffff',
-    ink: '#2b2740', stone: '#d9cfc6', grey: '#9aa0b4', steel: '#6d7690', wood: '#b8683a', beam: '#7a4630', plank: '#e6bd82',
-    warm: '#ffd766', bread: '#e6a04e',
-  }
-  const X = [1, 0, 0],
-    Y = [0, 1, 0],
-    Z = [0, 0, 1]
+  const { C, X, Y, Z, bricks, dial, ring, window: window_, awning, scaffold, sprite, bob } = Fl.shapes
   let r = random(3)
-
-  /** A wall of bricks that can be laid one after the other. */
-  function bricks(m, x, y, z, w, h, d, tones, { row = 0.5, long = 1.1, look = 'plain' } = {}) {
-    const rows = Math.max(1, Math.round(h / row)),
-      t = h / rows
-    for (let i = 0; i < rows; i++) {
-      const b = y + i * t
-      m.box(x, b, z, w - 0.44, t, d - 0.44, tones[0])
-      const lay = (n, side, along) => {
-        for (let k = 0; k < n; k++) {
-          const c = tones[(k + i * 2 + (r() < 0.25 ? 1 : 0)) % tones.length],
-            len = (along ? w : d - 0.6) / n,
-            at = -(along ? w : d - 0.6) / 2 + (k + 0.5) * len
-          if (along) m.box(x + at, b, z + (side * (d - 0.3)) / 2, len * 0.975, t * 0.965, 0.3, c, look)
-          else m.box(x + (side * (w - 0.3)) / 2, b, z + at, 0.3, t * 0.965, len * 0.975, c, look)
-        }
-      }
-      for (const s of [-1, 1]) {
-        lay(Math.max(1, Math.round(w / long)), s, true)
-        lay(Math.max(1, Math.round((d - 0.6) / long)), s, false)
-      }
-    }
-  }
-  /** A round plate that stands upright and looks to the front. */
-  function dial(m, x, y, z, R, deep, hex, look = 'plain', more = {}) {
-    const cell = more.cell ?? 0.3,
-      n = Math.round((R * 2) / cell),
-      s = (R * 2) / n
-    for (let i = 0; i < n; i++) {
-      const v = -R + (i + 0.5) * s,
-        half = Math.round(Math.sqrt(Math.max(0, R * R - v * v)) / s) * s
-      if (half > 0) m.box(x, y + v - s / 2, z, half * 2, s * 1.001, deep, hex, look, more)
-    }
-  }
-  /** Boxes in a circle. `flat` lies on the ground, otherwise it stands. */
-  function ring(m, x, y, z, R, n, [w, h, d], color, { flat, from = 0, to = TAU, look = 'plain', ...more } = {}) {
-    for (let i = 0; i < n; i++) {
-      const a = from + ((i + 0.5) / n) * (to - from),
-        c = typeof color === 'function' ? color(i, a) : color
-      if (flat) m.box(x + Math.cos(a) * R, y, z + Math.sin(a) * R, w, h, d, c, look, { ...more, turn: turn(Y, -a) })
-      else m.box(x + Math.cos(a) * R, y + Math.sin(a) * R - h / 2, z, w, h, d, c, look, { ...more, turn: turn(Z, a) })
-    }
-  }
-  const window_ = (m, x, y, z, w, h, side) => {
-    const deep = side ? w : 0.14,
-      wide = side ? 0.14 : w
-    m.box(x, y - 0.1, z, wide + (side ? 0 : 0.24), h + 0.2, deep + (side ? 0.24 : 0), C.beam)
-    m.box(x + (side ?? 0) * 0.06, y, z + (side ? 0 : 0.06), wide, h, deep, C.warm, 'flat', { night: 0.85, glow: 0.1 })
-  }
-  function awning(m, y, z, w, color, deep = 1.3) {
-    const n = Math.round(w / 0.62) | 1,
-      s = w / n
-    for (let i = 0; i < n; i++) {
-      const c = i & 1 ? C.cream : color,
-        x = -w / 2 + (i + 0.5) * s
-      m.box(x, y, z, s, 0.14, deep * 0.5, c)
-      m.box(x, y - 0.16, z + deep * 0.42, s, 0.14, deep * 0.5, c)
-      m.box(x, y - 0.5, z + deep * 0.68, s, 0.4, 0.12, c)
-    }
-  }
-  function scaffold(m, x, y, z, w, h, color = C.beam) {
-    for (const a of [-1, 1]) for (const b of [-1, 1]) m.box(x + (a * w) / 2, y, z + (b * w) / 2, 0.24, h, 0.24, color, 'planks')
-    const n = Math.round(h / 1.5),
-      tilt = Math.atan2(h / n, w)
-    for (let i = 0; i < n; i++)
-      for (const b of [-1, 1]) {
-        const c = y + ((i + 0.5) * h) / n,
-          len = Math.hypot(w, h / n)
-        m.box(x, c - 0.06, z + (b * w) / 2, len, 0.12, 0.12, C.wood, 'plain', { turn: turn(Z, i & 1 ? tilt : -tilt) })
-        m.box(x + (b * w) / 2, c - 0.06, z, 0.12, 0.12, len, C.wood, 'plain', { turn: turn(X, i & 1 ? tilt : -tilt) })
-      }
-  }
-  /** A figure out of a small pixel map: one letter is one color. */
-  function sprite(m, rows, colors, { x = 0, y = 0, z = 0, size = 0.2, deep = 0.2, ...more }) {
-    rows.forEach((row, j) => {
-      for (let i = 0; i < row.length; ) {
-        const c = row[i]
-        let n = 1
-        while (row[i + n] === c) n++
-        if (colors[c])
-          m.box(x + (i + n / 2 - row.length / 2) * size, y + (rows.length - 1 - j) * size, z, n * size, size * 1.001, deep, colors[c], 'flat', more)
-        i += n
-      }
-    })
-  }
-  const bob = (t, speed, much, at = 0) => [0, Math.sin(t * speed + at) * much, 0]
 
   /** The plot itself: a stone floor, four lamps and the name in front. */
   function plot(m, name, tone = C.stone) {
@@ -108,7 +14,7 @@ Fl.works = (() => {
       size = Math.min(0.165, 9 / width),
       w = width * size + 0.7,
       h = size * 7 + 0.5
-    // High enough that one can read it over the heads of the Bits.
+    // High enough that one can read it from far below.
     const y = 1.5
     for (const a of [-1, 1]) m.box(a * (w / 2 - 0.4), 0.3, 4.72, 0.24, y, 0.24, C.beam)
     m.box(0, y, 4.72, w, h, 0.24, C.ink)
@@ -127,7 +33,6 @@ Fl.works = (() => {
       id: 'bakery',
       words: /bak|bread|loaf|cake|caf[eé]|coffee|restaurant|food|recipe|cook|kitchen|pizza|dinner|menu|lunch/,
       what: 'a bakery',
-      lines: ['Fresh out of the oven. Do not touch prod.', 'It needs more butter. Trust me.', 'Crumb-driven development.', 'The loaf passed all tests.'],
       draw(m) {
         const wall = ['#fbe3b8', '#f7d7a2', '#fff0cd']
         bricks(m, 0, 0.3, -0.9, 8.4, 3.1, 5.6, wall)
@@ -176,7 +81,6 @@ Fl.works = (() => {
       id: 'arcade',
       words: /gam|arcade|play|puzzle|chess|quiz|score|level|toy|fun/,
       what: 'an arcade machine',
-      lines: ['One more level, then I refactor.', 'Insert coin. Or a prompt.', 'It is not cheating, it is a test fixture.', 'High score: zero bugs.'],
       draw(m) {
         const side = [C.plum, '#7c56be']
         for (const a of [-1, 1]) {
@@ -243,7 +147,6 @@ Fl.works = (() => {
       id: 'boombox',
       words: /music|beat|song|audio|sound|podcast|radio|band|playlist|piano|guitar|voice/,
       what: 'a boombox',
-      lines: ['Turn it up. The tests cannot hear us.', 'Who put a cowbell in the build?', 'Drop the base. No wait, the database!', 'It compiles in 4/4.'],
       draw(m) {
         for (let i = 0; i < 11; i++) for (let k = 0; k < 10; k++) {
           const edge = i === 0 || i === 10
@@ -310,7 +213,6 @@ Fl.works = (() => {
       id: 'globe',
       words: /trip|travel|map|hotel|flight|tour|route|vacation|holiday|journey|city|world|plan(ner|ning)?\b/,
       what: 'a globe',
-      lines: ['Who packed node_modules?', 'I put the ocean where the TODO was.', 'Left at the island. Always left.', 'It is round. I checked twice.'],
       draw(m) {
         m.disc(0, 0.3, 0, 3.2, 0.4, C.beam, 'planks')
         m.disc(0, 0.7, 0, 2.5, 0.35, C.wood, 'planks')
@@ -386,7 +288,6 @@ Fl.works = (() => {
       id: 'shop',
       words: /shop|store|cart|order|market(?!ing)|sell|product|commerce|checkout|fashion|gift|deliver/,
       what: 'a shop',
-      lines: ['Added to cart. Then to CLAUDE.md.', 'Free returns. Also free exceptions.', 'Buy one function, get one test.', 'The checkout works. I bought eleven bricks.'],
       draw(m) {
         bricks(m, 0, 0.3, -1.1, 9, 2.9, 5.6, ['#fdf0d8', '#f6e2c1', '#ffffff'])
         for (const a of [-1, 1]) {
@@ -440,7 +341,6 @@ Fl.works = (() => {
       id: 'portal',
       words: /portal|gate|login|auth|access|client|account|member|admin/,
       what: 'a portal',
-      lines: ['Do not walk in. It is still staging.', 'I put my hand in and got a 302.', 'Password? The rule says: never in the repo.', 'It opens. It even closes.'],
       draw(m) {
         ;[4.9, 4.2, 3.5].forEach((R, i) => m.disc(0, 0.3 + i * 0.34, 0, R, 0.34, ['#8d86a8', '#a29bbd', '#b8b1d0'][i], 'stone'))
         const y = 5.9,
@@ -482,7 +382,6 @@ Fl.works = (() => {
       id: 'megaphone',
       words: /market|landing|campaign|blog|news|social|brand|promo|launch|event|site|web|page|portfolio/,
       what: 'a megaphone',
-      lines: ['One message. Said very loudly.', 'HELLO? Is this thing on?', 'Delete half of it. Then half again.', 'The headline fits. On my island.'],
       draw(m) {
         scaffold(m, 0, 0.3, -0.6, 3.6, 4.6)
         m.box(0, 4.8, -0.6, 4.6, 0.3, 4.6, C.plank, 'planks')
@@ -545,7 +444,6 @@ Fl.works = (() => {
       id: 'studio',
       words: /design|draw|logo|art|photo|film|video|image|icon|color|style|paint|studio|animation/,
       what: 'a studio',
-      lines: ['Two pixels to the left. No, my left.', 'It is not pink. It is error-red, but happy.', 'I drew the edge cases, too.', 'Make the logo bigger? Look behind you.'],
       draw(m) {
         // A palette with fresh paint.
         for (const [x, z, R] of [[-0.6, 0.2, 4.1], [1.8, 0.6, 3.3]]) m.disc(x, 0.3, z, R, 0.55, C.plank, 'planks')
@@ -595,7 +493,6 @@ Fl.works = (() => {
       id: 'clock',
       words: /book|calendar|time|schedule|appointment|clock|remind|todo|task|habit|shift|dentist|doctor/,
       what: 'a clock tower',
-      lines: ['Off by one hour. It is always one hour.', 'Time zones are a rumor.', 'Tick. Tock. Ship.', 'Friday, 16:55. Let us deploy.'],
       draw(m) {
         bricks(m, 0, 0.3, -0.4, 4.6, 4.4, 4.6, ['#e8b27a', '#dda066', '#f0c08e'], { look: 'stone' })
         for (const a of [-1, 1]) for (const b of [-1, 1]) for (let i = 0; i < 6; i++) m.box(a * 2.4, 0.3 + i * 0.74, -0.4 + b * 2.4, 0.62, 0.72, 0.62, i & 1 ? C.cream : '#f3dcb2')
@@ -645,7 +542,6 @@ Fl.works = (() => {
       id: 'phone',
       words: /mobile|app\b|ios|android|phone|chat|messag|dating|social/,
       what: 'a phone',
-      lines: ['Battery at 3 %. The island, I mean.', 'Swipe left on tabs, right on spaces.', 'It works in landscape. Do not turn the island.', 'Push notification: pushed.'],
       draw(m) {
         for (let i = 0; i < 3; i++) m.box(0, 0.3 + i * 0.3, -0.6, 7.4 - i * 0.7, 0.3, 3.4 - i * 0.5, i & 1 ? C.grey : '#b4bace')
         m.at({ y: 1.2, z: -0.7, group: 2 }, () => {
@@ -710,7 +606,6 @@ Fl.works = (() => {
       id: 'robot',
       words: /\bbot|robot|assistant|agent|support|help|\bai\b|automat|answer/,
       what: 'a giant Bit',
-      lines: ['It is me. But bigger.', 'I asked it for help. It asked for context.', 'Do I get royalties for that face?', 'The cursor blinks. It is alive!'],
       draw(m) {
         const rows = ['......####......', '......###.......', '.....#####......', '...##########...', '..############..', '..############..', '.##############.', '.##############.', '.##############.', '.##############.', '.##############.', '..############..', '...##########...', '.....##..##.....', '.....##..##.....']
         const s = 0.6,
@@ -771,7 +666,6 @@ Fl.works = (() => {
       id: 'data',
       words: /data|import|export|sync|pipeline|etl|sql|csv|report|dashboard|analytic|metric|chart|statistic|api|server|cloud|backend/,
       what: 'a data plant',
-      lines: ['Row 4,012 is a horse.', 'I sorted the bricks by feeling.', 'null walks into a bar. No one notices.', 'Backup of the backup: backed up.'],
       draw(m) {
         ;[C.teal, C.sky, C.violet].forEach((c, i) => {
           const y = 0.5 + i * 2.2,
@@ -821,7 +715,6 @@ Fl.works = (() => {
       id: 'books',
       words: /doc|book|wiki|note|read|learn|school|course|study|story|write|library|language|teach|lesson/,
       what: 'a tower of books',
-      lines: ['I read the manual. All eleven floors.', 'Chapter 7: naming things.', 'Somebody folded a corner. Unacceptable.', 'The index is off by one page.'],
       draw(m) {
         let y = 0.3
         for (const [c, w, h, d, a] of [[C.coral, 8.6, 1.3, 6.4, 0.06], [C.teal, 7.8, 1.1, 6, -0.12], [C.gold, 7.4, 1.4, 5.6, 0.14], [C.violet, 6.8, 1, 5.2, -0.05]]) {
@@ -865,7 +758,6 @@ Fl.works = (() => {
       id: 'piggy',
       words: /money|budget|bank|invoice|financ|pay|tax|price|cost|sav(e|ing)|expense|salary/,
       what: 'a piggy bank',
-      lines: ['Two cents in. Feature request: more cents.', 'I rounded up. For morale.', 'It is empty? It is lean.', 'Tax deductible bricks. I hope.'],
       draw(m) {
         const pig = ['#ff9fbf', '#ff8fb3', '#ffb0cb']
         m.at({ y: 4.4, z: -0.5, group: 2, angle: -PI / 2 - 0.45 }, () => {
@@ -907,7 +799,6 @@ Fl.works = (() => {
       id: 'garden',
       words: /garden|plant|farm|flower|nature|green|weather|pet|animal|cat|dog|health|fit|sport|yoga|run/,
       what: 'a greenhouse',
-      lines: ['Growth, but the literal kind.', 'I watered the servers. Sorry.', 'A bug! Oh. A ladybug.', 'Pruned the branches. The git ones, too.'],
       draw(m) {
         for (let i = 0; i < 2; i++) m.box(-1.6, 0.3 + i * 0.4, -0.8, 7.2 - i * 0.3, 0.4, 6 - i * 0.3, i ? '#e6d2b0' : '#c9b08c', 'stone')
         // Ribs of a glass roof.
@@ -956,7 +847,6 @@ Fl.works = (() => {
       id: 'rocket',
       words: /.^/,
       what: 'a rocket',
-      lines: ['It is not rocket science. Oh wait.', 'Three, two, one, npm install.', 'Which way is up? Asking for a friend.', 'T minus one coffee.'],
       draw(m) {
         ;[4.4, 3.7].forEach((R, i) => m.disc(0, 0.3 + i * 0.3, -0.4, R, 0.3, i ? '#7d849c' : C.steel, 'stone'))
         ring(m, 0, 0.62, -0.4, 4, 16, [0.5, 0.06, 0.5], (i) => (i & 1 ? C.gold : C.ink), { flat: true, look: 'flat' })
@@ -1025,24 +915,20 @@ Fl.works = (() => {
     }
     return rocket
   }
-  /** All boxes of a project, and what moves in it. */
+  const lamp = Fl.math.light('#ffb45c', 1.25)
+  /** All boxes of a project, and what moves in it. Its plot is at 0, 0, and its floor at 0. */
   function make(kind, name) {
     r = random(name.length * 31 + 5)
-    const m = Fl.boxes.model(),
-      { x, z } = Fl.land.site
-    let made, floor
-    m.at({ x, z }, () => {
-      plot(m, name)
-      floor = m.list.length
+    const m = Fl.boxes.model()
+    plot(m, name)
+    const floor = m.list.length,
       made = kind.draw(m)
-    })
-    const move = (p) => [p[0] + x, p[1], p[2] + z]
     return {
       list: m.list,
       floor, // so many of them are the plot and the sign
-      smoke: (made.smoke ?? []).map(move),
-      lamps: (made.lamps ?? []).map(([a, b, c, hex]) => ({ x: a + x, y: b, z: c + z, color: hex ? Fl.math.light(hex, 1.2) : Fl.houses.lamp, reach: 8, power: 1.2 })),
-      moves: (t, more) => (made.moves?.(t, more) ?? []).map(([g, v]) => [g, { ...v, pivot: v.pivot ? move(v.pivot) : [x, 0, z] }]),
+      smoke: made.smoke ?? [],
+      lamps: (made.lamps ?? []).map(([x, y, z, hex]) => ({ x, y, z, color: hex ? Fl.math.light(hex, 1.2) : lamp, reach: 8, power: 1.2 })),
+      moves: (t, more) => (made.moves?.(t, more) ?? []).map(([g, v]) => [g, { ...v, pivot: v.pivot ?? [0, 0, 0] }]),
       flight: made.flight,
       high: Math.max(...m.list.map((b) => b.y + b.h / 2)),
     }

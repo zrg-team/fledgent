@@ -1,15 +1,22 @@
-/* Only for browsers without JavaScript: the same words in front of a picture of the village. */
+/* Only for browsers without JavaScript: the same words in front of a picture of the star system. */
 body {
-  background: #101a3a url(../village.webp) center / cover fixed;
+  background: #0b1030 url(../system.webp) center / cover fixed;
 }
 body::before {
   content: '';
   position: fixed;
   inset: 0;
-  background: #0a1230b3;
+  background: #0a1029b8;
 }
 .hero {
   min-height: 92svh;
+}
+.spots {
+  position: relative;
+  display: grid !important;
+  justify-items: start;
+  gap: 10px;
+  margin-left: auto;
 }
 .chapter[data-side] {
   min-height: 0;
@@ -20,10 +27,14 @@ body::before {
   padding-block: 13svh 90px;
 }
 .screen {
-  background: #0b1220 url(../village.webp) center / cover;
+  background: #0b1030 url(../system.webp) center / cover;
 }
 .screen video {
   background: none;
+}
+/* The problems are to be read here, not to be clicked. */
+.issue {
+  pointer-events: none;
 }
 /* Nobody stands beside the answers here. */
 .answers article > div::before,
@@ -31,13 +42,12 @@ body::before {
   content: none;
 }
 /* What only works with a script. */
-.crew,
-#sky,
 .hint,
 .tool,
 .cuts,
 .play,
 .corner,
+[data-solve],
 [data-create] {
   display: none !important;
 }

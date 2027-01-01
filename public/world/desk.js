@@ -1,13 +1,14 @@
 /**
- * The desk on which all of this happens. The camera flies backwards out of a monitor, and the village was on its
- * screen all the time. The screen is a hole in the wall, so the village behind it is the real one.
+ * The desk on which all of this happens. The camera flies backwards out of a monitor, and the star system was on its
+ * screen all the time. The screen is a hole in the wall, so the system behind it is the real one.
  */
 Fl.desk = (kit) => {
   const { turn, light, random, PI } = Fl.math
   const m = Fl.boxes.model(),
     r = random(9)
-  const shot = { at: [4, 2, -2], yaw: -0.42, pitch: 0.2, far: 196, fov: 30, shift: [0, 0], blur: 0, focus: 0 }
-  const D = 122,
+  const shot = { at: [0, 0, 0], yaw: 0.16, pitch: 0.3, far: 215, fov: 30, shift: [0, 0], blur: 0, focus: 0 }
+  const D = 256, // how far the screen is from the middle of the system
+    K = 2.1, // how much bigger everything is than it is drawn here
     P = shot.pitch,
     Y = shot.yaw,
     W = 38,
@@ -21,11 +22,11 @@ Fl.desk = (kit) => {
   const world = (u, v, w) => {
     const y = v * cp + w * sp,
       z = w * cp - v * sp
-    return [C[0] + Math.cos(Y) * u + Math.sin(Y) * z, C[1] + y, C[2] + Math.cos(Y) * z - Math.sin(Y) * u]
+    return [C[0] + (Math.cos(Y) * u + Math.sin(Y) * z) * K, C[1] + y * K, C[2] + (Math.cos(Y) * z - Math.sin(Y) * u) * K]
   }
   const DESK = -T / 2 - 4.6
 
-  m.at({ x: C[0], y: C[1], z: C[2], angle: Y, group: 44 }, () => {
+  m.at({ x: C[0], y: C[1], z: C[2], s: K, angle: Y, group: 92 }, () => {
     // The wall, with the hole for the screen.
     const wall = '#5b4f7d',
       far = -7.5,
@@ -168,16 +169,18 @@ Fl.desk = (kit) => {
   return {
     batch,
     shot,
-    /** The opening of the monitor, and how far it is from the middle of the village. */
-    size: [W, T],
+    /** The opening of the monitor, and how far it is from the middle of the system. */
+    size: [W * K, T * K],
     away: D,
+    /** How far the upper edge of its frame is above the middle. */
+    top: (T / 2 + 1.5) * K,
     /** Whether the camera is close to the glass or already in the room. */
-    near: (s) => s.far > 84 && Math.hypot(s.at[0] - shot.at[0], s.at[1] - shot.at[1], s.at[2] - shot.at[2]) < 0.6 && Math.abs(s.yaw - Y) < 0.02 && Math.abs(s.pitch - P) < 0.02,
+    near: (s) => s.far > D * 0.7 && Math.hypot(s.at[0] - shot.at[0], s.at[1] - shot.at[1], s.at[2] - shot.at[2]) < 0.6 && Math.abs(s.yaw - Y) < 0.02 && Math.abs(s.pitch - P) < 0.02,
     points: [
       // The lamp, the glow of the screen, and a little light from the string above.
-      { at: world(-33, -4, 8), reach: 84, color: light('#ffb35c', 2.7) },
-      { at: world(2, -3, 13), reach: 62, color: light('#a9c8ff', 0.75) },
-      { at: world(16, 22, 30), reach: 120, color: light('#ffc9a0', 1.05) },
+      { at: world(-33, -4, 8), reach: 84 * K, color: light('#ffb35c', 2.7) },
+      { at: world(2, -3, 13), reach: 62 * K, color: light('#a9c8ff', 0.75) },
+      { at: world(16, 22, 30), reach: 120 * K, color: light('#ffc9a0', 1.05) },
     ],
   }
 }

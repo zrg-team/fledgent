@@ -1,0 +1,449 @@
+/**
+ * From the simulated window into the star system. The project folder flies to the middle and becomes the star around
+ * which everything turns. From then on the visitor has a ship at the pointer, and every planet that they click has its
+ * problems solved.
+ */
+Fl.flight = ({ stage, story, phone, calm }) => {
+  const { h, folder, beat } = Fl.ui
+  const { add } = Fl.math
+  const $ = (s) => document.querySelector(s)
+  const root = document.documentElement,
+    sound = Fl.sound,
+    S = Fl.signs.all,
+    stops = Fl.planets.list
+  const hud = $('#hud'),
+    card = $('#solved'),
+    ready = $('#ready'),
+    dialog = $('#try')
+  const goal = { dim: 0, blur: 0 }
+  /** Without a star system the page goes the same way, only straight to the result. */
+  const lives = () => !!stage && !stage.state.tired,
+    /** Somebody has stopped it, or does not want any movement. Then there is only the result. */
+    stands = () => calm || !stage?.state.running
+  let setup = null,
+    plan = null, // the project of the visitor
+    leaving = false, // the folder is on its way
+    first = null, // the planet for which they wanted a project
+    at = null, // where they are, or nothing for the whole system
+    mine = 0 // goes up when something else begins, so that what was planned before does not happen any more
+  const later = (ms, fn) => {
+    const now = mine
+    setTimeout(() => now === mine && fn(), ms)
+  }
+  const busy = () => root.classList.contains('busy')
+  const solved = (i) => (lives() ? stage.planets[i]?.solved : stops[i].solved)
+  const count = () => stops.filter((p) => solved(p.i)).length
+
+  // ---- The window --------------------------------------------------------------------------------------------------
+  const window_ = () => (setup ??= Fl.setup({ done, closed: () => sky(), chime: (name) => sound.play(name) }))
+  function create(next = null) {
+    if (leaving) return
+    first = next
+    window_().open()
+    goal.dim = 0.62
+    goal.blur = 5
+    if (stage) stage.state.lazy = 3
+  }
+  /** Back to the sky, with all its pictures. */
+  function sky() {
+    goal.dim = goal.blur = 0
+    if (stage) stage.state.lazy = 0
+  }
+  const ends = (el) => new Promise((ok) => el.finished.then(ok, ok))
+
+  async function done(p, window_, end) {
+    plan = p
+    leaving = true
+    begin()
+    Fl.planets.own()
+    Fl.page?.panel.call(p.name)
+    if (!lives() || stands()) {
+      await beat(300)
+      end()
+      sky()
+      leaving = false
+      if (lives()) {
+        stage.reset()
+        light(true)
+      } else stops.forEach((s) => Fl.planets.mark(s.i, false))
+      return first == null ? board(true) : fly(first)
+    }
+    // The window folds into the folder it was all about …
+    const it = h('div.fly', { popover: 'manual' }, folder({ label: p.name }))
+    document.body.append(it)
+    it.showPopover?.()
+    const box = window_.getBoundingClientRect(),
+      from = [box.left + box.width / 2, box.top + box.height / 2]
+    it.style.left = from[0] + 'px'
+    it.style.top = from[1] + 'px'
+    const fold = window_.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.42)', opacity: 0.9, offset: 0.7 }, { transform: 'scale(.18)', opacity: 0 }], { duration: 430, easing: 'cubic-bezier(.6,0,.86,.5)', fill: 'forwards' })
+    it.animate([{ transform: 'scale(0) rotate(-14deg)', opacity: 0 }, { transform: 'scale(0) rotate(-14deg)', opacity: 0, offset: 0.34 }, { transform: 'scale(1.18) rotate(4deg)', opacity: 1, offset: 0.78 }, { transform: 'none', opacity: 1 }], { duration: 640, easing: 'ease-out' })
+    // Every project begins with all of its problems.
+    stage.talk.hush()
+    stage.reset()
+    await ends(fold)
+    end()
+    fold.cancel()
+    sky()
+    stage.look(story.shots.wide, { seconds: 1.7 })
+    await beat(200)
+    // … and the folder flies to the middle of everything.
+    const shadow = it.firstChild
+    await new Promise((ok) => {
+      const began = performance.now(),
+        takes = 1050
+      requestAnimationFrame(function step(now) {
+        const t = Math.min(1, Math.max(0, now - began) / takes),
+          e = t * t * (3 - 2 * t),
+          to = stage.where([0, 0, 0]) ?? [innerWidth / 2, innerHeight / 2],
+          x = from[0] + (to[0] - from[0]) * e,
+          y = from[1] + (to[1] - from[1]) * e - Math.sin(t * Math.PI) * innerHeight * 0.22
+        it.style.left = x + 'px'
+        it.style.top = y + 'px'
+        shadow.style.transform = `scale(${(1 - 0.8 * e).toFixed(3)}) rotate(${(Math.sin(t * Math.PI) * 26 - e * 360).toFixed(1)}deg)`
+        if (t < 1) requestAnimationFrame(step)
+        else ok()
+      })
+    })
+    it.remove()
+    leaving = false
+    light()
+    sound.play('done')
+    // The star needs a moment for itself. Then the ship comes.
+    later(1500, () => (first == null ? board(true) : fly(first)))
+  }
+  const light = (now) => stage.ignite({ name: plan.name, idea: plan.idea, rules: plan.rules, own: true }, { now })
+
+  // ---- The whole system ----------------------------------------------------------------------------------------------
+  const title = hud.querySelector('b'),
+    figures = hud.querySelector('.bar span'),
+    action = hud.querySelector('.bar button'),
+    chips = hud.querySelector('ul')
+  for (const p of stops) {
+    p.chip = h('button', { type: 'button', style: `--c:${p.color}`, onclick: () => fly(p.i) }, p.name)
+    chips.append(h('li', p.chip))
+  }
+  const touch = matchMedia('(hover: none)').matches
+  function tell() {
+    const n = count()
+    title.textContent = n === 6 ? 'All six are solved' : at != null ? stops[at].name : n ? 'And now the next one' : touch || !lives() ? 'Tap a planet to solve it' : 'Your ship is here. Click a planet'
+    figures.textContent = `${n} of 6`
+    action.textContent = n === 6 ? 'See your project' : 'Solve all'
+    action.classList.toggle('call', n === 6)
+    for (const p of stops) {
+      p.chip.classList.toggle('solved', !!solved(p.i))
+      p.i === at ? p.chip.setAttribute('aria-current', 'true') : p.chip.removeAttribute('aria-current')
+    }
+  }
+  action.onclick = () => (count() === 6 ? finale() : all())
+  /** All planets, and the visitor chooses. */
+  function board(news) {
+    mine++
+    at = null
+    card.hidden = ready.hidden = true
+    root.classList.remove('carded')
+    hud.hidden = false
+    tell()
+    if (!lives()) return
+    stage.talk.hush()
+    stage.ship.drop()
+    if (!news) stage.look(story.shots.wide, { seconds: 1.4 })
+    else if (stands()) stage.look(story.shots.wide, { cut: true })
+  }
+
+  // ---- One planet ----------------------------------------------------------------------------------------------------
+  /** From close by, with room for the card beside it. */
+  function near(i) {
+    const v = story.views[i]
+    return { on: i, at: [0, 7.4 + (v.up ?? 0), 0], yaw: v.yaw, pitch: v.pitch + 0.02, far: story.tall ? 82 : 68, shift: story.tall ? [0, 0.42] : [-0.3, -0.08], blur: 0.9 }
+  }
+  /** The ship leaves the pointer, and its light brings order. `then` is called when it is there. */
+  function send(i, more = {}) {
+    const p = stage.planets[i],
+      { yaw } = story.views[i],
+      side = yaw + 0.5
+    stage.ship.state.goal = 1
+    stage.ship.send(
+      () => add(p.at, [Math.sin(side) * 15, 16.5, Math.cos(side) * 15]),
+      () => add(p.at, p.heart),
+      {
+        seconds: 1.5, shines: 1.5, ...more,
+        arrive() {
+          stage.solve(i)
+          sound.play('work')
+          more.arrive?.()
+        },
+      },
+    )
+  }
+  function fly(i) {
+    if (leaving) return
+    if (busy()) mine++
+    else begin()
+    at = i
+    card.hidden = ready.hidden = true
+    root.classList.remove('carded')
+    hud.hidden = false
+    if (!lives()) Fl.planets.mark(i, true)
+    else if (stands()) {
+      stage.look(near(i), { cut: true })
+      stage.solve(i, true)
+    } else {
+      stage.talk.hush()
+      stage.look(near(i), { seconds: 1.7, wide: 0.8 })
+      if (!solved(i)) {
+        sound.play('fly')
+        send(i, { arrive: () => later(900, () => show(i)) })
+        return tell()
+      }
+      stage.ship.drop()
+      later(1100, () => show(i))
+      return tell()
+    }
+    tell()
+    show(i)
+  }
+  const button = (text, onclick, main) => h('button', { type: 'button', class: main ? 'main' : null, onclick }, text)
+  /** What is different on this planet from now on. */
+  function show(i) {
+    const p = stops[i],
+      left = [1, 2, 3, 4, 5].map((k) => (i + k) % 6).filter((k) => !solved(k))
+    tell()
+    card.querySelector('h2').textContent = p.heading[1]
+    card.querySelector('ul').replaceChildren(...p.answers.map((text, k) => h('li', { style: `--i:${k}` }, text)))
+    card.querySelector('.acts').replaceChildren(
+      left.length ? button('Next planet', () => fly(left[0]), true) : button('See your project', finale, true),
+      button('All planets', () => board()),
+    )
+    card.hidden = false
+    root.classList.add('carded')
+    if (lives() && !stands()) story.praise(i)
+    // The last one: now the project is ready, and nobody wants to miss that.
+    if (!left.length && !stands()) later(6500, finale)
+  }
+  card.querySelector('.x').onclick = () => board()
+
+  /** The ship goes around once, and that was it. */
+  function all() {
+    mine++
+    at = null
+    card.hidden = true
+    root.classList.remove('carded')
+    const left = stops.map((p) => p.i).filter((i) => !solved(i))
+    if (!lives()) left.forEach((i) => Fl.planets.mark(i, true))
+    else if (stands()) left.forEach((i) => stage.solve(i, true))
+    if (stands()) return finale()
+    stage.look(story.shots.wide, { seconds: 1.3 })
+    sound.play('fly')
+    const next = () => {
+      const i = left.shift()
+      if (i == null) return
+      const now = mine
+      send(i, { seconds: 0.62, shines: 0.5, back: () => now === mine && next() })
+    }
+    next()
+    tell()
+  }
+
+  // ---- In a chapter ----------------------------------------------------------------------------------------------------
+  /** The visitor reads about this planet and wants to see it solved, right here. */
+  function solve(i) {
+    if (!plan) return create(i)
+    if (!lives()) return Fl.planets.mark(i, true)
+    if (solved(i)) return
+    if (stands()) return stage.solve(i, true)
+    sound.play('fly')
+    send(i)
+  }
+  stage?.on('solved', (p) => {
+    if (!plan || !p.solved) return
+    if (!hud.hidden) tell()
+    if (!busy() && story.now?.planet === p.i) story.praise(p.i)
+  })
+  stage?.on('counted', () => {
+    if (!plan || count() < 6) return
+    if (!busy()) {
+      // Somewhere on the page: nobody is taken away from what they read.
+      at = null
+      hud.hidden = false
+      hud.classList.add('short')
+      tell()
+    } else if (at == null && stage.planets.every((p) => p.counted)) later(900, finale)
+  })
+  stage?.on('tired', () => {
+    if (busy()) board(true)
+  })
+  /** The ship never waits behind the row of planets, also not while the pointer is there. */
+  let bar = null,
+    measured = -1
+  function seat({ pointer, seconds }) {
+    if (hud.hidden || (pointer && pointer[1] < innerHeight / 2)) return null
+    if (seconds - measured > 0.25) {
+      bar = hud.getBoundingClientRect()
+      measured = seconds
+    }
+    const [x, y] = pointer ?? [innerWidth * 0.66, innerHeight * 0.74],
+      over = bar.width && x > bar.left - 60 && x < bar.right + 60
+    return over ? [x, Math.min(y, bar.top - innerHeight * 0.055 - 46)] : null
+  }
+  stage?.on('frame', ({ dt }) => {
+    const s = stage.state
+    s.seat = seat(s)
+    for (const k of ['dim', 'blur']) s[k] = Math.abs(goal[k] - s[k]) < 0.004 ? goal[k] : Fl.math.ease(s[k], goal[k], 5, dt)
+    // The ship is there as long as there is a project, except where one reads or looks at the desk.
+    const at_ = story.now
+    stage.ship.state.goal = plan && !calm && stage.center.state.lit > 0.9 && (busy() ? ready.hidden : (!touch && !!stage.state.pointer && (at_?.planet != null || at_?.id === 'top' || at_?.id === 'center')) || !!stage.ship.state.task) ? 1 : 0
+    root.classList.toggle('ship', stage.ship.state.goal === 1 && !touch)
+  })
+
+  // ---- When all of it is done ---------------------------------------------------------------------------------------------
+  /** The project from close by, aside from the card. */
+  const view = (more) => ({ at: [0, 11.5, 0], yaw: 0.5, pitch: 0.2, far: story.tall ? 104 : 78, shift: story.tall ? [0, 0.3] : [-0.28, 0], blur: 1, ...more })
+  function finale() {
+    begin()
+    const kind = Fl.works.choose(plan.name, plan.idea)
+    if (!lives() || stands()) {
+      if (lives()) stage.look(view(), { cut: true })
+      return ask(kind)
+    }
+    stage.talk.hush()
+    stage.look(view({ shift: [0, story.tall ? 0.1 : -0.04], far: story.tall ? 120 : 92 }), { seconds: 2 })
+    const wait = () => {
+      if (!stage.center.state.project?.done) return later(120, wait)
+      stage.party(phone ? 7 : 11)
+      sound.play('done')
+      later(phone ? 2600 : 2300, () => {
+        stage.look(view(), { seconds: 1.5 })
+        ask(kind)
+      })
+    }
+    later(900, wait)
+  }
+  const questions = {
+    'Ask before you delete anything': 'May I delete this?',
+    'Write a failing test before the fix': 'There is a bug. What first?',
+    'Use pnpm for test commands': 'How do I run the tests?',
+    'Phones come first': 'Which screen comes first?',
+    'Plain words, no buzzwords': 'How do we write?',
+    'Install packages with pnpm': 'npm or pnpm?',
+    'We release on Tuesday': 'When do we release?',
+    'Ask before you add a package': 'May I add a package?',
+  }
+  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t)
+  function ask(kind) {
+    ready.querySelector('h2').textContent = `${plan.name} is ready`
+    const said = ready.querySelector('.said'),
+      asks = ready.querySelector('.chips')
+    said.textContent = ''
+    const list = [
+      plan.idea && ['What are we building?', cut(plan.idea, 90)],
+      ...plan.rules.filter((r) => !/^(Skill|MCP)/.test(r)).slice(-3).map((r) => [questions[r] ?? (r.length < 24 ? `“${r}”, right?` : 'What always counts?'), r]),
+      plan.rules.some((r) => /^Skill/.test(r)) && ['Who can write release notes?', 'Me. I have the skill.'],
+    ].filter(Boolean)
+    if (!list.length) list.push(['Who are you working for?', `For you. And for ${plan.name}.`])
+    list.push(['Who is the boss?', 'You are.'])
+    asks.replaceChildren(
+      ...list.slice(0, 4).map(([q, a]) =>
+        h('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => {
+          asks.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)))
+          said.replaceChildren(h('b', 'All six planets: '), a)
+          sound.play('good')
+          if (!lives()) return
+          // Far enough away that one sees every one of them.
+          stage.look({ ...story.shots.wide, far: story.tall ? 360 : Math.max(262, story.shots.wide.far), shift: story.tall ? [0, 0.36] : [-0.3, 0.02] }, stands() ? { cut: true } : { seconds: 1.3 })
+          later(stands() ? 0 : 700, () => story.chorus(a))
+        } }, q),
+      ),
+    )
+    const play = Fl.play[kind.id],
+      rocket = kind.id === 'rocket' && lives() && !stands()
+    ready.querySelector('.acts').replaceChildren(
+      ...[
+        play && button('Try it', () => attempt(play), true),
+        rocket && button('Launch it', launch, true),
+        button('Show me the window', tour, !play && !rocket),
+        button('Build another', () => create()),
+      ].filter(Boolean),
+    )
+    ready.hidden = false
+  }
+  function launch() {
+    const c = stage.center.state
+    if (!c.project) return
+    c.lift = stage.state.seconds + 0.2
+    ready.hidden = true
+    stage.look(view({ at: [0, 20, 0], far: story.tall ? 150 : 112, shift: [0, 0] }), { seconds: 1.6 })
+    sound.play('fly')
+    later(7300, () => {
+      stage.look(view(), { seconds: 2 })
+      ready.hidden = false
+    })
+  }
+  let stopPlay = null
+  function attempt({ title, hint, rule, render }) {
+    dialog.querySelector('h2').textContent = title
+    dialog.querySelector('p').textContent = hint
+    dialog.showModal()
+    stopPlay = render(dialog.querySelector('.out'), rule)
+    if (stage) stage.state.lazy = 3
+  }
+  dialog.querySelector('.x').onclick = () => dialog.close()
+  dialog.onclick = (e) => e.target === dialog && dialog.close()
+  dialog.addEventListener('close', () => {
+    stopPlay?.()
+    stopPlay = null
+    dialog.querySelector('.out').replaceChildren()
+    sky()
+  })
+
+  // ---- On with the page ----------------------------------------------------------------------------------------------
+  /** From now on the whole window belongs to the flight, and the words of the page are gone. */
+  function begin() {
+    mine++
+    at = null
+    hide()
+    root.classList.add('busy')
+    if (story) story.held = true
+    scrollTo({ top: 0, behavior: 'instant' })
+  }
+  function hide() {
+    ready.hidden = card.hidden = hud.hidden = true
+    hud.classList.remove('short')
+    root.classList.remove('carded')
+  }
+  /** The visitor goes on. The project stays, and what is not solved yet can be solved on the way. */
+  function release() {
+    if (leaving) return
+    mine++
+    hide()
+    at = null
+    root.classList.remove('busy')
+    if (story) story.held = false
+  }
+  function tour() {
+    release()
+    if (story) story.go('see')
+    else $('#see').scrollIntoView({ behavior: 'instant' })
+  }
+  ready.querySelector('.x').onclick = release
+  addEventListener('scroll', () => busy() && !leaving && scrollY > innerHeight * 0.3 && release(), { passive: true })
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !busy() || document.querySelector('dialog[open]')) return
+    if (at != null) board()
+    else release()
+  })
+  return {
+    create, fly, solve, board, release, finale,
+    copies: () => window_().copies(),
+    get busy() {
+      return leaving || busy()
+    },
+    /** Whether the whole system is there to choose from. */
+    get chooses() {
+      return busy() && at == null && ready.hidden
+    },
+    get own() {
+      return !!plan
+    },
+  }
+}

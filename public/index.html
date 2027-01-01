@@ -4,26 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1530" />
-    <title>Fledgent · You lead. Not the harness.</title>
+    <title>Fledgent · Put your project in the center.</title>
     <meta
       name="description"
-      content="One project for Claude Code, Codex, OpenCode and every harness after them: your rules, your tasks, one memory. See all of it in one place, and lead it. Free, open source, on your own computer."
+      content="Claude Code, Codex, OpenCode and whatever comes next, all working around one thing: your project. One set of rules, one memory, one board, one window. Free, open source, on your own computer."
     />
     <link rel="canonical" href="https://zrg-team.github.io/fledgent/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Fledgent" />
     <meta property="og:url" content="https://zrg-team.github.io/fledgent/" />
-    <meta property="og:title" content="You lead. Not the harness." />
+    <meta property="og:title" content="Put your project in the center." />
     <meta
       property="og:description"
-      content="A field full of harnesses, and nobody agrees. Create a project, and all of them build the same thing. Free and open source."
+      content="Six planets, six problems you may know from working with coding agents. Create a project, take the ship and solve them. Free and open source."
     />
     <meta property="og:image" content="https://zrg-team.github.io/fledgent/cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="A voxel island. On one side it is gray, houses lie on their roofs and small pixel figures work against each other. On the other side the same bricks are a colorful village. Next to it: You lead. Not the harness."
+      content="A star system out of voxels. Six planets with a bridge, a library, a board, a rocket, a city and a garden go around a burning star, and on the star stands a project. Next to it: Put your project in the center."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="bit.svg" type="image/svg+xml" />
@@ -32,37 +32,36 @@
     <link rel="stylesheet" href="window/app.css" />
     <link rel="stylesheet" href="window/setup.css" />
     <noscript><link rel="stylesheet" href="page/plain.css" /></noscript>
-    <!-- Plain scripts in this order, without a build step. engine: graphics. world: the village. window: the
-         simulated app. page: everything around them. -->
+    <!-- Plain scripts in this order, without a build step. engine: graphics. world and planets: the star system.
+         window: the simulated app. page: everything around them. -->
     <script defer src="engine/math.js"></script>
     <script defer src="engine/gl.js"></script>
     <script defer src="engine/shaders.js"></script>
     <script defer src="engine/boxes.js"></script>
+    <script defer src="engine/light.js"></script>
     <script defer src="engine/volume.js"></script>
     <script defer src="engine/render.js"></script>
-    <script defer src="world/houses.js"></script>
-    <script defer src="world/land.js"></script>
+    <script defer src="world/shapes.js"></script>
     <script defer src="world/letters.js"></script>
-    <script defer src="world/places.js"></script>
-    <script defer src="world/village.js"></script>
-    <script defer src="world/ground.js"></script>
-    <script defer src="world/mess.js"></script>
-    <script defer src="world/flag.js"></script>
-    <script defer src="world/day.js"></script>
+    <script defer src="world/planet.js"></script>
+    <script defer src="planets/sync.js"></script>
+    <script defer src="planets/memory.js"></script>
+    <script defer src="planets/tasks.js"></script>
+    <script defer src="planets/credits.js"></script>
+    <script defer src="planets/running.js"></script>
+    <script defer src="planets/grow.js"></script>
     <script defer src="world/works.js"></script>
     <script defer src="world/team.js"></script>
     <script defer src="world/bits.js"></script>
-    <script defer src="world/crowd.js"></script>
-    <script defer src="world/army.js"></script>
-    <script defer src="world/air.js"></script>
+    <script defer src="world/crew.js"></script>
     <script defer src="world/signs.js"></script>
-    <script defer src="world/harness.js"></script>
     <script defer src="world/sparks.js"></script>
-    <script defer src="world/cranes.js"></script>
-    <script defer src="world/desk.js"></script>
-    <script defer src="world/meet.js"></script>
     <script defer src="world/talk.js"></script>
-    <script defer src="world/trouble.js"></script>
+    <script defer src="world/tales.js"></script>
+    <script defer src="world/center.js"></script>
+    <script defer src="world/space.js"></script>
+    <script defer src="world/ship.js"></script>
+    <script defer src="world/desk.js"></script>
     <script defer src="world/stage.js"></script>
     <script defer src="window/icons.js"></script>
     <script defer src="window/parts.js"></script>
@@ -73,24 +72,24 @@
     <script defer src="window/picker.js"></script>
     <script defer src="window/flow.js"></script>
     <script defer src="page/title.js"></script>
+    <script defer src="page/planets.js"></script>
     <script defer src="page/sound.js"></script>
     <script defer src="page/play.js"></script>
-    <script defer src="page/lead.js"></script>
     <script defer src="page/panel.js"></script>
-    <script defer src="page/build.js"></script>
     <script defer src="page/story.js"></script>
+    <script defer src="page/flight.js"></script>
     <script defer src="page/main.js"></script>
   </head>
   <body>
-    <a class="skip" href="#apart">Skip to the content</a>
+    <a class="skip" href="#sync">Skip to the content</a>
     <canvas id="world" aria-hidden="true"></canvas>
     <div id="air" aria-hidden="true"></div>
 
     <header class="top">
       <a class="brand" href="#top"><img src="bit.svg" width="36" height="36" alt="" />Fledgent</a>
       <nav aria-label="Main">
-        <a href="#apart">Why</a>
-        <a href="#see">How</a>
+        <a href="#sync">Problems</a>
+        <a href="#center">Solution</a>
         <a href="#film">Film</a>
         <a href="#faq">Questions</a>
         <a href="https://github.com/zrg-team/fledgent/blob/main/docs/GUIDE.md">Guide</a>
@@ -110,10 +109,10 @@
     <main>
       <section id="top" class="hero" aria-label="Fledgent">
         <div class="words">
-          <h1 aria-label="You lead. Not the harness."><span>You lead.</span> <span class="pixel">Not the harness.</span></h1>
+          <h1 aria-label="Put your project in the center."><span>Put your project</span> <span class="pixel">in the center.</span></h1>
           <p>
-            Claude Code, Codex, OpenCode and whatever comes next all work on one project: yours. You see everything in
-            one place, and you decide.
+            Today you work around your tools: Claude Code, Codex and the one that comes out next week. With Fledgent, all
+            of them work around what you want to build.
           </p>
           <div class="acts">
             <button class="cta" type="button" data-create>
@@ -125,105 +124,193 @@
               <span><span class="more">Watch the film</span><span class="less">Film</span></span> <small>1:00</small>
             </a>
           </div>
+          <p class="hint" id="hint">Six planets, six problems you may know. <b>Click one.</b></p>
         </div>
-        <div class="crew" id="crew" aria-hidden="true">
-          <span id="marks"></span>
-          <p class="count">You lead <b id="count">0</b> of <span id="all">2,400</span></p>
-          <p class="hint" id="hint">Every sign is a harness, and each one works its own way. <b>Move your mouse.</b></p>
+        <nav class="spots" id="spots" aria-label="Six planets, six problems">
+          <a class="spot" href="#sync" data-after="One set of rules"><span>Who is right?</span></a>
+          <a class="spot" href="#memory" data-after="Known by all"><span>Why did you forget?</span></a>
+          <a class="spot" href="#tasks" data-after="On the board"><span>Where are the tasks?</span></a>
+          <a class="spot" href="#credits" data-after="Handed over"><span>Out of credits</span></a>
+          <a class="spot" href="#running" data-after="All in view"><span>Who is doing what?</span></a>
+          <a class="spot" href="#grow" data-after="Learned"><span>The same mistake again</span></a>
+        </nav>
+      </section>
+
+      <section id="sync" class="chapter planet" data-side="left">
+        <div class="words">
+          <p class="eyebrow">Problem 1 of 6</p>
+          <h2 data-after="One set of rules.">Who is right?</h2>
+          <p data-after="One set of rules for all of them. The bridge meets in the middle, and your files are still as you wrote them.">Each harness reads a file of its own. So they build one bridge by two sets of rules, and it does not meet in the middle.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>CLAUDE.md says tabs. AGENTS.md says spaces.</b> One click, and one rule settles every difference. Your files stay as they are.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>Only one of them has the release skill.</b> Skills belong to the project, so every client has them.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>The database server? Set up in one client.</b> Turn it on once for the project. It is there for everybody.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#memory">Next planet</a>
+          </div>
         </div>
       </section>
 
-      <section id="apart" class="chapter" data-side="left">
+      <section id="memory" class="chapter planet" data-side="right">
         <div class="words">
-          <p class="eyebrow">Today</p>
-          <h2><span>Everybody builds.</span> <span>Nobody agrees.</span></h2>
-          <p>
-            Each harness has its own rules, its own memory and its own idea of done. You run from one to the next and
-            explain it all again. Then a new one comes out.
-          </p>
+          <p class="eyebrow">Problem 2 of 6</p>
+          <h2 data-after="Told once. Known by all.">I told you last week!</h2>
+          <p data-after="What you tell one of them, the next one reads before it begins. In whichever harness it works, and next week as well.">You told Claude Code. Codex was not there. Each one keeps notes of its own, and each session starts with the same questions.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“I thought you only talk with me.”</b> One memory for all of them. Each note says who wrote it.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Hi! What is this project about?”</b> A new session knows what counts before you type a word.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“The port is 3000.” “No, 8080.”</b> Old and double notes get tidied up. Only real contradictions come to you.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#tasks">Next planet</a>
+          </div>
         </div>
       </section>
 
-      <section id="together" class="chapter" data-side="right">
+      <section id="tasks" class="chapter planet" data-side="left">
         <div class="words">
-          <p class="eyebrow">One project</p>
-          <h2>Create it once. Now everybody knows.</h2>
+          <p class="eyebrow">Problem 3 of 6</p>
+          <h2 data-after="They are on the board.">Where are the tasks?</h2>
+          <p data-after="In your project, where everybody looks. Each one says where it stands, and which sessions worked on it.">In a chat. From Tuesday. Or was it March? With every answer, what is left to do scrolls a little further away.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It was in the chat. Scroll up.”</b> Tasks are in your project, as a board, a list or a map.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Who built this, and why?”</b> Open a task and see every session that worked on it.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Done!” “Done with what?”</b> To do, in progress, done. One look is enough.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#credits">Next planet</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="credits" class="chapter planet" data-side="right">
+        <div class="words">
+          <p class="eyebrow">Problem 4 of 6</p>
+          <h2 data-after="Somebody else takes over.">Out of credits. At step 4 of 9.</h2>
+          <p data-after="Claude Code sleeps until 5 pm. Codex has read the task and the summary, and goes on at step 4. And the rocket flies.">Claude Code stops in the middle of it. Codex has time, but no idea what this is about. And the rocket waits.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“See you at 5 pm.”</b> Choose who takes over. The next client goes on where this one stopped.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Codex, please go on.” “Sure! With what?”</b> It gets the task and a summary of the session. You read it first.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It was at 97 percent.” “You tell me now?”</b> Cost shows what is left of each plan, and when it resets.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#running">Next planet</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="running" class="chapter planet" data-side="left">
+        <div class="words">
+          <p class="eyebrow">Problem 5 of 6</p>
+          <h2 data-after="Now you see every one.">How many are working in here?</h2>
+          <p data-after="One window shows who works on what, who waits for you, and where two of them change the same file.">Six windows, three terminals, and nobody knows who does what. Least of all the ones who do it.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Three?” “Seven.” “I only see clouds.”</b> Running shows every session in your project, wherever you started it.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“I changed checkout.ts.” “Me, too.”</b> When two of them change the same file, it turns orange.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>One has waited for your yes since noon.</b> What waits for you stands out, and the tab shows how many.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#grow">Next planet</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="grow" class="chapter planet" data-side="right">
+        <div class="words">
+          <p class="eyebrow">Problem 6 of 6</p>
+          <h2 data-after="Say it once. It stays.">The same mistake. Every day.</h2>
+          <p data-after="Your correction is a rule now. Tomorrow a new session knows it before you say a word, in every harness.">You correct it, it says sorry, and tomorrow a new session does it again. Nobody here learns, so you repeat yourself.</p>
+          <ul class="issues">
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Good point! I will remember it.”</b> Your correction becomes a rule. Publish it, and it counts for every client.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“It has a thousand stars.” “And does it help?”</b> Skills are tested with and without. Only what helps stays.</span></button>
+            </li>
+            <li>
+              <button class="issue" type="button" aria-pressed="false"><i aria-hidden="true"></i><span><b>“Yesterday? I was not born yet.”</b> What your project has learned is there in the next session, in every harness.</span></button>
+            </li>
+          </ul>
+          <div class="acts">
+            <button class="cta small" type="button" data-solve>Create a project to solve it</button>
+            <a class="next" href="#center">To the middle</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="center" class="chapter" data-side="left">
+        <div class="words">
+          <p class="eyebrow">What changes</p>
+          <h2>Turn it around.</h2>
           <p>
-            Your rules, skills and memory belong to the project, and every harness works by them. Switch today, add
-            another one tomorrow. Nothing starts from zero.
+            Until now you went from harness to harness and explained your project again. Now the project knows, and they
+            come to it. <span class="more">Same rules, same tasks, same memory.</span> You lead, they work.
           </p>
           <div class="tool open">
+            <p>Works with these today</p>
             <div id="today"></div>
             <p>
-              Works with these today. <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Add yours</a>:
-              a new client is a few new files and two new lines.
+              These could be next. <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Add yours</a>:
+              a few new files and two new lines.
             </p>
+            <div id="next"></div>
           </div>
+          <div class="acts"><button class="cta" type="button" data-create>Create a project</button></div>
         </div>
       </section>
 
-      <section id="see" class="chapter" data-side="left">
+      <section id="see" class="chapter" data-side="right">
         <div class="words">
-          <p class="eyebrow">One place</p>
-          <h2>See all of it.<br />Run all of it.</h2>
+          <p class="eyebrow">One window</p>
+          <h2>See all of it. <br />Run all of it.</h2>
           <p>
             <span class="more">Who works on what, what waits for you, and what everybody knows.</span> Whichever harness
-            does the work, you look in one window. <span class="more">Go on, run the village.</span>
+            does the work, you look in one window. <span class="more">Go on, run the system.</span>
           </p>
           <div class="tool panel" id="panel"></div>
-        </div>
-      </section>
-
-      <section id="grow" class="chapter" data-side="right">
-        <div class="words">
-          <p class="eyebrow">It grows</p>
-          <h2><span>Your project grows.</span> <span>Not a harness.</span></h2>
-          <p>
-            Correct something once and it becomes a rule, with a note where it came from. New skills are tested before
-            they count, and you decide what stays.
-          </p>
-          <form class="tool tell" id="tell">
-            <label for="rule">Try it. What should always count?</label>
-            <span>
-              <input id="rule" type="text" maxlength="60" autocomplete="off" placeholder="Never deploy on Fridays" />
-              <button class="cta small" type="submit">Tell them</button>
-            </span>
-            <p class="told" id="told" role="status"></p>
-          </form>
-        </div>
-      </section>
-
-      <section id="team" class="chapter" data-side="left">
-        <div class="words">
-          <p class="eyebrow">Your team</p>
-          <h2>Everybody gets a job. And a hat.</h2>
-          <p>
-            Choose who writes, who builds and who tries to break it. Every member has a role, skills and
-            sessions of its own.
-          </p>
-          <div class="tool faces" id="faces" role="group" aria-label="Meet the team"></div>
-        </div>
-      </section>
-
-      <section id="look" class="chapter" data-side="right">
-        <div class="words">
-          <p class="eyebrow">The result</p>
-          <h2>Point at it.<br />They change it.</h2>
-          <p>
-            Open what your clients made, click the spot that bothers you and say what should be different. You
-            do not have to read code for that.
-          </p>
-          <div class="tool paint" id="paint">
-            <span id="paint-label">Point at the project and make it …</span>
-            <div role="group" aria-labelledby="paint-label"></div>
-          </div>
         </div>
       </section>
 
       <section id="home" class="chapter" data-side="top">
         <div class="words">
           <p class="eyebrow">Where it lives</p>
-          <h2>The whole village fits on your desk.</h2>
+          <h2>The whole system fits on your desk.</h2>
           <p>
             Fledgent runs on your computer. No account, no telemetry, no API key of its own. Your clients talk to
             their providers with the plan you already have.
@@ -250,23 +337,24 @@
         <div class="words">
           <h2>Good questions</h2>
           <div class="answers">
-            <article data-bit="Echo">
-              <div>
-                <h3>What is a Bit?</h3>
-                <p>
-                  The figure you see everywhere here, and in the app. Each one stands for an agent that works for
-                  your project. There are 216 looks, and none of them has asked for a raise.
-                </p>
-              </div>
-            </article>
             <article data-bit="Lingo">
               <div>
                 <h3>What is a harness?</h3>
                 <p>
                   The program an agent works through. Fledgent works with
-                  <span id="names">Claude Code, Codex and OpenCode</span> today, and one is enough.
-                  <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Adding another one</a>
-                  takes a few new files. The other signs in the village are invented. They keep the place free.
+                  <span id="names">Claude Code, Codex and OpenCode</span> today, and one is enough. The others you see here
+                  exist, too, and could be next.
+                  <a href="https://github.com/zrg-team/fledgent/blob/main/CONTRIBUTING.md#clients">Adding one</a>
+                  takes a few new files.
+                </p>
+              </div>
+            </article>
+            <article data-bit="Echo">
+              <div>
+                <h3>And what is a Bit?</h3>
+                <p>
+                  The little figure on the planets, and in the app. Each one stands for an agent that works for your
+                  project. None of them has asked for a raise.
                 </p>
               </div>
             </article>
@@ -299,31 +387,14 @@
             </article>
             <article data-bit="Voxel">
               <div>
-                <h3>Was the village on this page real?</h3>
+                <h3>Was the star system on this page real?</h3>
                 <p>
-                  It is drawn live in your browser, brick by brick. The windows you clicked through are a simulation. No
+                  It is drawn live in your browser, cube by cube. The windows you clicked through are a simulation. No
                   session ran, and nothing on your computer was read.
                 </p>
               </div>
             </article>
           </div>
-        </div>
-      </section>
-
-      <section id="sky" class="chapter" data-side="foot">
-        <div class="words">
-          <h2>Your word counts.</h2>
-          <p>Type one and they write it in the sky. <span class="more">Then fly through it with your mouse.</span></p>
-          <form class="tell" id="write">
-            <span>
-              <input id="word" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="HELLO" aria-label="Your word" />
-              <button class="cta small" type="submit">Write it</button>
-            </span>
-            <div>
-              <p id="wrote" role="status"></p>
-              <button type="button" id="share" hidden>Copy a link to it</button>
-            </div>
-          </form>
         </div>
       </section>
 
@@ -349,18 +420,28 @@
       </section>
     </main>
 
-    <div class="hud" id="hud" hidden>
-      <div class="bar"><b role="status"></b><span></span><button type="button">Skip</button></div>
-      <i aria-hidden="true"></i>
-      <ul aria-hidden="true"></ul>
-      <p></p>
-    </div>
+    <!-- The way through the system, at the edge of a wide window. -->
+    <nav class="map" id="map" aria-label="Where you are"></nav>
+    <!-- While the visitor flies from planet to planet. -->
+    <section class="hud" id="hud" aria-label="Your flight" hidden>
+      <div class="bar"><b role="status"></b><span></span><button type="button"></button></div>
+      <ul></ul>
+    </section>
+    <section class="ready solved" id="solved" aria-labelledby="solved-name" hidden>
+      <button class="x" type="button" aria-label="Back to all planets">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+      </button>
+      <p class="eyebrow">Solved</p>
+      <h2 id="solved-name"></h2>
+      <ul class="checks"></ul>
+      <div class="acts"></div>
+    </section>
     <section class="ready" id="ready" aria-labelledby="ready-name" hidden>
       <button class="x" type="button" aria-label="Close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
       </button>
       <h2 id="ready-name"></h2>
-      <p>Ask any of them. The answer is the same.</p>
+      <p>The harnesses are the same as before. What is new is the way you work: ask any of them, and you get one answer.</p>
       <div class="chips" role="group" aria-label="Ask all of them"></div>
       <p class="said" role="status"></p>
       <div class="acts"></div>
@@ -381,6 +462,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 4.8v14.4L19 12Z" fill="currentColor" stroke="none" /><path class="off" d="M8 5v14m8-14v14" stroke-width="3.5" /></svg>
       </button>
     </div>
-    <noscript><p class="noscript">This village needs JavaScript. Everything about Fledgent is here to read without it.</p></noscript>
+    <noscript><p class="noscript">The star system needs JavaScript. Everything about Fledgent is here to read without it.</p></noscript>
   </body>
 </html>

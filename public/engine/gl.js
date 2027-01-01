@@ -40,7 +40,8 @@ precision highp sampler2DShadow;
     gl.attachShader(p, f)
     gl.linkProgram(p)
     waiting.add(p)
-    const at = {}
+    const at = {},
+      slots = {}
     return {
       use() {
         if (!this.ok) {
@@ -60,11 +61,14 @@ precision highp sampler2DShadow;
       },
       at: (name) => (name in at ? at[name] : (at[name] = gl.getUniformLocation(p, name))),
       set(values) {
-        for (const [name, v] of Object.entries(values)) {
-          const u = this.at(name)
+        for (const name in values) {
+          const u = this.at(name),
+            v = values[name]
           if (!u) continue
           if (typeof v === 'number') gl.uniform1f(u, v)
-          else gl[`uniform${v.length}fv`](u, v)
+          else if (v.length === 4) gl.uniform4fv(u, v)
+          else if (v.length === 3) gl.uniform3fv(u, v)
+          else gl.uniform2fv(u, v)
         }
         return this
       },
@@ -72,7 +76,7 @@ precision highp sampler2DShadow;
       bind(name, slot, texture, kind = gl.TEXTURE_2D) {
         gl.activeTexture(gl.TEXTURE0 + slot)
         gl.bindTexture(kind, texture)
-        gl.uniform1i(this.at(name), slot)
+        if (slots[name] !== slot) gl.uniform1i(this.at(name), (slots[name] = slot))
         return this
       },
     }

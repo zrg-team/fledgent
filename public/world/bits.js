@@ -1,5 +1,5 @@
 /**
- * The Bits: the flat pixel figures of the app, standing in the village like figures of paper. Each one gets a row of
+ * The Bits: the flat pixel figures of the app, standing on the planets like figures of paper. Each one gets a row of
  * poses in one big picture, so that the graphics card can draw thousands of them with a single call.
  */
 Fl.bits = (() => {
