@@ -45,6 +45,8 @@ export type Picture = {
 export type Frame = {
   /** So much room at its edges belongs to what lies above it: top, right, bottom and left. */
   pad: readonly [number, number, number, number]
+  /** What is around it scrolls with the wheel, so that only zooms with Ctrl. */
+  scrolls?: boolean
 }
 
 /** From the middle of a hub to its edge. */
@@ -1027,6 +1029,7 @@ export class GraphBoard {
     this.put(id, flies ? undefined : { x: physics.x[held.i]!, y: physics.y[held.i]! })
   }
   private wheel = (e: WheelEvent) => {
+    if (this.frame.scrolls && !e.ctrlKey && !e.metaKey) return
     e.preventDefault()
     const lines = e.deltaMode ? 20 : 1,
       by = { x: e.deltaX * lines, y: e.deltaY * lines },

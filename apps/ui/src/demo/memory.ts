@@ -20,6 +20,8 @@ import {
   type MemoryWay,
   type Request,
   type StoredSession,
+  type TeamAsk,
+  type TeamNotes,
 } from '@fledgent/contracts'
 import { AppError, createTranslator, matchLocale, type Messages } from '@fledgent/i18n'
 import { degrees } from '../components/graph/physics'
@@ -47,6 +49,8 @@ export type Note = {
   waits?: boolean
   mine?: boolean
   by?: string
+  /** Only this member of the team knows it. */
+  member?: string
 }
 const hour = 3600000,
   week = 7 * 24 * hour
@@ -62,7 +66,8 @@ export function shareMemory(id: string, on: boolean) {
   else shared.delete(id)
 }
 /** Who knows it. What a client keeps for itself is not shared. */
-const knownTo = (n: Note) => (shared.has(n.place) && !n.own && !n.by ? everybody : n.clients)
+const knownTo = (n: Note) =>
+  n.member || (shared.has(n.place) && !n.own && !n.by) ? everybody : n.clients
 
 /** `hours` is how long ago it was written. */
 const note = (
@@ -135,8 +140,11 @@ export let rev = 1
 const said = (text: string) =>
   localizeSample(text, createTranslator(matchLocale([document.documentElement.lang])))
 const named = /\[\[([^\]]+)\]\]/g
-const beside = (n: Note, name: string) =>
-  notes.find((x) => x.place === n.place && x.name === name && x !== n)
+/** A member also names those of the project, but nobody else names those of a member. */
+const beside = (n: Note, name: string) => {
+  const near = notes.filter((x) => x.place === n.place && x.name === name && x !== n)
+  return near.find((x) => x.member === n.member) ?? near.find((x) => !x.member)
+}
 const links = (n: Note) =>
   [...said(n.text).matchAll(named)].flatMap(([, name]) => beside(n, name!) ?? [])
 /** The text without its signs, and with the titles of the notes that it names. */
@@ -231,12 +239,14 @@ function card(n: Note): Memory {
     hows: [...new Set(knownTo(n).map((c) => howOf(n, c)))],
     edits: !n.own,
     ...(knownTo(n).includes('claude') && n.place !== all && { reach: n.reach ?? 'start' }),
-    ...{ by: n.by, mine: n.mine || undefined, waits: n.waits || undefined },
+    ...{ by: n.by, mine: n.mine || undefined, waits: n.waits || undefined, member: n.member },
   }
 }
 /** The list of notes that Claude Code starts with. */
 function startOf(id: string): MemoryStart | null {
-  const noted = place(id).filter((n) => knownTo(n).includes('claude') && !n.by && !n.reach).length
+  const noted = place(id).filter(
+    (n) => knownTo(n).includes('claude') && !n.by && !n.reach && !n.member,
+  ).length
   if (id === all || !noted) return null
   const file = waysTo(id).claude.file + '/MEMORY.md',
     bytes = (noted + 1) * 118
@@ -467,4 +477,48 @@ export function changeMemory(r: Change): MemoryDone {
   kept.set(token, { back: back(next.id) })
   notes = [...notes.filter((n) => n !== old), next]
   return { id: next.id, token }
+}
+
+type NoteRequest = Extract<TeamAsk, { op: 'teamMemory' }>['request']
+/** What a member has noted for itself, and what its project shares. It is a part of the same memory. */
+export function memberNotes(
+  id: string,
+  member: string,
+  { op, id: item, title, text = '', search, token = '' }: NoteRequest,
+): TeamNotes {
+  const change = (next: (n: Note) => Note[], more: Note[] = []) => {
+    const was = notes,
+      token = 'kept-' + crypto.randomUUID()
+    kept.set(token, { back: () => ((notes = was), null) })
+    notes = [...more, ...notes.flatMap((n) => (n.id === item ? next(n) : [n]))]
+    rev++
+    return token
+  }
+  const at = Date.now(),
+    named = title || undefined
+  let done: string | undefined
+  if (op === 'add') {
+    const made = crypto.randomUUID(),
+      name = ((title || text).toLowerCase().match(/[a-z0-9]+/g) ?? [made]).slice(0, 6).join('-')
+    const own = { place: id, member, kind: 'feedback' as const, clients: everybody, mine: true }
+    done = change((n) => [n], [{ id: made, name, title: named, text, at, ...own }])
+  } else if (op === 'edit')
+    done = change((n) => [{ ...n, title: named, text, search: search ?? n.search, at }])
+  else if (op === 'share') done = change((n) => [{ ...n, member: undefined }])
+  else if (op === 'delete') done = change(() => [])
+  else if (op === 'undo') {
+    kept.get(token)?.back()
+    kept.delete(token)
+    rev++
+  }
+  const list = place(id).filter((n) => n.member === member || (!n.member && !n.own && !n.by)),
+    [own, all] = [list.filter((n) => n.member), list.filter((n) => !n.member)]
+  return {
+    shared: true,
+    token: done,
+    notes: [...own, ...all].map((n) => ({
+      ...{ id: n.id, own: !!n.member, title: said(titleOf(n)), text: said(n.text) },
+      search: n.search,
+    })),
+  }
 }

@@ -3,16 +3,19 @@
 use crate::{
     clients::own,
     gist::LINE,
-    model::{Card, How, Item, Kind, Place, Str},
+    model::{Card, How, Item, Kind, Listed, Place, Str},
     search::{strong, Question},
     state::Index,
-    team::Scope,
+    team::{Scope, OWN},
     text::{alike, below, cut, day, lead, plain, same, slug, words},
     tidy::secret::{clean, has},
 };
 use fledgent_clients::Client;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 /// So much is shown of a note that was found.
 const PART: usize = 200;
@@ -25,6 +28,9 @@ pub struct Known {
     pub more: usize,
     /// This client keeps the notes by itself, so it needs no command to write one.
     pub keeps: bool,
+    /// The folder in which it does so for a member.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
 }
 /// One memory, as a session reads it.
 #[derive(Serialize, Debug)]
@@ -83,7 +89,7 @@ impl Index {
                     true => format!("{}/{}", item.clients[0].name(), slug(&item.title)),
                     false => item.name.clone(),
                 };
-                let name = if card.member.is_some() { format!("own/{name}") } else { name };
+                let name = if card.member.is_some() { format!("{OWN}{name}") } else { name };
                 Some(Named { name, at, card, item })
             })
             .collect();
@@ -124,7 +130,14 @@ impl Index {
     ) -> Option<Known> {
         let own = if scope.is_some() { self.place(place)? } else { self.shared(place)? };
         let mut all = self.named(place, scope);
-        all.retain(|n| scope.is_some() || client.is_none_or(|c| !self.has_it(c, own, n.item)));
+        let folder = scope.zip(client).and_then(|(s, c)| self.keeps_own(c, place, &s.member));
+        all.retain(|n| match scope {
+            // It starts with its own list then.
+            Some(_) => {
+                folder.is_none() || n.card.member.is_none() || n.item.gist.listed != Listed::Start
+            }
+            None => client.is_none_or(|c| !self.has_it(c, own, n.item)),
+        });
         // How to work and for whom comes first, then what others lead to, then the newest.
         all.sort_by_key(|n| {
             let kind = match n.card.kind {
@@ -138,8 +151,11 @@ impl Index {
                 std::cmp::Reverse((self.around(n.at).1.len().min(3), n.card.at)),
             )
         });
-        let keeps = scope.is_none() && client.is_some_and(|c| self.keeps_notes(c, own).is_some());
-        let mut known = Known { keeps, ..Known::default() };
+        let keeps = match scope {
+            Some(_) => folder.is_some(),
+            None => client.is_some_and(|c| self.keeps_notes(c, own).is_some()),
+        };
+        let mut known = Known { keeps, folder, ..Known::default() };
         let mut left = room;
         for n in &all {
             let line = self.line(n, LINE, None);
@@ -176,7 +192,11 @@ impl Index {
         let more = strong(&found).skip(count).filter(|f| f.all).count();
         let parts = self.parts(&shown.iter().map(|n| n.card).collect::<Vec<_>>(), &question);
         let line = |(n, part): (&&Named, &String)| self.line(n, PART, Some(part));
-        Some(Known { lines: shown.iter().zip(&parts).map(line).collect(), more, keeps: false })
+        Some(Known {
+            lines: shown.iter().zip(&parts).map(line).collect(),
+            more,
+            ..Known::default()
+        })
     }
     #[cfg(test)]
     pub fn noted(&self, place: &str, name: &str) -> Option<Noted> {
@@ -196,7 +216,7 @@ impl Index {
             .or_else(|| {
                 named
                     .iter()
-                    .find(|n| n.name.strip_prefix("own/").is_some_and(|slug| alike(slug, name)))
+                    .find(|n| n.name.strip_prefix(OWN).is_some_and(|slug| alike(slug, name)))
             })
             .or_else(|| named.iter().find(|n| plain(&n.card.title) == plain(name)))?;
         let names = |all: &[usize]| {

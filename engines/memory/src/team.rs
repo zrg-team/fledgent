@@ -17,6 +17,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Stands before the name of a note where a member also sees those of its project.
+pub const OWN: &str = "own/";
+
 #[derive(Deserialize)]
 pub struct Scope {
     pub member: String,
@@ -42,19 +45,21 @@ fn members(at: &Where, p: &Project) -> Option<PathBuf> {
     let root = project_dir(at, p)?.join("members");
     safe(&root).then_some(root)
 }
-/// This is a single shelf for the whole team, also when project sharing is off.
-/// Removing a member leaves its own notes in the user's Memory page.
-pub fn folder(at: &Where, p: &Project) -> Option<(Whose, Notes)> {
-    let dir = members(at, p).filter(|d| d.is_dir())?;
-    // A stray file at the root (including MEMORY.md) belongs to no member.
-    let files = files::listing(&dir, false, 1)
-        .into_iter()
-        .filter(|f| f.name.components().count() == 2)
-        .collect::<Vec<_>>()
-        .into();
-    let notes = Notes { dir, files, place: p.id.clone(), by: None };
-    let who = Whose { client: None, place: p.id.clone(), by: None, all: true, team: true };
-    Some((who, notes))
+/// The notes of each member with the list of them, also when project sharing is off. They are like those
+/// of a client, so one that can keep its notes in any folder writes them itself. Removing a member leaves
+/// its own notes in the user's Memory page.
+pub fn folders(at: &Where, p: &Project) -> Vec<(Whose, Notes)> {
+    // A stray file beside the folders belongs to no member.
+    let dirs = members(at, p).map(|root| files::folders(&root, false)).unwrap_or_default();
+    let one = |dir: PathBuf| {
+        let id = dir.file_name()?.to_str().filter(|id| valid_id(id))?.to_owned();
+        let files = Some(files::listing(&dir, false, 2)).filter(|files| !files.is_empty())?;
+        let (place, by) = (p.id.clone(), None);
+        let who =
+            Whose { client: None, place: place.clone(), by: None, all: true, member: Some(id) };
+        Some((who, Notes { dir, files: files.into(), place, by }))
+    };
+    dirs.into_iter().filter_map(one).collect()
 }
 
 #[derive(Deserialize)]
@@ -133,6 +138,10 @@ impl Index {
         if seen.is_some_and(|v| v != self.seen(c)) {
             return Err(CHANGED.into());
         }
+        // What stands in the list itself is only changed with the list.
+        if !c.edits {
+            return Err(FIXED.into());
+        }
         Ok(c)
     }
     /// Full notes are for the Team panel only. Sessions get the same redaction
@@ -169,7 +178,7 @@ impl Index {
                     else {
                         return false;
                     };
-                    path.parent() == Some(dir.as_path())
+                    path.starts_with(&dir)
                 };
                 let mine = self
                     .kept

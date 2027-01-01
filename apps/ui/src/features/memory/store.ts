@@ -32,8 +32,9 @@ export function reread() {
 }
 export const useTurn = () => useSyncExternalStore(listen, () => turn)
 
-/** What other pages lead to: one memory, a text to write down, or what happens by itself. */
-type Asked = { open: string } | { write: string } | { show: 'switches' }
+/** What other pages lead to: one memory or those of a member, a text to write down, or what happens by
+ * itself. */
+type Asked = { open: string } | { member: string } | { write: string } | { show: 'switches' }
 let asked: Asked | undefined
 /** The page for memories takes it up, at once or as soon as it is there. */
 export function askFor(what?: Asked) {

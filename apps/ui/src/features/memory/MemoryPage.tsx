@@ -230,6 +230,12 @@ export function MemoryPage({
     if ('open' in asked) {
       showAll()
       read(asked.open)
+    } else if ('member' in asked) {
+      showAll()
+      setOpened(undefined)
+      change({ member: asked.member })
+      setBy((last.by[side] = 'member'))
+      setView((last.view = 'graph'))
     } else if ('show' in asked) {
       setOpened(undefined)
       // Where there is only room for one of them, they are below the list.

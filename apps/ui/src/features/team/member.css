@@ -428,6 +428,72 @@
   .memberNote > .col {
     gap: 5px;
   }
+  .memberNote,
+  .memberMap {
+    position: relative;
+  }
+  /* A closed one is a line. Its sign stays where it is when it opens. */
+  .memberNoteFlip {
+    justify-content: flex-start;
+    gap: 14px;
+    min-width: 0;
+    margin: -7px 0 -7px -36px;
+    padding: 7px 0 7px 9px;
+    font-weight: 400;
+    text-align: left;
+  }
+  .memberNoteFlip > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+    transition: rotate var(--fast);
+  }
+  .memberNoteFlip[aria-expanded='true'] {
+    position: absolute;
+    top: 10px;
+    left: 9px;
+    margin: 0;
+    padding: 0;
+  }
+  .memberNoteFlip[aria-expanded='true'] > svg {
+    rotate: 90deg;
+  }
+  .memberNotes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+  /* The graph of the Memory page, as large as a part of this panel. */
+  .memberMap {
+    display: flex;
+    height: 250px;
+    margin: 4px 0 8px;
+    overflow: clip;
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .memberMap > .iconBtn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+  }
+  /* The list below says the rest. */
+  .memberMap .memPeek {
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-width: calc(100% - 16px);
+    padding: 7px 10px;
+  }
+  .memberMap .memPeek[data-right] {
+    right: 8px;
+    left: auto;
+  }
+  .memberMap .memPeek > :not(b) {
+    display: none;
+  }
   .memberNote > .iconBtn {
     margin: -3px 0;
   }

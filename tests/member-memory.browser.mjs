@@ -33,7 +33,11 @@ async function project(t, { locale = 'en-US', alone = false } = {}) {
   await save('Releases go out on Monday.')
   if (!alone) {
     await note('m-lens', 'Short reviews', 'Only what is wrong, with the line.')
-    await note('m-lens', 'Order of a review', 'Security first, then the tests.')
+    await note(
+      'm-lens',
+      'Order of a review',
+      'Security first, then the tests. See [[short-reviews]] and [[prices-are-in-cents]].',
+    )
     await note('m-rivet', 'Small commits', 'One change in each of them.')
     await note('m-gone', 'Old habit', 'From somebody who has left.')
   }
@@ -113,4 +117,45 @@ test('a project whose members have no notes has nothing to choose there', async 
     .first()
     .click()
   assert.equal(await p.getByRole('group', { name: 'Thành viên' }).count(), 0)
+})
+
+test('the panel of a member shows its memory as the same graph', { timeout: 60000 }, async (t) => {
+  const { w, id, p, shot, titles } = await project(t)
+  await p
+    .locator('#agentTab-team')
+    .or(p.getByRole('tab', { name: 'Team' }))
+    .first()
+    .click()
+  await p.locator('.person .open', { hasText: 'Lens' }).first().click()
+  const side = p.locator('.memberSide')
+  await side.locator('.memberPart .memberLine', { hasText: 'Memory' }).click()
+  const map = side.locator('.memberMap')
+  await map.locator('.graphFace').first().waitFor()
+  const hubs = async () => (await map.locator('.graphName').allInnerTexts()).map((x) => x.trim())
+  assert.deepEqual(await hubs(), ['Lens 2', 'Everyone 1'])
+  await p.waitForTimeout(2500)
+  await map.scrollIntoViewIfNeeded()
+  await shot('panel')
+
+  // A row opens its note, and so does its dot. The arrow keys go from dot to dot.
+  const rows = side.locator('.memberNotes .memberNote')
+  assert.equal(await rows.count(), 2)
+  await rows.filter({ hasText: 'Short reviews' }).getByRole('button').first().click()
+  const open = side.locator('.memberNotes [data-chosen]')
+  assert.match(await open.locator('[role=textbox]').last().innerText(), /Only what is wrong/)
+  await shot('panel-open')
+  await open.getByRole('button').first().click()
+  assert.equal(await open.count(), 0)
+
+  // What a session writes meanwhile comes to both of them by itself.
+  const more = { op: 'add', title: 'Third', text: 'Ask for the log. See [[short-reviews]].' }
+  await w.ask({ op: 'teamMemory', id, member: 'm-lens', request: more })
+  await rows.filter({ hasText: 'Third' }).waitFor({ timeout: 20000 })
+  assert.deepEqual(await hubs(), ['Lens 3', 'Everyone 1'])
+
+  await map.getByRole('button', { name: 'Show in Memory' }).click()
+  await p.locator('.memBook .memRow').first().waitFor()
+  assert.deepEqual(await titles(), ['Order of a review', 'Short reviews', 'Third'])
+  await p.waitForTimeout(shots ? 2500 : 0)
+  await shot('from-panel')
 })

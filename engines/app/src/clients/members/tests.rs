@@ -160,9 +160,22 @@ fn a_member_has_one_memory_and_the_programs_of_its_session_do_not_hear_of_it() {
         // A 0 would count more than the setting, and a 1 is the wish of the user.
         let gone = p.env.get(NEVER) == Some(&None);
         assert_eq!(gone, set != Some("1"), "{name}");
+        // With a folder for the member, it keeps the notes itself.
+        let folder = crate::paths::join(&[&s.w.data, "m-lens"]);
+        let known = Known { keeps: true, folder: Some(folder.clone()), ..Known::default() };
+        let (member, known) = (Some("m-lens".to_owned()), Some(known));
+        let going = Going { member, known, ..Going::default() };
+        let p = plan(&s.w, &s.a, Client::Claude, &going, false).unwrap();
+        let at = p.run.iter().position(|arg| arg == "--settings").unwrap();
+        let set = js::parse(&p.run[at + 1]).unwrap();
+        assert_eq!(
+            (&set["autoMemoryEnabled"], &set["autoMemoryDirectory"]),
+            (&json!(true), &json!(folder))
+        );
+        assert!(std::path::Path::new(&folder).is_dir());
         let ordinary = with(None);
         assert!(!ordinary.env.contains_key(NEVER));
-        assert!(!ordinary.run.join(" ").contains("autoMemoryEnabled"));
+        assert!(!ordinary.run.join(" ").contains("autoMemory"));
     }
 }
 
@@ -172,7 +185,7 @@ fn a_member_hears_what_it_remembers_and_when_to_write_something_down() {
     let known = |lines: &[&str]| Known {
         lines: lines.iter().map(|l| l.to_string()).collect(),
         more: 0,
-        keeps: false,
+        ..Known::default()
     };
     let told = |a: &Agent, project: bool, k: &Known| {
         let mut body = profile();
@@ -195,6 +208,20 @@ fn a_member_hears_what_it_remembers_and_when_to_write_something_down() {
     assert!(
         text.contains("freehand memory own add KIND") && text.contains("freehand memory add KIND")
     );
+    assert!(text.contains("write [[NAME]]") && text.contains("freehand memory remove NAME"));
+    // A client that keeps the notes itself knows how to write them, and only hears of the others.
+    let mut own = known(&["- own/a — Mine", "- b — Ours"]);
+    own.keeps = true;
+    let text = told(&s.a, true, &own);
+    assert!(text.contains("belongs to you alone") && text.contains("the line search: WORDS"));
+    assert!(text.contains("does not have these notes of yours yet:\n- own/a — Mine\nNotes of"));
+    assert!(!text.contains("memory own add") && text.contains("freehand memory add KIND"));
+    let mut plain = s.a.clone();
+    (plain.settings.freehand, plain.settings.on_demand) =
+        (Some(false), Some(crate::types::OnDemand::Off));
+    let text = told(&plain, true, &own);
+    assert!(text.contains("belongs to you alone") && !text.contains("freehand memory"));
+    assert!(!told(&plain, true, &both).contains("[Member memory]"));
     // One that only has its own notes does not hear how to write for everybody.
     assert!(!told(&s.a, false, &known(&["- own/a — Mine"])).contains("freehand memory add"));
 }

@@ -420,14 +420,19 @@ test('a saved role reaches the application and the memory program across fresh p
   })
   assert.ok(mine.notes.some((n) => n.own && n.text.includes('blue pencil')))
   assert.equal(note(two, { op: 'list' }).notes.length, 0)
+  let kept = 0
   for (const client of lib.clients) {
     const preview = (m) => ask({ op: 'teamPreview', client, member: m.id }).instructions
     const text = preview(one)
     assert.ok(text.includes(one.prompt) && text.includes(one.always[0]))
     assert.ok(text.includes(one.skills.own[0]))
-    assert.ok(text.includes('own/personal-check') && text.includes('blue pencil'))
+    // A client that keeps the notes of a member itself starts with its list, and is not told twice.
+    const keeps = text.includes('memory folder belongs to you alone')
+    assert.equal(text.includes('own/personal-check') && text.includes('blue pencil'), !keeps)
+    if (keeps) kept++
     assert.doesNotMatch(preview(two), /personal-check|blue pencil/)
   }
+  assert.equal(kept, 1)
   const n = mine.notes.find((n) => n.own)
   if (mine.shared) {
     const copy = note(one, { op: 'share', id: n.id, seen: n.seen })

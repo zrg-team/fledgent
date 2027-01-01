@@ -568,7 +568,9 @@ In **Team**, choose **Browse roles** for your first member or **Add member** for
 
 Each member has a memory of its own, which no other member reads. It starts empty and grows with the work. Every session of a member is told to write something down without being asked when you correct it, confirm a way of working, or tell it what it needs again in its role. It knows that in its next session, whichever client it works with. What everybody has to know goes into the memory of the project instead.
 
-- **See it.** Open the member and its **Memory**, or the [Memory](#memory) tab of the project. There, the filter and **Grouped by** have **Members** as soon as one of them has noted something. What nobody owns is under **Everyone**.
+- **It is a graph.** Each note holds one fact and links to others that belong to it, also to notes of the project. Open the member and its **Memory** to see it, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
+- **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode always do it through Fledgent. The notes are the same for all of them.
+- **See all of them.** Use the button at the top right of the graph, or the [Memory](#memory) tab of the project. There, the filter and **Grouped by** have **Members** as soon as one of them has noted something. What nobody owns is under **Everyone**.
 - **Share it.** Only you can give a note of one member to all of them, with **Share with the project**.
 - **Keep a member apart.** Turn off **From the project** in its **Memory**. It then knows only its own notes, such as a second reviewer who should look without knowing the story.
 

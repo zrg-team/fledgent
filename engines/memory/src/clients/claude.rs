@@ -56,6 +56,11 @@ impl Own for Claude {
     fn notes(&self) -> bool {
         true
     }
+    fn moves(&self, at: &Where, place: &str) -> bool {
+        // The settings of a project count more than those of the user.
+        let project = at.projects.iter().find(|p| p.id == place).and_then(|p| p.own.get("off"));
+        at.read::<Set>().is_some_and(|own| project.map_or(own.on, |off| *off == false))
+    }
     /// The folder for the notes about this place, also when it has none yet.
     fn way(&self, index: &Index, place: &Place) -> Option<(Way, PathBuf)> {
         let own = index.at.read::<Set>().filter(|own| own.on && own.dir.is_none())?;

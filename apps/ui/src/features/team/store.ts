@@ -5,7 +5,6 @@ import type {
   TeamAsk,
   TeamBook,
   TeamMember,
-  TeamNote,
   TeamNotes,
   TeamQuestion,
 } from '@fledgent/contracts'
@@ -334,33 +333,8 @@ export async function questionRequest(q: QuestionOp, client?: Client) {
   )
 }
 export type NoteRequest = Extract<TeamAsk, { op: 'teamMemory' }>['request']
-const samples = new Map<string, TeamNote[]>()
-/** The notes as they were before each change to a sample. */
-const before = new Map<string, TeamNote[]>()
-function sampleChange(
-  notes: TeamNote[],
-  { op, id, title, text = '', search, token = '' }: NoteRequest,
-) {
-  const said = { text, title: title || text.slice(0, 60) }
-  const one = (next: (n: TeamNote) => TeamNote[]) =>
-    notes.flatMap((n) => (n.id === id ? next(n) : n))
-  if (op === 'add') return [{ id: crypto.randomUUID(), own: true, ...said }, ...notes]
-  if (op === 'edit') return one((n) => [{ ...n, ...said, search: search ?? n.search }])
-  if (op === 'share') return one((n) => [{ ...n, own: false }])
-  if (op === 'delete') return one(() => [])
-  return op === 'undo' ? (before.get(token) ?? notes) : notes
-}
-export async function notesFor(id: string, member: string, request: NoteRequest) {
+export async function notesFor(id: string, member: string, request: NoteRequest): Promise<TeamNotes> {
   if (!demo) return teamRequest<TeamNotes>({ op: 'teamMemory', id, member, request })
-  const key = id + '/' + member
-  const was = samples.get(key) ?? []
-  const notes = sampleChange(was, request)
-  const token = notes === was ? undefined : crypto.randomUUID()
-  if (token) before.set(token, was)
-  samples.set(key, notes)
-  // Share also makes this note visible to the other members in the same sample project.
-  const others = [...samples].flatMap(([k, list]) =>
-    k !== key && k.startsWith(id + '/') ? list.filter((n) => !n.own) : [],
-  )
-  return { shared: true, token, notes: [...notes, ...others] }
+  const { memberNotes } = await import('../../demo/memory')
+  return memberNotes(id, member, request)
 }

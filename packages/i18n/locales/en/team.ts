@@ -106,6 +106,8 @@ export const team = {
   addSkill: 'Add a skill',
   addServer: 'Add a server',
   addNote: 'Add a note',
+  growsAlone: '{name} writes down what it learns while it works.',
+  openMemory: 'Show in Memory',
   notes: { one: '{count} note', other: '{count} notes' },
   noteWords: 'Title and search words',
   askRight: 'What may {name} do with them?',

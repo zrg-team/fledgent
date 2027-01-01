@@ -27,6 +27,11 @@ pub trait Own: Sync {
     fn notes(&self) -> bool {
         false
     }
+    /// A session of it can keep its notes in a folder that only this session names, and the user lets it
+    /// keep notes in this place.
+    fn moves(&self, _at: &Where, _place: &str) -> bool {
+        false
+    }
     /// How something new about one place becomes a part of what it keeps there.
     fn way(&self, _index: &Index, _place: &Place) -> Option<(Way, PathBuf)> {
         None

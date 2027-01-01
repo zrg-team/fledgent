@@ -1,6 +1,7 @@
 import type { TeamNotes } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { reread } from '../memory/store'
 import { notesFor, teamOf, type NoteRequest } from './store'
 
 export type Notes = ReturnType<typeof useNotes>
@@ -18,12 +19,15 @@ export function useNotes(project: string, member: string) {
     try {
       const next = await notesFor(project, member, r)
       set(next)
-      if (r.op !== 'list')
+      if (r.op !== 'list') {
+        // The graph is read from the memory of the whole project.
+        reread()
         remember(
           next.token && r.op !== 'undo'
             ? { token: next.token, revision: teamOf(project).revision }
             : undefined,
         )
+      }
       return true
     } catch (e) {
       fail(toText(e))
@@ -35,5 +39,15 @@ export function useNotes(project: string, member: string) {
     }
   }
   useEffect(() => void request({ op: 'list' }), [project, member])
-  return { data, busy, problem, last, request }
+  const busyNow = useRef(busy)
+  busyNow.current = busy
+  /** A session can write at any time. This reads what is new without being in the way. */
+  const look = useCallback(() => {
+    if (busyNow.current) return
+    notesFor(project, member, { op: 'list' }).then(
+      (next) => busyNow.current || set(next),
+      () => undefined,
+    )
+  }, [project, member])
+  return { data, busy, problem, last, request, look }
 }
