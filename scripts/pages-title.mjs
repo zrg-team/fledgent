@@ -30,26 +30,37 @@ let seed = 7
 const dice = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 
 let at = 0
-/** One letter: its bricks in three tones, as few lines as possible. */
+/**
+ * One letter: its bricks in three tones, as few lines as possible. Below each of them one sees a bit of its side. That is
+ * drawn as well, because a shadow of the browser costs the graphics card more than everything else in the first picture.
+ */
 const draw = (letter) => {
   const rows = letters[letter]
   if (!rows) throw Error(`There is no "${letter}" yet`)
   const wide = Math.max(...rows.map((r) => r.length)),
-    tones = ['', '', '']
+    tones = ['', '', '', '']
   rows.forEach((row, y) => {
+    const below = rows[y + 1] ?? ''
+    for (let x = 0; x < row.length; x++) {
+      const open = (x) => row[x] === '1' && below[x] !== '1'
+      if (!open(x) || open(x - 1)) continue
+      let long = 1
+      while (open(x + long)) long++
+      tones[0] += `M${x} ${y + 1}h${long}v.7h-${long}z`
+    }
     for (let x = 0; x < row.length; x++) {
       if (row[x] !== '1') continue
       const d = dice(),
-        tone = d < 0.16 ? 1 : d > 0.88 ? 2 : 0
+        tone = d < 0.16 ? 2 : d > 0.88 ? 3 : 1
       // All of it in the first tone, and the others over it. So there are no gaps between bricks.
-      if (tone) tones[tone] += `M${x} ${y}h1v1h-1z`
+      if (tone > 1) tones[tone] += `M${x} ${y}h1v1h-1z`
       if (row[x - 1] !== '1') {
         const long = row.slice(x).match(/^1+/)[0].length
-        tones[0] += `M${x} ${y}h${long}v1h-${long}z`
+        tones[1] += `M${x} ${y}h${long}v1h-${long}z`
       }
     }
   })
-  const paths = tones.map((d, i) => d && `<path${['', ' fill="#bff04e"', ' fill="#e2ff96"'][i]} d="${d}"/>`).join('')
+  const paths = tones.map((d, i) => d && `<path${[' fill="#6f9f3f"', '', ' fill="#bff04e"', ' fill="#e2ff96"'][i]} d="${d}"/>`).join('')
   return `<svg viewBox="0 0 ${wide} 10" style="--i:${at++}">${paths}</svg>`
 }
 const file = new URL('../public/index.html', import.meta.url),

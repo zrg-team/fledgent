@@ -9,16 +9,30 @@
     <!-- GitHub shows this page for every wrong address, also for one with more folders in it. -->
     <base href="/fledgent/" />
     <link rel="icon" href="bit.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="page/page.css" />
     <style>
+      @font-face {
+        font-family: Inter;
+        src: url(inter-latin.woff2) format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      html {
+        background: #0b1030;
+        color-scheme: dark;
+      }
       body {
+        box-sizing: border-box;
         display: grid;
+        margin: 0;
         min-height: 100svh;
         align-content: center;
         justify-items: center;
         padding: 32px 22px;
         background: #0b1030 url(system.webp) center / cover fixed;
+        color: #f6faff;
+        font-family: Inter, Arial, system-ui, sans-serif;
         text-align: center;
+        -webkit-font-smoothing: antialiased;
       }
       body::before {
         content: '';
@@ -32,6 +46,11 @@
       h1 {
         margin: 18px 0 0;
         font-size: clamp(40px, 8vw, 92px);
+        font-weight: 760;
+        line-height: 0.98;
+        letter-spacing: -0.062em;
+        word-spacing: 0.07em;
+        text-shadow: 0 0.03em 0.36em #0a1230a8;
       }
       p {
         max-width: 480px;
@@ -42,12 +61,32 @@
       img {
         image-rendering: pixelated;
       }
+      a {
+        padding: 15px 24px 16px;
+        border-radius: 12px;
+        background: #d1fe69;
+        box-shadow:
+          0 5px 0 #78af4a,
+          0 16px 34px -8px #0009;
+        color: #13230a;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+      }
+      a:hover {
+        background: #dcff8a;
+      }
+      a:focus-visible {
+        outline: 3px solid #7efce5;
+        outline-offset: 3px;
+      }
     </style>
   </head>
   <body>
     <img src="bit.svg" width="96" height="96" alt="" />
     <h1>Nobody lives on this planet.</h1>
     <p>There are eight planets here, and this address belongs to none of them. The solar system is one click away.</p>
-    <a class="cta" href="./">Back to the solar system</a>
+    <a href="./">Back to the solar system</a>
   </body>
 </html>

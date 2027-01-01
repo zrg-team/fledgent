@@ -666,7 +666,8 @@ Fl.stage = (canvas, layer, { calm = false, phone = false } = {}) => {
     handle = requestAnimationFrame(loop)
     if (!awake) {
       if (warming) warmUp((now - last) / 1000)
-      else if (make(12) && kit.ready()) wake()
+      // On a phone longer steps save a second. Elsewhere they only make the browser wait.
+      else if (make(phone ? 28 : 12) && kit.ready()) wake()
       last = now
       return
     }
