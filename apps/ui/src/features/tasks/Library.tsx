@@ -5,9 +5,17 @@ import type { Client } from '@fledgent/contracts'
 import { ClientPicker } from '../../components/ClientPicker'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useClients } from '../../lib/useClients'
+import type { RunOrigin } from './model'
 
 export function useLibrary(defaultSort = 'new') {
-  const defaults = { client: '' as Client | '', days: '', scope: '', sort: defaultSort, kind: 'all' }
+  const defaults = {
+    client: '' as Client | '',
+    origins: [] as RunOrigin[],
+    days: '',
+    scope: '',
+    sort: defaultSort,
+    kind: 'all',
+  }
   const [text, search] = useState('')
   const query = useDeferredValue(text.trim())
   const [filter, set] = useState(defaults)
@@ -16,8 +24,9 @@ export function useLibrary(defaultSort = 'new') {
     offset.current = 0
     set({ ...filter, ...value })
   }
-  const { client, days, scope, kind, sort } = filter
-  const filtered = !!(text || client || days || scope || kind !== 'all' || sort !== defaultSort)
+  const { client, origins, days, scope, kind, sort } = filter
+  const filtered =
+    origins.length > 0 || !!(text || client || days || scope || kind !== 'all' || sort !== defaultSort)
   return { text, search, query, filter, offset, change, filtered, reset: () => change(defaults) }
 }
 

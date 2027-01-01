@@ -530,6 +530,17 @@ test('task links distinguish a dependency from a reverse or missing link', () =>
   )
 })
 
+test('run sources distinguish Fledgent terminals, other windows and saved history', () => {
+  const { originOf } = model
+  assert.equal(originOf({ terminal: { id: 'open' } }), 'here')
+  assert.equal(originOf({ terminal: { id: 'closed', ended: { at: 10 } } }), 'here')
+  assert.equal(originOf({ outside: { host: 'app' } }), 'outside')
+  assert.equal(originOf({ outside: { host: 'terminal' } }), 'outside')
+  assert.equal(originOf({ stored: { runs: { terminal: 'open' } } }), 'here')
+  assert.equal(originOf({ stored: { runs: {} } }), 'outside')
+  assert.equal(originOf({ stored: {} }), 'history')
+})
+
 test('run lookup prefers an exact run and retains the first session source per client', () => {
   const exact = { ...source, id: 'later' }
   const other = { ...source, client: 'claude' }

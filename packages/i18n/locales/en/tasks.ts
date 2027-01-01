@@ -213,6 +213,7 @@ export const tasks = {
   runDate: 'Run date',
   sortRuns: 'Sort runs',
   taskRunsFirst: 'Task runs first',
+  sessionSources: 'Session sources',
   runStatus: 'Run status',
   allStatuses: 'All statuses',
   activeRuns: 'Active',

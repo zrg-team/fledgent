@@ -88,6 +88,17 @@ export type Source = Run & {
   stored?: StoredSession
   outside?: ElsewhereSession
 }
+
+export const runOrigins = ['here', 'outside', 'history'] as const
+export type RunOrigin = (typeof runOrigins)[number]
+
+/** History can report a running session before the live lists catch up. */
+export function originOf(s: Source): RunOrigin {
+  if (s.terminal || s.stored?.runs?.terminal) return 'here'
+  if (s.outside || s.stored?.runs) return 'outside'
+  return 'history'
+}
+
 export type Task = {
   name: string
   title: string

@@ -214,6 +214,7 @@ export const tasks: Translated<'tasks'> = {
   runDate: 'Ngày chạy',
   sortRuns: 'Sắp xếp lượt chạy',
   taskRunsFirst: 'Ưu tiên lượt chạy của việc này',
+  sessionSources: 'Nguồn phiên',
   runStatus: 'Trạng thái lượt chạy',
   allStatuses: 'Mọi trạng thái',
   activeRuns: 'Đang hoạt động',

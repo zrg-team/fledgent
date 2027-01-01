@@ -54,11 +54,13 @@
   gap: 9px;
   min-width: 0;
 }
-.ftLibrarySearch .ftSearch {
-  flex: 1;
-}
+.ftLibrarySearch,
 .ftLibraryFilters {
   flex-wrap: wrap;
+}
+.ftLibrarySearch .ftSearch {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 .ftLibraryFilters select {
   flex: 1 1 125px;
@@ -310,12 +312,6 @@
   .ftRunOption .ftLibraryIcon,
   .ftRunOption > .btn svg {
     display: none;
-  }
-  .ftLibrarySearch {
-    flex-wrap: wrap;
-  }
-  .ftLibrarySearch .ftSearch {
-    flex-basis: 100%;
   }
   .ftLibraryRow .ftLaunch {
     padding-inline: 8px;

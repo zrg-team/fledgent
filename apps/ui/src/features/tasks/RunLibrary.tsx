@@ -1,11 +1,22 @@
 import { clients } from '@fledgent/contracts'
+import { Square, SquareCheck } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { LibraryControls, Results, useLibrary } from './Library'
-import { ref, sameSession, stable, type Handoff, type Run, type Source, type Task } from './model'
+import {
+  originOf,
+  ref,
+  runOrigins,
+  sameSession,
+  stable,
+  type Handoff,
+  type Run,
+  type Source,
+  type Task,
+} from './model'
 import { active, close, status, type Work } from './work'
 
 export type RunListProps = {
@@ -47,36 +58,48 @@ export function RunList({ w, mode, task, note, kept, library: given, except, act
   const own = useLibrary(preferTask ? 'task' : 'working')
   const library = given ?? own
   const { query, filter, offset, change, filtered } = library
-  const { client, days, sort, scope, kind } = filter
+  const { client, origins, days, sort, scope, kind } = filter
+  const labels = {
+    here: t('terminals.inApp'),
+    outside: t('terminals.otherWindows'),
+    history: t('search.group_earlier'),
+  }
   // A resumed session can have several runs. A link always targets the exact run.
   const linked = useMemo(
     () => new Set(mode === 'connect' ? note?.linked : task?.runs.map(ref)),
     [mode, note?.linked, task?.runs],
   )
   const marked = (s: Source) => (generating ? !!kept?.has(stable(s)) : linked.has(ref(s)))
-  const matches = useMemo(() => {
+  const { matches, totals } = useMemo(() => {
+    const totals = { here: 0, outside: 0, history: 0 }
     const since = Date.now() - Number(days) * 86400000
     const needle = query.toLowerCase()
     const found = sources.filter((s) => {
       if ((except && sameSession(s, except)) || (client && s.client !== client)) return false
       if (days && s.at < since) return false
       if (scope && active(s) !== (scope === 'active')) return false
-      return (
-        !needle ||
-        [s.title, s.key, s.id, names[s.client], s.terminal?.memberName, s.stored?.memberName].some(
+      if (
+        needle &&
+        ![s.title, s.key, s.id, names[s.client], s.terminal?.memberName, s.stored?.memberName].some(
           (value) => value?.toLowerCase().includes(needle),
         )
       )
+        return false
+      // Keep the other sources' counts visible while choosing more than one.
+      const origin = originOf(s)
+      totals[origin]++
+      return !origins.length || origins.includes(origin)
     })
     const sessions = new Set(task?.runs.map(stable).filter(Boolean))
     const priority = (s: Source) => Number(linked.has(ref(s)) || sessions.has(stable(s)))
-    return found.sort(
+    found.sort(
       (a, b) =>
         (sort === 'task' && priority(b) - priority(a)) ||
         (sort !== 'new' && sort !== 'old' && busy(b) - busy(a)) ||
         (sort === 'old' ? a.at - b.at : b.at - a.at),
     )
-  }, [sources, except, client, days, scope, query, sort, linked, task?.runs])
+    return { matches: found, totals }
+  }, [sources, except, client, origins, days, scope, query, sort, linked, task?.runs])
   const from = useMemo(() => [...new Set(sources.map((s) => s.client))], [sources])
   const count = matches.reduce((n, s) => n + Number(marked(s)), 0)
   const results = kind === 'all' ? matches : matches.filter((s) => marked(s) === (kind === 'linked'))
@@ -94,6 +117,34 @@ export function RunList({ w, mode, task, note, kept, library: given, except, act
         dateLabel={t('tasks.runDate')}
         sortLabel={t('tasks.sortRuns')}
         kinds={kinds}
+        action={
+          <div className="picks" role="group" aria-label={t('tasks.sessionSources')}>
+            {runOrigins.map((origin) => {
+              const selected = origins.includes(origin)
+              const pending = historyLoading || (origin === 'outside' && !w.ctx.outside.ready)
+              return (
+                <button
+                  type="button"
+                  key={origin}
+                  aria-label={labels[origin]}
+                  aria-description={
+                    pending ? t('common.reading') : t('common.sessions', { count: totals[origin] })
+                  }
+                  aria-pressed={selected}
+                  onClick={() =>
+                    change({
+                      origins: selected ? origins.filter((x) => x !== origin) : [...origins, origin],
+                    })
+                  }
+                >
+                  {selected ? <SquareCheck /> : <Square />}
+                  {labels[origin]}
+                  <em>{pending ? '…' : fmt.number(totals[origin])}</em>
+                </button>
+              )
+            })}
+          </div>
+        }
         orders={[
           ...(preferTask ? ([['task', t('tasks.taskRunsFirst')]] as const) : []),
           ['working', t('tasks.workingFirst')],
@@ -142,6 +193,7 @@ export function RunList({ w, mode, task, note, kept, library: given, except, act
                     {member && member + ' · '}
                     {names[s.client]}
                   </span>
+                  <span>{labels[originOf(s)]}</span>
                   <span title={fmt.time(s.at)}>{fmt.moment(s.at)}</span>
                   <span data-mood={mood}>
                     {mood === 'ended'

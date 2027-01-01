@@ -640,6 +640,59 @@ test(
   },
 )
 
+test('Link a run combines session sources with search, status and links', { timeout: 45000 }, async (t) => {
+  const { w, id, key, p, l, b, errors } = await project(t, { history: 3 })
+  const { reply } = w
+  // A saved session can be known to be open before its window appears in the live list.
+  w.reply = async (message) => {
+    const result = await reply(message)
+    if (message.op === 'storageSessions' && result.ok) {
+      for (const s of result.data.list) {
+        if (s.key === key) s.runs = { terminal: 'here' }
+        if (s.key.startsWith('00000001-')) s.runs = {}
+      }
+    }
+    return result
+  }
+  w.put('atlas-demo/.tasks/t-001.md', '---\ntype: task\ntitle: Team feature\n---\n')
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await l('[data-card="t-001.md"] .ftCardBody').click()
+  await b('Link run', '.ftPanel').click()
+  const dialog = l('dialog.ftRunLibrary')
+  const group = dialog.getByRole('group', { name: 'Session sources' })
+  const source = (name) => group.getByRole('button', { name, exact: true })
+  const count = (n) =>
+    dialog.getByText(n + (n === 1 ? ' session' : ' sessions'), { exact: true }).waitFor()
+  await count(4)
+  await source('Other windows').click()
+  assert.deepEqual(await group.locator('em').allTextContents(), ['1', '1', '2'])
+  await count(1)
+  await dialog.locator('.ftRunOption').getByText(/navigation 1$/).waitFor()
+  await b('Link run', 'dialog').click()
+  await b('Unlink', 'dialog').waitFor()
+  await source('In Fledgent').click()
+  await count(2)
+  await dialog.locator('.ftRunOption').getByText(/search results$/).waitFor()
+  assert.equal(await group.locator('[aria-pressed=true]').count(), 2)
+  await b('Linked', 'dialog').click()
+  await count(1)
+  await b('Unlink', 'dialog').waitFor()
+  await b('All', 'dialog').click()
+  await dialog.locator('input[type=search]').fill('navigation')
+  await count(1)
+  await dialog.locator('select[aria-label="Run status"]').selectOption('finished')
+  await count(0)
+  assert.deepEqual(await group.locator('em').allTextContents(), ['0', '0', '2'])
+  await source('Earlier sessions').click()
+  await count(2)
+  await b('Clear filters', 'dialog').click()
+  await count(4)
+  assert.equal(await group.locator('[aria-pressed=true]').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
 test('the list of runs starts with what works, then with what waits', { timeout: 45000 }, async (t) => {
   const { w, id, key, p, l, b, errors } = await project(t, { history: 40 })
   const { reply } = w
@@ -675,6 +728,11 @@ test('the list of runs starts with what works, then with what waits', { timeout:
   await until(async () => (await first())[4] === '1', 'the history of the project')
   // A session that is ready for more is not at work, so it stays in order of time.
   assert.deepEqual(await first(), ['30', '35', '25', 'results', '1'])
+  const outside = b('Other windows', '.ftRunLibrary')
+  await outside.click()
+  assert.deepEqual(await first(), ['30', '35', '25', '20'])
+  await outside.click()
+  await l('.ftRunLibrary').getByText('41 sessions', { exact: true }).waitFor()
   const sort = l('.ftRunLibrary select[aria-label="Sort runs"]')
   assert.equal(await sort.inputValue(), 'working')
   await sort.selectOption('new')
