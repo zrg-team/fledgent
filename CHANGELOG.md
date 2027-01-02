@@ -4,7 +4,7 @@ The next version is at the top. Add what users notice as one short line below **
 
 ## 0.22.0
 
-Your team learns from you now, and each member remembers its own lessons.
+Your team learns from you now, you see which agent changed what, and every client works by the same instructions.
 
 ### 🧠 Every member has its own memory
 
@@ -12,16 +12,30 @@ Correct a member once, and it notes that down by itself for the next time. Its n
 
 ![The Memory page grouped by members: each one has its own notes around it](docs/assets/releases/0.22.0/memory.webp)
 
+### 🌿 See which agent changed what
+
+**Running** now shows the source control of your project. Open a folder to see its local changes, grouped by the session that wrote them, and the commits that are left to push. In **Files**, colors and letters show what is new, changed or in conflict. This works with Git.
+
+![Running with the source control of a project: local changes grouped by session, and the commits that are only on this computer](docs/assets/releases/0.22.0/changes.webp)
+
+### 📜 One page for your project instructions
+
+Write them once, and every session that you start in Fledgent gets them, in every client. **Compare** shows where your `CLAUDE.md` and `AGENTS.md` say different things, and you choose what counts. **What the LLM receives** shows the text in an example. Your own files stay as they are.
+
+![The Instructions page with two clients side by side: each one misses a rule that the other has](docs/assets/releases/0.22.0/instructions.webp)
+
 ### Also new
 
-- 🌿 **See source control in Running.** Each folder shows its local changes and which session made them, what is left to push, and the latest commits.
+- 💬 **Agents write to each other.** One session tells another what it needs to know, also from Claude Code to Codex or OpenCode. Turn it on under **Features → Messages between sessions**.
+- 📁 **Work with files right in Files.** Create, rename, move, copy and delete them, also with drag and drop. Names that start with a dot are in the list now.
+- 📈 **See how the work with your agents goes.** **Productivity** shows sessions, how often checks ran and passed, and finished tasks, for one project or for all.
+- ⏰ **See when a schedule runs next.** **Running** shows the next times and a countdown right on the map.
+- 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. It is the same in every client, and none of them asks you before each note.
+- 🔎 **See the memory of one member, or of several.** **Members** in **Memory** has the whole team with a search. You can also tell a member something, or share a note of it.
+- 🗂️ **Keep tasks out of more than Git.** This now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each of them needs.
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
-- 🗂️ **Keep tasks out of more than Git.** **Excluded from source control** now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each system needs, and asks before it adds a rule that counts for all your projects.
 - 📄 **Your instructions, rules and skills are also files.** Open their folder in **Project settings** to read or copy them. Keep editing in Fledgent: changes in the files do not count yet.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
-- 💬 **Agents write to each other.** One session tells another what it needs to know, also from Claude Code to Codex or OpenCode. Turn it on under **Features → Messages between sessions**.
-- 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. One that only reads the project never changes its notes. This is the same in Claude Code, Codex and OpenCode, and none of them asks you before each note.
-- 🔎 **See the memory of one member, or of several.** **Show in Memory** in its panel leads there. **Members**, above the graph in **Memory**, has the whole team with a search. While one member is shown, you can also tell it something or share a note of it.
 
 ### Fixed
 

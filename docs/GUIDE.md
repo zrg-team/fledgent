@@ -231,6 +231,13 @@ Every client reads files of its own before your first request. The **Instruction
 
 The first row, **Your own instructions**, is the text that Fledgent adds to every session it starts, in every client. Select **Edit** to write it. They are saved in Fledgent and not in your repo, and the next session starts with them. **Undo** on the **Learned** page takes a change back. Fledgent never changes the other files.
 
+**Resources → Instructions** is the page for all of this:
+
+- **Write on it directly.** It is one Markdown document of up to 6,000 characters. It is saved when you click away or press Ctrl+Enter, and Esc takes back what you have just typed. Earlier versions are behind the clock.
+- **What the LLM receives** shows an example of the request with your text in it. It calls no model.
+- **Compare** puts two clients side by side and shows what only one of them is told. **Review** lists these differences, so you can share one version, write your own, or leave them apart. Only clients with a session in this project are in it.
+- **Auto sync** settles new differences by a rule. It is the same switch as **Sync** on the node, so it also counts for skills.
+
 ### Optimize project
 
 **Optimize project** at the bottom opens a panel on the right where your client improves what the project has: its instructions, servers and skills. Nothing runs yet: click one of the requests, such as **Review everything**, **Find MCP servers** or **Clean up**, or write your own and press Enter. Then the session starts in a terminal. It looks at the files of the project and at what it has now, proposes a short list with reasons, and waits for your answer. The same requests stay below the terminal for when it is done. It can:
