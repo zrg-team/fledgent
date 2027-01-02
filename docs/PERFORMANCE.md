@@ -580,6 +580,8 @@ These are the middle of ten rounds. Other agents were building at the same time,
 
 **Files that count made nothing slower.** In turns with the version before, where files were only written: 227 instead of 225 ms for changed instructions, 209 instead of 199 ms when no text changed, and 12.2 instead of 11.8 ms for the whole list. Asking for news with 12 projects took 4.4 to 5.5 ms in three runs, and 4.6 to 5.2 ms before. The goal is less than 5 ms, which both reach only when the computer is not busy. The list never looks at a file.
 
+**The screens made the list no slower.** It also says where the files of each project are and how many of them wait for somebody, all from the database. With 12 projects, in turns with the version before: 4.5 instead of 4.3 to 4.5 ms to ask for news with one project open, and 4.1 to 4.6 instead of 4.3 to 4.5 ms for the whole list, in three runs.
+
 **One save of an editor is over in 10 ms.** On Linux, from the first to the last change of the file: `sed -i` 0.4, Emacs 0.8, Neovim 3.7 and Vim 10.5 ms at most. Node writes in one step. So a pause of 2 seconds before an edit is read is far more than one save needs. It only helps when somebody, or an agent, saves several times in a row. Editors on Windows were not measured.
 
 ### Databases
