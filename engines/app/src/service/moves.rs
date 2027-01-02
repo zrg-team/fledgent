@@ -325,7 +325,7 @@ fn owner(app: &Service, folder: &str, client: Client, wanted: Option<&str>) -> R
         return Err(fault!("moveChoose"));
     }
     let names: Vec<String> = store.list()?.into_iter().map(|a| a.name).collect();
-    app.add(&root, &free_name(&root, &names), client, None)
+    Ok(app.add(&root, &free_name(&root, &names), client, None)?.0)
 }
 /// A name for a project that no other one has.
 fn free_name(root: &str, names: &[String]) -> String {

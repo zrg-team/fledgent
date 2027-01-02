@@ -484,7 +484,14 @@ impl Service {
         let found = suggested(world, &present(world, &self.pool.dir), &store.list()?);
         found.ok_or_else(|| fault!("noClient"))
     }
-    fn add(&self, root: &str, name: &str, client: Client, icon: Option<Value>) -> Res<Agent> {
+    /// Adds a project. True when its files were here already, because only the database was lost.
+    fn add(
+        &self,
+        root: &str,
+        name: &str,
+        client: Client,
+        icon: Option<Value>,
+    ) -> Res<(Agent, bool)> {
         let mut a = crate::agent::create(root, name, client)?;
         a.icon = icon;
         // Bash instead of the tools of a client waits until somebody wants it. A project from before
@@ -492,8 +499,7 @@ impl Service {
         a.settings.freehand = Some(false);
         a.settings.on_demand = Some(OnDemand::All);
         a.event("create", client.name());
-        self.pool.get()?.add(&a)?;
-        Ok(a)
+        self.pool.get()?.add_again(a)
     }
     /// Takes a project out of the app, with what runs for it here. Its folder is never deleted.
     fn remove(&self, a: &Agent) -> Res<()> {

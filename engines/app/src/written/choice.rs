@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path, time::UNIX_EPOCH};
 
 /// What was learned and not shared yet. It is beside the other files of this computer alone.
-const LEARNED: &str = "learned.json";
+pub(super) const LEARNED: &str = "learned.json";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -303,7 +303,7 @@ impl Store {
             (_, Some(root)) => Place::in_project(data, id, Path::new(root)),
         }
     }
-    fn root_of(&self, id: &str) -> Res<Option<String>> {
+    pub(super) fn root_of(&self, id: &str) -> Res<Option<String>> {
         Ok(self
             .sql("SELECT root FROM agents WHERE id=?")?
             .query_row([id], |r| r.get(0))
@@ -415,6 +415,7 @@ impl Store {
         let took = self.look_at_files(id, When::Now)?;
         // They have come with the move, and nobody has just changed them.
         self.forget_edits(id)?;
+        self.note_place(id)?;
         Ok(took)
     }
     /// The first thing that keeps the files from moving. What both have changed is known, and so is the

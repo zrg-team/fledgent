@@ -421,7 +421,7 @@ impl Store {
             x.settings.poll = 0.0;
             Ok(())
         })
-        .map(|(agent, ())| agent)
+        .and_then(|(agent, ())| self.note_place(&agent.id).map(|()| agent))
     }
     pub fn add(&self, a: &Agent) -> Res<()> {
         self.transaction(|| {
@@ -437,12 +437,16 @@ impl Store {
     pub fn remove(&self, id: &str) -> Res<()> {
         crate::team::documents::transaction(self, || {
             self.sql("UPDATE team_files SET pending='' WHERE agent=?")?.execute([id])?;
-            for table in ["workers", "cache", "skill_usage", "cost_report", "evaluation"] {
-                self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
-            }
-            self.sql("DELETE FROM agents WHERE id=?")?.execute([id])?;
+            self.forget_project(id)?;
             self.stage_removal(id)
         })
+    }
+    pub(crate) fn forget_project(&self, id: &str) -> Res<()> {
+        for table in ["workers", "cache", "skill_usage", "cost_report", "evaluation"] {
+            self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
+        }
+        self.sql("DELETE FROM agents WHERE id=?")?.execute([id])?;
+        Ok(())
     }
     /// Changes an agent if it is still at this version, and saves it with the next one.
     pub fn change<T>(

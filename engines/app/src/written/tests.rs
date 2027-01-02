@@ -13,6 +13,7 @@ use std::{
 };
 
 mod choice;
+mod found;
 mod moved;
 mod shown;
 

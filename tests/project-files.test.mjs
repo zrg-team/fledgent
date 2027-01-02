@@ -217,6 +217,46 @@ test('a second computer has the same after a checkout', async (t) => {
   assert.equal(git(w.cwd, 'status', '--porcelain'), '')
 })
 
+test('without its database, a project has its files again when somebody adds it', async (t) => {
+  const w = await home(t, { codex })
+  const cwd = w.dir('shop')
+  const run = (...args) => spawnSync(program, args, { cwd, env: w.env, encoding: 'utf8', input: '' })
+  const add = (place) => run('init', '--name', 'shop', '--client', 'codex', '--files', place)
+  const lose = () => {
+    for (const end of ['', '-wal', '-shm'])
+      fs.rmSync(path.join(w.env.FLEDGENT_HOME, 'agents.db' + end), { force: true })
+    assert.notEqual(run('show').status, 0, 'nobody knows it any more')
+  }
+  assert.equal(add('managed').status, 0)
+  const { id } = JSON.parse(run('show').stdout)
+  const own = path.join(w.env.FLEDGENT_HOME, 'projects', id, 'files')
+  fs.writeFileSync(path.join(own, 'instructions.md'), 'Answer in Vietnamese.\n')
+  fs.writeFileSync(path.join(own, 'rules.md'), '- Never edit `dist` by hand\n')
+  run('files')
+  lose()
+  // It can not go into the project with a key in it. Then everything is as it was before.
+  const key = 'sk-ant-' + 'aB3dE5gH7jK9mN1pQ2sT'.repeat(2)
+  fs.appendFileSync(path.join(own, 'rules.md'), `- Use ${key}\n`)
+  const no = add('project')
+  assert.notEqual(no.status, 0)
+  assert.match(no.stderr, /rules\.md/)
+  assert.match(fs.readFileSync(path.join(own, 'rules.md'), 'utf8'), /sk-ant/)
+  assert.equal(fs.existsSync(path.join(cwd, '.fledgent')), false)
+  fs.writeFileSync(path.join(own, 'rules.md'), '- Never edit `dist` by hand\n')
+  for (const place of ['managed', 'project', 'project']) {
+    assert.equal(add(place).status, 0)
+    const a = JSON.parse(run('show').stdout)
+    assert.equal(a.id, id)
+    assert.equal(a.policy.instructions, 'Answer in Vietnamese.')
+    assert.deepEqual(
+      a.policy.rules.map((rule) => rule.text),
+      ['Never edit `dist` by hand'],
+    )
+    assert.doesNotMatch(run('files').stdout, /differences": \[\s*\{/)
+    lose()
+  }
+})
+
 test('a second computer opens the same type of project and knows what was approved', async (t) => {
   const w = await project(t)
   w.start()

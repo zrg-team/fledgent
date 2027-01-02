@@ -52,6 +52,16 @@ pub fn take(a: &mut Agent, changed: &Changed, shared: bool) -> Vec<Problem> {
     }
     wrong
 }
+/// Gives a new project what Fledgent has learned in it before, see `keep_learned`. Nobody has written it
+/// down themselves, so it can still be replaced by something better.
+pub fn learned(a: &mut Agent, texts: &Texts) {
+    for (path, text) in texts.iter().filter(|(path, _)| *path != "project.json") {
+        // Fledgent has written these texts, so all of them can be read.
+        let _ = one(a, path, Some(text), false);
+    }
+    a.policy.rules.iter_mut().for_each(|rule| rule.auto = Some(true));
+    a.policy.skills.iter_mut().flatten().for_each(|skill| skill.auto = Some(true));
+}
 fn one(a: &mut Agent, path: &str, text: Option<&str>, shared: bool) -> Result<(), Wrong> {
     let Some(text) = text else {
         remove_skill(a, path);

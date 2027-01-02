@@ -244,10 +244,15 @@ impl Store {
     pub(crate) fn stage_removal(&self, id: &str) -> Res<()> {
         self.sql("UPDATE project_files SET digest='',pending='' WHERE agent=?")?.execute([id])?;
         // A folder in a project stays, so nothing has to be done for it.
+        self.forget_looks(id)?;
+        self.staged.borrow_mut().insert(id.to_owned());
+        Ok(())
+    }
+    /// What was found in the files of a project.
+    fn forget_looks(&self, id: &str) -> Res<()> {
         for table in ["place_files", "project_problems", "project_clashes", "project_edits"] {
             self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
         }
-        self.staged.borrow_mut().insert(id.to_owned());
         Ok(())
     }
     /// Writes the files of these projects. The change is saved already, so a file that can not be
@@ -824,6 +829,7 @@ fn place_note(id: &str, root: &str, files: Choice) -> String {
 }
 
 mod choice;
+mod found;
 mod moved;
 mod shown;
 mod take;

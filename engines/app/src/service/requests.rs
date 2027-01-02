@@ -76,11 +76,16 @@ impl Service {
             Request::Create(New { name, root, client, icon, make, files, agreed }) => {
                 let client = client.map_or_else(|| self.suggested(), Ok)?;
                 let add = |root: &str| {
-                    let a = self.add(root, &name, client, icon)?;
+                    let (a, had_files) = self.add(root, &name, client, icon)?;
                     let Some(to) = files.filter(|to| *to != Choice::Managed) else { return Ok(()) };
                     // Somebody who has chosen a place gets it, or hears why before anything is there.
                     let agreed = agreed.unwrap_or_default();
-                    self.start_files(&a.id, to, agreed).inspect_err(|_| drop(self.remove(&a)))
+                    self.start_files(&a.id, to, agreed).inspect_err(|_| {
+                        drop(match had_files {
+                            true => self.pool.get().and_then(|store| store.let_go(&a.id)),
+                            false => self.remove(&a),
+                        });
+                    })
                 };
                 let Some(make) = make else { return add(&root).map(|()| None) };
                 let git = if make.git {

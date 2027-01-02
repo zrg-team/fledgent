@@ -894,6 +894,8 @@ They work the same in all three places:
 
 When Fledgent starts to use your files, it first copies its database to `~/.fledgent/backup/`. After you delete a project, the files that Fledgent managed are in `~/.fledgent/removed/`. Both stay for 30 days. A `.fledgent/` folder in a project stays there.
 
+**When the database is lost,** add the folder of the project again. Its name, type, instructions, rules and skills come back from the files, wherever they are. Settings, Team members and MCP servers do not.
+
 ## How client sessions work
 
 When you start a client with `run` or in the app, it gets the project's rules, skills and app instructions. The client keeps its own model, account, conversation and approval prompts. Fledgent does not approve commands for you and does not change the client's global configuration.
