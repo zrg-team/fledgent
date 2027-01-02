@@ -68,7 +68,7 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
         {!problem && <OutsideState x={x} busy={busy} />}
         <span className="tmTools">
           {view && !x.copy && !x.waits && <RunMenu run={run} />}
-          {project && x.agent && <TasksButton ctx={ctx} id={x.agent} run={external(x)} />}
+          {project && x.agent && <TasksButton openTask={made?.openTask} ctx={ctx} id={x.agent} run={external(x)} />}
           <HandoffButton id={x.agent} run={external(x)} />
           <FindButton find={find} />
           <MadeButton made={made} />

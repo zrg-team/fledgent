@@ -59,10 +59,6 @@ export function Terminals({
     [picking, pick] = useState(false),
     /** What is looked for in a conversation of this page. */
     [find, setFind] = useState<Find>()
-  const results = useBeside(),
-    page = useRef<HTMLDivElement>(null),
-    /** The terminal needs the room, so the list opens from the name of the session. */
-    narrow = useNarrow(page, results.open ? wideWithResults : wide)
   const some = ctx.db.agents.length > 0
   const running = list.filter((x) => !x.ended)
   const tiles = running.flatMap((x) => [
@@ -90,6 +86,20 @@ export function Terminals({
   const x = list.find((x) => x.id === active)
   const source = sourceOf(all ? undefined : spot, x),
     named = source && nameOfSource(source)
+  const owner =
+    all || spot?.kind === 'task'
+      ? undefined
+      : spot?.kind === 'stored'
+        ? keyOf(spot.session)
+        : spot?.kind === 'outside'
+          ? spot.task
+            ? undefined
+            : spot.name
+          : active
+  const results = useBeside(owner, embedded),
+    page = useRef<HTMLDivElement>(null),
+    /** The terminal needs the room, so the list opens from the name of the session. */
+    narrow = useNarrow(page, results.open || results.task ? wideWithResults : wide)
   const looks = useMemo(() => ({ find, set: setFind }), [find])
   // Whoever goes to another session starts anew when they come back.
   useEffect(() => setFind((old) => (old?.of === named ? old : undefined)), [named])

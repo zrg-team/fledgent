@@ -17,7 +17,17 @@ import { TaskRow } from './TaskRow'
 import { TaskSetup } from './TaskSetup'
 
 /** A button with the tasks that a session is linked to. Each one opens from the list. */
-export function SessionTasks({ ctx, id, run }: { ctx: Ctx; id: string; run: Run }) {
+export function SessionTasks({
+  ctx,
+  id,
+  run,
+  openTask,
+}: {
+  ctx: Ctx
+  id: string
+  run: Run
+  openTask?: (name: string, run: Run) => void
+}) {
   const { t, fmt } = useI18n()
   const tasks = useFiles(id, 'tasks')
   const off = useTaskLocation(id)?.mode === 'off'
@@ -78,7 +88,8 @@ export function SessionTasks({ ctx, id, run }: { ctx: Ctx; id: string; run: Run 
                     task={task}
                     open={() => {
                       close()
-                      ctx.openTasks(id, 'details/' + task.name)
+                      if (openTask) openTask(task.name, run)
+                      else ctx.openTasks(id, 'details/' + task.name)
                     }}
                   />
                   <StatusSelect
@@ -122,10 +133,7 @@ export function SessionTasks({ ctx, id, run }: { ctx: Ctx; id: string; run: Run 
                           {plainLine(step.text) || t('tasks.checklistStep') + ' ' + (index + 1)}
                         </span>
                         {step.session && (
-                          <Link2
-                            aria-label={t('tasks.linkedSteps')}
-                            data-tip={t('tasks.linkedSteps')}
-                          />
+                          <Link2 aria-label={t('tasks.linkedSteps')} data-tip={t('tasks.linkedSteps')} />
                         )}
                       </label>
                     ))}

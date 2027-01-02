@@ -79,7 +79,7 @@ export function Pane({
   const tools = (
     <>
       {x.ended && x.resume && view && <RunMenu run={run} />}
-      {view && <TasksButton ctx={ctx} id={view.id} run={runOf(x)} />}
+      {view && <TasksButton openTask={made?.openTask} ctx={ctx} id={view.id} run={runOf(x)} />}
       <HandoffButton id={x.agent} run={runOf(x)} />
       <FindButton find={find} before={enlarge} />
       {project && !agent && (

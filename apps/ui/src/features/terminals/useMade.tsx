@@ -13,13 +13,17 @@ import type { Ctx } from '../../app/context'
 import { Splitter } from '../../components/Splitter'
 import { useI18n } from '../../i18n/I18nProvider'
 import { findFile, type Hit } from '../../lib/names'
+import { part } from '../../lib/part'
 import { useSettled } from '../../lib/useSettled'
 import { files as project, preview } from '../../services/api'
 import { canShow } from '../preview/model'
 import { SessionResults } from '../preview/SessionResults'
 import { useResults } from '../preview/useResults'
+import type { Run } from '../tasks/model'
 import { Files } from './files'
 import { focusTerminal } from './focus'
+
+const SessionTaskPanel = part(() => import('../tasks/TaskPanel').then((m) => m.SessionTaskPanel))
 
 /** The session on the page, as far as its results need to know it. */
 export type Maker = {
@@ -30,8 +34,13 @@ export type Maker = {
   /** The terminal of the app that it runs in. Requests can go there. */
   terminal?: AgentTerminal
 }
-/** The button for the results in the header of a session. */
-export type Made = { count: number; open: boolean; toggle: () => void }
+/** Actions for the shared side panel in the session header. */
+export type Made = {
+  count: number
+  open: boolean
+  toggle: () => void
+  openTask?: (name: string, run: Run) => void
+}
 
 /** Who only passes a session on the way to another one does not have its whole log read. */
 const passing = 700
@@ -40,12 +49,21 @@ const passing = 700
 let kept: { open: boolean; width?: number } = { open: false }
 
 /** Whether the results stand beside the session. They stay there for the next one. */
-export function useBeside() {
+export function useBeside(owner: string | undefined, embedded?: boolean) {
   const [state, set] = useState(kept)
+  // Unlike Results, a task belongs only to the conversation it was opened from.
+  const [chosen, inspect] = useState<{ name: string; run: Run; key: number }>()
+  const task = chosen?.run.id === owner ? chosen : undefined
+  useEffect(() => {
+    if (chosen && !task) inspect(undefined)
+  }, [chosen, task])
   // A click in the grid can choose a file before the single-session panel mounts.
   const [picked, pick] = useState<{ of: string; path?: string; line?: number; file?: Result }>()
   return {
     ...state,
+    task,
+    inspect,
+    embedded,
     picked,
     pick,
     change: useCallback((next: Partial<typeof kept>) => set((kept = { ...kept, ...next })), []),
@@ -53,8 +71,7 @@ export function useBeside() {
 }
 
 /**
- * A session and, to its right, what it has made: a list, and each file with a click. The terminal
- * gets narrower for it, so nothing is covered.
+ * A session and its linked task or results. The terminal gets narrower so both stay visible.
  */
 export function Beside({
   ctx,
@@ -71,7 +88,7 @@ export function Beside({
   children: (made?: Made, enlarge?: () => void) => ReactNode
 }) {
   const { agent, session, working, terminal } = of
-  const { width, change, picked, pick } = state
+  const { width, change, picked, pick, task, inspect } = state
   const { locale } = useI18n()
   const a = ctx.db.agents.find((x) => x.id === agent)
   const open = !enlarge && state.open && !!a,
@@ -119,6 +136,7 @@ export function Beside({
         }
         if (mine !== request.current) return
         if (file?.external && (outside || !canShow(file))) return external(file)
+        inspect(undefined)
         pick({ of: name, path: file?.path, line: hit.line, file })
         enlarge?.()
         change({ open: true })
@@ -137,6 +155,7 @@ export function Beside({
   }, [files, name, change, a, external, session?.key, session?.client, enlarge, pick, ctx.fail])
   function close() {
     change({ open: false })
+    inspect(undefined)
     pick(undefined)
     focusTerminal()
   }
@@ -144,29 +163,48 @@ export function Beside({
     count: (files?.length ?? 0) + (now.results?.more ?? 0),
     open,
     toggle: open ? close : () => links.open({}, false),
+    openTask: state.embedded
+      ? undefined
+      : (name, run) => {
+          request.current++
+          change({ open: false })
+          pick(undefined)
+          inspect((old) => ({ name, run, key: (old?.key ?? 0) + 1 }))
+          enlarge?.()
+        },
   }
   if (enlarge) return <Files value={links}>{children(made, enlarge)}</Files>
   return (
     <Files value={links}>
-      <div className="tmBeside" data-open={open}>
+      <div className="tmBeside" data-open={open || !!task}>
         {children(made)}
-        {open && (
+        {a && (open || task) && (
           <div
             className="tmMade"
             style={width ? ({ '--made': width + 'px' } as CSSProperties) : undefined}
           >
             <Splitter resize={(width) => change({ width })} />
-            <SessionResults
-              key={name}
-              ctx={{ ...ctx, a }}
-              terminal={terminal}
-              session={session}
-              now={now}
-              external={external}
-              picked={picked?.of === name ? picked : undefined}
-              pick={(hit) => pick(hit && { ...hit, of: name })}
-              close={close}
-            />
+            {task ? (
+              <SessionTaskPanel
+                key={task.key}
+                ctx={{ ...ctx, a }}
+                name={task.name}
+                run={task.run}
+                close={close}
+              />
+            ) : (
+              <SessionResults
+                key={name}
+                ctx={{ ...ctx, a }}
+                terminal={terminal}
+                session={session}
+                now={now}
+                external={external}
+                picked={picked?.of === name ? picked : undefined}
+                pick={(hit) => pick(hit && { ...hit, of: name })}
+                close={close}
+              />
+            )}
           </div>
         )}
       </div>

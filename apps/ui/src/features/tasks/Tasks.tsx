@@ -1,12 +1,9 @@
 import { useI18n } from '../../i18n/I18nProvider'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowUpRight,
   Check,
   Columns3,
-  Copy,
   FileCheck,
-  FileCode,
   FileText,
   FolderOpen,
   List,
@@ -22,17 +19,15 @@ import {
   RotateCcw,
   Search,
   SquareTerminal,
-  X,
 } from 'lucide-react'
 import type { LiveSession } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { Terminals } from '../terminals/Terminals'
 import { useOwn } from '../terminals/own'
 import { keyOf } from '../terminals/model'
-import { TaskResults } from './TaskResults'
 import { reply, TaskQuestions } from './TaskQuestions'
-import { openSessions, questionIndex, reviewIndex, type Pending } from './taskSessions'
-import { changeStatus } from './changeStatus'
+import { reviewIndex, type Pending } from './taskSessions'
+import { useTaskEditor } from './TaskPanel'
 import { useBoardDrag } from './useBoardDrag'
 import { PriorityIcon, tagTint } from './Labels'
 import { ColumnButton, statusIcon, statusName } from './Columns'
@@ -46,29 +41,14 @@ import {
   columnOf,
   unplaced,
   taskId,
-  taskMarkdown,
-  type Edit,
   type Source,
   type Task,
 } from './model'
 import { dialog, resolve, status, useWork, working, type Work } from './work'
-import {
-  Assignees,
-  Checklist,
-  Connections,
-  NewTask,
-  owner,
-  Properties,
-  TaskFile,
-  TaskPath,
-  TextFields,
-  type Actions,
-  type Change,
-} from './Editor'
+import { Assignees, NewTask, owner, type Change } from './Editor'
 import { FileProblem } from './FileProblem'
 import { TaskMap } from './TaskMap'
 import { WholeMap } from './WholeMap'
-import { ChildTasks, ParentTask } from './TaskFamily'
 import { inProject } from './location'
 import { nextTaskName, taskPath } from './store'
 
@@ -280,29 +260,15 @@ function Empty({ children }: { children: ReactNode }) {
 export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] }) {
   const { t: tr } = useI18n()
   const w = useWork(ctx, ctx.a.id),
-    { id, tasks, location } = w
-  const [history, trail] = useState<string[]>([])
+    { tasks, location } = w
   const [mobileRun, mobile] = useState(false)
   const [view, mode] = useState('Board'),
-    [selected, select] = useState(''),
     [focus, focusOn] = useState(''),
-    [run, showRun] = useState(''),
-    [pane, tab] = useState('Details'),
     [q, search] = useState(''),
     [filter, filterBy] = useState<string>(filters[0]),
-    [newTask, create] = useState<Task>(),
-    [addingChild, showChild] = useState(false),
-    [problem, alert] = useState(''),
-    [undo, remember] = useState<{
-      edits: Edit[]
-      order?: string[]
-      group?: object
-    }>()
-  const last = useRef('Board'),
-    scroll = useRef<HTMLDivElement>(null)
+    [newTask, create] = useState<Task>()
+  const last = useRef('Board')
   const cols = tasks.columns
-  const doneColumn = cols.find((c) => c.stage === 'done')
-  const reopenColumn = cols.find((c) => c.id !== unplaced.id && c.stage === 'todo') ?? unplaced
   const filterNames = [
     tr('tasks.allTasks'),
     tr('tasks.readyToRun'),
@@ -316,11 +282,24 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
   const all = tasks.items,
     manage = view === 'Manage',
     map = view === 'Map'
-  const open = useMemo(
-    () => openSessions(id, ctx.terminals.list, ctx.outside.list),
-    [id, ctx.terminals.list, ctx.outside.list],
-  )
-  const questions = useMemo(() => questionIndex(open, sessions ?? []), [open, sessions])
+  const editor = useTaskEditor(w, {
+    sessions,
+    view,
+    focus: focusOn,
+    leaveManage: () => mode(last.current),
+    manage(t, r) {
+      changeView('Manage')
+      mobile(true)
+      pick(t.name, { run: r?.id })
+      if (r && ctx.terminals.find(r.id)) ctx.terminals.choose(r.id)
+    },
+    map(t) {
+      changeView('Map')
+      focusOn(t.name)
+    },
+  })
+  const { current, selected, pick, actions, r, source, open, questions, update, changed, feedback } =
+    editor
   const restingRun = useMemo(
     () => reviewIndex([...open, ...w.sources.filter((s) => s.stored?.runs)]),
     [open, w.sources],
@@ -329,42 +308,16 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
     !completed(task, cols) && !tasks.blocked(task).length && !questions(task).length
       ? restingRun(task)
       : undefined
-  const current = tasks.get(selected) ?? (manage ? all[0] : undefined)
   // On the map without one, all tasks are in view.
   const focused = current ?? (map ? tasks.get(focus) : undefined)
   const page = useRef<HTMLDivElement>(null)
-  const live = current && working(w, current)
-  const pending = current ? questions(current) : []
-  const isDone = current && completed(current, cols)
   const doneCount = all.filter((t) => completed(t, cols)).length
-  const r =
-    current?.runs.find((x) => x.id === run) ||
-    live?.find((x) => status(resolve(w.sources, x)) === 'waiting') ||
-    live?.find((x) => status(resolve(w.sources, x)) === 'working') ||
-    live?.[0] ||
-    current?.runs[0]
-  const source = r && resolve(w.sources, r)
-  const reviewing = pane === 'Results' && r
-  function leaveResults(next = 'Details') {
-    if (reviewing) showRun('')
-    tab(next)
-  }
-  const pick = (name: string) => {
-    trail([])
-    showChild(false)
-    select(name)
-    if (name) focusOn(name)
-    tab('Details')
-    alert('')
-    remember(undefined)
-    showRun('')
-  }
   function changeView(next: string) {
     mobile(false)
     if (next !== 'Manage') last.current = next
     mode(next)
     if (next === 'Manage' || next === 'Map') {
-      if (next === 'Manage') select((focused ?? all[0])?.name || '')
+      if (next === 'Manage') editor.select((focused ?? all[0])?.name || '')
       else {
         focusOn(current?.name ?? '')
         // Keep the canvas accessible when Details would cover it.
@@ -374,30 +327,6 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
       filterBy(filters[0])
     }
   }
-  const actions: Actions = {
-    pick(name) {
-      if (manage) mode(last.current)
-      pick(name)
-      if (name && current && current.name !== name) trail([...history, current.name])
-    },
-    manage(t, r) {
-      changeView('Manage')
-      mobile(true)
-      pick(t.name)
-      showRun(r?.id || '')
-      if (r && ctx.terminals.find(r.id)) ctx.terminals.choose(r.id)
-    },
-    map(t) {
-      changeView('Map')
-      focusOn(t.name)
-    },
-    unlink(edits) {
-      if (!edits.length) return
-      alert('')
-      remember({ edits })
-      tasks.putMany(edits.map(({ before, after }) => ({ ...before, ...after })))
-    },
-  }
   useEffect(() => {
     const [to, name, target] = ctx.tab.split('/')
     if (to === 'new' && tasks.loaded) {
@@ -405,24 +334,12 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
       ctx.go('tasks')
     } else if (name) {
       mobile(to === 'manage')
-      mode(to === 'manage' ? 'Manage' : 'Board')
-      pick(name)
-      showRun(target || '')
+      mode(to === 'manage' ? 'Manage' : to === 'map' ? 'Map' : 'Board')
+      pick(name, { run: target })
       // Consume the deep link so choosing the same run again can reopen Manage.
       ctx.go('tasks')
     }
   }, [ctx.tab, tasks.loaded])
-  useEffect(() => {
-    if (scroll.current && !addingChild) scroll.current.scrollTop = 0
-  }, [selected, pane])
-  useEffect(() => {
-    if (!undo && !problem) return
-    const timer = setTimeout(() => {
-      remember(undefined)
-      alert('')
-    }, 5000)
-    return () => clearTimeout(timer)
-  }, [undo, problem])
   // Escape goes back one step at a time. Only when nothing is open any more it leaves the page.
   const inside = manage || !!selected || (map && !!focused)
   useEffect(() => {
@@ -431,9 +348,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
       if (
         e.key !== 'Escape' ||
         document.querySelector('dialog[open], .popAt, .ftStyles, [data-dragging]') ||
-        (e.target as HTMLElement)?.closest?.(
-          'input,textarea,select,[contenteditable],.tmMain,.pvBeside',
-        )
+        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable],.tmMain,.pvBeside')
       )
         return
       e.stopPropagation()
@@ -444,38 +359,6 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [inside, manage, selected])
-  const update = (t: Task, patch: Partial<Task>, group?: object, order?: string[]) => {
-    const before = tasks.get(t.name)
-    if (!before) return
-    if (patch.state !== undefined && patch.state !== before.state) {
-      void changeStatus(
-        tasks,
-        before,
-        patch.state,
-        tr,
-        alert,
-        (latest) => save(latest, patch, group, order),
-        w.sources,
-      )
-    } else save(before, patch, group, order)
-  }
-  function save(before: Task, patch: Partial<Task>, group?: object, order?: string[]) {
-    const changedTask = Object.entries(patch).some(([k, v]) => before[k as keyof Task] !== v)
-    if (!changedTask && !order) return
-    const oldOrder = order && tasks.order
-    alert('')
-    remember((old) => {
-      const original = group && old?.group === group ? old.edits[0].before : before
-      return !order &&
-        Object.entries(patch).every(
-          ([k, v]) => JSON.stringify(original[k as keyof Task]) === JSON.stringify(v),
-        )
-        ? undefined
-        : { edits: [{ before: original, after: patch }], group, order: oldOrder }
-    })
-    if (changedTask) tasks.put({ ...before, ...patch })
-    if (order) tasks.setOrder(order)
-  }
   const drag = useBoardDrag((from, to, name, before) => {
     if (tasks.invalid.includes(boardFile)) return
     if (name) {
@@ -488,13 +371,9 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
       if (next !== cols) tasks.setColumns(next)
     }
   })
-  const change: Change = (patch, g) => {
-    if (current) update(current, patch, g)
-  }
   function add(state = unplaced.id) {
     create(blank(nextTaskName(tasks), state))
   }
-  const changed = (t: Task) => tasks.pending.has(t.name) || tasks.original.get(t.name) !== t.raw
   const rows = all.filter((t) => {
     if (
       q &&
@@ -535,46 +414,6 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
         return true
     }
   })
-  const feedback = (
-    <span className="ftFeedback" role="status">
-      {!!tasks.pending.size && !tasks.error
-        ? tr('tasks.saving')
-        : undo && (
-            <>
-              <Check />
-              {tr('tasks.updated')}
-            </>
-          )}
-      {undo && (
-        <button
-          className="iconBtn small"
-          aria-label={tr('tasks.undoLastEdit')}
-          data-tip={tr('tasks.undoLastEdit')}
-          onClick={() => {
-            for (const { before, after } of undo.edits) {
-              const latest = tasks.get(before.name)
-              if (
-                !latest ||
-                Object.entries(after).some(
-                  ([k, v]) => JSON.stringify(latest[k as keyof Task]) !== JSON.stringify(v),
-                )
-              )
-                continue
-              const restore = Object.fromEntries(
-                Object.keys(after).map((k) => [k, before[k as keyof Task]]),
-              )
-              if (Object.keys(restore).some((k) => restore[k] !== latest[k as keyof Task]))
-                tasks.put({ ...latest, ...restore })
-              if (undo.order) tasks.setOrder(undo.order)
-            }
-            remember(undefined)
-          }}
-        >
-          <RotateCcw />
-        </button>
-      )}
-    </span>
-  )
   const chooseTask = (
     <select
       className="ftSelect"
@@ -598,23 +437,6 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
         </button>
       </Empty>
     )
-  const fields = current && (
-    <>
-      <TaskQuestions ctx={ctx} pending={pending} />
-      <ParentTask w={w} task={current} pick={pick} change={change} />
-      <TextFields w={w} t={current} change={change} pick={actions.pick} />
-      <Properties w={w} t={current} change={change} />
-      <ChildTasks
-        w={w}
-        task={current}
-        pick={pick}
-        adding={addingChild}
-        show={showChild}
-        unlink={actions.unlink}
-      />
-    </>
-  )
-  const launch = () => current && dialog({ id, view: 'launch', task: current.name })
   return (
     <div ref={page} className="ftPage" data-manage={manage} data-panel={!!current}>
       <div className="ftWork">
@@ -691,7 +513,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
                 <ColumnButton
                   w={w}
                   changed={() => {
-                    remember(undefined)
+                    editor.clearUndo()
                     if (!rows.length) {
                       search('')
                       filterBy(filters[0])
@@ -706,9 +528,9 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
           )}
         </div>
         <FileProblem files={tasks} />
-        {problem && (
+        {editor.problem && (
           <div className="ftProblem" role="alert">
-            {problem}
+            {editor.problem}
           </div>
         )}
         {!tasks.loaded ? (
@@ -739,9 +561,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
               </code>
               {feedback}
             </div>
-            {fields}
-            <Connections w={w} selected={r?.id} t={current} actions={actions} manage />
-            <Checklist w={w} t={current} change={change} actions={actions} selected={r} />
+            {editor.manager}
           </div>
         ) : map && focused ? (
           <TaskMap
@@ -784,7 +604,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
                       </span>
                       <small>{group.length}</small>
                       <span className="ftSpacer" />
-                      <ColumnButton w={w} column={col} changed={() => remember(undefined)} />
+                      <ColumnButton w={w} column={col} changed={editor.clearUndo} />
                       <button
                         className="iconBtn small"
                         aria-label={tr('tasks.addTaskIn') + ' ' + name}
@@ -799,14 +619,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
                       return (
                         <TaskCard
                           pending={questions(t)}
-                          review={
-                            ready &&
-                            (() => {
-                              pick(t.name)
-                              showRun(ready.id)
-                              tab('Results')
-                            })
-                          }
+                          review={ready && (() => pick(t.name, { run: ready.id, review: true }))}
                           key={t.name}
                           w={w}
                           t={t}
@@ -814,10 +627,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
                           list={view === 'List'}
                           pick={() => pick(t.name)}
                           change={(patch) => update(t, patch)}
-                          addChild={() => {
-                            pick(t.name)
-                            showChild(true)
-                          }}
+                          addChild={() => pick(t.name, { addChild: true })}
                         />
                       )
                     })}
@@ -838,7 +648,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
             <progress value={doneCount} max={all.length || 1} />
             {doneCount} {tr('tasks.of')} {all.length} {tr('tasks.done')}
             <div className="ftSpacer" />
-            {!current && undo && feedback}
+            {!current && feedback}
             <button onClick={() => filterBy('modified')}>
               {all.filter(changed).length} {tr('tasks.changed')}
             </button>
@@ -864,147 +674,14 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
             ) : (
               <Empty>
                 <h3>{r ? tr('tasks.thisRunIsUnavailable') : tr('tasks.noLinkedRuns')}</h3>
-                <button className="btn primary" onClick={launch}>
+                <button className="btn primary" onClick={editor.launch}>
                   <Plus /> {tr('tasks.newRun')}
                 </button>
               </Empty>
             )}
           </div>
         ) : (
-          <aside className="ftPanel" aria-label={tr('tasks.taskDetails')}>
-            <header>
-              <div className="ftTabs" data-results={!!r}>
-                {['Details', 'Markdown'].map((key, i) => (
-                  <button key={key} aria-pressed={pane === key} onClick={() => leaveResults(key)}>
-                    {i ? <FileCode /> : <ListChecks />}
-                    {key === 'Details' ? tr('tasks.details') : key}
-                  </button>
-                ))}
-                {r && (
-                  <button
-                    aria-pressed={!!reviewing}
-                    aria-label={tr('app.page_results')}
-                    data-tip={tr('app.page_results')}
-                    onClick={() => {
-                      showRun(r.id)
-                      tab('Results')
-                    }}
-                  >
-                    <FileCheck />
-                    <span>{tr('app.page_results')}</span>
-                  </button>
-                )}
-              </div>
-              <div className="ftSpacer" />
-              {feedback}
-              <button
-                className="iconBtn small"
-                aria-label={tr('tasks.copyMarkdown')}
-                data-tip={tr('tasks.copyMarkdown')}
-                onClick={() =>
-                  ctx.copy(
-                    tasks.pending.has(current.name)
-                      ? taskMarkdown(current)
-                      : (current.raw ?? taskMarkdown(current)),
-                  )
-                }
-              >
-                <Copy />
-              </button>
-              <button
-                className="iconBtn small"
-                aria-label={tr('tasks.closeDetails')}
-                data-tip={tr('tasks.closeDetails')}
-                onClick={() => pick('')}
-              >
-                <X />
-              </button>
-            </header>
-            <div className={reviewing ? 'ftResults' : 'ftBody'} ref={scroll} key={current.name}>
-              {reviewing ? (
-                <TaskResults
-                  w={w}
-                  task={current}
-                  run={reviewing}
-                  choose={showRun}
-                  close={() => leaveResults()}
-                />
-              ) : pane !== 'Markdown' ? (
-                <>
-                  {history.length > 0 && (
-                    <button
-                      className="ftText"
-                      onClick={() => {
-                        pick(history.at(-1)!)
-                        trail(history.slice(0, -1))
-                      }}
-                    >
-                      ← {tr('tasks.backToTask')} #{taskId(history.at(-1)!)}
-                    </button>
-                  )}
-                  {fields}
-                  <Connections w={w} t={current} actions={actions} onMap={map} />
-                  <Checklist w={w} t={current} change={change} actions={actions} />
-                  <TaskFile
-                    path={inProject(location) ? '.tasks' : tasks.path}
-                    t={current}
-                    open={() => tab('Markdown')}
-                  />
-                </>
-              ) : (
-                <>
-                  <TaskPath folder={tasks.path} name={current.name} />
-                  <pre className="ftRaw">
-                    {tasks.pending.has(current.name)
-                      ? taskMarkdown(current)
-                      : (current.raw ?? taskMarkdown(current))}
-                  </pre>
-                  {changed(current) && (
-                    <details>
-                      <summary>{tr('tasks.beforeThisEditSession')}</summary>
-                      <pre className="ftRaw">
-                        {tasks.original.get(current.name) || tr('tasks.newFile')}
-                      </pre>
-                    </details>
-                  )}
-                </>
-              )}
-            </div>
-            <footer>
-              {doneColumn && (
-                <button
-                  className="btn"
-                  onClick={() => change({ state: isDone ? reopenColumn.id : doneColumn.id })}
-                >
-                  <Check />
-                  {isDone
-                    ? tr('tasks.reopen')
-                    : tasks.blocked(current).length
-                      ? tr('tasks.reviewBlockers')
-                      : tr('tasks.markDone')}
-                </button>
-              )}
-              <button
-                className="btn primary"
-                onClick={() =>
-                  !reviewing && pending.length
-                    ? reply(ctx, pending[0])
-                    : reviewing || live?.length
-                      ? actions.manage(current, r)
-                      : launch()
-                }
-              >
-                {pending.length || reviewing || live?.length ? <ArrowUpRight /> : <Play />}
-                {!reviewing && pending.length
-                  ? tr('tasks.reply')
-                  : reviewing || live?.length
-                    ? status(source) === 'waiting'
-                      ? tr('tasks.reply')
-                      : tr('tasks.openRun')
-                    : tr('tasks.newRun')}
-              </button>
-            </footer>
-          </aside>
+          editor.panel
         ))}
       {newTask && (
         <NewTask

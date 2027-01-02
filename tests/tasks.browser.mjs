@@ -469,6 +469,29 @@ test('a session lists its tasks at one button and opens them', { timeout: 60000 
   await rows.first().click()
   await l('.ftPanel [aria-label="Task title"]').waitFor()
   assert.equal(await l('.ftPanel [aria-label="Task title"]').inputValue(), 'Search across projects')
+  await l('#agentTab-agentTerminals[aria-selected=true]').waitFor()
+  const panel = l('.tmBeside .ftPanel')
+  await panel.waitFor()
+  const conversation = await l('.tmPane').elementHandle()
+  const side = await panel.boundingBox()
+  const chat = await conversation.boundingBox()
+  assert.ok(chat.width > 0 && chat.x + chat.width <= side.x)
+  await shot('task-beside-session')
+  await b('Markdown', '.ftPanel').click()
+  assert.match(await panel.locator('.ftRaw').first().innerText(), /Search across projects/)
+  await b('Details', '.ftPanel').click()
+  await button('Linked tasks (2)').click()
+  await rows.last().click()
+  const title = panel.locator('[aria-label="Task title"]')
+  assert.equal(await title.inputValue(), 'Keep the last search')
+  await title.fill('Keep this search')
+  await title.blur()
+  await until(() => read('t-002').includes('Keep this search'), 'edited beside the session', 5000)
+  await b('Close details', '.ftPanel').click()
+  await panel.waitFor({ state: 'detached' })
+  assert.ok(await conversation.evaluate((el) => el.isConnected))
+  await button('Linked tasks (2)').click()
+  await rows.first().click()
 
   // The same on the page of all projects, for a session that has just been started from a task.
   await b('New run', '.ftPanel > footer').click()
@@ -501,6 +524,15 @@ test('a session lists its tasks at one button and opens them', { timeout: 60000 
     'the task from the page of all projects',
     5000,
   )
+  await panel.waitFor()
+  await p.setViewportSize({ width: 660, height: 850 })
+  await shot('task-beside-narrow')
+  const narrow = await l('.tmPane').boundingBox()
+  assert.ok(narrow.height > 0 && narrow.y + narrow.height <= (await panel.boundingBox()).y)
+  await b('Markdown', '.ftPanel').click()
+  await p.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  await l('.tmPane').waitFor()
   assert.deepEqual(errors, [])
 })
 
@@ -589,6 +621,30 @@ async function taskSessions(t) {
   }
   return { ...ui, list, read, shot }
 }
+
+test('the task panel follows the session chosen from the grid', { timeout: 60000 }, async (t) => {
+  const { l, b, list, errors } = await taskSessions(t)
+  const target = (await list())[1]
+  await b('Side by side', '.tmList').click()
+  const tile = l('.tmGrid .tmPane').filter({ hasText: target.task })
+  await tile.getByRole('button', { name: 'Linked tasks (1)' }).click()
+  await l('.ftSessionTasks .ftChild').click()
+  const panel = l('.tmBeside .ftPanel')
+  await panel.waitFor()
+  await l('.tmBeside .tmPane').filter({ hasText: target.task }).waitFor()
+  await b('Results', '.ftPanel').click()
+  assert.equal(await panel.locator('.ftResultSession select').inputValue(), 'claude:' + target.resume)
+  await b('Results', '.tmPane').click()
+  await panel.waitFor({ state: 'detached' })
+  await l('.tmMade > .pvBeside').waitFor()
+  await b('Linked tasks (1)', '.tmPane').click()
+  await l('.ftSessionTasks .ftChild').click()
+  await panel.waitFor()
+  assert.equal(await l('.tmMade > .pvBeside').count(), 0)
+  await l('.slEntry[data-on=false][data-mood=idle] .slRow').click()
+  await panel.waitFor({ state: 'detached' })
+  assert.deepEqual(errors, [])
+})
 
 test(
   'a session can check its own and shared steps without affecting another session',

@@ -60,7 +60,7 @@ export function StoredPane({
         </span>
         <span className="tmTools">
           {view && <RunMenu run={run} />}
-          {view && <TasksButton ctx={ctx} id={view.id} run={previous(s)} />}
+          {view && <TasksButton openTask={made?.openTask} ctx={ctx} id={view.id} run={previous(s)} />}
           <HandoffButton id={s.agent ?? agent} run={previous(s)} />
           <FindButton find={find} />
           <MadeButton made={made} />

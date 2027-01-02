@@ -29,6 +29,10 @@
   background: var(--nav);
   container: taskPanel / inline-size;
 }
+.tmMade > .ftPanel {
+  width: 100%;
+  border-left: 0;
+}
 .ftPage[data-manage='true'] .ftWork {
   flex: 0 0 clamp(405px, 42%, 830px);
 }
@@ -42,11 +46,11 @@
 .ftViewer .tmSplit {
   grid-template-columns: minmax(0, 1fr);
 }
-.ftPage :is(h1, h3, p),
+:is(.ftPage, .ftPanel) :is(h1, h3, p),
 .ftModal :is(h1, h3, p) {
   margin: 0;
 }
-.ftPage small,
+:is(.ftPage, .ftPanel) small,
 .ftDragGhost small,
 .ftModal small {
   font-size: 12px;
@@ -54,7 +58,7 @@
   line-height: 1.45;
   font-weight: 450;
 }
-.ftPage code,
+:is(.ftPage, .ftPanel) code,
 .ftModal code {
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -798,7 +802,7 @@
   font-size: 12px;
   border-top: 1px solid var(--hair);
 }
-.ftPage progress,
+:is(.ftPage, .ftPanel) progress,
 .ftModal progress {
   height: 5px;
   width: 78px;
@@ -807,11 +811,11 @@
   border-radius: 5px;
   overflow: hidden;
 }
-.ftPage progress::-webkit-progress-bar,
+:is(.ftPage, .ftPanel) progress::-webkit-progress-bar,
 .ftModal progress::-webkit-progress-bar {
   background: var(--edge);
 }
-.ftPage progress::-webkit-progress-value,
+:is(.ftPage, .ftPanel) progress::-webkit-progress-value,
 .ftModal progress::-webkit-progress-value {
   background: var(--accent);
 }
@@ -984,7 +988,7 @@ input.ftAdd:focus {
   background: var(--surface);
   box-shadow: var(--float);
 }
-.ftPage .ftMention:hover {
+:is(.ftPage, .ftPanel) .ftMention:hover {
   background: var(--selected);
 }
 .ftSuggestions {
