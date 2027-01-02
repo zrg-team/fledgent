@@ -62,8 +62,11 @@ jobs:
           FULL_CHECK: ${{ inputs.full }}
   app:
     name: App (${{ matrix.os }})
-    needs: plan
-    if: needs.plan.outputs.systems != '[]'
+    # Give Rust the first runners. A page-only change can skip Rust and still need app tests.
+    needs: [plan, rust]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.systems != '[]' &&
+      (needs.rust.result == 'success' || (needs.rust.result == 'skipped' && needs.plan.outputs.crates == ''))
     strategy:
       fail-fast: false
       matrix:

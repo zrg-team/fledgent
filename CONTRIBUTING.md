@@ -61,7 +61,7 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 - `CHANGELOG.md` has a complete [release notes](#release-notes) section for that exact version, including at least one illustrated highlight.
 - The banner and all referenced pictures exist under `docs/assets/releases/<version>/`.
 
-If anything is missing, the workflow summary explains why it skipped the release. Push the missing files when ready. When all conditions hold, GitHub runs the full checks and update trials, builds and signs the installers, then creates the tag on the tested commit. It uploads the installers, release notes and `latest.json` to [GitHub Releases](https://github.com/zrg-team/fledgent/releases). The manifest uses `0.25.0` and the tag uses `v0.25.0`.
+If anything is missing, the workflow summary explains why it skipped the release. Push the missing files when ready. GitHub runs Rust checks first, then app tests. Only after both pass does it start the four update trials. A successful trial on every platform unlocks the signed installer builds. GitHub then creates the tag on the tested commit. It uploads the installers, release notes and `latest.json` to [GitHub Releases](https://github.com/zrg-team/fledgent/releases). The manifest uses `0.25.0` and the tag uses `v0.25.0`.
 
 **The optional shortcut is `npm run release`.** Start from a clean `main` synced with GitHub. Commit and push any intended work first. Choose `patch`, `minor`, `major`, or enter a higher version with or without a leading `v`. Leave the answer blank to cancel. The command generates notes and pictures, synchronizes all version files, commits those changes and pushes `main`. It exits after the push. Follow the build on GitHub.
 
@@ -73,7 +73,7 @@ If anything is missing, the workflow summary explains why it skipped the release
 | `npm run release:picture -- running` | Takes a custom screenshot of the demo for a draft. |
 | `npm run release:try` | Starts a separate update trial on GitHub’s `main` without publishing. |
 
-If the local push fails, review and push the pending commit. For a failed GitHub job, rerun the failed jobs in Actions. The workflow checks the latest release again before publishing.
+If the local push fails, review and push the pending commit. If GitHub cannot allocate a runner, use **Re-run failed jobs** in Actions. This keeps successful jobs from the same run and resumes the remaining stages without another push. The workflow checks the latest release again before publishing.
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
 

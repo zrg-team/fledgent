@@ -27,8 +27,9 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       full: ${{ needs.version.outputs.ready == 'true' }}
+  # Leave the four desktop runners idle until the required checks have passed.
   trial:
-    needs: version
+    needs: [version, checks]
     if: needs.version.outputs.ready == 'true'
     uses: ./.github/workflows/try-update.yml
   build:
