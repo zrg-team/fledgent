@@ -65,8 +65,15 @@ import {
   type SyncLook,
 } from './sync'
 import { MessageLimit, type MessageAsk, type MessageReply } from './messages'
-import { SetUp, type FolderLook, type FoundFolder, type SetupAsk, type TaskExclusion } from './setup'
-import { filePlaces, type WrittenAsk, type WrittenFiles } from './written'
+import {
+  SetUp,
+  type FilesLook,
+  type FolderLook,
+  type FoundFolder,
+  type SetupAsk,
+  type TaskExclusion,
+} from './setup'
+import { filePlaces, type FilePlan, type FilesBrief, type WrittenAsk, type WrittenFiles } from './written'
 import type { Tidied } from './tidy'
 import { projectModes } from './modes'
 import { ApprovedWork, maxApproved, type WorkAsk, type WorkItem, type WorkList } from './work'
@@ -528,7 +535,20 @@ export type View = Omit<Agent, 'undo' | 'profiles'> & {
   /** The latest test of skills from each source. */
   evaluation?: Evaluations
   terminal?: TerminalState
-  profiles: Record<Client, { path: string; state: 'absent' | 'ready' | 'modified' | 'stale' }>
+  /**
+   * `how` is `app` without a file, because only sessions from Fledgent know the project then, `shared`
+   * when others see the file, and `edited` when a person has changed such a file.
+   */
+  profiles: Record<
+    Client,
+    {
+      path: string
+      state: 'absent' | 'ready' | 'modified' | 'stale'
+      how?: 'app' | 'shared' | 'edited'
+    }
+  >
+  /** A version before the files could move does not say it. */
+  files?: FilesBrief
 }
 export type VaultState = { count: number; unlocked: boolean }
 export type Snapshot = {
@@ -841,6 +861,8 @@ export type AskReply = {
     | Guides
     | SyncLook
     | WrittenFiles
+    | FilePlan
+    | FilesLook
     | FoundFolder[]
     | FolderLook
     | Nearby[]

@@ -828,6 +828,11 @@ impl Home {
         fs::create_dir_all(dirname(&self.file(name))).unwrap();
         fs::write(self.file(name), text).unwrap();
     }
+    /// A profile in the project, as every client had one before the files had a place.
+    fn with_profile(&self) {
+        let world = self.app.world.clone();
+        self.change(|x| install(&world, x, Client::Claude).unwrap());
+    }
     /// A draft of a skill that waits for its test.
     fn draft(&self) {
         let rev = self.agent().rev;
@@ -839,7 +844,7 @@ impl Home {
 #[test]
 fn an_edit_in_a_file_is_told_to_the_clients_and_makes_a_draft_outdated() {
     let h = home("edit");
-    h.ask("install", json!({ "client": "claude" })).unwrap();
+    h.with_profile();
     h.draft();
     let (before, id) = (h.agent(), h.agent().id);
     h.write("instructions.md", "Answer in Vietnamese.\n");
@@ -1228,7 +1233,7 @@ fn recovery_missing_project_keeps_identity_and_checks_overlap() {
 #[test]
 fn recovery_profile_requires_exact_review_and_preserves_edits() {
     let h = home("restore");
-    h.ask("install", json!({"client":"claude"})).unwrap();
+    h.with_profile();
     let a = h.agent();
     let path = crate::clients::profile::status(&h.app.world, &a, Client::Claude).path;
     let file = join(&[&a.root, &path]);

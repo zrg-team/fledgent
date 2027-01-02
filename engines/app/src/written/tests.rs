@@ -14,6 +14,7 @@ use std::{
 
 mod choice;
 mod moved;
+mod shown;
 
 struct Home {
     desk: Desk,
@@ -283,7 +284,12 @@ fn a_broken_file_changes_nothing_and_names_its_line() {
         ("project.json", "{\n  \"icon\": { \"shape\": \"table\" }\n}", 2, "value"),
         ("project.json", "{\n  \"checks\": [\"npm test && rm -rf /\"]\n}", 2, "value"),
         ("project.json", "{\n  \"mode\": 7\n}", 2, "value"),
-        ("project.json", "{\n  \"approved\": [{\"file\": \"a.png\", \"sha256\": \"x\"}]\n}", 2, "value"),
+        (
+            "project.json",
+            "{\n  \"approved\": [{\"file\": \"a.png\", \"sha256\": \"x\"}]\n}",
+            2,
+            "value",
+        ),
         (
             "project.json",
             "{\n  \"documents\": [{ \"path\": \"../other\", \"folder\": true }]\n}",

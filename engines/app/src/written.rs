@@ -25,6 +25,7 @@ use std::{
 };
 
 pub use choice::{Choice, Key, Learned, Plan, Wish};
+pub use shown::{Brief, Shown};
 
 /// How long a save waits for another program that writes files of the same project. That one also
 /// writes what came in the meantime, so nothing is lost by not waiting.
@@ -154,17 +155,6 @@ pub enum Keep {
     File,
     App,
 }
-/// What the page and the command line show about the files of a project.
-#[derive(Serialize)]
-pub struct Shown {
-    pub files: Choice,
-    pub folder: String,
-    pub differences: Vec<Difference>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub both: Vec<Both>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub learned: Vec<Learned>,
-}
 fn no_hook(_: files::Step, _: &str) -> std::io::Result<()> {
     Ok(())
 }
@@ -243,7 +233,7 @@ impl Store {
     pub(crate) fn stage_removal(&self, id: &str) -> Res<()> {
         self.sql("UPDATE project_files SET digest='',pending='' WHERE agent=?")?.execute([id])?;
         // A folder in a project stays, so nothing has to be done for it.
-        for table in ["place_files", "project_problems", "project_clashes"] {
+        for table in ["place_files", "project_problems", "project_clashes", "project_edits"] {
             self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
         }
         self.staged.borrow_mut().insert(id.to_owned());
@@ -363,6 +353,7 @@ impl Store {
             found.sort_by(|a, b| a.file.cmp(&b.file));
             found.dedup_by(|a, b| a.file == b.file);
             self.keep_problems(id, found)?;
+            self.keep_up_profiles(&agent, &place)?;
             return Ok(took);
         }
         Ok(took)
@@ -468,7 +459,12 @@ impl Store {
                  SET digest=excluded.digest,seen=excluded.seen,pending=NULL"
             ))?;
             let mut gone = self.sql(&format!("DELETE FROM {table} WHERE agent=? AND path=?"))?;
+            let mut was =
+                self.sql(&format!("SELECT seen FROM {table} WHERE agent=? AND path=?"))?;
             for path in next.keys().filter(good) {
+                let before = was.query_row([id, path], |r| r.get::<_, Option<String>>(0));
+                let before = before.optional()?.flatten();
+                self.keep_edit(id, path, before.as_deref(), next[path].as_deref())?;
                 match &next[path] {
                     Some(text) => {
                         let digest = now.get(path).map(hash).unwrap_or_default();
@@ -732,24 +728,6 @@ impl Store {
         }
         self.write_files(id, when, &no_hook)
     }
-    pub fn show_files(&self, world: &World, id: &str, restore: bool) -> Res<Shown> {
-        let mut differences = match restore {
-            true => self.restore_files(world, id)?,
-            false => self.compare_files(id)?,
-        };
-        if self.keep_out(world, id).is_err() {
-            let open = Problem { file: String::new(), line: 0, why: Why::Open };
-            differences.push(open.into());
-        }
-        let folder = self.place_of(id)?.files().to_string_lossy().into_owned();
-        Ok(Shown {
-            files: self.choice_of(id)?,
-            folder,
-            differences,
-            both: self.clashes(id)?,
-            learned: self.learned(&self.get(id)?)?,
-        })
-    }
     /// Gives every file that can not be used the last good text again. What it had is put aside.
     pub fn restore_files(&self, world: &World, id: &str) -> Res<Vec<Difference>> {
         let broken = self.compare_files(id)?;
@@ -832,6 +810,7 @@ fn place_note(id: &str, root: &str, files: Choice) -> String {
 
 mod choice;
 mod moved;
+mod shown;
 mod take;
 #[cfg(test)]
 mod tests;

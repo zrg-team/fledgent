@@ -12,7 +12,7 @@ use crate::{
         get::{installer, sign_in},
         members::{self, Member},
         open::session_command,
-        profile::{install, status},
+        profile::{connect, status},
         start::{from_app, Going},
         ways::Ways,
     },
@@ -45,8 +45,9 @@ impl Service {
         if status(&self.world, a, client).state == "ready" {
             return Ok(());
         }
+        let place = self.shared_place(&a.id)?;
         self.commit(&a.id, |x| {
-            install(&self.world, x, client)?;
+            connect(&self.world, x, client, place.as_ref())?;
             x.event("install", client.name());
             Ok(())
         })?;

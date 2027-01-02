@@ -60,22 +60,42 @@ export type FilePlan = {
   /** How many rules and skills stay here, because nobody has shared them yet. */
   learned: number
 }
+/** A change from outside, as the lines that are gone and the new ones. */
+export type FileEdit = { file: string; at: number; less: string[]; more: string[] }
+/** What the list of projects says about the files of each one. */
+export type FilesBrief = {
+  place: FilePlace
+  /** So many of them need somebody. */
+  check: number
+  /** Another one when there is something new to show. */
+  mark?: string
+}
 /** The files of a project, and what somebody has to look at. The database has a copy of them. */
 export type WrittenFiles = {
   /** A version before the files could move does not say it. */
   files?: FilePlace
   folder: string
+  /** Every file, and how much is in it: lines of the instructions, rules, or 1. */
+  all?: { file: string; count: number }[]
   differences: FileDifference[]
   both?: FileClash[]
+  /** The keys because of which a file waits. */
+  keys?: FilePlan['keys']
+  /** What somebody has changed in a file during the last day. */
+  edits?: FileEdit[]
   /** What Fledgent has learned and only this computer has: a rule, or the name of a skill. */
   learned?: { file: string; text: string }[]
 }
 /**
- * `restore` gives a broken file the last good text, and puts the other one aside. `decide` leaves one
- * text where both have changed one: in `files`, or in all of them.
+ * `restore` gives a broken file the last good text, and puts the other one aside. `folder` shows the
+ * folder, or one of its files. `decide` leaves one text where both have changed one: in `files`, or in
+ * all of them. `undo` gives a file the text from before a change outside.
  */
 export type WrittenAsk = { op: 'written'; id: string } & (
-  | { act?: 'restore' | 'folder' }
+  | { act?: 'restore' | 'folder'; files?: string[] }
+  | { act: 'undo'; files: string[] }
+  /** What only looks like a key goes into the files too: each `id` of `keys`. */
+  | { act: 'allow'; noKeys: string[] }
   | { act: 'decide'; keep: 'newer' | 'file' | 'app'; files?: string[] }
   | { act: 'plan'; to: FilePlace }
   /** Gives others what was learned: everything, or these files, rules and skills. */
@@ -89,5 +109,7 @@ export type WrittenAsk = { op: 'written'; id: string } & (
       noKeys?: string[]
       /** Files that are there already are used too. */
       join?: boolean
+      /** Where both say something else, those count. That is so in a new project. */
+      theirs?: boolean
     }
 )

@@ -318,6 +318,64 @@ test('the page sees what a move would do, and a key stops it', async (t) => {
   assert.match(git(w.cwd, 'status', '--porcelain', '.fledgent'), /\.fledgent/)
 })
 
+test('what the page needs before the files get a place, and after it', async (t) => {
+  const w = await project(t)
+  w.start()
+  git(w.cwd, 'init', '-q')
+  const before = await w.ask({ op: 'setupFiles', root: w.cwd })
+  assert.deepEqual(
+    before.controls.map((x) => [x.title, x.state]),
+    [['Git', 'ready']],
+  )
+  assert.equal(before.brings, undefined)
+  const at = async () => (await w.now()).files
+  assert.equal((await at()).place, 'managed')
+
+  await w.change('instructions', { text: 'Build first.' })
+  await w.change('install', { client: 'codex' })
+  const profile = path.join(w.cwd, '.agents/skills/shop/SKILL.md')
+  const state = async () => (await w.now()).profiles.codex
+  assert.deepEqual([(await state()).state, (await state()).how], ['ready', 'app'])
+  assert.ok(!fs.existsSync(profile), 'nobody else would use it')
+  // With the files, its profile goes where others see it.
+  await w.ask({ op: 'written', id: w.id, act: 'move', to: 'project' })
+  assert.match(read(profile), /Build first\./)
+  assert.equal((await state()).how, 'shared')
+  for (const own of [w.id, w.base, w.base.replaceAll('\\', '\\\\')]) assert.ok(!read(profile).includes(own))
+  await w.change('instructions', { text: 'Test first.' })
+  assert.match(read(profile), /Test first\./)
+  w.put('shop/.fledgent/rules.md', '- Prices are in cents\n')
+  const shown = await w.ask({ op: 'written', id: w.id })
+  assert.match(read(profile), /- Prices are in cents/)
+  assert.deepEqual(
+    shown.edits.map((e) => [e.file, e.less, e.more]),
+    [['rules.md', [], ['- Prices are in cents']]],
+  )
+  assert.ok((await at()).mark)
+  const undone = await w.ask({ op: 'written', id: w.id, act: 'undo', files: ['rules.md'] })
+  assert.equal(undone.edits, undefined)
+  assert.equal(read(path.join(w.cwd, '.fledgent/rules.md')).trim(), '')
+  assert.doesNotMatch(read(profile), /cents/)
+
+  // A key keeps its file waiting, and the page says which line has it.
+  await w.change('instructions', { text: 'Hi.\nThe password is Sommer2026!' })
+  const held = await w.ask({ op: 'written', id: w.id })
+  assert.deepEqual([held.keys[0].file, held.keys[0].line], ['instructions.md', 2])
+  assert.equal((await at()).check, 1)
+  assert.doesNotMatch(read(profile), /Sommer2026/)
+  await w.ask({ op: 'written', id: w.id, act: 'allow', noKeys: [held.keys[0].id] })
+  assert.match(read(profile), /Sommer2026/)
+  assert.equal((await at()).check, 0)
+
+  // Somebody else gets the folder, and sees what comes with it before it counts.
+  const { brings } = await w.ask({ op: 'setupFiles', id: w.id })
+  assert.deepEqual([brings.rules, brings.skills], [0, 0])
+  assert.ok(brings.files.some((x) => x.file === 'instructions.md' && /password/.test(x.text)))
+  await w.ask({ op: 'written', id: w.id, act: 'move', to: 'ignored' })
+  assert.ok(!fs.existsSync(path.join(w.cwd, '.agents')))
+  assert.equal((await state()).how, 'app')
+})
+
 test('tasks start with the same place, until somebody chooses another one', async (t) => {
   const w = await project(t)
   w.start()

@@ -215,6 +215,7 @@ impl Store {
  CREATE TABLE IF NOT EXISTS project_places(agent TEXT PRIMARY KEY,files TEXT NOT NULL,more TEXT);
  CREATE TABLE IF NOT EXISTS project_problems(agent TEXT NOT NULL,file TEXT NOT NULL,line INTEGER NOT NULL,why TEXT NOT NULL,PRIMARY KEY(agent,file));
  CREATE TABLE IF NOT EXISTS project_clashes(agent TEXT NOT NULL,file TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,file));
+ CREATE TABLE IF NOT EXISTS project_edits(agent TEXT NOT NULL,file TEXT NOT NULL,at REAL NOT NULL,before TEXT,now TEXT,PRIMARY KEY(agent,file));
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
         )?;
         store.db.execute_batch(crate::messages::TABLES)?;

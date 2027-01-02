@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { home, until } from './home.mjs'
+import { oldProfiles } from './profiles.mjs'
 import { clients } from './program.mjs'
 
 const id = (n) => `cccccccc-0000-4000-8000-00000000000${n}`
@@ -41,6 +42,7 @@ test('automatic profile updates catch up only unchanged files of an opted-in pro
   const toggle = (enabled) => send('autoProfiles', { enabled })
   const states = (a) => clients.map((c) => a.profiles[c].state)
   const ready = clients.map(() => 'ready')
+  oldProfiles(w.env.FLEDGENT_HOME, await project(), ...clients)
   for (const client of clients) await send('install', { client })
   const before = await project()
   assert.equal(before.settings.autoProfiles, undefined)
@@ -178,6 +180,8 @@ test('deleting a project keeps its folder and its conversations', { timeout: 120
   w.put('shop/.claude/settings.json', '{}')
   const log = w.talk(id(1), root, ['the prices'], 3)
   w.start()
+  oldProfiles(w.env.FLEDGENT_HOME, await agentOf(w, shop), 'claude', 'codex')
+  oldProfiles(w.env.FLEDGENT_HOME, await agentOf(w, blog), 'claude')
   for (const client of ['claude', 'codex']) {
     const { version } = await agentOf(w, shop)
     await w.ask({ op: 'install', id: shop, version, client })
@@ -256,6 +260,7 @@ test(
       root = path.join(w.base, 'shop'),
       away = path.join(w.base, 'away')
     w.start()
+    oldProfiles(w.env.FLEDGENT_HOME, await agentOf(w, shop), 'claude')
     const first = await agentOf(w, shop)
     await w.ask({ op: 'install', id: shop, version: first.version, client: 'claude' })
     const before = await agentOf(w, shop)

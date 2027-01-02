@@ -2,12 +2,13 @@
 //! the screen, and in the background for one that learns. The list of all projects never does.
 use super::Service;
 use crate::{
-    clients::profile::refresh,
+    clients::profile::{refresh, share, unshare},
     fault,
     fault::Res,
+    paths::join,
     written::{Choice, Keep, Plan, Shown, When, Wish, QUIET},
 };
-use fledgent_files::glance;
+use fledgent_files::{glance, Place};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -66,6 +67,10 @@ enum Act {
     Plan,
     Move,
     Share,
+    /// What only looks like a key goes into the files too.
+    Allow,
+    /// Gives a file the text again from before a change outside.
+    Undo,
 }
 impl Service {
     /// Takes over what somebody has changed in the files of a project, and tells its clients. True when
@@ -87,10 +92,27 @@ impl Service {
     }
     /// Puts the files of a project in another place, and tells its clients when there were some.
     pub fn move_files(&self, id: &str, wish: &Wish) -> Res<()> {
-        if self.pool.get()?.move_to(&self.world, id, wish)? {
+        let took = self.pool.get()?.move_to(&self.world, id, wish)?;
+        let (place, mut a) = (self.shared_place(id)?, self.agent(id)?);
+        let before = a.profiles.clone();
+        match &place {
+            Some(place) => share(&self.world, &mut a, place),
+            None => unshare(&mut a),
+        }
+        if a.profiles != before {
+            self.commit(id, |x| {
+                x.profiles = a.profiles;
+                Ok(())
+            })?;
+        }
+        if took {
             self.tell_clients(id)?;
         }
         Ok(())
+    }
+    /// Where the files of a project are, when others see them and the profiles of its clients too.
+    pub(super) fn shared_place(&self, id: &str) -> Res<Option<Place>> {
+        self.pool.get()?.shared_place(id)
     }
     /// For a folder that is new here: files that are there already count.
     pub fn start_files(&self, id: &str, to: Choice, agreed: Vec<String>) -> Res<()> {
@@ -127,9 +149,24 @@ impl Service {
             let keep = ask.keep.ok_or_else(|| fault!("invalidInput"))?;
             self.decide_files(&a.id, ask.files.as_deref(), keep)?;
         }
+        if act == Some(Act::Allow) {
+            self.pool.get()?.allow_keys(&a.id, &ask.wish.no_keys)?;
+        }
+        if act == Some(Act::Undo) {
+            for file in ask.files.iter().flatten() {
+                self.pool.get()?.undo_edit(&a.id, file)?;
+            }
+            self.tell_clients(&a.id)?;
+        }
         let shown = self.pool.get()?.show_files(&self.world, &a.id, act == Some(Act::Restore))?;
         if act == Some(Act::Folder) {
-            crate::programs::show_folder(&shown.folder, false)?;
+            // With the name of a file, that one is chosen among the others.
+            let file =
+                ask.files.iter().flatten().find(|file| shown.all.iter().any(|x| x.file == **file));
+            match file {
+                Some(file) => crate::programs::show_folder(&join(&[&shown.folder, file]), true)?,
+                None => crate::programs::show_folder(&shown.folder, false)?,
+            }
         }
         Ok(Said::Shown(shown))
     }

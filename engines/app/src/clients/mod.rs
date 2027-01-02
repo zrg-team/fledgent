@@ -18,6 +18,7 @@ pub mod profile;
 pub mod question;
 pub mod routes;
 pub mod settings;
+pub mod shared;
 pub mod shelf;
 pub mod start;
 pub mod supply;

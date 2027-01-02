@@ -55,6 +55,7 @@ use crate::{
     store::{Pool, SkillUse, Store, Unreadable},
     terminal::{State, Terminals},
     types::{now, Agent, Client, OnDemand},
+    written::Brief,
 };
 pub use storage::with as joined;
 
@@ -151,6 +152,8 @@ struct View<'a> {
     evaluation: Map<String, Value>,
     terminal: Option<State>,
     running: bool,
+    /// Where its files are, and how many of them need somebody.
+    files: Brief,
 }
 #[skip_serializing_none]
 #[derive(Serialize)]
@@ -334,6 +337,7 @@ impl Service {
         store: &Store,
         seen: &mut Seen,
         tidies: &tidy::Chosen,
+        files: Brief,
     ) -> Res<Box<RawValue>> {
         let pulse = store.worker(&a.id)?.map_or(0.0, |worker| worker.pulse);
         let (gone, awake) = (!folder_there(&a.root), now() - pulse < AWAKE);
@@ -372,6 +376,7 @@ impl Service {
             evaluation: store.evaluation(&a.id)?,
             terminal: self.terminals.check(&a.id),
             running: a.settings.enabled && awake,
+            files,
         };
         Ok(RawValue::from_string(js::text(&view))?)
     }
@@ -399,10 +404,12 @@ impl Service {
         let rates = store.rates()?;
         let vault = self.vault.lock().status(&self.world);
         let tidies = self.memory.tidy.chosen(self);
+        let mut briefs = store.briefs()?;
         let mut views = Vec::with_capacity(agents.len());
         let mut shown = Vec::with_capacity(agents.len());
         for a in agents {
-            match self.view(a, &store, &mut seen, &tidies) {
+            match self.view(a, &store, &mut seen, &tidies, briefs.remove(&a.id).unwrap_or_default())
+            {
                 Ok(view) => {
                     views.push(view);
                     shown.push(a);
@@ -631,22 +638,13 @@ impl Service {
                 return told(&self.project_files(&id, ask)?);
             }
             "setupFound" => return told(&self.setup_found()?),
+            // Only the open picker asks. Do not start source control programs when preloading the
+            // recent folders or drawing the Tasks tab.
             "setupTaskExclusion" => {
-                // Only the open picker asks. Do not start source control programs when
-                // preloading the recent folders or drawing the Tasks tab.
-                let root = if id.is_empty() {
-                    let path = raw["root"].as_str().ok_or_else(|| fault!("invalidInput"))?;
-                    let root = crate::agent::create(path, "tasks", Client::ALL[0])?.root;
-                    if inside(&root, &self.pool.dir) || inside(&self.pool.dir, &root) {
-                        return Err(fault!("folderOverlap"));
-                    }
-                    root
-                } else {
-                    self.agent(&id)?.root
-                };
-                crate::project::check_root(&root)?;
+                let root = self.folder_of(&id, &raw)?;
                 return told(&crate::control::look(&self.world, &root, ".tasks"));
             }
+            "setupFiles" => return told(&self.files_before(&self.folder_of(&id, &raw)?)),
             "setupLook" => {
                 let root = raw["root"].as_str().unwrap_or_default();
                 return told(&self.setup_look(root)?);

@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { build } from 'esbuild'
 import { standIn } from './codex.mjs'
+import { oldProfiles } from './profiles.mjs'
 import { program, remove } from './program.mjs'
 
 const clientFile = /^(?:claude|codex|opencode)(?:\.exe|\.cmd)?$/i
@@ -403,6 +404,7 @@ test(
       assert.equal(a.events.find((e) => e.kind === 'growDocuments').detail, '+0 ~0 -1')
       const profile = () =>
         fs.readFileSync(path.join(f.root, '.claude', 'agents', a.name + '.md'), 'utf8')
+      oldProfiles(f.env.FLEDGENT_HOME, f.ok('show'), 'claude')
       f.ok('install', 'claude')
       assert.doesNotMatch(profile(), /useless/)
       f.ok('rollback')

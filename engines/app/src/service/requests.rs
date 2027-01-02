@@ -10,7 +10,7 @@ use crate::{
     clients::{
         calls::list_tools,
         open::launch,
-        profile::{auto_refresh, install, refresh},
+        profile::{auto_refresh, connect, refresh},
         routes::{routing, switch, use_own, Seen},
         start::executable,
         vault,
@@ -237,8 +237,10 @@ impl Service {
                 check_root(&a.root)?;
                 self.follow(op, id, false, |report| {
                     let found = apps::prepare(world, &a, &order, &self.kit_of(&a)?, report)?;
+                    let place = self.shared_place(&a.id)?;
+                    let found = (&found, place.as_ref());
                     self.commit(&a.id, |x| {
-                        unaffected(x, |x| apps::adopt(world, x, &order, &found, report))
+                        unaffected(x, |x| apps::adopt(world, x, &order, found, report))
                     })
                 })?;
                 self.kits.expire();
@@ -427,10 +429,13 @@ impl Service {
             }
             Request::RestoreProfile { client, revision } => {
                 crate::clients::profile::restore(world, x, client, &revision)?;
+                if let Some(place) = store.shared_place(&x.id)? {
+                    connect(world, x, client, Some(&place))?;
+                }
                 x.event("install", client.name());
             }
             Request::Install { client } => {
-                install(world, x, client)?;
+                connect(world, x, client, store.shared_place(&x.id)?.as_ref())?;
                 x.event("install", client.name());
             }
             Request::RunDefaults { client, options, make_default } => {

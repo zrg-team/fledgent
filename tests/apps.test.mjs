@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { oldProfiles } from './profiles.mjs'
 import { clients, program, remove } from './program.mjs'
 
 const skill = (name, more = '') =>
@@ -94,7 +95,13 @@ async function setup(t, site = {}) {
       child.stderr.on('data', (data) => (err += data))
       child.on('exit', (status) => resolve({ status, err, data: status ? undefined : JSON.parse(out) }))
     })
-  return { base, rpc, create, send, at, read, dir, cli }
+  /** It was there before the files of a project had a place, so its clients have a profile. */
+  const before = async (...clients) => {
+    oldProfiles(env.FLEDGENT_HOME, agent, ...clients)
+    const { data } = await rpc({ op: 'list' })
+    return (agent = data.agents.find((a) => a.id === agent.id))
+  }
+  return { base, rpc, create, before, send, at, read, dir, cli }
 }
 const on = (agent) =>
   agent.freehand.routes
@@ -105,8 +112,9 @@ const names = (list) => list.map((x) => x.name).sort()
 const profile = '.claude/agents/'
 
 test('a new project gets its folder, a Git repository and everything the app brings', async (t) => {
-  const { create, send, at, read } = await setup(t)
+  const { create, before, send, at, read } = await setup(t)
   const made = await create('taxi', { make: { git: true } })
+  await before('claude')
   assert.ok(fs.statSync(at('taxi', '.git')).isDirectory())
   assert.equal(made.policy.apps, undefined)
   const a = await send('useApp', { app: 'sprite-stack', client: 'claude' })
@@ -124,8 +132,9 @@ test('a new project gets its folder, a Git repository and everything the app bri
 })
 
 test('a project can add a game translation checker and remove it without touching a setup', async (t) => {
-  const { create, send, at, read } = await setup(t)
+  const { create, before, send, at, read } = await setup(t)
   await create('studio', { make: { git: false } })
+  await before('claude')
   const client = 'claude'
   const a = await send('useApp', { app: 'game-localization', client })
   const [check] = a.policy.apps
@@ -198,9 +207,10 @@ test('parts that fail do not stop the others, and a second try adds only them', 
 })
 
 test('only what the user wants is added, own text is kept, and going back removes it', async (t) => {
-  const { create, send, dir, read } = await setup(t)
+  const { create, before, send, dir, read } = await setup(t)
   dir('shop')
   await create('shop')
+  await before('claude')
   const brief = 'Role: my own way of working.'
   let a = await send('useApp', {
     app: 'sprite-stack',

@@ -173,16 +173,9 @@ test(
     await h.send('syncAuto', {})
     assert.equal((await h.agent()).sync.rule, undefined)
     h.put('shop/CLAUDE.md', before[path.join('shop', 'CLAUDE.md')])
-    // No file of the user has changed. Each client has got one of its own.
-    const after = everything(h, 'shop', 'codex')
-    const added = clients.map((c) => path.normalize('shop/' + now.profiles[c].path))
-    assert.deepEqual(
-      Object.keys(after)
-        .filter((x) => !(x in before))
-        .sort(),
-      added.sort(),
-    )
-    assert.deepEqual({ ...after, ...before }, after)
+    // No file of the user has changed, and there is no new one. Sessions from Fledgent bring what they need.
+    assert.deepEqual(everything(h, 'shop', 'codex'), before)
+    assert.ok(clients.every((c) => now.profiles[c].how === 'app'))
   },
 )
 

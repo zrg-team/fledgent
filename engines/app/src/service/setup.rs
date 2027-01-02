@@ -9,9 +9,9 @@ use super::{
 use crate::{
     clients::{
         guides::{guides, Scope},
-        profile::{install, refresh},
+        profile::{connect, refresh},
     },
-    fault,
+    control, fault,
     fault::Res,
     learning::{grow::allow, rules::take_over},
     paths::{basename, inside, real_or},
@@ -19,15 +19,20 @@ use crate::{
     project::{folder_there, name_of, repo_of},
     types::{Agent, Client, OnDemand, Rule},
 };
+use fledgent_files as files;
+use fledgent_js as js;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-use std::{collections::HashMap, sync::Arc, thread};
+use serde_json::{json, Value};
+use serde_with::skip_serializing_none;
+use std::{collections::HashMap, path::Path, sync::Arc, thread};
 
 /// The ID of a folder that is no project yet.
 const NEW: &str = "ra-new";
 /// More folders than anybody looks through.
 const MOST: usize = 300;
+/// So much of a text is shown before it counts.
+const LONGEST: usize = 6000;
 
 /// A folder in which clients have worked.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -58,7 +63,7 @@ struct Guide {
     scope: Scope,
 }
 /// What is known about a folder before it is a project.
-#[serde_with::skip_serializing_none]
+#[skip_serializing_none]
 #[derive(Serialize)]
 pub struct FolderLook {
     root: String,
@@ -69,6 +74,25 @@ pub struct FolderLook {
     memories: IndexMap<Client, usize>,
     guides: Vec<Guide>,
     sync: Look,
+}
+/// What counts before the files of a project get their place.
+#[skip_serializing_none]
+#[derive(Serialize)]
+pub struct FilesLook {
+    controls: Vec<control::Seen>,
+    brings: Option<Brings>,
+}
+/// The files that somebody else has shared with the folder.
+#[derive(Serialize)]
+struct Brings {
+    files: Vec<Brought>,
+    rules: usize,
+    skills: usize,
+}
+#[derive(Serialize)]
+struct Brought {
+    file: String,
+    text: String,
 }
 #[derive(Deserialize)]
 pub struct Tidy {
@@ -254,6 +278,41 @@ impl Service {
             read.map(|f| Guide { label: f.label, clients: f.clients, scope: f.scope }).collect();
         Ok(out)
     }
+    /// The folder of a project, or one that could be a project.
+    pub(super) fn folder_of(&self, id: &str, raw: &Value) -> Res<String> {
+        let root = if id.is_empty() {
+            let path = raw["root"].as_str().ok_or_else(|| fault!("invalidInput"))?;
+            let root = crate::agent::create(path, &name_of(path), Client::ALL[0])?.root;
+            if inside(&root, &self.pool.dir) || inside(&self.pool.dir, &root) {
+                return Err(fault!("folderOverlap"));
+            }
+            root
+        } else {
+            self.agent(id)?.root
+        };
+        crate::project::check_root(&root)?;
+        Ok(root)
+    }
+    /// Which source controls have the folder, and whose files are in it already. Nobody has to read
+    /// these files before they count, but everybody can.
+    pub(super) fn files_before(&self, root: &str) -> FilesLook {
+        let place = files::Place::in_project(Path::new(&self.pool.dir), NEW, Path::new(root));
+        let texts = files::read(&place).texts;
+        let (own, _) = files::Project::read(&texts);
+        let brought = |(file, text): (String, String)| Brought {
+            file,
+            text: js::cut(&text, LONGEST).to_owned(),
+        };
+        let brings = (own.instructions.is_some()
+            || !own.rules.is_empty()
+            || !own.skills.is_empty())
+        .then(|| Brings {
+            rules: own.rules.len(),
+            skills: own.skills.len(),
+            files: texts.into_iter().take(MOST).map(brought).collect(),
+        });
+        FilesLook { controls: control::look(&self.world, root, files::FOLDER), brings }
+    }
     /// Everything that the user has chosen while the project was added. It is one change, so there is
     /// never half of it.
     pub fn set_up(self: &Arc<Self>, a: &Agent, mut all: SetUp) -> Res<Done> {
@@ -285,6 +344,7 @@ impl Service {
             let free = |id: &String| !chosen.contains(id) && !all.left.contains(id);
             solved.extend(look.rest(all.rest, |g| free(&g.id))?);
         }
+        let place = self.shared_place(&a.id)?;
         self.commit(&a.id, |x| {
             if let Some(text) = all.instructions.clone().filter(|text| !text.is_empty()) {
                 unaffected(x, |x| {
@@ -308,7 +368,7 @@ impl Service {
             }
             for client in &all.clients {
                 // Its old profile can be there, and changed by hand. The project says so later.
-                let _ = install(world, x, *client);
+                let _ = connect(world, x, *client, place.as_ref());
             }
             refresh(world, x)?;
             x.event("setUp", &solved.len().to_string());

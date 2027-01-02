@@ -12,6 +12,7 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { zstdCompressSync } from 'node:zlib'
 import { older } from './older.mjs'
+import { oldProfiles } from './profiles.mjs'
 import { clients, program, remove } from './program.mjs'
 
 /** What a terminal starts on Linux and macOS, before the arguments for the app. */
@@ -488,9 +489,10 @@ test('opening an agent reads its sessions without getting in the way', (t) => {
   assert.deepEqual(found(), ['pnpm lint', 'pnpm test'])
 })
 test('review, refresh, rollback, and keep hand-edited files intact', (t) => {
-  const { init, root, ok, raw, claude } = temp(t)
+  const { env, init, root, ok, raw, claude } = temp(t)
   init()
   claude('a')
+  oldProfiles(env.FLEDGENT_HOME, ok('show'), 'claude')
   const profile = path.join(root, ok('install', 'claude').profiles.claude.path)
   const read = () => fs.readFileSync(profile, 'utf8')
   const first = ok('learn').pending[0]
@@ -792,6 +794,7 @@ console.log(JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2),config,
   // Only Freehand needs Python.
   env.FLEDGENT_PYTHON = path.join(root, '..', 'no-python')
 
+  oldProfiles(env.FLEDGENT_HOME, agent(), 'claude')
   send('install', { client: 'claude' })
   const profile = () => fs.readFileSync(path.join(root, '.claude', 'agents', 'my-agent.md'), 'utf8')
   assert.match(profile(), /the fledgent MCP server/)
@@ -922,6 +925,7 @@ test('official SkillOpt-Sleep handoff uses distinct sessions and applies only an
   f.init()
   checks(f)
   f.claude('foreign', f.other, true, 'pnpm test', 'Run tests for other-project-marker.')
+  oldProfiles(f.env.FLEDGENT_HOME, f.ok('show'), 'codex')
   const file = path.join(f.root, f.ok('install', 'codex').profiles.codex.path)
   const before = fs.readFileSync(file, 'utf8')
   const r = relay(f, true)

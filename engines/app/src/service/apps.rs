@@ -4,7 +4,7 @@ use super::asks::{Drop, Order};
 use crate::{
     clients::{
         choice::{present, suggested},
-        profile::{install, refresh, status},
+        profile::{connect, refresh, status},
         routes::{routing, runners, switch, Route, Seen},
         vault,
     },
@@ -18,6 +18,7 @@ use crate::{
     skills::{install as install_skill, surroundings},
     types::{now, Agent, AppPart, AppUse, Client, Missed},
 };
+use fledgent_files::Place;
 use fledgent_js as js;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
@@ -274,7 +275,13 @@ pub fn prepare(world: &World, a: &Agent, r: &Order, kit: &Kit, report: Follow) -
     Ok(Prepared { app, skills, tools: ready, missed })
 }
 /// Writes the app into the agent: instructions, tools and the profile of the chosen client.
-pub fn adopt(world: &World, x: &mut Agent, r: &Order, found: &Prepared, report: Follow) -> Res<()> {
+pub fn adopt(
+    world: &World,
+    x: &mut Agent,
+    r: &Order,
+    (found, shared): (&Prepared, Option<&Place>),
+    report: Follow,
+) -> Res<()> {
     let Prepared { app, skills, .. } = found;
     let mut lacks = found.missed.clone();
     let before = used(x, &app.id).cloned();
@@ -315,7 +322,7 @@ pub fn adopt(world: &World, x: &mut Agent, r: &Order, found: &Prepared, report: 
         None => all.insert(0, place),
     }
     if status(world, x, r.client).state != "ready" {
-        if let Err(e) = install(world, x, r.client) {
+        if let Err(e) = connect(world, x, r.client, shared) {
             lacks.push(missed("profile", r.client.name(), e));
             let all = x.policy.apps.iter_mut().flatten();
             all.filter(|u| u.id == app.id).for_each(|u| u.missed.clone_from(&lacks));

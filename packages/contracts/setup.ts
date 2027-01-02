@@ -63,7 +63,16 @@ export type FolderLook = {
 export type ControlState = 'ignored' | 'ready' | 'computer' | 'team' | 'followed' | 'missing' | 'refused'
 /** What each source control system around a project says about `.tasks/`. `file` gets the rule. */
 export type TaskExclusion = { name: string; title: string; state: ControlState; file?: string }[]
+/**
+ * What counts before the files of a project get their place. `brings` has the files that somebody
+ * else has shared with the folder.
+ */
+export type FilesLook = {
+  controls: TaskExclusion
+  brings?: { files: { file: string; text: string }[]; rules: number; skills: number }
+}
 export type SetupAsk =
   | { op: 'setupFound' }
   | { op: 'setupLook'; root: string }
   | ({ op: 'setupTaskExclusion' } & ({ root: string } | { id: string }))
+  | ({ op: 'setupFiles' } & ({ root: string } | { id: string }))

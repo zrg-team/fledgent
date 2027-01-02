@@ -127,7 +127,12 @@ test('the command line names the files and what is different', async (t) => {
     assert.equal(status, 0, stderr)
     return JSON.parse(stdout)
   }
-  assert.deepEqual(run(), { files: 'managed', folder: w.files(), differences: [] })
+  const { all, ...rest } = run()
+  assert.deepEqual(rest, { files: 'managed', folder: w.files(), differences: [] })
+  assert.deepEqual(
+    all.filter((x) => !x.file.startsWith('skills/')).map((x) => x.file),
+    ['instructions.md', 'project.json'],
+  )
   fs.writeFileSync(w.files('skills/skill-1/SKILL.md'), '---\nname: skill-1\n')
   assert.deepEqual(run().differences, [{ file: 'skills/skill-1/SKILL.md', line: 1, why: 'head' }])
   assert.equal(run('all').length, 1)

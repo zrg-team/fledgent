@@ -286,6 +286,13 @@ impl Store {
         self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
         Ok(paths)
     }
+    pub(super) fn know_keys(&self, id: &str, more: &[String]) -> Res<()> {
+        let Some(mut placed) = self.placed(id)? else { return Ok(()) };
+        placed.more.no_keys.extend(more.iter().cloned());
+        placed.more.no_keys.sort();
+        placed.more.no_keys.dedup();
+        self.place_at(id, &placed)
+    }
     pub(super) fn known_keys(&self, id: &str) -> Res<Vec<String>> {
         Ok(self.placed(id)?.unwrap_or_default().more.no_keys)
     }
@@ -405,7 +412,10 @@ impl Store {
             self.forget_step(id)?;
         }
         self.finish_move(world, id)?;
-        self.look_at_files(id, When::Now)
+        let took = self.look_at_files(id, When::Now)?;
+        // They have come with the move, and nobody has just changed them.
+        self.forget_edits(id)?;
+        Ok(took)
     }
     /// The first thing that keeps the files from moving. What both have changed is known, and so is the
     /// text of a file that is gone or waits because of a key.

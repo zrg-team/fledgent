@@ -3,7 +3,7 @@ use super::{
     members::{Member, Mode},
     own,
     routes::{routing, Routing, Seen},
-    shelf,
+    shared, shelf,
     start::NOTES_TOOL,
     ways::Ways,
 };
@@ -18,10 +18,16 @@ use crate::{
     rules::{command, project_rule},
     types::{Agent, Client, OnDemand, Origin, Policy, Skill, ToldMemory},
 };
+use fledgent_files::Place;
 use fledgent_js as js;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{borrow::Cow, fs};
+
+/// A client that is connected without a file in the project. Its sessions from Fledgent get everything.
+const IN_APP: &str = "app";
+/// A client whose profile others see too, see `shared.rs`.
+const SHARED: &str = "shared";
 
 /// The interpreter that comes with this app, or the one that the user has chosen. Without both it is
 /// that of the system. The project can not bring one: only this app may lie in the project itself.
@@ -150,7 +156,7 @@ const FIND: &str = "freehand memory find WORDS shows the best matches first. Not
 const FOUND_BY: &str = "other names that somebody may look for, in English and in the user's language, with commas between them";
 /// What a session has to know about the memory that all clients share. A profile has no list,
 /// because that would be old on the next day.
-fn shared(world: &World, a: &Agent, bash: bool, known: Option<&Known>) -> Vec<String> {
+fn shared_memory(world: &World, a: &Agent, bash: bool, known: Option<&Known>) -> Vec<String> {
     let mut lines = vec![String::new(), "[Memory]".into()];
     let own = known.is_some_and(|k| k.keeps);
     match known {
@@ -358,6 +364,10 @@ fn suggested_checks<'a>(p: &'a Policy, skills: impl Iterator<Item = &'a Skill>) 
             }
         }
     }
+    sessions_checks(checks)
+}
+pub(super) fn sessions_checks<'a>(checks: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let checks: Vec<&str> = checks.into_iter().collect();
     (!checks.is_empty())
         .then(|| format!("Suggested checks, only if relevant and permitted: {}", checks.join(", ")))
 }
@@ -416,7 +426,7 @@ pub(super) fn compose(
             lines.push("MCP & Skills Optimization is off. This session uses the client's own tools and permissions. Member restrictions apply only to calls through Fledgent.".into());
         }
     } else if a.shares_memory() {
-        lines.extend(shared(world, a, ways.bash, known));
+        lines.extend(shared_memory(world, a, ways.bash, known));
     }
     if a.settings.enabled {
         lines.push("Only after an explicit user correction, you may suggest a short project rule via stdin to this argv:".into());
@@ -496,7 +506,7 @@ fn known(a: &Agent, c: Client) -> Option<&str> {
     a.profiles.get(&c).map(|hash| &**hash).filter(|hash| !hash.is_empty())
 }
 /// The full path of a profile. Nothing on the way to it may be a link.
-fn target(root: &str, path: &str, create: bool) -> Res<String> {
+pub(super) fn target(root: &str, path: &str, create: bool) -> Res<String> {
     check_root(root)?;
     let names: Vec<&str> = path.split('/').collect();
     let mut at = root.to_owned();
@@ -522,17 +532,35 @@ fn target(root: &str, path: &str, create: bool) -> Res<String> {
     }
     Ok(at)
 }
+#[serde_with::skip_serializing_none]
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Status {
     pub path: String,
     /// `absent`, `ready`, `modified` or `stale`
     pub state: &'static str,
+    /// `app`: there is no file, and only sessions from Fledgent know the project. `shared`: others see
+    /// the file. `edited`: the same, and a person has changed it, so it stays as it is.
+    pub how: Option<&'static str>,
 }
 pub fn status(world: &World, a: &Agent, c: Client) -> Status {
     let Profile { path, text } = profile(world, a, c);
     // Nobody has edited a profile that went away with its folder.
     if !folder_there(&a.root) {
-        return Status { path, state: "absent" };
+        return Status { path, state: "absent", how: None };
+    }
+    let kept = known(a, c);
+    if kept == Some(IN_APP) {
+        return Status { path, state: "ready", how: Some("app") };
+    }
+    let file = || target(&a.root, &path, false).and_then(|at| Ok(fs::read_to_string(at)?));
+    let ours = file().ok().map(|text| shared::made_from(&text).is_some());
+    let how = match (ours, kept) {
+        (Some(true), _) => Some("shared"),
+        (Some(false), Some(SHARED)) => Some("edited"),
+        _ => None,
+    };
+    if how.is_some() {
+        return Status { path, state: "ready", how };
     }
     let state = || -> Res<&'static str> {
         let file = target(&a.root, &path, false)?;
@@ -552,7 +580,7 @@ pub fn status(world: &World, a: &Agent, c: Client) -> Status {
         })
     };
     let state = state().unwrap_or("modified");
-    Status { path, state }
+    Status { path, state, how: None }
 }
 #[derive(Serialize)]
 pub struct Review {
@@ -604,6 +632,53 @@ pub fn restore(world: &World, a: &mut Agent, c: Client, revision: &str) -> Res<(
     result
 }
 
+/// Connects a client. Its profile is a file in the project only when others see the files of the project
+/// too, which are in `place` then. Who had one before keeps it.
+pub fn connect(world: &World, a: &mut Agent, c: Client, place: Option<&Place>) -> Res<()> {
+    let file = target(&a.root, &own(c).profile(&a.name).0, false)?;
+    let Some(place) = place else {
+        let text = fs::read_to_string(&file).ok();
+        if text.is_some_and(|text| shared::made_from(&text).is_some()) {
+            // Somebody else shares it, and it says the same.
+            a.profiles.insert(c, SHARED.into());
+            return Ok(());
+        }
+        if there(&file) && known(a, c) != Some(IN_APP) {
+            return install(world, a, c);
+        }
+        a.profiles.insert(c, IN_APP.into());
+        return Ok(());
+    };
+    // What only this computer could use makes room. What a person has changed does not.
+    if fs::read(&file).is_ok_and(|text| known(a, c) == Some(&hash(text))) {
+        fs::remove_file(&file)?;
+    }
+    shared::add(&a.root, &a.name, place, c)?;
+    a.profiles.insert(c, SHARED.into());
+    Ok(())
+}
+/// The files of the project go where others see them, and so do the profiles of its clients.
+pub fn share(world: &World, a: &mut Agent, place: &Place) {
+    let all: Vec<Client> = Client::ALL.iter().copied().filter(|c| known(a, *c).is_some()).collect();
+    for c in all {
+        // Without this file, sessions from Fledgent still get everything.
+        let _ = connect(world, a, c, Some(place));
+    }
+}
+/// They go away from there again. A profile that a person has changed stays.
+pub fn unshare(a: &mut Agent) {
+    for &c in Client::ALL {
+        let Ok(file) = target(&a.root, &own(c).profile(&a.name).0, false) else { continue };
+        let ours = fs::read_to_string(&file).is_ok_and(|text| shared::made_from(&text).is_some());
+        if ours {
+            // A folder with something else in it stays.
+            let _ = shared::delete(&a.root, &file);
+        }
+        if ours || known(a, c) == Some(SHARED) {
+            a.profiles.insert(c, IN_APP.into());
+        }
+    }
+}
 /// Writes the profile, but never over a file that the user has changed.
 pub fn install(world: &World, a: &mut Agent, c: Client) -> Res<()> {
     write_profile(world, a, c, true)
@@ -640,7 +715,8 @@ fn write_profile(world: &World, a: &mut Agent, c: Client, create: bool) -> Res<(
     a.profiles.insert(c, hash(&text));
     Ok(())
 }
-/// Takes back what `install` wrote. A profile that was edited since belongs to the user and stays.
+/// Takes back what `install` wrote. A profile that was edited since belongs to the user and stays, and
+/// one that others see belongs to the project.
 pub fn uninstall(world: &World, a: &Agent) {
     for c in Client::ALL.iter().copied() {
         let remove = || -> Res<()> {
@@ -648,14 +724,7 @@ pub fn uninstall(world: &World, a: &Agent) {
             if known(a, c) != Some(&hash(fs::read(&file)?)) {
                 return Ok(());
             }
-            fs::remove_file(&file)?;
-            // The folders it was in go only when nothing else is in them.
-            let mut dir = dirname(&file);
-            while dir != a.root {
-                fs::remove_dir(&dir)?;
-                dir = dirname(&dir);
-            }
-            Ok(())
+            shared::delete(&a.root, &file)
         };
         // It is gone already, or its folder has something else.
         let _ = remove();
