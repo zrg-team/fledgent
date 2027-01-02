@@ -73,6 +73,21 @@ export const errors: Translated<'errors'> = {
   containerGone: 'Container này không còn nữa.',
   containerStays: 'Chương trình đang chạy container này không trả lời kịp.',
   containerSays: 'Không thực hiện được: {detail}',
+  messagesOff:
+    'Tin nhắn giữa các phiên đang tắt trong dự án này. Chỉ người dùng mới bật được, trong mục Tính năng của Fledgent.',
+  messageOutside: 'Chỉ phiên đang mở trong Fledgent mới gửi được tin nhắn.',
+  messageSandbox:
+    'Sandbox của client không cho lệnh này ghi vào dữ liệu của Fledgent. Hãy chạy lệnh ngoài sandbox. Việc đó do người dùng quyết định.',
+  messageNotHere: 'Phiên này không dùng tin nhắn.',
+  messageNoSession: 'Dự án này không có phiên nào đang mở tên “{name}”. Lệnh “sessions” liệt kê các phiên.',
+  messageManyNamed: 'Có nhiều phiên cùng tên “{name}”. Hãy dùng mã phiên mà lệnh “sessions” liệt kê.',
+  messageToItself: 'Đây chính là phiên của bạn.',
+  messageEmpty: 'Tin nhắn chưa có nội dung.',
+  messageLong:
+    'Mỗi tin nhắn dài tối đa {most} ký tự. Phần dài hơn hãy ghi vào một tệp rồi cho biết tệp ở đâu.',
+  messageSecret: 'Nội dung này có vẻ chứa mật khẩu hoặc khóa. Hãy bỏ phần đó đi.',
+  messageGone: 'Tin nhắn này vừa có thay đổi.',
+  messageCannotGoOn: 'Phiên này chưa có cuộc trò chuyện nào nên không thể tiếp tục.',
   askGone: 'Câu hỏi này không còn chờ trả lời nữa.',
   askUnread: 'Không trả lời được từ đây. Hãy mở phiên và trả lời ở đó.',
   askStays: 'Phiên chưa nhận câu trả lời. Hãy mở phiên để xem.',

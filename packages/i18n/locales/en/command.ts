@@ -45,6 +45,9 @@ export const command = {
   help_grow: 'Let the project write, update and delete what it learns by itself',
   help_on_demand:
     'Load the MCP servers and skills of this project only when a session needs them, or let the clients load them. A running session keeps what it has',
+  help_messages: 'Let the sessions of this project send each other messages, or limit how many',
+  help_sessions: 'List the open sessions that can get a message',
+  help_send: 'Send a message to another session. Only a session can do this',
   help_freehand:
     'Give new sessions one Bash tool in place of most tools of the client, or give them back',
   help_distill: 'Draft a skill from one document',

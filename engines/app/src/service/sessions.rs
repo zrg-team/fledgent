@@ -4,6 +4,7 @@ use crate::{
     fault,
     fault::Res,
     history::live::{Live, Ran, Session, Tree},
+    messages::Seen,
     paths::{dirname, inside, real},
     project::repo_of,
     terminal::{About, Ended},
@@ -150,6 +151,24 @@ impl Service {
         let mut all = self.watcher.looks(roots)?;
         all.iter_mut().flatten().for_each(|live| self.answers.add(&self.terminals, live));
         Ok(all)
+    }
+    /// What the sessions in these terminals do, in their order. None for one that is not known yet.
+    pub(crate) fn seen_in(&self, root: &str, all: &[About]) -> Res<Vec<Option<Seen>>> {
+        if all.is_empty() {
+            return Ok(vec![]);
+        }
+        let agents = [(all[0].agent.clone(), root.to_owned())];
+        let places: Vec<String> = all.iter().map(|x| self.sessions.place(&agents, x)).collect();
+        let roots: Vec<String> =
+            places.iter().collect::<HashSet<_>>().into_iter().cloned().collect();
+        let looks = self.looks(&roots)?;
+        let one = |(about, place): (&About, &String)| {
+            let at = roots.iter().position(|root| root == place)?;
+            let live = in_terminal(about, &looks.get(at)?.as_ref()?.sessions)?;
+            let key = live.key.clone().or_else(|| about.resume.clone());
+            Some(Seen { key, state: live.state.clone() })
+        };
+        Ok(all.iter().zip(&places).map(one).collect())
     }
     /// Resolve by the exact terminal, never by the newest log or project title.
     /// This also works while no window is displaying the Sessions list.

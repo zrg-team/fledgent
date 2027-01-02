@@ -272,6 +272,9 @@ pub struct Making<'a> {
     /// The user sits in front of it, or it only answers one request.
     pub interactive: bool,
     pub env: BTreeMap<String, Option<String>>,
+    /// Other sessions can send it messages. Here it can say how to hand them over, if its client needs
+    /// a program in the session for that.
+    pub inbox: Option<String>,
 }
 /// Its options, and the request when it reads that from its input.
 pub type Made = (Vec<String>, Option<String>);
@@ -323,6 +326,9 @@ pub(super) fn instructions(
         };
         text += &format!("\n{how}: {}", names.join(", "));
     }
+    if has_messages(world, a, going) {
+        text += &crate::messages::how(world, a);
+    }
     text += &notes(supply);
     let short = js::length(&text) + js::length(&going.told.whole) > FULL;
     text += if short { &going.told.short } else { &going.told.whole };
@@ -337,6 +343,13 @@ pub(super) fn instructions(
         }
     }
     Ok(text)
+}
+/// Only sessions in a terminal of the app can send and get messages. One that changes its own project has
+/// none, and in a chat of the team the user sees only the chat.
+fn has_messages(world: &World, a: &Agent, going: &Going) -> bool {
+    let here =
+        world.var("FLEDGENT_TERMINAL").is_some() && world.var(crate::messages::PROOF).is_some();
+    a.messages() && here && !going.optimize && !world.is("FLEDGENT_TEAM_CHAT", "1")
 }
 /// How the client is started. `terminal` says whether the user sits in front of it.
 pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: bool) -> Res<Plan> {
@@ -413,6 +426,10 @@ pub fn plan(world: &World, a: &Agent, client: Client, going: &Going, terminal: b
         interactive,
         env,
         guide: None,
+        inbox: world
+            .var("FLEDGENT_TERMINAL")
+            .filter(|_| interactive && has_messages(world, a, going))
+            .map(|id| crate::terminal::inbox(&join(&[&world.data, "terminals"]), id)),
     };
     let (args, input) = own(client).start(&mut making)?;
     let Making { mut line, cwd, env, guide, .. } = making;

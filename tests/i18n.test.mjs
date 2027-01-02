@@ -129,6 +129,7 @@ const inCode = [
     /^(?:End your own group turn silently\b|No change\. This requires your current group turn\b|Method not found$)/,
     'the teammate receives these tool instructions and protocol replies',
   ],
+  ['engines/app/src/messages/words.rs', sentence, 'only agents read it'],
   ['engines/app/src/service/sync/guides.rs', sentence, 'only agents read it'],
   ['engines/app/src/service/sync/skills.rs', sentence, 'only agents read it'],
   ['packages/contracts/builtins.ts', /^Xin chào Fledgent$/, 'an example for a tool that counts words'],

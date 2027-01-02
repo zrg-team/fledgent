@@ -23,7 +23,7 @@ export function choicesOf(plan: Plan, clients: readonly Client[], language: stri
   })
   return {
     ...{ clients: [...clients], picks, left, alike: autos.sync },
-    ...{ onDemand: autos.onDemand, freehand: autos.freehand },
+    ...{ onDemand: autos.onDemand, freehand: autos.freehand, messages: autos.messages },
     // In a new project nobody has seen what differs in the settings of the user.
     ...((plan.fixed || autos.sync) && { rest: rule }),
     ...(autos.memories && { tidy: { language } }),

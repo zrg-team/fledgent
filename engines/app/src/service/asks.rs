@@ -445,6 +445,13 @@ pub enum Request {
     Freehand {
         enabled: bool,
     },
+    Messages {
+        enabled: bool,
+    },
+    MessageLimit {
+        /// Null lets them send as many as they want.
+        most: Option<f64>,
+    },
     AutoProfiles {
         enabled: bool,
     },

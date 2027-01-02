@@ -1,0 +1,432 @@
+/* Messages between sessions. Above a terminal: one line, or those of this session. */
+.msStrip {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  border-bottom: 1px solid var(--hair);
+  color: var(--body);
+  font-size: 13px;
+}
+.msStrip[data-ask] {
+  background: color-mix(in srgb, var(--caution) 7%, var(--surface));
+}
+.msStrip > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px 0 20px;
+}
+.msStrip > header > svg:not(.msWay) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.msStrip header .msEnd {
+  flex: 0 1 auto;
+  max-width: 46%;
+}
+.msPeek {
+  flex: 1 1 60px;
+  min-width: 0;
+}
+b.msPeek {
+  color: var(--ink);
+  font-weight: 600;
+}
+.msStrip header em {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.msStrip header .iconBtn {
+  flex: none;
+}
+.msFold {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.msFold:hover {
+  color: var(--ink);
+}
+.msFold svg {
+  width: 15px;
+  height: 15px;
+}
+.msFold[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.msFact[data-ask] {
+  color: var(--caution);
+}
+@container (max-width: 620px) {
+  .msStrip header em {
+    display: none;
+  }
+}
+/* What an agent wrote, and how far it is. */
+.msList {
+  display: grid;
+  min-height: 0;
+  max-height: min(38vh, 320px);
+  margin: 0;
+  padding: 0 20px 10px;
+  list-style: none;
+}
+.msList > li {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 0;
+}
+.msList > li:first-child {
+  padding-top: 4px;
+}
+.msList > li + li {
+  border-top: 1px solid var(--hair);
+}
+.msHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 24px;
+}
+.msHead time {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.msWay {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.msEnd {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+button.msEnd:hover .cut {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:is(.msEnd, .msHead) > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.msText {
+  min-width: 0;
+  color: var(--body);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:is(.msWhole, .msAll, .msOlder) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  color: var(--accent);
+  font-size: 12.5px;
+}
+:is(.msWhole, .msAll, .msOlder):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.msAll svg {
+  width: 14px;
+  height: 14px;
+}
+.msState {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.msState > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.msState[data-state='delivered'] > svg {
+  color: var(--accent);
+}
+.msState[data-ask] > :is(svg, span:first-of-type) {
+  color: var(--caution);
+}
+.msActs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* The page of a project: who writes to whom, and what they say. */
+.msPage {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--hair);
+}
+.msTalks {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px;
+  border-right: 1px solid var(--hair);
+}
+.msTalks > button:not(.msOlder) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  text-align: left;
+}
+.msTalks > button:not(.msOlder, [aria-current]):hover {
+  background: var(--hov);
+}
+.msTalks > button[aria-current] {
+  background: var(--sel);
+}
+.msTalks .msEnd {
+  grid-column: 1;
+  font-weight: 500;
+}
+.msTalkFacts {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-content: space-between;
+  justify-items: end;
+  color: var(--muted);
+  font-size: 12px;
+}
+.msTalkFacts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.msTalkFacts > span[data-ask] {
+  color: var(--caution);
+}
+.msTalkFacts svg {
+  width: 13px;
+  height: 13px;
+}
+.msOlder {
+  padding: 6px 12px;
+}
+.msTalk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.msTalk > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 24px 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.msPick {
+  display: none;
+}
+.msSaid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  margin: 0;
+  padding: 20px 24px 28px;
+  list-style: none;
+}
+.msSaid > li {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  width: fit-content;
+  min-width: min(300px, 100%);
+  max-width: min(680px, 84%);
+  padding: 9px 14px 11px;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.msSaid > li[data-side='right'] {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  box-shadow: none;
+}
+.msSaid > li[data-ask] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--caution) 45%, transparent);
+}
+.msSaid .msHead b {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.msNone {
+  display: grid;
+  grid-column: 1 / -1;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 40px 24px;
+  color: var(--body);
+  text-align: center;
+  text-wrap: balance;
+}
+.msNone > svg {
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+}
+.msNone p {
+  max-width: 62ch;
+}
+.msNone .btn {
+  margin-top: 6px;
+}
+/* One conversation fills a small window, and the others are in a list that opens. */
+@container stage (max-width: 720px) {
+  .msPage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .msTalks {
+    display: none;
+  }
+  .msPick {
+    display: flex;
+    flex: none;
+    width: calc(100% - 32px);
+    margin: 12px 16px 0;
+  }
+  .msTalk > header {
+    padding-inline: 16px;
+  }
+  .msSaid {
+    padding-inline: 16px;
+  }
+  .msSaid > li {
+    max-width: 94%;
+  }
+  .msSaid .msState {
+    flex-wrap: wrap;
+  }
+}
+
+/* What the other session says goes over, once it is on. */
+.artTalk {
+  position: relative;
+  width: 172px;
+  height: 120px;
+}
+.artTalk > span {
+  position: absolute;
+  top: 22px;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  width: 62px;
+  height: 76px;
+  padding: 13px 10px;
+  border-radius: 11px;
+  background: var(--hov);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.artTalk > span:nth-child(1) {
+  left: 0;
+}
+.artTalk > span:nth-child(2) {
+  right: 0;
+}
+.artTalk u {
+  width: var(--w);
+  height: 5px;
+  border-radius: 3px;
+  background: var(--hair2);
+}
+.artTalk > i {
+  position: absolute;
+  top: 47px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 26px;
+  margin-left: -18px;
+  border-radius: 7px;
+  background: var(--hair2);
+  color: var(--surface);
+  translate: -55px 0;
+  opacity: 0;
+}
+.artTalk > i svg {
+  width: 17px;
+  height: 17px;
+}
+.obArt .artTalk > i,
+.feature[data-on] .artTalk > i {
+  background: var(--accent);
+  color: var(--on-accent);
+  opacity: 1;
+}
+.feature .artTalk > i {
+  translate: 0 0;
+  opacity: 1;
+  transition:
+    translate 0.55s var(--ease),
+    background-color 0.4s;
+}
+.feature[data-on] .artTalk > i {
+  translate: 55px 12px;
+}
+.feature[data-on] .artTalk > span:nth-child(2) u:nth-child(1),
+.obArt .artTalk > span:nth-child(2) u:nth-child(1) {
+  background: var(--accent);
+}
+.obArt .artTalk > i {
+  animation: artTalk 4.2s var(--ease) infinite;
+}
+@keyframes artTalk {
+  0%,
+  12% {
+    translate: -55px 0;
+  }
+  38%,
+  56% {
+    translate: 55px 0;
+  }
+  82%,
+  100% {
+    translate: -55px 0;
+  }
+}

@@ -12,8 +12,9 @@ import { refuses, supplyOf } from '../../lib/ways'
 import { countTools } from '../freehand/counts'
 import type { Half } from '../freehand/nodes'
 import { progressOf } from '../overview/progress'
+import { asks, useMessages, waits } from '../messages/store'
 import { useFiles } from '../tasks/store'
-import { DemandArt, FreehandArt, TasksArt } from './art'
+import { DemandArt, FreehandArt, TalkArt, TasksArt } from './art'
 import { countOn, useFeatures, type Feature } from './useFeatures'
 
 /** The optional parts of a project: what each one does, its switch, and the way to its page. */
@@ -34,10 +35,12 @@ export function Features({ ctx }: { ctx: Ctx }) {
 }
 
 type CardProps = { ctx: Ctx; feature: Feature }
-const cards = { onDemand: DemandCard, freehand: FreehandCard, tasks: TasksCard } satisfies Record<
-  Feature['id'],
-  (props: CardProps) => ReactNode
->
+const cards = {
+  onDemand: DemandCard,
+  freehand: FreehandCard,
+  tasks: TasksCard,
+  messages: MessagesCard,
+} satisfies Record<Feature['id'], (props: CardProps) => ReactNode>
 
 function DemandCard({ ctx, feature }: CardProps) {
   const { t, fmt } = useI18n()
@@ -104,6 +107,32 @@ function TasksCard({ ctx, feature }: CardProps) {
       }
     >
       {feature.on && <Open name={t('features.openTasks')} go={() => ctx.go('tasks')} />}
+    </Card>
+  )
+}
+
+function MessagesCard({ ctx, feature }: CardProps) {
+  const { t } = useI18n()
+  const { list } = useMessages(ctx.a.id)
+  const waiting = list.filter(waits).length,
+    full = new Set(list.filter(asks).map((m) => m.from.terminal)).size
+  return (
+    <Card
+      feature={feature}
+      art={<TalkArt />}
+      fact={
+        list.length
+          ? [
+              t('messages.count', { count: list.length }),
+              waiting && t('messages.waiting', { count: waiting }),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : t('messages.none')
+      }
+      warn={full > 0 && t('messages.atLimit', { count: full })}
+    >
+      <Open name={t('messages.open')} go={() => ctx.go('messages')} />
     </Card>
   )
 }

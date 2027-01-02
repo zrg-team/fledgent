@@ -28,7 +28,7 @@ use model::{Save, Where};
 use serde::{Deserialize, Deserializer, Serialize};
 use state::Index;
 use std::{
-    io::{self, BufRead, Write},
+    io::{self, BufRead, Read, Write},
     panic::{catch_unwind, AssertUnwindSafe},
     time::UNIX_EPOCH,
 };
@@ -304,6 +304,14 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("serve") {
         return serve();
     }
-    eprintln!("Usage: fledgent-memory serve");
+    // Messages of sessions go through the same check as memories.
+    if std::env::args().nth(1).as_deref() == Some("secret") {
+        let mut text = String::new();
+        if io::stdin().read_to_string(&mut text).is_ok() {
+            print!("{}", if tidy::secret::has(&text) { "yes" } else { "no" });
+            return;
+        }
+    }
+    eprintln!("Usage: fledgent-memory serve | secret");
     std::process::exit(2);
 }

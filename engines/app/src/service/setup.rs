@@ -90,6 +90,7 @@ pub struct SetUp {
     freehand: Option<bool>,
     #[serde(rename = "onDemand")]
     on_demand: Option<bool>,
+    messages: Option<bool>,
     instructions: Option<String>,
 }
 
@@ -108,6 +109,7 @@ fn chosen(a: &mut Agent, all: &SetUp) {
     set.freehand = all.freehand.or(set.freehand);
     let on = |on| if on { OnDemand::All } else { OnDemand::Off };
     set.on_demand = all.on_demand.map(on).or(set.on_demand);
+    set.messages = all.messages.or(set.messages);
 }
 impl Service {
     /// Every folder that is still there, whatever it is, with who has worked in it.

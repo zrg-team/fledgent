@@ -280,6 +280,8 @@ export type TerminalPage = {
 /** A later row with the same ID and kind takes the place of an earlier one. */
 export type ViewRow = { id: string; at: number; place: number } & (
   | { kind: 'ask' | 'say'; text: string; complete?: boolean }
+  /** From another session. `message` is its ID, and `from` names that session in words. */
+  | { kind: 'message'; message: string; from: string; text: string }
   | {
       kind: 'step'
       act: LiveStep['act']
@@ -301,7 +303,7 @@ export type Hit = {
   id: string
   place: number
   at: number
-  kind: 'ask' | 'say' | 'step' | 'result'
+  kind: 'ask' | 'say' | 'step' | 'result' | 'message'
   text: string
   marks: [from: number, to: number][]
 }

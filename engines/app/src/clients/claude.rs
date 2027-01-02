@@ -19,16 +19,20 @@ use super::{
 };
 use crate::{
     contracts::{facts, FREEHAND, LOADER},
+    fault,
     fault::Res,
     helpers::fields,
     home::World,
+    messages::{Letter, WayIn},
     paths::{dirname, inside, is_absolute, join, relative, resolve},
+    programs::{run, Job},
     project::repo_of,
+    terminal::inbox,
     types::Client,
 };
 use fledgent_js as js;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
 const ASK: [&str; 9] = [
     "-p",
@@ -41,6 +45,9 @@ const ASK: [&str; 9] = [
     "--output-format",
     "json",
 ];
+
+/// As `engines/tools/src/inbox.rs` says it.
+const HALF: i32 = 3;
 
 pub struct Claude;
 impl Own for Claude {
@@ -258,6 +265,9 @@ impl Own for Claude {
                 s.env.insert(NEVER_NOTES.into(), None);
             }
         }
+        if let Some(file) = &s.inbox {
+            set.insert("hooks".into(), inbox_hook(s.world, file));
+        }
         if s.loader.as_ref().is_some_and(|bridge| bridge.tools.contains(&NOTES_TOOL)) {
             // It writes its own notes without a question, so it does not ask about this tool either.
             let notes = format!("mcp__{LOADER}__{NOTES_TOOL}");
@@ -312,6 +322,26 @@ impl Own for Claude {
         }
         Ok((args, input))
     }
+    /// It has an inbox, and only programs of the session itself know the way into it. One of them has
+    /// been there since the session began, see `inbox_hook`.
+    fn way_in(&self, to: &Letter) -> Option<WayIn> {
+        let file = inbox(&join(&[&to.world.data, "terminals"]), &to.about.id);
+        let tools = to.world.sibling("tools");
+        if !crate::home::there(&file) {
+            return None;
+        }
+        Some(Box::new(move |text| {
+            let args = words(&["_inbox", "put", &file]);
+            let mut job = Job::new(&tools, &args, Duration::from_secs(20));
+            job.input = text.as_bytes();
+            let code = run(job)?.code;
+            // It has the text, but nobody knows whether the session has it.
+            if code.is_none_or(|code| code == HALF) {
+                return Err(fault!("askUnread"));
+            }
+            Ok(code == Some(0))
+        }))
+    }
     fn can_answer(&self, line: &[String], dir: &str) -> bool {
         super::question::advertises(
             line,
@@ -329,6 +359,21 @@ impl Own for Claude {
     fn ask(&self, q: Question) -> Res<Asking> {
         Ok(q.with(&ASK))
     }
+}
+/// Starts the program that puts messages of other sessions into this one. The client tells the variables
+/// only to what it starts itself. It marks such a message as one that the user has not written.
+fn inbox_hook(world: &World, file: &str) -> Value {
+    let names = ["CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN"];
+    let lines = [
+        json!({ "type": "auth", "token": "WORD" }),
+        json!({ "type": "user", "message": { "role": "user", "content": "TEXT" } }),
+    ];
+    let args = ["_inbox", "open", file].into_iter().chain(names).map(str::to_owned);
+    let args: Vec<String> = args.chain(lines.iter().map(js::text)).collect();
+    let hook = json!({
+        "type": "command", "command": world.sibling("tools"), "args": args, "timeout": 20
+    });
+    json!({ "SessionStart": [{ "hooks": [hook] }] })
 }
 /// What it knows about each project, with the MCP servers of the user.
 fn state(world: &World) -> String {

@@ -1,7 +1,7 @@
 //! What a page sees of a terminal. The program of the terminal knows the picture, so nothing has to
 //! be kept here, and nothing arrives while nobody looks. A page that comes, or that has fallen
 //! behind, gets the picture first and then everything new.
-use super::host::{Line, Wire};
+use super::host::{Draft, Line, Wire};
 use crate::types::now;
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,7 @@ pub struct Shown {
     pub text: Arc<str>,
     /// How wide a row is. A program from before this was needed does not say it.
     pub cols: Option<usize>,
+    pub draft: Option<Draft>,
 }
 struct Picture {
     text: String,
@@ -262,7 +263,7 @@ impl View {
         if let Some(text) = &line.preview {
             seen.preview = Some((Instant::now(), text.clone()));
             let cols = line.cols.map(|cols| cols as usize);
-            seen.shown = Some(Shown { text: text.as_str().into(), cols });
+            seen.shown = Some(Shown { text: text.as_str().into(), cols, draft: line.draft });
             return;
         }
         self.leave(&mut seen);

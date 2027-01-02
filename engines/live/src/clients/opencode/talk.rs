@@ -2,7 +2,7 @@
 use crate::{
     clients::Of,
     made::Said,
-    rows::{asked, diff, result, step, words, Part, Row},
+    rows::{asked, diff, heard, result, step, words, Part, Row},
     view::{Base, Talk},
 };
 use rusqlite::{Connection, OpenFlags};
@@ -245,7 +245,7 @@ fn row(role: &str, id: &str, at: i64, place: u64, b: &Value, rows: &mut Vec<Row>
                 id: id.to_owned(),
                 at,
                 place,
-                part: Part::Ask { text: text.trim().to_owned() },
+                part: heard(text),
             });
         }
         ("assistant", Some("text")) if !text.trim().is_empty() => {

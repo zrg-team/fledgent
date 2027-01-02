@@ -25,7 +25,12 @@ pub mod task;
 pub mod vault;
 pub mod ways;
 
-use crate::{fault, fault::Res, home::World};
+use crate::{
+    fault,
+    fault::Res,
+    home::World,
+    messages::{Letter, WayIn},
+};
 use dialog::{Answer, Asks, Desk, Dialog, Screen};
 use guides::Found;
 use held::Held;
@@ -148,6 +153,11 @@ pub trait Own: Sync {
     /// Presses the keys that answer what a session asks.
     fn answer(&self, _desk: &dyn Desk, _asks: &Asks, _answers: &[Answer]) -> Res<()> {
         Err(fault!("askUnread"))
+    }
+    /// How a message of another session gets into this one without the keyboard. Without such a way it is
+    /// typed, and only while the session is free and nobody has begun to write there.
+    fn way_in(&self, _to: &Letter) -> Option<WayIn> {
+        None
     }
     /// Whether older Team builds saved unfinished tool-turn replies for this client.
     fn recovers_partial_team_answers(&self) -> bool {

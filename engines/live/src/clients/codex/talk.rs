@@ -4,7 +4,7 @@ use crate::{
     clients::Of,
     made::Said,
     model::Act,
-    rows::{asked, command_detail, cut, diff, result, when, words, Part, Row},
+    rows::{asked, command_detail, cut, diff, heard, result, when, words, Part, Row},
     view::Talk,
 };
 use fledgent_scan::{lenient::iso, text::mask};
@@ -134,7 +134,7 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
         Some("message") => {
             let text = words(&p["content"]);
             let part = match p["role"].as_str() {
-                Some("user") => request(&text).map(|text| Part::Ask { text }),
+                Some("user") => request(&text).map(|text| heard(&text)),
                 Some("assistant") if !text.trim().is_empty() => {
                     let complete = match p["phase"].as_str() {
                         Some("commentary") => Some(false),

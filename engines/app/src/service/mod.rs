@@ -45,6 +45,7 @@ use crate::{
     history::{live::Watcher, usage, Limits, Programs},
     home::World,
     learning::{documents::places::nearby, rules::against, runs::Runs},
+    messages::ask::MessageAsk,
     paths::inside,
     project::{folder_there, hash, short},
     skills::{market, Kits},
@@ -202,7 +203,7 @@ pub struct Service {
     pub(crate) team: crate::team::Queue,
     pub terminals: Terminals,
     sessions: Sessions,
-    storage: Storage,
+    pub(crate) storage: Storage,
     pub memory: memory::Memory,
     search: Search,
     finds: find::Finds,
@@ -211,6 +212,8 @@ pub struct Service {
     files: files::Files,
     running: Running,
     answers: answers::Answers,
+    /// When the page last looked whether somebody brings the messages that wait.
+    pub(crate) posted: Mutex<Option<Instant>>,
     listed: Changes,
     others: Changes,
     /// Tool lists the user asked for. A changed server gets another key, so none goes stale.
@@ -225,6 +228,13 @@ pub struct Service {
 }
 impl Service {
     pub fn new(world: World) -> Res<Arc<Self>> {
+        Self::with(world, Terminals::new)
+    }
+    /// For a command or a process in the background. It sees the sessions, but is no window of them.
+    pub fn guest(world: World) -> Res<Arc<Self>> {
+        Self::with(world, Terminals::guest)
+    }
+    fn with(world: World, terminals: fn(&Arc<World>) -> Terminals) -> Res<Arc<Self>> {
         let world = Arc::new(world);
         Ok(Arc::new(Service {
             pool: Pool::open(&world)?,
@@ -234,7 +244,7 @@ impl Service {
             watcher: Watcher::new(&world),
             runs: Runs::new(&world),
             team: Default::default(),
-            terminals: Terminals::new(&world),
+            terminals: terminals(&world),
             sessions: Sessions::default(),
             storage: Storage::new(&world),
             memory: memory::Memory::new(&world),
@@ -245,6 +255,7 @@ impl Service {
             files: files::Files::default(),
             running: Running::new(&world),
             answers: Default::default(),
+            posted: Mutex::default(),
             listed: Changes::default(),
             others: Changes::default(),
             tools: Mutex::default(),
@@ -661,6 +672,10 @@ impl Service {
         if op.starts_with("terminal") {
             let (q, known): (TerminalAsk, _) = asks::read("TerminalAsk", raw)?;
             return told(&self.ask_terminal(q, &known)?);
+        }
+        if op.starts_with("message") && op != "messages" && op != "messageLimit" {
+            let (q, _): (MessageAsk, _) = asks::read("MessageAsk", raw)?;
+            return told(&self.ask_messages(q)?);
         }
         if op.starts_with("find") {
             return told(&self.finds.ask(self, crate::schema::check("FindAsk", raw)?)?);

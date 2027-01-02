@@ -4,6 +4,8 @@
 
 [Open the mock](../ui-concepts/messages-ui-mock.html)
 
+> This page is from before the feature was built. What the app does now is in [Built](#built). How to use it is in the [guide](../GUIDE.md#messages-between-sessions).
+
 ## Result
 
 All three clients have a way in that is not typing. It is better than typing in every case that was tried: an open approval stays open, a busy session is not disturbed in the middle of a step, and nothing is mixed with what the user types.
@@ -60,17 +62,26 @@ On Windows, with the real clients, a home folder made for the trial, and a stand
 - It worked for a session in a plain terminal: the window showed the label and the answer.
 - **It does not work for sessions that Fledgent starts.** They run with `--standalone`. The command then starts a second server, a turn runs there, and the window shows nothing. Until the address of the private server can be found, these sessions need the fallback, with a text that names the sender.
 
-## Sessions in other windows
+## Built
 
-[Decision 3](../../.tasks/t-046.md#decided) says that a message for such a session waits, because the app cannot type there. The trials show that it does not have to: Codex and OpenCode took messages in a plain terminal, and Claude Code could take them if Freehand runs in that session. The mock still shows what was decided. Changing it is the user's decision.
+The user decided on 2 January 2027: only sessions that are open in Fledgent take part, there is no limit until the user sets one, and the feature has a whole page like the others. The mock still shows the earlier proposal.
 
-## The limit in the mock
+- **Claude Code** uses its inbox, and **Codex** `codex queue`. **OpenCode** gets the text typed, because its private server cannot be found. So would any client that Fledgent does not know better.
+- Nothing is handed over before the other session is free. So no message arrives in the middle of a turn, although two of the clients could do that.
+- A message counts as delivered when its ID is in the log of the client.
 
-This is a proposal:
+Tried on Windows with the built app, the real clients and a stand-in for the model:
 
-- Each session can send **10 messages**, then it has to wait until the user writes to it or clicks **Allow 10 more**. The user can choose 5, 10 or 20 for the project.
-- It counts for each sender. A limit for each conversation would not stop three agents that write in a circle, and a limit for each hour would start the talk again every hour while nobody looks.
-- Claude Code stops its own messages in the same way: after a long exchange, a session can send again once the user has typed in it. Its documentation also warns that two sessions that answer slowly can exchange thousands of messages without that stop.
+| | Result |
+| --- | --- |
+| **Every pair of clients in both directions, and two sessions of each client** | All messages and answers arrived once, both with the shell of the client and with Freehand |
+| **The other session works** | Waits, and arrives after the turn |
+| **An approval is open** | Waits. The text “1 yes, go on” did not answer it |
+| **The user has begun to write** | Nothing is mixed. OpenCode gets the message when the field is empty, the other two beside the text |
+| **The session has ended** | The sender is told so, and **Continue that session** delivers it |
+| **Turned off** | Nothing is sent, and the sender is told so |
+
+Two problems showed only with the real clients. A message that Codex sent to OpenCode arrived but counted as unsure, because Codex does not pass on where the database of OpenCode is. And Freehand told the agent to stop the process that delivers the messages.
 
 ## What the mock shows
 
@@ -93,7 +104,7 @@ It leaves out:
 
 ## Not tried
 
-- macOS and Linux.
-- Sessions in a sandbox, and sessions that skip approvals.
-- Real models.
-- Pairs of clients with a real `freehand send`, because that command does not exist yet.
+- macOS and Linux with the real clients. On Linux, the tests with stand-ins pass for all three. For macOS, the code only compiles.
+- Codex in its sandbox on Windows: no command starts there on the computer of the trial. A test only takes away the right to write, and the command then says what to do.
+- Sessions that skip approvals.
+- Real models. Nobody knows yet how often they write, or whether they write when it does not help.

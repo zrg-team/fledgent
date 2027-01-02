@@ -1,0 +1,137 @@
+// Optional, like tasks.browser.mjs. Build the app first and provide Playwright with Chromium.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { project } from './messageClients.mjs'
+
+const { chromium } = createRequire(import.meta.url)('playwright')
+const preview = pathToFileURL(resolve('dist/preview.html')).href
+const name = 'Messages between sessions'
+
+async function visit(t, size, locale = 'en-US') {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ locale, viewport: size })
+  page.setDefaultTimeout(12000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  return { page, errors }
+}
+const shot = async (page, part) =>
+  process.env.SHOT && page.screenshot({ path: process.env.SHOT.replace('.png', `-${part}.png`) })
+
+test('the page of a project shows who writes to whom', async (t) => {
+  const { page, errors } = await visit(t, { width: 1280, height: 860 })
+  await page.goto(preview, { waitUntil: 'commit' })
+  await page.locator('.sideAgents .sideItem').first().click()
+  await page.locator('#agentTab-features').click()
+  await page.getByRole('region', { name }).getByRole('button', { name: 'Show messages' }).click()
+  // It fills the page and leads back, like the page of every other feature.
+  assert.equal(await page.locator('#agentTab-features').getAttribute('aria-selected'), 'true')
+  await page.locator('.bread').getByRole('button', { name: 'Features' }).waitFor()
+  const talks = page.getByRole('navigation', { name: 'Conversations' }).getByRole('button')
+  assert.equal(await talks.count(), 3)
+  await talks.filter({ hasText: 'Build the projects page' }).click()
+  const said = page.locator('.msSaid > li')
+  assert.deepEqual(await said.evaluateAll((all) => all.map((x) => x.dataset.side)), [
+    'left',
+    'right',
+    'left',
+  ])
+  assert.ok(await page.locator('.msSaid').getByText('Please show it on the page.').isVisible())
+
+  // Without a limit at first, and a limit is one choice away.
+  const limit = page.locator('.barSwitch select')
+  assert.equal(await limit.inputValue(), '')
+  await limit.selectOption('5')
+  await page.waitForFunction(() => document.querySelector('.barSwitch select').value === '5')
+
+  // One click stops them, and what waits is not delivered.
+  await talks.first().click()
+  await said.getByText('Waiting until you have answered the question of that session').waitFor()
+  await page.getByRole('switch', { name }).click()
+  await said.getByText('Not delivered: messages were turned off').waitFor()
+  await said.getByRole('button', { name: 'Delete this message' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.msTalks button').length === 2)
+
+  // A small window shows one conversation, and the others are in a list that opens.
+  await page.setViewportSize({ width: 520, height: 760 })
+  const pick = page.locator('.msPick')
+  await pick.waitFor()
+  assert.equal(await page.locator('.msTalks').isVisible(), false)
+  const { x, width } = await pick.boundingBox()
+  assert.ok(x + width <= 520, 'the list is in the window')
+  assert.deepEqual(errors, [])
+})
+
+test('the user sees, allows and deletes messages where they work', { timeout: 180000 }, async (t) => {
+  const w = await project(t, false)
+  const { page, errors } = await visit(t, { width: 1280, height: 860 })
+  await page.route('**/*', async (route) => {
+    const request = route.request(),
+      { host, pathname } = new URL(request.url())
+    if (host !== 'localhost') return route.abort()
+    if (pathname === '/rpc') return route.fulfill({ json: await w.reply(request.postDataJSON()) })
+    const file = pathname === '/' ? '/index.html' : pathname
+    if (!/^\/(parts\/)?[\w.-]+\.(js|html|css)$/.test(file)) return route.abort()
+    return route.fulfill({ path: join(resolve('dist/ui'), file) })
+  })
+  await page.goto('http://localhost/')
+  await page.locator('.projectOpen').first().click()
+
+  // Off at first: the card is there, and the page says what it is and turns it on.
+  await page.locator('#agentTab-features').click()
+  const card = page.getByRole('region', { name })
+  await card.getByRole('switch').and(page.locator('[aria-checked=false]')).waitFor()
+  await card.getByRole('button', { name: 'Show messages' }).click()
+  await page.getByRole('heading', { name: 'Messages are off' }).waitFor()
+  await shot(page, 'off')
+  await page.getByRole('button', { name: 'Turn on messages' }).click()
+  await page.getByRole('heading', { name: 'No messages yet' }).waitFor()
+
+  const from = await w.open('claude', 'Load the list faster')
+  const to = await w.open('codex', 'Build the page, take your time')
+  await w.send(from, to, 'The field is called `status`.')
+  await w.message('The field is called `status`.', 'waiting')
+  await page.locator('.msSaid').getByText('The field is called').waitFor()
+  await shot(page, 'page')
+
+  // Both sessions show it above their terminal, each with the way to the other one.
+  await page.locator('#agentTab-agentTerminals').click()
+  const row = (text) => page.locator('.slRow').filter({ hasText: text }).first()
+  const strip = page.locator('.msStrip')
+  await row('Build the page').click()
+  await strip.getByRole('button', { name: 'Load the list faster' }).waitFor()
+  await strip.getByText('Waits for its turn').waitFor()
+  await strip.getByRole('button', { name: 'Load the list faster' }).click()
+  await strip.getByRole('button', { name: /^Build the page/ }).waitFor()
+  await shot(page, 'strip')
+  await strip.getByRole('button', { name: '1 message' }).click()
+  await strip.getByRole('button', { name: 'Delete this message' }).click()
+  await strip.waitFor({ state: 'detached' })
+  w.put('go', '')
+  assert.deepEqual(w.got(to), [])
+
+  // At a limit of the user the session asks, and one click lets it go on.
+  await w.set('messageLimit', { most: 1 })
+  await w.send(from, to, 'First')
+  await w.message('First', 'delivered')
+  await w.send(from, to, 'Second')
+  await strip.and(page.locator('[data-ask]')).waitFor()
+  await shot(page, 'limit')
+  await strip.getByRole('button', { name: 'Allow 1 more' }).click()
+  await w.message('Second', 'delivered')
+  assert.equal(w.got(to).length, 2)
+
+  // One that has ended gets nothing until the user continues it.
+  await w.set('messageLimit', { most: null })
+  await w.ask({ op: 'terminalClose', id: to })
+  assert.match((await w.send(from, to, 'Too late')).out, /has ended/)
+  await strip.getByText('Not delivered: that session has ended').waitFor()
+  await shot(page, 'ended')
+  await strip.getByRole('button', { name: 'Continue that session' }).click()
+  await w.message('Too late', 'delivered')
+  assert.deepEqual(errors, [])
+})

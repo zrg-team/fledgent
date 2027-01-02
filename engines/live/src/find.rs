@@ -210,6 +210,10 @@ fn said(part: Part, q: &Find) -> Option<(&'static str, String)> {
     let tools = q.tools && q.role.is_none();
     match part {
         Part::Ask { text } if q.role != Some(Role::Say) => Some(("ask", text)),
+        // Nobody who talks here has written it.
+        Part::Message { text, .. } if !matches!(q.role, Some(Role::Ask | Role::Say)) => {
+            Some(("message", text))
+        }
         // Some clients identify progress updates separately from the answer. They
         // remain searchable in a regular text search, but are not jump targets.
         Part::Say { complete: Some(false), .. } if q.role.is_some() => None,

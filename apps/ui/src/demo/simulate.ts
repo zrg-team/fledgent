@@ -42,6 +42,7 @@ import { addFolder, shareMemory } from './memory'
 import { changeMemory, isMemory, tidiesItself } from './tidy'
 import { activity, atlas, sampleTools } from './sample'
 import { switchBuilds } from './live'
+import { sampleMessages } from './messages'
 import { foundIn, lookIn, setUpSample } from './setup'
 import { changeStorage } from './storage'
 import { alikeSample, settleSample } from './sync'
@@ -232,7 +233,10 @@ function agent(
       state: !empty && (c === client || (n === 0 && c === 'codex')) ? 'ready' : 'absent',
     })),
     scan,
-    settings: { source: 'all', enabled, poll: scan.at, error: '', interval: 3600, onDemand: 'all' },
+    settings: {
+      ...{ source: 'all', enabled, poll: scan.at, error: '', interval: 3600, onDemand: 'all' },
+      ...(n === 0 && !empty && { messages: true }),
+    },
     pending: [
       ...(n === 1 && !empty ? [noted] : []),
       ...(empty ? [] : samples).map(
@@ -560,6 +564,11 @@ export function simulate(r: Request) {
       a.running = r.enabled
     }
     if (r.op === 'freehand') turn(a, { freehand: r.enabled })
+    if (r.op === 'messages') {
+      a.settings.messages = r.enabled
+      if (!r.enabled) sampleMessages.stop(a.id)
+    }
+    if (r.op === 'messageLimit') a.settings.messageLimit = r.most ?? undefined
     if (r.op === 'builds') {
       a.settings.builds = r.enabled
       switchBuilds(a.id, r.enabled)
@@ -659,21 +668,25 @@ export function simulate(r: Request) {
             ? r.enabled
               ? 'freehandOn'
               : 'freehandOff'
-            : r.op === 'onDemand'
+            : r.op === 'messages'
               ? r.enabled
-                ? 'onDemandOn'
-                : 'onDemandOff'
-              : r.op === 'serverUse'
-                ? r.used
-                  ? 'serverUsed'
-                  : 'serverUnused'
-                : r.op === 'skillUse'
+                ? 'messagesOn'
+                : 'messagesOff'
+              : r.op === 'onDemand'
+                ? r.enabled
+                  ? 'onDemandOn'
+                  : 'onDemandOff'
+                : r.op === 'serverUse'
                   ? r.used
-                    ? 'skillsUsed'
-                    : 'skillsUnused'
-                  : r.op === 'review'
-                    ? r.action
-                    : r.op,
+                    ? 'serverUsed'
+                    : 'serverUnused'
+                  : r.op === 'skillUse'
+                    ? r.used
+                      ? 'skillsUsed'
+                      : 'skillsUnused'
+                    : r.op === 'review'
+                      ? r.action
+                      : r.op,
       detail:
         r.op === 'grow'
           ? r.sessions === undefined
@@ -690,7 +703,7 @@ export function simulate(r: Request) {
     // It decides what a page shows, and nothing that an agent knows.
     if (skills.length > maxSkills021 && (a.policy.skills?.length ?? 0) <= maxSkills021)
       a.settings.allowMoreSkills = false
-    if (r.op === 'builds') a.events.shift()
+    if (r.op === 'builds' || r.op === 'messageLimit') a.events.shift()
     undo.set(a.id, stack)
     a.canUndo = !!stack.length
     a.version++

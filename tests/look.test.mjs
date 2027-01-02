@@ -92,7 +92,7 @@ test(
   { timeout: 20000 },
   async (t) => {
     const w = await world(t)
-    assert.equal(w.v, 2)
+    assert.equal(w.v, 3)
     const one = w.window('the-key 2'),
       two = w.window('the-key 2'),
       stranger = w.window('another-key 2')

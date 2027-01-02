@@ -72,6 +72,11 @@ const GROUPS: &[&[Line]] = &[
         ("mcp add < FILE | mcp remove NAME", "mcp_add"),
     ],
     &[
+        ("messages on|off | messages limit NUMBER|off", "messages"),
+        ("sessions", "sessions"),
+        ("send SESSION \"TEXT\"", "send"),
+    ],
+    &[
         ("memory [NAME] | memory find WORDS", "memory"),
         ("memory add KIND \"TITLE\" \"TEXT\" [--search \"WORDS\"]", "memory_add"),
         ("memory change NAME [\"TEXT\"] [--search \"WORDS\"]", "memory_change"),

@@ -51,6 +51,15 @@ export const Item = memo(
         </div>
       )
     }
+    if (x.kind === 'message')
+      return (
+        <div className="tkItemBox" data-hit={x.id === hit || undefined}>
+          <Row kind="message" sign={clientFacts[client].look.signs.ask} title={fmt.time(x.at)}>
+            <p className="tkDim">{t('messages.fromSession', { name: x.from })}</p>
+            <Markdown text={x.text} />
+          </Row>
+        </div>
+      )
     if (x.kind !== 'steps')
       return (
         <div className="tkItemBox" data-hit={x.id === hit || undefined}>

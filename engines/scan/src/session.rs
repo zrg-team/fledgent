@@ -193,7 +193,11 @@ pub fn is_freehand(space: &str, name: &str) -> bool {
 
 /// Keeps text that could be a rule or a request: one line, at most 240 characters.
 /// Anything longer can not pass `rule` in engines/app/src/rules.rs.
+/// What another session has sent is not the word of the user, so it is none of them.
 pub fn utterance(text: &str) -> Option<String> {
+    if fledgent_clients::message::is(text) {
+        return None;
+    }
     let short = |s: &str| {
         let s = s.trim();
         (!s.is_empty() && s.len() <= 4096 && !s.contains('\n')).then(|| s.to_owned())

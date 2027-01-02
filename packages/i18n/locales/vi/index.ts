@@ -26,6 +26,7 @@ import { builds } from './builds'
 import { services } from './services'
 import { source } from './source'
 import { shells } from './shells'
+import { messages } from './messages'
 import { running } from './running'
 import { features } from './features'
 import { freehand } from './freehand'
@@ -95,6 +96,7 @@ export const vi = {
     services,
     source,
     shells,
+    messages,
     running,
     features,
     freehand,

@@ -24,6 +24,7 @@ export * from './find'
 export * from './review'
 export * from './sync'
 export * from './setup'
+export * from './messages'
 export * from './written'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import { OnDemand, type RouteTool } from './freehand'
@@ -61,6 +62,7 @@ import {
   type SyncDone,
   type SyncLook,
 } from './sync'
+import { MessageLimit, type MessageAsk, type MessageReply } from './messages'
 import { SetUp, type FolderLook, type FoundFolder, type SetupAsk, type TaskExclusion } from './setup'
 import type { WrittenAsk, WrittenFiles } from './written'
 import type { Tidied } from './tidy'
@@ -396,6 +398,10 @@ export const Agent = z.object({
     autoProfiles: z.boolean().optional(),
     /** Off: the Running page never asks GitHub for the CI runs. Missing means on. */
     builds: z.boolean().optional(),
+    /** Its sessions can send each other messages. Missing means off. */
+    messages: z.boolean().optional(),
+    /** After so many, a session waits until the user allows more. Missing means that nobody counts. */
+    messageLimit: MessageLimit.optional(),
     /** The user has read the compatibility warning for this project. */
     allowMoreSkills: z.boolean().optional(),
     runDefaults: z.record(Client, RunOptions).optional(),
@@ -667,6 +673,9 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('routeTools'), ...ref, key: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   z.object({ op: z.literal('freehand'), ...ref, enabled: z.boolean() }).strict(),
   z.object({ op: z.literal('onDemand'), ...ref, enabled: z.boolean() }).strict(),
+  /** Whether the sessions of the project can send each other messages. Off takes back what waits. */
+  z.object({ op: z.literal('messages'), ...ref, enabled: z.boolean() }).strict(),
+  z.object({ op: z.literal('messageLimit'), ...ref, most: MessageLimit.nullable() }).strict(),
   /** The user chose to let this project exceed the limit in 0.21.0. */
   z.object({ op: z.literal('allowMoreSkills'), ...ref }).strict(),
   /** Whether the Running page may ask GitHub for the CI runs of the project. */
@@ -770,6 +779,7 @@ export type Ask =
   | FilesAsk
   | import('./team').TeamAsk
   | FindAsk
+  | MessageAsk
 export type AskReply = {
   ok: true
   data:
@@ -783,6 +793,7 @@ export type AskReply = {
     | LiveContainers
     | LiveContainerLog
     | LiveBuilds
+    | MessageReply
     | LiveJobs
     | LiveSource
     | LiveCommitted

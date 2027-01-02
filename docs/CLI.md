@@ -69,6 +69,10 @@ A command that finds that Fledgent has just saved something else reads the proje
 | `memory add KIND "TITLE" "TEXT" [--search "WORDS"]` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference`. `WORDS` are other names that a search finds it by, with commas between them |
 | `memory change NAME ["TEXT"] [--search "WORDS"]` | Give a note another text, more words to find it by, or both |
 | `memory remove NAME` | Delete a note. The Memory page can restore it for 30 days |
+| `messages on\|off` | Let the sessions of this project write to each other. Only you can change it, and no session can |
+| `messages limit NUMBER\|off` | How many messages a session can send until you write to it. Without it there is no limit |
+| `sessions` | List the open sessions of this project that can get a message. Agents with Freehand use `freehand sessions` |
+| `send SESSION TEXT` | Send a message to one of them, by its ID or its title. It says whether the message was delivered, waits or cannot be delivered. Only a session that is open in Fledgent can do this. With Freehand it is `freehand send` |
 | `mcp list\|enable\|disable NAME` | Manage MCP servers for this project |
 | `costs [all]` | Report usage for this project, or for all your projects |
 

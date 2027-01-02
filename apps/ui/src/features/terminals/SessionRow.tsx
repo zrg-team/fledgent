@@ -7,6 +7,7 @@ import { roughly } from '../../lib/elapsed'
 import { useMoment } from '../../lib/useSecond'
 import { acts as signs, thinking } from '../running/icons'
 import { lastPart } from '../../lib/paths'
+import { WaitingMessages } from '../messages/Strip'
 import { Facts, Project, Who } from './Facts'
 import { moodOf, nameOf, type Mood } from './model'
 import { ownerHere } from './owner'
@@ -125,6 +126,7 @@ export const SessionRow = memo(function SessionRow({
                 by={x.memberName ? x.memberName + ' · ' + names[x.client] : x.run && 'Fledgent'}
               />
               <Facts look={x.look} />
+              <WaitingMessages x={x} />
             </span>
           </span>
         </button>

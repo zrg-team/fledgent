@@ -119,7 +119,7 @@ mod tests {
         assert!(auto.ends_with("these prompts for you"));
         assert_eq!((run.at, run.refuses, run.writes), (Some(0), Some(3), false));
         // The same without the width, as an older program of the terminal says it.
-        let old = crate::terminal::Shown { text: RUN.into(), cols: None };
+        let old = crate::terminal::Shown { text: RUN.into(), cols: None, draft: None };
         assert_eq!(dialog(&Screen::new(&old)), Some(run));
 
         let write = dialog(&screen(include_str!("screens/write.txt"), 100)).unwrap();

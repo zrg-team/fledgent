@@ -94,6 +94,14 @@ pub fn host(world: &World, task: Run) -> Res<Address> {
     Ok(Address { port, v: said.v, key, proof })
 }
 
+/// What somebody has begun to write in the program and not sent.
+#[derive(Deserialize, Clone, Copy, Default, Debug, PartialEq)]
+pub struct Draft {
+    /// How many letters.
+    pub count: usize,
+    /// They can also be keys that have answered a question, and are in no field any more.
+    pub keys: bool,
+}
 /// What `fledgent-term` says, one line at a time.
 #[derive(Deserialize, Default, Debug)]
 pub struct Line {
@@ -101,6 +109,8 @@ pub struct Line {
     pub preview: Option<String>,
     /// All that can be seen now, as output for an empty terminal of this size.
     pub screen: Option<String>,
+    /// Comes with the preview. A program from before messages does not say it.
+    pub draft: Option<Draft>,
     /// This picture does not follow what was said before it.
     #[serde(default)]
     pub gap: bool,

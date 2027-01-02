@@ -1,11 +1,13 @@
 //! The built-in MCP servers. Each has one tool, and each only reads the project it is started in.
-//! Two are none of them: `_remote` passes on the calls for a server on the web, and `_demand` looks
-//! up and calls the servers and skills that a session loads on demand.
+//! Three are none of them: `_remote` passes on the calls for a server on the web, `_demand` looks up
+//! and calls the servers and skills that a session loads on demand, and `_inbox` puts messages of other
+//! sessions into one.
 mod calculate;
 mod calls;
 mod compact;
 mod demand;
 mod graph;
+mod inbox;
 mod kept;
 mod knowledge;
 mod parse;
@@ -42,10 +44,11 @@ fn main() {
         ["_builtin", name] => serve(name),
         ["_remote"] => remote::serve(),
         ["_demand", ..] => demand::serve(&args[1..]),
+        ["_inbox", ..] => inbox::serve(&args[1..]),
         _ => Err(js::Wrong),
     };
     if done.is_err() {
-        eprintln!("fledgent-tools _builtin NAME | _remote | _demand");
+        eprintln!("fledgent-tools _builtin NAME | _remote | _demand | _inbox");
         std::process::exit(1);
     }
 }

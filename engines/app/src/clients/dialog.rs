@@ -355,17 +355,25 @@ fn until<T>(desk: &dyn Desk, looks: usize, see: impl Fn(&Screen) -> Option<T>) -
 pub fn must<T>(desk: &dyn Desk, see: impl Fn(&Screen) -> Option<T>) -> Res<T> {
     until(desk, LOOKS, see).ok_or_else(|| fault!("askUnread"))
 }
+/// A text as it gets into a field. Keys in it would do something there.
+pub fn pasted(text: &str) -> String {
+    text.trim().replace(|c: char| c.is_control() && c != '\n', " ")
+}
 /// A client takes a pasted text as one piece, so that a new line in it does not send it too early.
 fn paste(desk: &dyn Desk, text: &str) -> Res<()> {
-    let clean = text.trim().replace(|c: char| c.is_control() && c != '\n', " ");
-    desk.press(&format!("\x1b[200~{clean}\x1b[201~"))
+    desk.press(&format!("\x1b[200~{}\x1b[201~", pasted(text)))
 }
-/// Whether the start of a text that was pasted can be seen. A client can shorten a long one to a
-/// few words in brackets.
+/// Whether the start of a text that was pasted can be seen, or the end of one that is higher than the
+/// field. A client can shorten a long one to a few words in brackets.
 fn holds(s: &Screen, text: &str) -> bool {
-    let start: String = plain(text).chars().take(12).collect();
+    let letters: Vec<char> = plain(text).chars().collect();
+    let start: String = letters[..letters.len().min(12)].iter().collect();
+    let last: String = letters[letters.len().saturating_sub(16)..].iter().collect();
     let end = s.end(40).split('\n').rev().collect::<String>();
-    plain(&end).contains(&start) || end.contains("[Pasted")
+    let seen = plain(&end);
+    seen.contains(&start)
+        || end.contains("[Pasted")
+        || (text.lines().count() > 4 && seen.contains(&last))
 }
 /// Text for a field with one line. It waits until the client shows it.
 pub fn write(desk: &dyn Desk, text: &str) -> Res<()> {
@@ -376,13 +384,23 @@ pub fn write(desk: &dyn Desk, text: &str) -> Res<()> {
 /// The next message of the user. A client can ask something at any time, and then the Enter key
 /// would answer that. So it is only pressed while there is nothing else than the message.
 pub fn message(desk: &dyn Desk, read: Read, text: &str) -> Res<()> {
+    hand_in(desk, &read, text, || true)
+}
+/// The same for a text that the user did not write. `alone` says at the last moment whether nothing
+/// else is in the field. Otherwise it stays there, and the user decides.
+pub fn hand_in(
+    desk: &dyn Desk,
+    read: &dyn Fn(&Screen) -> Option<Dialog>,
+    text: &str,
+    alone: impl Fn() -> bool,
+) -> Res<()> {
     let free = |s: &Screen| read(s).is_none().then_some(());
     must(desk, free)?;
     paste(desk, text)?;
     must(desk, |s| free(s).filter(|()| holds(s, text)))?;
     // A client still puts the text in place when the Enter key comes at the same moment.
     desk.rest(Duration::from_millis(180));
-    desk.screen().and_then(|s| free(&s)).ok_or_else(|| fault!("askStays"))?;
+    desk.screen().and_then(|s| free(&s)).filter(|()| alone()).ok_or_else(|| fault!("askStays"))?;
     desk.press("\r")
 }
 /// Moves the mark to one line of a dialog, step by step.
@@ -534,7 +552,7 @@ pub mod testing {
     use std::collections::VecDeque;
 
     pub fn screen(text: &str, cols: usize) -> Screen {
-        Screen::new(&Shown { text: text.into(), cols: Some(cols) })
+        Screen::new(&Shown { text: text.into(), cols: Some(cols), draft: None })
     }
     /// A terminal that goes on to its next screen when the right keys come, and takes no others.
     pub struct Stage {
@@ -602,8 +620,9 @@ mod tests {
     }
     #[test]
     fn rows_are_as_wide_as_the_terminal() {
-        let rows =
-            |text: &str, cols: Option<usize>| Screen::new(&Shown { text: text.into(), cols }).rows;
+        let rows = |text: &str, cols: Option<usize>| {
+            Screen::new(&Shown { text: text.into(), cols, draft: None }).rows
+        };
         // Room is a step of the cursor, and a wide sign takes two places.
         assert_eq!(rows("\x1b[2Ca\x1b[1mb\x1b[m\x1b[6Ccd\n\n", Some(5)), ["  ab", "", "cd"]);
         assert_eq!(rows("日本語の", Some(5)), ["日本", "語の"]);

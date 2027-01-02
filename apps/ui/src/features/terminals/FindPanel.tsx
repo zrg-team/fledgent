@@ -19,6 +19,7 @@ const kinds = {
   say: 'terminals.said_say',
   step: 'terminals.said_step',
   result: 'terminals.said_result',
+  message: 'messages.session',
 } as const
 
 /** Finds words in a conversation. The newest place is on top, and Enter goes from one to the next. */

@@ -19,6 +19,7 @@ import { FindButton } from './FindButton'
 import { MadeButton } from './MadeButton'
 import { TeamApprovals } from '../team/TeamApprovals'
 import { PeerMessages } from '../team/PeerMessages'
+import { MessageStrip } from '../messages/Strip'
 import { Mark } from './Mark'
 import { LiveRail } from './MessageRail'
 import { MemberMark } from './MemberMark'
@@ -146,6 +147,7 @@ export function Pane({
       </header>
       {x.member && !x.ended && <TeamApprovals project={x.agent} member={x.member} />}
       {x.member && !x.ended && !find.find && <PeerMessages key={x.id} session={x} />}
+      {!find.find && <MessageStrip ctx={ctx} x={x} />}
       {bare ? (
         source ? (
           <Conversation from={source} ended find={find} />

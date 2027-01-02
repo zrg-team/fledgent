@@ -60,6 +60,8 @@ export const activity: Translated<'activity'> = {
   event_skillsUsed: 'Dùng skill trong dự án này',
   event_skillsUnused: 'Không dùng skill trong dự án này',
   event_serverInstalled: 'Cài máy chủ vào client',
+  event_messagesOn: 'Bật tin nhắn giữa các phiên',
+  event_messagesOff: 'Tắt tin nhắn giữa các phiên',
   event_freehandOn: 'Bật Freehand',
   event_freehandOff: 'Tắt Freehand',
   event_growRules: 'Tự học quy ước',

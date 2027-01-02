@@ -11,7 +11,8 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const preview = pathToFileURL(resolve('dist/preview.html')).href
 
 const demand = 'MCP & Skills Optimization',
-  bash = 'Built-in Tool Optimization (Freehand)'
+  bash = 'Built-in Tool Optimization (Freehand)',
+  letters = 'Messages between sessions'
 
 test('each optional feature has a switch of its own, the same everywhere', async (t) => {
   const browser = await chromium.launch()
@@ -26,13 +27,14 @@ test('each optional feature has a switch of its own, the same everywhere', async
     turn = (name) => card(name).getByRole('switch')
   /** All of them as they are now, so that a switch that changes another one is found. */
   const all = async (...on) => {
-    for (const [i, name] of [demand, bash, 'Tasks'].entries()) await isOn(turn(name), on[i])
-    assert.equal(await page.locator('.barFacts').textContent(), `${on.filter(Boolean).length} of 3 on`)
+    on.push(true)
+    for (const [i, name] of [demand, bash, 'Tasks', letters].entries()) await isOn(turn(name), on[i])
+    assert.equal(await page.locator('.barFacts').textContent(), `${on.filter(Boolean).length} of 4 on`)
   }
 
   await page.locator('#agentTab-features').click()
   await card(demand).waitFor()
-  assert.deepEqual(await page.locator('.feature h2').allTextContents(), [demand, bash, 'Tasks'])
+  assert.deepEqual(await page.locator('.feature h2').allTextContents(), [demand, bash, 'Tasks', letters])
   for (const on of [true, false]) {
     if ((await turn(demand).getAttribute('aria-checked')) !== String(on)) await turn(demand).click()
     for (const tools of [false, true, false]) {
@@ -78,7 +80,7 @@ test('each optional feature has a switch of its own, the same everywhere', async
   const more = page.locator('.autoMore')
   assert.equal(await more.getAttribute('open'), null)
   assert.equal(await row(demand).isVisible(), false)
-  assert.match(await more.locator('summary').textContent(), /Features\s*2 of 3 on/)
+  assert.match(await more.locator('summary').textContent(), /Features\s*3 of 4 on/)
   await more.locator('summary').click()
   await isOn(row(bash), true)
   await row('Tasks').click()

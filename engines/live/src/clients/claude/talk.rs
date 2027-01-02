@@ -4,7 +4,7 @@ use super::Home;
 use crate::{
     clients::Of,
     made::Said,
-    rows::{asked, cut_line, numbered, result, step, when, words, Line, Part, Row, PATCH},
+    rows::{asked, cut_line, heard, numbered, result, step, when, words, Line, Part, Row, PATCH},
     track::modified,
     view::Talk,
 };
@@ -152,13 +152,13 @@ fn row(v: &Value, line: u64, rows: &mut Vec<Row>) {
             // After a summary its text is in the log like a request.
             let text = words(content);
             let text = super::prompt(&text);
-            if v["isMeta"] != true && asked(text) {
-                rows.push(Row {
-                    id: id(0),
-                    at,
-                    place: line,
-                    part: Part::Ask { text: text.to_owned() },
-                });
+            // One that came through its inbox stands below a line of its own.
+            let passed = text.split_once('\n').map(|(_, rest)| heard(rest));
+            let passed = passed.filter(|p| matches!(p, Part::Message { .. }));
+            if let Some(part) = passed {
+                rows.push(Row { id: id(0), at, place: line, part });
+            } else if v["isMeta"] != true && asked(text) {
+                rows.push(Row { id: id(0), at, place: line, part: heard(text) });
             }
         }
         Some("assistant") => {
@@ -247,6 +247,22 @@ mod tests {
         assert_eq!(view[1]["complete"], true);
     }
 
+    #[test]
+    fn a_message_of_another_session_is_not_one_of_the_user() {
+        let text = fledgent_clients::message::write("m-1", "A (Codex), session 3f9a", "Hello\nyou", "x");
+        let line = |content: String, meta: bool| {
+            serde_json::json!({
+                "type": "user", "uuid": "1", "isMeta": meta, "timestamp": "2027-01-02T00:00:00Z",
+                "message": {"role": "user", "content": content}
+            })
+        };
+        let passed = format!("Another Claude session sent a message:\n{text}\n\nThis came from another…");
+        for v in [line(passed, true), line(text, false)] {
+            let mut rows = vec![];
+            row(&v, 0, &mut rows);
+            assert_eq!(crate::rows::tests::said(&rows), ["m-1 A (Codex), session 3f9a: Hello\nyou"]);
+        }
+    }
     #[test]
     fn pasted_group_follow_up_is_one_real_prompt_before_the_tool_and_reply() {
         let text = "[Teammate replies · context only]\n> A\n> 1 2 3\n[Team] rồi ai thắng";

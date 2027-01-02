@@ -66,7 +66,7 @@ impl Own for Opencode {
         join(&[&world.folder("XDG_CONFIG_HOME", ".config"), "opencode"])
     }
     fn variables(&self) -> &'static [&'static str] {
-        &["XDG_CONFIG_HOME", "OPENCODE_CONFIG"]
+        &["XDG_CONFIG_HOME", "OPENCODE_CONFIG", "XDG_DATA_HOME", "OPENCODE_DB"]
     }
     fn logs(&self, world: &World) -> Vec<String> {
         let more = ["LOCALAPPDATA", "APPDATA"].into_iter().filter_map(|name| world.var(name));

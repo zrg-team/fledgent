@@ -26,6 +26,7 @@ const Running = part(() => import('../features/running/Running').then((m) => m.R
 const Team = part(() => import('../features/team/Team').then((m) => m.Team), 'team')
 const Tasks = part(() => import('../features/tasks/Tasks').then((m) => m.Tasks), 'tasks')
 const Freehand = part(() => import('../features/freehand/Freehand').then((m) => m.Freehand), 'free')
+const Messages = part(() => import('../features/messages/Messages').then((m) => m.Messages), 'messages')
 const Files = part(() => import('../features/files/Files').then((m) => m.Files), 'files')
 const AgentMemory = part(
   () => import('../features/memory/AgentMemory').then((m) => m.AgentMemory),
@@ -51,6 +52,7 @@ const Shown = memo(function Shown({
   if (page === 'memory') return <AgentMemory ctx={ctx} />
   if (page === 'grown') return <Grown ctx={ctx} />
   if (page === 'free') return <Freehand ctx={ctx} />
+  if (page === 'messages') return <Messages key={ctx.a.id} ctx={ctx} />
   return <ScreenFrame ref={ref} ctx={ctx} page={page} />
 })
 

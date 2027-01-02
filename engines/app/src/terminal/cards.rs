@@ -131,8 +131,14 @@ pub struct Card {
     pub kind: Kind,
     /// Where its program listens. None after it has ended.
     pub at: Option<Address>,
+    /// The hash of the word that only the program in it has, see `crate::messages::PROOF`.
+    pub post: Option<String>,
 }
 
+/// Where a program of the session says how to hand something over to it, see `engines/tools/src/inbox.rs`.
+pub fn inbox(dir: &str, id: &str) -> String {
+    join(&[dir, &format!("{id}.inbox")])
+}
 /// The last look, and what the folder was like then. Every new name in it changes its time.
 struct Seen {
     at: Instant,
@@ -161,6 +167,7 @@ impl Cards {
     pub fn remove(&self, id: &str) {
         // It is not there when it was never saved, or when another window was faster.
         let _ = fs::remove_file(self.file(id));
+        let _ = fs::remove_file(inbox(&self.dir, id));
     }
     pub fn has(&self, id: &str) -> bool {
         there(&self.file(id))
@@ -211,7 +218,7 @@ mod tests {
     use crate::testing::Desk;
     fn card(id: &str) -> Card {
         let about = About { id: id.into(), since: 5.0, ..About::new("a", Client::Claude) };
-        Card { about, kind: Kind::Agent, at: None }
+        Card { about, kind: Kind::Agent, at: None, post: None }
     }
     #[test]
     fn cards_are_found_again_until_they_are_old() {

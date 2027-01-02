@@ -30,6 +30,8 @@ export const SetUp = {
   /** The two features that make requests smaller. */
   freehand: z.boolean().optional(),
   onDemand: z.boolean().optional(),
+  /** Its sessions can send each other messages. */
+  messages: z.boolean().optional(),
   instructions: Instructions.optional(),
 }
 

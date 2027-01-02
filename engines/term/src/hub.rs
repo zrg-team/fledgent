@@ -3,7 +3,7 @@
 //!
 //! A connection stays quiet until it wants to look. Then it gets the picture as it is now, and
 //! after that everything new, until it looks away. Nobody has to keep what a terminal has shown.
-use crate::screen::Terminal;
+use crate::{draft::Draft, screen::Terminal};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -71,6 +71,7 @@ struct Line {
 
 struct State {
     terminal: Terminal,
+    draft: Draft,
     size: Size,
     lines: Vec<Line>,
     /// When the last window left, and when the terminal last showed something.
@@ -92,8 +93,16 @@ impl Hub {
     pub fn new(size: Size) -> Self {
         let now = Instant::now();
         let terminal = terminal_of(size);
-        let state =
-            State { terminal, size, lines: vec![], left: now, shown: now, next: 0, over: None };
+        let state = State {
+            terminal,
+            draft: Draft::default(),
+            size,
+            lines: vec![],
+            left: now,
+            shown: now,
+            next: 0,
+            over: None,
+        };
         Self(Arc::new((Mutex::new(state), Condvar::new())))
     }
     fn state(&self) -> MutexGuard<'_, State> {
@@ -119,6 +128,9 @@ impl Hub {
         } else {
             answers
         }
+    }
+    pub fn typed(&self, text: &str) {
+        self.state().draft.typed(text);
     }
     pub fn resized(&self, size: Size) {
         let mut s = self.state();
@@ -177,7 +189,7 @@ impl Hub {
         input.by_ref().take(200).read_line(&mut said).ok()?;
         let said = said.trim_end();
         let old = said == words.key;
-        if !old && said.strip_suffix(" 2") != Some(&words.key) {
+        if !old && ![" 2", " 3"].iter().any(|v| said.strip_suffix(v) == Some(&words.key)) {
             return None;
         }
         input.get_ref().set_read_timeout(None).ok()?;
@@ -193,13 +205,14 @@ impl Hub {
                     // Sampling a chat reply must not attach an interactive reader
                     // or change who answers terminal queries.
                     let mut s = self.state();
-                    if last_preview != Some(s.shown) {
-                        last_preview = Some(s.shown);
+                    let now = Some((s.shown, s.draft.left()));
+                    if last_preview != now {
+                        last_preview = now;
                         let text = catch_unwind(AssertUnwindSafe(|| s.terminal.screen.preview()));
                         // Rows that go on are one line in it, and the width tells where each begins.
-                        let cols = s.terminal.screen.cols;
+                        let (cols, left) = (s.terminal.screen.cols, s.draft.left());
                         if let Some(line) = s.lines.iter_mut().find(|line| line.id == id) {
-                            line.say(&json!({"preview": text.unwrap_or_default(), "cols": cols}));
+                            line.say(&json!({"preview": text.unwrap_or_default(), "cols": cols, "draft": left}));
                             self.changed();
                         }
                     }

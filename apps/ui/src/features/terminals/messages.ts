@@ -7,7 +7,7 @@ export const messageKey = (row: Hit) => row.kind + row.id
 export function messagesOf(rows: ViewRow[]): Hit[] {
   const messages = new Map<string, Hit>()
   for (const row of rows) {
-    if (row.kind !== 'ask' && row.kind !== 'say') continue
+    if (row.kind !== 'ask' && row.kind !== 'say' && row.kind !== 'message') continue
     if (row.kind === 'say' && row.complete === false) continue
     const { id, kind, place, at } = row
     const text = row.text

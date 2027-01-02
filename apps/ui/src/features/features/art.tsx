@@ -1,3 +1,4 @@
+import { Mail } from 'lucide-react'
 import type { CSSProperties } from 'react'
 
 const at = (more: Record<string, string | number>) => more as CSSProperties
@@ -49,5 +50,21 @@ export const TasksArt = () => (
         })}
       />
     ))}
+  </span>
+)
+
+/** Two sessions. Once it is on, what one of them says arrives at the other. */
+export const TalkArt = () => (
+  <span className="artTalk">
+    {[0, 1].map((side) => (
+      <span key={side}>
+        {(side ? [100, 62, 80] : [84, 100, 54]).map((w, i) => (
+          <u key={i} style={at({ '--w': w + '%' })} />
+        ))}
+      </span>
+    ))}
+    <i>
+      <Mail />
+    </i>
   </span>
 )

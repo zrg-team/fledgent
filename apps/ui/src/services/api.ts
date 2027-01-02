@@ -38,6 +38,7 @@ import type {
   MemoryHome,
   MemoryPage,
   MemoryTidy,
+  MessageLook,
   Nearby,
   Progress,
   Reply,
@@ -100,6 +101,7 @@ export async function prepare() {
   files = sample.sampleFiles
   running = sample.sampleRunning
   finder = sample.sampleFinder
+  letters = sample.sampleMessages
 }
 
 let token = location.hash.slice(1)
@@ -397,6 +399,17 @@ const memories = {
     ask<StoredSession | null>({ op: 'memorySession', client, key }),
 }
 export let memory: typeof memories = memories
+
+/** What sessions write to each other. Without `messages` in the answer nothing is new. */
+const sent = {
+  list: (q: { agent?: string; seen?: number; before?: number }) =>
+    ask<MessageLook>({ op: 'messageList', ...q }),
+  text: (id: string) => ask<string>({ op: 'messageText', id }),
+  allow: (id: string) => ask<null>({ op: 'messageAllow', id }),
+  drop: (id: string) => ask<null>({ op: 'messageDrop', id }),
+  again: (id: string) => ask<{ terminal: string }>({ op: 'messageAgain', id }),
+}
+export let letters: typeof sent = sent
 
 type Find<K extends FindAsk['op']> = Omit<Extract<FindAsk, { op: K }>, 'op'>
 /** The search of the app. Without a `project`, files are looked for in all of them. */

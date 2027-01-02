@@ -5,7 +5,7 @@ use fledgent_js as js;
 
 /// A session leaves these to its commands. A new session must not find them.
 fn of_session(name: &str) -> bool {
-    js::pattern!(r"^(?:FLEDGENT_(?:SESSION_\w+|MCP_PIPE|TERMINAL|LOCALE)|NODE_NO_WARNINGS)$")
+    js::pattern!(r"^(?:FLEDGENT_(?:SESSION_\w+|MCP_PIPE|TERMINAL|POST|LOCALE)|NODE_NO_WARNINGS)$")
         .is_match(name)
         || Client::ALL.iter().any(|c| own(*c).leaves(name))
 }

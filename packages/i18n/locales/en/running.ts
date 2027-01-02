@@ -16,6 +16,7 @@ export const running = {
   hit_ask: 'Your message',
   hit_say: 'Agent reply',
   hit_step: 'Tool input',
+  hit_message: 'Message from another session',
   hit_result: 'Tool output',
   hit_app: 'App',
   hit_branch: 'Branch',

@@ -56,7 +56,9 @@ def without_console(job, patience=0.2):
                 continue
             name, length = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
             k32.QueryFullProcessImageNameW(handle(process), 0, name, ctypes.byref(length))
-            out.append((pid, os.path.basename(name.value)))
+            # What Fledgent itself leaves running opens no windows, and nobody has to stop it.
+            if not (program := os.path.basename(name.value)).lower().startswith("fledgent-"):
+                out.append((pid, program))
         finally:
             k32.CloseHandle(handle(process))
     return out

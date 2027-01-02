@@ -165,6 +165,7 @@ Each client knows something else about your project. So Fledgent compares them f
    | **Grow** | [Learns from your sessions](#learning-automatically) | Off |
    | **Load when needed** | [MCP & Skills Optimization](#mcp--skills-optimization): sessions load servers and skills when they need them | On |
    | **One Bash tool** | [Built-in Tool Optimization](#built-in-tool-optimization-freehand): Bash does the work of many tools of the client | Off |
+   | **Message each other** | [Messages between sessions](#messages-between-sessions): an agent tells another session what it needs to know | Off |
 
    **Name, icon and client** changes how the project looks and which client is suggested first.
 6. **Finish setup** saves all of it at once. None of your files changes. Fledgent adds one small file for each client to the folder, its [profile](#files-added-to-your-repo). The last page shows what each client is told, and **Show me around** leads through the project.
@@ -580,6 +581,22 @@ A session has one current file under `handoffs/<project-key>/<client>-<session-i
 - Choose **Hand off** beside a note on a task or in the store. Check the first message and select a client. Launching from the store includes a task when exactly one linked task is eligible. Launch from a task to choose it explicitly.
 - For an existing run, choose **Handoff → Add handoff to this run**. This saves a reference and shows the text. Use **Copy summary** and paste it into the terminal when you are ready. Linking a file never sends a message.
 
+### Messages between sessions
+
+An agent in one session can write to another session of the same project, also when that one runs in another client. You no longer copy text from one terminal to the other.
+
+It is off at first. Turn it on for a project under **Features → Messages between sessions**, or with the card **Message each other** while you add the project. Sessions that you open from then on know how to do it. You can also tell one: “Ask the session that builds the page which fields it needs.”
+
+- **Only sessions that are open in Fledgent take part.** Those in a terminal of your own can neither send nor get messages, and an agent that tries is told so.
+- **A message waits for the right moment.** It goes in when the other session is free, and then starts a turn there. While that session works or asks you something, it waits. It never answers a question or an approval. Where a message has to be typed, it also waits until you have sent or removed what you began to write.
+- **It is not your word.** The other agent reads who wrote it, that you did not, and that it gives no permission. Fledgent learns no rule from it. A text with a password or key is not sent.
+- **You see all of them.** Above the terminal, one line shows the newest message and leads to the other session. Open it for the others, and to delete one that waits. **Show messages** on **Features** has all conversations of the project.
+- **A session that has ended gets nothing.** The sender is told so, and **Continue that session** opens it again with the message. Fledgent never does that by itself.
+- **Each message uses your plan,** because it starts a turn. There is no limit at first. With **Limit** on the page of the messages, a session can send 5, 10, 20 or 50. Then it waits until you write to it or click **Allow more**.
+- **One click stops all of them:** the switch, or the button in the line above the terminal. What waits is not delivered any more.
+
+Agents use two commands for it, `sessions` and `send`, see [Command line](CLI.md). If the sandbox of a client holds them back, the agent is told to ask you whether it may run them outside of it.
+
 ### Add a team member
 
 In **Team**, choose **Browse roles** for your first member or **Add member** for an existing team. In **Roles**, search by role, name or skill. Select a role to preview the member and their skills, or choose **Start from scratch** for a blank profile. Click **Add member** to confirm. Searching and previewing run locally without starting an AI session.
@@ -799,6 +816,7 @@ Here you can also publish a draft without a test, dismiss it, copy a skill's tex
 | **MCP & Skills Optimization** | A session loads your MCP servers and skills when it needs them. See [below](#mcp--skills-optimization) | On |
 | **Built-in Tool Optimization (Freehand)** | One Bash tool does the work of many tools of the client. See [below](#built-in-tool-optimization-freehand) | Off |
 | **Tasks** | A board for the work of the project. It opens with the folder it had last, or with `.tasks` in the project. See [Tasks and runs](#tasks-and-runs) | Off |
+| **Messages between sessions** | An agent writes to another session of the project, in any client. See [Messages between sessions](#messages-between-sessions) | Off |
 
 **Open the tool map** on one of the first two opens the page that both share, with its part marked. See [Tool Optimization](#the-tool-map).
 

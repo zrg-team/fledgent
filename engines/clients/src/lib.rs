@@ -13,6 +13,8 @@ use std::{
     ops::{Index, IndexMut},
 };
 
+pub mod message;
+
 macro_rules! clients {
     ($($Name:ident $id:ident $title:literal,)+) => {
         /// A client. In requests and in saved files it is its ID.

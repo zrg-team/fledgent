@@ -58,6 +58,8 @@ export const activity = {
   event_skillsUsed: 'Skill used in this project',
   event_skillsUnused: 'Skill not used in this project',
   event_serverInstalled: 'Server installed in a client',
+  event_messagesOn: 'Messages between sessions turned on',
+  event_messagesOff: 'Messages between sessions turned off',
   event_freehandOn: 'Freehand turned on',
   event_freehandOff: 'Freehand turned off',
   event_growRules: 'Conventions learned automatically',

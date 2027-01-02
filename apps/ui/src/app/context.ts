@@ -44,6 +44,7 @@ export type AgentPage =
   | 'grown'
   | 'features'
   | 'free'
+  | 'messages'
   | 'skills'
   | 'instructions'
   | 'mcp'
@@ -154,6 +155,8 @@ export type AppCtx = {
   finishSetup: (agent: string) => void
   /** Shows what an agent has made. */
   openResults: (agent: string) => void
+  /** Shows what the sessions of a project have written to each other. */
+  openMessages: (agent: string) => void
   /** Shows what the agents remember about a project. */
   openMemory: (agent: string) => void
 }

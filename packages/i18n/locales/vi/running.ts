@@ -16,6 +16,7 @@ export const running: Translated<'running'> = {
   hit_ask: 'Tin nhắn của bạn',
   hit_say: 'Trả lời của tác nhân',
   hit_step: 'Đầu vào công cụ',
+  hit_message: 'Tin nhắn từ phiên khác',
   hit_result: 'Kết quả công cụ',
   hit_app: 'Ứng dụng',
   hit_branch: 'Nhánh',

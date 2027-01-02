@@ -90,7 +90,13 @@ const Markers = memo(function Markers({
   const [over, show] = useState<{ button: HTMLButtonElement; hit: Hit }>()
   const preview = useRef<HTMLDivElement>(null)
   const hit = over?.hit
-  const speaker = (h: Hit) => t(h.kind === 'ask' ? 'terminals.yours' : 'terminals.said_say')
+  const speaker = (h: Hit) => t(
+      h.kind === 'ask'
+        ? 'terminals.yours'
+        : h.kind === 'message'
+          ? 'messages.session'
+          : 'terminals.said_say',
+    )
   useLayoutEffect(() => {
     list.show(keys[at]!, 'near')
   }, [keys[at], at])

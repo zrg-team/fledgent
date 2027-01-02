@@ -1104,7 +1104,7 @@ button:hover > .obFolder .obInside {
 }
 .obCards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
   width: 100%;
 }
@@ -1137,6 +1137,9 @@ button:hover > .obFolder .obInside {
 }
 .obPower:nth-child(5) {
   animation-delay: 0.36s;
+}
+.obPower:nth-child(6) {
+  animation-delay: 0.45s;
 }
 .obPower:hover {
   translate: 0 -6px;
@@ -1982,26 +1985,11 @@ button:hover > .obFolder .obInside {
 }
 
 /* ---------- From wide to narrow ---------- */
-@container ob (max-width: 980px) {
-  /* The rest is in the list. */
-  .obTiles small span:nth-child(n + 3) {
-    display: none;
-  }
-  .mmBox {
-    --cell-min: 84px;
-    --cell-max: 108px;
-    --end-min: 148px;
-    --end-max: 148px;
-    --mm-gap: 9px;
-  }
-  .mmPicks button {
-    padding: 0 8px;
-    font-size: 12px;
-  }
+@container ob (max-width: 1340px) {
   .obCards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
-    max-width: 860px;
+    max-width: 1240px;
   }
   /* The picture goes beside its words. */
   .obPower {
@@ -2028,8 +2016,30 @@ button:hover > .obFolder .obInside {
   .artSync,
   .artGrow,
   .artClean,
-  .artFree {
+  .artFree,
+  .artTalk {
     zoom: 0.66;
+  }
+}
+@container ob (max-width: 980px) {
+  /* The rest is in the list. */
+  .obTiles small span:nth-child(n + 3) {
+    display: none;
+  }
+  .mmBox {
+    --cell-min: 84px;
+    --cell-max: 108px;
+    --end-min: 148px;
+    --end-max: 148px;
+    --mm-gap: 9px;
+  }
+  .mmPicks button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .obCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 860px;
   }
 }
 @container ob (max-width: 860px) {

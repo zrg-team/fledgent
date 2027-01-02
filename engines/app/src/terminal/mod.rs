@@ -6,8 +6,9 @@ mod host;
 mod shells;
 mod view;
 
-pub use cards::{About, Card, Ended, Kind, State};
+pub use cards::{inbox, About, Card, Ended, Kind, State};
 pub use env::clean;
+pub use host::Draft;
 pub use shells::shells;
 pub use view::{Part, Shown, Size};
 
@@ -15,6 +16,7 @@ use crate::{
     fault,
     fault::Res,
     home::{random, World},
+    project::hash,
     types::now,
 };
 use cards::Cards;
@@ -49,11 +51,13 @@ struct Terminal {
     stopped: AtomicBool,
     /// This process does not care any more how it ends.
     left: AtomicBool,
+    /// This process only looks at it, see `Terminals::guest`.
+    guest: bool,
     /// Somebody has typed in it.
     used: AtomicBool,
 }
 impl Terminal {
-    fn new(card: Card, size: Size, cards: &Arc<Cards>) -> Res<Arc<Self>> {
+    fn new(card: Card, size: Size, cards: &Arc<Cards>, guest: bool) -> Res<Arc<Self>> {
         let wire = Arc::<Wire>::default();
         let ended = card.about.ended.is_some();
         let at = card.at.clone().filter(|_| !ended);
@@ -65,6 +69,7 @@ impl Terminal {
             wire,
             stopped: AtomicBool::new(false),
             left: AtomicBool::new(false),
+            guest,
             used: AtomicBool::new(false),
         });
         if ended {
@@ -111,7 +116,8 @@ impl Terminal {
             let lost = (lost && stopped.is_none()).then_some(true);
             card.about.ended = Some(Ended { at: now(), code, lost, stopped });
             card.at = None;
-            if self.cards.has(&card.about.id) {
+            // A guest can be kept from reaching it, and must not say that it is gone.
+            if self.cards.has(&card.about.id) && !(self.guest && lost.is_some()) {
                 // Without the note it is only looked for once more after the next start.
                 let _ = self.cards.save(&card);
             }
@@ -183,11 +189,21 @@ pub struct Terminals {
     world: Arc<World>,
     cards: Arc<Cards>,
     open: Mutex<Open>,
+    guest: bool,
 }
 impl Terminals {
     pub fn new(world: &Arc<World>) -> Self {
         let cards = Arc::new(Cards::new(&world.data));
-        Terminals { world: world.clone(), cards, open: Mutex::default() }
+        Terminals { world: world.clone(), cards, open: Mutex::default(), guest: false }
+    }
+    /// For a process that is no window. It only knows the sessions, and leaves everything as it is when
+    /// it ends.
+    pub fn guest(world: &Arc<World>) -> Self {
+        Terminals { guest: true, ..Terminals::new(world) }
+    }
+    /// What is written down about a terminal.
+    pub fn card(&self, id: &str) -> Option<Card> {
+        self.cards.all().iter().find(|card| card.about.id == id).cloned()
     }
     /// Finds the terminals of an earlier start and of other windows.
     pub fn restore(&self) -> Res<()> {
@@ -197,9 +213,10 @@ impl Terminals {
         if open.known.as_ref().is_some_and(|old| Arc::ptr_eq(old, &known)) {
             return Ok(());
         }
-        for card in &*known {
+        let here = |card: &&Card| !self.guest || card.kind == Kind::Agent;
+        for card in known.iter().filter(here) {
             if !open.all.contains_key(&card.about.id) {
-                let terminal = Terminal::new(card.clone(), USUAL, &self.cards)?;
+                let terminal = Terminal::new(card.clone(), USUAL, &self.cards, self.guest)?;
                 open.all.insert(card.about.id.clone(), terminal);
             }
         }
@@ -235,6 +252,8 @@ impl Terminals {
         } else {
             env.push(("FLEDGENT_TERMINAL".into(), about.id.clone()));
         }
+        let post = (task.kind == Kind::Agent).then(|| random(32));
+        env.extend(post.iter().map(|word| (crate::messages::PROOF.to_owned(), word.clone())));
         let size = task.size.unwrap_or(USUAL);
         let bound = !task.kind.goes_on();
         let at =
@@ -245,11 +264,11 @@ impl Terminals {
         if by_hand {
             about.title = about.title.map(|name| numbered(&open, &about.agent, name));
         }
-        let card = Card { about, kind: task.kind, at: Some(at) };
+        let card = Card { about, kind: task.kind, at: Some(at), post: post.map(hash) };
         if card.kind.is_kept() {
             self.cards.save(&card)?;
         }
-        open.all.insert(id.clone(), Terminal::new(card, size, &self.cards)?);
+        open.all.insert(id.clone(), Terminal::new(card, size, &self.cards, self.guest)?);
         Ok(id)
     }
     fn all(&self) -> Vec<Arc<Terminal>> {

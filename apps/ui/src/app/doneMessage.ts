@@ -18,6 +18,10 @@ function doneKey(r: Request, sample: boolean): DoneKey {
       return r.sessions || r.documents ? 'app.done_growOn' : 'app.done_growOff'
     case 'freehand':
       return r.enabled ? 'app.done_freehandOn' : 'app.done_freehandOff'
+    case 'messages':
+      return r.enabled ? 'app.done_messagesOn' : 'app.done_messagesOff'
+    case 'messageLimit':
+      return r.most ? 'app.done_messageLimit' : 'app.done_messageNoLimit'
     case 'onDemand':
       return r.enabled ? 'app.done_onDemandOn' : 'app.done_onDemandOff'
     case 'serverUse':

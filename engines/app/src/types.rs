@@ -304,6 +304,10 @@ pub struct Settings {
     pub auto_profiles: Option<bool>,
     /// Off: the Running page never asks GitHub for the CI runs. Missing means on.
     pub builds: Option<bool>,
+    /// Its sessions can send each other messages. Missing means off.
+    pub messages: Option<bool>,
+    /// After so many a session waits for the user. Missing means that nobody counts them.
+    pub message_limit: Option<f64>,
     pub allow_more_skills: Option<bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub run_defaults: BTreeMap<Client, RunOptions>,
@@ -511,6 +515,10 @@ impl Agent {
     pub fn on_demand(&self) -> OnDemand {
         let before = if self.uses_freehand() { OnDemand::Chosen } else { OnDemand::Off };
         self.settings.on_demand.unwrap_or(before)
+    }
+    /// Its sessions can send each other messages.
+    pub fn messages(&self) -> bool {
+        self.settings.messages == Some(true)
     }
     /// All clients read and write the same notes about its project.
     pub fn shares_memory(&self) -> bool {

@@ -463,6 +463,14 @@ impl Service {
                 refresh(world, x)?;
                 x.event(if enabled { "onDemandOn" } else { "onDemandOff" }, "");
             }
+            Request::Messages { enabled } => {
+                x.settings.messages = Some(enabled);
+                if !enabled {
+                    store.stop_messages(&x.id)?;
+                }
+                x.event(if enabled { "messagesOn" } else { "messagesOff" }, "");
+            }
+            Request::MessageLimit { most } => x.settings.message_limit = most,
             Request::AllowMoreSkills => x.settings.allow_more_skills = Some(true),
             Request::Builds { enabled } => x.settings.builds = Some(enabled),
             Request::ServerUse { key, used } => {

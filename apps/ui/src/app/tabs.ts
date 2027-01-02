@@ -91,7 +91,7 @@ const isTab = (page: AgentPage): page is AgentTab => tabPages.has(page)
 /** Some pages only open from another one. They have no tab of their own, and a way back to it. */
 export const isInner = (page: AgentPage) => !isTab(page) && !(page in tools)
 /** Where they open from, when it is not the map. */
-const parents: Partial<Record<AgentPage, AgentTab>> = { free: 'features' }
+const parents: Partial<Record<AgentPage, AgentTab>> = { free: 'features', messages: 'features' }
 /** The tab that a page belongs to. The pages about the agent itself have none. */
 export const tabOf = (page: AgentPage): AgentTab | undefined =>
   isTab(page) ? page : isInner(page) ? (parents[page] ?? 'home') : undefined

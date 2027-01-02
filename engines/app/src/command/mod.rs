@@ -13,8 +13,7 @@ mod ui;
 
 use crate::{
     clients::{
-        badge,
-        calls,
+        badge, calls,
         calls::Of,
         direct, get,
         members::{self, Member, SESSION_MEMBER},
@@ -29,6 +28,7 @@ use crate::{
     fault::{Res, Text},
     helpers::fields,
     home::World,
+    messages,
     paths::resolve,
     programs::hidden,
     project::name_of,
@@ -61,6 +61,7 @@ pub fn main(line: Vec<String>) -> i32 {
             session::talk(world)
         }
         Some("_ask") => session::once(world),
+        Some("sessions" | "send") => command(world, line).map_err(messages::held_back),
         _ => {
             get::reach(&mut world);
             command(world, line)
@@ -193,10 +194,15 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     if o.is("optimize") && manage::changes(&tokens) {
         world = world.without("FLEDGENT_SESSION_AGENT");
     }
-    let app = Service::new(world)?;
+    let app = match op {
+        // None of them is a window, so none of them ends what runs in one.
+        "_gateway" | "sessions" | "send" | messages::CARRIES => Service::guest(world),
+        _ => Service::new(world),
+    }?;
     let _open = Open(app.clone());
     let world = &*app.world.clone();
     match op {
+        messages::CARRIES => return messages::deliver(&app, o.word(1)).map(|()| 0),
         "ui" => {
             app.resume()?;
             return ui::serve(world, Some(app), !o.is("no-browser"));
@@ -311,10 +317,12 @@ fn gateway(d: &Desk, tokens: &[String], optimize: bool, of: Of) -> Res<i32> {
             put(&memory::memory(d, words, session)?);
             Ok(0)
         }
+        ("sessions", []) => print_sessions(d),
+        ("send", [to, text @ ..]) if !text.is_empty() => send(d, to, &text.join(" ")),
         ("skills", []) => print_skills(d, Some(of)),
         ("skill", [name]) => print_skill(d, name, Some(of)),
         _ => Err(usage(
-            "freehand profile | skills | skill NAME | memory | team | mcp | instructions",
+            "freehand profile | skills | skill NAME | memory | sessions | send SESSION TEXT | team | mcp | instructions",
         )),
     }
 }
@@ -332,6 +340,20 @@ fn team_messages(d: &Desk, client: Client) -> Res<i32> {
     let terminal = badge.and_then(|b| b.terminal).ok_or_else(|| fault!("wrongSession"))?;
     put(&crate::team::live_replies(&d.app, &d.a.id, member, client, &terminal)?);
     Ok(0)
+}
+/// The sessions that can have messages, for an agent or for the user.
+fn print_sessions(d: &Desk) -> Res<i32> {
+    if !d.a.messages() {
+        return Err(fault!("messagesOff"));
+    }
+    put(&messages::sessions(&d.app, &d.a, &messages::open(&d.app, &d.a)?)?);
+    Ok(0)
+}
+/// Only a session can send one. What did not arrive is a failure, and what waits is none.
+fn send(d: &Desk, to: &str, text: &str) -> Res<i32> {
+    let m = messages::send(&d.app, &d.a, to, text)?;
+    put(&messages::sent(&m));
+    Ok((m.state == messages::State::Failed).into())
 }
 fn print_guide(d: &Desk, optimize: bool) -> Res<i32> {
     if let Some(id) = d.app.world.var(SESSION_MEMBER) {
@@ -554,6 +576,28 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
         }
         "sync" => {
             return print(world, sync::sync(&d, o)?);
+        }
+        "sessions" => return print_sessions(&d),
+        "send" => {
+            let text = o.words.get(2..).unwrap_or_default().join(" ");
+            if what.is_empty() || text.is_empty() {
+                return Err(usage("send SESSION TEXT"));
+            }
+            return send(&d, what, &text);
+        }
+        "messages" => {
+            // A session would allow itself to send more.
+            if world.var("FLEDGENT_SESSION_AGENT").is_some() {
+                return Err(fault!("catalogOutsideSession"));
+            }
+            match (what, o.word(2)) {
+                ("on" | "off", "") => d.ask(op, json!({ "enabled": what == "on" }))?,
+                ("limit", "off") => d.ask("messageLimit", json!({ "most": null }))?,
+                ("limit", most) if !most.is_empty() => {
+                    d.ask("messageLimit", json!({ "most": amount(most) }))?;
+                }
+                _ => return Err(usage("messages on | off | limit NUMBER | limit off")),
+            }
         }
         "accept" | "discard" => d.ask("resolve", json!({ "accept": op == "accept" }))?,
         "remove-skill" => d.ask("removeSkill", json!({ "name": what }))?,

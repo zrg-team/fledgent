@@ -13,7 +13,7 @@ use super::{
     question::{Asking, Question},
     routes::Collector,
     settings::{object, settings, text_of, Dict},
-    start::{asked, words, Made, Making, FREE},
+    start::{asked, executable, words, Made, Making, FREE},
     Own, RunModel,
 };
 use crate::{
@@ -22,11 +22,15 @@ use crate::{
     fault::Res,
     helpers::fields,
     home::{there, World},
+    messages::{Letter, WayIn},
     paths::{inside, join},
+    programs::{run, Job},
+    terminal::clean,
     types::Client,
 };
 use fledgent_js as js;
 use serde_json::{json, Value};
+use std::time::Duration;
 
 const ASK: [&str; 13] = [
     "exec",
@@ -44,13 +48,15 @@ const ASK: [&str; 13] = [
     "-",
 ];
 /// It passes only the variables on that a server names. These are for Freehand.
-const FOR_FREEHAND: [&str; 6] = [
+const FOR_FREEHAND: [&str; 8] = [
     "FLEDGENT_MCP_PIPE",
     "FLEDGENT_HOME",
     "FLEDGENT_PYTHON",
     "FREEHAND_BASH",
     "CHERE_INVOKING",
     "FREEHAND_HOME",
+    "FLEDGENT_TERMINAL",
+    crate::messages::PROOF,
 ];
 
 pub struct Codex;
@@ -291,6 +297,22 @@ impl Own for Codex {
         }
         Ok((args, None))
     }
+    /// It keeps messages for a session, and the session takes the next one when it is free.
+    fn way_in(&self, to: &Letter) -> Option<WayIn> {
+        let key = to.key?.to_owned();
+        let cwd = to.about.dir.clone().unwrap_or_else(|| to.root.to_owned());
+        let line = executable(to.world, to.root, Client::Codex, &cwd).ok()?;
+        let env = clean(to.world);
+        Some(Box::new(move |text| {
+            let (file, args) = line.split_first().expect("it has a program");
+            let more = ["queue", "--thread", &key, "--message", text].map(str::to_owned);
+            let args: Vec<String> = args.iter().cloned().chain(more).collect();
+            let mut job = Job::new(file, &args, Duration::from_secs(30));
+            (job.dir, job.env) = (Some(cwd.as_str()), Some(env));
+            // An older version has no such command, and says so before it does anything.
+            Ok(run(job)?.ok())
+        }))
+    }
     fn can_answer(&self, line: &[String], dir: &str) -> bool {
         super::question::advertises(
             line,
@@ -372,9 +394,11 @@ mod tests {
         let all = p.run.join(" ");
         assert!(!all.contains("mcp_servers.off"));
         // Freehand has to find the settings of every client in the session.
-        assert!(
-            all.contains(r#""FREEHAND_HOME","CLAUDE_CONFIG_DIR","CODEX_HOME","XDG_CONFIG_HOME""#)
-        );
+        for name in ["FREEHAND_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"] {
+            assert!(all.contains(&format!("\"{name}\"")), "{name}");
+        }
+        // Without this, a message for OpenCode that Codex sends is not found there.
+        assert!(all.contains(r#""XDG_DATA_HOME","OPENCODE_DB""#));
         assert_eq!(p.input.as_deref(), Some("Do it"));
         assert!(all.contains("developer_instructions="));
         let going = Going { resume: Some("abc-1".into()), ..Going::default() };

@@ -286,7 +286,8 @@ fn user(t: &mut Tally, side: bool, at: i64, r: Line) {
     }
     let others = r.origin.0.is_some_and(|o| !o.kind.is("human"));
     // Notices and summaries that the client writes in the name of the user.
-    if r.meta.yes() || r.summary.yes() || others || said.starts_with('<') {
+    let own = said.starts_with('<') || fledgent_clients::message::is(said);
+    if r.meta.yes() || r.summary.yes() || others || own {
         t.works(at);
     } else {
         t.asked(at, side);

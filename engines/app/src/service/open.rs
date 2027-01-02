@@ -202,7 +202,7 @@ impl Service {
         )
     }
     /// Runs an agent in a new terminal.
-    fn start(self: &Arc<Self>, mut q: Start, chat: Option<&str>) -> Res<String> {
+    pub(crate) fn start(self: &Arc<Self>, mut q: Start, chat: Option<&str>) -> Res<String> {
         let a = self.agent(&q.agent)?;
         if q.resume.as_deref() == Some("last") {
             // Resolve "last" before checking the member, otherwise a native

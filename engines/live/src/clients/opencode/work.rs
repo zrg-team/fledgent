@@ -8,6 +8,7 @@ use crate::{
         Step, Tally, Used,
     },
 };
+use fledgent_clients::message::is_in;
 use fledgent_scan::session::Tokens;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -69,6 +70,7 @@ fn session(t: &mut Tally, db: &Connection, table: &str, id: &str, side: bool) {
         if seen.insert(message.clone()) {
             let m = json(&data);
             match role.as_str() {
+                "user" if [&data, &part].into_iter().any(|text| is_in(text)) => t.works(at),
                 "user" => t.asked(at, side),
                 "assistant" | "compaction" => answer(t, &message, side, at, &m),
                 _ => {}

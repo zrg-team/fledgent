@@ -6,6 +6,7 @@
 mod cell;
 mod charsets;
 mod children;
+mod draft;
 mod hub;
 mod line;
 mod paint;
@@ -142,6 +143,7 @@ fn run() -> Result<(), String> {
         let Some(desk) = desk.as_mut() else { return };
         match act {
             Act::Write(text) => {
+                screen.typed(&text);
                 let _ = desk.keys.write_all(text.as_bytes()).and_then(|_| desk.keys.flush());
             }
             Act::Resize { cols, rows } => {
@@ -158,7 +160,7 @@ fn run() -> Result<(), String> {
     };
     let port = hub.open(words, act).map_err(|e| e.to_string())?;
     // The number tells the app what it can ask for. See hub.rs.
-    answer(json!({ "port": port, "pid": std::process::id(), "v": 2 }));
+    answer(json!({ "port": port, "pid": std::process::id(), "v": 3 }));
 
     let (finished, end) = channel();
     let (screen, person) = (hub.clone(), desk.clone());

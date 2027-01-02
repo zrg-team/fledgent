@@ -148,10 +148,12 @@ fn line(t: &mut Tally, side: bool, line: &[u8]) {
         return;
     }
     let id = p.call_id.get().unwrap_or_default();
+    // What another session has sent is no request of the user.
+    let sent = || std::str::from_utf8(line).is_ok_and(fledgent_clients::message::is_in);
     match p.kind.get().unwrap_or_default() {
         "task_started" if !side => t.works(at),
         "task_complete" | "turn_aborted" if !side => t.rests(at),
-        "user_message" => t.asked(at, side),
+        "user_message" if !sent() => t.asked(at, side),
         "reasoning" if r.kind.is("response_item") => t.thinks(),
         "token_count" => {
             let Some(info) = p.info.0 else { return };
@@ -184,7 +186,7 @@ fn line(t: &mut Tally, side: bool, line: &[u8]) {
             let Some(item) = p.item.0 else { return };
             let failed = item.status.is("failed") || item.exit_code.0.is_some_and(|n| n != 0.0);
             match item.kind.get().unwrap_or_default() {
-                "UserMessage" => t.asked(at, side),
+                "UserMessage" if !sent() => t.asked(at, side),
                 "CommandExecution" => t.ran(&item.command.0.unwrap_or_default(), at, failed),
                 "FileChange" if failed => t.ran("", at, true),
                 "FileChange" if t.first(item.id.get()) => changes(t, at, item.changes.0),

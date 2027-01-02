@@ -43,6 +43,9 @@ export const command: Translated<'command'> = {
   help_grow: 'Để dự án tự viết, cập nhật và xóa những gì nó học được',
   help_on_demand:
     'Chỉ nạp máy chủ MCP và skill của dự án này khi phiên cần đến, hoặc để client tự nạp. Phiên đang chạy giữ nguyên như lúc bắt đầu',
+  help_messages: 'Cho các phiên của dự án này nhắn tin cho nhau, hoặc giới hạn số tin nhắn',
+  help_sessions: 'Liệt kê các phiên đang mở có thể nhận tin nhắn',
+  help_send: 'Gửi tin nhắn cho một phiên khác. Chỉ phiên chạy mới dùng được lệnh này',
   help_freehand: 'Cho phiên mới một công cụ Bash thay cho hầu hết công cụ của client, hoặc trả lại',
   help_distill: 'Viết nháp một skill từ một tài liệu',
   help_sleep: 'Viết nháp một skill từ các phiên, hoặc xem bản nháp đã đến đâu',

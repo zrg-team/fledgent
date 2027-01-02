@@ -62,6 +62,8 @@ const repeatable: readonly Request['op'][] = [
   'launch',
   'freehand',
   'onDemand',
+  'messages',
+  'messageLimit',
   'serverUse',
   'skillUse',
   'sleepAuto',
@@ -665,6 +667,7 @@ export function useController() {
       if (agent !== a?.id) switchTo(agent)
       go('results')
     },
+    openMessages: (agent) => switchTo(agent, 'messages'),
     openMemory: (agent) => switchTo(agent, 'memory'),
   })
   return useSteady({

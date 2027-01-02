@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { countTools } from '../freehand/counts'
+import { TalkArt } from '../features/art'
 import { burst } from './effects'
 import { asksADay, looksFor, type Autos, type Plan } from './model'
 import { CleanArt, DemandArt, FreeArt, GrowArt, SyncArt } from './PowerArt'
@@ -116,6 +117,13 @@ export function Powers({
           t('setup.noPlan'),
           <FreeArt />,
         )}
+        {card(
+          'messages',
+          t('messages.auto'),
+          t('messages.autoAbout'),
+          t('messages.autoTakes'),
+          <TalkArt />,
+        )}
       </div>
       <footer className="obFoot">
         <button className="btn primary obLarge obNext" disabled={busy} onClick={next}>
@@ -123,7 +131,10 @@ export function Powers({
           <ArrowRight />
         </button>
         <p className="obQuiet" role="status">
-          {sum ? t('setup.sum', { count: sum, client: names[client] }) : t('setup.sumNone')}
+          {sum
+            ? t('setup.sum', { count: sum, client: names[client] }) +
+              (autos.messages ? ' ' + t('messages.sumToo') : '')
+            : t(autos.messages ? 'messages.sumOnly' : 'setup.sumNone')}
         </p>
         <p className="obQuiet">{t('setup.adds', { count: clients.length })}</p>
       </footer>

@@ -24,8 +24,11 @@ const safePath = (process.env.PATH ?? '').split(path.delimiter).filter((dir) => 
   }
 })
 
-/** `clients` has the script of each stand-in. */
-export async function home(t, clients = {}) {
+/**
+ * `clients` has the script of each stand-in. Some clients are known by the name of their file, which
+ * `files` can give them.
+ */
+export async function home(t, clients = {}, files = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'fl-home-test-')))
   const dir = (...p) => {
     const d = path.join(base, ...p)
@@ -39,11 +42,16 @@ export async function home(t, clients = {}) {
   }
   const scripts = {}
   for (const [name, script] of Object.entries(clients)) {
+    const folder = 'bin/node_modules/' + packages[name],
+      file = files[name] ?? 'x.js'
     if (process.platform === 'win32') {
-      const folder = 'bin/node_modules/' + packages[name]
       put('bin/' + name + '.cmd', '@exit 1')
-      put(folder + '/package.json', JSON.stringify({ name: packages[name], bin: { [name]: 'x.js' } }))
-      scripts[name] = put(folder + '/x.js', script)
+      put(folder + '/package.json', JSON.stringify({ name: packages[name], bin: { [name]: file } }))
+      scripts[name] = put(folder + '/' + file, script)
+    } else if (files[name]) {
+      // The process has the name of the script then, as with an installed client.
+      scripts[name] = put(folder + '/' + file, script)
+      put('bin/' + name, `#!/bin/sh\nexec node "${scripts[name]}" "$@"\n`, 0o755)
     } else scripts[name] = put('bin/' + name, '#!/usr/bin/env node\n' + script, 0o755)
   }
   const env = {

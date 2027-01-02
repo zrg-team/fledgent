@@ -397,12 +397,14 @@ fn threads(path: &Path, since: i64, resumed: &BTreeSet<String>) -> rusqlite::Res
         };
         let source = text(12)?.unwrap_or_default();
         let named = text(3)?;
+        // A session that another one has woken up is not called after that message.
+        let own = |s: &String| !fledgent_clients::message::is(s);
         Ok(Thread {
             id: r.get(0)?,
             log: r.get::<_, String>(1)?.into(),
             cwd: r.get::<_, String>(2)?.into(),
-            title: named.or(text(4)?).map(|s| short(&s, LONG)),
-            prompt: text(5)?.map(|s| short(&s, LONG)),
+            title: named.or(text(4)?.filter(own)).map(|s| short(&s, LONG)),
+            prompt: text(5)?.filter(own).map(|s| short(&s, LONG)),
             model: text(6)?,
             effort: text(7)?,
             branch: text(8)?,

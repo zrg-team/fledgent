@@ -4,6 +4,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
   gap: 16px;
 }
+/* Four cards stand in pairs where three would leave one alone. */
+@container stage (min-width: 1040px) and (max-width: 1440px) {
+  .features {
+    grid-template-columns: repeat(2, minmax(0, 560px));
+  }
+}
 /* Picture, name, text, points and footer: each starts at the same height in all cards of a row. */
 .feature {
   display: grid;

@@ -4,6 +4,7 @@ use crate::{
     acts::{describe, Input},
     model::Act,
 };
+use fledgent_clients::message;
 use fledgent_scan::{lenient::iso, text::mask};
 use serde::Serialize;
 use serde_json::Value;
@@ -43,7 +44,9 @@ impl Row {
     /// Leaves out what is too much to show.
     pub fn shorten(&mut self) {
         match &mut self.part {
-            Part::Ask { text } | Part::Say { text, .. } => *text = cut(text.trim(), TEXT),
+            Part::Ask { text } | Part::Say { text, .. } | Part::Message { text, .. } => {
+                *text = cut(text.trim(), TEXT);
+            }
             Part::Result { text, .. } => {
                 if let Some((i, _)) = text.char_indices().nth(RESULT) {
                     text.truncate(i);
@@ -59,6 +62,14 @@ impl Row {
 pub enum Part {
     /// From the user, or from the agent that started this one.
     Ask { text: String },
+    /// From another session, see `fledgent_clients::message`.
+    Message {
+        /// Its ID. That of the row is another one.
+        message: String,
+        /// The session that sent it, in words.
+        from: String,
+        text: String,
+    },
     Say {
         text: String,
         /// Some clients distinguish progress from the final assistant response.
@@ -185,6 +196,17 @@ pub fn diff(text: &str) -> Vec<Line> {
     patch.truncate(PATCH);
     patch
 }
+/// What stands in a log in the name of the user: a request, or the message of another session.
+pub fn heard(text: &str) -> Part {
+    match message::read(text) {
+        Some(m) => Part::Message {
+            message: m.id.to_owned(),
+            from: mask(m.from).into_owned(),
+            text: m.text.to_owned(),
+        },
+        None => Part::Ask { text: text.trim().to_owned() },
+    }
+}
 /// What the client writes in the name of the user is not something that was asked.
 pub fn asked(text: &str) -> bool {
     let text = text.trim_start();
@@ -197,6 +219,7 @@ pub mod tests {
     pub fn said(rows: &[Row]) -> Vec<String> {
         let one = |r: &Row| match &r.part {
             Part::Ask { text } => format!("> {text}"),
+            Part::Message { message, from, text } => format!("{message} {from}: {text}"),
             Part::Say { text, .. } => text.clone(),
             Part::Compact { .. } => "compact".into(),
             Part::Step { act, label, detail, .. } => {

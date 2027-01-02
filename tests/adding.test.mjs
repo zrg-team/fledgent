@@ -142,10 +142,19 @@ test('one request has everything that was chosen', () => {
     // The first one only changes when something is loaded. Bash waits until somebody turns it on.
     onDemand: true,
     freehand: false,
+    // Messages can start turns in other sessions, so they wait for the user as well.
+    messages: false,
     rest: 'newer',
     tidy: { language: 'English' },
   })
-  const off = { sync: false, sessions: true, memories: false, onDemand: false, freehand: false }
+  const off = {
+    sync: false,
+    sessions: true,
+    memories: false,
+    onDemand: false,
+    freehand: false,
+    messages: true,
+  }
   const fresh = ui.start(ui.nothing('/new'), 'new')
   const other = ui.choicesOf(
     { ...fresh, autos: off, about: ' A shop. ', added: ['Ask first', 'Small steps'] },
@@ -154,7 +163,7 @@ test('one request has everything that was chosen', () => {
   )
   assert.deepEqual(other, {
     ...{ clients: ['codex'], picks: [], left: [], alike: false, sessions: true },
-    ...{ onDemand: false, freehand: false },
+    ...{ onDemand: false, freehand: false, messages: true },
     instructions: 'A shop.\n\n- Ask first\n- Small steps',
   })
   assert.equal(ui.saidIn({ about: 'x'.repeat(9000), added: [] }).length, 6000)

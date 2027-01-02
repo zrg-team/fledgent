@@ -85,6 +85,7 @@ impl Service {
     pub fn resume(self: &Arc<Self>) -> Res<()> {
         self.terminals.restore()?;
         crate::team::resume_departures(self)?;
+        self.keep_posting()?;
         self.memory.tidy.wake(self);
         // Reading the sessions every minute was the default. Now events tell when there is news.
         self.pool.get()?.once("hourly", |a| {

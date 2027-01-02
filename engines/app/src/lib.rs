@@ -11,6 +11,7 @@ pub mod history;
 pub mod home;
 pub mod http;
 pub mod learning;
+pub mod messages;
 pub mod paths;
 pub mod places;
 pub mod programs;

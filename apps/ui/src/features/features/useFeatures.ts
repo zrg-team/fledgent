@@ -1,12 +1,13 @@
 import { loadsOnDemand, usesFreehand } from '@fledgent/contracts'
-import { Hand, ListChecks, PackageOpen, type LucideIcon } from 'lucide-react'
+import { Hand, ListChecks, Mails, PackageOpen, type LucideIcon } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useChosen } from '../grow/chosen'
+import { decide } from '../messages/store'
 import { useTaskSettings } from '../tasks/location'
 
 export type Feature = {
-  id: 'onDemand' | 'freehand' | 'tasks'
+  id: 'onDemand' | 'freehand' | 'tasks' | 'messages'
   icon: LucideIcon
   name: string
   /** What the project gets with it. */
@@ -35,6 +36,9 @@ export function useFeatures({ a, send }: Ctx): Feature[] {
     ),
     freehand = useSwitch(a.id + ' freehand', usesFreehand(a), (enabled) =>
       send({ op: 'freehand', enabled }),
+    ),
+    messages = useSwitch(a.id + ' messages', !!a.settings.messages, (enabled) =>
+      decide(send({ op: 'messages', enabled })),
     )
   const tasks = useTaskSettings(a.id)
   return [
@@ -73,6 +77,15 @@ export function useFeatures({ a, send }: Ctx): Feature[] {
       problem: tasks.error && !tasks.value ? t('tasks.readError') : tasks.error,
       // It comes back with the folder that it had last. An unread setting is only read again.
       set: (on) => void tasks.apply(tasks.value && (on ? tasks.destination : { mode: 'off' })),
+    },
+    {
+      id: 'messages',
+      icon: Mails,
+      name: t('messages.name'),
+      about: t('messages.about'),
+      brief: t(messages.on ? 'messages.on' : 'messages.off'),
+      points: { good: [t('messages.good')], limits: [t('messages.plan'), t('messages.word')] },
+      ...messages,
     },
   ]
 }
