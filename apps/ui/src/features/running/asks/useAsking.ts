@@ -3,13 +3,11 @@ import type { CanvasBoard } from '../../../components/canvas/board'
 import type { Session } from '../model'
 import type { Selection } from '../nodes'
 import { isStill, watchMap } from '../useAnchor'
-import { askersOf, dropDraft, type Asker } from './model'
+import { askersOf, type Asker } from './model'
+import { answered, useSent } from './sent'
 
 /** What the user has put away. The line on the card brings it back. */
 const away = new Set<string>()
-/** Just answered. The next look no longer has it, unless the client did not take the answer. */
-const sent = new Set<string>()
-const patience = 10000
 
 export type Asking = {
   /** Without the questions that were just answered. */
@@ -32,12 +30,13 @@ export type Asking = {
 export function useAsking(all: Session[] | undefined, sel: Selection | undefined): Asking {
   const [turn, again] = useReducer((n: number) => n + 1, 0)
   const [wish, want] = useState<{ id: string }>()
+  const sent = useSent()
   const sessions = useMemo(
     () =>
       all?.some((s) => s.asks && sent.has(s.asks.id))
         ? all.map((s) => (s.asks && sent.has(s.asks.id) ? { ...s, asks: undefined } : s))
         : all,
-    [all, turn],
+    [all, sent],
   )
   const list = useMemo(() => askersOf(sessions ?? []), [sessions])
   // The details of a session show its question themselves.
@@ -72,14 +71,8 @@ export function useAsking(all: Session[] | undefined, sel: Selection | undefined
     again()
   }, [])
   const done = useCallback((ask: string) => {
-    dropDraft(ask)
-    sent.add(ask)
+    answered(ask)
     want(undefined)
-    again()
-    setTimeout(() => {
-      sent.delete(ask)
-      again()
-    }, patience)
   }, [])
   // What is not asked any more needs no memory.
   useEffect(() => {

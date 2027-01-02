@@ -1,4 +1,4 @@
-import type { LiveChoice } from '@fledgent/contracts'
+import type { LiveAnswer, LiveAsks, LiveChoice } from '@fledgent/contracts'
 import { toText, translateText, type Text } from '@fledgent/i18n'
 import { ArrowUpRight, MessagesSquare } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -27,9 +27,39 @@ export function AskForm({
   /** Opens everything that was said before. */
   talk?: () => void
 }) {
-  const { t } = useI18n()
   const { answer, openSession, fail } = useActs()
-  const { asks } = s
+  return (
+    <AnswerForm
+      asks={s.asks}
+      terminal={!!s.terminal}
+      answer={canAnswer(s) ? (answers) => answer(s, s.asks.id, answers) : undefined}
+      done={done}
+      fail={fail}
+      openSession={() => openSession(s)}
+      talk={talk}
+    />
+  )
+}
+
+/** Shared with Sessions, where the terminal is already open. */
+export function AnswerForm({
+  asks,
+  terminal,
+  answer,
+  done,
+  fail,
+  openSession,
+  talk,
+}: {
+  asks: LiveAsks
+  terminal: boolean
+  answer?: (answers: LiveAnswer[]) => Promise<unknown>
+  done: (ask: string) => void
+  fail: (error: unknown) => void
+  openSession?: () => void
+  talk?: () => void
+}) {
+  const { t } = useI18n()
   const [draft, write] = useState(() => draftOf(asks))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Text>()
@@ -40,7 +70,7 @@ export function AskForm({
       here.current = false
     }
   }, [])
-  const can = canAnswer(s)
+  const can = !!answer
   const many = asks.questions.length > 1
   const ready = can && !busy && canSend(asks, draft)
   function change(i: number, next: Draft) {
@@ -49,11 +79,11 @@ export function AskForm({
     write(all)
   }
   async function send() {
-    if (!ready) return
+    if (!ready || !answer) return
     setBusy(true)
     setProblem(undefined)
     try {
-      await answer(s, asks.id, answersOf(draft))
+      await answer(answersOf(draft))
       done(asks.id)
     } catch (e) {
       if (!here.current) return fail(e)
@@ -95,7 +125,7 @@ export function AskForm({
           />
         ))}
         {asks.message && <p className="askAbout">{t('running.askMessage')}</p>}
-        {!can && <p className="askAbout">{t(s.terminal ? 'running.askScreen' : 'running.askThere')}</p>}
+        {!can && <p className="askAbout">{t(terminal ? 'running.askScreen' : 'running.askThere')}</p>}
       </div>
       {problem && (
         <p className="askProblem" role="alert">
@@ -112,11 +142,11 @@ export function AskForm({
         {can && many && !problem && (
           <small>{t('running.askDone', { done: doneOf(draft), of: draft.length })}</small>
         )}
-        {(!can || problem) && (
+        {openSession && (!can || problem) && (
           <button
             type="button"
             className={can ? 'btn small' : 'btn small primary'}
-            onClick={() => openSession(s)}
+            onClick={openSession}
           >
             {t('running.openInSessions')}
             <ArrowUpRight />

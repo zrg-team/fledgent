@@ -82,7 +82,12 @@ export const OutsideRow = memo(function OutsideRow({
                 <OutsideState x={x} busy={busy} problem={problem} />
               ) : (
                 (!project || mood === 'waiting') && (
-                  <Says {...{ mood, title }} step={x.look?.doing} prompt={x.prompt} />
+                  <Says
+                    {...{ mood, title }}
+                    step={x.look?.doing}
+                    prompt={x.prompt}
+                    question={x.look?.asks?.questions[0]?.text}
+                  />
                 )
               )}
             </span>

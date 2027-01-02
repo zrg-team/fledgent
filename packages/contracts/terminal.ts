@@ -254,7 +254,7 @@ export type OpenShell = Pick<TerminalState, 'id' | 'since' | 'ended'> & {
 /** What an agent in a terminal does now, as far as its client records it. */
 export type TerminalLook = Pick<
   LiveSession,
-  'state' | 'since' | 'name' | 'title' | 'prompt' | 'doing' | 'model' | 'context' | 'window' | 'beat'
+  'state' | 'since' | 'name' | 'title' | 'prompt' | 'asks' | 'doing' | 'model' | 'context' | 'window' | 'beat'
 > & {
   /** The linked worktree it works in, by its branch. */
   tree?: string

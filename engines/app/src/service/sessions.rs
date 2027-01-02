@@ -1,6 +1,7 @@
 //! The agents in the terminals of the app, with what each of them does now.
 use super::{asks::Looked, Service};
 use crate::{
+    clients::dialog::Asks,
     fault,
     fault::Res,
     history::live::{Live, Ran, Session, Tree},
@@ -48,6 +49,7 @@ pub struct Look {
     pub title: Option<String>,
     #[serialize_always]
     pub prompt: Option<String>,
+    asks: Option<Asks>,
     doing: Box<RawValue>,
     #[serialize_always]
     model: Option<String>,
@@ -93,6 +95,7 @@ fn look_of(s: &Session, trees: &[Tree]) -> Look {
         name: s.name.clone(),
         title: s.title.clone(),
         prompt: s.prompt.clone(),
+        asks: s.asks.clone(),
         doing: s.doing.clone(),
         model: s.model.clone(),
         context: s.context,
@@ -461,6 +464,23 @@ mod tests {
         }
         // The client can correct a stale ID once the mapping is unambiguous.
         assert_eq!(in_terminal(&about, &seen[..3]).unwrap().key.as_deref(), Some("old"));
+    }
+    #[test]
+    fn a_terminal_keeps_the_choices_even_while_codex_continues() {
+        let asks = json!({
+            "id": "q1", "kind": "question", "message": true,
+            "title": null, "about": null, "text": null,
+            "questions": [{
+                "header": null, "text": "Which runtime?", "many": false, "own": true,
+                "options": [{"label": "VM", "about": null}, {"label": "Container", "about": null}]
+            }]
+        });
+        let s = session(json!({ "client": "codex", "terminal": "here", "asks": asks }));
+        let look = serde_json::to_value(look_of(&s, &[])).unwrap();
+        assert_eq!(look["state"], "working");
+        assert_eq!(look["asks"], asks);
+        let quiet = serde_json::to_value(look_of(&session(json!({})), &[])).unwrap();
+        assert!(quiet.get("asks").is_none());
     }
     #[test]
     fn a_look_leaves_out_where_commands_write() {

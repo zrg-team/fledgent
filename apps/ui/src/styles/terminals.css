@@ -1343,3 +1343,59 @@ button.tmId:is(:hover, :focus-visible) {
     display: none;
   }
 }
+
+/* Keep a question beside its terminal when there is room for both. */
+.tmDialogue {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.tmDialogue[hidden] {
+  display: none;
+}
+.tmAsk {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: none;
+  min-height: 0;
+  max-height: 54%;
+  border-top: 1px solid var(--hair2);
+  background: var(--nav);
+}
+.tmAskToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 13px;
+  color: var(--caution);
+  font-weight: 600;
+  text-align: left;
+}
+.tmAskToggle:hover {
+  background: var(--hover);
+}
+.tmAskToggle svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.tmAskToggle span {
+  flex: 1;
+}
+.tmAsk .askForm > footer:empty {
+  display: none;
+}
+@container pane (min-width: 1040px) {
+  .tmDialogue[data-open='true'] {
+    flex-direction: row;
+  }
+  .tmDialogue[data-open='true'] > .tmAsk {
+    width: clamp(360px, 32cqw, 480px);
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--hair2);
+  }
+}

@@ -25,6 +25,7 @@ import { LiveRail } from './MessageRail'
 import { MemberMark } from './MemberMark'
 import { leavesTalk, moodOf, nameOf } from './model'
 import { PaneTitle } from './Picker'
+import { SessionDialogue } from './SessionDialogue'
 import { roomFor } from './room'
 import { Tree } from './Tree'
 import { useAct } from './useAct'
@@ -167,24 +168,26 @@ export function Pane({
               <Conversation from={source} ended={!!x.ended} find={find} />
             </>
           )}
-          <div className="tmTalkBox" hidden={!!find.find}>
-            <Terminal
-              key={x.id}
-              id={x.id}
-              client={x.client}
-              label={title}
-              hidden={!!find.find}
-              active={active && !find.find}
-              files={files}
-              ended={(empty) => {
-                setEmpty(empty)
-                void terminals.refresh()
-              }}
-            />
-            {source && !find.find && !enlarge && (
-              <LiveRail key={source.key} from={source} jump={find.jump} ended={!!x.ended} />
-            )}
-          </div>
+          <SessionDialogue ctx={ctx} x={x} hidden={!!find.find} enlarge={enlarge}>
+            <div className="tmTalkBox">
+              <Terminal
+                key={x.id}
+                id={x.id}
+                client={x.client}
+                label={title}
+                hidden={!!find.find}
+                active={active && !find.find}
+                files={files}
+                ended={(empty) => {
+                  setEmpty(empty)
+                  void terminals.refresh()
+                }}
+              />
+              {source && !find.find && !enlarge && (
+                <LiveRail key={source.key} from={source} jump={find.jump} ended={!!x.ended} />
+              )}
+            </div>
+          </SessionDialogue>
         </>
       )}
       {x.ended && (

@@ -19,6 +19,7 @@ import { OutsideMark } from './Mark'
 import { keyOf, programOf, titleOf, worksOf } from './model'
 import { OutsideState, wanted } from './OutsideRow'
 import { PaneTitle } from './Picker'
+import { SessionDialogue } from './SessionDialogue'
 import { capital } from './Step'
 import type { Made } from './useMade'
 
@@ -74,12 +75,14 @@ export function OutsidePane({ ctx, x, made }: { ctx: Ctx; x: ElsewhereSession; m
           <MadeButton made={made} />
         </span>
       </header>
-      <Conversation
-        key={name}
-        from={source}
-        works={x.state === 'working' ? x.since : undefined}
-        find={find}
-      />
+      <SessionDialogue ctx={ctx} x={x}>
+        <Conversation
+          key={name}
+          from={source}
+          works={x.state === 'working' ? x.since : undefined}
+          find={find}
+        />
+      </SessionDialogue>
       {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
       <Locked
         client={x.client}

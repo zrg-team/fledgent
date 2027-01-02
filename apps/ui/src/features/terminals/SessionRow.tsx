@@ -26,6 +26,7 @@ export function Says({
   mood,
   step,
   prompt,
+  question,
   title,
   fresh,
   by,
@@ -33,6 +34,7 @@ export function Says({
   mood: Mood
   step?: NonNullable<AgentTerminal['look']>['doing']
   prompt?: string | null
+  question?: string
   title: string
   fresh?: boolean
   by?: string
@@ -56,14 +58,19 @@ export function Says({
   const asked = prompt && prompt !== title ? prompt : undefined
   const text =
     mood === 'waiting'
-      ? (about ?? asked ?? t('terminals.waitsForYou'))
+      ? (question ?? about ?? asked ?? t('terminals.waitsForYou'))
       : works
         ? (about ?? t('running.thinking'))
         : fresh
           ? [t('terminals.answered'), asked].filter(Boolean).join(' · ')
           : (asked ?? t(`terminals.mood_${mood}`))
   return (
-    <span className="slSays" data-mood={mood} data-fresh={fresh} title={step?.label || text}>
+    <span
+      className="slSays"
+      data-mood={mood}
+      data-fresh={fresh}
+      title={mood === 'waiting' ? text : step?.label || text}
+    >
       {Icon && <Icon />}
       <span className="cut">
         {by && by + ' · '}
@@ -123,6 +130,7 @@ export const SessionRow = memo(function SessionRow({
                 {...{ mood, title, fresh }}
                 step={x.look?.doing}
                 prompt={x.look?.prompt}
+                question={x.look?.asks?.questions[0]?.text}
                 by={x.memberName ? x.memberName + ' · ' + names[x.client] : x.run && 'Fledgent'}
               />
               <Facts look={x.look} />

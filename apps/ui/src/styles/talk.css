@@ -17,9 +17,6 @@
   min-width: 0;
   min-height: 0;
 }
-.tmTalkBox[hidden] {
-  display: none;
-}
 .tmTalkBox > .terminalBox {
   min-width: 0;
 }

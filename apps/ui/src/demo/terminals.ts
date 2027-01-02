@@ -120,7 +120,7 @@ function lookOf(x: Sample, sessions: LiveSession[]): AgentTerminal['look'] {
   const about = { state, since, name, title, prompt, doing, model, context, window, beat }
   const known = ['agent', 'command', 'monitor']
   return {
-    ...{ ...about, last },
+    ...{ ...about, last, asks: s.asks },
     ...(s.branch && s.tree && { tree: s.branch }),
     tasks: tasks.map(({ steps: _, output: __, tree, ...t }) => ({
       ...t,
