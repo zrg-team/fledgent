@@ -14,6 +14,7 @@ const program = path.resolve('dist/fledgent-tray' + (windows ? '.exe' : ''))
 const words = {
   open: 'Open Fledgent',
   quit: 'Quit',
+  chat: 'Team chat',
   waiting: '{title} needs you',
   working: ['1 session is working', '{count} sessions are working'],
   news: { waiting: 'Needs your answer', done: 'Has finished', failed: 'Closed with an error' },

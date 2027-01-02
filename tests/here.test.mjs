@@ -139,8 +139,8 @@ const allowed = [
   ['features/guides/model.ts', /guide\.names|file\.clients/, 'names of files, and who reads one'],
   [
     'features/memory/model.ts',
-    /list\.includes|count\[c\]|readerOf/,
-    'the order of a list that was asked',
+    /list\.includes|count\[c\]|readerOf|^\[\.\.\.clients, you\]$/,
+    'the order of a list that was asked, and only who has written something is shown',
   ],
   ['features/memory/MemoryDetails.tsx', /here\.includes/, 'who knows it, and who is here'],
   ['features/memory/tidy/model.ts', /./, 'whose memories there are'],

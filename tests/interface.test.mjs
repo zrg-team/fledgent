@@ -312,11 +312,13 @@ test('a memory does not say its title twice', async () => {
   assert.equal(below('Prices', 'They are in cents.'), 'They are in cents.')
   assert.ok(isCut('Prices are in…', 'Prices are in cents, never in dollars.'))
   assert.equal(goesOn('Prices are in…', 'Prices are in cents.'), '… cents.')
-  const m = { kind: 'project', place: 'shop', clients: ['codex'], at: Date.now(), reach: 'list' }
+  // The filter asks who has written it, and no longer who reads it.
+  const m = { kind: 'project', place: 'shop', from: 'codex', at: Date.now(), reach: 'list' }
   assert.ok(fits(m, everything))
   assert.ok(fits(m, { ...everything, sort: 'new', client: 'codex' }))
   assert.ok(!fits(m, { ...everything, sort: 'check' }))
   assert.ok(!fits(m, { ...everything, client: 'claude' }))
+  assert.ok(fits({ ...m, from: undefined }, { ...everything, client: 'you' }))
   // What no member has noted for itself is for the project. No choice is all of them.
   const mine = { ...m, member: 'm-lens' }
   assert.ok(fits(m, { ...everything, members: ['everyone'] }) && fits(mine, everything))

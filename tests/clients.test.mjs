@@ -43,6 +43,12 @@ const allowed = [
   ['engines/app/src/service/learn.rs', /unwrap_or\(Client::Claude\)/, 'from before there was a choice'],
   ['scripts/landing-film/scenes.js', /^Codex$/, 'a film in which a project changes its client'],
   ['engines/freehand/__main__.py', /^claude$/, 'sessions from before an update'],
+  ...['*', 'src/*', 'src/runtime/*', 'test/*'].map((file) => [
+    'apps/web/' + file,
+    /opencode/i,
+    'the browser version brings one client along, see docs/WEB.md',
+  ]),
+  ['apps/web/test/*', /^(Claude Code|Codex)$/, 'the others can only be used on the desktop'],
 ]
 test('no shared code names a client', async () => {
   const { clients, clientFacts } = await load("export * from '@fledgent/contracts'")
