@@ -26,7 +26,7 @@ Write them once, and every session that you start in Fledgent gets them, in ever
 
 ### Also new
 
-- 💬 **Agents write to each other.** One session tells another what it needs to know, also from Claude Code to Codex or OpenCode. Turn it on under **Features → Messages between sessions**.
+- 💬 **Agents write to each other.** One session tells another what it needs to know, also from Claude Code to Codex or OpenCode. Turn it on under **Features → Messages between sessions**. From each message you can open both sessions, right where it was sent and where it arrived.
 - 📁 **Work with files right in Files.** Create, rename, move, copy and delete them, also with drag and drop. Names that start with a dot are in the list now.
 - 📈 **See how the work with your agents goes.** **Productivity** shows sessions, how often checks ran and passed, and finished tasks, for one project or for all.
 - ⏰ **See when a schedule runs next.** **Running** shows the next times and a countdown right on the map.
