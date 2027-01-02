@@ -28,7 +28,7 @@ export function usageOf({ agents, rates = [] }: Snapshot): Usage {
   const rows = recent(30).flatMap((day, i) =>
     places.flatMap((place, n) =>
       clients.map((client, j): UsageRow => {
-        const scale = Math.round((factors[i] + ((i * 3 + j * 7) % 5)) * (4 - n) * (4 - j))
+        const scale = Math.round((factors[i] + ((i * 3 + j * 7) % 5)) * (4 - n) * Math.max(1, 4 - j))
         const own = n === 0 && i % 6 === 2
         const row = {
           input: scale * 1302,
@@ -37,7 +37,7 @@ export function usageOf({ agents, rates = [] }: Snapshot): Usage {
           write: j === 0 ? scale * 153 : 0,
           long: 0,
         }
-        const model = sampleModels[j]
+        const model = sampleModels[j] ?? client
         const rate = rates.find((r) => r.client === client && r.model === model)
         const priced = rate
           ? (['input', 'output', 'read', 'write'] as const).reduce((n, k) => n + row[k] * rate[k], 0) /
@@ -94,7 +94,7 @@ export function usageOf({ agents, rates = [] }: Snapshot): Usage {
         client: 'claude',
         name: 'Max',
         windows: [limit('claude', 300, 38, 2, 63), limit('claude', 10080, 54, 61, 85)],
-        credit: { currency: 'USD', used: 3.2, limit: 20, balance: null, unlimited: false },
+        credit: { currency: 'USD', used: 3.2, limit: 20, balance: 16.8, unlimited: false },
       },
       {
         ...plan,

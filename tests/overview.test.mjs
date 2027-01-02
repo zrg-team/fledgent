@@ -12,9 +12,11 @@ const { outputFiles } = await build({
       "import { StatePill } from './features/grown/Rail'",
       "import { ErrorNotice } from './app/ErrorNotice'",
       "import { Projects } from './features/projects/Projects'",
+      "import { Allowance, WorkCount } from './features/clients/ClientHealth'",
+      "export { taskIndex, workload } from './features/clients/work'",
       "import { AgentNode } from './features/grown/AgentNode'",
       'export const draw = (node, props) => {',
-      '  const Component = { warning: SkillWarning, pill: StatePill, error: ErrorNotice, projects: Projects }[node] ?? AgentNode',
+      '  const Component = { Allowance, WorkCount, warning: SkillWarning, pill: StatePill, error: ErrorNotice, projects: Projects }[node] ?? AgentNode',
       '  return renderToStaticMarkup(<I18nProvider><Component {...props}/></I18nProvider>)',
       '}',
       "export * from './features/grown/growing'",
@@ -43,6 +45,8 @@ const { outputFiles } = await build({
   write: false,
 })
 const {
+  taskIndex,
+  workload,
   createTranslator,
   draw,
   endsOf,
@@ -313,4 +317,45 @@ test('a refused change, such as an undo to 13 skills, offers the choice beside t
   const error = { code: 'skillCompatibility', text: 'No room' }
   assert.match(draw('error', { error, clear() {}, allow() {} }), /Allow more than 12 skills/)
   assert.doesNotMatch(draw('error', { error: 'Other', clear() {}, allow() {} }), /Allow more/)
+})
+
+test('each client counts a shared task once across several linked runs and resumes', () => {
+  const first = { client: 'codex', id: 'a', key: 'one' }
+  const second = { client: 'codex', id: 'b' }
+  const other = { client: 'claude', id: 'a', key: 'one' }
+  const index = taskIndex([
+    { name: 'shared', runs: [first, second, other] },
+    { name: 'resumed', runs: [first] },
+    { name: 'old', runs: [{ client: 'claude', id: 'old' }] },
+    { name: 'assigned', owners: ['codex'], runs: [] },
+  ])
+  const counts = workload(index, [
+    { ...first, terminal: 'new', state: 'working' },
+    { ...second, terminal: 'b', state: 'waiting' },
+    { ...other, state: 'idle' },
+    { client: 'claude', terminal: 'unrelated', state: 'working' },
+  ])
+  assert.deepEqual(counts.codex, { total: 2, active: 2, sessions: 2 })
+  assert.deepEqual(counts.claude, { total: 2, active: 0, sessions: 2 })
+  assert.deepEqual(counts.opencode, { total: 0, active: 0, sessions: 0 })
+  const show = (status) => draw('WorkCount', { c: 'codex', work: { status, live: true, counts } })
+  assert.match(show('ready'), /2 tasks.*2 active.*2 sessions/)
+  assert.match(show('off'), /Tasks is off.*2 sessions/)
+  assert.doesNotMatch(show('loading') + show('error'), /\d+ tasks/)
+})
+
+test('client health shows credit alongside current limits and distinguishes zero from unavailable', () => {
+  const now = Date.now()
+  const plan = { client: 'codex', asks: true, at: now }
+  const show = (part, asking = false) =>
+    draw('Allowance', { c: plan.client, plans: [{ ...plan, ...part }], asking, ctx: {} })
+  const week = { minutes: 10080, resets: now + 60000, used: 73 }
+  const credit = { currency: 'USD', balance: 0, unlimited: false }
+  assert.match(show({ windows: [week], credit }), /Weekly.*27\.0% left.*Extra credit.*\$0.* left/)
+  assert.match(show({ windows: [{ ...week, used: 101 }] }), /0\.0% left/)
+  assert.match(show({ windows: [week], failed: true }), /As of/)
+  assert.match(show({ credit: { unlimited: true } }), /Unlimited/)
+  assert.match(show({ windows: [{ ...week, used: null }] }, true), /Checking/)
+  assert.match(show({ windows: [{ ...week, resets: now - 1 }] }), /Credit unavailable/)
+  assert.match(show({ asks: false }, true), /Credit unavailable/)
 })

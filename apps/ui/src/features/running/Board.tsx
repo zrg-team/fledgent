@@ -8,12 +8,15 @@ import type {
 } from '@fledgent/contracts'
 import { ChevronDown } from 'lucide-react'
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import type { Ctx } from '../../app/context'
 import { keyOf, type CanvasBoard, type Link } from '../../components/canvas/board'
 import { Canvas } from '../../components/canvas/Canvas'
 import type { Flow } from '../../components/canvas/Lights'
 import { port, useAwake, usePorts, useStill } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useShared } from '../../lib/useSteady'
+import { connected } from '../overview/model'
+import { Empty } from './Empty'
 import { AskPopover } from './asks/AskPopover'
 import { useShown, type Asking } from './asks/useAsking'
 import type { Usual } from './effort'
@@ -44,8 +47,8 @@ import { FilesNode, ServersNode } from './QuietNodes'
 import { TaskNode } from './TaskNode'
 
 type Props = {
-  agent: string
-  root: string
+  ctx: Ctx
+  empty: boolean
   news: {
     live: Live
     sessions: Session[]
@@ -79,8 +82,8 @@ function chosenPort(sel?: Selection) {
 
 /** The project feeds the host applications. Each session appears once, inside its actual checkout. */
 export const Board = memo(function Board({
-  agent,
-  root,
+  ctx,
+  empty,
   news,
   usual,
   board,
@@ -90,6 +93,12 @@ export const Board = memo(function Board({
   open,
 }: Props) {
   const { t } = useI18n()
+  const { root } = ctx.a
+  const clients = useShared(connected(ctx.a))
+  const [folded, fold] = useState('')
+  const list = clients.join()
+  const collapsed = !!list && list === folded
+  const toggleClients = useCallback(() => fold((old) => (old === list ? '' : list)), [list])
   const { live, sessions: all, containers, builds, services, source } = useStill(board, news)
   // The current result may be a task that started after its row went off screen.
   const owner = matches?.current?.session
@@ -163,7 +172,7 @@ export const Board = memo(function Board({
   const runs = hasBuilds(builds)
   const hasSource = !!source?.system
   const others = [!!live.programs.length, boxes, runs, !!services.length, hasSource]
-  usePorts(board, chosenPort(sel), shape, hosts, places, ...others)
+  usePorts(board, chosenPort(sel), shape, hosts, places, list, collapsed, ...others)
   useLayoutEffect(() => {
     board.pointing.filter(
       matches?.hits.map((hit) => hit.id),
@@ -219,10 +228,12 @@ export const Board = memo(function Board({
   return (
     <Canvas board={board} label={t('running.region')} name="rnBoard" flow={flow} overlay={overlay}>
       <Places
-        {...{ agent, root, live, hosts, containers, builds, services, source, open }}
+        {...{ ctx, clients, collapsed, live, hosts, containers, builds, services, source, open }}
+        toggle={toggleClients}
         sessions={all}
       />
       <div className="rnGroups">
+        {empty && <Empty ctx={ctx} />}
         {hasSource && (
           <SourceNode {...{ root, port, open }} seen={source} sessions={all} runs={builds?.runs} />
         )}

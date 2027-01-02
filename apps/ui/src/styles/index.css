@@ -49,6 +49,7 @@
 @import './running.css';
 @import './overview.css';
 @import './summary.css';
+@import './clientHealth.css';
 @import '@xterm/xterm/css/xterm.css';
 @import './terminal.css';
 @import './terminals.css';

@@ -121,7 +121,13 @@ export const overview: Translated<'overview'> = {
   after: 'Có skill',
   noSkillsYet:
     'Dự án viết skill từ những gì lặp lại trong các phiên, hoặc từ một tài liệu. Một client kiểm tra skill đó, và skill được phát hành nếu câu trả lời tốt hơn.',
+  clientTasks: '{count} công việc',
+  activeTasks: '{count} đang chạy',
+  linkedTasks:
+    'Công việc của dự án có phiên của client này. Số đang chạy gồm cả những việc đang chờ trả lời.',
+  noCredit: 'Chưa có thông tin hạn mức',
   addClient: 'Thêm client',
+  allClientsAdded: 'Đã thiết lập tất cả client hiện có',
   noClient: 'Chưa có client nào làm việc với dự án này.',
   older: 'Profile đã cũ',
   updateProfile: 'Cập nhật profile dự án trong {path}',

@@ -34,6 +34,8 @@ import { inUse } from '../../lib/ways'
 import { eventDetail } from '../activity/eventDetail'
 import { aboutKind } from '../activity/kinds'
 import { AgentAvatar } from '../agents/AgentAvatars'
+import { ClientHealth } from '../clients/ClientHealth'
+import { useClientWork } from '../clients/useClientWork'
 import { money } from '../costs/model'
 import { countOn, useFeatures } from '../features/useFeatures'
 import { waitsIn } from '../memory/tidy/model'
@@ -45,7 +47,7 @@ import { runs as isOn } from '../running/runs'
 import { useContainers } from '../running/useContainers'
 import { showLive } from '../terminals/seen'
 import { Thumb } from './Glance'
-import { connected, hurdle, hurdles, type Reveal } from './model'
+import { connected, type Reveal } from './model'
 import { Days } from './pictures'
 import { SummarySection } from './SummarySection'
 import { TaskSummary } from './TaskSummary'
@@ -62,14 +64,22 @@ type Props = Project & {
 
 export function Summary(props: Props) {
   const { ctx, whole, now } = props
+  const board = useClientWork(ctx.a.id, whole.runs)
   return (
     <main className="summaryPage">
       <div className="projectSummary">
         <ProjectHeader ctx={ctx} whole={whole} />
         <Attention {...props} />
+        <ClientHealth
+          ctx={ctx}
+          work={board.work}
+          plans={whole.plans}
+          asking={whole.asking}
+          reveal={props.reveal}
+        />
         <div className="summaryGrid">
           <Sessions ctx={ctx} whole={whole} now={now} />
-          <TaskSummary ctx={ctx} />
+          <TaskSummary ctx={ctx} board={board} />
           <LatestResults ctx={ctx} whole={whole} />
           <RecentActivity ctx={ctx} />
           <Resources {...props} />
@@ -373,27 +383,6 @@ function Resources({ ctx, whole, guides, reveal, look, autoSync }: Props) {
         {link(ToggleRight, t('app.page_features'), t('features.count', countOn(features)), () =>
           go('features'),
         )}
-      </section>
-      <section>
-        <h2>{t('overview.clients')}</h2>
-        {!own.length && (
-          <button className="summaryLink" onClick={() => reveal(['in-clients'], 'clients')}>
-            {t('overview.addClient')}
-            <ChevronRight />
-          </button>
-        )}
-        {own.map((c) => {
-          const why = hurdle(a, c)
-          return (
-            <button className="summaryLink" key={c} onClick={() => reveal(['client-' + c], 'dest-' + c)}>
-              <Logo index={clients.indexOf(c)} />
-              <span>{names[c]}</span>
-              <small data-tone={why ? 'ask' : undefined}>
-                {t(why ? hurdles[why] : 'common.state_ready')}
-              </small>
-            </button>
-          )
-        })}
         {!!gaps && (
           <button
             className="summaryLink"

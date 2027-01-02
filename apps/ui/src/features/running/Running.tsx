@@ -3,7 +3,7 @@ import { translateText } from '@fledgent/i18n'
 import { Container } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { Ctx } from '../../app/context'
-import { port, useBoard } from '../../components/canvas/useBoard'
+import { useBoard } from '../../components/canvas/useBoard'
 import { Notice } from '../../components/Notice'
 import { PageBar } from '../../components/PageBar'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -16,7 +16,6 @@ import { useTeam } from '../team/store'
 import { queuedAnswers, withMembers } from './team'
 import { Board } from './Board'
 import { Details } from './Details'
-import { Empty } from './Empty'
 import { ActsContext, useMakeActs } from './acts'
 import { useAsking } from './asks/useAsking'
 import type { Selection } from './nodes'
@@ -28,7 +27,6 @@ import { servicesOf } from './services'
 import { useBuilds } from './useBuilds'
 import { useContainers } from './useContainers'
 import { useKept } from './useKept'
-import { SourceNode } from './SourceNode'
 import { useSource } from './useSource'
 import { useUsual, useWork } from './useWork'
 
@@ -72,7 +70,7 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
   const boxes = !!containers?.containers.length
   // Runs that are over are no reason to hide how an agent is started.
   const busy = !!builds && frontOf(builds).length > 0
-  const hasMap = !!news && !!(news.sessions.length || news.live.programs.length || boxes || busy)
+  const hasWork = !!news && !!(news.sessions.length || news.live.programs.length || boxes || busy)
   const close = useCallback(() => open(undefined), [])
 
   return (
@@ -88,7 +86,7 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
           )
         }
       >
-        {hasMap && <RunningSearch key={id} root={ctx.a.root} {...news} show={show} />}
+        {hasWork && <RunningSearch key={id} root={ctx.a.root} {...news} show={show} />}
       </PageBar>
       {!!team.members.length && <TeamApprovals project={id} />}
       {!!queued.length && (
@@ -113,36 +111,16 @@ export const Running = memo(function Running({ ctx, now }: { ctx: Ctx; now: Live
           })}
         </Notice>
       )}
-      {live &&
-        sessions &&
-        !sessions.length &&
-        !live.programs.length &&
-        !boxes &&
-        !busy &&
-        !queued.length &&
-        !now.problem &&
-        !live.unread.length && <Empty ctx={ctx} />}
       {containers?.problem && containers.file && (
         <p className="rnHint" role="status">
           <Container />
           {t(`containers.${containers.problem}`, { file: containers.file })}
         </p>
       )}
-      {/* After the agents have stopped, their work can still wait to be committed. */}
-      {live && sessions && !hasMap && !!source?.places.length && (
-        <div className="rnLone">
-          <SourceNode
-            {...{ sessions, port, open }}
-            root={ctx.a.root}
-            seen={source}
-            runs={builds?.runs}
-          />
-        </div>
-      )}
-      {hasMap && (
+      {news && (
         <Board
-          agent={ctx.a.id}
-          root={ctx.a.root}
+          ctx={ctx}
+          empty={!hasWork && !queued.length && !now.problem && !news.live.unread.length}
           news={news}
           usual={usual}
           board={board}

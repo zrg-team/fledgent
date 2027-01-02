@@ -1,0 +1,110 @@
+/* A bounded list leaves the rest of Summary reachable even with many clients. */
+.clientHealth {
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.clientHealth > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.clientList {
+  max-height: min(32vh, 360px);
+  overflow: auto;
+}
+.clientList > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 0 7px 5px;
+  border-top: 1px solid var(--hair2);
+}
+.clientIdentity > :is(button, strong) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--ink);
+}
+.clientIdentity small {
+  font-weight: 400;
+}
+.clientIdentity button,
+.clientAllowance {
+  justify-content: flex-start;
+  margin-left: -5px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  text-align: left;
+}
+.clientIdentity button:hover,
+.clientAllowance:hover {
+  background: var(--hov);
+}
+.clientWork b {
+  font-weight: inherit;
+}
+.clientWork [data-active] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.clientAllowance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.clientAllowance b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.clientAllowance[data-old] b {
+  color: inherit;
+}
+.clientIdentity [data-warning],
+.clientAllowance [data-warning] b {
+  color: var(--caution);
+}
+
+.clientMenu {
+  max-height: min(65vh, 440px);
+  overflow: auto;
+}
+.clientMenu button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.clientInstall {
+  width: min(840px, 100%);
+  container: ob / inline-size;
+}
+@container summary (max-width: 850px) {
+  .clientList > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+  .clientList .clientAllowance {
+    grid-column: 1/-1;
+  }
+}
+@container summary (max-width: 540px) {
+  .clientList > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container clientNodes (min-width: 460px) {
+  .node.rnClient {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    align-items: center;
+    column-gap: 12px;
+  }
+  .rnClient .clientAllowance {
+    grid-column: 1/-1;
+  }
+}

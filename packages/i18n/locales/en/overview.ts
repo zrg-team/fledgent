@@ -119,7 +119,13 @@ export const overview = {
   after: 'With it',
   noSkillsYet:
     'Your project writes a skill from what comes back in your sessions, or from a document. A client tests it, and it is published if the answers get better.',
+  clientTasks: { one: '{count} task', other: '{count} tasks' },
+  activeTasks: '{count} active',
+  linkedTasks:
+    'Tasks linked to this client in this project. Active tasks are working or waiting for a reply.',
+  noCredit: 'Credit unavailable',
   addClient: 'Add a client',
+  allClientsAdded: 'All available clients are set up',
   noClient: 'No client works with this project yet.',
   older: 'Profile out of date',
   updateProfile: 'Update the project profile in {path}',

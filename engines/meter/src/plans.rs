@@ -131,6 +131,14 @@ impl Window {
 
 impl Plan {
     fn settle(&mut self, now: i64) {
+        // Some clients report only the spending cap and what has been spent.
+        if let Some(credit) = &mut self.credit {
+            if let (false, None, Some(cap), Some(used)) =
+                (credit.unlimited, credit.balance, credit.limit, credit.used)
+            {
+                credit.balance = Some((cap - used).max(0.0));
+            }
+        }
         if let Some(at) = self.at {
             self.windows.iter_mut().for_each(|w| w.settle(at, now));
         }
@@ -216,6 +224,21 @@ mod tests {
             resets: Some(10 * HOUR),
             ..Default::default()
         }
+    }
+    #[test]
+    fn remaining_credit_prefers_the_reported_balance() {
+        let left = |balance, unlimited, used| {
+            let credit =
+                Credit { limit: Some(20.0), used, balance, unlimited, ..Default::default() };
+            let mut plan = Plan { credit: Some(credit), ..Default::default() };
+            plan.settle(HOUR);
+            plan.credit.unwrap().balance
+        };
+        assert_eq!(left(None, false, Some(2.5)), Some(17.5));
+        assert_eq!(left(None, false, Some(23.0)), Some(0.0));
+        assert_eq!(left(Some(9.0), false, Some(2.5)), Some(9.0));
+        assert_eq!(left(None, false, None), None);
+        assert_eq!(left(None, true, Some(2.5)), None);
     }
     #[test]
     fn pace_shows_when_a_limit_runs_out() {

@@ -1,5 +1,5 @@
-import { totals, type Client, type PlanWindow, type UsageRow } from '@fledgent/contracts'
-import type { Format } from '@fledgent/i18n'
+import { totals, type Client, type Plan, type PlanWindow, type UsageRow } from '@fledgent/contracts'
+import type { Format, Translator } from '@fledgent/i18n'
 
 export type Totals = ReturnType<typeof totals>
 
@@ -33,6 +33,29 @@ const stops = (w?: PlanWindow) =>
 export const byUrgency = (a?: PlanWindow, b?: PlanWindow) => {
   const [x, y] = [stops(a), stops(b)]
   return x === y ? (b?.used ?? -1) - (a?.used ?? -1) : x - y
+}
+
+/** Keep compact project figures consistent with the subscription details. */
+export const planIsOld = (at: number | null) => !!at && Date.now() - at > 45 * 60000
+
+export function limitName(w: PlanWindow, t: Translator, fmt: Format) {
+  const span =
+    w.minutes === null
+      ? t('costs.limit')
+      : w.minutes === 7 * 24 * 60
+        ? t('costs.limitWeek')
+        : w.minutes % 1440 === 0
+          ? t('costs.limitDays', { count: w.minutes / 1440 })
+          : fmt.duration(w.minutes * 60)
+  return w.scope ? span + ' · ' + w.scope : span
+}
+
+export const remaining = (used: number, t: Translator, fmt: Format) =>
+  t('costs.limitLeft', { percent: fmt.percent(Math.max(0, 100 - used) / 100) })
+
+export function creditAmount(credit: NonNullable<Plan['credit']>, n: number, fmt: Format) {
+  const { currency } = credit
+  return currency === 'USD' ? fmt.usd(n) : [fmt.number(n), currency].filter(Boolean).join(' ')
 }
 
 /** The ways to group the table. */

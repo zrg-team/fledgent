@@ -713,6 +713,7 @@ export function simulate(r: Request) {
     a.version++
   }
   for (const a of db.agents) {
+    a.available = each(isInstalled)
     a.scan.candidates = structuredClone([...a.policy.automatic, ...a.policy.checks])
     sampleLearned(a)
   }

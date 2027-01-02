@@ -336,16 +336,6 @@
   margin-right: 8px;
   color: var(--muted);
 }
-/* Clients that could be added. */
-.whOthers {
-  display: grid;
-  gap: 2px;
-  padding: 6px;
-  animation: whIn 0.24s var(--ease);
-}
-.whOthers .cut {
-  flex: 1;
-}
 .whHead > em b {
   color: var(--ink);
   font-weight: 600;
@@ -572,6 +562,16 @@
   margin: 0 5px -2px 0;
   color: var(--accent);
   stroke-width: 2.8;
+}
+.whClientHealth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 0 14px 9px 44px;
+  font-variant-numeric: tabular-nums;
+}
+.whClientHealth .clientAllowance {
+  gap: 2px 10px;
 }
 .whFacts {
   padding-left: 44px;

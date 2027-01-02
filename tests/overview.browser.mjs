@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const preview = pathToFileURL(resolve('dist/preview.html')).href
 
-async function open(t, locale = 'en-US') {
+async function open(t, locale = 'en-US', hash = '') {
   const browser = await chromium.launch()
   const page = await browser.newPage({ locale, viewport: { width: 1366, height: 768 } })
   const errors = []
@@ -18,7 +18,7 @@ async function open(t, locale = 'en-US') {
     assert.deepEqual(errors, [])
   })
   page.setDefaultTimeout(7500)
-  await page.goto(preview)
+  await page.goto(preview + hash)
   await page.locator('.sideAgents .sideItem').first().click()
   await page.locator('#agentTab-home[aria-selected=true]').waitFor()
   await page.locator('.summaryProject').waitFor()
@@ -146,4 +146,63 @@ test('narrow Vietnamese summary keeps the project and map controls in reach', as
   assert.ok(await page.locator('.barRest').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await page.getByRole('button', { name: 'Tóm tắt', exact: true }).click()
   await page.locator('.summaryProject').waitFor()
+})
+
+test('Client health agrees across Summary, the existing map rows and Running nodes', async (t) => {
+  const page = await open(t)
+  const section = page.locator('.clientHealth')
+  const add = section.getByRole('button', { name: 'Add a client' })
+  await section.getByText('$16.80 left').waitFor()
+  assert.match(await section.locator('[data-client=codex]').innerText(), /29\.0% left/)
+  await add.click()
+  const available = page.getByRole('menuitem', { name: /OpenCode/ })
+  await available.waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('#agentTab-running').click()
+  const nodes = page.locator('.rnBoard .rnClient')
+  const project = page.locator('.rnPlace')
+  await nodes.getByText('$16.80 left').waitFor()
+  assert.equal(await section.count(), 0)
+  const wire = (c) =>
+    page
+      .locator('.rnBoard path[data-wire="folder-client:' + c + '"][d]')
+      .first()
+      .waitFor({ state: 'attached' })
+  await wire('codex')
+  const toggle = project.locator('.rnClientTools > button').first()
+  await toggle.click()
+  assert.equal(await nodes.count(), 0)
+  await project.getByRole('button', { name: 'Add a client' }).click()
+  await available.click()
+  await page.locator('.rnClient[data-client=opencode]').getByText('Credit unavailable').waitFor()
+  await wire('opencode')
+  await page.locator('#agentTab-home').click()
+  await page.locator('.summaryPage .clientHealth [data-client=opencode]').waitFor()
+  await section.locator('[data-client=claude] .clientIdentity button').click()
+  const clients = page.locator('[data-move=clients]')
+  await clients.locator('[data-port=dest-claude] .whFacts').waitFor()
+  assert.equal(await clients.count(), 1)
+  assert.equal(await page.locator('.clientHealth').count(), 0)
+  for (const mode of ['Compact', 'Details']) {
+    await page.getByRole('button', { name: mode, exact: true }).click()
+    await clients.locator('[data-port=dest-claude]').getByText('$16.80 left').waitFor()
+    await clients.locator('[data-port=dest-opencode]').getByText('Credit unavailable').waitFor()
+    await clients.locator('[data-port=dest-codex] .clientWork').waitFor()
+    assert.match(await clients.locator('[data-port=dest-codex]').innerText(), /29\.0% left/)
+  }
+  await clients.getByText('29.0% left').click()
+  await page.locator('.limits').waitFor()
+})
+
+test('add a missing client to this project using the sample installer', async (t) => {
+  const page = await open(t, 'en-US', '#only=codex')
+  await page.getByRole('button', { name: 'Add a client' }).click()
+  await page.getByRole('menuitem', { name: 'Install OpenCode' }).click()
+  const setup = page.getByRole('dialog', { name: 'Install OpenCode' })
+  await setup.getByRole('button', { name: 'Set up OpenCode' }).click()
+  await setup.getByRole('button', { name: 'Sign in later' }).click()
+  await page.locator('.clientHealth [data-client=opencode]').getByText('Installed').waitFor()
+  await page.getByRole('button', { name: 'Add a client' }).click()
+  await page.getByRole('menuitem', { name: 'Install Claude Code' }).waitFor()
+  assert.equal(await page.getByRole('menuitem', { name: /OpenCode/ }).count(), 0)
 })

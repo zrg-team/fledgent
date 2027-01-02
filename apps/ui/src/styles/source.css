@@ -158,12 +158,6 @@
   }
 }
 
-/* Without a map it stands alone below the words of the empty page. */
-.rnLone {
-  flex: none;
-  padding: 0 14px 14px;
-}
-
 /* Its details */
 .rowList.rnFiles .rnFile > small + .rnCount {
   flex: none;

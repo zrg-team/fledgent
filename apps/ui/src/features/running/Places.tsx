@@ -1,7 +1,16 @@
-import type { Live, LiveBuilds, LiveContainers, LiveService, LiveSource } from '@fledgent/contracts'
+import type {
+  Client,
+  Live,
+  LiveBuilds,
+  LiveContainers,
+  LiveService,
+  LiveSource,
+  Plan,
+} from '@fledgent/contracts'
 import {
   AppWindow,
   Bot,
+  ChevronDown,
   CodeXml,
   Folder,
   FolderGit2,
@@ -9,12 +18,18 @@ import {
   Monitor,
   SquareTerminal,
 } from 'lucide-react'
-import { memo } from 'react'
+import { memo, useState } from 'react'
+import type { Ctx } from '../../app/context'
 import { Bit } from '../../components/Bit'
 import { port } from '../../components/canvas/useBoard'
 import { useI18n } from '../../i18n/I18nProvider'
 import { lastPart } from '../../lib/paths'
 import { AgentAvatar } from '../agents/AgentAvatars'
+import { AddClient } from '../clients/AddClient'
+import { ClientInfo } from '../clients/ClientHealth'
+import { useClientWork } from '../clients/useClientWork'
+import { useProjectRuns } from '../clients/useProjectRuns'
+import { useLimits } from '../costs/useLimits'
 import { hasBuilds } from './builds'
 import { morePort, type Host, type Place } from './groups'
 import type { Session } from './model'
@@ -22,8 +37,10 @@ import { buildsPort, containersPort, servicesPort, sourcePort, type Open } from 
 import { wholeOf } from './resources'
 
 type Props = {
-  agent: string
-  root: string
+  ctx: Ctx
+  clients: Client[]
+  collapsed: boolean
+  toggle: () => void
   live: Live
   sessions: Session[]
   hosts: Host[]
@@ -40,8 +57,10 @@ const full = (percent: number) => ({
 
 /** Project totals include all checkouts, Fledgent runs and independent programs. */
 export const Places = memo(function Places({
-  agent,
-  root,
+  ctx,
+  clients,
+  collapsed,
+  toggle,
   live,
   sessions,
   hosts,
@@ -52,9 +71,11 @@ export const Places = memo(function Places({
   open,
 }: Props) {
   const { t, fmt } = useI18n()
+  const { id: agent, root } = ctx.a
   const all = wholeOf(live, sessions, containers)
   const known = all.count > 0 || all.memory > 0
   const to = hosts.map((host) => host.id)
+  if (!collapsed) to.push(...clients.map(clientPort))
   if (source?.system) to.push(sourcePort + '~')
   if (hasBuilds(builds)) to.push(buildsPort + '~')
   if (containers?.containers.length) to.push(containersPort + '~')
@@ -62,37 +83,47 @@ export const Places = memo(function Places({
   if (live.programs.length) to.push('outside~')
   return (
     <>
-      <div className="rnPlaces">
-        <button
-          className="node rnPlace"
-          {...port('folder', to.join(' '))}
-          data-move="folder"
-          onClick={() => open({ pane: 'folder' })}
-        >
-          <i className="rnOrigin" data-anchor aria-hidden="true" />
-          <AgentAvatar id={agent} />
-          <span className="rnProject" data-tip={root}>
-            <b className="cut">{lastPart(root)}</b>
-            {live.branch && <small className="cut">{live.branch}</small>}
-          </span>
-          <span className="rnWhole">
-            <span>
-              <small>{t('running.cpu')}</small>
-              <b>{known ? fmt.percent(all.cpu / 100) : '–'}</b>
-            </span>
-            <span className="meter">
-              <i style={full(all.cpu)} />
-            </span>
-            <span>
-              <small>{t('running.memory')}</small>
-              <b>{known ? fmt.bytes(all.memory).replace(' ', '\u00a0') : '–'}</b>
-            </span>
-            <span className="meter">
-              <i style={full(live.room > 0 ? (100 * all.memory) / live.room : 0)} />
-            </span>
-          </span>
-          <small className="rnProcesses">{t('running.processes', { count: all.count })}</small>
-        </button>
+      <div className="rnRoots">
+        {!collapsed && !!clients.length && <ClientNodes {...{ ctx, clients, live }} />}
+        <div className="rnPlaces">
+          <div className="node rnPlace" {...port('folder', to.join(' '))} data-move="folder">
+            <button className="rnFolderInfo" onClick={() => open({ pane: 'folder' })}>
+              <AgentAvatar id={agent} />
+              <span className="rnProject" data-tip={root}>
+                <b className="cut">{lastPart(root)}</b>
+                {live.branch && <small className="cut">{live.branch}</small>}
+              </span>
+              <span className="rnWhole">
+                <span>
+                  <small>{t('running.cpu')}</small>
+                  <b>{known ? fmt.percent(all.cpu / 100) : '–'}</b>
+                </span>
+                <span className="meter">
+                  <i style={full(all.cpu)} />
+                </span>
+                <span>
+                  <small>{t('running.memory')}</small>
+                  <b>{known ? fmt.bytes(all.memory).replace(' ', '\u00a0') : '–'}</b>
+                </span>
+                <span className="meter">
+                  <i style={full(live.room > 0 ? (100 * all.memory) / live.room : 0)} />
+                </span>
+              </span>
+              <small className="rnProcesses">{t('running.processes', { count: all.count })}</small>
+            </button>
+            <div className="rnClientTools">
+              <button
+                aria-expanded={!collapsed && !!clients.length}
+                onClick={toggle}
+                disabled={!clients.length}
+                data-tip={t('overview.clients')}
+              >
+                <ChevronDown /> <span>{t('map.clientCount', { count: clients.length })}</span>
+              </button>
+              <AddClient ctx={ctx} />
+            </div>
+          </div>
+        </div>
       </div>
       {!!hosts.length && (
         <div className="rnHosts">
@@ -104,6 +135,30 @@ export const Places = memo(function Places({
     </>
   )
 })
+
+const clientPort = (c: Client) => 'client:' + c
+
+function ClientNodes({ ctx, clients, live }: Pick<Props, 'ctx' | 'clients' | 'live'>) {
+  const [plans, setPlans] = useState<Plan[]>()
+  const asking = useLimits((data) => setPlans(data.plans), ctx.a)
+  const runs = useProjectRuns(ctx, live)
+  const { work } = useClientWork(ctx.a.id, runs)
+  return (
+    <div className="rnClientNodes">
+      {clients.map((c) => (
+        <div
+          className="node rnClient"
+          key={c}
+          data-client={c}
+          data-move={clientPort(c)}
+          {...port(clientPort(c))}
+        >
+          <ClientInfo {...{ ctx, c, work, plans, asking }} />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 const HostNode = memo(function HostNode({ host }: { host: Host }) {
   const { t } = useI18n()

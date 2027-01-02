@@ -1,13 +1,14 @@
-/* Project, host applications, then one group per checkout. The sheet follows the space
+/* Connected clients, project, host applications, then one group per checkout. The sheet follows the space
    left beside the inspector. There is no viewport measurement on a live refresh. */
 .rnBoard {
   container: running / inline-size;
   display: grid;
-  grid-template-columns: clamp(124px, 11.3%, 164px) 3.3% clamp(126px, 11.7%, 174px) 4.8% minmax(0, 1fr);
+  grid-template-columns: auto 2.5% clamp(96px, 7.5%, 154px) 3.3% minmax(0, 1fr);
   align-items: center;
   padding: 0 22px;
   animation: rnFade 0.22s ease-out;
 }
+.rnClientNodes,
 .rnPlaces,
 .rnHosts,
 .rnGroups,
@@ -18,16 +19,64 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
+.rnClientNodes,
+.rnGroups,
 .rnPlaces,
 .rnHosts {
   --fold: inherit;
   align-self: start;
   align-content: center;
   gap: 16px;
-  min-height: min(100%, var(--fold, 100%));
+  min-height: var(--fold);
+}
+.rnRoots {
+  --fold: inherit;
+  display: flex;
+  align-self: start;
+  min-width: 0;
+  gap: 30px;
+}
+.rnClientNodes {
+  container: clientNodes / inline-size;
+  width: clamp(190px, 15cqi, 245px);
+  gap: 12px;
 }
 .rnPlaces {
-  grid-column: 1;
+  width: clamp(128px, 10cqi, 164px);
+}
+.node.rnClient {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rnClientTools {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--hair2);
+  padding: 4px;
+}
+.rnClientTools > button:first-child {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 3px;
+  padding: 6px 2px;
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.rnClientTools > button:first-child:hover {
+  background: var(--hov);
+}
+.rnClientTools svg {
+  width: 14px;
+  height: 14px;
+}
+.rnClientTools > button:first-child[aria-expanded='false'] svg {
+  rotate: -90deg;
 }
 .rnHosts {
   grid-column: 3;
@@ -35,7 +84,6 @@
 }
 .rnGroups {
   grid-column: 5;
-  gap: 16px;
 }
 .rnRows {
   gap: 12px;
@@ -265,7 +313,7 @@
 }
 
 /* ---------- The folder and its worktrees ---------- */
-.node.rnPlace {
+.rnFolderInfo {
   display: grid;
   grid-template-columns: 100%;
   justify-items: center;
@@ -276,12 +324,12 @@
   text-align: center;
 }
 /* Three times the size it is drawn in, so that its pixels stay sharp. */
-.rnPlace > .avatar,
-.rnPlace > .avatar .agentSprite {
+.rnFolderInfo > .avatar,
+.rnFolderInfo > .avatar .agentSprite {
   width: 48px;
   height: 48px;
 }
-.rnPlace > .avatar {
+.rnFolderInfo > .avatar {
   margin-bottom: 6px;
 }
 .rnPlace b,

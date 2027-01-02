@@ -20,7 +20,6 @@ import { useSetups } from '../setup/store'
 import { TestSkills } from '../skills/TestSkills'
 import { driftOf } from '../sync/model'
 import { useSync } from '../sync/useSync'
-import { Board } from './Board'
 import { useFolds, useMapView } from './folds'
 import { connected, type Reveal } from './model'
 import { useAlone } from './useAlone'
@@ -28,6 +27,7 @@ import { useWhole } from './useWhole'
 
 const OptimizePanel = part(() => import('../optimize/OptimizePanel').then((m) => m.OptimizePanel))
 const SkillMap = part(() => import('../map/SkillMap').then((m) => m.SkillMap))
+const Board = part(() => import('./Board').then((m) => m.Board))
 const Summary = part(() => import('./Summary').then((m) => m.Summary), 'summary')
 
 /** The first page of a project: everything about it at one look, and the way to all other pages. */

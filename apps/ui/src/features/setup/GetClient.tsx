@@ -12,12 +12,12 @@ import { useSteady } from '../../lib/useSteady'
 import { isSignedIn, machineInfo, signInLine, terminal } from '../../services/api'
 
 /** What can be set up: each client with the accounts that work with it. */
-const accounts = every.flatMap((client) => {
+const offered = every.flatMap((client) => {
   const get = getFacts[client]
   return get ? get.services.map((x) => ({ ...x, client, get, key: client + ':' + x.id })) : []
 })
-type Account = (typeof accounts)[number]
-const first = accounts.find((x) => x.get.first) ?? accounts[0]!
+type Account = (typeof offered)[number]
+export const installers = [...new Set(offered.map((x) => x.client))]
 /**
  * What goes on: the installer runs, the user signs in with a terminal of their own or with one on this
  * page, or the client is asked whether they are.
@@ -42,16 +42,18 @@ const Out = ({ to, children }: { to: string; children: string }) => (
 )
 
 /**
- * For a computer without any client. It shows the clients that people know, the plans that they may have
+ * For the first client or a specific missing client. It shows the plans that people may have
  * already, and the page of each maker. Then the installer of the maker runs in a terminal that they see.
  * They sign in with a terminal of their own, so that it is plain that Fledgent has no part in it, or here.
  */
 export function GetClient({
+  only,
   windows,
   copy,
   done,
   skip,
 }: {
+  only?: Client
   windows: boolean
   copy: (text: string) => void
   /** It is installed, and somebody is signed in unless they want to do that later. */
@@ -59,6 +61,9 @@ export function GetClient({
   skip: () => void
 }) {
   const { t } = useI18n()
+  // On a project, returning from the browser must not pick up another installed client.
+  const accounts = only ? offered.filter((x) => x.client === only) : offered
+  const first = accounts.find((x) => x.get.first) ?? accounts[0]!
   const [chosen, choose] = useState<Account>(first),
     [step, go] = useState<Step>(),
     [shown, show] = useState<string>(),
@@ -235,7 +240,7 @@ export function GetClient({
         </div>
         <div className="obActs">
           <button className="btn ghost obLarge" onClick={skip}>
-            {t('setup.getSkip')}
+            {t(only ? 'common.cancel' : 'setup.getSkip')}
           </button>
           <button className="btn primary obLarge" onClick={() => void run('install', chosen)}>
             {t('setup.getSetUp', { client: names[chosen.client] })}

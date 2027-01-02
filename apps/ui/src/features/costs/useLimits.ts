@@ -1,5 +1,6 @@
-import type { Usage } from '@fledgent/contracts'
+import type { Usage, View } from '@fledgent/contracts'
 import { useState } from 'react'
+import { clientsHere } from '../../lib/here'
 import { useEvery } from '../../lib/useEvery'
 import { usage } from '../../services/api'
 
@@ -15,9 +16,11 @@ let open: Promise<Usage> | undefined
  * Who opens the page again and again does not start the clients each time: engines/meter leaves
  * each of them alone for some minutes, see `PAUSE` in `plans.rs`. Only Update asks sooner.
  */
-export function useLimits(show: (data: Usage) => void) {
+export function useLimits(show: (data: Usage) => void, project?: View) {
   const [asking, set] = useState(false)
-  useEvery(pace, 'limits', async (current) => {
+  // A newly installed client can report its plan without waiting for the next half-hour check.
+  const available = project ? clientsHere(project).join() : 'limits'
+  useEvery(pace, available, async (current) => {
     set(true)
     try {
       open ??= usage(true).finally(() => (open = undefined))

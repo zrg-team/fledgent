@@ -5,14 +5,8 @@ import { Chip } from '../../components/Chip'
 import { ClientLogo } from '../../components/ClientLogo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
-import { byUrgency } from './model'
+import { byUrgency, creditAmount, limitName, planIsOld, remaining } from './model'
 
-const week = 7 * 24 * 60
-/**
- * After this long the figures of a client are no longer shown as what is left now. An open page asks
- * sooner, so they get this old only while it is closed, or when the client does not answer.
- */
-const current = 45 * 60000
 /** Whether there is anything to show. A client can have no plan, or never have told anything. */
 const told = (p: Plan) => !!(p.windows.length || p.credit)
 
@@ -53,7 +47,7 @@ function PlanLine({ plan, asking }: { plan: Plan; asking: boolean }) {
   const { client, name, credit, resetsLeft, at } = plan
   const [first, ...others] = plan.windows
   const more = others.length + (first && credit ? 1 : 0)
-  const old = !!at && Date.now() - at > current
+  const old = at !== null && planIsOld(at)
   const doubt = old
     ? asking
       ? t('costs.limitAsking')
@@ -114,15 +108,7 @@ type State = {
 /** The cells of one limit. They line up with the limits of every other subscription. */
 function Limit({ w, more = 0, asking, doubt }: { w: PlanWindow; more?: number } & State) {
   const { t, fmt } = useI18n()
-  const span =
-    w.minutes === null
-      ? t('costs.limit')
-      : w.minutes === week
-        ? t('costs.limitWeek')
-        : w.minutes % 1440 === 0
-          ? t('costs.limitDays', { count: w.minutes / 1440 })
-          : fmt.duration(w.minutes * 60)
-  const label = w.scope ? span + ' · ' + w.scope : span
+  const label = limitName(w, t, fmt)
   const name = (
     <span className="limitName">
       {label}
@@ -144,15 +130,14 @@ function Limit({ w, more = 0, asking, doubt }: { w: PlanWindow; more?: number } 
         </small>
       </>
     )
-  const left = Math.max(0, 100 - w.used),
-    ends = w.pace?.runsOut,
-    late = !doubt && (!left || !!ends)
+  const ends = w.pace?.runsOut,
+    late = !doubt && (w.used >= 100 || !!ends)
   return (
     <>
       {name}
       <Used of={label} share={w.used / 100} late={late} old={!!doubt} />
       <b className="limitLeft" data-late={late} data-old={!!doubt}>
-        {t('costs.limitLeft', { percent: fmt.percent(left / 100) })}
+        {remaining(w.used, t, fmt)}
       </b>
       <small className="limitEnd" data-late={late}>
         {doubt ??
@@ -194,8 +179,8 @@ function Used({
 
 function Credit({ credit, doubt }: { credit: NonNullable<Plan['credit']>; doubt?: string }) {
   const { t, fmt } = useI18n()
-  const { used, limit, balance, unlimited, currency } = credit
-  const amount = (n: number) => (currency === 'USD' ? fmt.usd(n) : fmt.number(n))
+  const { used, limit, balance, unlimited } = credit
+  const amount = (n: number) => creditAmount(credit, n, fmt)
   const words = [
     used !== null &&
       (limit === null

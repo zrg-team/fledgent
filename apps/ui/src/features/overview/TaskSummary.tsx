@@ -8,23 +8,27 @@ import {
   Plus,
   UsersRound,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
-import { folderProblem, useTaskLocation } from '../tasks/location'
+import type { useClientWork } from '../clients/useClientWork'
+import { folderProblem } from '../tasks/location'
 import { owner } from '../tasks/model'
-import { useFiles } from '../tasks/store'
 import { useTeam } from '../team/store'
 import { inLine } from './model'
 import { progressOf } from './progress'
 import { SummarySection } from './SummarySection'
 
-export function TaskSummary({ ctx }: { ctx: Ctx }) {
+export function TaskSummary({
+  ctx,
+  board,
+}: {
+  ctx: Ctx
+  board: ReturnType<typeof useClientWork>
+}) {
   const { a, go } = ctx
   const { t, fmt } = useI18n()
-  const [failed, fail] = useState(false)
-  const location = useTaskLocation(a.id, fail)
-  const tasks = useFiles(a.id, 'tasks')
+  const { tasks, location, failed } = board
   const team = useTeam(a.id)
   const { members } = team
   const progress = useMemo(() => progressOf(tasks.items, tasks.columns), [tasks.items, tasks.columns])
@@ -38,21 +42,21 @@ export function TaskSummary({ ctx }: { ctx: Ctx }) {
       : !tasks.loaded
         ? t('tasks.readingTasks')
         : ''
-  const board = () => go(off || !location ? 'settings' : 'tasks')
+  const openBoard = () => go(off || !location ? 'settings' : 'tasks')
   return (
     <SummarySection
       icon={ListChecks}
       title={t('app.page_tasks')}
-      open={board}
+      open={openBoard}
       count={!status && total ? t('overview.completed', { done, total }) : undefined}
     >
       {status ? (
-        <button className="summaryEmpty" onClick={board}>
+        <button className="summaryEmpty" onClick={openBoard}>
           {status}
         </button>
       ) : total ? (
         <>
-          <button className="summaryProgress" onClick={board}>
+          <button className="summaryProgress" onClick={openBoard}>
             <span aria-hidden="true">
               <i style={{ flex: done }} />
               <i style={{ flex: working }} />
@@ -119,7 +123,7 @@ export function TaskSummary({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       {!!tasks.invalid.length && (
-        <button className="summaryInvalid" onClick={board}>
+        <button className="summaryInvalid" onClick={openBoard}>
           {t('overview.invalidTasks', { count: tasks.invalid.length })}
         </button>
       )}
