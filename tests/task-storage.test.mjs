@@ -266,6 +266,45 @@ for (const [inner, outer] of [
   })
 }
 
+for (const [name, system] of Object.entries(systems)) {
+  test(system.title + ' leaves the files of a project out beside its tasks', async (t) => {
+    const w = await project(t, [name], { part: 'part [1]' })
+    if (!w) return
+    const { run } = w
+    system.mine(run, w)
+    const mine = system.rules(run, w)
+    const agreed = system.wide && { agreed: [name] }
+    const ask = (act, more) => ({ op: 'written', id: w.id, act, ...more })
+    const followed = (folder) =>
+      plain(system.add(run)).filter((file) => file.startsWith('part [1]/' + folder + '/'))
+    const plan = await w.ask(ask('plan', { to: 'ignored' }))
+    assert.deepEqual(
+      plan.controls.map((x) => [x.title, x.state]),
+      [[system.title, system.wide ? 'computer' : 'ready']],
+    )
+    if (system.wide) {
+      const no = await w.reply(ask('move', { to: 'ignored' }))
+      assert.equal(no.message?.code, 'controlAsk')
+      assert(!fs.existsSync(path.join(w.root, '.fledgent')))
+    }
+    assert.deepEqual((await w.ask(ask('move', { to: 'ignored', ...agreed }))).differences, [])
+    assert(fs.existsSync(path.join(w.root, '.fledgent/project.json')))
+    await w.settings('ignored', agreed)
+    await w.ask(await w.note('t-018.md', 'One task'))
+    assert.deepEqual([followed('.fledgent'), followed('.tasks')], [[], []])
+    // Sharing one of them leaves the other one where it was.
+    assert.equal((await w.ask(ask('move', { to: 'project' }))).files, 'project')
+    assert.deepEqual(
+      [followed('.fledgent'), followed('.tasks')],
+      [['part [1]/.fledgent/project.json'], []],
+    )
+    await w.settings('project')
+    assert.deepEqual(followed('.tasks'), ['part [1]/.tasks/t-018.md'])
+    assert.deepEqual(system.rules(run, w), mine)
+    assert(!fs.existsSync(path.join(w.root, '.fledgent/.gitignore')))
+  })
+}
+
 test('a rule of a person is enough, and stays when the tasks are shared', async (t) => {
   const w = await project(t, ['git'])
   assert.deepEqual((await w.read('settings')).location, { mode: 'off', suggested: 'ignored' })
