@@ -10,6 +10,7 @@ aho-corasick = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fledgent-clients = { path = "../clients" }
 fledgent-scan = { path = "../scan" }
+fledgent-secret = { path = "../secret" }
 memchr = "2"
 rayon = "1"
 regex = "1"

@@ -7,9 +7,9 @@ use super::{
     facts::{self, Text},
     near::Near,
     parts::{apart, edited, whole, Edit},
-    secret::Secrets,
     Asked, Fact, New, Proposal, What,
 };
+use fledgent_secret::Secrets;
 use crate::{model::Head, text::hash};
 use regex::Regex;
 use serde::{Deserialize, Serialize};

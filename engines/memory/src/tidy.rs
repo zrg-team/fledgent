@@ -6,7 +6,6 @@ mod facts;
 mod named;
 mod near;
 mod parts;
-pub mod secret;
 mod words;
 
 use crate::{

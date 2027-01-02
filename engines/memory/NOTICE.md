@@ -3,7 +3,7 @@
 The code in `src/tidy` finds what can be better in memories. It is our own, and two things in it go back to [agentdream](https://github.com/mvplab-ai/agentdream/tree/358d380f71e6449c2d02309e1e3ee449f96d1bc0) 0.2.0 by mvplab-ai:
 
 - **How a model is asked,** in `find.md` and `ask.rs`: all notes in one question, three kinds of changes, and a list of changes as the answer.
-- **The forms of the usual keys,** in `secret.rs`. They come from its `redact.py`.
+- **The forms of the usual keys,** in `engines/secret`, which the app uses too. They come from its `redact.py`.
 
 The archive of that commit has the SHA-256 `d752cc7cf613948ecee5572a79342cdb56af120a1643bb2fdab2076239808c9c`. The library itself is not included and never runs. When it has a new version, look at what is new there, and take over by hand what helps.
 

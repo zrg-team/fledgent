@@ -181,6 +181,7 @@ dependencies = [
  "chrono",
  "fledgent-clients",
  "fledgent-scan",
+ "fledgent-secret",
  "memchr",
  "rayon",
  "regex",
@@ -204,6 +205,13 @@ dependencies = [
  "serde_json",
  "sha2",
  "zstd",
+]
+
+[[package]]
+name = "fledgent-secret"
+version = "0.21.0"
+dependencies = [
+ "regex",
 ]
 
 [[package]]

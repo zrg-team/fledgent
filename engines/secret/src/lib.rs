@@ -1,6 +1,6 @@
 //! Passwords and keys stay on this computer. A question has a number in the place of each.
 //!
-//! The forms of the usual keys are those that agentdream knows, see NOTICE.md.
+//! The forms of the usual keys are those that agentdream knows, see `engines/memory/NOTICE.md`.
 use regex::Regex;
 use std::{collections::BTreeMap, ops::Range, sync::LazyLock};
 
@@ -61,6 +61,28 @@ pub fn clean(text: &str) -> String {
         done = place.end;
     }
     out + &text[done..]
+}
+/// One that was found, for somebody who has to take it out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found<'a> {
+    /// The first line is 1.
+    pub line: usize,
+    pub text: &'a str,
+}
+impl Found<'_> {
+    /// Enough to find it again, and too little to use it.
+    pub fn hint(&self) -> String {
+        let long = self.text.chars().count() > 11;
+        let start: String = self.text.chars().take(if long { 4 } else { 1 }).collect();
+        format!("{start}…")
+    }
+}
+pub fn find(text: &str) -> Vec<Found<'_>> {
+    let at = |place: Range<usize>| Found {
+        line: text[..place.start].matches('\n').count() + 1,
+        text: &text[place],
+    };
+    places(text).into_iter().map(at).collect()
 }
 pub fn has(text: &str) -> bool {
     !places(text).is_empty()
@@ -315,6 +337,15 @@ mod tests {
         ] {
             assert_eq!(hidden(text), text);
         }
+    }
+    #[test]
+    fn a_secret_is_named_by_its_line_and_not_shown() {
+        let key = "sk-ant-".to_owned() + &"aB3dE5gH7jK9mN1pQ2sT".repeat(2);
+        let text = format!("# Start\n\nThe PIN is 4711.\nUse {key} here\n");
+        let found = find(&text);
+        assert_eq!(found.iter().map(|f| (f.line, f.text)).collect::<Vec<_>>(), [(3, "4711"), (4, &*key)]);
+        assert_eq!(found.iter().map(Found::hint).collect::<Vec<_>>(), ["4…", "sk-a…"]);
+        assert!(find("Run `npm test` first.").is_empty());
     }
     #[test]
     fn the_same_one_has_the_same_number_everywhere() {

@@ -326,7 +326,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("secret") {
         let mut text = String::new();
         if io::stdin().read_to_string(&mut text).is_ok() {
-            print!("{}", if tidy::secret::has(&text) { "yes" } else { "no" });
+            print!("{}", if fledgent_secret::has(&text) { "yes" } else { "no" });
             return;
         }
     }

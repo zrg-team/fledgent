@@ -12,8 +12,8 @@ use crate::{
     state::Index,
     team::project_dir,
     text::{cut, hash, plain, words},
-    tidy::secret::clean,
 };
+use fledgent_secret::clean;
 use rayon::prelude::*;
 use rusqlite::{params, Connection, ErrorCode, OpenFlags, Result};
 use std::{

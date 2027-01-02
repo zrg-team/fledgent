@@ -5,9 +5,9 @@
 use super::{
     ask::{request, rows, Entry, Said, Step, QUESTIONS},
     facts,
-    secret::{self, Secrets},
     Asked, Effort,
 };
+use fledgent_secret::{has, Secrets};
 use crate::{notes::searched, text::plain};
 use serde::Deserialize;
 use serde_json::Value;
@@ -105,7 +105,7 @@ fn take(notes: &[Asked], entries: &[Entry], row: Value) -> Option<(String, Strin
     let own = apart(&texts(note).collect::<Vec<_>>().join(" "));
     let fine = |word: &&str| {
         // It has a number for a password, or something that looks like one.
-        let known = word.contains("[SECRET") || secret::has(word);
+        let known = word.contains("[SECRET") || has(word);
         !known && !own.contains(&apart(word))
     };
     let words: Vec<&str> =

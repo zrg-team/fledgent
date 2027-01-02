@@ -12,8 +12,8 @@ use crate::{
     places::ALL,
     state::Index,
     text::{cut, hash, lead, same, same_sum, slug, words},
-    tidy::secret::has,
 };
+use fledgent_secret::has;
 use chrono::{SecondsFormat, Utc};
 use fledgent_clients::Client;
 use std::{

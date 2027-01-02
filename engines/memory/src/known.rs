@@ -8,8 +8,8 @@ use crate::{
     state::Index,
     team::{Scope, OWN},
     text::{alike, below, cut, day, lead, plain, same, slug, words},
-    tidy::secret::{clean, has},
 };
+use fledgent_secret::{clean, has};
 use fledgent_clients::Client;
 use serde::Serialize;
 use std::{
