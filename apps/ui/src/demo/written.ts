@@ -1,7 +1,7 @@
 import type { WrittenFiles } from '@fledgent/contracts'
 
 const restored = new Set<string>()
-/** The first project shows what an edit outside looks like, and the others that all is well. */
+/** The first project shows what a broken file looks like, and the others that all is well. */
 export function sampleWritten(id: string, act?: 'restore' | 'folder'): WrittenFiles {
   if (act === 'restore') restored.add(id)
   const folder = `C:\\Users\\you\\.fledgent\\projects\\${id}\\files`
@@ -9,7 +9,7 @@ export function sampleWritten(id: string, act?: 'restore' | 'folder'): WrittenFi
   return {
     folder,
     differences: [
-      { file: 'rules.md', line: 4, why: 'changed' },
+      { file: 'rules.md', line: 4, why: 'marks' },
       { file: 'skills/release/SKILL.md', line: 2, why: 'head' },
     ],
   }

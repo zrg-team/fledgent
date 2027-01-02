@@ -31,6 +31,8 @@ export function Written({ id, version, fail }: Props) {
   }
   if (!found) return null
   const { folder, differences } = found
+  // Two good texts are no broken file, and only somebody can say which one stays.
+  const broken = differences.some(({ why }) => why !== 'both')
   return (
     <section className="card pad written" aria-busy={busy}>
       <div className="between">
@@ -54,19 +56,21 @@ export function Written({ id, version, fail }: Props) {
               )
             })}
           </ul>
-          <div className="between">
-            <small>{t('settings.filesDiffer')}</small>
-            <button
-              type="button"
-              className="btn small"
-              data-tip={t('settings.filesRestoreHint')}
-              disabled={busy}
-              onClick={() => void act('restore')}
-            >
-              <RotateCcw />
-              {t('settings.filesRestore')}
-            </button>
-          </div>
+          {broken && (
+            <div className="between">
+              <small>{t('settings.filesDiffer')}</small>
+              <button
+                type="button"
+                className="btn small"
+                data-tip={t('settings.filesRestoreHint')}
+                disabled={busy}
+                onClick={() => void act('restore')}
+              >
+                <RotateCcw />
+                {t('settings.filesRestore')}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <small>{t('settings.filesSame')}</small>

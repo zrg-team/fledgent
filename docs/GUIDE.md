@@ -858,8 +858,12 @@ Fledgent never commits for you. Review the diff first, because a profile can con
 Fledgent also keeps the instructions, rules and skills of each project as files in `~/.fledgent/projects/<id>/files/`. **Project settings** opens the folder, and `fledgent files` names it.
 
 - **Read and copy them without Fledgent.** They are Markdown and JSON.
-- **Edit them in Fledgent for now.** A change in a file does not count yet. **Project settings** shows it with its file and line, and **Write again** puts the text of Fledgent back. Your edit is kept in `kept/` beside the files.
-- **You can delete the folder.** Nothing is lost, and Fledgent writes the files again.
+- **Edit them with any program.** Your next session has the change. It is in **History**, and you can undo it like every other step.
+- **A mistake stops nothing.** When a file can not be read, its last good text stays in use. **Project settings** shows the file and the line, and **Write again** repairs it. What was in it is kept in `kept/` beside the files.
+- **Changed here and there?** Different lines are joined. When you and Fledgent have changed the same text, both stay in the file until you delete one, or run `fledgent files keep newer`.
+- **Deleting means deleting.** An empty `rules.md` is a project without rules, and a skill goes with its file. Without the whole folder nothing is lost, and Fledgent writes it again.
+
+When Fledgent starts to use your files, it first copies its database to `~/.fledgent/backup/`. After you delete a project, its files are in `~/.fledgent/removed/`. Both stay for 30 days.
 
 ## How client sessions work
 
