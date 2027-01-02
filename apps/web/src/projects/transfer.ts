@@ -3,6 +3,10 @@ import type { KernelHandle } from 'unkernel/web'
 const encoder = new TextEncoder()
 const skip =
   /^(?:\.git|\.fledgent|\.freehand|\.ssh|\.aws|\.gnupg|\.npmrc|\.netrc|\.git-credentials|auth\.json|credentials\.json|id_rsa|id_ed25519|\.env(?:\..*)?|.*\.(?:pem|key))$/i
+/** What people keep in their project, as `engines/files` writes it. Everything else in there is private. */
+const own = /^\.fledgent\/(?:instructions\.md|rules\.md|project\.json|skills\/.+)$/
+const isPrivate = (parts: string[]) =>
+  (own.test(parts.join('/')) ? parts.slice(1) : parts).some((p) => skip.test(p))
 const segment = (name: string) =>
   name !== '' &&
   name !== '.' &&
@@ -28,7 +32,7 @@ export function planCopy(files: Iterable<File>) {
     )
       throw Error('path')
     folder = top
-    if (parts.some((p) => skip.test(p))) {
+    if (isPrivate(parts)) {
       skipped.push(path)
       continue
     }

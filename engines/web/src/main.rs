@@ -44,6 +44,25 @@ fn private(name: &str) -> bool {
         || lower.ends_with(".key")
 }
 
+/// The files that people keep in their project (`engines/files` writes them) go along. Everything else
+/// with this name is private, such as the data of Fledgent itself.
+const OWN: &str = ".fledgent";
+fn private_path(path: &str) -> bool {
+    let rest = match path.split_once('/') {
+        Some((OWN, rest)) => match rest {
+            "instructions.md" | "rules.md" | "project.json" | "skills" => return false,
+            _ if rest.starts_with("skills/") => rest,
+            _ => return true,
+        },
+        _ => path,
+    };
+    rest.split('/').any(private)
+}
+/// Somebody keeps these files out of source control, so nobody else should get them by accident.
+fn left_out(dir: &Dir) -> bool {
+    dir.exists(format!("{OWN}/.gitignore"))
+}
+
 // Little endian: u32 path bytes, u64 file bytes, UTF-8 relative path, raw file.
 // A single zero u32 commits. EOF alone can be a cancelled browser stream.
 fn receive(mut input: impl Read, parent: &Path, name: &str) -> io::Result<String> {
@@ -71,10 +90,7 @@ fn receive(mut input: impl Read, parent: &Path, name: &str) -> io::Result<String
         let mut path = vec![0; len];
         input.read_exact(&mut path)?;
         let path = String::from_utf8(path).map_err(|_| invalid("Invalid path"))?;
-        if path
-            .split('/')
-            .any(|part| !component(part) || private(part))
-        {
+        if !path.split('/').all(component) || private_path(&path) {
             return Err(invalid("Unsafe path"));
         }
         if let Some((folder, _)) = path.rsplit_once('/') {
@@ -118,11 +134,16 @@ fn export(dir: &Dir, output: impl Write, tasks: bool) -> io::Result<()> {
                 .file_name()
                 .into_string()
                 .map_err(|_| invalid("Non UTF-8 file"))?;
-            if !component(&name) || private(&name) || (!tasks && name == ".tasks") {
-                continue;
-            }
             let path = format!("{prefix}{name}");
             let kind = entry.file_type()?;
+            let goes = match &*path {
+                ".tasks" => tasks,
+                OWN => kind.is_dir() && (tasks || !left_out(dir)),
+                _ => !private_path(&path),
+            };
+            if !component(&name) || !goes {
+                continue;
+            }
             if kind.is_dir() {
                 folders.push(format!("{path}/"));
             } else if kind.is_file() {
@@ -207,6 +228,12 @@ mod tests {
             "key.pem",
             "x/.git/config",
             "x/.fledgent/agents.db",
+            "x/.fledgent/rules.md",
+            ".fledgent",
+            ".fledgent/agents.db",
+            ".fledgent/rules.md/a",
+            ".fledgent/skills/tea/.env",
+            ".fledgent/skills/.fledgent/agents.db",
         ] {
             assert!(receive_from(&project(&[(name, b"abc")])).is_err(), "{name}");
         }
@@ -214,6 +241,38 @@ mod tests {
         assert!(receive_from(&project(&[])).is_err());
         assert!(receive(&data[..], home.path(), "../foo").is_err());
         assert_eq!(home.path().read_dir().unwrap().count(), 0);
+    }
+    #[test]
+    fn what_people_keep_in_their_project_goes_along() {
+        let home = tempfile::tempdir().unwrap();
+        let own = [
+            ".fledgent/instructions.md",
+            ".fledgent/project.json",
+            ".fledgent/rules.md",
+            ".fledgent/skills/tea/SKILL.md",
+        ];
+        let files: Vec<(&str, &[u8])> = own.iter().map(|path| (*path, &b"text"[..])).collect();
+        let name = receive(&project(&files)[..], home.path(), "shop").unwrap();
+        let root = home.path().join(name);
+        fs::write(root.join(".fledgent/agents.db"), b"private").unwrap();
+        fs::write(root.join(".fledgent/skills/tea/.env"), b"private").unwrap();
+        let dir = Dir::open_ambient_dir(&root, ambient_authority()).unwrap();
+        let names = |tasks: bool| {
+            let mut bytes = Vec::new();
+            export(&dir, &mut bytes, tasks).unwrap();
+            let zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+            let mut names: Vec<String> = zip
+                .file_names()
+                .map(|name| name.unwrap().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(false), own);
+        // Somebody keeps them out of source control. Then only the whole copy has them.
+        fs::write(root.join(".fledgent/.gitignore"), b"*\n").unwrap();
+        assert!(names(false).is_empty());
+        assert_eq!(names(true), own);
     }
     #[test]
     fn same_name_and_export_keep_data_separate() {

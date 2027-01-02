@@ -6,6 +6,7 @@ import { Pick } from '../../components/Pick'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { FilesAct } from '../../services/api'
 import { want } from '../../lib/wanted'
+import { projectHost } from '../../services/host'
 import { useUpdate } from '../update/store'
 import { FileRows, type Acts } from './FileRows'
 import { canIgnore, inFolder, rowsOf, wholeOf, type Controls, type Whole } from './model'
@@ -15,6 +16,8 @@ import { useFilesLook, useProjectFiles } from './useProjectFiles'
 import { usePlaces } from './WhereChoice'
 
 const keeps = ['newer', 'file', 'app'] as const
+/** In a browser there is no window that could show a folder. */
+const canShow = !projectHost
 
 /** Where the files of a project are, what is in them, and what stands out. */
 export function ProjectFiles({ ctx }: { ctx: Ctx }) {
@@ -34,11 +37,15 @@ export function ProjectFiles({ ctx }: { ctx: Ctx }) {
     both = rows.filter((r) => r.state === 'both')
   const acts: Acts = {
     busy,
-    openFile: ({ file }) => {
-      if (place === 'managed') return void act({ act: 'folder', files: [file] })
-      ctx.go('files')
-      want('file', { project: a.id, path: inFolder + file })
-    },
+    openFile:
+      place === 'managed'
+        ? canShow
+          ? ({ file }) => void act({ act: 'folder', files: [file] })
+          : undefined
+        : ({ file }) => {
+            ctx.go('files')
+            want('file', { project: a.id, path: inFolder + file })
+          },
     openText: (r) => ctx.go(r.kind === 'instructions' ? 'instructions' : 'grown'),
     undo: (r) => void act({ act: 'undo', files: [r.file] }),
     restore: (r) => void act({ act: 'restore', files: [r.file] }),
@@ -50,16 +57,18 @@ export function ProjectFiles({ ctx }: { ctx: Ctx }) {
     <section className="card pad pfCard" id="projectFiles" aria-busy={busy}>
       <div className="between">
         <h2>{t('projectFiles.title')}</h2>
-        <button
-          type="button"
-          className="btn small"
-          title={found.folder}
-          disabled={whole?.kind === 'away' || whole?.kind === 'gone'}
-          onClick={() => void act({ act: 'folder' })}
-        >
-          <FolderOpen />
-          {t('projectFiles.open')}
-        </button>
+        {canShow && (
+          <button
+            type="button"
+            className="btn small"
+            title={found.folder}
+            disabled={whole?.kind === 'away' || whole?.kind === 'gone'}
+            onClick={() => void act({ act: 'folder' })}
+          >
+            <FolderOpen />
+            {t('projectFiles.open')}
+          </button>
+        )}
       </div>
       <p>{t('projectFiles.hint')}</p>
       <Where {...{ place, controls, move }} away={whole?.kind === 'away'} />

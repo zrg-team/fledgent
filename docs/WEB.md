@@ -15,7 +15,7 @@ npm run web:serve
 
 Open [Projects](http://127.0.0.1:4173/) in Chromium. Keep the same host and port across visits. Each origin and browser profile has its own storage. Use HTTPS for a non-local deployment. The host needs WebAssembly, dedicated workers, Web Locks, storage and byte-range support for the Debian image.
 
-Projects opens the same setup screens as the desktop app. Create a project on the Linux disk or use the folder button to pick a local folder. The browser copies the selected files to its private disk. Check the skipped list when offered. The original folder stays untouched. Save in Files and wait for the unsaved mark to disappear. Use the project menu to download a ZIP, optionally including in-project tasks. Clearing site data or browser eviction can erase the copy. Keep a backup.
+Projects opens the same setup screens as the desktop app. Create a project on the Linux disk or use the folder button to pick a local folder. The browser copies the selected files to its private disk. Check the skipped list when offered. The original folder stays untouched. Save in Files and wait for the unsaved mark to disappear. Use the project menu to download a ZIP, optionally including in-project tasks. The [instructions, rules and skills](GUIDE.md#instructions-rules-and-skills-as-files) in `.fledgent/` of the project come along in both directions, and nothing else from that folder. If you keep them out of source control, only the ZIP with tasks has them. Clearing site data or browser eviction can erase the copy. Keep a backup.
 
 ### If the disk stays busy
 

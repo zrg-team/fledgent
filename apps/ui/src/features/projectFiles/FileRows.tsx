@@ -41,7 +41,8 @@ const many = 4
 
 export type Acts = {
   busy: boolean
-  openFile: (row: Row) => void
+  /** Missing where nothing can show it. */
+  openFile?: (row: Row) => void
   /** To where the text with the key is, which is not in the file yet. */
   openText: (row: Row) => void
   undo: (row: Row) => void
@@ -168,7 +169,8 @@ function FileRow({ row, acts, alone }: { row: Row; acts: Acts; alone: boolean })
           )}
           {state === 'both' && clash && action(t('projectFiles.compare'), () => show(!open), open)}
           {(state === 'broken' || state === 'link') &&
-            action(t('projectFiles.openFile'), () => acts.openFile(row))}
+            acts.openFile &&
+            action(t('projectFiles.openFile'), () => acts.openFile?.(row))}
           {(state === 'broken' || state === 'missing') &&
             action(t('projectFiles.restore'), () => acts.restore(row))}
           {state === 'key' && (

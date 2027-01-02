@@ -153,6 +153,16 @@ test('Files stream in relative order with exact lengths, an explicit commit and 
     file('a/auth.json'),
   ])
   assert.deepEqual(copy.skipped, ['.env.local', '.git/config', 'auth.json'])
+  // What people keep in their project goes along, and the data of Fledgent itself does not.
+  const own = ['instructions.md', 'rules.md', 'project.json', 'skills/tea/SKILL.md']
+  const shared = planCopy(
+    [...own, 'agents.db', 'learned.json', 'skills/tea/.env', 'projects/a/files/rules.md'].map((x) =>
+      file('a/.fledgent/' + x),
+    ),
+  )
+  assert.deepEqual([...shared.items.keys()], own.map((x) => '.fledgent/' + x))
+  assert.equal(shared.skipped.length, 4)
+  assert.deepEqual(planCopy([file('a/x'), file('a/b/.fledgent/rules.md')]).skipped, ['b/.fledgent/rules.md'])
   const seen = []
   const bytes = Buffer.concat(
     await Array.fromAsync(frames(copy, new AbortController().signal, (n) => seen.push(n))),
