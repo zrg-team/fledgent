@@ -9,6 +9,9 @@ import { home, until } from './home.mjs'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 
+/** Without a client, the setup begins with a real installer, and no test may get there. */
+const client = { claude: 'console.log("[]")' }
+
 /** The page with the real app behind it, and all that it has asked for. */
 async function app(t, w, old = false) {
   const browser = await chromium.launch()
@@ -24,6 +27,10 @@ async function app(t, w, old = false) {
     if (host !== 'localhost') return route.abort()
     if (pathname === '/rpc') {
       const message = request.postDataJSON()
+      if (message.op === 'terminalGet') {
+        errors.push('it would install a program')
+        return route.abort()
+      }
       if (message.op === 'list') asked.push(message.open)
       // A service from before the files counted does not know this field.
       if (old && message.open)
@@ -73,7 +80,7 @@ test('a page that is newer than its service goes on without it', async (t) => {
 
 /** The settings of the only project, where its files are. */
 async function settings(t, prepare) {
-  const w = await home(t, { claude: 'console.log("[]")' })
+  const w = await home(t, client)
   const id = w.init('shop')
   const mine = (...p) => join(w.env.FLEDGENT_HOME, 'projects', id, 'files', ...p),
     shared = (...p) => join(w.base, 'shop/.fledgent', ...p)
@@ -186,7 +193,7 @@ async function adding(page, root) {
 }
 
 test('the setup asks once, and writes only when it is finished', async (t) => {
-  const w = await home(t)
+  const w = await home(t, client)
   w.init('shop')
   const root = repository(w, 'second')
   w.start()
@@ -223,7 +230,7 @@ test('the setup asks once, and writes only when it is finished', async (t) => {
 })
 
 test('a folder that brings files is asked about, and its text can be read before', async (t) => {
-  const w = await home(t)
+  const w = await home(t, client)
   w.init('shop')
   const root = repository(w, 'theirs')
   w.put('theirs/.fledgent/project.json', JSON.stringify({ version: 1, name: 'theirs' }))
@@ -243,5 +250,42 @@ test('a folder that brings files is asked about, and its text can be read before
   const made = agents.find((a) => a.name === 'theirs')
   assert.equal(made.files.place, 'project')
   assert(made.policy.rules.some((r) => r.text === 'Ship on Fridays only'))
+  assert.deepEqual(errors, [])
+})
+
+test('a new project starts where the source control says, until somebody chooses', async (t) => {
+  const w = await home(t, client)
+  w.init('shop')
+  w.start()
+  const { page, errors } = await app(t, w)
+  const last = page.locator('.pfSetup'),
+    on = (name) => last.getByRole('radio', { name, checked: true })
+  /** From the name to the last question, with or without a repository. */
+  async function fresh(git) {
+    await page.locator('.projectAdd').first().click()
+    await page.getByRole('button', { name: 'Start a new one' }).click()
+    await page.locator('.obBig').fill('third')
+    await page.getByRole('checkbox', { name: 'Start a Git repository' }).setChecked(git)
+    await page.locator('.obActs .primary').click()
+    await page.locator('.ob[data-step=basics]').waitFor()
+    for (let i = 0; i < 6 && !(await last.count()); i++) {
+      const next = page.locator('.obMain').getByRole('button', { name: /^(Skip|Continue)$/ })
+      await next
+        .first()
+        .click({ timeout: 4000 })
+        .catch(() => {})
+      await page.waitForTimeout(700)
+    }
+  }
+  await fresh(true)
+  await on(/In this project, not in source control/).waitFor()
+  assert.equal(await last.getByRole('radio').count(), 3)
+  await last.getByText('Managed by Fledgent', { exact: true }).click()
+  await on(/Managed by Fledgent/).waitFor()
+  await page.reload()
+  await fresh(false)
+  // Nothing could leave them out, so that is no answer here.
+  await on(/^In this project/).waitFor()
+  assert.equal(await last.getByRole('radio').count(), 2)
   assert.deepEqual(errors, [])
 })
