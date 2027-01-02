@@ -1,6 +1,3 @@
-import { demo } from '../../services/api'
-import { configure, gitAlone, useTaskExclusion } from '../tasks/location'
-import { TaskChoice } from '../tasks/TaskSetup'
 import { clients as every, type Client, type TaskLocation } from '@fledgent/contracts'
 import { languages } from '@fledgent/i18n'
 import { ArrowLeft, X } from 'lucide-react'
@@ -11,11 +8,17 @@ import { DetailsFrame } from '../../components/details/Beside'
 import { useI18n } from '../../i18n/I18nProvider'
 import { clientsHere } from '../../lib/here'
 import { useMachine } from '../../lib/useMachine'
+import { demo, rpc, written } from '../../services/api'
 import { joined, samePlace } from '../apps/model'
+import { firstPlace, needsYes, taskMode } from '../projectFiles/model'
+import { SetupFiles, useWillWrite, WrittenList, type SetupChoice } from '../projectFiles/SetupFiles'
+import { useFilesLook } from '../projectFiles/useProjectFiles'
+import { configure, gitAlone, useTaskExclusion, useTaskLocation } from '../tasks/location'
+import { TaskChoice } from '../tasks/TaskSetup'
 import { Check } from './Check'
 import { Details } from './Details'
 import { GetClient } from './GetClient'
-import { changesOf, choicesOf } from './finish'
+import { changesOf, choicesOf, saidIn } from './finish'
 import { Idea } from './Idea'
 import { Identity } from './Identity'
 import type { Only, Tab } from './List'
@@ -49,10 +52,9 @@ export function Setup({
   const { t, locale } = useI18n()
   const { machine, old, look: lookAround } = useMachine(),
     { folders, counts } = useFolders()
-  // When first enabled, follow the Git checkbox until a folder is explicitly chosen.
-  const [choice, setTasks] = useState<TaskLocation | undefined>({ mode: 'off' })
+  // The tasks go where the other files are. Another folder is only asked for when that did not work.
+  const [otherTasks, setTasks] = useState<TaskLocation>()
   const [taskError, showChoice] = useState(false)
-  const tasksFor = (git?: boolean): TaskLocation => choice ?? { mode: git ? 'ignored' : 'project' }
   const [plan, set] = useState<Plan>(),
     /** What was settled with the last request. */
     [saved, keep] = useState<Plan>(),
@@ -126,29 +128,42 @@ export function Setup({
     )
   }, [])
 
-  // An existing folder is not known until the user chooses it. Check just that folder.
-  const existing = plan && plan.git === undefined && !plan.from.looking && !back && !plan.done
-  const exclusion = useTaskExclusion(
-    taskError && made ? made : undefined,
-    existing && choice?.mode !== 'off' ? plan.from.root : undefined,
+  // Only this folder is checked. A new one is not there yet, so only its own repository can have it.
+  const seen = useFilesLook(
+    !plan || plan.from.looking || plan.done
+      ? undefined
+      : made
+        ? { id: made }
+        : plan.git === undefined
+          ? { root: plan.from.root }
+          : undefined,
   )
-  const taskChoice = (git?: boolean) => (
-    <TaskChoice
-      value={tasksFor(git)}
-      exclusion={
-        taskError || git === undefined
-          ? exclusion
-          : !machine
-            ? 'checking'
-            : git && machine.programs.git
-              ? gitAlone
-              : 'noGit'
-      }
-      enable={() => setTasks(undefined)}
-      change={setTasks}
-      fail={ctx.fail}
-    />
-  )
+  const files = plan?.git === undefined || made ? seen : { controls: plan.git ? gitAlone : [] },
+    controls = files === 'failed' ? undefined : files?.controls
+  // Once the project has a place, what is there is its own.
+  const placed = agents[place]?.files?.place,
+    settled = placed !== undefined && placed !== 'managed',
+    brings = files === 'failed' || settled ? undefined : files?.brings
+  const tasksNow = useTaskLocation(made || undefined),
+    hasTasks = !!tasksNow && tasksNow.mode !== 'off'
+  const where: SetupChoice = {
+    place: brings
+      ? plan?.use
+        ? 'project'
+        : 'managed'
+      : (plan?.place ?? (settled ? placed : firstPlace(controls))),
+    tasks: hasTasks || taskError ? undefined : !!plan?.tasks,
+    agreed: !!plan?.agreed,
+    use: !!plan?.use,
+  }
+  const agreed = where.place === 'ignored' && where.agreed ? needsYes(controls) : [],
+    waits = !files || (where.place === 'ignored' && needsYes(controls).length > agreed.length)
+  const lines = useWillWrite(where, clients, plan?.name ?? '', !!plan && !!saidIn(plan))
+  const tasksWanted: TaskLocation = (taskError && otherTasks) || {
+    mode: taskMode[where.place],
+    agreed,
+  }
+  const exclusion = useTaskExclusion(taskError && made ? made : undefined)
   const steps = plan ? stepsOf(plan) : [],
     at = plan ? steps.indexOf(plan.step) : 0
   function go(step: Step) {
@@ -161,8 +176,8 @@ export function Setup({
     set((old) => old && { ...old, step, reached: Math.max(old.reached, stepsOf(old).indexOf(step)) })
   }
 
-  /** Makes the project when there is none yet. */
-  async function project({ from, name, icon, git }: Plan) {
+  /** Makes the project when there is none yet. Its files get their place with `finish`, and not before. */
+  async function project({ from, name, icon, git, tasks }: Plan, finish = false) {
     const old = agents.find((x) => x.id === made)
     const root = git === undefined ? from.root : joined(from.root, name)
     const a =
@@ -171,12 +186,15 @@ export function Setup({
         ...{ op: 'create', root, name, client },
         ...(icon && { icon }),
         ...(git !== undefined && { make: { git } }),
+        ...(finish && where.place !== 'managed' && { files: where.place, agreed }),
       }))
     if (!old) make(a.id)
-    const tasks = tasksFor(git)
-    if (!back && (tasks.mode !== 'off' || (!old && demo))) {
+    const moves = finish && a.files && a.files.place !== where.place
+    if (moves) await written(a.id, { act: 'move', to: where.place, agreed, join: true, theirs: true })
+    const wanted: TaskLocation = finish && tasks && !hasTasks ? tasksWanted : { mode: 'off' }
+    if (wanted.mode !== 'off' || (!old && demo)) {
       try {
-        await configure(a.id, tasks)
+        await configure(a.id, wanted)
         showChoice(false)
       } catch (e) {
         // The project already exists. Let the user retry or choose a different folder here.
@@ -184,7 +202,8 @@ export function Setup({
         throw e
       }
     }
-    return a
+    // What came with the folder is a change of the project.
+    return moves ? (await rpc({ op: 'list' })).agents.find((x) => x.id === a.id)! : a
   }
   async function during<T>(work: () => Promise<T>) {
     wait(true)
@@ -201,7 +220,7 @@ export function Setup({
   const ready = () =>
     during(async () => {
       const now: Plan = { ...plan!, fixed: true, done: true }
-      const { id, version } = await project(now)
+      const { id, version } = await project(now, true)
       const choices = choicesOf(plan!, clients, languages[locale].name)
       if (!(await ctx.submit({ op: 'setUp', id, version, ...choices }))) return
       setups.forget(id)
@@ -298,7 +317,18 @@ export function Setup({
           )}
         </header>
         {error}
-        {taskError && taskChoice(plan?.git)}
+        {taskError && (
+          <TaskChoice
+            value={plan?.tasks ? tasksWanted : { mode: 'off' }}
+            exclusion={exclusion}
+            enable={() => change({ tasks: true })}
+            change={(next) => {
+              change({ tasks: next.mode !== 'off' })
+              setTasks(next.mode === 'off' ? undefined : next)
+            }}
+            fail={ctx.fail}
+          />
+        )}
         {plan && listed ? (
           <Check
             {...{ plan, lone, clients, busy, change, pick, open, next }}
@@ -324,7 +354,6 @@ export function Setup({
               <Open
                 got={got}
                 install={() => get(true)}
-                tasks={taskChoice}
                 {...{ folders, counts, machine, taken, choose, openProject: ctx.openProject }}
                 create={(folder, name, git) =>
                   set(start({ ...nothing(folder), fresh: true, clients: [...clients] }, name, git))
@@ -345,12 +374,14 @@ export function Setup({
             {step === 'alone' && (
               <Powers
                 {...same}
-                {...{ client, busy }}
-                what={
-                  <>
-                    {!made && <Identity {...same} {...{ index, machine, client }} />}
-                    {existing && !taskError && taskChoice()}
-                  </>
+                {...{ client, busy, waits }}
+                what={!made && <Identity {...same} {...{ index, machine, client }} />}
+                files={
+                  <SetupFiles
+                    value={where}
+                    {...{ brings, controls, lines, busy, change }}
+                    show={() => open(shown === 'files' ? undefined : 'files')}
+                  />
                 }
               />
             )}
@@ -367,7 +398,8 @@ export function Setup({
           </div>
         )}
       </main>
-      {plan && shown && (
+      {plan && shown === 'files' && <WrittenList {...{ lines, brings }} close={() => open(undefined)} />}
+      {plan && shown && shown !== 'files' && (
         <Details {...{ plan, lone, clients, pick }} of={shown} close={() => open(undefined)} />
       )}
     </DetailsFrame>

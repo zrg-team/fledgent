@@ -22,7 +22,6 @@ export type Taken = { id: string; name: string; same: boolean }
 export function Open({
   got,
   install,
-  tasks,
   folders,
   counts,
   machine,
@@ -41,7 +40,6 @@ export function Open({
   /** How much differs in those that were compared already. */
   counts: Record<string, number>
   machine?: Machine
-  tasks: (git?: boolean) => import('react').ReactNode
   taken?: Taken
   choose: (root: string) => void
   /** Makes a new folder in this one. */
@@ -68,7 +66,7 @@ export function Open({
       .map((f, i) => ({ ...f, name: names[i]! }))
       .filter((f) => f.path.toLowerCase().includes(wanted))
   const turn = (e: PointerEvent) => turnTo(art.current, e)
-  if (making) return <Making {...{ tasks, machine, create, turn, art, fail }} back={() => make(false)} />
+  if (making) return <Making {...{ machine, create, turn, art, fail }} back={() => make(false)} />
   const nobody = machine && !machine.client && !got
   return (
     <div className="obTwo" data-page="open" onPointerMove={turn}>
@@ -116,7 +114,6 @@ export function Open({
             <FolderPick label={t('agents.folder')} path={typed} choose={type} failed={() => {}} />
           </form>
         )}
-        {tasks()}
         <div className="obActs">
           <button
             className="btn primary obLarge"
@@ -193,7 +190,6 @@ function turnTo(art: HTMLElement | null, e: PointerEvent) {
 
 /** A new project gets its name, and the folder shows it. */
 function Making({
-  tasks,
   machine,
   art,
   turn,
@@ -202,7 +198,6 @@ function Making({
   fail,
 }: {
   machine?: Machine
-  tasks: (git?: boolean) => import('react').ReactNode
   art: RefObject<HTMLDivElement | null>
   turn: (e: PointerEvent) => void
   create: (folder: string, name: string, git: boolean) => void
@@ -278,7 +273,6 @@ function Making({
           />
           {t('setup.git')}
         </label>
-        {tasks(git && !noGit)}
         <div className="obActs">
           <button type="button" className="btn ghost obLarge" onClick={back}>
             {t('setup.back')}

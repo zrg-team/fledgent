@@ -1645,14 +1645,14 @@ test('new tasks follow the Git checkbox until a folder is explicitly chosen', as
   const git = p.getByRole('checkbox', { name: 'Start a Git repository' })
   const { button, menu, choose } = taskFolderPicker(p)
   await l('.ftChoice input').check()
-  assert.equal(await button.innerText(), 'Excluded from source control')
+  assert.equal(await button.innerText(), 'In this project, not in source control')
   await l('.ftDest small').filter({ hasText: /Agents can edit.*Git leaves this folder out/ }).waitFor()
   await button.click()
   const options = menu.getByRole('menuitemradio')
   assert.deepEqual(await options.locator('.pickName > span').allTextContents(), [
     'In this project',
-    'Excluded from source control',
-    'Fledgent’s private folder',
+    'In this project, not in source control',
+    'Managed by Fledgent',
     'Choose another folder…',
   ])
   const hints = await options.locator('small').allTextContents()
@@ -1669,10 +1669,10 @@ test('new tasks follow the Git checkbox until a folder is explicitly chosen', as
   assert(await options.nth(1).isDisabled())
   assert.match(await options.nth(1).innerText(), /Start a Git repository/)
   await p.keyboard.press('Escape')
-  await choose('Fledgent’s private folder')
+  await choose('Managed by Fledgent')
   assert.match(await l('.ftDest small').innerText(), /outside the project/)
   await git.check()
-  assert.equal(await button.innerText(), 'Fledgent’s private folder')
+  assert.equal(await button.innerText(), 'Managed by Fledgent')
   assert.deepEqual(errors, [])
 })
 
@@ -1686,7 +1686,7 @@ test('opening a folder checks exclusion only after a project is chosen', async (
   await l('.projectAdd').click()
   await l('.ftChoice input').check()
   const { button, menu } = taskFolderPicker(p)
-  const excluded = menu.getByRole('menuitemradio', { name: /Excluded from source control/ })
+  const excluded = menu.getByRole('menuitemradio', { name: /In this project, not in source control/ })
   await button.click()
   assert(await excluded.isDisabled())
   assert.match(await excluded.innerText(), /Choose a project folder/)
@@ -1700,7 +1700,7 @@ test('opening a folder checks exclusion only after a project is chosen', async (
   await button.click()
   await excluded.getByText(/Git leaves this folder out/).waitFor()
   await excluded.click()
-  assert.equal(await button.innerText(), 'Excluded from source control')
+  assert.equal(await button.innerText(), 'In this project, not in source control')
   assert.equal(fs.existsSync(rules) ? fs.readFileSync(rules, 'utf8') : undefined, before)
   assert.deepEqual(errors, [])
 })
@@ -1715,10 +1715,10 @@ test('the task folder picker says why SVN cannot leave it out', async (t) => {
   await l('#agentTab-tasks').click()
   const { button, menu } = taskFolderPicker(p)
   await button.click()
-  const excluded = menu.getByRole('menuitemradio', { name: /Excluded from source control/ })
+  const excluded = menu.getByRole('menuitemradio', { name: /In this project, not in source control/ })
   await excluded.getByText(/isn’t on this computer|can’t confirm a rule/).waitFor()
   assert(await excluded.isDisabled())
-  assert(await menu.getByRole('menuitemradio', { name: /^Fledgent’s private folder/ }).isEnabled())
+  assert(await menu.getByRole('menuitemradio', { name: /^Managed by Fledgent/ }).isEnabled())
   await p.keyboard.press('Escape')
   assert.equal(await button.innerText(), 'In this project')
   assert.deepEqual(errors, [])
@@ -1734,7 +1734,7 @@ test('a new Git project offers ignored tasks and keeps the same files when shari
   await l('#agentTab-tasks').click()
   const { button, menu, choose } = taskFolderPicker(p)
   await until(
-    async () => (await button.innerText()) === 'Excluded from source control',
+    async () => (await button.innerText()) === 'In this project, not in source control',
     'default task folder',
   )
   await l('.ftDest small').filter({ hasText: 'Git leaves this folder out' }).waitFor()
@@ -1743,7 +1743,7 @@ test('a new Git project offers ignored tasks and keeps the same files when shari
   await p.keyboard.press('ArrowUp')
   await p.keyboard.press('Enter')
   assert.equal(await button.innerText(), 'In this project')
-  await choose('Excluded from source control')
+  await choose('In this project, not in source control')
   await b('Turn on Tasks', 'dialog').click()
   await b('New task').click()
   await l('dialog [aria-label="Task title"]').fill('An ignored task')
@@ -1760,7 +1760,7 @@ test('a new Git project offers ignored tasks and keeps the same files when shari
   assert.equal(await button.innerText(), 'In this project')
   assert.match(await l('.ftSetting .ftDest small').innerText(), /share .* with your code/)
   execFileSync('git', ['add', '--', name], { cwd: w.dir('atlas-demo'), env: w.env, windowsHide: true })
-  await choose('Excluded from source control')
+  await choose('In this project, not in source control')
   await l('.ftSetting [role=alert]').filter({ hasText: 'Git already follows' }).waitFor()
   assert.equal(await button.innerText(), 'In this project')
   await openTasks(p)
@@ -1786,7 +1786,7 @@ test(
       (await w.ask({ op: 'filesWorkspace', area: 'settings', id })).location.mode
     await l('#agentTab-tasks').click()
     assert.equal(await button.innerText(), 'In this project')
-    await choose('Fledgent’s private folder')
+    await choose('Managed by Fledgent')
     await b('Cancel', 'dialog').click()
     await l('dialog').waitFor({ state: 'detached' })
     await checkTasksItem(p, false)
@@ -1803,7 +1803,7 @@ test(
     assert.equal(await mode(), 'project')
     await settings.click()
     assert.equal(await button.innerText(), 'In this project')
-    await choose('Fledgent’s private folder')
+    await choose('Managed by Fledgent')
     await toggle.click()
     await l('.ftSetting[aria-busy=false]').waitFor()
     await checkTasksItem(p, false)
@@ -1813,7 +1813,7 @@ test(
     await settings.click()
     await toggle.click()
     await checkTasksItem(p, true)
-    assert.equal(await button.innerText(), 'Fledgent’s private folder')
+    assert.equal(await button.innerText(), 'Managed by Fledgent')
     await choose('In this project')
     await l('.ftSetting[aria-busy=false]').waitFor()
     await openTasks(p)

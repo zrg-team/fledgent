@@ -13,6 +13,7 @@ import { update } from './update'
 import { tray } from './tray'
 import { agents } from './agents'
 import { activity } from './activity'
+import { projectFiles } from './projectFiles'
 import { settings } from './settings'
 import { theme } from './theme'
 import { inbox } from './inbox'
@@ -87,6 +88,7 @@ export const en = {
     agents,
     activity,
     settings,
+    projectFiles,
     theme,
     inbox,
     library,

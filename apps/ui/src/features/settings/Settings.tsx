@@ -12,10 +12,10 @@ import { names } from '../../lib/clients'
 import { clientsHere } from '../../lib/here'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import { AutoSettings } from '../grow/AutoSettings'
+import { ProjectFiles } from '../projectFiles/ProjectFiles'
 import { Reading } from './Reading'
 import { RunDefaults } from './RunDefaults'
 import { Sources } from './Sources'
-import { Written } from './Written'
 
 /** What one agent learns from and how, and where its profile is. */
 export function Settings({ ctx }: { ctx: Ctx }) {
@@ -39,6 +39,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
         <div className="space">
           <RunDefaults key={a.id} ctx={ctx} />
           <TaskSettings key={a.id} id={a.id} />
+          <ProjectFiles key={'files-' + a.id} ctx={ctx} />
           <AutoSettings ctx={ctx} />
           <Reading ctx={ctx} />
         </div>
@@ -49,7 +50,7 @@ export function Settings({ ctx }: { ctx: Ctx }) {
             <p>{t('settings.profilesHint')}</p>
             <div className="rowList">
               {clientsHere(a).map((c) => {
-                const { path, state } = a.profiles[c]
+                const { path, state, how } = a.profiles[c]
                 return (
                   <button key={c} onClick={() => ctx.run(a.id, c)}>
                     <span className="tile" data-client={c}>
@@ -59,7 +60,8 @@ export function Settings({ ctx }: { ctx: Ctx }) {
                     </span>
                     <span>
                       <b>{names[c]}</b>
-                      <small>{path}</small>
+                      <small>{how === 'app' ? t('projectFiles.profile_app') : path}</small>
+                      {how && how !== 'app' && <small>{t(`projectFiles.profile_${how}`)}</small>}
                     </span>
                     <Chip tone={state === 'ready' ? 'good' : state === 'absent' ? undefined : 'warn'}>
                       {t(`common.state_${state}`)}
@@ -70,7 +72,6 @@ export function Settings({ ctx }: { ctx: Ctx }) {
               })}
             </div>
           </section>
-          <Written key={a.id} id={a.id} version={a.version} fail={ctx.fail} />
           <section className="card pad">
             <Setting title={t('agents.icon')} body={t('agents.iconHint')}>
               <button className="btn iconEdit" aria-haspopup="dialog" onClick={() => ctx.editIcon(a.id)}>

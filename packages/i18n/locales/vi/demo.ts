@@ -1,6 +1,13 @@
 import type { Translated } from '../../types'
 
 export const demo: Translated<'demo'> = {
+  fileBefore: 'Trả lời bằng ngôn ngữ của câu hỏi.',
+  fileHere: 'Trả lời bằng ngôn ngữ của câu hỏi, tối đa mười dòng.',
+  fileThere: 'Trả lời bằng ngôn ngữ của câu hỏi, kèm ví dụ cho mỗi lệnh.',
+  fileWas: 'Chạy kiểm thử trước mỗi lần commit.',
+  fileNow: 'Chạy pnpm test trước mỗi lần commit.',
+  fileNew: 'Không sửa tay các tệp trong dist.',
+  fileSkill: 'Cách đưa phiên bản mới lên cửa hàng',
   rulePnpm: 'Luôn dùng pnpm cho các lệnh kiểm thử trong repo này.',
   ruleSchema: 'Đừng sửa schema khi chưa tạo migration tương ứng.',
   ruleScroll: 'Luôn giữ trạng thái cuộn khi quay lại danh sách dự án.',

@@ -1,4 +1,11 @@
 export const demo = {
+  fileBefore: 'Answer in the language of the question.',
+  fileHere: 'Answer in the language of the question, in ten lines at most.',
+  fileThere: 'Answer in the language of the question, with an example for every command.',
+  fileWas: 'Run the tests before every commit.',
+  fileNow: 'Run pnpm test before every commit.',
+  fileNew: 'Never change files in dist by hand.',
+  fileSkill: 'How a new version gets to the shop',
   rulePnpm: 'Always use pnpm for test commands in this repo.',
   ruleSchema: 'Do not change the schema without a matching migration.',
   ruleScroll: 'Always keep the scroll position when returning to the project list.',

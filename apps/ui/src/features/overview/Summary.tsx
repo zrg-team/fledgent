@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Container,
   FileCheck,
+  FolderCog,
   Files,
   FolderOpen,
   GitBranch,
@@ -177,7 +178,8 @@ function Attention({ ctx, whole, reveal }: Props) {
       },
     },
   ] as const
-  if (!actions.some((x) => x.count)) return null
+  const check = a.files?.check ?? 0
+  if (!actions.some((x) => x.count) && !check) return null
   return (
     <section className="summaryAttention">
       <h2>
@@ -192,6 +194,12 @@ function Attention({ ctx, whole, reveal }: Props) {
               <ChevronRight />
             </button>
           ),
+      )}
+      {check > 0 && (
+        <button onClick={() => go('settings')}>
+          {t('projectFiles.overviewOpen', { count: check })}
+          <ChevronRight />
+        </button>
       )}
     </section>
   )
@@ -368,6 +376,10 @@ function Resources({ ctx, whole, guides, reveal, look, autoSync }: Props) {
           guides && guides.files.length + Number(!!a.policy.instructions),
           () => go('instructions'),
         )}
+        {a.files &&
+          link(FolderCog, t('projectFiles.title'), t(`projectFiles.short_${a.files.place}`), () =>
+            go('settings'),
+          )}
       </section>
       <section>
         <h2>{t('app.integrations')}</h2>

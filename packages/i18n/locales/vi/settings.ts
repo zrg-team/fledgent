@@ -23,21 +23,12 @@ export const settings: Translated<'settings'> = {
   skipped: '{count} phiên bị bỏ qua.',
   unread: 'Chưa đọc được {clients}.',
   localHistory: 'Mọi thứ nằm trên máy này.',
-  profilesHint: 'Chạy agent với client nào thì profile của client đó được lưu.',
-  profiles: 'Profile trong repo',
+  profilesHint:
+    'Nhờ profile, client biết dự án này cả khi không có Fledgent. Nó chỉ nằm trong thư mục khi bạn chia sẻ tệp của dự án ở đó.',
+  profiles: 'Profile cho các client',
   storageNotice:
     'SQLite lưu quy ước, lệnh và mã phiên đã băm. Đợt kiểm tra có thể giữ câu hỏi ngắn cùng phản hồi khi chờ. Kiểm tra dữ liệu trước khi gửi cho client.',
   sourceMissing: 'Thiếu nguồn',
-  files: 'Các tệp của dự án này',
-  filesHint:
-    'Chỉ dẫn, quy tắc và skill là các tệp mà bạn có thể sửa bằng bất kỳ chương trình nào. Phiên tiếp theo sẽ dùng thay đổi đó.',
-  filesSame: 'Mọi tệp đều mới nhất.',
-  filesOpen: 'Mở thư mục',
-  filesDiffer: 'Nội dung đúng gần nhất vẫn được dùng cho đến khi các tệp này được sửa xong.',
-  filesRestore: 'Ghi lại',
-  filesRestoreHint:
-    'Ghi lại nội dung đúng gần nhất. Nội dung hiện có trong tệp được cất vào thư mục “kept”.',
-  filesFolder: 'Thư mục',
   fileLine: '{file}, dòng {line}',
   file_changed: 'Có nội dung khác',
   file_missing: 'Bị thiếu',

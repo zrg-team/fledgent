@@ -175,6 +175,8 @@ export type ClientFile = {
   logo: string
   /** Its color in every chart. Told apart from the others also by people who see fewer colors. */
   color: { dark: string; light: string }
+  /** Where its profile is in a project. `{name}` is the one of the project. */
+  profile: string
   /** What it is called in a terminal, and what comes before the ID of a session to go on with it. */
   program: string
   resume: string

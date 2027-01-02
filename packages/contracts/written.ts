@@ -1,3 +1,5 @@
+import type { TaskExclusion } from './setup'
+
 /** Why a file of a project is not as Fledgent has written it. See `Why` in `engines/files`. */
 export const fileReasons = [
   'changed',
@@ -56,7 +58,7 @@ export type FilePlan = {
   /** Keys in files that others would see. `hint` has only the first letters. */
   keys: { file: string; line: number; hint: string; id: string }[]
   /** See `Seen` in `engines/app/src/control`. */
-  controls: { name: string; title: string; state: string; file?: string }[]
+  controls: TaskExclusion
   /** How many rules and skills stay here, because nobody has shared them yet. */
   learned: number
 }

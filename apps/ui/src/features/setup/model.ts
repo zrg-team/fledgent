@@ -2,6 +2,7 @@ import {
   ownTestLimit,
   type AgentIcon,
   type Client,
+  type FilePlace,
   type FolderLook,
   type Mismatch,
   type SyncRule,
@@ -64,6 +65,14 @@ export type Plan = {
   client?: Client
   /** The folder is made first, in `from.root`. */
   git?: boolean
+  /** Where its files go. Missing means the place that fits the folder best. */
+  place?: FilePlace
+  /** Its tasks are files in the same place. */
+  tasks: boolean
+  /** The user has said yes to a rule that counts for more than this project. */
+  agreed: boolean
+  /** The files that somebody else has shared with the folder count. */
+  use: boolean
   step: Step
   /** The furthest step so far. */
   reached: number
@@ -101,6 +110,7 @@ const sum = (of: Found['kept']) => Object.values(of).reduce((n, x) => n + x, 0)
 
 export const start = (from: Found, name: string, git?: boolean): Plan => ({
   ...{ from, name, git, answers: {}, rule: 'newer', about: '', added: [] },
+  ...{ tasks: false, agreed: false, use: true },
   ...{ step: from.fresh ? 'basics' : 'look', reached: 1 },
   // A new project has nothing to put in order yet, so nothing of the plan is used there.
   // Bash runs outside the sandbox of a client, so it waits until somebody wants it.

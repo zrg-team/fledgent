@@ -228,7 +228,6 @@ export const setup: Translated<'setup'> = {
   sumNone: 'Tổng cộng: không dùng gì từ gói của bạn',
   identity: 'Tên, biểu tượng và client',
   finish: 'Hoàn tất thiết lập',
-  adds: 'Fledgent thêm {count} tệp nhỏ vào thư mục, mỗi client một tệp. Không tệp nào của bạn bị sửa.',
 
   readyTitle: '{name} đã sẵn sàng',
   readySub: 'Mở phiên với client nào cũng được. Câu trả lời như nhau.',

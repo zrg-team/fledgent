@@ -196,11 +196,11 @@ export const errors: Translated<'errors'> = {
   folderNotEmpty: 'Thư mục này đã có tệp. Hãy chọn tên khác, hoặc thêm nó như một dự án có sẵn.',
   folderNotMade: 'Không tạo được thư mục. {detail}',
   controlFollowed:
-    '{system} đang theo dõi tệp trong {folder}/. Hãy ngừng theo dõi trước, hoặc chọn Thư mục riêng của Fledgent.',
+    '{system} đang theo dõi tệp trong {folder}/. Hãy ngừng theo dõi trước, hoặc để Fledgent quản lý các tệp.',
   controlRefused:
-    'Fledgent không xác nhận được {system} có bỏ qua {folder}/ hay không. Hãy kiểm tra quy tắc bỏ qua, hoặc chọn Thư mục riêng của Fledgent.',
+    'Fledgent không xác nhận được {system} có bỏ qua {folder}/ hay không. Hãy kiểm tra quy tắc bỏ qua, hoặc để Fledgent quản lý các tệp.',
   controlMissing:
-    'Máy này chưa cài chương trình của {system} nên không xác nhận được quy tắc. Hãy cài nó, hoặc chọn Thư mục riêng của Fledgent.',
+    'Máy này chưa cài chương trình của {system} nên không xác nhận được quy tắc. Hãy cài nó, hoặc để Fledgent quản lý các tệp.',
   controlAsk:
     'Quy tắc của {system} áp dụng cho nhiều dự án hơn, nên Fledgent chỉ thêm {folder} khi bạn đồng ý.',
   filesBusy: 'Chương trình khác đang ghi các tệp của dự án này. Hãy thử lại sau giây lát.',

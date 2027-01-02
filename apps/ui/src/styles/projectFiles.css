@@ -1,0 +1,555 @@
+/* Where the files of a project are: the question in the setup, the card in its settings, and moving them. */
+
+/* ---------- The picture of each choice ---------- */
+.pfArt {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 104px;
+  height: 74px;
+  overflow: clip;
+  border-radius: 11px;
+  background: var(--inset);
+}
+.pfFolder {
+  position: relative;
+  width: 50px;
+  height: 36px;
+}
+.pfFolder::before {
+  position: absolute;
+  inset: -5px 50% auto 0;
+  height: 14px;
+  border-radius: 5px 5px 0 0;
+  background: color-mix(in oklab, var(--accent) 46%, var(--inset));
+  content: '';
+}
+.pfFolder > i {
+  position: absolute;
+  bottom: 8px;
+  left: calc(8px + var(--n, 0) * 10px);
+  width: 15px;
+  height: 27px;
+  border-radius: 2.5px;
+  background: var(--knob);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 16%);
+  rotate: calc(-7deg + var(--n, 0) * 6deg);
+  transition: translate 0.5s var(--ease);
+}
+.pfFolder > i:nth-of-type(2) {
+  --n: 1;
+}
+.pfFolder > i:nth-of-type(3) {
+  --n: 2;
+}
+.pfFolder > b {
+  position: absolute;
+  inset: 7px 0 0;
+  border-radius: 5px;
+  background: linear-gradient(
+    165deg,
+    var(--accent),
+    color-mix(in oklab, var(--accent) 72%, var(--inset))
+  );
+}
+/* Shared: it branches to others. */
+.pfArt[data-where='project'] {
+  grid-template-columns: auto auto;
+  align-content: center;
+  justify-content: center;
+  gap: 5px;
+}
+.pfArt > svg {
+  width: 22px;
+  height: 36px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+.pfArt > svg circle {
+  fill: var(--inset);
+}
+/* Only here: the folder is there, and source control does not see it. */
+.pfArt[data-where='ignored'] .pfFolder::after {
+  position: absolute;
+  inset: -12px -12px -8px;
+  border: 1.6px dashed var(--line);
+  border-radius: 9px;
+  content: '';
+}
+/* Bit has the papers, and the folder stays as it was. */
+.pfArt[data-where='managed'] {
+  grid-template-columns: auto auto;
+  align-content: center;
+  justify-content: center;
+  gap: 9px;
+}
+.pfArt[data-where='managed'] .pfFolder {
+  width: 32px;
+  height: 24px;
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+.pfArt[data-where='managed'] .pfFolder > i {
+  display: none;
+}
+.pfBit {
+  position: relative;
+  width: 40px;
+  height: 44px;
+}
+.pfBit .bit {
+  width: 40px;
+  height: 40px;
+}
+.pfBit > i {
+  position: absolute;
+  right: -3px;
+  bottom: -1px;
+  width: 15px;
+  height: 20px;
+  border-radius: 2.5px;
+  background: var(--knob);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 16%),
+    0 2px 6px rgb(0 0 0 / calc(35% * var(--depth)));
+  rotate: 7deg;
+}
+
+/* ---------- The question ---------- */
+.pfSetup {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1240px;
+}
+.pfSetup > header {
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+.pfSetup h2 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.pfSetup header p {
+  color: var(--body);
+  font-size: 13.5px;
+}
+.pfChoice {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  width: 100%;
+}
+.pfChoice > label,
+.pfBrings {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 9px 14px 9px 9px;
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  cursor: pointer;
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+.pfChoice > label:hover {
+  background: var(--hov);
+}
+:is(.pfChoice > label, .pfBrings)[data-on] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.pfChoice > label:not([data-on]) .pfArt {
+  opacity: 0.72;
+  filter: grayscale(0.85);
+}
+.pfChoice > label:hover .pfFolder > i {
+  translate: 0 -3px;
+}
+.pfChoice input {
+  position: absolute;
+  opacity: 0;
+}
+.pfChoice > label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(.pfChoice, .pfBrings) span:not([class]) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+:is(.pfChoice, .pfBrings) b {
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+:is(.pfChoice, .pfBrings) small {
+  color: var(--body);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.pfBrings {
+  width: min(520px, 100%);
+  padding: 15px 18px;
+}
+.pfUnder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 28px;
+}
+.pfUnder > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pfUnder > span > svg {
+  width: 15px;
+  height: 15px;
+}
+.pfUnder label {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 3px 8px;
+  cursor: pointer;
+}
+.pfUnder b {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.pfUnder small {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+/* ---------- The card in the settings ---------- */
+.pfCard {
+  display: grid;
+  grid-template-columns: 100%;
+}
+.pfCard > p {
+  max-width: 620px;
+}
+.pfCard .pfWhere {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 24px;
+  padding-bottom: 4px;
+}
+.pfWhere > b {
+  padding-top: 7px;
+}
+.pfWhere > div {
+  display: grid;
+  gap: 6px;
+  width: min(320px, 100%);
+}
+.pfWhere .pick {
+  width: 100%;
+}
+.pfCard .rowList svg {
+  flex: none;
+}
+.pfRows .row {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding-block: 9px;
+}
+.pfCard .pfRows :is(.row, button) > span {
+  flex: 1 1 230px;
+}
+/* Nothing stands out, so its name and what it is fit in one line. */
+.pfRows .row[data-quiet] {
+  min-height: 40px;
+}
+.pfRows .row[data-quiet] > span,
+.pfRows li > button > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.pfRows b {
+  overflow-wrap: anywhere;
+}
+.pfRows small {
+  color: var(--muted);
+  line-height: 1.45;
+}
+.pfRows [data-ask] .row > svg,
+.pfRows [data-ask] .row small {
+  color: var(--caution);
+}
+.pfRows [data-state='outside'] .row > svg {
+  color: var(--accent);
+}
+.pfActs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pfActs:empty {
+  display: none;
+}
+.pfFold {
+  color: var(--muted);
+  transition: rotate 0.2s;
+}
+[aria-expanded='true'] > .pfFold {
+  rotate: 90deg;
+}
+.pfDiff {
+  display: grid;
+  gap: 2px;
+  padding: 2px 12px 12px 37px;
+  font-size: 13px;
+}
+.pfDiff p {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--tone) 13%, transparent);
+  color: var(--ink);
+}
+.pfDiff [data-d='more'] {
+  --tone: var(--accent);
+}
+.pfDiff [data-d='less'] {
+  --tone: var(--danger);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.pfSides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+  padding: 2px 12px 12px 37px;
+}
+.pfSides section {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.rowList .pfSides .btn {
+  width: auto;
+  min-height: 30px;
+  padding: 0 11px;
+}
+.pfSides p {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Something about the whole folder, or about many files at once. */
+.pfWhole {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 11px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.pfWhole[data-ask] {
+  background: var(--caution-soft);
+  box-shadow: inset 0 0 0 1px var(--caution-edge);
+}
+.pfWhole > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.pfWhole[data-ask] > svg,
+.pfWhole[data-ask] b {
+  color: var(--caution);
+}
+.pfWhole > div:not(.pfActs) {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.pfWhole b {
+  color: var(--ink);
+  font-weight: 580;
+}
+.pfWhole p {
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pfWhole .pfActs {
+  margin-top: 7px;
+}
+.pfSettle {
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 11px;
+}
+.pfSettle > div:first-child {
+  flex: 1 1 220px;
+}
+.pfSettle select {
+  flex: 0 1 auto;
+  width: auto;
+}
+.pfCard .pfLearned {
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 16px;
+  padding-bottom: 0;
+  border-top: 1px solid var(--hair);
+}
+.pfLearned > div {
+  flex: 1 1 260px;
+}
+
+/* ---------- Moving and sharing ---------- */
+.pfMove .dialogBody,
+.pfShare .dialogBody {
+  display: grid;
+  gap: 16px;
+}
+.pfMove .pfWhole {
+  margin: 0;
+}
+.pfPath {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.pfPath > div {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pfPath > div:first-child .pfArt {
+  opacity: 0.6;
+  filter: grayscale(0.7);
+}
+.pfPath > svg {
+  margin-bottom: 26px;
+  color: var(--muted);
+}
+.pfPath code {
+  max-width: 100%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.pfMove h3 {
+  margin-bottom: 8px;
+  font-size: 13.5px;
+}
+.pfList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pfList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 18px;
+  padding: 7px 0;
+  border-top: 1px solid var(--hair);
+}
+.pfList b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.pfList small {
+  color: var(--muted);
+}
+.pfWide li {
+  display: grid;
+  padding: 10px 0;
+}
+.pfWide pre {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--inset);
+  color: var(--body);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.pfNotes {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.pfNotes:empty {
+  display: none;
+}
+.pfPicks label.row {
+  flex-direction: row;
+  cursor: pointer;
+}
+.pfPicks label.row > span {
+  display: grid;
+  gap: 1px;
+}
+.pfStays {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.pfStays code {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- From wide to narrow ---------- */
+@container ob (max-width: 900px) {
+  .pfChoice {
+    grid-auto-flow: row;
+    gap: 8px;
+    max-width: 560px;
+  }
+  .pfUnder > span {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .pfArt {
+    width: 84px;
+    height: 58px;
+  }
+}

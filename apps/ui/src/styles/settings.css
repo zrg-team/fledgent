@@ -139,25 +139,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* The files of the project, and which of them have another text */
-.settings .written {
-  display: grid;
-  gap: 10px;
-}
-.written ul {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 10px 0;
-  border-block: 1px solid var(--hair);
-  list-style: none;
-}
-.written li {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-.written li b {
-  overflow-wrap: anywhere;
-  font-weight: 550;
-}

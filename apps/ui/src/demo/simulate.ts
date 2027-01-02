@@ -2,6 +2,7 @@ import {
   type Policy,
   type View,
   clients,
+  clientFacts,
   type Client,
   each,
   emptyScan,
@@ -49,6 +50,7 @@ import { alikeSample, settleSample } from './sync'
 import { sampleTypes } from './work'
 import { dropSample } from './terminals'
 import { refreshUsage, sampleModels, usageOf } from './usage'
+import { briefOf, lookOf, placeSample, planOf, sampleStates, writtenOf } from './written'
 
 const undo = new Map<string, { policy: Policy; usage: View['usage'] }[]>()
 
@@ -230,7 +232,7 @@ function agent(
     },
     available: each(isInstalled),
     profiles: each((c) => ({
-      path: c === 'codex' ? `.agents/skills/${name}/SKILL.md` : `.${c}/agents/${name}.md`,
+      path: clientFacts[c].profile.replace('{name}', name),
       state: !empty && (c === client || (n === 0 && c === 'codex')) ? 'ready' : 'absent',
     })),
     scan,
@@ -331,6 +333,7 @@ export function simulate(r: Request) {
     beginDrafts(db.agents[0]!, [inTest], 'claude', false, 9000)
     for (const [name, mode] of sampleTypes)
       db.agents.push({ ...agent(name, 'claude', nextAgent++), mode })
+    for (const name of sampleStates) db.agents.push(agent(name, 'claude', nextAgent++))
   }
   for (const a of db.agents) catchUp(a)
   if (r.op === 'unlockVault' || r.op === 'lockVault' || r.op === 'changePasscode') {
@@ -343,6 +346,7 @@ export function simulate(r: Request) {
     newItem.settings = { ...newItem.settings, freehand: false, onDemand: 'all' }
     for (const route of db.agents[0]?.freehand?.routes || [])
       if (route.localId) newItem.freehand?.routes?.push({ ...route, enabled: false })
+    if (r.files) placeSample(newItem, r.files)
     db.agents.push(newItem)
     addFolder(newItem.id, newItem.name, folderAt(newItem.root)?.notes)
   }
@@ -724,6 +728,9 @@ export function simulate(r: Request) {
     a.available = each(isInstalled)
     a.scan.candidates = structuredClone([...a.policy.automatic, ...a.policy.checks])
     sampleLearned(a)
+    a.files = briefOf(a)
+    const how = a.files.place === 'project' ? 'shared' : 'app'
+    for (const c of clients) if (a.profiles[c].state === 'ready') a.profiles[c].how = how
   }
   return structuredClone(db)
 }
@@ -741,6 +748,12 @@ export function sampleHistory(id: string) {
 export function sampleSync(id: string) {
   return alikeSample(structuredClone(db!.agents.find((a) => a.id === id)!))
 }
+const sampleOf = (id: string) => db!.agents.find((a) => a.id === id)!
+export const sampleWritten = (id: string, act: Parameters<typeof writtenOf>[1]) =>
+  writtenOf(sampleOf(id), act)
+export const sampleFilePlan = (id: string, to: Parameters<typeof planOf>[1]) => planOf(sampleOf(id), to)
+export const sampleFilesLook = (of: { id: string } | { root: string }) =>
+  lookOf('id' in of ? sampleOf(of.id).root : of.root)
 export const sampleFound = async () => foundIn(simulate({ op: 'list' }).agents)
 export const sampleLook = (root: string) => lookIn(root, simulate({ op: 'list' }).agents)
 export function sampleEvaluation(id: string) {

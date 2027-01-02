@@ -199,11 +199,11 @@ export const errors = {
     'This folder already has files. Choose another name, or add it as an existing project.',
   folderNotMade: 'The folder could not be created. {detail}',
   controlFollowed:
-    '{system} already follows files in {folder}/. Stop that there first, or choose Fledgent’s private folder.',
+    '{system} already follows files in {folder}/. Stop that there first, or let Fledgent manage the files.',
   controlRefused:
-    'Fledgent could not confirm that {system} leaves {folder}/ out. Check its ignore rules, or choose Fledgent’s private folder.',
+    'Fledgent could not confirm that {system} leaves {folder}/ out. Check its ignore rules, or let Fledgent manage the files.',
   controlMissing:
-    'The program of {system} is not installed on this computer, so nobody can confirm the rule. Install it, or choose Fledgent’s private folder.',
+    'The program of {system} is not installed on this computer, so nobody can confirm the rule. Install it, or let Fledgent manage the files.',
   controlAsk:
     'The rule for {system} counts for more than this project, so Fledgent only adds {folder} to it when you agree.',
   filesBusy: 'Another program is writing the files of this project. Try again in a moment.',

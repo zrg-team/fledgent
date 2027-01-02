@@ -21,21 +21,12 @@ export const settings = {
   skipped: { one: '{count} session skipped.', other: '{count} sessions skipped.' },
   unread: 'Could not read {clients}.',
   localHistory: 'Everything stays on this computer.',
-  profilesHint: 'Starting the agent with a client saves its profile there.',
-  profiles: 'Profiles in this repo',
+  profilesHint:
+    'With a profile, a client knows this project without Fledgent, too. It is only in the folder when you share the project files there.',
+  profiles: 'Profiles for your clients',
   storageNotice:
     'SQLite stores conventions, commands and hashed session IDs. A pending check run may also keep short prompts and replies. Review the data before sending it to a client.',
   sourceMissing: 'Source missing',
-  files: 'Files of this project',
-  filesHint:
-    'Instructions, rules and skills are files that you can edit with any program. Your next session has the change.',
-  filesSame: 'All files are up to date.',
-  filesOpen: 'Open folder',
-  filesDiffer: 'The last good text stays in use until these files are repaired.',
-  filesRestore: 'Write again',
-  filesRestoreHint:
-    'Writes the last good text again. What is in the file now goes into the folder “kept”.',
-  filesFolder: 'The folder',
   fileLine: '{file}, line {line}',
   file_changed: 'The text is different',
   file_missing: 'Is missing',

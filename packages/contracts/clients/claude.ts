@@ -43,6 +43,7 @@ export const claude = {
   name: 'Claude Code',
   logo: rays,
   color: { dark: '#22a68a', light: '#0f8a6d' },
+  profile: '.claude/agents/{name}.md',
   program: 'claude',
   run: {
     models: ['fable', 'opus', 'sonnet', 'haiku'],

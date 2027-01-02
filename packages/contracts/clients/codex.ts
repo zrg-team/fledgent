@@ -20,6 +20,7 @@ export const codex = {
   name: 'Codex',
   logo: 'M7 20c-4-2-7-8-4-12 2-4 7-6 11-5 6 1 10 9 6 14-2 3-7 6-13 3ZM7 9l3 3-3 3m6 0h4',
   color: { dark: '#8a7bf0', light: '#6a5bd8' },
+  profile: '.agents/skills/{name}/SKILL.md',
   program: 'codex',
   run: {
     cached: true,

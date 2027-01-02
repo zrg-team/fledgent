@@ -16,7 +16,9 @@ export function Powers({
   clients,
   client,
   busy,
+  waits,
   what,
+  files,
   change,
   setShow,
   next,
@@ -26,8 +28,12 @@ export function Powers({
   /** Whose plan is used for the questions. */
   client: Client
   busy: boolean
+  /** The user has to answer something first. */
+  waits: boolean
   /** The project, which can still be called something else. */
   what: ReactNode
+  /** Where its files go. */
+  files: ReactNode
   change: (part: Partial<Plan>) => void
   setShow: (show: Show) => void
   next: () => void
@@ -125,8 +131,9 @@ export function Powers({
           <TalkArt />,
         )}
       </div>
+      {files}
       <footer className="obFoot">
-        <button className="btn primary obLarge obNext" disabled={busy} onClick={next}>
+        <button className="btn primary obLarge obNext" disabled={busy || waits} onClick={next}>
           {t('setup.finish')}
           <ArrowRight />
         </button>
@@ -136,7 +143,6 @@ export function Powers({
               (autos.messages ? ' ' + t('messages.sumToo') : '')
             : t(autos.messages ? 'messages.sumOnly' : 'setup.sumNone')}
         </p>
-        <p className="obQuiet">{t('setup.adds', { count: clients.length })}</p>
       </footer>
     </div>
   )

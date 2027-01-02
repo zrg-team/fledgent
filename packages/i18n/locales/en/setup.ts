@@ -243,11 +243,6 @@ export const setup = {
   sumNone: 'Together: nothing from your plan',
   identity: 'Name, icon and client',
   finish: 'Finish setup',
-  adds: {
-    one: 'Fledgent adds one small file for your client to the folder. None of your files changes.',
-    other:
-      'Fledgent adds {count} small files to the folder, one for each client. None of your files changes.',
-  },
 
   readyTitle: '{name} is ready',
   readySub: 'Start a session with any of them. The answer is the same.',

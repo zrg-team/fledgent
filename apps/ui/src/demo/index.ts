@@ -4,7 +4,6 @@ export { sampleSignedIn, sampleSignInLine } from './get'
 export { sampleNearby } from './documents'
 export { sampleFinder } from './find'
 export { sampleGuides, sampleCommon } from './guides'
-export { sampleWritten } from './written'
 export { sampleLive, sampleRunning } from './live'
 export { sampleDetail, sampleMarket, sampleNotes } from './market'
 export { sampleMemory } from './setup'
@@ -15,12 +14,15 @@ export { samplePreview, sampleWork } from './work'
 export { pretend, pretended } from './progress'
 export {
   sampleEvaluation,
+  sampleFilePlan,
+  sampleFilesLook,
   sampleFound,
   sampleLook,
   sampleSync,
   sampleHistory,
   sampleTests,
   sampleUsage,
+  sampleWritten,
   simulate,
 } from './simulate'
 export { sampleStorage } from './storage'

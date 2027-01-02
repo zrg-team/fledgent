@@ -10,6 +10,9 @@ import type {
   FolderPage,
   ProjectFile,
   ProfileReview,
+  FilePlace,
+  FilePlan,
+  FilesLook,
   FolderLook,
   FoundFiles,
   FoundFolder,
@@ -84,6 +87,7 @@ import type {
   WorkItem,
   WorkKind,
   WorkList,
+  WrittenAsk,
   WrittenFiles,
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
@@ -319,9 +323,18 @@ export const guides = async (id: string, project?: boolean): Promise<Guides> =>
       }
     : ask<Guides>({ op: 'guides', id, project })
 
+type Act<W> = W extends { act: 'plan' } ? never : W extends unknown ? Omit<W, 'op' | 'id'> : never
+/** What can be done with the files of a project. Nothing means to look at them. */
+export type FilesAct = Act<WrittenAsk>
 /** The files of a project, and what somebody has to look at. */
-export const written = async (id: string, act?: 'restore' | 'folder'): Promise<WrittenFiles> =>
-  demo ? sample.sampleWritten(id, act) : ask<WrittenFiles>({ op: 'written', id, act })
+export const written = async (id: string, act: FilesAct = {}): Promise<WrittenFiles> =>
+  demo ? sample.sampleWritten(id, act) : ask<WrittenFiles>({ op: 'written', id, ...act })
+/** What a move to another place would do. */
+export const planFiles = async (id: string, to: FilePlace): Promise<FilePlan> =>
+  demo ? sample.sampleFilePlan(id, to) : ask<FilePlan>({ op: 'written', id, act: 'plan', to })
+/** What counts before the files of a project get their place. */
+export const filesBefore = async (of: { id: string } | { root: string }): Promise<FilesLook> =>
+  demo ? sample.sampleFilesLook(of) : ask<FilesLook>({ op: 'setupFiles', ...of })
 
 /** What the clients on this computer do not have in common in a project. */
 export const syncLook = async (id: string): Promise<SyncLook> =>

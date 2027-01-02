@@ -69,6 +69,7 @@
 @import './source.css';
 @import './onboarding.css';
 @import './setup.css';
+@import './projectFiles.css';
 @import '../features/team/team.css';
 @import '../features/team/member.css';
 @import '../features/team/draft.css';
