@@ -37,7 +37,7 @@ Write them once, and every session that you start in Fledgent gets them, in ever
 - 🪐 **See which memories your sessions really use.** On the **Memory** map, larger means used more and closer means used together. **Replay** shows how it grew, day by day.
 - 🗂️ **Keep tasks out of more than Git.** This now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each of them needs.
 - ✍️ **See who wrote each memory.** Codex and OpenCode write to the shared memory, too. **Memory** now shows the writer of each note, filters by it, and has one switch that shares memory in all projects.
-- 🗑️ **Delete a task.** The trash button in its details moves the file to the trash of your computer. Links to it in other tasks go too, and its sessions stay.
+- 🗑️ **Delete a task.** The trash button on its card or in its details moves the file to the trash of your computer. Links to it in other tasks go too, and its sessions stay.
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
 - 📄 **Your instructions, rules and skills are also files.** Open their folder in **Project settings** to read or copy them. Keep editing in Fledgent: changes in the files do not count yet.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.

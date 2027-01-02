@@ -178,7 +178,7 @@ export function useBoardDrag(drop: Drop) {
     const board = event.currentTarget
     const canvas = board.closest<HTMLElement>('.ftCanvas')
     const handle = event.target.closest<HTMLElement>('[data-card], .ftLane > header')
-    if (!canvas || !handle || event.target.closest('header button, .ftCardFoot button')) return
+    if (!canvas || !handle || event.target.closest('header button, .ftQuickDelete, .ftCardFoot button')) return
     if (!handle.dataset.card && handle.parentElement?.dataset.column === unplaced.id) return
     stop.current?.()
     const controller = new AbortController()
