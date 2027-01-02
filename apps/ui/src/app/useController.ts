@@ -172,6 +172,7 @@ export function useController() {
     ),
     a = db.agents[index]
   shown.current = { page, id: a?.id ?? '', adding }
+  const onScreen = () => (isMain(shown.current.page) ? undefined : shown.current.id || undefined)
   const own = isMain(page) ? undefined : started.find((s) => s.id === a?.id),
     doing = (own ?? started.find((s) => !s.id))?.op
   const { reading, readAgain } = useAutoScan({
@@ -381,7 +382,7 @@ export function useController() {
       fail('')
     }
     try {
-      const answer = quiet && r.op === 'list' ? await news(mark.current) : await ask(r)
+      const answer = quiet && r.op === 'list' ? await news(mark.current, onScreen()) : await ask(r)
       if (!answer) return true
       forgetAfter(r.op, 'id' in r ? r.id : undefined)
       const { storage: done, memory: _, ...data } = answer

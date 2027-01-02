@@ -196,10 +196,25 @@ export async function rpc(message: Request): Promise<Snapshot> {
   return result.data as Snapshot
 }
 
-/** The state after `seen`, or nothing when that is still the state. */
-export async function news(seen: string | undefined): Promise<Snapshot | undefined> {
+/** An older service can not be told which project is on the screen. */
+let tellsOpen = true
+/**
+ * The state after `seen`, or nothing when that is still the state. `open` is the project on the
+ * screen: what somebody changes in its files is in one of the next answers.
+ */
+export async function news(
+  seen: string | undefined,
+  open: string | undefined,
+): Promise<Snapshot | undefined> {
   if (demo || !seen) return rpc({ op: 'list' })
-  const data: Snapshot | Unchanged = await rpc({ op: 'list', seen })
+  const ask = (open?: string) => rpc({ op: 'list', seen, open }) as Promise<Snapshot | Unchanged>
+  const data = await (open && tellsOpen
+    ? ask(open).catch(async () => {
+        const data = await ask()
+        tellsOpen = false
+        return data
+      })
+    : ask())
   return 'unchanged' in data ? undefined : data
 }
 
