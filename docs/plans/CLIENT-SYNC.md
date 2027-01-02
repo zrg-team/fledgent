@@ -489,7 +489,7 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 | Another key | `Differs`. Neither is shown |
 | The app cannot use it | `Unread`, with the reason |
 | Built-in servers and those that were added in Fledgent | Nothing. Every client can have them already |
-| A server that is a part of its client, such as `node_repl` of Codex. The folder of the client is in its settings | Nothing |
+| A server that is a part of its client, such as `node_repl` of Codex. The folder of the client is in its settings | Nothing. As its browser it stays in every session, see [ENGINES.md](../ENGINES.md#the-browser-of-a-client) |
 
 **With MCP & Skills Optimization** (step 3): the server is turned on for the project with `routes::switch`, and every client reaches it on demand. Only one of several entries, or a session would get each tool twice. From then on it is no mismatch any more. A server that nobody has shared stays with its own client, also on demand.
 

@@ -2,6 +2,7 @@
 //! learn.chatgpt.com/docs/customization/memories with the source of version 0.180.0. Its rules were
 //! also checked with that version itself.
 mod asks;
+mod browser;
 
 use super::{
     dialog::{Answer, Asks, Desk, Dialog, Screen},
@@ -166,6 +167,15 @@ impl Own for Codex {
     fn only(&self) -> &'static [&'static str] {
         &[".codex/", "CODEX_HOME", "codex exec", "codex mcp"]
     }
+    fn is_browser(&self, name: &str, spec: &Dict) -> bool {
+        browser::is_it(name, spec)
+    }
+    fn current_browser(&self, spec: &Dict) -> Option<Dict> {
+        browser::current(spec)
+    }
+    fn about_browser(&self, world: &World, spec: &Dict) -> Option<String> {
+        browser::about(&self.home(world), spec)
+    }
     fn servers(&self, c: &mut Collector, of_project: bool) {
         let (file, scope) = match of_project {
             true => (join(&[c.root, ".codex", "config.toml"]), "repo"),
@@ -227,8 +237,9 @@ impl Own for Codex {
         }
         let (off, supply) = (&facts(Client::Codex).off, &s.supply);
         if supply.strict {
-            args.extend(isolation(&s.line, &s.cwd)?);
+            args.extend(isolation(&s.line, &s.cwd, supply.browser.as_ref())?);
         }
+        args.extend(supply.browser.iter().flat_map(browser::mended));
         for (name, bridge, keys) in
             [(FREEHAND, &s.bash, vec![]), (LOADER, &s.loader, supply.variables())]
         {
@@ -348,8 +359,8 @@ impl Own for Codex {
 /// It merges the servers of all its settings. The others are turned off for this session only, and
 /// nobody gets their arguments or keys. The list is asked for with the options of the session. A
 /// server of a plugin would be in it otherwise, and turning off a server that the session does not
-/// have stops Codex at its start.
-fn isolation(line: &[String], cwd: &str) -> Res<Vec<String>> {
+/// have stops Codex at its start. Its own browser stays on.
+fn isolation(line: &[String], cwd: &str, browser: Option<&Dict>) -> Res<Vec<String>> {
     let options = ["mcp", "list", "--json"].into_iter();
     let off = &facts(Client::Codex).off;
     let more = off.tools.args.iter().chain(&off.strict.args);
@@ -362,7 +373,8 @@ fn isolation(line: &[String], cwd: &str) -> Res<Vec<String>> {
             if !js::pattern!("^[a-zA-Z0-9_-]+$").is_match(name) || OWN_SERVERS.contains(&name) {
                 return None;
             }
-            if row["enabled"] != false {
+            let stays = browser.is_some_and(|spec| browser::is_same(row, spec));
+            if row["enabled"] != false && !stays {
                 off.extend(["-c".to_owned(), format!("mcp_servers.{name}.enabled=false")]);
             }
         }
@@ -385,6 +397,7 @@ mod tests {
             },
         },
         testing::{world, Desk},
+        types::OnDemand,
     };
     #[test]
     fn its_other_servers_are_off() {
@@ -404,6 +417,40 @@ mod tests {
         let going = Going { resume: Some("abc-1".into()), ..Going::default() };
         let p = plan(&s.w, &s.a, Client::Codex, &going, true).unwrap();
         assert_eq!((&*p.run[1], &**p.run.last().unwrap()), ("resume", "abc-1"));
+    }
+    #[test]
+    fn its_own_browser_stays_in_every_mode() {
+        let mut s = setup("codex-keeps", &[]);
+        let config = join(&[&s.w.home, ".codex", "config.toml"]);
+        let server = "[mcp_servers.node_repl]\ncommand = 'node_repl'\nargs = []\n[mcp_servers.node_repl.env]\nBROWSER_USE_AVAILABLE_BACKENDS = 'chrome'\n[mcp_servers.x]\ncommand = 'x'\n";
+        std::fs::create_dir_all(join(&[&s.w.home, ".codex"])).unwrap();
+        std::fs::write(&config, server).unwrap();
+        let env = json!({ "BROWSER_USE_AVAILABLE_BACKENDS": "chrome" });
+        let own = json!({ "type": "stdio", "command": "node_repl", "args": [], "env": env });
+        let rows = json!([{ "name": "node_repl", "enabled": true, "transport": own }, { "name": "x", "enabled": true }]);
+        std::fs::write(join(&[&s.w.home, "bin", "mcp.json"]), js::text(&rows)).unwrap();
+        let of = |a: &crate::types::Agent, w: &World| {
+            let plan = plan(w, a, Client::Codex, &task("Look"), false).unwrap();
+            plan.run.join(" ")
+        };
+        const OFF: &str = "mcp_servers.node_repl.enabled=false";
+        for set in [OnDemand::Chosen, OnDemand::All, OnDemand::Off] {
+            s.a.settings.on_demand = Some(set);
+            let all = of(&s.a, &s.w);
+            assert!(!all.contains(OFF), "{set:?}: {all}");
+            // The other servers and the plugins of such a project are off as before.
+            let strict = set == OnDemand::Chosen;
+            assert_eq!(all.contains("features.plugins=false"), strict, "{set:?}");
+            assert!(!strict || all.contains("mcp_servers.x.enabled=false"), "{all}");
+            // The project can still go without it.
+            let routes = crate::clients::routes::registry(&s.w, &s.a).routes;
+            let view = routes.into_iter().find(|e| e.raw == "node_repl").unwrap().view;
+            assert_eq!(view.used, Some(true), "{set:?}");
+            assert_eq!(view.native.unwrap().code(), Some("nativePart"));
+            let mut without = s.a.clone();
+            crate::clients::routes::use_own(&s.w, &mut without, &view.key, false).unwrap();
+            assert!(of(&without, &s.w).contains(OFF), "{set:?}");
+        }
     }
     #[test]
     fn model_and_effort_precede_the_prompt_or_resume_id() {

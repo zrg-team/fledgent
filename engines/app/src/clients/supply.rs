@@ -6,6 +6,7 @@ use super::{
     members::Member,
     own,
     routes::{registry, Entry, Registry},
+    settings::Dict,
     shelf,
     ways::Ways,
 };
@@ -90,6 +91,8 @@ pub struct Supply {
     /// It gets nothing from the settings of its client. That is how a member works, and a project
     /// from before these were two features.
     pub strict: bool,
+    /// The server in the settings of the client that is its own browser. It stays in every session.
+    pub browser: Option<Dict>,
     /// The servers that it reaches on demand.
     pub routed: Vec<Entry>,
     /// The servers that the client starts itself in addition to its own.
@@ -179,6 +182,12 @@ pub fn supply(
             unused.map(|e| e.raw.clone()).collect()
         }
     };
+    // One that comes from a file of the project could be any program.
+    let of_user = |e: &&Entry| e.view.used == Some(true) && e.view.project_file.is_none();
+    let browser = all.routes.iter().filter(of_it).filter(of_user);
+    let browser =
+        browser.map(|e| (&e.raw, &e.spec)).find(|(name, x)| own(client).is_browser(name, x));
+    let browser = browser.map(|(_, spec)| spec.clone());
     // The rights of a member only hold in Fledgent, so nothing is handed out around them.
     let direct = match ways.loads() || member.is_some() {
         true => vec![],
@@ -206,7 +215,17 @@ pub fn supply(
     }
     hidden.sort();
     hidden.dedup();
-    Ok(Supply { ways, strict, routed, direct, hidden, skills, hidden_skills, unused_skills })
+    Ok(Supply {
+        ways,
+        strict,
+        browser,
+        routed,
+        direct,
+        hidden,
+        skills,
+        hidden_skills,
+        unused_skills,
+    })
 }
 /// The servers that a session reaches through Fledgent, as `freehand mcp` lists them.
 pub fn routed(world: &World, a: &Agent, client: Client, set: OnDemand) -> Vec<Entry> {

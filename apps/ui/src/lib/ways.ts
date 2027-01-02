@@ -31,7 +31,8 @@ const starts = (r: Route) => r.used ?? (!!r.native || !r.issue)
 /** Nothing when the sessions of this client have nothing to do with the server. */
 export function serverWay(a: View, r: Route, c: Client, mode = modeOf(a, c)): Way | undefined {
   if (r.issue && r.enabled) return
-  if (r.origin === c && mode !== 'chosen') {
+  // A project that only gets what everybody shares knows this about one server: the browser of a client.
+  if (r.origin === c && (mode !== 'chosen' || r.used !== undefined)) {
     if (!starts(r)) return r.used === false ? 'off' : undefined
     return mode === 'all' && !r.native ? 'demand' : 'client'
   }
@@ -42,7 +43,7 @@ export function serverWay(a: View, r: Route, c: Client, mode = modeOf(a, c)): Wa
   return mode === 'all' ? 'demand' : r.bound ? 'bound' : 'given'
 }
 /** Some session of the project can use it. Whether a client starts one from the repo, only it knows. */
-export const inUse = (a: View, r: Route) => r.enabled || (r.used === true && onDemand(a) !== 'chosen')
+export const inUse = (r: Route) => r.enabled || r.used === true
 
 function fits(rule: string, name: string) {
   const [start, ...more] = rule.split('*')

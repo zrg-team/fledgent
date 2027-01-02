@@ -39,6 +39,7 @@ function serverRows(a: View, c: Client, t: Translator): ServerRow[] {
     client = { client: names[c] }
   const rows = (a.freehand?.routes ?? []).flatMap((r): ServerRow[] => {
     const own = r.origin === c,
+      switched = own && (!chosen || r.used !== undefined),
       way = serverWay(a, r, c) ?? ((own && chosen) || r.localId ? 'off' : undefined)
     if (!way || (r.issue && way === 'off') || (r.twins?.includes(c) && r.enabled && !own)) return []
     const why =
@@ -48,14 +49,13 @@ function serverRows(a: View, c: Client, t: Translator): ServerRow[] {
           ? translateText(r.native, t)
           : undefined
     // A server from the settings of the client stays there. Only this project does without it.
-    const use =
-      own && !chosen
-        ? r.used === undefined
-          ? undefined
-          : { on: way !== 'off', change: { op: 'serverUse', key: r.key, used: way === 'off' } as const }
-        : r.projectFile && way === 'off'
-          ? undefined
-          : { on: way !== 'off', change: { op: 'route', key: r.key, enabled: way === 'off' } as const }
+    const use = switched
+      ? r.used === undefined
+        ? undefined
+        : { on: way !== 'off', change: { op: 'serverUse', key: r.key, used: way === 'off' } as const }
+      : r.projectFile && way === 'off'
+        ? undefined
+        : { on: way !== 'off', change: { op: 'route', key: r.key, enabled: way === 'off' } as const }
     return [
       {
         ...{ id: r.key, kind: 'server', of: r, name: serverTitle(r, t), about: describe(r, t) },

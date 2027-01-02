@@ -45,6 +45,9 @@ export const freehand: Translated<'freehand'> = {
   keptCount: '{count} giữ lại',
   kept_skills: 'Đọc skill',
   kept_skillsWhy: '{client} dùng nó để đọc các skill mà nó tự giữ.',
+  kept_read: 'Đọc tệp',
+  kept_readWhy:
+    '{client} chỉ tải tệp lên trang trong trình duyệt của bạn khi chính nó được phép đọc tệp đó.',
   kept_websearch: 'Tìm kiếm web',
   kept_websearchWhy: 'Bash mở được địa chỉ đã biết nhưng không có máy tìm kiếm.',
   kept_agents: 'Agent khác',

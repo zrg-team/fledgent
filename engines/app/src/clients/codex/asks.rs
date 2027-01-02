@@ -146,6 +146,13 @@ mod tests {
         assert_eq!(tool.lines[0].about.as_deref(), Some("Run the tool and continue"));
         assert_eq!((tool.lines.len(), tool.refuses), (2, Some(1)));
         assert_eq!(dialog(&screen(REST, 100)), None);
+
+        // Its browser asks before it opens a site.
+        let site = dialog(&screen(include_str!("screens/site.txt"), 120)).unwrap();
+        assert_eq!(site.question, "Allow Browser use to access https://example.com?");
+        assert_eq!(site.text.as_deref(), Some("origin: https://example.com"));
+        let labels: Vec<_> = site.lines.iter().map(|x| &*x.label).collect();
+        assert_eq!((labels, site.refuses), (vec!["Allow", "Always allow", "Cancel"], Some(2)));
     }
     #[test]
     fn answers_a_permission() {

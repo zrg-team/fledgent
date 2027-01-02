@@ -1,4 +1,4 @@
-import { loadsOnDemand, onDemand, type Route, type View } from '@fledgent/contracts'
+import { loadsOnDemand, onDemand, type Route } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import type { ListState } from '../../lib/useAsk'
 import { inUse } from '../../lib/ways'
@@ -18,9 +18,9 @@ export type Standing =
   | 'unavailable'
 
 /** The switch of a server from a client is only about its own sessions, until it is shared. */
-export const isOwn = (a: View, r: Route) => r.used !== undefined && onDemand(a) !== 'chosen'
+export const isOwn = (r: Route) => r.used !== undefined
 export function standingOf(r: Route, state: ListState | undefined, { a, db }: Ctx): Standing {
-  if (!inUse(a, r)) {
+  if (!inUse(r)) {
     if (r.issue) return 'unavailable'
     // The client asks about it in its own way, unless a session only gets what everybody shares.
     if (r.used === undefined && r.native && onDemand(a) !== 'chosen') return 'own'

@@ -128,7 +128,7 @@ pub fn plan(world: &World, a: &Agent, key: &str, of: Option<Of>) -> Res<Plan> {
     };
     let row = all.iter().find(|e| e.view.enabled && e.view.bound.is_none() && e.view.key == key);
     let row = row.ok_or_else(|| fault!("mcpNotEnabled"))?;
-    let to = connection(world, &a.root, &row.spec, None)?;
+    let to = connection(world, &a.root, &row.current(), None)?;
     let mut given = variables(world, None);
     let (run, cwd) = match to["command"].as_str() {
         Some(command) => {

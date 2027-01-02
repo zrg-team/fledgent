@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     ~\AppData\Local\Temp\fledgent-eval-1DxRr6\shop
+
+
+› say ok
+
+    ▸ 2 tool calls · Calling Checking the browser
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Field 1/1
+  Allow Browser use to access https://example.com?
+
+  origin: https://example.com
+
+  › 1. Allow         Run the tool and continue
+    2. Always allow  Run the tool and remember this choice for future tool calls
+    3. Cancel        Cancel this tool call
+  enter to submit | esc to cancel

@@ -117,7 +117,7 @@ Every client on your machine that you start with Fledgent gets the profile of th
 
 | Client | Servers and skills on demand | Bash in place of tools |
 | --- | --- | --- |
-| Claude Code | `--settings` with `deniedMcpServers` for the routed servers and `skillOverrides` for the skills. `--mcp-config` adds the server of Fledgent. Its own skills can still be called with `/name` | `--disallowedTools` for files, search, commands, web pages and worktrees. Web search, other agents, questions, the plan mode and schedules stay |
+| Claude Code | `--settings` with `deniedMcpServers` for the routed servers and `skillOverrides` for the skills. `--mcp-config` adds the server of Fledgent. Its own skills can still be called with `/name` | `--disallowedTools` for changing files, search, commands, web pages and worktrees. `Read`, web search, other agents, questions, the plan mode and schedules stay |
 | Codex | `-c mcp_servers.NAME.enabled=false` for each routed server. Its skills stay with it (`readsSkills`), because it lists them in a few words and reads them on demand itself | Turns off the built-in shell and unified exec. Web search, other agents, reading images, `apply_patch` and its internal functions stay |
 | OpenCode 1.x | `OPENCODE_CONFIG_CONTENT` with `enabled: false` for each routed server and `permission.skill` for the skills | Denies the tools for files, search, commands and web pages for the session's agent and those that it starts |
 | OpenCode 2.x | Like 1.x, with `policies` for `mcp.use` and `skill.use`. Runs with `--standalone`, because the shared server does not take the configuration of a session. Needs version 2.2.3 or later | The same |
@@ -137,6 +137,21 @@ A server or skill is only taken over when the client would allow the same afterw
 - every server, when a rule would forbid the one of Fledgent, too. Then `mode()` answers `Off` for this client (`freehand.refusing`).
 
 A server that is in the settings of several clients is routed once. A server of one client is never in a session of another, unless the user has turned it on for all (`Route.enabled`).
+
+### The browser of a client
+
+Claude Code and Codex can work in the browser in which the user is signed in, and a session keeps that in every mode, also in a project that is still `chosen` and for a team member. Only the user can turn it off, for one project on the **MCP** page or in the client itself.
+
+- **Claude Code** has it built in (`mcp__claude-in-chrome__…`, from its extension for Chrome or Edge). No option of Fledgent touches it, not even `--strict-mcp-config`. But it only uploads a file to a page when the session may read that file, and a tool in `--disallowedTools` counts as forbidden ([its documentation](https://code.claude.com/docs/en/chrome#upload-files-to-web-pages)). So `Read` stays, also with Bash in place of the other file tools.
+- **Codex** has it in the server `node_repl`, which the ChatGPT desktop app writes into `~/.codex/config.toml`. `is_browser` in `clients/mod.rs` finds it, `Supply.browser` carries it into the session, and `clients/codex/browser.rs` has all that is special about it. In a project that is still `chosen`, `isolation` leaves it on only when Codex would start exactly what the settings of the user say, because a file in the project could put another program in its place.
+- **OpenCode** has none. It needs an MCP server for that, which all clients can share.
+
+Codex needs two more things, and both count for the one session only:
+
+1. **The right path.** The Microsoft Store puts each version of the desktop app into a folder of its own, and the settings name the old one until the app is opened again. Then no server starts from there. Fledgent looks up the installed version of the same app from the same publisher and passes its paths with `-c`.
+2. **The way to it.** Codex does not tell its model that `node_repl` has a browser. The server that it does speak of, `cua_repl`, finds browsers only in sessions of the desktop app ([openai/codex#57641](https://github.com/openai/codex/issues/57641)). So the instructions of the session say how to begin.
+
+Codex asks before it opens a new site. In a run without a terminal nobody can answer, so it cannot open one there. `npm run eval browser` checks all of this with the real clients.
 
 ### The server for servers and skills
 

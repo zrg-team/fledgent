@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileDiff,
   FileText,
+  FileUp,
   GitBranch,
   Globe,
   GraduationCap,
@@ -48,6 +49,7 @@ export const taskIcons: Record<ReplacedTask, LucideIcon> = {
   worktrees: GitBranch,
 }
 export const keptIcons: Record<KeptTask, LucideIcon> = {
+  read: FileUp,
   websearch: Globe,
   agents: Bot,
   ask: MessageCircle,

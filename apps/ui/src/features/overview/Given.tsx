@@ -183,7 +183,7 @@ function OnOff({
   review: (id: string) => void
 }) {
   const Icon = serverIcon(r),
-    used = inUse(ctx.a, r)
+    used = inUse(r)
   return (
     <label className="nodeLine whOnOff" title={r.description}>
       <Icon />
@@ -195,10 +195,10 @@ function OnOff({
         label={r.name}
         on={used}
         flip={() => {
-          if (used || isOwn(ctx.a, r)) {
+          if (used || isOwn(r)) {
             review('')
             return void ctx.send(
-              isOwn(ctx.a, r)
+              isOwn(r)
                 ? { op: 'serverUse', key: r.key, used: !used }
                 : { op: 'route', key: r.key, enabled: false },
             )
@@ -215,13 +215,13 @@ export function ServerRows({ ctx, folds }: Shared) {
   const { a, go } = ctx
   const routes = a.freehand?.routes ?? []
   // One that is switched off here stays in its place until the node is closed.
-  const [had] = useState(() => new Set(routes.filter((r) => inUse(a, r)).map((r) => r.key)))
+  const [had] = useState(() => new Set(routes.filter((r) => inUse(r)).map((r) => r.key)))
   const [choice, review] = useState<string>()
   const route = choice && routes.find((r) => r.key === choice && !r.enabled && !r.issue)
   const preset =
     choice && !route && libraryItems(routes).find((x) => x.id === choice && !x.route)?.preset
   const clear = () => review(undefined)
-  const list = routes.filter((r) => inUse(a, r) || had.has(r.key)),
+  const list = routes.filter((r) => inUse(r) || had.has(r.key)),
     choosing = !list.length || folds.isOpen('in-servers')
   return (
     <div className="nodeBody whBody">

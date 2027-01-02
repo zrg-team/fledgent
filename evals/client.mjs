@@ -106,8 +106,8 @@ export function plain(h) {
     ...{ TEMP: h.dir('temp'), TMP: h.dir('temp') },
   }
 }
-/** Runs a client until it ends. One that waits for something is stopped after half a minute. */
-export function run(file, args, cwd, env, input) {
+/** Runs a client until it ends. One that waits for something is stopped after so many seconds. */
+export function run(file, args, cwd, env, input, most = 30) {
   return new Promise((done) => {
     const child = spawn(file, args, { cwd, env, stdio: 'pipe', windowsHide: true })
     // Without an end of its input, some of them wait forever.
@@ -118,7 +118,7 @@ export function run(file, args, cwd, env, input) {
     const stop = setTimeout(() => {
       if (windows) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'])
       else child.kill('SIGKILL')
-    }, 30000)
+    }, most * 1000)
     child.on('close', () => {
       clearTimeout(stop)
       done(said)

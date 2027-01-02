@@ -26,6 +26,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     rc::Rc,
@@ -73,6 +74,15 @@ pub struct Entry {
     pub view: Route,
     pub spec: Dict,
     pub raw: String,
+}
+impl Entry {
+    /// The settings with which it starts now.
+    pub fn current(&self) -> Cow<'_, Dict> {
+        let client = Client::of(&self.view.origin).map(own);
+        let browser = client.filter(|own| own.is_browser(&self.raw, &self.spec));
+        let current = browser.and_then(|own| own.current_browser(&self.spec));
+        current.map_or(Cow::Borrowed(&self.spec), Cow::Owned)
+    }
 }
 struct Found {
     origin: &'static str,
@@ -348,7 +358,9 @@ const OF_CLIENT: [&str; 3] = ["oauthRequired", "streamableRequired", "freehandCo
 /// has to load it by itself.
 fn at_home(a: &Agent, x: &Found, local: bool, held: &Held) -> (Option<bool>, Option<Text>) {
     let Some(client) = Client::of(x.origin) else { return (None, None) };
-    if a.on_demand() == OnDemand::Chosen {
+    let browser = own(client).is_browser(&x.raw, &x.spec);
+    // Such a project gets nothing else from its clients.
+    if a.on_demand() == OnDemand::Chosen && (!browser || local) {
         return (None, None);
     }
     // The client asks the user about it. It may not have it yet, so nothing can be turned off there.
@@ -370,7 +382,7 @@ fn at_home(a: &Agent, x: &Found, local: bool, held: &Held) -> (Option<bool>, Opt
     } else if x.issue.is_some() {
         x.issue.clone()
     } else {
-        is_about(client, &js::text(&x.spec)).then(|| note!("nativePart"))
+        (browser || is_about(client, &js::text(&x.spec))).then(|| note!("nativePart"))
     };
     (Some(!off), native)
 }

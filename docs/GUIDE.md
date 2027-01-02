@@ -881,7 +881,7 @@ How much it saves depends on what you have. With 3 servers of 20 tools each and 
 
 | Client | MCP & Skills | Built-in tools | Both |
 | --- | --- | --- | --- |
-| Claude Code 2.1.358 | −15 % | −16 % | −32 % |
+| Claude Code 2.1.358 | −15 % | −13 % | −29 % |
 | OpenCode 2.6.7 | −21 % | −12 % | −34 % |
 | Codex 0.180.0 with a GPT-6 model | About the same | −7 % | −8 % |
 
@@ -914,6 +914,7 @@ It is on for a new project. `fledgent on-demand on` and `fledgent on-demand off`
 A session gets a small MCP server, `fledgent_tools`, with two tools: **find** lists servers, tools and skills, and **call** runs a tool. Your client asks you before **call**, by its own rules. A server starts with its first question and stays until the session ends.
 
 - **Each client has its own.** A server of Claude Code is not in a session of Codex, unless you open it on the **MCP** page and choose **Share with all clients**.
+- **Your own browser.** Claude Code and Codex can work in the browser where you are signed in, with their extension for it, in every project and for every team member. In Codex the ChatGPT desktop app has to be installed, and you allow each new site once it asks. To leave it out of one project, turn off `node_repl` on the **MCP** page. OpenCode has no browser of its own, so share an MCP server for it.
 - **What stays with the client.** Some servers and skills have rules in the settings of the client, for example a permission for one of their tools, or a list of allowed tools. Only the client can keep to such a rule, so it goes on loading them. The [tool map](#the-tool-map) names the reason for each one. The same goes for a server from a file of the repo that you have not approved yet: the client asks you about it, not Fledgent.
 - **Codex goes on with its own list of skills.** It names a skill in a few words and reads it when it is needed, so there is nothing to save.
 - **A client can refuse it.** If its rules forbid servers like the one of Fledgent, its sessions load everything themselves, and the page says so.

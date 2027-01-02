@@ -476,7 +476,10 @@ export type Route = {
   issue?: Text
   /** Why it only works on demand. Without a reason, a client can also start it itself. */
   bound?: Text
-  /** For a server in the settings of a client: whether the sessions of this project use it. */
+  /**
+   * For a server in the settings of a client: whether the sessions of this project use it. A project that
+   * is still `chosen` only says so about the browser of a client, because its sessions get no other.
+   */
   used?: boolean
   /** Why its client loads it by itself, also when others are loaded on demand. */
   native?: Text

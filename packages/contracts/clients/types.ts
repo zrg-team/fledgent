@@ -10,6 +10,7 @@ export const freehandServer = 'fledgent'
 export type ReplacedTask = 'files' | 'find' | 'commands' | 'web' | 'worktrees'
 /** Work that stays with the client, because Bash cannot do it or the client cannot let go of it. */
 export type KeptTask =
+  | 'read'
   | 'websearch'
   | 'agents'
   | 'ask'
@@ -47,7 +48,8 @@ export type FreehandFacts = {
   /**
    * What the engine passes for one session. `tools` removes the replaced ones. `strict` keeps
    * everything out that the client would load itself: MCP servers, plugins and skills. That is for
-   * members of a team, and for projects from before these were two features.
+   * members of a team, and for projects from before these were two features. A browser of the client
+   * itself stays in both, see `is_browser` in `engines/app/src/clients/mod.rs`.
    */
   off: { tools: Without; strict: Without }
 }

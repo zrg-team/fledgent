@@ -120,6 +120,19 @@ pub trait Own: Sync {
     fn only(&self) -> &'static [&'static str] {
         &[]
     }
+    /// Whether a server in its settings is its own browser. Every session keeps it, as it keeps the other
+    /// tools of the client itself.
+    fn is_browser(&self, _name: &str, _spec: &Dict) -> bool {
+        false
+    }
+    /// Its settings with the right paths, when those of the client still name an older version of it.
+    fn current_browser(&self, _browser: &Dict) -> Option<Dict> {
+        None
+    }
+    /// What a session has to know about that browser when its client does not say it.
+    fn about_browser(&self, _world: &World, _browser: &Dict) -> Option<String> {
+        None
+    }
     /// Adds the MCP servers in the settings of the user, or later those in files of the project.
     fn servers(&self, _found: &mut Collector, _of_project: bool) {}
     /// What its settings have rules for that only the client itself can apply.

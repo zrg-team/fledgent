@@ -16,11 +16,12 @@ npm run eval memory-search -- --save    # with an option of its own
 | [`memory-same`](#memory-same) | Do two versions of the memory program do the same? | An older `fledgent-memory` | 10 s |
 | [`pages`](#pages) | What does a page cost while nobody touches it? | Chrome | 50 s |
 | [`instructions`](#instructions) | Where does an instruction end up in what a client sends to its model? | The clients | 30 s |
+| [`browser`](#browser) | Does a session still reach the browser of its client? | The build, the clients and your browser | 3 min |
 | [`optimization`](#optimization) | How much smaller do the two optimizations make a request, and does everything still work? | The build and the clients | 3 min |
 | [`storage`](#storage) | Where is a team kept best, and what would vectors cost? | Rust | 40 s |
 | [`team`](#team) | Do roles and rules change an answer? | The build, and with `--ask` a client | 1 min, or 9 min |
 
-They ask the real programs of the app in a made-up home, which is deleted afterwards. **No eval changes your memories, sessions or settings or needs an API key.** Only `team -- --ask` asks a model, on your plan. They do not run on GitHub: most of their numbers only mean something next to another run on the same computer.
+They ask the real programs of the app in a made-up home, which is deleted afterwards. **No eval changes your memories, sessions or settings or needs an API key.** Only `team` and `browser` ask a model, on your plan and only with `--ask`. They do not run on GitHub: most of their numbers only mean something next to another run on the same computer.
 
 ## memory-search
 
@@ -144,13 +145,29 @@ The three clients put the same text into different places, and a model follows s
 
 Run it again after an update of a client.
 
+## browser
+
+Does a session that Fledgent starts still work in the browser of its client? Claude Code and Codex start with the options of each mode and with Bash in place of their own tools.
+
+- **Codex** gets a stand-in for its model. It runs the very line that the instructions of the session give, opens a blank tab and closes it. This costs nothing.
+- **Claude Code** uploads a file to a page of this check. It asks a model whether each step in the browser is safe, so no stand-in can take its place. That only happens with `--ask`, on your plan: three short sessions with the smallest model.
+
+This is the one check that uses your own settings and your own browser, because there is no other way to reach it. It changes no setting and opens no other page. Your browser has to run with the extension of each client.
+
+```sh
+npm run eval browser
+npm run eval browser -- --ask
+```
+
+Run it again after an update of a client or of the ChatGPT desktop app.
+
 ## optimization
 
 What **MCP & Skills Optimization** and **Built-in Tool Optimization** save, with the real clients in a made-up home and a stand-in for the model. It has 3 servers with 20 tools each and 30 skills. The number is the size of the first request in characters, because no client tells its tokens without a real model. About four of them are one token.
 
 | December 31, 2026 | Both off | MCP & Skills | Built-in tools | Both |
 | --- | --- | --- | --- | --- |
-| Claude Code 2.1.358 | 73,025 | 62,014 (−15 %) | 61,127 (−16 %) | 49,927 (−32 %) |
+| Claude Code 2.1.358 (January 2, 2027) | 73,025 | 62,014 (−15 %) | 63,275 (−13 %) | 52,075 (−29 %) |
 | OpenCode 2.6.7 | 59,102 | 46,410 (−21 %) | 51,775 (−12 %) | 38,894 (−34 %) |
 | Codex 0.180.0 with `gpt-6.3-astra` | 52,550 | 52,217 (about the same) | 48,783 (−7 %) | 48,423 (−8 %) |
 | Codex 0.180.0 with a model that it does not know | 97,862 | 47,913 (−51 %) | 95,772 (−2 %) | 45,671 (−53 %) |

@@ -25,9 +25,13 @@ const shown: Record<string, string> = {
  * Recorded from the tool list that version 2.1.358 sent to a local stand-in for its model API, with
  * and without the options below. AskUserQuestion, the plan mode tools and PowerShell come from its
  * tools reference, because they are not offered in a session without a terminal.
+ *
+ * Read stays. A tool that is taken away counts as forbidden there, and Claude in Chrome only uploads files
+ * that the session may read, see "Upload files to web pages" in code.claude.com/docs/en/chrome. Without it
+ * every upload failed, also of files in the project, and /add-dir did not help.
  */
 const replaced = [
-  { task: 'files', names: ['Read', 'Write', 'Edit', 'NotebookEdit'] },
+  { task: 'files', names: ['Write', 'Edit', 'NotebookEdit'] },
   { task: 'find', names: ['Glob', 'Grep'] },
   { task: 'commands', names: ['Bash', 'PowerShell', 'Monitor'] },
   { task: 'web', names: ['WebFetch'] },
@@ -62,6 +66,7 @@ export const claude = {
     bash: 'Bash',
     replaced,
     kept: [
+      { task: 'read', names: ['Read'] },
       { task: 'websearch', names: ['WebSearch'] },
       { task: 'agents', names: ['Agent', 'ListAgents', 'SendMessage', 'TaskStop', 'Workflow'] },
       { task: 'ask', names: ['AskUserQuestion'] },

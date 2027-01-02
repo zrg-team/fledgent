@@ -40,6 +40,8 @@ Write them once, and every session that you start in Fledgent gets them, in ever
 
 ### Fixed
 
+- 🌐 **Codex reaches your own browser again.** Older projects turned it off, and after an update of the ChatGPT desktop app it could not start. Codex asks you before it opens a new site.
+- 📤 **Claude Code uploads files in your browser again.** With Built-in Tool Optimization on, every upload to a web page was refused, also of files in the project.
 - ⚡ **The project list loads faster.** In a Windows test with 12 existing projects, an unchanged check took 78.5% less time and a full response took 62.4% less.
 - 📁 **One unreadable project no longer hides the others.** Its card shows the folder and what went wrong.
 - 🤖 **Members can also take notes after a restart.** Until now that failed when Fledgent was closed or updated while their session went on.

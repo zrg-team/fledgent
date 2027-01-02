@@ -628,10 +628,10 @@ console.log(JSON.stringify({cwd:process.cwd(),args,config:process.env.OPENCODE_C
       if (name === 'claude') {
         assert.ok(data.args.includes('--strict-mcp-config'))
         const removed = data.args[data.args.indexOf('--disallowedTools') + 1].split(',')
-        for (const tool of ['Bash', 'PowerShell', 'Monitor', 'Read', 'Edit', 'Write', 'WebFetch'])
+        for (const tool of ['Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'WebFetch'])
           assert.ok(removed.includes(tool), tool)
-        // Bash cannot do these, so the client keeps them.
-        for (const tool of ['WebSearch', 'Agent', 'AskUserQuestion', 'ExitPlanMode'])
+        // Bash cannot do these, so the client keeps them. Without Read it uploads no file in the browser.
+        for (const tool of ['Read', 'WebSearch', 'Agent', 'AskUserQuestion', 'ExitPlanMode'])
           assert.ok(!removed.includes(tool), tool)
         const spec = JSON.parse(data.args[data.args.indexOf('--mcp-config') + 1]).mcpServers
         assert.deepEqual(Object.keys(spec), ['fledgent'])

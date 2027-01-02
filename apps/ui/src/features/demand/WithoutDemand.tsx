@@ -13,7 +13,7 @@ import { inUse } from '../../lib/ways'
 export function WithoutDemand({ ctx }: { ctx: Ctx }) {
   const { t, fmt } = useI18n()
   const { a, send } = ctx
-  const on = a.freehand?.routes?.filter((r) => inUse(a, r)) ?? []
+  const on = a.freehand?.routes?.filter((r) => inUse(r)) ?? []
   if (loadsOnDemand(a) || !on.length) return null
   const waits = needOnDemand(a),
     tools = on.filter((r) => !waits.includes(r)).reduce((n, r) => n + (toolCount(r) ?? 0), 0)

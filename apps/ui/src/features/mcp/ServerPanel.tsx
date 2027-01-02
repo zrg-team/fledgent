@@ -93,17 +93,17 @@ export function ServerPanel({
           )}
         </div>
       )}
-      {isOwn(ctx.a, r) && (
+      {isOwn(r) && (
         <label className="keepLine">
           <span>
             <b>{t('demand.useHere')}</b>
             <small>{t('mcp.useNote', { client: clientOf(r) })}</small>
           </span>
           <Toggle
-            on={inUse(ctx.a, r)}
+            on={inUse(r)}
             label={t('demand.useHere')}
             disabled={ctx.working}
-            flip={() => void ctx.send({ op: 'serverUse', key: r.key, used: !inUse(ctx.a, r) })}
+            flip={() => void ctx.send({ op: 'serverUse', key: r.key, used: !inUse(r) })}
           />
         </label>
       )}

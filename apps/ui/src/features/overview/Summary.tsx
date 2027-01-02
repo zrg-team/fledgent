@@ -372,7 +372,7 @@ function Resources({ ctx, whole, guides, reveal, look, autoSync }: Props) {
       <section>
         <h2>{t('app.integrations')}</h2>
         {link(GraduationCap, t('map.kitTitle'), folderSkills(kitOf(a)).length, () => go('skills'))}
-        {link(Cable, t('map.servers'), a.freehand?.routes?.filter((r) => inUse(a, r)).length ?? 0, () =>
+        {link(Cable, t('map.servers'), a.freehand?.routes?.filter((r) => inUse(r)).length ?? 0, () =>
           go('mcp'),
         )}
         {!!a.policy.apps?.length &&

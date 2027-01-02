@@ -46,6 +46,8 @@ export const freehand = {
   keptCount: '{count} stay',
   kept_skills: 'Skill reader',
   kept_skillsWhy: '{client} reads the skills with it that it keeps for itself.',
+  kept_read: 'Read files',
+  kept_readWhy: '{client} only uploads files to a page in your browser while it may read them itself.',
   kept_websearch: 'Web search',
   kept_websearchWhy: 'Bash opens addresses it knows, but has no search engine.',
   kept_agents: 'Other agents',

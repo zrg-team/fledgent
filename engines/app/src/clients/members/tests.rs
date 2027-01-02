@@ -459,3 +459,38 @@ fn a_round_requires_advertised_and_enforced_read_only_options() {
         }
     }
 }
+
+/// Claude in Chrome uploads a file to a page only when the session may read it, and a tool that is taken
+/// away counts as forbidden. That broke every upload once, so nothing that starts a session may do it.
+#[test]
+fn a_session_of_claude_code_can_always_upload_a_file_in_the_browser() {
+    use crate::types::OnDemand;
+    const OWN: &str = "claude-in-chrome";
+    let mut s = setup("browser-upload", &[]);
+    Store::open(&s.w).unwrap().add(&s.a).unwrap();
+    save(&s.w, &s.a, &profile());
+    for (on_demand, bash, member) in [OnDemand::Chosen, OnDemand::All, OnDemand::Off]
+        .into_iter()
+        .flat_map(|set| [(set, true, None), (set, false, None), (set, true, Some("m-lens"))])
+    {
+        (s.a.settings.on_demand, s.a.settings.freehand) = (Some(on_demand), Some(bash));
+        let going = Going { member: member.map(str::to_owned), ..Going::default() };
+        let run = plan(&s.w, &s.a, Client::Claude, &going, true).unwrap().run;
+        let about = format!("{on_demand:?}, Bash {bash}, {member:?}: {run:?}");
+        let after =
+            |flag: &str| run.iter().position(|word| word == flag).map(|at| run[at + 1].as_str());
+        let set = js::parse(after("--settings").unwrap_or("{}")).unwrap();
+        let denied = set["permissions"]["deny"].as_array().into_iter().flatten();
+        let gone = after("--disallowedTools").unwrap_or_default().split([',', ' ']);
+        let gone: Vec<&str> = denied.filter_map(Value::as_str).chain(gone).collect();
+        let stops = |rule: &&str| *rule == "*" || rule.starts_with("Read") || rule.contains(OWN);
+        assert!(!gone.iter().any(stops), "{about}");
+        assert!(!set["deniedMcpServers"].to_string().contains(OWN), "{about}");
+        // Each of these would take away the tool or the browser.
+        for flag in ["--tools", "--no-chrome", "--safe-mode", "--bare"] {
+            assert!(!run.iter().any(|word| word == flag), "{flag}: {about}");
+        }
+        // The other tools still make room for Bash, or this would look at nothing.
+        assert_eq!(gone.contains(&"Edit"), bash, "{about}");
+    }
+}

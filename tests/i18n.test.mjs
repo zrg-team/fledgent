@@ -107,6 +107,7 @@ const inCode = [
   ],
   ['apps/ui/src/features/team/model.ts', sentence, 'initial procedures included in the member prompt'],
   ['engines/app/src/clients/profile.rs', sentence, 'only agents read it'],
+  ['engines/app/src/clients/codex/browser.rs', sentence, 'only agents read it'],
   ['engines/app/src/clients/opencode.rs', /^Answer the request\.$/, 'only agents read it'],
   [
     'engines/app/src/learning/optimize.rs',

@@ -198,6 +198,10 @@ fn main() -> io::Result<()> {
         // What Codex and OpenCode say about themselves.
         Some("mcp") => {
             let rows = r#"[{"name":"other","enabled":true},{"name":"off","enabled":false}]"#;
+            // A test can say what else is in the settings.
+            let own = std::env::current_exe().unwrap().with_file_name("mcp.json");
+            let own = std::fs::read_to_string(own);
+            let rows = own.as_deref().unwrap_or(rows);
             writeln!(out, "{rows}")?;
         }
         Some("--version") => {

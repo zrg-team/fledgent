@@ -77,7 +77,7 @@ export const Supplies = memo(function Supplies(shared: Shared & { guides?: Guide
     skills = folderSkills(kit).sort(byUse),
     waste = suggested(kit).length
   const routes = a.freehand?.routes ?? [],
-    servers = routes.filter((r) => inUse(a, r)),
+    servers = routes.filter((r) => inUse(r)),
     commands = a.freehand?.commands ?? []
   const apps = a.policy.apps ?? [],
     broken = apps.filter((use) => standing(a, use).some(isProblem))

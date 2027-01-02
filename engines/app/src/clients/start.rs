@@ -326,6 +326,9 @@ pub(super) fn instructions(
         };
         text += &format!("\n{how}: {}", names.join(", "));
     }
+    if let Some(about) = supply.browser.as_ref().and_then(|x| own(client).about_browser(world, x)) {
+        text += &format!("\n{about}");
+    }
     if has_messages(world, a, going) {
         text += &crate::messages::how(world, a);
     }

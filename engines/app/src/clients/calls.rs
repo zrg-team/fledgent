@@ -50,7 +50,7 @@ fn input(
     }
     let name = if row.view.origin == "freehand" { &row.raw } else { "" };
     all.insert("name".into(), name.into());
-    all.insert("spec".into(), connection(world, root, &row.spec, secret.as_ref())?);
+    all.insert("spec".into(), connection(world, root, &row.current(), secret.as_ref())?);
     for (to, from) in [("allow", "enabled_tools"), ("deny", "disabled_tools")] {
         if let Some(list) = row.spec.get(from) {
             all.insert(to.into(), list.clone());

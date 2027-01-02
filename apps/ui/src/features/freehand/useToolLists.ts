@@ -16,7 +16,7 @@ export function useToolLists(ctx: Ctx) {
   useEffect(() => {
     const busy = Object.values(lists).filter((x) => x.asking).length
     a.freehand?.routes
-      ?.filter((r) => inUse(a, r) && !r.issue && toolCount(r) === undefined && !(r.key in lists))
+      ?.filter((r) => inUse(r) && !r.issue && toolCount(r) === undefined && !(r.key in lists))
       .filter((r) => !r.locked || unlocked)
       .slice(0, atOnce - busy)
       .forEach((r) => void ask(r.key))

@@ -67,7 +67,7 @@ export function Installed({
   const all = installedOf(ctx.a.freehand?.routes ?? [])
     .map((r) => ({
       ...{ r, title: serverTitle(r, t), standing: standingOf(r, lists[r.key], ctx) },
-      used: inUse(ctx.a, r),
+      used: inUse(r),
     }))
     .sort((x, y) => +y.used - +x.used || x.title.localeCompare(y.title))
   const fits = ({ r, title, standing, used }: (typeof all)[number]) =>
@@ -201,7 +201,7 @@ export function Installed({
                   <Toggle
                     on={used}
                     flip={(e) =>
-                      used || r.projectFile || isOwn(ctx.a, r)
+                      used || r.projectFile || isOwn(r)
                         ? toggle(r)
                         : install({ button: e.currentTarget, server: r })
                     }

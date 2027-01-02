@@ -63,7 +63,7 @@ export function Mcp({ ctx }: { ctx: Ctx }) {
   }
   async function toggle(r: Route) {
     // Its client keeps it. Only the sessions of this project go without it.
-    if (isOwn(a, r)) return void (await ctx.send({ op: 'serverUse', key: r.key, used: !inUse(a, r) }))
+    if (isOwn(r)) return void (await ctx.send({ op: 'serverUse', key: r.key, used: !inUse(r) }))
     // A repo file can run an arbitrary command. Only the review panel can approve it.
     if (!r.enabled) return reveal(r.key)
     await ctx.send({ op: 'route', key: r.key, enabled: false })

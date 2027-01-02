@@ -7,6 +7,7 @@ import path from 'node:path'
 
 const here = import.meta.dirname
 const evals = {
+  browser: 'Does a session still reach the browser of its client? Needs the clients and your browser',
   'memory-search': 'Does a search find the right note?',
   'memory-speed': 'Is the memory fast with 100 projects and 16,000 notes?',
   'memory-same': 'Do two versions of the memory program do the same? Needs --old <file>',

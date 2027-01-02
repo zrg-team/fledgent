@@ -79,7 +79,7 @@ const seen = {
       ? JSON.parse(after(args, '--mcp-config'))
       : {}
     return {
-      native: !args.includes('--disallowedTools') || !after(args, '--disallowedTools').includes('Read'),
+      native: !args.includes('--disallowedTools') || !after(args, '--disallowedTools').includes('Edit'),
       hidden: (set.deniedMcpServers ?? []).map((x) => x.serverName).sort(),
       skills: Object.keys(set.skillOverrides ?? {}).sort(),
       given: Object.keys(mcpServers).sort(),

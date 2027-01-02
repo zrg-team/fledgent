@@ -4,10 +4,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bundle } from './bundle.mjs'
 
-const { clientFacts, createFormat, createTranslator, map } = await bundle(`
+const { clientFacts, createFormat, createTranslator, inUse, map, mcp, serverWay } = await bundle(`
   export { clientFacts } from '@fledgent/contracts'
   export { createFormat, createTranslator } from '@fledgent/i18n'
   export * as map from './features/freehand/counts'
+  export * as mcp from './features/mcp/standing'
+  export { inUse, serverWay } from './lib/ways'
 `)
 const { amount, countTools, keptIn, nativeSession, sessionOf, withSwitches } = map
 const t = createTranslator('en'),
@@ -104,6 +106,24 @@ test('skills are no tools, only the one that reads them is', () => {
       of = (strict) => keptIn(c, strict).flatMap((x) => x.names)
     assert.deepEqual(of(false), [...of(true), ...(skill ? [skill] : [])])
   }
+})
+
+test('the browser of a client is on in every mode, until somebody turns it off', () => {
+  const part = { native: { code: 'nativePart', text: '' } }
+  for (const onDemand of [undefined, 'all', 'off']) {
+    const of = (used) => {
+      const r = route('node_repl', { origin: 'codex', used, ...part }),
+        a = project([r], { onDemand, freehand: true })
+      const standing = mcp.standingOf(r, undefined, { a, db: {} })
+      return [inUse(r), serverWay(a, r, 'codex'), serverWay(a, r, 'claude'), standing]
+    }
+    assert.deepEqual(of(true), [true, 'client', undefined, 'own'], onDemand)
+    assert.deepEqual(of(false), [false, 'off', undefined, 'off'], onDemand)
+  }
+  // A project from before does not get the other servers of its clients.
+  const other = route('docs', { origin: 'codex' }),
+    a = project([other], { onDemand: undefined, freehand: true })
+  assert.deepEqual([inUse(other), serverWay(a, other, 'codex')], [false, undefined])
 })
 
 test('a project from before these were two features has Bash alone', () => {
