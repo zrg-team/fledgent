@@ -149,8 +149,8 @@ export type AppCtx = {
   /** Shows a session that has ended: in its project, or else on the page for all. */
   openStored: (session: StoredSession, agent: string | null) => void
   editIcon: (id: string) => void
-  /** Opens the project overview. */
-  openProject: (agent: string) => void
+  /** Opens the project, defaulting to its overview. */
+  openProject: (agent: string, page?: AgentPage) => void
   openTasks: (agent: string, tab: string) => void
   /** Leads to where the first client of this computer is installed. */
   installClient: () => void

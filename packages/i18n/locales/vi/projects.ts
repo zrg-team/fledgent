@@ -1,6 +1,7 @@
 import type { Translated } from '../../types'
 
 export const projects: Translated<'projects'> = {
+  importCopy: 'Chọn thư mục trên máy',
   locateDesktop: 'Dùng ứng dụng máy tính để tìm thư mục đã di chuyển.',
   locate: 'Tìm thư mục',
   reconnect: 'Kết nối lại dự án',

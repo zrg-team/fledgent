@@ -28,6 +28,7 @@
   "workspaces": [
     "apps/desktop",
     "apps/ui",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
@@ -39,6 +40,10 @@
     "check": "npm run typecheck && npm test",
     "eval": "node evals/run.mjs",
     "ui": "node dist/cli.mjs ui",
+    "web:build": "node apps/web/build.mjs",
+    "web:serve": "node apps/web/serve.mjs",
+    "web:test:browser": "node --test --test-concurrency=1 apps/web/test/*.browser.mjs",
+    "web:test": "node --test tests/web.test.mjs",
     "demo": "node dist/cli.mjs ui --demo",
     "desktop:prepare": "npm run build && node scripts/stage.mjs",
     "desktop:dev": "npm run build && node scripts/stage.mjs --dev && npm run tauri -w @fledgent/desktop -- dev",

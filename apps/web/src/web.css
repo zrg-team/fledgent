@@ -1,0 +1,79 @@
+#webBoot {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: var(--bg, #faf9f6);
+  color: var(--text, #292721);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  font:
+    15px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  padding: 24px;
+  text-align: center;
+}
+#webBoot strong {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+#webBoot [hidden] {
+  display: none;
+}
+#webBoot[hidden] {
+  display: none;
+}
+#webBoot progress,
+.webImport progress {
+  accent-color: var(--accent);
+  width: min(320px, 80vw);
+}
+#webBoot[role='alert'] {
+  inset: auto 12px 12px auto;
+  max-width: 390px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  box-shadow: 0 4px 24px #0002;
+}
+.webImport.obHead {
+  margin: auto;
+  max-width: 610px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 32px 16px;
+}
+.webImport > svg {
+  color: var(--accent);
+}
+.webImport p,
+.webStatus {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 0;
+}
+.webStatus {
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+.webImport details {
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-height: 140px;
+  overflow: auto;
+  width: 100%;
+}
+.webImport summary {
+  cursor: pointer;
+}
+.webImport [role='status'] {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.webImport [role='alert'] {
+  color: var(--caution);
+}

@@ -1,0 +1,14 @@
+[package]
+name = "fledgent-web"
+version = "0.21.0"
+edition = "2021"
+license = "MIT"
+description = "Stream browser project copies into and out of the Linux guest"
+
+[dependencies]
+tempfile = "3"
+zip = { version = "9.10.1", default-features = false }
+cap-std = "4"
+
+[profile.release]
+strip = true

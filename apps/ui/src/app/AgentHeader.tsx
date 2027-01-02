@@ -1,3 +1,4 @@
+import { projectHost } from '../services/host'
 import { ChevronDown, Play } from 'lucide-react'
 import { memo, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
@@ -96,6 +97,7 @@ export const AgentActions = memo(function AgentActions({ ctx, page }: { ctx: Ctx
       <AutoMenu key={a.id} ctx={ctx} />
       <button
         className="btn primary runButton"
+        disabled={!!projectHost?.runUnavailable}
         aria-label={t('common.runAgent')}
         data-tip={t('common.runAgent')}
         data-when="icon"

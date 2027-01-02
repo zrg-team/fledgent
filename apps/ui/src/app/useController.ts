@@ -26,6 +26,7 @@ import { foundHere } from '../lib/useClients'
 import { useLocal } from '../lib/useLocal'
 import { useMoment } from '../lib/useSecond'
 import { useSteady } from '../lib/useSteady'
+import { projectHost } from '../services/host'
 import { demo, news, rpc } from '../services/api'
 import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page } from './context'
 import { doneMessage } from './doneMessage'
@@ -121,7 +122,7 @@ function outcomeOf(r: Request): Outcome | undefined {
 
 /** Application state: the data snapshot, navigation, requests and messages. */
 export function useController() {
-  const { t, fmt } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const [snapshot, setSnapshot] = useState<Snapshot>({ agents: [], cli: '' }),
     [id, select] = useState(''),
     [page, setPage] = useState<Page>('projects'),
@@ -663,6 +664,7 @@ export function useController() {
     terminals,
     outside,
     run(id, client) {
+      if (projectHost?.runUnavailable) return fail(projectHost.runUnavailable(locale))
       fail('')
       setStarting({ id, client })
     },
@@ -681,7 +683,7 @@ export function useController() {
       fail('')
       setEditingIcon(id)
     },
-    openProject: (agent) => switchTo(agent),
+    openProject: (agent, page) => switchTo(agent, page),
     openTasks(agent, part) {
       startTransition(() => {
         if (agent !== id) switchTo(agent, 'tasks')

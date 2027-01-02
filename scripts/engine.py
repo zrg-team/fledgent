@@ -1,10 +1,12 @@
 from importlib.util import MAGIC_NUMBER
 import marshal
+import sys
 from pathlib import Path
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
-(root / "dist").mkdir(exist_ok=True)
+out = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "dist"
+out.mkdir(parents=True, exist_ok=True)
 
 def translated(source, name):
     """What Python makes of a file before it runs it. In here, it does not do that at every start.
@@ -19,7 +21,7 @@ def translated(source, name):
 # The live shell stays separate from the offline learning engine.
 for folder, file in (("learning", "engine.pyz"), ("freehand", "freehand.pyz")):
     source = root / "engines" / folder
-    with zipfile.ZipFile(root / "dist" / file, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(out / file, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(source.rglob("*")):
             if p.is_file() and (p.suffix == ".py" or p.name in ("LICENSE", "UPSTREAM.md")):
                 name, body = p.relative_to(source).as_posix(), p.read_bytes()

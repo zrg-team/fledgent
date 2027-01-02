@@ -1,3 +1,4 @@
+import { projectHost } from '../../services/host'
 import type { ProjectFile } from '@fledgent/contracts'
 import { ChevronRight, CodeXml, Ellipsis, Eye, FileCode, Image, Images } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -42,7 +43,7 @@ export function Reader({ ctx, file, line, previewHash, others, edits, save, reve
   const [discard, confirm] = useState(false)
   const [wrap, wrapLines] = useState(false)
   const [gallery, group] = useState(false)
-  const previewable = canPreview(file)
+  const previewable = projectHost?.canPreview !== false && canPreview(file)
   const [code, showCode] = useState(!!draft || !!line || !previewable)
   useEffect(() => {
     if (line) showCode(true)

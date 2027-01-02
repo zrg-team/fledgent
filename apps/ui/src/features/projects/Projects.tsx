@@ -1,3 +1,4 @@
+import { projectHost } from '../../services/host'
 import { translateText } from '@fledgent/i18n'
 import { FolderPlus, Plus, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
@@ -31,16 +32,17 @@ export function Projects({
         sub={<StatusLine ctx={ctx} none={t('projects.subtitle')} />}
       >
         <div className="flex">
-          <button className="btn" onClick={() => ctx.run()}>
+          <button disabled={!!projectHost?.runUnavailable} className="btn" onClick={() => ctx.run()}>
             <SquareTerminal />
             {t('terminals.newSession')}
           </button>
           <button className="btn primary" onClick={add}>
             <Plus />
-            {t('app.addAgent')}
+            {t(projectHost ? 'projects.importCopy' : 'app.addAgent')}
           </button>
         </div>
       </Heading>
+      {projectHost && <projectHost.Status />}
       <div className="projectGrid">
         {ready
           ? agents.map((a) => (
@@ -63,7 +65,7 @@ export function Projects({
           <i>
             <FolderPlus />
           </i>
-          <b>{t('app.addAgent')}</b>
+          <b>{t(projectHost ? 'projects.importCopy' : 'app.addAgent')}</b>
           <small>{t('projects.addHint')}</small>
         </button>
       </div>

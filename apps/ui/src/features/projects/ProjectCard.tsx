@@ -1,3 +1,4 @@
+import { projectHost } from '../../services/host'
 import {
   Blocks,
   Ellipsis,
@@ -101,7 +102,12 @@ export function ProjectCard({
           <i className="bone" />
         </p>
       ) : (
-        <button className="projectNow" data-s="none" onClick={() => ctx.run(a.id)}>
+        <button
+          className="projectNow"
+          disabled={!!projectHost?.runUnavailable}
+          data-s="none"
+          onClick={() => ctx.run(a.id)}
+        >
           <Plus />
           <b>{t('projects.startSession')}</b>
         </button>
@@ -134,7 +140,7 @@ export function ProjectCard({
           <i className="dot" data-s={known && a.learns === 'on' ? 'on' : undefined} />
           {known ? t(learning[a.learns]) : t('common.notScanned')}
         </span>
-        {!a.gone && (
+        {!a.gone && !projectHost?.runUnavailable && (
           <button className="btn small" onClick={() => ctx.run(a.id)}>
             <Play />
             {t('projects.run')}
@@ -185,7 +191,11 @@ function More({ ctx, a, remove }: { ctx: Ctx; a: Card; remove: () => void }) {
       </button>
       {open && (
         <Popover at={button} close={() => show(false)} label={label} align="right" role="menu">
-          <button role="menuitem" onClick={act(() => ctx.run(a.id))}>
+          <button
+            disabled={!!projectHost?.runUnavailable}
+            role="menuitem"
+            onClick={act(() => ctx.run(a.id))}
+          >
             <SquareTerminal />
             {t('terminals.newSession')}
           </button>
@@ -193,13 +203,16 @@ function More({ ctx, a, remove }: { ctx: Ctx; a: Card; remove: () => void }) {
             <Palette />
             {t('agents.editIcon')}
           </button>
-          <button
-            role="menuitem"
-            onClick={act(() => void preview.show(a.id, '', 'folder').catch(ctx.fail))}
-          >
-            <FolderOpen />
-            {t('map.openFolder')}
-          </button>
+          {!a.gone && projectHost && <projectHost.Export root={a.root} />}
+          {!projectHost && (
+            <button
+              role="menuitem"
+              onClick={act(() => void preview.show(a.id, '', 'folder').catch(ctx.fail))}
+            >
+              <FolderOpen />
+              {t('map.openFolder')}
+            </button>
+          )}
           <hr />
           <button role="menuitem" className="danger" onClick={act(remove)}>
             <Trash2 />

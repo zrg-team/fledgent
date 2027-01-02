@@ -1,3 +1,4 @@
+import { projectHost } from '../services/host'
 import type { ReactNode, Ref } from 'react'
 import { DetailsFrame } from '../components/details/Beside'
 import { Projects } from '../features/projects/Projects'
@@ -50,7 +51,7 @@ export function MainView({
   ref: Ref<HTMLElement>
 }) {
   const { agents } = ctx.db
-  if (page === 'projects' && ready && !agents.length && !ctx.db.unreadable?.length)
+  if (!projectHost && page === 'projects' && ready && !agents.length && !ctx.db.unreadable?.length)
     return (
       <main className="welcome">
         {error}

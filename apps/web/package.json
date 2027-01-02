@@ -1,0 +1,12 @@
+{
+  "name": "@fledgent/web",
+  "version": "0.21.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "unkernel": "0.3.0-261211-8c60aa6"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

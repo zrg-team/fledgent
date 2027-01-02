@@ -1,3 +1,4 @@
+import { projectHost } from './host'
 import { invoke } from '@tauri-apps/api/core'
 import type {
   Ask,
@@ -110,14 +111,14 @@ export async function prepare() {
 }
 
 let token = location.hash.slice(1)
-if (!native && !demo) {
+if (!native && !demo && !projectHost) {
   if (token) {
     sessionStorage.setItem('ra', token)
     history.replaceState(null, '', location.pathname)
   } else token = sessionStorage.getItem('ra') || ''
 }
 // Closing or refreshing the web UI must not leave a reusable key in a headless server.
-if (!native && !demo)
+if (!native && !demo && !projectHost)
   window.addEventListener('pagehide', () => {
     void fetch('/lock', {
       method: 'POST',
@@ -174,11 +175,13 @@ async function desktop(message: Request | Ask) {
   }
 }
 async function web(message: Request | Ask): Promise<Reply | AskReply> {
-  const response = await fetch('/rpc', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-    body: JSON.stringify(message),
-  })
+  const response = projectHost
+    ? await projectHost.request(message)
+    : await fetch('/rpc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify(message),
+      })
   if (!response.ok) throw new AppError('webSessionExpired')
   return response.json()
 }
