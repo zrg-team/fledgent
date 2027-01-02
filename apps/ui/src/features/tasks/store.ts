@@ -20,6 +20,7 @@ import {
   type Task,
   readNote,
   readTask,
+  withoutTask,
   noteMarkdown,
   taskMarkdown,
 } from './model'
@@ -219,6 +220,35 @@ export class Folder<A extends Area> {
     this.emit()
     clearTimeout(this.timer)
     void this.flush()
+  }
+  /** Moves a task to the trash, and takes its name out of the board and the other tasks. */
+  async remove(this: Folder<'tasks'>, name: string) {
+    clearTimeout(this.timer)
+    // Its last edits go along, so that it comes back whole.
+    await this.flush()
+    if (this.error) throw Error('tasks.saveError')
+    const gone = demo
+      ? Promise.resolve(void sample(this.id, this.path).delete(name))
+      : workFiles.removeTask(this.id, this.path, name, this.versions.get(name) ?? '')
+    // Until it is gone nothing is saved, and a look at the folder from before no longer counts.
+    this.busy = gone.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.emit()
+    try {
+      await gone
+      this.items = this.items.filter((task) => task.name !== name)
+      for (const known of [this.versions, this.original, this.pending]) known.delete(name)
+    } finally {
+      this.busy = undefined
+      this.stamp = undefined
+      this.emit()
+      // What was edited meanwhile.
+      void this.flush()
+    }
+    if (this.order.includes(name)) this.setOrder(this.order.filter((x) => x !== name))
+    this.putMany(withoutTask(this.items, name))
   }
   retry = () => {
     this.error = ''

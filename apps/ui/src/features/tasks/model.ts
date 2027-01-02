@@ -254,6 +254,13 @@ export function unlinkTasks(task: Task, name: string, other?: Task, family = fal
   }
   return [...free(task, name), ...(other ? free(other, task.name) : [])]
 }
+/** The tasks that named one that is gone, without its name. */
+export function withoutTask(items: readonly Task[], name: string): Task[] {
+  return items.flatMap((task) => {
+    const edits = [...unlinkTasks(task, name), ...unlinkTasks(task, name, undefined, true)]
+    return edits.length ? [Object.assign({}, task, ...edits.map((e) => e.after))] : []
+  })
+}
 export const unlinkRun = (before: Task, run: Run): Edit[] => [
   { before, after: { runs: before.runs.filter((r) => !sameRun(r, run)) } },
 ]
@@ -633,6 +640,13 @@ export function belongsToTask(h: Handoff, task: Task, path: string) {
       !h.excluded?.includes(path) &&
       task.runs.some((r) => (r.key ? stable(r) === h.name : sameRun(r, h.run))))
   )
+}
+/** The handoffs that were linked to a task that is gone, without its path. */
+export function noteWithout(notes: readonly Handoff[], path: string): Handoff[] {
+  const rest = (paths: string[] = []) => paths.filter((p) => p !== path)
+  return notes
+    .filter((h) => h.tasks.includes(path) || h.excluded?.includes(path))
+    .map((h) => ({ ...h, tasks: rest(h.tasks), excluded: rest(h.excluded) }))
 }
 export function toggleTask(h: Handoff, task: Task, path: string): Handoff {
   const remove = belongsToTask(h, task, path)

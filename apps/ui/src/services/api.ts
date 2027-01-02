@@ -476,6 +476,9 @@ export const workFiles = {
   /** The deleted image as a data URL. Nothing while a task still shows it. */
   removeImage: (id: string, path: string, name: string) =>
     ask<string | null>({ op: 'filesRemoveImage', id, path, name }),
+  /** To the trash, with the images that only this task shows. */
+  removeTask: (id: string, path: string, name: string, revision: string) =>
+    ask<null>({ op: 'filesRemoveTask', id, path, name, revision }),
   /** As a data URL. */
   image: (id: string, src: string) => ask<string>({ op: 'filesImage', id, src }),
 }

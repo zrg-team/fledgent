@@ -8,12 +8,14 @@ import {
   ListChecks,
   Play,
   RotateCcw,
+  Trash2,
   X,
 } from 'lucide-react'
 import type { LiveSession } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
 import { useI18n } from '../../i18n/I18nProvider'
 import { changeStatus } from './changeStatus'
+import { DeleteTask } from './DeleteTask'
 import {
   Checklist,
   Connections,
@@ -60,6 +62,7 @@ export function useTaskEditor(w: Work, options: Options) {
   const [run, showRun] = useState(''),
     [pane, tab] = useState('Details'),
     [addingChild, showChild] = useState(false),
+    [deleting, askDelete] = useState(''),
     [problem, alert] = useState(''),
     [undo, remember] = useState<{
       edits: Edit[]
@@ -272,6 +275,14 @@ export function useTaskEditor(w: Work, options: Options) {
           <Copy />
         </button>
         <button
+          className="iconBtn small danger"
+          aria-label={tr('tasks.deleteTask')}
+          data-tip={tr('tasks.deleteTask')}
+          onClick={() => askDelete(current.name)}
+        >
+          <Trash2 />
+        </button>
+        <button
           className="iconBtn small"
           aria-label={tr('tasks.closeDetails')}
           data-tip={tr('tasks.closeDetails')}
@@ -368,6 +379,19 @@ export function useTaskEditor(w: Work, options: Options) {
               : tr('tasks.newRun')}
         </button>
       </footer>
+      {deleting === current.name && (
+        <DeleteTask
+          w={w}
+          task={current}
+          done={() => {
+            // Back to the task that led here, as the link above would do.
+            const left = history.filter((name) => tasks.get(name))
+            pick(left.at(-1) ?? '')
+            trail(left.slice(0, -1))
+          }}
+          close={() => askDelete('')}
+        />
+      )}
     </aside>
   )
   return {
