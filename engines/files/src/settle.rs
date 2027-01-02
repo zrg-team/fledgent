@@ -1,7 +1,7 @@
 //! What happens when somebody has decided about a text that both have changed.
 use crate::{
     form::{about, onto, prose, rules, skill, styled, Kind},
-    join::Clash,
+    join::{shown, Clash},
     project::Why,
 };
 use serde_json::{Map, Value};
@@ -73,7 +73,7 @@ impl Clash {
                 (Kind::Skill, _) => skill::rest(&text)? == self.theirs,
                 (Kind::About, part) => {
                     let mut all = about::read(&text).ok()?;
-                    find(&mut all, part, "").is_some_and(|own| own.to_string() == self.theirs)
+                    find(&mut all, part, "").is_some_and(|own| shown(own) == self.theirs)
                 }
             })
         };

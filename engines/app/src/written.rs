@@ -410,7 +410,7 @@ impl Store {
             for path in next.keys().filter(good) {
                 match &next[path] {
                     Some(text) => {
-                        let digest = now.get(path).map(|text| hash(text)).unwrap_or_default();
+                        let digest = now.get(path).map(hash).unwrap_or_default();
                         keep.execute([id, path, &digest, text])?
                     }
                     None => gone.execute([id, path])?,

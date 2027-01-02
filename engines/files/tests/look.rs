@@ -146,6 +146,8 @@ fn a_decision_about_a_skill_and_about_a_field() {
     let (ours, theirs) = (about("shop", "#111111"), about("store", "#222222"));
     let done = joined("project.json", &about("one", "#000000"), &ours, &theirs);
     assert_eq!(done.clashes.len(), 2);
+    assert!(done.clashes.iter().all(|clash| clash.is_open("project.json", &done.text)));
+    assert!(done.clashes.iter().all(|clash| !clash.is_open("project.json", &ours)));
     assert_eq!(settled("project.json", &done, true), ours);
     assert_eq!(settled("project.json", &done, false), theirs);
 }

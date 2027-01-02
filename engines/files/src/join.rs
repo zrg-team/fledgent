@@ -205,7 +205,8 @@ fn join_skill(path: &str, base: Option<&str>, ours: &str, theirs: &str) -> Resul
     Ok(Joined { text: onto(path, theirs, &skill::fresh(&all))?, clashes: found })
 }
 
-fn shown(value: &Value) -> String {
+/// How a value is written in a clash, so that a text and a number never look the same.
+pub(crate) fn shown(value: &Value) -> String {
     value.to_string()
 }
 /// The entries of a list by what tells them apart.

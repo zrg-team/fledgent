@@ -47,7 +47,7 @@ pub fn take(a: &mut Agent, changed: &Changed) -> Vec<Problem> {
         a.policy = next;
     }
     if !taken.is_empty() {
-        a.event("files", &js::cut(&taken.join(", "), 400));
+        a.event("files", js::cut(&taken.join(", "), 400));
     }
     wrong
 }
