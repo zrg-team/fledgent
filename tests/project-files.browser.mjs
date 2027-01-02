@@ -289,3 +289,34 @@ test('a new project starts where the source control says, until somebody chooses
   assert.equal(await last.getByRole('radio').count(), 2)
   assert.deepEqual(errors, [])
 })
+
+test('a rule that counts for more than this project waits for a yes', async (t) => {
+  const w = await home(t, client)
+  w.init('shop')
+  const root = repository(w, 'second')
+  w.start()
+  const { page, errors } = await app(t, w)
+  // These systems are on few computers, so only their answer is made up.
+  const svn = { name: 'svn', title: 'SVN', state: 'computer', file: '~/.subversion/config' }
+  await page.route('**/rpc', (route) =>
+    route.request().postDataJSON().op === 'setupFiles'
+      ? route.fulfill({ json: { ok: true, data: { controls: [svn] } } })
+      : route.fallback(),
+  )
+  const last = await adding(page, root),
+    finish = page.getByRole('button', { name: 'Finish setup' })
+  await last.getByRole('radio', { name: /Managed by Fledgent/, checked: true }).waitFor()
+  assert(await finish.isEnabled())
+  await last.getByText('In this project, not in source control', { exact: true }).click()
+  const ask = last.getByRole('group').filter({ hasText: '~/.subversion/config' })
+  await ask.waitFor()
+  assert(await finish.isDisabled())
+  await ask.getByRole('button').click()
+  await ask.waitFor({ state: 'detached' })
+  assert(await finish.isEnabled())
+  // Another answer, and the yes is gone.
+  await last.getByText('In this project', { exact: true }).click()
+  await last.getByText('In this project, not in source control', { exact: true }).click()
+  await ask.waitFor()
+  assert.deepEqual(errors, [])
+})
