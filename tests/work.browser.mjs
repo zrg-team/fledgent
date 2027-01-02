@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { test } from 'node:test'
-import { home } from './home.mjs'
+import { home, until } from './home.mjs'
 import { workClient } from './workClient.mjs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const shots = process.env.MODES_SHOTS
@@ -183,7 +183,7 @@ test(
 
 test('the page follows what somebody changes in project.json', { timeout: 120000 }, async (t) => {
   const art = { 'art/cover.svg': svg('teal'), 'art/cover-v2.svg': svg('navy'), 'story.md': story }
-  const { w, id, l, shown, shot } = await project(t, 'images', art)
+  const { w, id, p, l, shown, shot } = await project(t, 'images', art)
   const about = path.join(w.env.FLEDGENT_HOME, 'projects', id, 'files/project.json')
   const read = () => JSON.parse(fs.readFileSync(about, 'utf8'))
   const write = (next) => fs.writeFileSync(about, JSON.stringify(next, null, 2))
@@ -206,10 +206,20 @@ test('the page follows what somebody changes in project.json', { timeout: 120000
   await shot('file-type')
   // A type that this version does not know opens as a generic one, and stays in the file.
   write({ ...read(), mode: 'podcast' })
+  const now = async () => (await w.ask({ op: 'list' })).agents.find((a) => a.id === id)
+  await until(async () => (await now()).mode === 'podcast', 'the unknown type', 30000)
   await l('#agentTab-home').waitFor()
   await w.mode(id, 'images')
   await l('#agentTab-artboard').waitFor({ timeout: 30000 })
   assert.equal(read().mode, 'images')
+  // Both have chosen another type, and the page names them as everywhere else.
+  const { version } = await now()
+  write({ ...read(), mode: 'writing' })
+  assert.equal((await w.reply({ op: 'setMode', id, version, mode: 'video' })).ok, true)
+  await p.getByRole('button', { name: 'Project settings' }).first().click()
+  await l('.pfSides').getByText('Type: Video').waitFor({ timeout: 30000 })
+  await l('.pfSides').getByText('Type: Writing').waitFor()
+  await shot('file-both')
 })
 
 test(

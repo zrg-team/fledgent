@@ -16,6 +16,7 @@ import {
 import { useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { asks, skillFolder, type FileState, type Row } from './model'
+import { partIn } from './parts'
 
 const kindIcons: Record<Row['kind'], LucideIcon> = {
   instructions: ScrollText,
@@ -204,9 +205,15 @@ function FileRow({ row, acts, alone }: { row: Row; acts: Acts; alone: boolean })
                 {fmt.moment(side === 'file' ? clash.theirsAt : clash.oursAt)}
               </small>
               <div>
-                {clash.parts.map((p, i) => (
-                  <p key={i}>{(side === 'file' ? p.theirs : p.ours) || t('projectFiles.nothing')}</p>
-                ))}
+                {clash.parts.map((p, i) => {
+                  const { label, text } = partIn(file, p, side === 'file' ? p.theirs : p.ours, t)
+                  return (
+                    <p key={i}>
+                      {label && <small>{label}: </small>}
+                      {text || t('projectFiles.nothing')}
+                    </p>
+                  )
+                })}
               </div>
               {action(t('projectFiles.useThis'), () => acts.settle(row, side))}
             </section>
