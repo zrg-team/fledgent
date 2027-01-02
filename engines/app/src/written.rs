@@ -194,8 +194,8 @@ impl Store {
     /// The files whose text is not the one that the database had last, as the text and its hash. A
     /// file that the project has no more is empty.
     fn news(&self, a: &Agent) -> Res<BTreeMap<String, (String, String)>> {
-        let sql = "SELECT path,digest FROM project_files WHERE agent=?";
-        let known = self.rows(sql, [&a.id], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
+        let sql = format!("SELECT path,digest FROM {} WHERE agent=?", self.table(&a.id)?);
+        let known = self.rows(&sql, [&a.id], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
         let mut known: BTreeMap<String, String> = known.into_iter().collect();
         let mut news = BTreeMap::new();
         for (path, text) in self.own_texts(a)? {
@@ -219,11 +219,12 @@ impl Store {
             }
             return Ok(());
         }
-        let mut add = self.sql(
-            "INSERT INTO project_files(agent,path,digest,pending,at) VALUES(?,?,?,?,?)
+        let mut add = self.sql(&format!(
+            "INSERT INTO {}(agent,path,digest,pending,at) VALUES(?,?,?,?,?)
              ON CONFLICT(agent,path) DO UPDATE
              SET digest=excluded.digest,pending=excluded.pending,at=excluded.at",
-        )?;
+            self.table(&a.id)?
+        ))?;
         for (path, (text, digest)) in &news {
             add.execute(params![a.id, path, digest, text, now() as i64])?;
         }
@@ -232,7 +233,8 @@ impl Store {
     }
     pub(crate) fn stage_removal(&self, id: &str) -> Res<()> {
         self.sql("UPDATE project_files SET digest='',pending='' WHERE agent=?")?.execute([id])?;
-        for table in ["project_problems", "project_clashes"] {
+        // A folder in a project stays, so nothing has to be done for it.
+        for table in ["place_files", "project_problems", "project_clashes"] {
             self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
         }
         self.staged.borrow_mut().insert(id.to_owned());
@@ -368,8 +370,10 @@ impl Store {
     ) -> Res<Option<Vec<Problem>>> {
         let id = &*a.id;
         let is_quiet = files::glance(place).is_quiet(QUIET);
-        let sql = "SELECT path,digest,seen FROM project_files WHERE agent=? AND seen IS NOT NULL";
-        let known = self.rows(sql, [id], |r| {
+        let table = self.table(id)?;
+        let sql =
+            format!("SELECT path,digest,seen FROM {table} WHERE agent=? AND seen IS NOT NULL");
+        let known = self.rows(&sql, [id], |r| {
             Ok((r.get::<_, String>(0)?, (r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
         })?;
         let known: BTreeMap<String, (String, String)> = known.into_iter().collect();
@@ -411,9 +415,9 @@ impl Store {
         if !marked.is_empty() {
             self.stage_again(id, &self.own_texts(a)?, Some(&marked))?;
             // A file that the app has nothing for yet.
-            let mut add = self.sql(
-                "INSERT OR IGNORE INTO project_files(agent,path,digest,pending,at) VALUES(?,?,'','',0)",
-            )?;
+            let mut add = self.sql(&format!(
+                "INSERT OR IGNORE INTO {table}(agent,path,digest,pending,at) VALUES(?,?,'','',0)"
+            ))?;
             for path in &marked {
                 add.execute([id, path])?;
             }
@@ -448,12 +452,13 @@ impl Store {
         self.commit(id, |x| {
             *x = tried;
             let now = texts(x, shared);
-            let mut keep = self.sql(
-                "INSERT INTO project_files(agent,path,digest,seen) VALUES(?,?,?,?)
+            let table = self.table(id)?;
+            let mut keep = self.sql(&format!(
+                "INSERT INTO {table}(agent,path,digest,seen) VALUES(?,?,?,?)
                  ON CONFLICT(agent,path) DO UPDATE
-                 SET digest=excluded.digest,seen=excluded.seen,pending=NULL",
-            )?;
-            let mut gone = self.sql("DELETE FROM project_files WHERE agent=? AND path=?")?;
+                 SET digest=excluded.digest,seen=excluded.seen,pending=NULL"
+            ))?;
+            let mut gone = self.sql(&format!("DELETE FROM {table} WHERE agent=? AND path=?"))?;
             for path in next.keys().filter(good) {
                 match &next[path] {
                     Some(text) => {
@@ -470,9 +475,12 @@ impl Store {
         Ok(wrong)
     }
     fn waiting(&self, id: &str) -> Res<Vec<Waiting>> {
-        let sql = "SELECT path,digest,seen,pending,coalesce(at,0) FROM project_files
-            WHERE agent=? AND pending IS NOT NULL";
-        self.rows(sql, [id], |r| {
+        let sql = format!(
+            "SELECT path,digest,seen,pending,coalesce(at,0) FROM {}
+             WHERE agent=? AND pending IS NOT NULL",
+            self.table(id)?
+        );
+        self.rows(&sql, [id], |r| {
             Ok(Waiting {
                 path: r.get(0)?,
                 digest: r.get(1)?,
@@ -522,13 +530,13 @@ impl Store {
         let done = files::save(place, &jobs, wins, hook);
         self.transaction(|| {
             let latest = self.waiting(id)?;
-            let mut written = self
-                .sql("UPDATE project_files SET seen=?3,pending=NULL WHERE agent=?1 AND path=?2")?;
+            let table = self.table(id)?;
+            let set = |what: &str| format!("UPDATE {table} SET {what} WHERE agent=?1 AND path=?2");
+            let mut written = self.sql(&set("seen=?3,pending=NULL"))?;
             // Another program has saved a newer text in the meantime. It was made from the one that
             // is written now, and what others have added to the file is joined with it later.
-            let mut base =
-                self.sql("UPDATE project_files SET seen=?3 WHERE agent=?1 AND path=?2")?;
-            let mut gone = self.sql("DELETE FROM project_files WHERE agent=? AND path=?")?;
+            let mut base = self.sql(&set("seen=?3"))?;
+            let mut gone = self.sql(&format!("DELETE FROM {table} WHERE agent=? AND path=?"))?;
             let mut theirs: take::Changed = BTreeMap::new();
             for (((file, job), done), at) in next.iter().zip(jobs).zip(done).zip(since) {
                 if let Some(why) = done.waits {
@@ -564,9 +572,10 @@ impl Store {
     /// Lets files be written once more: these, or all.
     fn stage_again(&self, id: &str, texts: &Texts, paths: Option<&Vec<String>>) -> Res<()> {
         self.transaction(|| {
-            let mut again = self.sql(
-                "UPDATE project_files SET pending=?4 WHERE agent=?1 AND path=?2 AND digest=?3",
-            )?;
+            let mut again = self.sql(&format!(
+                "UPDATE {} SET pending=?4 WHERE agent=?1 AND path=?2 AND digest=?3",
+                self.table(id)?
+            ))?;
             for (path, text) in texts {
                 if paths.is_none_or(|paths| paths.contains(path)) {
                     again.execute([id, path, &hash(text), text])?;
@@ -755,9 +764,10 @@ impl Store {
         if let (false, Ok(Some(_lock))) = (jobs.is_empty(), Lock::take(&place, PATIENCE)) {
             let done = files::save(&place, &jobs, Wins::App, &no_hook);
             self.transaction(|| {
-                let mut seen = self.sql(
-                    "UPDATE project_files SET seen=?3,pending=NULL WHERE agent=?1 AND path=?2",
-                )?;
+                let mut seen = self.sql(&format!(
+                    "UPDATE {} SET seen=?3,pending=NULL WHERE agent=?1 AND path=?2",
+                    self.table(id)?
+                ))?;
                 for done in done.into_iter().filter(|done| done.waits.is_none()) {
                     seen.execute(params![id, done.path, done.text])?;
                 }
@@ -783,7 +793,8 @@ impl Store {
     }
     /// Tries the files again that another program held, or that had no room.
     pub fn write_waiting(&self) -> Res<()> {
-        let sql = "SELECT DISTINCT agent FROM project_files WHERE pending IS NOT NULL";
+        let sql = "SELECT agent FROM project_files WHERE pending IS NOT NULL
+            UNION SELECT agent FROM place_files WHERE pending IS NOT NULL";
         let ids = self.rows(sql, [], |r| r.get::<_, String>(0))?;
         self.publish(ids.into_iter().collect());
         Ok(())

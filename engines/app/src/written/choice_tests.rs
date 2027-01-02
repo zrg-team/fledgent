@@ -249,6 +249,34 @@ fn a_move_that_has_ended_in_the_middle_is_taken_back_or_finished() {
     assert_eq!(inside(&h, &a), ["mine.txt"]);
 }
 #[test]
+fn an_older_fledgent_with_the_same_data_changes_nothing_back() {
+    let h = home("older-one");
+    let (a, world) = (project(&h, "one"), computer(&h));
+    go(&h, &a, Project).unwrap();
+    // It knows nothing of the other place: it saves the project, and writes its own folder.
+    let mut old = h.get(&a);
+    old.policy.rules.push(note("From the older one"));
+    let body = fledgent_js::text(&old);
+    h.store.sql("UPDATE agents SET body=? WHERE id=?").unwrap().execute([&body, &a.id]).unwrap();
+    for (path, text) in texts(&old, false) {
+        let add = "INSERT INTO project_files(agent,path,digest,seen) VALUES(?,?,?,?)";
+        h.store.sql(add).unwrap().execute([&a.id, &path, &hash(&text), &text]).unwrap();
+        let file = h.at(&a, &format!("files/{path}"));
+        fs::create_dir_all(std::path::Path::new(&file).parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+    // At the same time somebody has edited the file in the project.
+    let file = format!("{}/.fledgent/rules.md", a.root);
+    fs::write(&file, "- By hand\n- First rule\n- Second rule\n").unwrap();
+    h.store.finish_moves(&world);
+    h.store.settle_files().unwrap();
+    h.look(&a);
+    let all = ["By hand", "First rule", "Second rule", "From the older one"];
+    assert_eq!(h.texts_of(&a), all);
+    assert!(h.is_same_there(&a));
+    assert!(fs::metadata(h.at(&a, "files")).is_err(), "its folder is gone again");
+}
+#[test]
 fn what_was_learned_stays_here_until_somebody_shares_it() {
     let h = home("learned");
     let a = project(&h, "one");

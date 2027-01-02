@@ -42,6 +42,17 @@ impl Choice {
         }
     }
 }
+impl Choice {
+    /// Where the database keeps what it has seen in the files. A Fledgent from before the choice, which
+    /// can use the same data, knows only its own folder. If it wrote down here what it has seen there,
+    /// the files of the project would look as if somebody had changed them back.
+    fn table(self) -> &'static str {
+        match self {
+            Choice::Managed => "project_files",
+            _ => "place_files",
+        }
+    }
+}
 /// What somebody has decided before the files go to another place.
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -265,6 +276,16 @@ impl Store {
     pub fn choice_of(&self, id: &str) -> Res<Choice> {
         Ok(self.placed(id)?.unwrap_or_default().files)
     }
+    pub(super) fn table(&self, id: &str) -> Res<&'static str> {
+        Ok(self.choice_of(id)?.table())
+    }
+    /// The files that were seen in a place. From now on, nothing is known about them.
+    fn forget_seen(&self, id: &str, table: &str) -> Res<Vec<String>> {
+        let sql = format!("SELECT path FROM {table} WHERE agent=? AND seen IS NOT NULL");
+        let paths = self.rows(&sql, [id], |r| r.get(0))?;
+        self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
+        Ok(paths)
+    }
     pub(super) fn known_keys(&self, id: &str) -> Res<Vec<String>> {
         Ok(self.placed(id)?.unwrap_or_default().more.no_keys)
     }
@@ -451,11 +472,11 @@ impl Store {
         }
         passes(1);
         self.transaction(|| {
-            let old = "SELECT path FROM project_files WHERE agent=? AND seen IS NOT NULL";
-            let paths = self.rows(old, [id], |r| r.get::<_, String>(0))?;
-            self.sql("DELETE FROM project_files WHERE agent=?")?.execute([id])?;
-            let mut add =
-                self.sql("INSERT INTO project_files(agent,path,digest,seen,at) VALUES(?,?,?,?,?)")?;
+            let paths = self.forget_seen(id, was.files.table())?;
+            let table = next.files.table();
+            let mut add = self.sql(&format!(
+                "INSERT INTO {table}(agent,path,digest,seen,at) VALUES(?,?,?,?,?)"
+            ))?;
             for (path, text) in &own {
                 // What others had there is an edit of this text, and the next look takes it over.
                 add.execute(params![id, path, hash(text), text, now() as i64])?;
@@ -519,6 +540,21 @@ impl Store {
     }
     /// The moves that had not ended when the app did.
     pub fn finish_moves(&self, world: &World) {
+        // An older Fledgent has written its own folder for a project that is somewhere else now.
+        let sql = "SELECT DISTINCT agent FROM project_files WHERE agent IN
+            (SELECT agent FROM project_places WHERE files<>'managed')";
+        for id in self.rows(sql, [], |r| r.get::<_, String>(0)).unwrap_or_default() {
+            let _ = self.transaction(|| {
+                let Some(mut placed) = self.placed(&id)? else { return Ok(()) };
+                let paths = self.forget_seen(&id, Choice::Managed.table())?;
+                if placed.more.step.is_none() && placed.files != Choice::Managed {
+                    let from = Choice::Managed;
+                    placed.more.step = Some(Step::Left { from, paths, rules: vec![] });
+                    self.place_at(&id, &placed)?;
+                }
+                Ok(())
+            });
+        }
         let sql = "SELECT agent FROM project_places WHERE more LIKE '%\"step\"%'";
         for id in self.rows(sql, [], |r| r.get::<_, String>(0)).unwrap_or_default() {
             let _ = self.finish_move(world, &id);

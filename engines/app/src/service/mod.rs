@@ -662,7 +662,8 @@ impl Service {
         }
         if op.starts_with("files") {
             let (q, _): (files::FilesAsk, _) = asks::read("FilesAsk", raw)?;
-            return self.files.ask(&self.world, &id, &self.agent(&id)?.root, q);
+            let own = self.pool.get()?.choice_of(&id)?;
+            return self.files.ask(&self.world, &id, &self.agent(&id)?.root, own, q);
         }
         if op.starts_with("preview") {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;

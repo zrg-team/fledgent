@@ -9,6 +9,7 @@ use crate::{
     home::World,
     paths::shown,
     project::short,
+    written::Choice,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -209,7 +210,13 @@ pub(crate) fn task_folder(data: &str, id: &str, root: &str) -> Option<String> {
     }
 }
 
-pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<String> {
+pub(super) fn request(
+    world: &World,
+    id: &str,
+    root: &str,
+    own: Choice,
+    q: FilesAsk,
+) -> Res<String> {
     let home = fs::canonicalize(&world.data)?;
     let key = short(id);
     let cfg = directory(&home, "task-settings", matches!(q, FilesAsk::FilesTaskSettings { .. }))?;
@@ -304,7 +311,14 @@ pub(super) fn request(world: &World, id: &str, root: &str, q: FilesAsk) -> Res<S
     if area == "settings" {
         // A first-use hint only. The picker checks availability and saving verifies it again.
         let project = Path::new(root);
-        if old.is_none() && !project.join(".tasks").exists() && control::suggested(world, root) {
+        // Somebody who has chosen a place for the other files wants the same one for tasks. Every
+        // project starts with Fledgent, so that one says nothing.
+        let fits = match own {
+            Choice::Project => false,
+            Choice::Ignored => true,
+            Choice::Managed => control::suggested(world, root),
+        };
+        if old.is_none() && !project.join(".tasks").exists() && fits {
             reply["location"]["suggested"] = json!("ignored");
         }
         return told(&reply);
@@ -438,7 +452,7 @@ mod tests {
         d.write("data/exists", "");
         d.write("project/exists", "");
         let world = crate::testing::world(&d, &[("FLEDGENT_HOME", &d.at("data"))]);
-        let run = |id: &str, q| request(&world, id, &d.at("project"), q);
+        let run = |id: &str, q| request(&world, id, &d.at("project"), Choice::Managed, q);
         let list = || FilesAsk::FilesWorkspace { area: "tasks".into(), since: None };
         assert!(run("one", list()).is_err());
         run(
@@ -471,7 +485,7 @@ mod tests {
         d.write("project/exists", "");
         d.write("secret.png", "no");
         let world = crate::testing::world(&d, &[("FLEDGENT_HOME", &d.at("data"))]);
-        let run = |q| request(&world, "one", &d.at("project"), q);
+        let run = |q| request(&world, "one", &d.at("project"), Choice::Managed, q);
         let to = |mode: &str| {
             run(FilesAsk::FilesTaskSettings { mode: mode.into(), folder: None, agreed: vec![] })
                 .unwrap();

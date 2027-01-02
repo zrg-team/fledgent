@@ -14,6 +14,7 @@ use crate::{
     fault::Res,
     home::{random, World},
     project::hash,
+    written::Choice,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -64,7 +65,15 @@ pub struct Files {
     writing: Mutex<()>,
 }
 impl Files {
-    pub fn ask(&self, world: &World, id: &str, root: &str, q: FilesAsk) -> Res<String> {
+    /// `own` is where the instructions, rules and skills of the project are.
+    pub fn ask(
+        &self,
+        world: &World,
+        id: &str,
+        root: &str,
+        own: Choice,
+        q: FilesAsk,
+    ) -> Res<String> {
         if matches!(
             &q,
             FilesAsk::FilesTaskSettings { .. }
@@ -76,7 +85,7 @@ impl Files {
         ) {
             // A large image does not hold up what is saved meanwhile.
             let _guard = (!matches!(q, FilesAsk::FilesImage { .. })).then(|| self.writing.lock());
-            return workspace::request(world, id, root, q);
+            return workspace::request(world, id, root, own, q);
         }
         if matches!(q, FilesAsk::FilesStatus) {
             return told(&super::source::file_status(world, root).unwrap_or_default());

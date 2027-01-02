@@ -262,6 +262,26 @@ test('the page sees what a move would do, and a key stops it', async (t) => {
   assert.match(git(w.cwd, 'status', '--porcelain', '.fledgent'), /\.fledgent/)
 })
 
+test('tasks start with the same place, until somebody chooses another one', async (t) => {
+  const w = await project(t)
+  w.start()
+  git(w.cwd, 'init', '-q')
+  const read = async () => (await w.ask({ op: 'filesWorkspace', id: w.id, area: 'settings' })).location
+  w.run('files', 'use', 'project')
+  assert.deepEqual(await read(), { mode: 'off' })
+  w.run('files', 'use', 'ignored')
+  assert.deepEqual(await read(), { mode: 'off', suggested: 'ignored' })
+  await w.ask({ op: 'filesTaskSettings', id: w.id, mode: 'project' })
+  assert.deepEqual(await read(), { mode: 'project' })
+  // Each has its own rule, and one goes without the other.
+  await w.ask({ op: 'filesTaskSettings', id: w.id, mode: 'ignored' })
+  w.run('files', 'use', 'project')
+  fs.mkdirSync(path.join(w.cwd, '.tasks'), { recursive: true })
+  fs.writeFileSync(path.join(w.cwd, '.tasks/t-001.md'), '# One\n')
+  const status = git(w.cwd, 'status', '--porcelain')
+  assert(status.includes('.fledgent') && !status.includes('.tasks'), status)
+})
+
 test('others get what was learned when somebody shares it', async (t) => {
   const w = await project(t)
   git(w.cwd, 'init', '-q')
