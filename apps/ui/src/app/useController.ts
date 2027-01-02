@@ -34,7 +34,7 @@ import { foundHere } from '../lib/useClients'
 import { useLocal } from '../lib/useLocal'
 import { useMoment } from '../lib/useSecond'
 import { useSteady } from '../lib/useSteady'
-import { projectHost } from '../services/host'
+import { projectHost, type AppSetup } from '../services/host'
 import { demo, news, rpc } from '../services/api'
 import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page } from './context'
 import { doneMessage } from './doneMessage'
@@ -134,15 +134,30 @@ function outcomeOf(r: Request): Outcome | undefined {
 /** Application state: the data snapshot, navigation, requests and messages. */
 export function useController() {
   const { t, fmt, locale } = useI18n()
+  const resume = projectHost?.resumeSetup
+  const destination = resume && resume !== 'project' ? resume : undefined
+  const initialPage = !destination
+    ? 'projects'
+    : 'app' in destination
+      ? 'apps'
+      : 'settings' in destination
+        ? 'appSettings'
+        : 'agentApps'
   const [snapshot, setSnapshot] = useState<Snapshot>({ agents: [], cli: '' }),
-    [id, select] = useState(''),
-    [wanted, setPage] = useState<Page>('projects'),
+    [id, select] = useState(destination && 'agent' in destination ? destination.agent : ''),
+    [wanted, setPage] = useState<Page>(initialPage),
     [tab, setTab] = useState(''),
+    [appExample, setAppExample] = useState(
+      destination && 'app' in destination ? destination.example : undefined,
+    ),
+    [appClientReady, setAppClientReady] = useState(false),
     [mapKey, resetMap] = useState(0),
     [focusSkill, setFocusSkill] = useState(''),
     [chosen, choose] = useState<Client>(),
     /** A project is being added, or the setup of this one goes on. */
-    [adding, setAdding] = useState<{ id?: string }>(),
+    [adding, setAdding] = useState<{ id?: string; returnTo?: AppSetup; connected?: boolean } | undefined>(
+      resume ? { returnTo: destination, connected: true } : undefined,
+    ),
     [editingIcon, setEditingIcon] = useState<string>(),
     [searching, setSearching] = useState(false),
     [error, fail] = useState<Text>(''),
@@ -295,6 +310,8 @@ export function useController() {
       setAdding(undefined)
       setPage(p)
       setTab(part)
+      setAppExample(undefined)
+      setAppClientReady(false)
       setFocusSkill(skill)
     })
     fail('')
@@ -680,6 +697,8 @@ export function useController() {
     refresh,
     go,
     tab,
+    appExample,
+    appClientReady,
     error,
     // Never one that is not there, as long as another one is.
     client: a && (preferred(clientsHere(a), chosen, a.client) ?? a.client),
@@ -717,7 +736,7 @@ export function useController() {
       fail('')
       setEditingIcon(id)
     },
-    openProject: (agent, page) => switchTo(agent, page),
+    openProject: (agent) => switchTo(agent),
     openTasks(agent, part) {
       startTransition(() => {
         if (agent !== id) switchTo(agent, 'tasks')
@@ -725,9 +744,10 @@ export function useController() {
       })
     },
     // Adding a project begins with it as long as there is none.
-    installClient() {
+    installClient(returnTo) {
       fail('')
-      setAdding({})
+      if (returnTo && 'app' in returnTo) setAppExample(returnTo.example)
+      setAdding({ returnTo })
     },
     finishSetup(id) {
       fail('')
@@ -784,6 +804,12 @@ export function useController() {
     startAdding() {
       fail('')
       setAdding({})
+    },
+    clientReady() {
+      if (adding?.returnTo && 'app' in adding.returnTo) setTab(adding.returnTo.app)
+      setAppClientReady(!!adding?.returnTo && !('settings' in adding.returnTo))
+      setAdding(undefined)
+      fail('')
     },
     stopAdding() {
       setAdding(undefined)

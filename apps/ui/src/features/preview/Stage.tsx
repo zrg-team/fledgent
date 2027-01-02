@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
+import { projectHost } from '../../services/host'
 import { localizeSample } from '../../demo/localize'
 import { screens, type Device } from './model'
 
@@ -64,7 +65,13 @@ export function Stage({
             name={hold ? 'fledgent-result' : undefined}
             title={title}
             src={shown.page === undefined ? shown.url : undefined}
-            srcDoc={shown.page === undefined ? undefined : localizeSample(shown.page, t)}
+            srcDoc={
+              shown.page === undefined
+                ? undefined
+                : projectHost
+                  ? shown.page
+                  : localizeSample(shown.page, t)
+            }
             referrerPolicy="no-referrer"
             allow="fullscreen; autoplay"
             sandbox={

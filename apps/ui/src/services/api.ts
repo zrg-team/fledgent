@@ -523,9 +523,12 @@ const results = {
     generated?: ResultSession,
     /** The page also tells where somebody points in it, see `features/work/views/useFrame.ts`. */
     work?: boolean,
-  ): Promise<{ url: string; page?: string }> => ({
-    url: await ask<string>({ op: 'previewOpen', id, path, locale, generated, work }),
-  }),
+  ): Promise<{ url: string; page?: string }> =>
+    projectHost
+      ? projectHost.preview(path, (file) => ask<ResultText>({ op: 'previewRead', id, path: file }))
+      : {
+          url: await ask<string>({ op: 'previewOpen', id, path, locale, generated, work }),
+        },
   /** The address of a small picture, or null when there is nothing to draw. */
   still: async (id: string, path: string): Promise<{ url: string | null; page?: string }> => ({
     url: await ask<string | null>({ op: 'previewStill', id, path }),

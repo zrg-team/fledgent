@@ -1,0 +1,5 @@
+#!/bin/sh
+# Keep the extra Debian libraries private to Links.
+root=$(dirname "$(readlink -f "$0")")/../usr
+export LD_LIBRARY_PATH="$root/lib/aarch64-linux-gnu"
+exec "$root/bin/links" "$@"

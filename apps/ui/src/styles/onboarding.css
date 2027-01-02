@@ -851,6 +851,9 @@ button:hover > .obFolder .obInside {
   min-height: 0;
   padding: clamp(4px, 2cqh, 24px) 0;
 }
+.obTwo > .obSide:only-child {
+  grid-column: 1 / -1;
+}
 .obSide {
   display: flex;
   flex-direction: column;

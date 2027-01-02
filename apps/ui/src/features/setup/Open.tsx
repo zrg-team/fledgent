@@ -5,6 +5,7 @@ import { FolderPick } from '../../components/FolderPick'
 import { SearchBox } from '../../components/shelf/SearchBox'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names as clientNames } from '../../lib/clients'
+import { projectHost } from '../../services/host'
 import { canPick, folder as chooseFolder } from '../../services/api'
 import { Places } from '../apps/Places'
 import { beat, calm } from './calm'
@@ -56,11 +57,15 @@ export function Open({
     [typed, type] = useState('')
   const art = useRef<HTMLDivElement>(null)
   /** The folder window of the system. Whoever closes it has chosen nothing. */
+  const picker = useRef<() => void>(null)
+  const pickable = canPick || !!projectHost
   const browse = () =>
-    chooseFolder().then(
-      (next) => next && choose(next),
-      () => fail(t('overview.noWindow')),
-    )
+    projectHost
+      ? picker.current?.()
+      : chooseFolder().then(
+          (next) => next && choose(next),
+          () => fail(t('overview.noWindow')),
+        )
 
   const names = useMemo(() => folderNames((folders ?? []).map((f) => f.path)), [folders])
   const wanted = query.trim().toLowerCase(),
@@ -88,7 +93,7 @@ export function Open({
           )}
         </header>
         <div className="obFolderAt" ref={art}>
-          {canPick ? (
+          {pickable ? (
             <button aria-label={t('setup.choose')} onClick={() => void browse()}>
               <Folder bit={taken ? 'waiting' : 'wave'} />
             </button>
@@ -104,7 +109,8 @@ export function Open({
             </button>
           </p>
         )}
-        {!canPick && (
+        {projectHost && <projectHost.ProjectPicker pick={picker} choose={choose} />}
+        {!pickable && (
           // A browser cannot say where a folder is.
           <form
             className="obCalled"
@@ -120,11 +126,11 @@ export function Open({
         <div className="obActs">
           <button
             className="btn primary obLarge"
-            disabled={!canPick && !typed.trim()}
-            onClick={() => (canPick ? void browse() : choose(typed.trim()))}
+            disabled={!pickable && !typed.trim()}
+            onClick={() => (pickable ? void browse() : choose(typed.trim()))}
           >
             <FolderOpen />
-            {t(canPick ? 'setup.choose' : 'setup.open')}
+            {t(pickable ? 'setup.choose' : 'setup.open')}
           </button>
           <button className="btn obLarge" onClick={() => make(true)}>
             <FolderPlus />
@@ -214,7 +220,9 @@ function Making({
     [chosen, move] = useState<string>(),
     [git, setGit] = useState(true),
     [going, leave] = useState(false)
-  const places = machine?.places ?? [],
+  const places = projectHost
+      ? [{ path: projectHost.projectFolder, projects: 0 }]
+      : (machine?.places ?? []),
     place = chosen ?? places[0]?.path ?? '',
     noGit = !!machine && !machine.programs.git,
     good = slug.safeParse(name).success && !!place

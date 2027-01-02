@@ -14,7 +14,7 @@ export function AddClient({ ctx }: { ctx: Ctx }) {
   const { t } = useI18n()
   const at = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)
-  const all = !addable(ctx.a).length && installers.every((c) => isHere(ctx.a, c))
+  const all = !addable(ctx.a).length && installers().every((c) => isHere(ctx.a, c))
   const label = t(all ? 'overview.allClientsAdded' : 'overview.addClient')
   return (
     <>

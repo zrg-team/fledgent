@@ -15,6 +15,7 @@ const writes = new Set<Operation>([
   'filesRemoveImage',
   'filesRemoveTask',
   'create',
+  'setUp',
   'install',
   'removeAgent',
 ])

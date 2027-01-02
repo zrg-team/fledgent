@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  renameSync,
   createReadStream,
   createWriteStream,
   existsSync,
@@ -58,7 +59,26 @@ async function asset(url, name, hash, algorithm, encoding) {
 
 export async function packageGuest(out) {
   mkdirSync(cache, { recursive: true })
-  const [image, cli, python] = await Promise.all([
+  const debs = [
+    [
+      'l/links2/links_2.29-2+b3_arm64.deb',
+      'b0d3ad5366c32a195671cb5bc3ddec41b2fc846bb7da6318ce199616a8756c1a',
+    ],
+    [
+      'g/gpm/libgpm2_1.20.7-11+b2_arm64.deb',
+      '98772e064654b12f74175ab8c0cb80d77c04aeff82eb0c197076a76825d8d286',
+    ],
+    [
+      'l/lzlib/liblz1_1.15-3_arm64.deb',
+      'ba5706c7fecd07eadeb7d715f2a4cbcd2dbe42a3983dfafc78eff759359ea4a3',
+    ],
+  ]
+  const rust = {
+    rustc: 'e2d37e9d529daba6008c63286fa1994ecd0daca62958b2f99f486ac6fda1d289',
+    'rust-std': '20f31f7d2bdd80cb094d6c5ca81938f8f5ca09fd43d9f366d28f8bf82b8c5d67',
+    cargo: '94e132bbdf2a02041f482c87cd2231fef94fdcb81a118a24f860f316f833d48b',
+  }
+  const [image, cli, python, node, go] = await Promise.all([
     asset(distro, 'debian.erofs', '15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78'),
     asset(
       client,
@@ -68,8 +88,58 @@ export async function packageGuest(out) {
       'base64',
     ),
     buildPython('aarch64-unknown-linux-gnu'),
+    asset(
+      'https://nodejs.org/dist/v24.20.0/node-v24.20.0-linux-arm64.tar.gz',
+      'node.tgz',
+      '3515603e2487879a39bc75716f1a2affd027500c64ba50e845cf72cb33219013',
+    ),
+    asset(
+      'https://go.dev/dl/go1.27.5.linux-arm64.tar.gz',
+      'go.tgz',
+      '6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb',
+    ),
+    asset(
+      'https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/libgcc-15.2.0-r2.apk',
+      'libgcc.apk',
+      'eaaafda78fde1c904e1741680ddea91649f051e29a343152c8a4327605704b0f',
+    ),
+    asset(
+      'https://deb.debian.org/debian/pool/main/m/musl/musl_1.2.5-3.1~deb13u1_arm64.deb',
+      'musl.deb',
+      '46cf1fcaa2d49d1573ef0ceabdb36e04a359a9a37d8e4304024f9018682e3f35',
+    ),
+    ...Object.entries(rust).map(([name, hash]) =>
+      asset(
+        'https://static.rust-lang.org/dist/2026-12-24/' +
+          name +
+          '-1.101.0-aarch64-unknown-linux-musl.tar.gz',
+        name + '.tgz',
+        hash,
+      ),
+    ),
+    ...debs.map(([file, hash]) =>
+      asset('https://deb.debian.org/debian/pool/main/' + file, path.basename(file), hash),
+    ),
   ])
   copyFileSync(image, path.join(out, 'debian.erofs'))
+  copyFileSync(go, path.join(out, 'go.tgz'))
+  const rustCache = path.join(
+    cache,
+    'rust-' +
+      (await digest('engines/web/rust.py')).slice(0, 12) +
+      '-' +
+      (await digest('apps/web/guest.mjs')).slice(0, 12) +
+      '.tgz',
+  )
+  if (!existsSync(rustCache)) {
+    const temp = path.join(cache, 'rust.build.tgz')
+    execFileSync(pythonIn(await buildPython()), ['-IB', 'engines/web/rust.py', cache, temp], {
+      stdio: 'inherit',
+    })
+    renameSync(temp, rustCache)
+  }
+  copyFileSync(rustCache, path.join(out, 'rust.tgz'))
+  copyFileSync(node, path.join(out, 'node.tgz'))
   copyFileSync(cli, path.join(out, 'opencode.tgz'))
   const stage = path.join(cache, 'bin')
   mkdirSync(stage, { recursive: true })
@@ -115,14 +185,20 @@ export async function packageGuest(out) {
     process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar'
   const pack = (dir, file, items) =>
     execFileSync(tar, ['-czf', path.resolve(out, file), '-C', dir, ...items], { stdio: 'inherit' })
+  copyFileSync('engines/web/tool.py', path.join(stage, 'tool.py'))
+  copyFileSync('engines/web/fetch.py', path.join(stage, 'fetch.py'))
+  copyFileSync('engines/web/browser', path.join(cache, 'browser'))
+  pack(cache, 'browser.tgz', ['browser', ...debs.map(([file]) => path.basename(file))])
   pack(stage, 'engines.tgz', [
     ...engines.map((name) => 'fledgent-' + name),
+    'fetch.py',
+    'tool.py',
     'engine.pyz',
     'freehand.pyz',
   ])
   pack(python, 'python.tgz', ['bin', 'lib'])
   const entries = await Promise.all(
-    ['engines', 'python', 'opencode'].map(async (name) => [
+    ['engines', 'python', 'node', 'go', 'rust', 'browser', 'opencode'].map(async (name) => [
       name,
       await digest(path.join(out, name + '.tgz')),
     ]),

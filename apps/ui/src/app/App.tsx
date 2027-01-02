@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { projectHost } from '../services/host'
 import { Soft } from '../components/Soft'
 import { Tips } from '../components/Tips'
 import { IconDialog } from '../features/agents/IconDialog'
@@ -58,10 +57,16 @@ export function App() {
         <div className="frame">
           <WindowBar />
           <Soft>
-            {app.adding && !app.adding.id && projectHost ? (
-              <projectHost.Import ctx={ctx} close={app.stopAdding} />
-            ) : app.adding ? (
-              <Setup ctx={ctx} back={app.adding.id} error={onPage} close={app.stopAdding} />
+            {app.adding ? (
+              <Setup
+                ctx={ctx}
+                back={app.adding.id}
+                returnTo={app.adding.returnTo}
+                connected={app.adding.connected}
+                clientReady={app.clientReady}
+                error={onPage}
+                close={app.stopAdding}
+              />
             ) : isMain(page) || !a ? (
               <MainView
                 ref={app.main}

@@ -16,7 +16,8 @@ async function load(path) {
     'data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64')
   )
 }
-const { selectDisk, rememberDisk } = await load('disk/select')
+const { selectDisk, rememberDisk, checkMount, waitForDisk, openWorkspace, indexedDBOnly } =
+  await load('disk/select')
 const { planCopy, frames, projectName } = await load('projects/transfer')
 const { transport } = await load('runtime/http')
 
@@ -43,6 +44,100 @@ test('A new disk prefers OPFS. A saved disk never changes driver during an outag
     )
     assert.equal(await selectDisk(storage, assert.fail, async () => true), driver)
   }
+})
+
+test('Unkernel temporary disks never reach project services, and only busy mounts retry', async (t) => {
+  const busy = {
+    persistent: false,
+    notice: 'kwdisk:test is in use (open in another tab or worker); this tab uses memory',
+  }
+  const permanent = { persistent: true, backend: 'opfs' }
+  assert.throws(() => checkMount([busy], 'opfs'), /diskLocked/)
+  assert.throws(() => checkMount([{ ...permanent, detached: true }], 'opfs'), /diskMissing/)
+  assert.throws(() => checkMount([permanent], 'idb'), /diskMissing/)
+  assert.throws(
+    () => checkMount([{ persistent: false, notice: 'permission denied' }], 'opfs'),
+    /diskMissing/,
+  )
+  await assert.rejects(
+    waitForDisk(async () => {
+      throw Error('diskMissing')
+    }, assert.fail),
+    /diskMissing/,
+  )
+  let tries = 0,
+    notices = 0
+  await waitForDisk(
+    async () => {
+      checkMount([++tries === 1 ? busy : permanent], 'opfs')
+    },
+    () => notices++,
+  )
+  assert.equal(tries, 2)
+  assert.equal(notices, 1)
+  // Simulate a slow mount without waiting for the browser's timeout.
+  const start = Date.now()
+  t.mock.method(Date, 'now', () => start + 13000 * (tries - 2))
+  await assert.rejects(
+    waitForDisk(async () => {
+      tries++
+      throw Object.assign(Error('worker'), { name: 'DiskInUseError' })
+    }, assert.fail),
+    /diskLocked/,
+  )
+  assert.equal(tries, 3)
+})
+
+test('Explicit IndexedDB mode bypasses OPFS and preserves the original driver', async () => {
+  const data = new Map()
+  const storage = { getItem: (key) => data.get(key) ?? null, setItem: (k, v) => data.set(k, v) }
+  rememberDisk(storage, 'opfs')
+  const open = (info, mount) =>
+    openWorkspace(
+      storage,
+      indexedDBOnly('?storage=idb'),
+      assert.fail,
+      info,
+      mount,
+      assert.fail,
+      assert.fail,
+    )
+  const disk = await open(assert.fail, async (driver) => driver)
+  assert.equal(disk.vm, 'idb')
+  assert.equal(disk.separate, true)
+  rememberDisk(storage, disk.backend, disk.separate)
+  assert.equal(await selectDisk(storage, assert.fail, async () => true), 'opfs')
+  await assert.rejects(
+    open(async (driver) => {
+      assert.equal(driver, 'idb')
+      return { exists: false, complete: false }
+    }, assert.fail),
+    /diskMissing/,
+  )
+  assert.equal(indexedDBOnly('?storage=oops'), false)
+})
+
+test('A failed first mount only falls back for a new disk and a storage failure', async () => {
+  const storage = { getItem: () => null, setItem: assert.fail }
+  const open = (prior, error) =>
+    openWorkspace(
+      storage,
+      false,
+      async () => true,
+      async () => prior,
+      async (driver) => {
+        if (driver === 'opfs') throw Error(error)
+        return driver
+      },
+      assert.fail,
+      () => {},
+    )
+  const fresh = { exists: false, complete: false }
+  const disk = await open(fresh, 'diskLocked')
+  assert.equal(disk.backend, 'idb')
+  assert.equal(disk.separate, false)
+  await assert.rejects(open(fresh, 'backend'), /backend/)
+  await assert.rejects(open({ exists: true, complete: true }, 'diskMissing'), /diskMissing/)
 })
 
 function file(path, body = '') {
@@ -264,4 +359,137 @@ test('Small files share writes and the copy is published only after successful e
   state = 1
   await assert.rejects(run(), /full/)
   assert.equal(syncs, 1)
+})
+
+const { provider, forward, relay } = await load('runtime/provider')
+
+test('OpenCode accounts use a credential-free Wisp address, with insecure connections limited to loopback', () => {
+  for (const address of ['wss://relay.example/wisp/', 'ws://localhost:8080/', 'ws://[::1]:8080/'])
+    assert.deepEqual(relay(address), { relay: address })
+  for (const address of [
+    'https://provider.example',
+    'ws://relay.example',
+    'ws://localhost.example',
+    'wss://user:pwd@relay.example',
+    'wss://relay.example/?token=x',
+    'wss://relay.example/#x',
+  ])
+    assert.throws(() => relay(address))
+})
+
+test('Browser Fetch accepts only an explicit credential-free destination and model', () => {
+  assert.deepEqual(provider('http://127.0.0.1:11434/v1/', 'qwen3:8b'), {
+    base: 'http://127.0.0.1:11434/v1',
+    model: 'qwen3:8b',
+  })
+  assert.equal(provider('https://provider.example/v1', 'org/model').model, 'org/model')
+  for (const url of [
+    'http://example.com',
+    'https://secret@example.com',
+    'https://example.com/?token=secret',
+    'https://example.com/#fragment',
+    'file:///etc',
+    'http://localhost.example',
+  ])
+    assert.throws(() => provider(url, 'known'))
+  for (const model of ['', 'a b', 'bad\nmodel', 'a'.repeat(201)])
+    assert.throws(() => provider('https://example.org', model))
+})
+
+test('The bridge streams chat only, strips transport credentials and reports CORS failures', async (t) => {
+  const target = provider('https://test.invalid/v1', 'tiny')
+  const chat = { model: 'tiny', messages: [{ role: 'user', content: 'Tiếng Việt' }], stream: true }
+  async function send(body) {
+    const parts = []
+    const bytes = new TextEncoder().encode(body)
+    await forward(
+      {
+        closed: new Promise(() => {}),
+        readable: new ReadableStream({
+          start(c) {
+            for (const byte of bytes) c.enqueue(Uint8Array.of(byte))
+            c.close()
+          },
+        }),
+        writable: new WritableStream({
+          write(chunk) {
+            parts.push(Buffer.from(chunk))
+          },
+        }),
+      },
+      target,
+    )
+    return Buffer.concat(parts).toString()
+  }
+  const request = t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response('data: result\n\n', {
+        headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+      }),
+  )
+  for (const invalid of ['{', '{"model":"other","messages":[]}', '{"url":"https://wrong/"}'])
+    assert.match(await send(invalid), /^HTTP\/1.0 502/)
+  assert.equal(request.mock.callCount(), 0)
+  assert.match(await send(JSON.stringify(chat)), /Content-Type: text\/event-stream\r\n\r\ndata: result/)
+  const [url, init] = request.mock.calls[0].arguments
+  assert.equal(url, target.base + '/chat/completions')
+  assert.deepEqual(JSON.parse(init.body), chat)
+  assert.deepEqual(init.headers, { 'Content-Type': 'application/json' })
+  assert.equal(init.credentials, 'omit')
+  assert.equal(init.redirect, 'error')
+  request.mock.mockImplementation(async () => {
+    throw Error('blocked')
+  })
+  assert.match(await send(JSON.stringify(chat)), /^HTTP\/1.0 502/)
+})
+
+const { checkRelay, relayChoices } = await load('runtime/relays')
+
+test('Hosted connections work without localhost and keep the demo local', () => {
+  const hosted = new URL('https://app.example/')
+  const local = new URL('http://127.0.0.1:4173/')
+  const names = { builtIn: 'Preview', freeDemo: 'Demo', siteRelay: 'Site', customRelay: 'Saved' }
+  const choices = relayChoices(hosted, '', undefined, names)
+  assert.ok(choices.length >= 4)
+  assert.ok(choices.every((c) => c.address.startsWith('wss://') && c.name !== 'Demo'))
+  const current = 'wss://saved.example/'
+  const options = relayChoices(hosted, choices[0].address, current, names)
+  assert.equal(options.length, choices.length + 1)
+  assert.equal(options.filter((c) => c.address === current).length, 1)
+  const preview = relayChoices(local, '', undefined, names)
+  assert.ok(preview.some((c) => c.name === 'Demo'))
+  assert.ok(preview.some((c) => c.address === 'ws://127.0.0.1:4173/wisp/'))
+})
+
+test('Relay checks close their sockets on failure, timeout, and cancellation', async (t) => {
+  const original = globalThis.WebSocket
+  t.after(() => {
+    globalThis.WebSocket = original
+  })
+  const sockets = []
+  globalThis.WebSocket = class {
+    constructor() {
+      sockets.push(this)
+    }
+    close() {
+      this.closed = true
+    }
+  }
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const controller = new AbortController()
+  const check = () => checkRelay('wss://relay.example/', controller.signal)
+  const first = check()
+  sockets[0].onerror()
+  assert.equal(await first, null)
+  const second = check()
+  t.mock.timers.tick(10001)
+  assert.equal(await second, null)
+  const third = check()
+  controller.abort()
+  assert.equal(await third, null)
+  assert.equal(await check(), null)
+  assert.equal(sockets.length, 3)
+  assert.ok(sockets.every((s) => s.closed && s.onmessage === null))
 })

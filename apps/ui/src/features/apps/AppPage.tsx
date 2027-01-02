@@ -6,6 +6,7 @@ import { AgentAvatar } from '../agents/AgentAvatars'
 import { Chip } from '../../components/Chip'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useMachine } from '../../lib/useMachine'
+import { useAppClient } from './useAppClient'
 import { Contents } from './Contents'
 import { Cover } from './covers/Cover'
 import { usersOf } from './model'
@@ -30,7 +31,8 @@ export function AppPage({
   const { t } = useI18n()
   const motion = useMotion()
   const [playing, play] = useState(motion.on),
-    [task, write] = useState('')
+    [task, write] = useState(ctx.appExample ?? '')
+  const login = useAppClient(ctx, { app: app.id, example: task || undefined })
   const { machine, looking, look } = useMachine(),
     info = useSkillInfo(app.skills)
   const choice = useChoice(app, info),
@@ -132,6 +134,7 @@ export function AppPage({
           />
         ) : (
           <SetUp
+            needsClient={login}
             ctx={ctx}
             app={app}
             choice={choice}

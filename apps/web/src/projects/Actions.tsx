@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Download, FolderOpen } from 'lucide-react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { Download } from 'lucide-react'
 import type { ProjectHost } from '../../../ui/src/services/host'
 import { useI18n } from '../../../ui/src/i18n/I18nProvider'
 import { text } from '../text'
@@ -7,39 +7,19 @@ import { planCopy, type Copy, type transfers } from './transfer'
 
 export function actions(
   service: ReturnType<typeof transfers>,
-  online: boolean,
-): Pick<ProjectHost, 'Import' | 'Export' | 'Status'> {
-  function Status() {
-    const t = text(useI18n().locale)
-    return (
-      <p className="webStatus">
-        {online ? t.privacy : t.offline} {t.saved}
-      </p>
-    )
-  }
-  const Import: ProjectHost['Import'] = ({ ctx, close }) => {
+): Pick<ProjectHost, 'ProjectPicker' | 'Export'> {
+  const ProjectPicker: ProjectHost['ProjectPicker'] = ({ pick, choose }) => {
     const t = text(useI18n().locale)
     const job = useRef<AbortController | null>(null)
     const [progress, setProgress] = useState<number>()
     const [error, fail] = useState('')
     const [planned, review] = useState<Copy>()
     const skipped = planned?.skipped ?? []
-    const [saved, remember] = useState<string>()
-    const [opening, setOpening] = useState(false)
     const input = useRef<HTMLInputElement>(null)
     useEffect(() => () => job.current?.abort(), [])
-    async function open(root: string) {
-      setOpening(true)
-      try {
-        const { setupLook } = await import('../../../ui/src/services/api')
-        const { name } = await setupLook(root)
-        const project = await ctx.addProject({ op: 'create', root, name, client: 'opencode' })
-        ctx.openProject(project.id, 'files')
-      } catch (e) {
-        fail(e instanceof Error ? e.message : t.importError)
-        setOpening(false)
-      }
-    }
+    useImperativeHandle(pick, () => () => {
+      if (!job.current) input.current?.click()
+    })
     async function copy(files?: File[]) {
       if (job.current) return
       const task = (job.current = new AbortController())
@@ -53,8 +33,7 @@ export function actions(
           return
         }
         const root = await service.importCopy(plan, task.signal, setProgress)
-        remember(root)
-        await open(root)
+        if (!task.signal.aborted) choose(root)
       } catch (e) {
         if (!task.signal.aborted)
           fail(
@@ -70,11 +49,8 @@ export function actions(
       }
     }
     return (
-      <main className="webImport obHead">
-        <FolderOpen size={48} />
-        <h1>{t.title}</h1>
-        <p>{t.note}</p>
-        <p>{online ? t.privacy : t.offline}</p>
+      <div className="webImport">
+        <small>{t.note}</small>
         <input
           hidden
           type="file"
@@ -84,6 +60,7 @@ export function actions(
           onChange={(e) => {
             const files = Array.from(e.currentTarget.files ?? [])
             e.currentTarget.value = ''
+            review(undefined)
             void copy(files)
           }}
         />
@@ -100,9 +77,7 @@ export function actions(
             </ul>
           </details>
         )}
-        {opening ? (
-          <p role="status">{t.opening}</p>
-        ) : progress !== undefined ? (
+        {progress !== undefined ? (
           <div role="status">
             <p>
               {t.copying} {progress}%
@@ -115,19 +90,18 @@ export function actions(
             )}
           </div>
         ) : (
-          <button
-            className="btn primary obLarge"
-            onClick={() => (saved ? void open(saved) : planned ? void copy() : input.current?.click())}
-          >
-            {saved || planned ? t.done : t.choose}
-          </button>
+          planned && (
+            <div className="flex">
+              <button className="btn small primary" onClick={() => void copy()}>
+                {t.done}
+              </button>
+              <button className="btn small ghost" onClick={() => review(undefined)}>
+                {t.cancel}
+              </button>
+            </div>
+          )
         )}
-        {!opening && progress === undefined && (
-          <button className="btn ghost" onClick={close}>
-            {t.cancel}
-          </button>
-        )}
-      </main>
+      </div>
     )
   }
   function Export({ root }: { root: string }) {
@@ -157,5 +131,5 @@ export function actions(
       </>
     )
   }
-  return { Import, Export, Status }
+  return { ProjectPicker, Export }
 }

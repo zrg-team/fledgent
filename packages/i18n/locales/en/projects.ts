@@ -1,5 +1,4 @@
 export const projects = {
-  importCopy: 'Choose local folder',
   locateDesktop: 'Use the desktop app to locate a moved folder.',
   locate: 'Locate folder',
   reconnect: 'Reconnect project',

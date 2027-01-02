@@ -1,0 +1,193 @@
+/* The splash is visible before the Linux guest or React are ready. */
+#webBoot {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  justify-items: center;
+  align-items: safe center;
+  overflow: auto;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg);
+  color: var(--ink);
+}
+#webBoot [hidden],
+#webBoot[hidden] {
+  display: none;
+}
+.bootContent {
+  width: min(100%, 368px);
+  min-width: 0;
+  isolation: isolate;
+}
+.bootArt {
+  width: 96px;
+  margin: 0 auto 19px;
+  position: relative;
+}
+.bootArt::before,
+.bootArt::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: min(600px, 100vw);
+  height: 330px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.bootArt::before {
+  background: radial-gradient(
+    ellipse,
+    color-mix(in srgb, var(--accent) 13%, transparent),
+    transparent 69%
+  );
+}
+.bootArt::after {
+  background: radial-gradient(var(--accent-edge) 1px, transparent 1.25px) center / 18px 18px;
+  mask-image: radial-gradient(ellipse, #0009, transparent 68%);
+}
+.bootArt img {
+  display: block;
+  border-radius: 24%;
+  box-shadow: 0 10px 24px #0002;
+  outline: 1px solid #85f4c033;
+  outline-offset: -1px;
+}
+.bootArt i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  clip-path: polygon(
+    33% 0,
+    67% 0,
+    67% 33%,
+    100% 33%,
+    100% 67%,
+    67% 67%,
+    67% 100%,
+    33% 100%,
+    33% 67%,
+    0 67%,
+    0 33%,
+    33% 33%
+  );
+}
+.bootArt i:nth-of-type(1) {
+  left: -41px;
+  top: 23px;
+  opacity: 0.7;
+}
+.bootArt i:nth-of-type(2) {
+  right: -30px;
+  top: 1px;
+  width: 9px;
+  height: 9px;
+}
+.bootArt i:nth-of-type(3) {
+  right: -54px;
+  bottom: 12px;
+  opacity: 0.45;
+}
+#webBoot strong {
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 680;
+  letter-spacing: -0.045em;
+}
+.bootStatus {
+  margin: 32px 0 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  color: var(--body);
+  font-size: 14px;
+  font-weight: 520;
+}
+.bootStatus span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+#webBoot progress {
+  appearance: none;
+  display: block;
+  border: 0;
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--edge);
+}
+#webBoot progress::-webkit-progress-bar {
+  background: transparent;
+}
+#webBoot progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 99px;
+}
+#webBoot progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 99px;
+}
+#webBoot progress:indeterminate {
+  background: linear-gradient(var(--accent), var(--accent)) center / 33% 100% no-repeat var(--edge);
+}
+#webBoot progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #webBoot progress:indeterminate {
+    animation: bootScan 1.35s ease-in-out infinite alternate;
+  }
+}
+@keyframes bootScan {
+  from {
+    background-position: left;
+  }
+  to {
+    background-position: right;
+  }
+}
+#webBoot small {
+  display: block;
+  margin-top: 15px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-wrap: balance;
+}
+.bootActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.bootActions .btn {
+  text-decoration: none;
+  margin-top: 20px;
+}
+#webBoot[data-error] .bootStatus {
+  margin: 16px 0 0;
+  text-align: center;
+  text-wrap: balance;
+  display: block;
+}
+#webBoot[data-notice] {
+  inset: auto 12px 12px auto;
+  max-width: min(390px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 4px 24px #0002;
+}
+#webBoot[data-notice] .bootArt {
+  display: none;
+}
+#webBoot[data-notice] strong {
+  font-size: 18px;
+}

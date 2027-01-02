@@ -21,31 +21,47 @@ export function ClientChoice({
   /** Leads to where the first one is installed. */
   install?: () => void
 }) {
-  const { t } = useI18n()
   const here = clientsHere({ available: machine?.clients })
   // The only one there is needs no question.
   if (here.length === 1) return null
+  if (!here.length) return <MissingClient label={label} install={install} />
   return (
     <div className="formPart">
       <span className="formName">{label}</span>
-      {here.length ? (
-        <Choices
-          name="wide clientSeg"
-          label={label}
-          items={here.map((c) => ({ id: c, name: <ClientLogo c={c} /> }))}
-          chosen={chosen}
-          choose={choose}
-        />
-      ) : (
-        <>
-          <small data-tone="ask">{t('common.noClient')}</small>
-          {install && (
-            <button type="button" className="btn small" onClick={install}>
-              <Download />
-              {t('setup.getOne')}
-            </button>
-          )}
-        </>
+      <Choices
+        name="wide clientSeg"
+        label={label}
+        items={here.map((c) => ({ id: c, name: <ClientLogo c={c} /> }))}
+        chosen={chosen}
+        choose={choose}
+      />
+    </div>
+  )
+}
+
+export function MissingClient({
+  label,
+  install,
+  signIn,
+  checking,
+}: {
+  label: string
+  install?: () => void
+  signIn?: string
+  checking?: boolean
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="formPart">
+      <span className="formName">{label}</span>
+      <small data-tone={checking ? undefined : 'ask'}>
+        {t(checking ? 'setup.getChecking' : signIn ? 'setup.getNotSignedIn' : 'common.noClient')}
+      </small>
+      {!checking && install && (
+        <button type="button" className="btn small" onClick={install}>
+          <Download />
+          {signIn ? t('setup.getSigning', { client: signIn }) : t('setup.getOne')}
+        </button>
       )}
     </div>
   )

@@ -43,7 +43,7 @@ export function Reader({ ctx, file, line, previewHash, others, edits, save, reve
   const [discard, confirm] = useState(false)
   const [wrap, wrapLines] = useState(false)
   const [gallery, group] = useState(false)
-  const previewable = projectHost?.canPreview !== false && canPreview(file)
+  const previewable = (projectHost?.canPreview(path) ?? true) && canPreview(file)
   const [code, showCode] = useState(!!draft || !!line || !previewable)
   useEffect(() => {
     if (line) showCode(true)

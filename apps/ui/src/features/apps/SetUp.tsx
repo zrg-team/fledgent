@@ -1,7 +1,7 @@
 import { programs, type App, type Machine } from '@fledgent/contracts'
 import { translateText, type Text } from '@fledgent/i18n'
 import { FolderOpen, FolderPlus, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
 import { Choices } from '../../components/Choices'
 import { Notice } from '../../components/Notice'
@@ -21,6 +21,7 @@ export function SetUp({
   info,
   machine,
   problem,
+  needsClient,
   start,
   openAgent,
 }: {
@@ -29,6 +30,7 @@ export function SetUp({
   choice: Choice
   info: SkillInfo
   machine?: Machine
+  needsClient?: ReactNode
   problem: Text
   start: (plan: Plan) => void
   openAgent: (id: string) => void
@@ -52,15 +54,21 @@ export function SetUp({
       />
       {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
       {place === 'new' ? (
-        <NewProject agents={ctx.db.agents} install={ctx.installClient} {...{ app, machine, start }} />
-      ) : (
-        <OldProject
+        <NewProject
           agents={ctx.db.agents}
-          app={app}
-          choice={choice}
-          start={start}
-          openAgent={openAgent}
+          install={() => ctx.installClient()}
+          {...{ app, machine, start, needsClient }}
         />
+      ) : (
+        (needsClient ?? (
+          <OldProject
+            agents={ctx.db.agents}
+            app={app}
+            choice={choice}
+            start={start}
+            openAgent={openAgent}
+          />
+        ))
       )}
       {choice.held.map((id) => (
         <div key={id} className="riskBox">

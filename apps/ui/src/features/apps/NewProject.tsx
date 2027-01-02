@@ -1,6 +1,6 @@
 import { slug, type App, type Client, type Machine, type View } from '@fledgent/contracts'
 import { Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ClientChoice } from '../../components/ClientChoice'
 import { FolderPick } from '../../components/FolderPick'
 import { Tick } from '../../components/Tick'
@@ -16,12 +16,14 @@ export function NewProject({
   machine,
   start,
   install,
+  needsClient,
 }: {
   agents: View[]
   app: App
   machine?: Machine
   start: (plan: Plan) => void
   /** For a computer without any client. */
+  needsClient?: ReactNode
   install: () => void
 }) {
   const { t } = useI18n()
@@ -34,7 +36,7 @@ export function NewProject({
     // Whatever the user has typed meanwhile stays.
     if (machine) move((old) => old || machine.places[0].path)
   }, [machine])
-  const client = picked ?? machine?.client
+  const client = needsClient ? undefined : (picked ?? machine?.client)
   const valid = slug.safeParse(name).success,
     noGit = !!machine && !machine.programs.git
   return (
@@ -74,7 +76,9 @@ export function NewProject({
           {problem || (folder && valid && t('apps.becomes', { path: joined(folder.trim(), name) }))}
         </small>
       </div>
-      <ClientChoice label={t('apps.worksWith')} chosen={client} {...{ machine, choose, install }} />
+      {needsClient ?? (
+        <ClientChoice label={t('apps.worksWith')} chosen={client} {...{ machine, choose, install }} />
+      )}
       <div className="rowList">
         <Tick
           on={git && !noGit}
