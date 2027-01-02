@@ -1,12 +1,15 @@
 import {
   reviewScript,
   type ProjectFile,
+  type FileAction,
+  type FileMarks,
   type Result,
   type Results,
   type ResultSession,
   type ResultText,
 } from '@fledgent/contracts'
 
+import { AppError } from '@fledgent/i18n'
 import picture from '../../../../engines/app/src/service/preview/picture.txt'
 
 const minute = 60000
@@ -196,11 +199,65 @@ export const samplePreview = {
 const entries = new Map([...files, ...own].filter((x) => x.kind !== 'pictures').map((x) => [x.path, x]))
 for (const path of Object.keys(code)) entries.set(path, result(path, 'code', 1, code[path].length))
 const edits = new Map<string, string>()
+const directories = new Set<string>()
+for (const key of entries.keys()) {
+  for (let i = key.indexOf('/'); i >= 0; i = key.indexOf('/', i + 1)) directories.add(key.slice(0, i))
+}
+entries.set('.gitignore', result('.gitignore', 'code', 3, 6))
+entries.set('.cache/log.txt', result('.cache/log.txt', 'code', 2, 0))
+directories.add('.cache')
+const sampleText = new Map([
+  ['.gitignore', '.cache/'],
+  ['.cache/log.txt', ''],
+])
 export const sampleFiles = {
+  async status(): Promise<FileMarks> {
+    return [
+      ['.cache', 'ignored'],
+      ['site/styles.css', 'modified'],
+      ['src/api/client.ts', 'added'],
+      ['docs/launch-plan.md', 'untracked'],
+    ]
+  },
+  async manage(id: string, action: FileAction, path: string, target?: string) {
+    if (action === 'reveal') return path
+    const dest = target ?? path
+    if (action !== 'trash' && (entries.has(dest) || directories.has(dest)))
+      throw new AppError('fileExists')
+    if (action === 'newFolder') directories.add(dest)
+    else if (action === 'newFile') {
+      entries.set(dest, result(dest, 'code', 0, 0))
+      sampleText.set(dest, '')
+    } else {
+      const affected = (key: string) => key === path || key.startsWith(path + '/')
+      for (const key of [...directories].filter(affected)) {
+        if (action !== 'trash') directories.add(dest + key.slice(path.length))
+        if (action !== 'copy') directories.delete(key)
+      }
+      for (const key of [...entries.keys()].filter(affected)) {
+        if (action !== 'trash') {
+          const next = dest + key.slice(path.length)
+          const text = edits.get(id + '/' + key) ?? sampleText.get(key) ?? sourceOf(key) ?? pages[key]
+          entries.set(next, result(next, text === undefined ? 'file' : 'code', 0, text?.length ?? 0))
+          if (text !== undefined) sampleText.set(next, text)
+        }
+        if (action !== 'copy') {
+          entries.delete(key)
+          sampleText.delete(key)
+          edits.delete(id + '/' + key)
+        }
+      }
+    }
+    return dest
+  },
   async list(_: string, path: string, from = 0, around?: string) {
     const folders = new Set<string>(),
       names: string[] = []
     const prefix = path ? path + '/' : ''
+    for (const folder of directories) {
+      if (folder.startsWith(prefix) && !folder.slice(prefix.length).includes('/'))
+        folders.add(folder.slice(prefix.length))
+    }
     for (const key of entries.keys()) {
       if (!key.startsWith(prefix)) continue
       const [name, child] = key.slice(prefix.length).split('/')
@@ -214,12 +271,12 @@ export const sampleFiles = {
       folders: folders.size,
       from,
       names: all.slice(from),
-      index: around ? all.indexOf(around) : undefined,
+      index: around && all.includes(around) ? all.indexOf(around) : undefined,
     }
   },
   async open(id: string, path: string): Promise<ProjectFile> {
     const entry = entries.get(path)!
-    const text = edits.get(id + '/' + path) ?? sourceOf(path) ?? pages[path]
+    const text = edits.get(id + '/' + path) ?? sampleText.get(path) ?? sourceOf(path) ?? pages[path]
     if (text === undefined) return { ...entry, stamp: '' }
     return { ...entry, size: text.length, stamp: '', source: { text, revision: '' } }
   },

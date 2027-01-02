@@ -5,6 +5,8 @@ import {
   CopyMinus,
   File,
   FileCode,
+  FilePlus2,
+  FolderPlus,
   FileText,
   Folder,
   FolderOpen,
@@ -24,6 +26,9 @@ import { fileOf, folderOf } from '../preview/model'
 import { Tool } from '../preview/Toolbar'
 import { useTyped } from '../search/useTyped'
 import { Tree, pageSize } from './tree'
+import { badges } from './status'
+import { useFileMarks } from './useFileMarks'
+import { useTreeActions, rootItem, type TreeTools } from './useTreeActions'
 import { useRows } from './useRows'
 
 function icon(name: string) {
@@ -40,6 +45,8 @@ function icon(name: string) {
 type Props = {
   id: string
   tree: Tree
+  revision: number
+  tools: TreeTools
   path?: string
   recent?: string[]
   reveal?: { folder: string }
@@ -63,6 +70,8 @@ export const FileTree = memo(function FileTree({
   back,
   hidden,
   edited,
+  tools,
+  revision,
 }: Props) {
   const { t } = useI18n()
   const [text, type] = useState('')
@@ -82,6 +91,34 @@ export const FileTree = memo(function FileTree({
   const length = results ? results.length : visible.length
   const { ref, rows, pixels, scroll, onScroll } = useRows(length, 29)
   const current = Math.min(focus, length - 1)
+  const mark = useFileMarks(id, hidden, revision)
+  const manage = useTreeActions(id, tools, edited, ref, async (parents) => {
+    type('')
+    showRecent(false)
+    const dirs = new Set(tree.visible.ranges.map(({ dir }) => dir))
+    await Promise.all(
+      [...dirs].filter((dir) => parents.has(dir.path)).map((dir) => tree.load(dir, 0, undefined, true)),
+    )
+  })
+  function itemAt(at: number) {
+    const hit = results?.[at]
+    if (hit) return { path: hit.path, folder: hit.kind === 'folder' }
+    const row = !results && at >= 0 && at < length ? visible.row(at) : undefined
+    return row?.path
+      ? { path: row.path, folder: row.folder }
+      : { path: row?.dir.path ?? '', folder: true }
+  }
+  const hovered = manage.drag.folder
+  useEffect(() => {
+    if (!hovered || results) return
+    const timer = setTimeout(() => {
+      const row = ref.current?.querySelector<HTMLElement>('[data-drop="true"][aria-expanded="false"]')
+      if (!row || row.dataset.treePath !== hovered) return
+      const { dir, index } = tree.visible.row(Number(row.id.slice('file-row-'.length)))
+      if (!dir.children.has(index)) tree.toggle(dir, index)
+    }, 650)
+    return () => clearTimeout(timer)
+  }, [hovered, results, tree])
   const jump = useRef<number | undefined>(undefined)
   const clicked = useRef<string | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
@@ -143,6 +180,10 @@ export const FileTree = memo(function FileTree({
     }
   }
   function key(e: KeyboardEvent) {
+    if (e.target === ref.current) {
+      const selected = results || (current >= 0 && visible.row(current).path)
+      if (manage.key(e, selected ? itemAt(current) : rootItem)) return
+    }
     if (e.key === 'Escape') {
       e.stopPropagation()
       showRecent(false)
@@ -153,7 +194,10 @@ export const FileTree = memo(function FileTree({
     let go = { ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: length - 1 }[e.key]
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      if (current >= 0) activate(current)
+      if (current >= 0) {
+        if (!results && !itemAt(current).folder && e.key === 'Enter') ref.current?.blur()
+        activate(current)
+      }
       return
     }
     if (!results && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -171,6 +215,7 @@ export const FileTree = memo(function FileTree({
   return (
     <aside
       className="fileSide"
+      data-drop-root={manage.drag.folder === ''}
       hidden={hidden}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) showRecent(false)
@@ -225,6 +270,16 @@ export const FileTree = memo(function FileTree({
           )}
         </label>
         <span className="tmTools">
+          <Tool
+            icon={FilePlus2}
+            label={t('preview.newFile')}
+            act={() => manage.begin('newFile', rootItem)}
+          />
+          <Tool
+            icon={FolderPlus}
+            label={t('preview.newFolder')}
+            act={() => manage.begin('newFolder', rootItem)}
+          />
           <Tool icon={RefreshCw} label={t('common.rescan')} act={refresh} />
           <Tool
             icon={CopyMinus}
@@ -239,8 +294,11 @@ export const FileTree = memo(function FileTree({
           />
         </span>
       </div>
+      {manage.controls}
       <div
         className="fileTree"
+        onContextMenu={(e) => manage.context(e, rootItem)}
+        aria-busy={manage.busy}
         id="file-tree"
         role="tree"
         data-results={!!results}
@@ -258,15 +316,18 @@ export const FileTree = memo(function FileTree({
             const row = hit ? undefined : visible.row(at)
             const name = hit ? fileOf(hit.path) : row?.name
             const full = hit?.path ?? row?.path
+            const status = full ? mark(full) : undefined
+            const folder = row?.folder || hit?.kind === 'folder'
+            const description =
+              status &&
+              (folder && status !== 'ignored'
+                ? t('preview.containsChanges')
+                : t(`preview.git_${status}`))
             const depth = row?.dir.depth ?? 1
             const expanded = row?.folder ? row.dir.children.has(row.index) : undefined
             const Arrow = expanded ? ChevronDown : ChevronRight
             const Icon =
-              row?.folder || hit?.kind === 'folder'
-                ? expanded
-                  ? FolderOpen
-                  : Folder
-                : icon(name ?? '')
+              row?.folder || hit?.kind === 'folder' ? (expanded ? FolderOpen : Folder) : icon(name ?? '')
             const problem = row?.dir.problem
             const label =
               name ??
@@ -287,13 +348,32 @@ export const FileTree = memo(function FileTree({
                 aria-posinset={(row?.index ?? at) + 1}
                 data-focus={current === at}
                 data-empty={!name}
+                data-tree-path={full}
+                data-parent={row?.dir.path}
+                data-folder={folder}
+                data-status={status}
+                data-cut={!!full && full === manage.cut}
+                data-drop={!!full && full === manage.drag.folder}
+                aria-description={description}
+                onContextMenu={(e) => {
+                  move(at)
+                  manage.context(e, itemAt(at))
+                }}
+                onPointerDown={(e) => {
+                  if (full && !manage.busy) manage.drag.start(e, itemAt(at))
+                }}
                 title={full ?? label}
                 onMouseDown={(e) => {
                   // Keep recent matches mounted until the click has picked one.
                   if (results) e.preventDefault()
                 }}
                 style={{ top, paddingLeft: 6 + Math.min(depth - 1, 10) * 13 }}
-                onClick={() => {
+                onDoubleClick={() => {
+                  if (!folder) back()
+                }}
+                onClick={(e) => {
+                  if (e.detail && manage.drag.moved.current) return
+                  if (e.detail > 1 && folder) return
                   ref.current?.focus({ preventScroll: true })
                   move(at)
                   activate(at)
@@ -304,6 +384,11 @@ export const FileTree = memo(function FileTree({
                 <span className="cut">{label}</span>
                 {full && edited.has(full) && <b aria-label={t('preview.unsaved')}>●</b>}
                 {hit && <small className="cut">{folderOf(hit.path)}</small>}
+                {status && status !== 'ignored' && (
+                  <span className="fileBadge" title={description} aria-hidden="true">
+                    {folder ? '●' : badges[status]}
+                  </span>
+                )}
               </div>
             )
           })}

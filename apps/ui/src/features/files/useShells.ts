@@ -71,14 +71,14 @@ export function useShells(id: string, page: Page) {
       save(openKey, on ? 'yes' : 'no')
     },
     /** Starts one of this kind, or else of the kind that was started last. */
-    async start(kind?: string) {
+    async start(kind?: string, folder?: string) {
       try {
         const all = kinds.length ? kinds : await acts.kinds()
         const shell = kind ?? usual(all)?.id
         if (!shell || !box.current) return
         // The same space as below, without its padding.
         const room = gridFor(box.current, page.width() - 18, height - 54)
-        const made = await terminal.startShell({ agent: id, shell, size: room })
+        const made = await terminal.startShell({ agent: id, shell, size: room, folder })
         save(typeKey, shell)
         type(true)
         acts.show(true)

@@ -819,6 +819,7 @@ export type AskReply = {
     | Results
     | ResultText
     | FolderPage
+    | import('./files').FileMarks
     | import('./team').TeamReply
     | import('./files').WorkFolder
     | FileVersion

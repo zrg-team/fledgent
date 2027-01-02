@@ -17,7 +17,7 @@ test('a shell runs in the folder of its project until somebody ends it', async (
   const ask = (q) => window.ask(q)
   const shells = (agent) => ask({ op: 'terminalShells', agent })
   const size = { cols: 200, rows: 12 }
-  const open = (shell) => ask({ op: 'terminalShellStart', agent, shell, size })
+  const open = (shell, folder) => ask({ op: 'terminalShellStart', agent, shell, size, folder })
   const type = (id, text) => ask({ op: 'terminalWrite', id, text: text + '\r' })
   /** The screen starts again from its first row at any time, so only the newest words count. */
   const says = (id, what) =>
@@ -38,7 +38,9 @@ test('a shell runs in the folder of its project until somebody ends it', async (
   for (const shell of [process.execPath, 'cmd /c calc', ''])
     assert.equal((await w.reply({ op: 'terminalShellStart', agent, shell })).ok, false)
 
-  const started = [await open(kind.id), await open(kind.id)]
+  const sub = w.dir('shop', '.test folder')
+  await assert.rejects(open(kind.id, '../blog'))
+  const started = [await open(kind.id), await open(kind.id, '.test folder')]
   try {
     const [first, second] = started
     const list = await shells(agent)
@@ -57,6 +59,8 @@ test('a shell runs in the folder of its project until somebody ends it', async (
     const variable = (name) => (windows ? `%${name}%` : `$${name}`)
     await type(first, `echo at:${windows ? '%CD%' : '$PWD'}:`)
     await says(first, `at:${root}:`)
+    await type(second, `echo at:${windows ? '%CD%' : '$PWD'}:`)
+    await says(second, `at:${sub}:`)
     // What runs in it must not take itself for an agent of the app.
     await type(first, `echo in:${variable('FLEDGENT_TERMINAL')}:`)
     await says(first, windows ? 'in:%FLEDGENT_TERMINAL%:' : 'in::')

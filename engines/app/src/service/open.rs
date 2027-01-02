@@ -278,7 +278,13 @@ impl Service {
         opened
     }
     /// Opens a shell in the folder of a project, for the user themselves.
-    fn start_shell(&self, agent: &str, shell: &str, size: Option<Size>) -> Res<String> {
+    fn start_shell(
+        &self,
+        agent: &str,
+        shell: &str,
+        size: Option<Size>,
+        folder: Option<String>,
+    ) -> Res<String> {
         let a = self.agent(agent)?;
         check_root(&a.root)?;
         let found = shells(&self.world).into_iter().find(|x| x.id == shell);
@@ -286,7 +292,14 @@ impl Service {
         // The client is not used. Every card has one, also for the apps from before this.
         let mut about = About::new(&a.id, a.client);
         (about.shell, about.title) = (Some(found.id), Some(found.name));
-        let (run, cwd, mut env) = (found.run, a.root, vec![]);
+        let cwd = match folder {
+            Some(path) if !path.is_empty() => {
+                let root = std::fs::canonicalize(&a.root)?;
+                crate::paths::shown(&super::files::resolve_project(&root, &path, true)?.0)
+            }
+            _ => a.root,
+        };
+        let (run, mut env) = (found.run, vec![]);
         // A Mac says nothing about the letters to an app that was opened from its desktop. A shell
         // then shows only some of them.
         let said = ["LC_ALL", "LC_CTYPE", "LANG"].iter().any(|name| self.world.var(name).is_some());
@@ -332,8 +345,8 @@ impl Service {
             TerminalAsk::TerminalStart(q) => Ok(to_raw_value(&self.start(q, None)?)?),
             TerminalAsk::TerminalShells { agent } => raw(&self.terminals.shells(&agent)?),
             TerminalAsk::TerminalShellKinds => raw(&shells(&self.world)),
-            TerminalAsk::TerminalShellStart { agent, shell, size } => {
-                raw(&self.start_shell(&agent, &shell, size)?)
+            TerminalAsk::TerminalShellStart { agent, shell, size, folder } => {
+                raw(&self.start_shell(&agent, &shell, size, folder)?)
             }
             TerminalAsk::TerminalGet { client, service, size } => {
                 let start = match service {

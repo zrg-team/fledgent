@@ -122,6 +122,7 @@ pub struct Status {
     pub apart: Option<(usize, usize)>,
     pub stashed: usize,
     pub files: Vec<File>,
+    ignored: Vec<String>,
 }
 impl Status {
     /// A branch can also follow another one on this computer. That says nothing about a remote.
@@ -173,6 +174,10 @@ impl Status {
                 "1" => (rest, rest.splitn(8, ' ').nth(7), None),
                 "2" => (rest, rest.splitn(9, ' ').nth(8), parts.next()),
                 "u" => (rest, rest.splitn(10, ' ').nth(9), None),
+                "!" => {
+                    out.ignored.push(here(rest.trim_end_matches('/')));
+                    continue;
+                }
                 "?" => ("??", Some(rest), None),
                 _ => continue,
             };
@@ -233,6 +238,40 @@ impl Status {
         };
         self.files.iter_mut().map(one).collect()
     }
+}
+
+/// One local Git read for the whole Files tree. Ignored directories come back as one entry.
+pub fn file_status(world: &crate::home::World, root: &str) -> Option<Vec<(String, &'static str)>> {
+    let top = Path::new(root).ancestors().find(|dir| dir.join(".git").exists())?;
+    let below = Path::new(root).strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
+    let below = if below.is_empty() { below } else { below + "/" };
+    let git = Git::open(world, root).ok()?;
+    let args = [
+        "status",
+        "--porcelain=v2",
+        "-z",
+        "--ignore-submodules=dirty",
+        "--untracked-files=all",
+        "--ignored=matching",
+        "--",
+        ".",
+    ];
+    let text = answer(git.ask_long(&args, Duration::from_secs(5), MOST)).ok()?;
+    let status = Status::of(&text, &below);
+    let ignored = status.ignored.into_iter().map(|path| (path, "ignored"));
+    let files = status.files.into_iter().map(|file| {
+        let mark = match file.how {
+            How::Conflict => "conflict",
+            How::Gone => "deleted",
+            How::Moved => "renamed",
+            How::New if file.staged => "added",
+            How::New => "untracked",
+            How::Changed if file.staged => "staged",
+            How::Changed => "modified",
+        };
+        (file.path, mark)
+    });
+    Some(ignored.chain(files).collect())
 }
 
 /// Fills in how many lines came and went. Before the first commit, all lines are new.

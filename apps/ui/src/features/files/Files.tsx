@@ -45,6 +45,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
   const [edited, mark] = useState(() => edits.paths())
   const [file, open] = useState<ProjectFile>()
   const [problem, fail] = useState<Text>()
+  const [revision, refreshMarks] = useState(0)
   const [round, reload] = useState(0)
   const hidden = !!path && (narrow ? !browse : collapsed)
   const split = !hidden && !narrow
@@ -60,7 +61,10 @@ export function Files({ ctx }: { ctx: Ctx }) {
   useLayoutEffect(() => {
     edits.changed = (saved) => {
       mark(edits.paths())
-      if (saved) open((old) => (old?.path === saved.path ? saved : old))
+      if (saved) {
+        refreshMarks((n) => n + 1)
+        open((old) => (old?.path === saved.path ? saved : old))
+      }
     }
     return () => {
       edits.changed = undefined
@@ -132,7 +136,37 @@ export function Files({ ctx }: { ctx: Ctx }) {
       e.preventDefault()
       e.stopPropagation()
     },
+    root: ctx.a.root,
+    copy: ctx.copy,
+    fail: ctx.fail,
+    terminal(folder: string) {
+      if (narrow) showTree(false)
+      void shells.acts.start(undefined, folder)
+    },
+    changed(before: string | undefined, after: string | undefined, folder: boolean) {
+      refreshMarks((n) => n + 1)
+      const mapped = (item: string) =>
+        before && (item === before || item.startsWith(before + '/'))
+          ? after && after + item.slice(before.length)
+          : item
+      recent.set(
+        id,
+        (recent.get(id) ?? []).flatMap((item) => mapped(item) || []),
+      )
+      if (path && mapped(path) !== path) {
+        const next = mapped(path)
+        if (next) actions.pick(next)
+        else {
+          select(undefined)
+          open(undefined)
+          locate(undefined)
+        }
+      } else if (after && !folder) actions.pick(after)
+      else if (after) actions.reveal(after)
+      else locate(undefined)
+    },
     refresh() {
+      refreshMarks((n) => n + 1)
       void changedFolders(id, tree, true).catch(ctx.fail)
       if (path && !edits.get(path)) reload((n) => n + 1)
     },
@@ -142,7 +176,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
     return () => window.removeEventListener('keydown', actions.key, true)
   }, [actions])
   useLayoutEffect(() => {
-    if (picked) actions.focus('editor')
+    if (picked && (narrow || !document.activeElement?.matches('.fileTree'))) actions.focus('editor')
   }, [picked])
   useWanted('file', ({ project, path, line, previewHash }) => {
     if (project !== id) return
@@ -210,7 +244,8 @@ export function Files({ ctx }: { ctx: Ctx }) {
       }}
     >
       <FileTree
-        {...{ id, tree, path, edited, reveal }}
+        {...{ id, tree, path, edited, reveal, revision }}
+        tools={actions}
         hidden={hidden || (narrow && shells.full)}
         recent={recent.get(id)}
         pick={actions.pick}

@@ -287,9 +287,15 @@ If you type more than one word, it also offers to remember them.
 
 ## Files
 
-In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to choose a recent file or search files and folders by name or path. Use the arrow keys and Enter to open a match. Select a folder under the file name to reveal it in the tree. The tree includes ignored folders that the search skips. It leaves out links and names starting with a dot. Drag the divider to give either side more space.
+In **Resources**, open **Files**. Expand folders on the left or press Ctrl+P to choose a recent file or search files and folders by name or path. Use the arrow keys and Enter to open a match. Select a folder under the file name to reveal it in the tree. The tree shows files and folders that search skips, including ignored folders and names starting with a dot, such as `.gitignore` and `.tasks`. It leaves out links. Drag the divider to give either side more space.
 
-Files open in **Preview** whenever a viewer is available. For Markdown, HTML, SVG and other editable formats, select **Source** to read or edit the file. Files with unsaved edits and links to a specific line open in **Source**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
+Use **New File** and **New Folder** above the tree to create items at the project root. Right-click a folder to create items inside it, open a terminal there, or reveal it in the system file manager. Right-click an item to copy its path, rename it, cut, copy, paste or delete it. Delete asks before moving anything to the trash. Save or discard unsaved edits before moving or deleting the file or its folder.
+
+Drag a file or folder onto a folder to move it. Drop on empty space or the toolbar to move it to the project root. Hold Ctrl (Option on Mac) to copy instead. Hover over a closed folder to expand it. Copy and paste within the same folder makes a duplicate. These actions stay within the project and never overwrite an existing item.
+
+In a Git project, ignored entries appear dimmed. Green **U** means untracked and **A** means added. Amber **M** means modified. Hover over the letter to check whether the change is staged. Blue **R** means renamed and red **!** means a conflict. A colored dot marks folders with changes. Committed files with no further changes return to their usual color.
+
+Files open in **Preview** whenever a viewer is available. Files whose name or parent folder starts with a dot stay off the preview server. Text files in these locations open directly in **Source**. For Markdown, HTML, SVG and other editable formats, select **Source** to read or edit the file. Files with unsaved edits and links to a specific line open in **Source**. Pictures, audio, video, PDFs and 3D files use the same viewers as [Results](#results).
 
 In a Markdown preview, select a heading link to jump to that section or a file link to open it in **Files**. Relative links and images start in the document’s folder. For example, `../README.md#quick-start` opens the README one folder up at **Quick start**.
 
@@ -298,6 +304,9 @@ Type directly in the source editor. A dot next to the file name marks unsaved ch
 | In Files | Windows and Linux | Mac |
 | --- | --- | --- |
 | Find a file or folder | Ctrl+P | ⌘P |
+| Rename in the tree | F2 | Enter |
+| Cut, copy or paste in the tree | Ctrl+X, Ctrl+C, Ctrl+V | ⌘X, ⌘C, ⌘V |
+| Move to trash | Delete | ⌘Backspace |
 | Show, focus or hide the terminal | Ctrl+` | ⌃` |
 | Open another terminal | Ctrl+Shift+` | ⌃⇧` |
 | Show or hide the folder tree | Ctrl+B | ⌘B |

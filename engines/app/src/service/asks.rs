@@ -94,6 +94,7 @@ pub enum TerminalAsk {
     TerminalShellKinds,
     TerminalShellStart {
         agent: String,
+        folder: Option<String>,
         shell: String,
         size: Option<Size>,
     },

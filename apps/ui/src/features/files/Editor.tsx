@@ -260,7 +260,7 @@ export function Editor(props: Props) {
     view.current = editor
     if (
       !document.querySelector('dialog[open]') &&
-      !document.activeElement?.matches('.fileActions input')
+      !document.activeElement?.matches('.fileSide:not([hidden]) .fileTree, .fileSide input')
     )
       editor.focus()
     positionOf(editor.state)

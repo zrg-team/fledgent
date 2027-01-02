@@ -318,3 +318,111 @@
     padding-inline: 7px;
   }
 }
+
+/* Git changes and local editor drafts are independent. */
+.fileTree [data-status='modified'],
+.fileTree [data-status='staged'] {
+  color: var(--caution);
+}
+.fileTree [data-status='untracked'],
+.fileTree [data-status='added'] {
+  color: var(--level-simple);
+}
+.fileTree [data-status='renamed'] {
+  color: var(--level-usual);
+}
+.fileTree [data-status='conflict'],
+.fileTree [data-status='deleted'] {
+  color: var(--danger);
+}
+.fileTree [data-status='ignored'] > :is(svg, .cut),
+.fileTree [data-cut='true'] > :is(svg, .cut) {
+  opacity: 0.62;
+}
+.fileTree [data-status] svg:not(:first-child) {
+  color: inherit;
+}
+.fileTree .fileBadge {
+  margin-left: auto;
+  font: 600 12px var(--mono);
+}
+.fileTree [data-folder='true'] .fileBadge {
+  font-size: 9px;
+}
+.fileTree [data-drop='true'],
+.fileSide[data-drop-root='true'] .fileActions {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fileDragging {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10000;
+  padding: 6px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--accent-edge);
+  border-radius: 6px;
+  font-size: 12px;
+  max-width: 50vw;
+  overflow-wrap: anywhere;
+}
+.fileMenuAnchor {
+  position: fixed;
+  pointer-events: none;
+}
+.fileMenu {
+  width: max-content;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+.fileMenu hr {
+  margin: 4px 5px;
+  border: none;
+  border-top: 1px solid var(--hair);
+}
+.fileMenu kbd {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.fileNameEdit {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.fileNameEdit :is(input, small) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.fileNameEdit input {
+  padding: 5px;
+  border-radius: 4px;
+  background: var(--inset);
+  border: 1px solid var(--accent-edge);
+  color: var(--ink);
+}
+.fileNameEdit button {
+  justify-self: end;
+  font-size: 12px;
+  padding: 4px;
+}
+.fileNameEdit button[type='submit'] {
+  color: var(--accent);
+}
+.fileNameEdit [role='alert'] {
+  color: var(--danger);
+}
+.fileActions .field,
+.fileActions input {
+  min-width: 0;
+}
+@container fileExplorer (max-width: 295px) {
+  .fileActions kbd,
+  .fileActions .tmTools::before {
+    display: none;
+  }
+}

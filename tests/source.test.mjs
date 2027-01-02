@@ -35,6 +35,48 @@ async function until(ask, right) {
   assert.fail(JSON.stringify(seen, null, 1))
 }
 
+test('Files follows Git ignore rules, changes, staging and commits in a project subfolder', async (t) => {
+  const w = await home(t)
+  const git = gitIn(w, w.dir('repo'))
+  git('init', '-q', '-b', 'main')
+  w.put('repo/shop/.gitignore', '.cache/\n*.log\n')
+  w.put('repo/shop/.config', 'v1')
+  w.put('repo/shop/old.txt', 'old')
+  git('add', '.')
+  git('commit', '-qm', 'initial')
+  w.put('repo/shop/.config', 'v2')
+  w.put('repo/shop/.cache/data', 'data')
+  w.put('repo/shop/foo.log', 'data')
+  w.put('repo/shop/new file.txt', 'new')
+  w.put('repo/unrelated', 'other')
+  git('mv', 'shop/old.txt', 'shop/new.txt')
+  w.start()
+  const { agents } = await w.ask({
+    op: 'create',
+    name: 'shop',
+    root: w.dir('repo/shop'),
+    client: 'claude',
+  })
+  const { id } = agents[0]
+  const marks = async () => Object.fromEntries(await w.ask({ op: 'filesStatus', id }))
+  const ignored = { '.cache': 'ignored', 'foo.log': 'ignored' }
+  assert.deepEqual(await marks(), {
+    ...ignored,
+    '.config': 'modified',
+    'new file.txt': 'untracked',
+    'new.txt': 'renamed',
+  })
+  git('add', 'shop')
+  assert.deepEqual(await marks(), {
+    ...ignored,
+    '.config': 'staged',
+    'new file.txt': 'added',
+    'new.txt': 'renamed',
+  })
+  git('commit', '-qm', 'changed')
+  assert.deepEqual(await marks(), ignored)
+})
+
 test('What is changed, committed and pushed in a project and its worktree', async (t) => {
   const w = await home(t)
   const shop = w.dir('shop')

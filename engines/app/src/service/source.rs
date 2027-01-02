@@ -4,6 +4,7 @@
 //! a folder in which nothing happens is left alone for longer. One look starts Git once, and the
 //! other questions only follow when its answer is a new one.
 mod git;
+pub(super) use git::file_status;
 
 use super::{asks::Writer, nothing};
 use crate::{

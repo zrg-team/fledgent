@@ -243,6 +243,12 @@ impl Previews {
         let found = match generated {
             Some(session) => generated::Image::selected(&app.world, session, name)
                 .and_then(|image| image.found()),
+            // Files can reveal a dotfile locally without making it available to a browser.
+            None if place != Where::Browser && name.split('/').any(files::hidden) => {
+                let root = std::fs::canonicalize(&a.root)?;
+                let (file, is) = super::files::resolve_project(&root, name, false)?;
+                Some(files::Found { file: crate::paths::shown(&file), is })
+            }
             None => within(&a.root, name),
         }
         .ok_or_else(gone)?;

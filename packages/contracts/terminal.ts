@@ -103,6 +103,7 @@ export const TerminalAsk = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('terminalShellStart'),
+      folder: z.string().max(32_767).optional(),
       agent: z.string().min(1).max(100),
       shell: z.string().regex(/^[\w-]{1,100}$/),
       size: TerminalSize.optional(),

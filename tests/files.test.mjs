@@ -125,13 +125,46 @@ test('the tree indexes expanded ranges, independent of sibling count or depth', 
   assert.equal(tree.visible.length, 5200)
 })
 
+test('Files shows dotfiles and edits text in hidden folders without serving it in previews', async (t) => {
+  const w = await home(t)
+  const id = w.init('project')
+  const path = '.tasks/t-052.md'
+  const file = w.put('project/' + path, '# Task')
+  w.put('project/.tasks/.settings', 'local')
+  w.put('project/.tasks/image.png', Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+  w.put('project/.env', 'secret')
+  w.put('project/src/main.ts', '')
+  w.start()
+  const list = (path, from = 0, around) => w.ask({ op: 'filesList', id, path, from, around })
+  const root = await list('')
+  assert.deepEqual(root.names, ['.tasks', 'src', '.env'])
+  assert.equal(root.folders, 2)
+  assert.deepEqual((await list('.tasks')).names, ['.settings', 'image.png', 't-052.md'])
+  const { Tree } = await load('tree')
+  const tree = new Tree(list)
+  const row = await tree.reveal(path)
+  assert.equal(tree.visible.row(row).path, path)
+  const open = (path) => w.ask({ op: 'filesOpen', id, path })
+  assert.equal((await open('.env')).source.text, 'secret')
+  assert.equal((await open('.tasks/.settings')).source.text, 'local')
+  assert.equal((await open('.tasks/image.png')).kind, 'file')
+  const task = await open(path)
+  assert.equal(task.kind, 'code')
+  assert.equal(task.source.text, '# Task')
+  assert.equal((await w.reply({ op: 'previewOpen', id, path })).ok, false)
+  const check = { op: 'filesChanges', id, items: [{ path, stamp: task.stamp }] }
+  assert.deepEqual(await w.ask(check), [])
+  await w.ask({ op: 'filesSave', id, path, revision: task.source.revision, text: '# Updated' })
+  assert.equal(fs.readFileSync(file, 'utf8'), '# Updated')
+  assert.deepEqual(await w.ask(check), [path])
+})
+
 test('only project children are listed and UTF-8 edits never replace a conflicting version', async (t) => {
   const w = await home(t)
   const id = w.init('project')
   const path = 'src/app.ts'
   const old = '\ufeffconst x = 1\r\n'
   const file = w.put('project/' + path, old)
-  w.put('project/.env', 'secret')
   w.put('project/image.png', Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   w.put('project/view.html', '<h1>Hi</h1>')
   w.put('project/readme.md', '# Readme')
@@ -153,10 +186,11 @@ test('only project children are listed and UTF-8 edits never replace a conflicti
   for (const bad of [
     '../outside/no.txt',
     'escape/no.txt',
-    '.env',
+    'src/./app.ts',
+    'src//app.ts',
     'src/app.ts::$DATA',
     '/src/app.ts',
-    'src/../.env',
+    'src/../readme.md',
     'src\\app.ts',
   ]) {
     const rejected = await w.reply({ op: 'filesOpen', id, path: bad })
@@ -179,7 +213,7 @@ test('only project children are listed and UTF-8 edits never replace a conflicti
 test('a million lines and a giant Unicode line are read in bounded windows', async (t) => {
   const w = await home(t)
   const id = w.init('logs')
-  const path = 'large.log'
+  const path = '.logs/large.log'
   const giant = '字'.repeat(240_000)
   w.put('logs/' + path, giant + '\r\n' + 'message 1\r\n'.repeat(1_000_000) + 'last')
   w.start()
@@ -214,4 +248,59 @@ test('a million lines and a giant Unicode line are read in bounded windows', asy
   w.put('logs/' + path, 'replaced')
   const stale = await w.reply({ op: 'filesLines', id, path, stamp: file.stamp, from: 0 })
   assert.equal(stale.message.code, 'fileChanged')
+})
+
+test('tree actions keep nested dotfiles, refuse collisions and never copy links or leave the project', async (t) => {
+  const w = await home(t)
+  const id = w.init('project')
+  const outside = w.put('outside/data', 'outside')
+  fs.symlinkSync(w.dir('outside'), w.base + '/project/link', 'junction')
+  w.start()
+  const manage = (action, path, target) => w.ask({ op: 'filesManage', id, action, path, target })
+  const blocked = async (action, path, target) =>
+    assert.equal(
+      (await w.reply({ op: 'filesManage', id, action, path, target })).ok,
+      false,
+      action + ' ' + path,
+    )
+  assert.deepEqual(await w.ask({ op: 'filesStatus', id }), [])
+  await manage('newFolder', '.notes')
+  await manage('newFile', '.notes/.test')
+  w.put('project/.notes/.test', 'one')
+  await manage('copy', '.notes', 'notes copy')
+  await manage('move', 'notes copy/.test', 'notes copy/renamed.txt')
+  await manage('move', 'notes copy', '.notes/archive')
+  assert.equal(fs.readFileSync(w.base + '/project/.notes/archive/renamed.txt', 'utf8'), 'one')
+  await blocked('newFile', '.notes/.test')
+  await blocked('move', '.notes/.test', '.notes/archive/renamed.txt')
+  await blocked('copy', '.notes', '.notes/child')
+  await blocked('move', '.notes', '.notes/archive/child')
+  await blocked('copy', '.notes/.test', 'link/file')
+  await blocked('newFolder', '../outside/new')
+  await blocked('newFile', 'link/file')
+  await blocked('newFile', '/.secret')
+  await blocked('trash', '')
+  await blocked('trash', 'link/data')
+  fs.symlinkSync(w.dir('outside'), w.base + '/project/.notes/link', 'junction')
+  await blocked('copy', '.notes', 'partial')
+  assert.equal(fs.existsSync(w.base + '/project/partial'), false)
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'outside')
+  assert.equal(fs.readFileSync(w.base + '/project/.notes/.test', 'utf8'), 'one')
+})
+
+test('folder badges pick the most important change and ignored folders dim their children', async () => {
+  const { fileMarks } = await load('status')
+  const mark = fileMarks([
+    ['.cache', 'ignored'],
+    ['docs/new.txt', 'untracked'],
+    ['docs/guide/topic.md', 'modified'],
+    ['docs/guide/other', 'added'],
+    ['a/b', 'conflict'],
+  ])
+  assert.equal(mark('docs'), 'modified')
+  assert.equal(mark('docs/guide'), 'modified')
+  assert.equal(mark('docs/guide/other'), 'added')
+  assert.equal(mark('docs/guide/clean'), undefined)
+  assert.equal(mark('.cache/sub/file'), 'ignored')
+  assert.equal(mark('a'), 'conflict')
 })

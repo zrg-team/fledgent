@@ -1,6 +1,7 @@
 //! Project files are only read over the authenticated app channel. The preview server keeps
 //! its own allowlist, even when a file has both a source and a rendered view.
 mod lines;
+mod manage;
 mod workspace;
 pub(crate) use workspace::task_folder;
 
@@ -43,6 +44,8 @@ pub enum FilesAsk {
     FilesRemoveImage { path: String, name: String },
     FilesImage { src: String },
     FilesList { path: String, from: usize, around: Option<String>, fresh: Option<bool> },
+    FilesStatus,
+    FilesManage { action: manage::Action, path: String, target: Option<String> },
     FilesOpen { path: String },
     FilesChanges { items: Vec<Check> },
     FilesLines { path: String, stamp: String, from: Option<usize>, line: Option<usize> },
@@ -75,6 +78,9 @@ impl Files {
             let _guard = (!matches!(q, FilesAsk::FilesImage { .. })).then(|| self.writing.lock());
             return workspace::request(world, id, root, q);
         }
+        if matches!(q, FilesAsk::FilesStatus) {
+            return told(&super::source::file_status(world, root).unwrap_or_default());
+        }
         let root = fs::canonicalize(root).map_err(|_| fault!("folderUnavailable"))?;
         match q {
             FilesAsk::FilesTaskSettings { .. }
@@ -83,13 +89,20 @@ impl Files {
             | FilesAsk::FilesAddImage { .. }
             | FilesAsk::FilesRemoveImage { .. }
             | FilesAsk::FilesImage { .. } => unreachable!(),
+            FilesAsk::FilesStatus => unreachable!(),
+            FilesAsk::FilesManage { action, path, target } => {
+                let _guard = self.writing.lock();
+                let result = manage::apply(&root, action, &path, target.as_deref())?;
+                self.folders.lock().clear();
+                told(&result)
+            }
             FilesAsk::FilesList { path, from, around, fresh } => {
-                let (dir, meta) = resolve(&root, &path, true)?;
+                let (dir, meta) = resolve_project(&root, &path, true)?;
                 let folder = self.folder(dir, stamp(&meta)?, fresh == Some(true))?;
                 told(&folder.page(from, around.as_deref()))
             }
             FilesAsk::FilesOpen { path } => {
-                let (file, meta) = resolve(&root, &path, false)?;
+                let (file, meta) = resolve_project(&root, &path, false)?;
                 told(&open(&path, &file, &meta, false)?)
             }
             FilesAsk::FilesChanges { items } => {
@@ -103,7 +116,7 @@ impl Files {
                 told(&changed)
             }
             FilesAsk::FilesLines { path, stamp: expected, from, line } => {
-                let (file, meta) = resolve(&root, &path, false)?;
+                let (file, meta) = resolve_project(&root, &path, false)?;
                 if stamp(&meta)? != expected {
                     return Err(fault!("fileChanged"));
                 }
@@ -130,7 +143,7 @@ impl Files {
         for entry in fs::read_dir(&dir)? {
             let entry = entry?;
             let Ok(name) = entry.file_name().into_string() else { continue };
-            if hidden(&name) {
+            if !valid_part(&name) {
                 continue;
             }
             let Ok(kind) = entry.file_type() else { continue };
@@ -201,6 +214,11 @@ impl Folder {
     }
 }
 
+/// A single name in the Files tree. A leading dot is part of the name.
+fn valid_part(part: &str) -> bool {
+    !matches!(part, "" | "." | "..") && !part.contains([':', '\\', '\0'])
+}
+
 /// Compare the canonical name too. Never follow a link, junction or Windows short-name alias
 /// to edit a different file. A verbatim Windows root needs native separators.
 fn locate(root: &Path, name: &str) -> Res<PathBuf> {
@@ -209,7 +227,7 @@ fn locate(root: &Path, name: &str) -> Res<PathBuf> {
     }
     let mut file = root.to_owned();
     for part in name.split('/') {
-        if part.is_empty() || hidden(part) {
+        if !valid_part(part) {
             return Err(fault!("resultGone"));
         }
         file.push(part);
@@ -219,7 +237,16 @@ fn locate(root: &Path, name: &str) -> Res<PathBuf> {
     }
     Ok(file)
 }
+
+/// Other callers, including generated previews and team attachments, exclude hidden paths.
 pub(super) fn resolve(root: &Path, name: &str, folder: bool) -> Res<(PathBuf, Metadata)> {
+    if name.split('/').any(hidden) {
+        return Err(fault!("resultGone"));
+    }
+    resolve_project(root, name, folder)
+}
+
+pub(super) fn resolve_project(root: &Path, name: &str, folder: bool) -> Res<(PathBuf, Metadata)> {
     let path = locate(root, name)?;
     let meta = fs::symlink_metadata(&path)?;
     if !(if folder { meta.is_dir() } else { meta.is_file() }) {
@@ -261,7 +288,7 @@ pub(super) fn changed<'a>(root: &str, path: &'a str, inline: bool) -> Res<Opened
     open(path, &file, &meta, inline)
 }
 
-/// How a text file starts that the user has chosen for a question, by the same rules as the page Files.
+/// How a text file starts that the user has chosen for a question.
 /// At least `most` characters, or all of it. Also says whether it goes on.
 pub fn start_of(root: &str, path: &str, most: usize) -> Res<(String, bool)> {
     let (file, _) = resolve(&fs::canonicalize(root)?, path, false)?;
@@ -315,6 +342,8 @@ fn open<'a>(path: &'a str, file: &Path, meta: &Metadata, inline: bool) -> Res<Op
             };
         }
     }
+    // Hidden paths stay off the preview server. Show source or the local file actions instead.
+    let kind = if path.split('/').any(hidden) { None } else { kind };
     let kind = match kind {
         Some(Kind::Text) => "text",
         Some(Kind::Page) => "page",
@@ -340,7 +369,7 @@ struct Version {
 /// Replace an existing text only. Never write through a link or truncate the original on a
 /// failed save. Check the bytes as two writers can have the same size and modification time.
 fn save(root: &Path, path: &str, revision: &str, text: &str) -> Res<Version> {
-    let (file, meta) = resolve(root, path, false)?;
+    let (file, meta) = resolve_project(root, path, false)?;
     if meta.len() > EDIT as u64 || meta.permissions().readonly() || text.contains('\0') {
         return Err(fault!("fileCannotSave"));
     }
@@ -370,7 +399,7 @@ fn save(root: &Path, path: &str, revision: &str, text: &str) -> Res<Version> {
         // Check both identity and content again after every wait.
         let mut delay = 10;
         loop {
-            let (current, now) = resolve(root, path, false)?;
+            let (current, now) = resolve_project(root, path, false)?;
             if file != current || stamp(&now)? != stamp(&meta)? || bytes(&current, EDIT + 1)? != old
             {
                 return Err(fault!("fileChanged"));

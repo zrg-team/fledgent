@@ -433,6 +433,9 @@ export const workFiles = {
   image: (id: string, src: string) => ask<string>({ op: 'filesImage', id, src }),
 }
 const projectFiles = {
+  status: (id: string) => ask<import('@fledgent/contracts').FileMarks>({ op: 'filesStatus', id }),
+  manage: (id: string, action: import('@fledgent/contracts').FileAction, path: string, target?: string) =>
+    ask<string>({ op: 'filesManage', id, action, path, target }),
   list: (id: string, path: string, from = 0, around?: string, fresh?: boolean) =>
     ask<FolderPage>({ op: 'filesList', id, path, from, around, fresh }),
   open: (id: string, path: string) => ask<ProjectFile>({ op: 'filesOpen', id, path }),

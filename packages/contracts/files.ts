@@ -1,6 +1,19 @@
 import { z } from 'zod'
 import type { Result } from './preview'
 
+export type FileStatus =
+  | 'modified'
+  | 'staged'
+  | 'added'
+  | 'untracked'
+  | 'deleted'
+  | 'renamed'
+  | 'conflict'
+  | 'ignored'
+export type FileMarks = [string, FileStatus][]
+const fileAction = z.enum(['newFile', 'newFolder', 'move', 'copy', 'trash', 'reveal'])
+export type FileAction = z.infer<typeof fileAction>
+
 /** Sorted immediate children only. Folders come first, even across page boundaries. */
 export type FolderPage = {
   stamp: string
@@ -105,6 +118,10 @@ export const FilesAsk = z.discriminatedUnion('op', [
       around: z.string().max(1024).optional(),
       fresh: z.boolean().optional(),
     })
+    .strict(),
+  z.object({ op: z.literal('filesStatus'), id }).strict(),
+  z
+    .object({ op: z.literal('filesManage'), id, action: fileAction, path, target: path.optional() })
     .strict(),
   z.object({ op: z.literal('filesOpen'), id, path }).strict(),
   z

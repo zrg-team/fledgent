@@ -26,7 +26,7 @@ test('Files opens rendered previews and keeps code and unsaved edits in Source',
   for (const [path, content] of [
     ['docs/launch-plan.md', 'main h1'],
     ['site/index.html', 'header h1'],
-    ['site/icons/loaf.svg', 'svg'],
+    ['site/icons/loaf.svg', '.picture-room img'],
   ]) {
     await pick(path)
     assert.equal(await mode('Preview').getAttribute('aria-pressed'), 'true', path)
@@ -126,4 +126,71 @@ test('terminals of several kinds open below the files and leave room for them', 
   await page.keyboard.type('exit\r')
   await screen.waitFor({ state: 'detached' })
   assert.equal(await tabs.count(), 0)
+})
+
+test('File tree marks, context actions, keyboard shortcuts and drag and drop', async (t) => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 820 } })
+  page.setDefaultTimeout(5000)
+  await page.goto(pathToFileURL(resolve('dist/preview.html')).href)
+  await page.locator('.sideAgents .sideItem').first().click()
+  await page.locator('#agentTab-files').click()
+  const row = (path) => page.locator(`.fileTree [data-tree-path="${path}"]`)
+  const menu = async (path, action) => {
+    await row(path).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+  }
+  const enter = async (value) => {
+    const input = page.locator('.fileNameEdit input')
+    await input.fill(value)
+    await input.press('Enter')
+    await input.waitFor({ state: 'hidden' })
+  }
+  const confirm = (name) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+  await row('.cache').click()
+  assert.equal(await row('.cache/log.txt').getAttribute('data-status'), 'ignored')
+  assert.ok(
+    await row('.cache')
+      .locator('.cut')
+      .evaluate((e) => Number(getComputedStyle(e).opacity) < 1),
+  )
+  await row('site').click()
+  assert.equal(await row('site/styles.css').locator('.fileBadge').textContent(), 'M')
+  await page.getByRole('button', { name: 'New Folder', exact: true }).click()
+  await enter('.notes')
+  await menu('.notes', 'New File')
+  await enter('test.txt')
+  await row('.notes/test.txt').click()
+  await page.keyboard.press('F2')
+  await enter('one.txt')
+  await menu('.notes/one.txt', 'Copy')
+  await menu('.notes', 'Paste')
+  await row('.notes/one copy.txt').waitFor()
+  await menu('.notes/one copy.txt', 'Cut')
+  await menu('site', 'Paste')
+  await row('site/one copy.txt').waitFor()
+  await row('.notes/one.txt').dragTo(row('site'))
+  await confirm('Move')
+  await row('site/one.txt').waitFor()
+  await page.keyboard.down('Control')
+  await row('.notes').dragTo(row('site'))
+  await page.keyboard.up('Control')
+  await row('site/.notes').waitFor()
+  await row('.notes').waitFor()
+  await menu('site/.notes', 'Delete')
+  await confirm('Delete')
+  await row('site/.notes').waitFor({ state: 'hidden' })
+  await row('site/one.txt').click()
+  const editor = page.locator('.fileMain .cm-content')
+  await editor.click()
+  await page.keyboard.insertText('Keep this draft')
+  await page.locator('.fileDirty').waitFor()
+  await menu('site', 'Delete')
+  await confirm('Delete')
+  await page.getByText('Save or discard edits inside this item first.').waitFor()
+  await confirm('Cancel')
+  assert.match(await editor.textContent(), /Keep this draft/)
+  await menu('site', 'Open in Integrated Terminal')
+  await page.locator('.terminalBox').waitFor()
 })
