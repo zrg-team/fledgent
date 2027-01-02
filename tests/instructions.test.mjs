@@ -131,3 +131,46 @@ test('the desktop request reads local sessions and applies a versioned choice wi
   assert.equal(readFileSync(a, 'utf8'), first)
   assert.equal(readFileSync(b, 'utf8'), second)
 })
+
+test('switching between sibling projects isolates their sessions, sources, saved Markdown and history', async (t) => {
+  const h = await home(t)
+  const studio = h.init('studio'),
+    copy = h.init('studio-copy'),
+    fresh = h.init('fresh')
+  h.put('studio-copy/CLAUDE.md', 'Use the copy only.')
+  h.put('fresh/AGENTS.md', 'A file without a session.')
+  for (let i = 0; i < 4; i++) h.talk('story-' + i, h.dir('studio'), ['Read chapter ' + i])
+  h.talk('copy-only', h.dir('studio-copy'), ['Read the copy'])
+  h.start()
+  const agent = async (id) => (await h.ask({ op: 'list' })).agents.find((a) => a.id === id)
+  const send = async (id, op, fields) => h.ask({ id, op, version: (await agent(id)).version, ...fields })
+  const read = async (id) => bookOf(await agent(id), await h.ask({ op: 'guides', project: true, id }))
+  for (const id of [studio, copy, fresh]) await send(id, 'scan', { source: 'all' })
+  const text = '## Notes\n\nWrite **clearly**.\n\n'.padEnd(3959, 'a') + '\n\nLast line.'
+  await send(studio, 'instructions', { text: 'Previous studio version.' })
+  await send(studio, 'instructions', { text })
+  await send(copy, 'instructions', { text: 'Work on the copy.' })
+
+  const other = await read(copy)
+  assert.equal(other.unified, 'Work on the copy.')
+  assert.deepEqual(
+    other.files.map((f) => f.text),
+    ['Use the copy only.'],
+  )
+  assert.ok(!other.history.includes('Previous studio version.'))
+
+  const empty = await read(fresh)
+  assert.deepEqual(empty.own, [])
+  assert.deepEqual(empty.files, [])
+  assert.equal(empty.unified, '')
+  assert.deepEqual(empty.history, [])
+
+  const original = await read(studio)
+  assert.equal((await agent(studio)).scan.totals.claude, 4)
+  assert.deepEqual(original.own, ['claude'])
+  assert.deepEqual(original.files, [])
+  assert.equal(original.unified, text)
+  assert.equal(original.content, text)
+  assert.equal(original.history[0], 'Previous studio version.')
+  assert.ok(!original.history.includes('Work on the copy.'))
+})
