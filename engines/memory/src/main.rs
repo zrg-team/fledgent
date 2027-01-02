@@ -22,6 +22,7 @@ mod tests;
 mod text;
 mod texts;
 mod tidy;
+mod uses;
 
 use fledgent_clients::Client;
 use model::{Save, Where};
@@ -110,6 +111,16 @@ enum Question {
         #[serde(default)]
         rev: Option<String>,
     },
+    /// How often sessions have opened and changed the memories of one place or of all of them, and
+    /// which of them together. Null when it is still as `rev` says. It looks for more by itself.
+    Uses {
+        #[serde(default)]
+        place: Option<String>,
+        #[serde(default)]
+        rev: Option<String>,
+        /// The folders with the logs of each client.
+        logs: uses::Logs,
+    },
     /// What has to be asked to find more, or only about what the last look has left out, or only for
     /// words that a search can find a memory by.
     Look {
@@ -182,6 +193,7 @@ fn text(v: impl Serialize) -> Result<String, String> {
 struct Windows {
     all: Index,
     project: Index,
+    uses: uses::Uses,
 }
 fn answer(cache: &mut Windows, line: &str) -> Result<String, String> {
     let q: Ask = serde_json::from_str(line).map_err(|_| "bad request".to_owned())?;
@@ -195,6 +207,11 @@ fn answer(cache: &mut Windows, line: &str) -> Result<String, String> {
         &mut cache.all
     };
     index.expect(q.changes);
+    if let Question::Uses { place, rev, logs } = &q.question {
+        cache.uses.look(&q.at.kept, &q.at.home, logs);
+        index.read(&q.at);
+        return text(index.uses(&mut cache.uses, place.as_deref(), rev.as_deref()));
+    }
     // Concurrent clients can choose the same filename or update the same MEMORY.md.
     // Serialize just the file mutations and refresh from disk after obtaining the lock.
     let _guard = match &q.question {
@@ -267,6 +284,7 @@ fn about(index: &mut Index, question: Question) -> Result<String, String> {
         }
         Question::Think(q) => text(index.think(&q)?),
         Question::Missed => text(index.missed()?),
+        Question::Uses { .. } => unreachable!("it was answered before"),
         Question::Due { place } => text(index.due(place.as_deref())?),
         Question::Apply { place, change, auto, right } => {
             text(index.apply(&place, &change, auto, right)?)

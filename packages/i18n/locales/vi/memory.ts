@@ -134,6 +134,7 @@ export const memory: Translated<'memory'> = {
   asList: 'Danh sách',
   asGraph: 'Bản đồ',
   arrange: 'Nhóm theo',
+  by_use: 'Mức dùng',
   by_place: 'Dự án',
   by_client: 'Client',
   by_kind: 'Loại',

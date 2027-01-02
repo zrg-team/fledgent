@@ -335,6 +335,7 @@ The first answer comes about 2.8 times sooner than with Node, see [From Node to 
 After 180 questions with a copy of real data, the program holds 8.7 MB of its own. With Node it was 62.3 MB, already with `--max-semi-space-size=1`.
 
 - **Never keep whole logs or long lines.** Read a part, answer, let go.
+- **What was read once is not read again.** To count [how memories are used](../CONTRIBUTING.md#memory), 18 GB of logs take 17 s the first time (January 2, 2027), in the background and on at most half of the processor cores. Questions are answered after at most 181 ms meanwhile. The next start takes 0.5 s, because only new lines are read.
 - **Each request runs in a thread of its own.** A thread that waits costs almost nothing, so none of them needs a trick to stay free.
 
 ### Rules

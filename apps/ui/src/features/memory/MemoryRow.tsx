@@ -23,6 +23,7 @@ export const MemoryRow = memo(function MemoryRow({
   chosen,
   added,
   better,
+  times,
   open,
 }: {
   memory: Shown
@@ -38,6 +39,8 @@ export const MemoryRow = memo(function MemoryRow({
   added: boolean
   /** When Fledgent has improved it, if that was lately. */
   better?: number
+  /** How often it was opened, in the place of the time. Missing where that is not what the list is about. */
+  times?: number
   open: (id: string) => void
 }) {
   const { t, fmt } = useI18n()
@@ -89,7 +92,15 @@ export const MemoryRow = memo(function MemoryRow({
             data-tip={t('tidy.improvedAt', { time: fmt.time(better) })}
           />
         )}
-        <time dateTime={new Date(m.at).toISOString()}>{fmt.moment(m.at)}</time>
+        {times === undefined ? (
+          <time dateTime={new Date(m.at).toISOString()}>{fmt.moment(m.at)}</time>
+        ) : (
+          times > 0 && (
+            <span className="memTimes" data-tip={t('memoryUse.opened', { count: times })}>
+              {t('memoryUse.times', { count: fmt.number(times) })}
+            </span>
+          )
+        )}
       </span>
       <small className="cut">
         {place && <span className={about ? 'isFirst' : undefined}>{place}</span>}

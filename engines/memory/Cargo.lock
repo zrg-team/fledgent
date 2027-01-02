@@ -177,9 +177,11 @@ dependencies = [
 name = "fledgent-memory"
 version = "0.21.0"
 dependencies = [
+ "aho-corasick",
  "chrono",
  "fledgent-clients",
  "fledgent-scan",
+ "memchr",
  "rayon",
  "regex",
  "rusqlite",

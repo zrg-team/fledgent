@@ -17,12 +17,14 @@ import {
   type MemoryPage,
   type MemoryPlace,
   type MemoryStart,
+  type MemoryUses,
   type MemoryWay,
   type Request,
   type StoredSession,
   type TeamAsk,
   type TeamNotes,
 } from '@fledgent/contracts'
+import { sampleUses } from './memoryUse'
 import { AppError, createTranslator, matchLocale, type Messages } from '@fledgent/i18n'
 import { degrees } from '../components/graph/physics'
 import { localizeSample } from './localize'
@@ -405,6 +407,10 @@ export const sampleMemory = {
       missing: [...said(n.text).matchAll(named)].flatMap(([, x]) => (beside(n, x!) ? [] : [x!])),
       session: n.mine ? null : [writerOf(n), n.id],
     }
+  },
+  async uses(only?: string, seen?: string): Promise<MemoryUses | null> {
+    if (seen === String(rev)) return null
+    return sampleUses(place(only), String(rev), now)
   },
   async session(client: Client, key?: string): Promise<StoredSession | null> {
     return (

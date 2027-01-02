@@ -2,6 +2,7 @@ import { between, type View } from '../canvas/camera'
 import type { Dot, Ink } from './board'
 import { glow, type Look } from './look'
 import type { Spot, Wire } from './physics'
+import type { Flash } from './replay'
 
 /** Everything that can be seen at one moment. The lists have one entry for each hub and then each dot. */
 export type Scene = {
@@ -13,7 +14,7 @@ export type Scene = {
   /** How many hubs there are, which of them is in the middle or -1, and the dots without the hubs. */
   hubs: number
   root: number
-  dots: readonly Pick<Dot, 'on' | 'colors' | 'fresh'>[]
+  dots: readonly Pick<Dot, 'on' | 'colors' | 'fresh' | 'circle'>[]
   /** The colors of the hubs, and those of the lines. */
   colors: readonly string[]
   inks: readonly Ink[]
@@ -40,6 +41,12 @@ export type Scene = {
   rings: readonly { i: number; part: number }[]
   /** Seconds, for what runs along the lines. Without it, nothing does. */
   time?: number
+  /** From 0 to 1, how much each line holds, and the colors of the circles, see `Picture`. */
+  holds?: readonly number[]
+  circles?: readonly string[]
+  /** From 0 to 1, how warm each dot is from being used just now, and the lights between them. */
+  heat?: Float32Array
+  flashes?: readonly Flash[]
 }
 /** A name as it is drawn: cut to the longest width, with its size in pixels. */
 export type Label = { text: string; width: number; level: number }
@@ -56,6 +63,8 @@ export const hubFont = '600 12px'
 const round = 2 * Math.PI
 /** So many steps from clear to faded are enough for the eye, and each is drawn at once. */
 const shades = 5
+/** How thick lines are that hold a little, more and very much. */
+const thick = [0.7, 1.35, 2.5]
 /** A line between two hubs changes its color in so many steps. */
 const parts = 5
 
@@ -84,9 +93,12 @@ type Order = {
   shared: readonly number[]
   /** The lines from the dots to each hub, those of each color, and those from one hub to another. */
   arms: readonly (readonly [number, readonly Wire[]])[]
-  lines: readonly (readonly [string, readonly Wire[]])[]
-  bridges: readonly (readonly [readonly [string, string], readonly Wire[]])[]
+  lines: readonly (readonly [string, readonly Wire[], number])[]
+  bridges: readonly (readonly [readonly [string, string], readonly Wire[], number])[]
 }
+/** How much a line holds, as one of the three. */
+const grade = (hold: number | undefined) =>
+  hold === undefined ? -1 : hold > 0.66 ? 2 : hold > 0.36 ? 1 : 0
 
 /** Draws a map of dots and lines. Everything is one picture, so hundreds of them move smoothly. */
 export class Painter {
@@ -109,12 +121,12 @@ export class Painter {
     this.glows.clear()
     this.mixed.clear()
   }
-  private order({ dots, inks, wires, hubs }: Scene): Order {
+  private order({ dots, inks, wires, hubs, holds, circles }: Scene): Order {
     if (this.known?.dots === dots && this.known.inks === inks) return this.known
     const plain = new Map<string, number[]>(),
       arms = new Map<number, Wire[]>(),
-      lines = new Map<string, Wire[]>(),
-      bridges = new Map<string, readonly [readonly [string, string], Wire[]]>()
+      lines = new Map<string, readonly [string, Wire[], number]>(),
+      bridges = new Map<string, readonly [readonly [string, string], Wire[], number]>()
     const add = <Key, Item>(all: Map<Key, Item[]>, key: Key, item: Item) => {
       const own = all.get(key)
       if (own) own.push(item)
@@ -122,13 +134,19 @@ export class Painter {
     }
     dots.forEach(({ on, colors }, i) => {
       if (colors.length === 1) add(plain, colors[0]!, i)
-      for (const h of on) add(arms, h, [i + hubs, h])
+      if (!circles) for (const h of on) add(arms, h, [i + hubs, h])
     })
     wires.forEach((wire, n) => {
-      const ink = inks[n]!
-      if (typeof ink === 'string') return add(lines, ink, wire)
-      const key = ink.join(),
-        own = bridges.get(key) ?? [ink, []]
+      const ink = inks[n]!,
+        much = grade(holds?.[n]),
+        key = String(ink) + much
+      if (typeof ink === 'string') {
+        const own = lines.get(key) ?? [ink, [], much]
+        own[1].push(wire)
+        lines.set(key, own)
+        return
+      }
+      const own = bridges.get(key) ?? [ink, [], much]
       own[1].push(wire)
       bridges.set(key, own)
     })
@@ -137,7 +155,8 @@ export class Painter {
       plain: [...plain],
       shared: dots.flatMap(({ colors }, i) => (colors.length > 1 ? [i] : [])),
       arms: [...arms],
-      lines: [...lines],
+      // The strong ones lie above the others.
+      lines: [...lines.values()].sort((a, b) => a[2] - b[2]),
       bridges: [...bridges.values()],
     })
   }
@@ -214,12 +233,18 @@ export class Painter {
     ctx.globalAlpha = 1
   }
 
-  /** A soft light in the color of each hub, behind all that hangs on it. */
-  private clouds({ hubs, colors, dots, shade, view }: Scene, at: Places) {
+  /** A soft light in the color of each hub or circle, behind all that belongs to it. */
+  private clouds({ hubs, colors, dots, shade, view, circles }: Scene, at: Places) {
     const { ctx } = this
-    const all = Array.from({ length: hubs }, () => ({ n: 0, x: 0, y: 0, xx: 0, yy: 0 }))
-    dots.forEach(({ on }, i) => {
-      const own = all[on[0]!]
+    const all = Array.from({ length: circles?.length ?? hubs }, () => ({
+      n: 0,
+      x: 0,
+      y: 0,
+      xx: 0,
+      yy: 0,
+    }))
+    dots.forEach(({ on, circle }, i) => {
+      const own = all[(circles ? circle : on[0]) ?? -1]
       if (!own) return
       const x = at.x[i + hubs]!,
         y = at.y[i + hubs]!
@@ -235,8 +260,8 @@ export class Painter {
         reach = (sum: number, middle: number) =>
           2.7 * Math.sqrt(Math.max(0, sum / n - middle * middle)) + 60 * view.zoom
       const [w, high] = [reach(xx, mx), reach(yy, my)]
-      ctx.globalAlpha = 0.24 * shade[h]!
-      ctx.drawImage(this.glow(colors[h]!), mx - w, my - high, 2 * w, 2 * high)
+      ctx.globalAlpha = circles ? 0.3 * shade[0]! : 0.24 * shade[h]!
+      ctx.drawImage(this.glow((circles ?? colors)[h]!), mx - w, my - high, 2 * w, 2 * high)
     })
   }
 
@@ -307,18 +332,26 @@ export class Painter {
       { wires, shade, active, view, dots, hubs, time } = scene,
       { lines, bridges } = this.order(scene)
     ctx.lineCap = 'round'
-    ctx.lineWidth = Math.min(1.5, 0.8 + 0.4 * view.zoom)
+    const usual = Math.min(1.5, 0.8 + 0.4 * view.zoom)
     // Many lines are the background of their dots.
     const clear = Math.max(0.24, 0.66 - wires.length / 1700)
-    for (const [color, own] of lines) {
-      ctx.strokeStyle = color
-      this.stroke(own, scene, at, { clear })
+    /** A line that holds more is thicker and clearer. */
+    const wear = (much: number) => {
+      ctx.lineWidth = much < 0 ? usual : thick[much]! * Math.min(1.25, 0.55 + 0.55 * view.zoom)
+      return much < 0 ? clear : [0.2, 0.42, 0.8][much]!
     }
-    for (const [ends, own] of bridges)
+    for (const [color, own, much] of lines) {
+      ctx.strokeStyle = color
+      this.stroke(own, scene, at, { clear: wear(much) })
+    }
+    for (const [ends, own, much] of bridges) {
+      const clear = wear(much) * (much < 0 ? 1 : 0.7)
       this.between(ends).forEach((color, part) => {
         ctx.strokeStyle = color
         this.stroke(own, scene, at, { clear, part, of: parts })
       })
+    }
+    this.flash(scene, at)
     if (active < 0) return
     for (const [a, b] of wires) {
       if (a !== active && b !== active) continue
@@ -347,6 +380,20 @@ export class Painter {
     }
   }
 
+  /** A light runs between dots that were used at once, and goes out. */
+  private flash({ flashes = [], shade }: Scene, { x, y }: Places) {
+    const { ctx, look } = this
+    ctx.strokeStyle = look.ink
+    for (const { a, b, left } of flashes) {
+      ctx.globalAlpha = 0.5 * left * left * Math.min(shade[a]!, shade[b]!)
+      ctx.lineWidth = 0.6 + 1.9 * left
+      ctx.beginPath()
+      ctx.moveTo(x[a]!, y[a]!)
+      ctx.lineTo(x[b]!, y[b]!)
+      ctx.stroke()
+    }
+  }
+
   private dots(scene: Scene, at: Places) {
     const { ctx, look } = this,
       { hubs, dots, shade, size, radius, view, gone, pinned, active, chosen, focused, rings } = scene
@@ -358,11 +405,15 @@ export class Painter {
       )
     // The light of those with many lines, or below the pointer.
     for (let i = hubs; i < count; i++) {
-      const strong = i === active ? 1 : Math.min(0.55, (radius[i]! - 7) / 9)
-      if (strong <= 0 || shade[i]! < 0.3) continue
-      const far = large[i]! * (i === active ? 4.4 : 3.6)
-      ctx.globalAlpha = strong * shade[i]! * 0.5
-      const light = this.glow(colors[dots[i - hubs]!.on[0] ?? -1] ?? look.accent)
+      const warm = scene.heat?.[i] ?? 0,
+        strong = i === active ? 1 : Math.max(Math.min(0.55, (radius[i]! - 7) / 9), 1.7 * warm)
+      if (strong <= 0.02 || shade[i]! < 0.3) continue
+      const far = large[i]! * (i === active ? 4.4 : 3.6) + 16 * warm
+      ctx.globalAlpha = Math.min(1, strong * shade[i]! * 0.5)
+      const { on, circle } = dots[i - hubs]!,
+        light = this.glow(
+          (scene.circles ? scene.circles[circle ?? -1] : colors[on[0] ?? -1]) ?? look.accent,
+        )
       ctx.drawImage(light, at.x[i]! - far, at.y[i]! - far, 2 * far, 2 * far)
     }
     const { plain, shared } = this.order(scene)

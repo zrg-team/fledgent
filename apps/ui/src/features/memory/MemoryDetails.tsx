@@ -2,6 +2,7 @@ import {
   clientFacts,
   clients,
   type Client,
+  type Memory,
   type MemoryFull,
   type StoredSession,
 } from '@fledgent/contracts'
@@ -38,6 +39,8 @@ import {
 } from './model'
 import type { Made } from './tidy/model'
 import { Versions } from './tidy/Versions'
+import type { Used } from './use/model'
+import { UseSection, withLink } from './use/UseSection'
 import { useWriterName } from './Writer'
 
 /** What somebody has begun to write stays until it is saved or given up, also when the panel closes. */
@@ -48,6 +51,8 @@ export function MemoryDetails({
   ctx,
   full,
   made,
+  used,
+  all,
   colors,
   here,
   places,
@@ -62,6 +67,9 @@ export function MemoryDetails({
   full: MemoryFull
   /** What was improved in it lately. */
   made: Made[]
+  /** How sessions use the memories of the page. */
+  used?: Used
+  all: readonly Memory[]
   /** Those of the dots on the graph. */
   colors?: ReadonlyMap<string, string>
   /** The clients on this computer. */
@@ -133,6 +141,20 @@ export function MemoryDetails({
         op: 'memorySave',
         ...{ item: card.id, seen: full.seen, place: card.place, kind: card.kind },
         ...{ title: card.title, text: full.text, clients: inOrder(wanted) },
+      }),
+    )
+  /** Whoever reads it then also finds the other one. */
+  const link = (name: string) =>
+    void change(() =>
+      ctx.remember({
+        op: 'memorySave',
+        ...{ item: card.id, seen: full.seen, place: card.place, kind: card.kind },
+        // A title that is only the start of the text is made from it again.
+        ...{
+          title: isStart(card.title, text) ? undefined : card.title,
+          text: withLink(full.text, name),
+        },
+        clients: card.clients,
       }),
     )
   async function save(d: Draft) {
@@ -286,6 +308,9 @@ export function MemoryDetails({
         </section>
       ) : (
         <Readers full={full} here={here} busy={busy} change={again} />
+      )}
+      {used && (
+        <UseSection {...{ used, full, all, colors, busy, open }} link={card.edits ? link : undefined} />
       )}
       {(near.length > 0 || full.missing.length > 0) && (
         <section>

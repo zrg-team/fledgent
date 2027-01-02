@@ -16,7 +16,10 @@ const { Physics, around } = await load('components/graph/physics'),
   { legible } = await load('components/graph/names'),
   { kin, steps } = await load('components/graph/kin'),
   { ink, inksOf } = await load('components/graph/inks'),
-  { placeHues } = await load('features/memory/hues'),
+  { placeHues, circleHues } = await load('features/memory/hues'),
+  { orbits } = await load('components/graph/orbits'),
+  { Replay } = await load('components/graph/replay'),
+  { calendar, matesOf, partOf, ready, storyOf } = await load('features/memory/use/model'),
   { contrast, fromHex } = await load('theme/color'),
   { paletteOf, schemeOf } = await load('theme/palette'),
   { presets } = await load('theme/presets'),
@@ -386,4 +389,154 @@ test('what a sentence is about is guessed in both languages', () => {
   }
   for (const [kind, all] of Object.entries(said))
     for (const text of all) assert.equal(guessKind(text), kind, text)
+})
+
+/** Three circles of five dots, the first dot of each is used most, and two that are never used. */
+const used = {
+  worth: [...[0, 1, 2].flatMap((c) => [1 - c / 10, 0.6, 0.5, 0.4, 0.3]), 0, 0],
+  circle: [...[0, 1, 2].flatMap((c) => [c, c, c, c, c]), undefined, undefined],
+  wires: [0, 5, 10].flatMap((a) => [1, 2, 3, 4].map((b) => [a, a + b])),
+}
+test('what is used most is nearest to the middle, and each circle has a side of its own', () => {
+  const { worth, circle, wires } = used
+  const at = orbits(
+      worth,
+      circle,
+      wires,
+      wires.map(() => 0.8),
+    ),
+    far = at.map((p) => Math.hypot(p.x, p.y))
+  const order = far.map((_, i) => i).sort((a, b) => far[a] - far[b])
+  assert.deepEqual(order.slice(0, 3), [0, 5, 10])
+  assert.deepEqual(order.slice(-2), [15, 16])
+  const sides = [0, 1, 2].map((c) =>
+    at
+      .filter((_, i) => circle[i] === c)
+      .map((p) => (Math.atan2(p.y, p.x) + 2.5 * Math.PI) % (2 * Math.PI)),
+  )
+  const spans = sides.map((s) => [Math.min(...s), Math.max(...s)]).sort((a, b) => a[0] - b[0])
+  for (const [n, span] of spans.slice(1).entries()) assert.ok(spans[n][1] < span[0], 'no two mix')
+  assert.deepEqual(orbits([], [], [], []), [])
+})
+
+test('a dot that is used more is larger, and a strong line is shorter than a weak one', () => {
+  const wires = [
+    [0, 1],
+    [0, 2],
+  ]
+  const p = new Physics(3, wires, 1, undefined, undefined, {
+    worth: (i) => [1, 0.5, 0.5][i],
+    holds: [1, 0.05],
+  })
+  rest(p)
+  assert.ok(p.radius[0] > p.radius[1] * 1.8)
+  assert.ok(far(p, 0, 1) < far(p, 0, 2) - 15, `${far(p, 0, 1)} and ${far(p, 0, 2)}`)
+  assert.equal(overlaps(p), 0)
+})
+
+const index = new Map(['a', 'b', 'c'].map((id, i) => [id, i]))
+const story = {
+  events: [
+    { at: 0.2, read: ['a', 'b'], wrote: [] },
+    { at: 0.6, read: ['a', 'gone'], wrote: ['c'] },
+  ],
+  born: new Map([['c', 0.6]]),
+  long: 10,
+}
+test('a replay shows what was used up to a moment, in both directions', () => {
+  const r = new Replay(story, index, 3, false)
+  assert.deepEqual(
+    [[...r.level], [...r.there]],
+    [
+      [0, 0, 0],
+      [1, 1, 0],
+    ],
+  )
+  r.step(3)
+  assert.deepEqual([r.flashes.length, r.heat[0], r.heat[2], r.level[1], r.seen], [1, 1, 0, 1, 1])
+  assert.ok(r.level[0] > 0 && r.level[0] < 1)
+  r.seek(1)
+  assert.deepEqual([r.level[0], r.there[2], r.seen], [1, 1, 2])
+  r.seek(0.3)
+  assert.deepEqual([r.there[2], r.seen, r.flashes.length], [0, 1, 0])
+  for (let n = 0; n < 200; n++) r.step(0.1)
+  assert.deepEqual([r.part, r.runs, r.glows], [1, false, false])
+})
+test('nothing flashes in a replay for somebody who wants it calm', () => {
+  const r = new Replay(story, index, 3, true)
+  r.step(7)
+  assert.deepEqual([r.flashes.length, r.wrote.length, r.level[0]], [0, 0, 1])
+})
+
+test('a circle keeps its color when others come before it, and two never share one', () => {
+  const [first, second] = circleHues([
+    ['a1', 'a2', 'a3'],
+    ['b1', 'b2', 'b3'],
+  ])
+  assert.notEqual(first, second)
+  const next = circleHues([
+    ['c1', 'c2', 'c3', 'c4'],
+    ['b1', 'b2', 'b4'],
+    ['a1', 'a2', 'a3'],
+  ])
+  assert.deepEqual(next.slice(1), [second, first])
+  assert.ok(!next.slice(1).includes(next[0]))
+})
+
+const hour = 3_600_000,
+  use = (id, extra = {}) => ({ id, name: id, reads: 1, weight: 0.5, born: null, ...extra })
+const uses = (since, moments, extra = {}) =>
+  ready({ rev: '1', since, moments, ties: [], list: [use('a'), use('b'), use('c')], ...extra })
+test('the bars of a history stand for hours, days or weeks, and nothing is lost in them', () => {
+  const ago = (days) => Date.now() - days * 24 * hour
+  for (const [days, each] of [
+    [0, 'hours'],
+    [3, 'hours'],
+    [40, 'day'],
+    [400, 'week'],
+  ]) {
+    const times = Array.from({ length: 30 }, (_, n) => ago(days * (1 - n / 30)))
+    const u = uses(
+      times[0],
+      times.map((time, n) => [time, n % 3 ? [0] : [0, 1], []]),
+    )
+    const all = calendar(u),
+      one = calendar(u, 'b')
+    assert.equal(all.each, each, days + ' days')
+    assert.ok(all.bars.length <= 92)
+    const sum = (c) => c.bars.reduce((n, b) => n + b.count, 0)
+    assert.deepEqual([sum(all), sum(one)], [30, 10])
+    assert.ok(all.bars.every((b, n) => !n || b.from > all.bars[n - 1].from))
+    for (const [n, b] of all.bars.entries()) assert.equal(all.at(b.from), n, each + ' ' + n)
+    const { events, long } = storyOf(u, all)
+    assert.ok(events.every((e, n) => e.at > 0 && e.at < 1 && (!n || e.at >= events[n - 1].at)))
+    assert.ok(long >= 8 && long <= 20)
+  }
+  assert.equal(calendar(uses(null, [])).bars.length > 0, true, 'also without any session')
+})
+test('a memory comes in a replay when a session wrote it, unless it was there before', () => {
+  const u = uses(Date.now() - 50 * hour, [[Date.now() - 40 * hour, [], [0, 1]]], {
+    list: [use('a', { born: Date.now() - 40 * hour }), use('b')],
+  })
+  assert.deepEqual([...storyOf(u, calendar(u)).born.keys()], ['a'])
+})
+test('what is used together comes closest first, and what nobody opens is never used', () => {
+  const u = uses(0, [], {
+    ties: [
+      [0, 1, 0.3, 2],
+      [0, 2, 0.9, 5],
+    ],
+  })
+  assert.deepEqual(
+    matesOf(u, 'a').map((m) => [m.id, m.sessions]),
+    [
+      ['c', 5],
+      ['b', 2],
+    ],
+  )
+  assert.deepEqual(matesOf(u, 'unknown'), [])
+  assert.deepEqual(
+    [undefined, use('x', { reads: 0 }), use('x'), use('x', { weight: 0.9 })].map(partOf),
+    ['never', 'never', 'sometimes', 'often'],
+  )
 })

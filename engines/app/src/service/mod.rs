@@ -708,6 +708,7 @@ impl Service {
                 | "memoryRead"
                 | "memorySession"
                 | "memoryTidy"
+                | "memoryUses"
         ) {
             let q = crate::schema::check("MemoryAsk", raw)?;
             return told(&self.memory.ask(self, q)?);

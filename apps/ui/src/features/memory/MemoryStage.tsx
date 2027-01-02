@@ -1,5 +1,6 @@
 import { clients, type Client, type View } from '@fledgent/contracts'
-import { useRef, type ReactNode } from 'react'
+import { History } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CanvasTools } from '../../components/canvas/CanvasTools'
 import type { GraphBoard } from '../../components/graph/board'
 import { Logo } from '../../components/Logo'
@@ -7,6 +8,8 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { names, ownText } from '../../lib/clients'
 import { useNarrow } from '../../lib/useNarrow'
 import { MemoryGraph, type By, type Group, type MemoryPicture } from './MemoryGraph'
+import type { Used } from './use/model'
+import { ReplayBar } from './use/ReplayBar'
 
 /** With less room than this, the legend and the tools stand above the field and not beside it. */
 const roomy = 800
@@ -19,6 +22,7 @@ export function MemoryStage({
   project,
   matches,
   busy,
+  used,
   chosen,
   open,
   pick,
@@ -42,6 +46,8 @@ export function MemoryStage({
   matches?: (id: string) => boolean
   /** A client compares the memories. A light goes over them. */
   busy: boolean
+  /** How sessions use the memories. */
+  used?: Used
   chosen?: string
   open: (id: string) => void
   pick: (group: Group) => void
@@ -65,6 +71,13 @@ export function MemoryStage({
   const { t, fmt } = useI18n()
   const box = useRef<HTMLDivElement>(null),
     tight = useNarrow(box, roomy)
+  const [replays, setReplays] = useState(false),
+    leave = useCallback(() => setReplays(false), []),
+    told = !!drawn && !!used?.moments.length
+  // Another page or an empty one has nothing to show.
+  useEffect(() => {
+    if (!told) setReplays(false)
+  }, [told])
   return (
     <div
       className={under ? 'memStage underBar' : 'memStage'}
@@ -81,6 +94,7 @@ export function MemoryStage({
           project={project}
           matches={matches}
           chosen={chosen}
+          used={used}
           open={open}
           pick={pick}
         />
@@ -88,7 +102,15 @@ export function MemoryStage({
         blank
       )}
       {drawn && top && <div className="memTop">{top}</div>}
-      <div className="memFoot">
+      {drawn && used && used.reading !== null && (
+        <div className="memReading" role="status">
+          {t('memoryUse.reading')}
+          <span className="memFill">
+            <i style={{ width: `${used.reading}%` }} />
+          </span>
+        </div>
+      )}
+      <div className="memFoot" data-replays={(replays && told) || undefined}>
         {drawn && (
           <div
             className="memLegend"
@@ -116,7 +138,22 @@ export function MemoryStage({
           </div>
         )}
         {children}
-        {drawn && <CanvasTools board={board} />}
+        {replays && told && <ReplayBar key={project?.id} board={board} used={used!} close={leave} />}
+        {drawn && (
+          <div className="memTools">
+            {told && !replays && (
+              <button
+                className="memReplay"
+                data-tip={t('memoryUse.replayTip')}
+                onClick={() => setReplays(true)}
+              >
+                <History />
+                {t('memoryUse.replay')}
+              </button>
+            )}
+            <CanvasTools board={board} />
+          </div>
+        )}
       </div>
     </div>
   )

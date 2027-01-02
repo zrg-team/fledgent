@@ -97,6 +97,11 @@ impl Memory {
             Some("memoryPlace") => "place",
             Some("memoryFind") => "find",
             Some("memoryRead") => "read",
+            Some("memoryUses") => {
+                // Sessions that the app has compressed still say what they have used.
+                q["logs"] = serde_json::to_value(Places::with_packed(&app.world).logs)?;
+                "uses"
+            }
             Some("memoryTidy") => {
                 let rev = q["rev"].as_str().unwrap_or_default();
                 return Ok(to_raw_value(&self.tidy.ask(app, q["place"].as_str(), rev)?)?);

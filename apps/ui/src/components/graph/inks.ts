@@ -39,6 +39,8 @@ export function inksOf(
   on: readonly (readonly number[])[],
   wires: readonly Wire[],
   scheme: Scheme,
+  /** From 0 to 1, how strong the color of a dot is. Without it, its lines decide. */
+  worth?: (i: number) => number | undefined,
 ) {
   const groups = on.map(String),
     size = new Map<string, number>()
@@ -54,7 +56,8 @@ export function inksOf(
   return {
     hubs,
     dots: on.map((own, i) => {
-      const part = Math.round(Math.sqrt(Math.min(1, lines[i]! / many)) * 4) / 4
+      const much = worth?.(i) ?? Math.sqrt(Math.min(1, lines[i]! / many)),
+        part = Math.round(much * 4) / 4
       return own.map((h) => ink(hues[h]!, scheme, toneOf(i), part))
     }),
     lines: wires.map(([a, b]): Ink => {

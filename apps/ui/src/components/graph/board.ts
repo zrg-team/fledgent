@@ -6,7 +6,9 @@ import { readLook } from './look'
 import { legible, type Area, type Name } from './names'
 import { steps } from './kin'
 import { besides, hubFont, levels, Painter, scaleOf, sizeAt, type Label } from './paint'
+import { orbits } from './orbits'
 import { Physics, type Spot, type Wire } from './physics'
+import { Replay, type Story } from './replay'
 
 export type Dot = {
   id: string
@@ -17,6 +19,10 @@ export type Dot = {
   colors: readonly string[]
   /** A new one has a soft light around it. */
   fresh?: boolean
+  /** From 0 to 1, how much it counts. It is as large as that. Without it, its lines decide. */
+  worth?: number
+  /** Its circle, by the number of it. */
+  circle?: number
 }
 /** What dots have in common. Its picture and its name are elements of the page, see Graph.tsx. */
 export type Hub = {
@@ -40,6 +46,13 @@ export type Picture = {
   wires: readonly Wire[]
   /** The color of each of these lines. */
   inks: readonly Ink[]
+  /** From 0 to 1, how much each line holds. A strong one is short and thick. */
+  holds?: readonly number[]
+  /**
+   * The colors of the circles. With them, the dots are around the hub in the middle by what they are
+   * worth, each circle on a side of its own, and no lines lead to the hub.
+   */
+  circles?: readonly string[]
 }
 /** How a map lies in its part of the page. */
 export type Frame = {
@@ -176,6 +189,10 @@ export class GraphBoard {
   /** New ones that come from somewhere on the page, and rings around those that have arrived. */
   private coming = new Map<string, Point>()
   private rings: { id: string; at: number }[] = []
+  /** What has happened to the dots, while somebody looks at it. */
+  replay?: Replay
+  /** The part of it that the page knows. */
+  private told = -1
 
   private places: Places = new Map()
   private history: Places[] = []
@@ -284,6 +301,7 @@ export class GraphBoard {
     const same =
       !other &&
       String(picture.wires) === String(old.picture.wires) &&
+      String(picture.holds) === String(old.picture.holds) &&
       String(ofAll(picture)) === String(ofAll(old.picture))
     this.picture = picture
     if (other) {
@@ -295,16 +313,41 @@ export class GraphBoard {
         wires = picture.wires.map(([a, b]): Wire => [a + n, b + n]),
         was = (i: number) => old.index.get(ids[i]!)
       Object.assign(this, { ids, wires, hubs: n, index: new Map(ids.map((id, i) => [id, i])) })
-      this.physics = new Physics(ids.length, wires, this.wide(), (i) => this.before(i, old), {
-        sizes: hubs.map((h) => (h.root ? sizes.root : sizes.other)),
-        root: hubs.findIndex((h) => h.root),
-        on: (i) => dots[i - n]!.on,
-      })
+      const { holds, circles } = picture,
+        worth = dots.map((d) => d.worth ?? 0)
+      this.physics = new Physics(
+        ids.length,
+        wires,
+        this.wide(),
+        (i) => this.before(i, old),
+        {
+          sizes: hubs.map((h) => (h.root ? sizes.root : sizes.other)),
+          root: hubs.findIndex((h) => h.root),
+          on: (i) => dots[i - n]!.on,
+        },
+        {
+          worth: (i) => dots[i - n]!.worth,
+          holds,
+          seats:
+            circles &&
+            orbits(
+              worth,
+              dots.map((d) => d.circle),
+              picture.wires,
+              holds ?? picture.wires.map(() => 0.5),
+            ),
+        },
+      )
       // A new one begins with nothing: it cannot be seen yet, and has no size and no name.
       const kept = (list: Float32Array | Int8Array) => ids.map((_, i) => list[was(i) ?? -1] ?? 0)
       this.shade = Float32Array.from(kept(this.shade))
       this.grown = Float32Array.from(kept(this.grown))
       this.named = Float32Array.from(kept(this.named))
+      // One that counts more or less than before gets its new size little by little.
+      this.grown.forEach((size, i) => {
+        const before = old.physics.radius[was(i) ?? -1]
+        if (i >= n && before) this.grown[i] = (size * before) / this.physics.radius[i]!
+      })
       this.side = Int8Array.from(kept(this.side))
       old.picture.dots.forEach((d, at) => {
         if (this.index.has(d.id)) return
@@ -323,6 +366,10 @@ export class GraphBoard {
       this.growth = undefined
       this.held = undefined
       this.making = false
+      if (this.replay) {
+        const { part, runs, story } = this.replay
+        this.play(story, part, runs)
+      }
     }
     this.filter(this.wanted)
     this.relabel()
@@ -420,6 +467,32 @@ export class GraphBoard {
     this.rings.push({ id, at: performance.now() })
     this.wake()
   }
+  /** Shows what has happened to the dots, from `part` on. Without a story the map is as it is now. */
+  play(story?: Story, part = 0, runs = true) {
+    this.replay = story && new Replay(story, this.index, this.ids.length, calm())
+    if (this.replay) {
+      if (part) this.replay.seek(part)
+      this.replay.runs = runs
+    }
+    this.told = -1
+    this.tell()
+    this.wake()
+  }
+  /** Goes to a moment of it, or stops and goes on. */
+  seek(part: number) {
+    this.replay?.seek(part)
+    this.tell()
+    this.wake()
+  }
+  pause(runs: boolean) {
+    const { replay } = this
+    if (!replay) return
+    // At the end it starts again.
+    if (runs && replay.part === 1) replay.seek(0)
+    replay.runs = runs
+    this.tell()
+    this.wake()
+  }
   /** Which dots the filters leave. The others fade, and the map goes to those that stay. */
   filter(wanted?: (id: string) => boolean) {
     const { ids, hubs, picture, matching } = this
@@ -456,7 +529,7 @@ export class GraphBoard {
       level = new Array<number>(this.ids.length).fill(2)
     const most = (of: { most: number; of: number }) => Math.min(of.most, order.length / of.of)
     order.slice(0, most(known.next)).forEach((i, n) => {
-      if (physics.degree[i]! >= known.lines) level[i] = n < most(known.first) ? 0 : 1
+      if (physics.worth[i]! >= known.lines) level[i] = n < most(known.first) ? 0 : 1
     })
     this.labels = [...picture.hubs, ...picture.dots].map((d, i) => painter.label(d.name, level[i]!))
     this.rooms = picture.hubs.map(({ name, count = '' }) => ({
@@ -473,8 +546,8 @@ export class GraphBoard {
   }
   /** The best connected dots first. */
   private order() {
-    const { degree, hubs } = this.physics
-    return this.picture.dots.map((_, i) => i + hubs).sort((a, b) => degree[b]! - degree[a]! || a - b)
+    const { worth, hubs } = this.physics
+    return this.picture.dots.map((_, i) => i + hubs).sort((a, b) => worth[b]! - worth[a]! || a - b)
   }
   /** Tells the physics which dots somebody has put somewhere. */
   private nail() {
@@ -645,12 +718,13 @@ export class GraphBoard {
         this.go(this.whole())
       }
     }
-    const travels = this.travel(time)
+    const travels = this.travel(time),
+      happens = this.happen(time, now)
     if (now - this.looked > (moves || travels ? looking : 0) && !grows) this.arrange(now)
     const tints = this.tint(time)
     this.paint(now)
     this.rings = this.rings.filter((r) => now - r.at < ringing && this.index.has(r.id))
-    if (grows || moves || travels || tints || this.sparks() || this.held || this.rings.length)
+    if (grows || moves || travels || happens || tints || this.sparks() || this.held || this.rings.length)
       requestAnimationFrame(this.turn)
     else this.running = false
   }
@@ -677,6 +751,21 @@ export class GraphBoard {
     physics.y.set(y)
     this.growth = undefined
     return false
+  }
+  /** The story goes on. Tells whether something of it can still be seen. */
+  private happen(time: number, now: number) {
+    const { replay, rings } = this
+    if (!replay) return false
+    replay.step(time)
+    for (const i of replay.wrote.splice(0).slice(-3))
+      if (rings.length < 12) rings.push({ id: this.ids[i]!, at: now })
+    // The page only shows the time, so it does not have to know every step.
+    const step = replay.runs ? Math.floor(replay.part * 400) : -2
+    if (step !== this.told) {
+      this.told = step
+      this.tell()
+    }
+    return replay.runs || replay.glows
   }
   /** Moves the map on its way. Tells whether it is still under way. */
   private travel(time: number) {
@@ -733,7 +822,7 @@ export class GraphBoard {
   }
   /** Lets every dot come nearer to how it should look. Tells whether something still changes. */
   private tint(time: number) {
-    const { ids, hubs, matching, shade, grown, named, free, growth, physics } = this,
+    const { ids, hubs, matching, shade, grown, named, free, growth, physics, replay } = this,
       active = this.active(),
       near = active < 0 ? undefined : physics.near[active]!,
       far = active < 0 ? undefined : this.farFrom(active),
@@ -753,10 +842,17 @@ export class GraphBoard {
       const here = !growth || now > growth.born[i]!,
         lit = i === active || near?.has(i),
         clear = matching[i] ? (far ? fade[far.get(i) ?? 4]! : 1) : lit ? 0.45 : 0.1
-      come(shade, i, here ? clear : 0)
-      const large = i < hubs ? 1.08 : 1.34
-      come(grown, i, here ? (i === active ? large : lit && i >= hubs ? 1.1 : matching[i] ? 1 : 0.7) : 0)
-      come(named, i, free[i] && !growth ? 1 : 0)
+      const large = i < hubs ? 1.08 : 1.34,
+        size = i === active ? large : lit && i >= hubs ? 1.1 : matching[i] ? 1 : 0.7
+      // In a story, a dot only has what it has got by then.
+      const level = replay && i >= hubs ? (replay.there[i] ? replay.level[i]! : -1) : 1
+      come(shade, i, !here || level < 0 ? 0 : clear * (level ? 1 : 0.34))
+      come(
+        grown,
+        i,
+        !here || level < 0 ? 0 : size * (0.3 + 0.7 * level) * (1 + 0.3 * (replay?.heat[i] ?? 0)),
+      )
+      come(named, i, free[i] && !growth && level >= 0 ? 1 : 0)
     }
     for (const g of this.gone) g.left -= time * 5
     this.gone = this.gone.filter((g) => g.left > 0)
@@ -870,6 +966,9 @@ export class GraphBoard {
       ...{ shade: this.shade, size: this.grown, named: this.named, side: this.side },
       ...{ colors: picture.hubs.map((h) => h.color), inks: picture.inks },
       ...{ names: this.labels, wires: this.wires, gone: this.gone },
+      ...{ holds: picture.holds, circles: picture.circles },
+      heat: this.replay?.heat,
+      flashes: this.replay?.flashes ?? [],
       pinned: (i) => physics.pinned(i),
       active: this.active(),
       chosen: this.index.get(this.chosen) ?? -1,
@@ -1144,6 +1243,6 @@ export class GraphBoard {
 /** All that decides where the dots are going to be, apart from the lines. */
 const ofAll = ({ hubs, dots }: Picture) => [
   ...hubs.map((h) => h.id),
-  ...dots.map((d) => d.id + ' ' + d.on),
+  ...dots.map((d) => [d.id, d.on, d.worth, d.circle].join(' ')),
 ]
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches

@@ -34,6 +34,7 @@ Write them once, and every session that you start in Fledgent gets them, in ever
 - ⏰ **See when a schedule runs next.** **Running** shows the next times and a countdown right on the map.
 - 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. It is the same in every client, and none of them asks you before each note.
 - 🔎 **See the memory of one member, or of several.** **Members** in **Memory** has the whole team with a search. You can also tell a member something, or share a note of it.
+- 🪐 **See which memories your sessions really use.** On the **Memory** map, larger means used more and closer means used together. **Replay** shows how it grew, day by day.
 - 🗂️ **Keep tasks out of more than Git.** This now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each of them needs.
 - ✍️ **See who wrote each memory.** Codex and OpenCode write to the shared memory, too. **Memory** now shows the writer of each note, filters by it, and has one switch that shares memory in all projects.
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.

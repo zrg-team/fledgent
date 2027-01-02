@@ -1017,7 +1017,7 @@ Key storage is off by default. When adding a server, turn on **Save key in the e
 
 Open **Memory** in the main menu to see what your clients remember, in all projects and in each of them. The **Memory** tab of a project shows the same for its folder, and what else its sessions start with. All of it is read by itself when you open the page.
 
-The graph shows all of them and how they belong together. The panel beside it has the same memories as a list, the newest first, and what you open takes the place of the list until you go **Back to the list**. Pull the edge between both to make the list wider. In a narrow window, **List** and **Graph** switch between them.
+The graph shows all of them and how they belong together. The panel beside it has the same memories as a list, the newest first, or in a project [those that are used most](#how-memories-are-used), and what you open takes the place of the list until you go **Back to the list**. Pull the edge between both to make the list wider. In a narrow window, **List** and **Graph** switch between them.
 
 **Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project, member or writer, or to what is **New this week**, and the graph follows.
 
@@ -1034,11 +1034,23 @@ Each client remembers in its own way. Select its name at the lower left of the g
 - **Change, move or delete it.** Select a memory to open it. The arrow keys go on to the next one. **Who knows it** brings the same memory to another client. What Codex has written itself cannot be changed, so **Correct it** leaves a note for it. **Undo** takes back the last change, and what you delete stays under **Recently deleted** for 30 days.
 - **Search words** are other names for a memory, such as *mute, audio, âm thanh* for *The app never plays a sound*. A search finds it by these, too. Your clients write some for each new memory, **Optimize** [adds them to older ones](#optimize-memories), and you can change them where you change its text.
 - **To check**, in orange above the list, has the notes that Claude Code does not find, because neither its list nor another note leads to them. They are marked **Sessions don’t find it**. Select one, and then **Put it on the list**.
-- **Read the colors.** Every memory is a dot, and a line means that one links to the other. The dots are grouped by **Projects**, **Clients**, **Kinds** or **Members**, and each group has a color of its own. Memories that link to each other have almost the same color, so it changes step by step from one circle of them to the next. The more connections, the larger the dot and the stronger its color. In the list, the icon of a memory has the color of its dot.
+- **Read the colors.** Every memory is a dot, and a line means that one links to the other. The dots are grouped by **Use**, **Projects**, **Clients**, **Kinds** or **Members**, and each group has a color of its own. Memories that link to each other have almost the same color, so it changes step by step from one circle of them to the next. The more connections, the larger the dot and the stronger its color. In the list, the icon of a memory has the color of its dot.
 - **Look around.** Point at a dot: its neighbors stay clear, and the others fade the more, the more links they are away. Select it to read it. Pull a dot, and the others follow. It stays where you put it, and one that you throw comes back by itself. Zoom with the wheel, and drag the background to look around. With the keyboard, the arrow keys go from dot to dot, Shift and an arrow key move one, Enter opens it, and Ctrl+Z takes a move back.
 - **Folders that are no project yet** can have memories as well. **Add as a project** makes one of it.
 
 Fledgent never changes the `CLAUDE.md` or `AGENTS.md` of a repo for this.
+
+### How memories are used
+
+**Use** is how the **Memory** tab of a project opens. It shows which memories your sessions work with:
+
+- **Larger is used more.** The size says how many sessions have opened a memory, and what is used most is nearest to the middle. What no session has opened is a small dot at the edge.
+- **Closer is used together.** Memories that are opened in the same step count most, and those of the same session a little. The more often that happens, the shorter and stronger the line between them. Circles of memories that belong to the same work get a color of their own.
+- **Replay** shows how it came to this, day by day: dots grow as sessions open them, light up when they are used, and appear when a session writes them. Pause it, or drag over the bars to any day. The arrow keys do the same.
+
+The list beside it is sorted by use as well: **Used often**, **Used now and then** and **Not opened yet**. Open a memory and **How it is used** says how often it was opened and changed, in how many sessions, by which client and when. **Opened together with** has its closest neighbors. The button at the end of a row writes a link to that memory into this one, so that a session that reads one finds the other. **Undo** takes it back.
+
+Fledgent finds this in the logs of your sessions, in every client. The first time, it reads all of them in the background and the numbers grow while you look. After that it only reads what is new. A memory that a client has in its instructions from the start counts only when a session opens its file, because nobody can see whether the rest was read.
 
 ### One memory for all clients
 

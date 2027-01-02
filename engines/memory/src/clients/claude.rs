@@ -9,11 +9,13 @@ use crate::{
     places::{Map, ALL},
     state::Index,
     text::alike,
+    uses::{text, when, Trail},
 };
 use fledgent_clients::Client;
 use folder::{name_of, Folders};
 use rayon::prelude::*;
 use serde::Deserialize;
+use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -80,6 +82,29 @@ impl Own for Claude {
     }
     fn guide(&self, at: &Where, _files: &Files) -> Option<Guide> {
         Some(Guide { path: at.read::<Set>()?.guide(), lent: false })
+    }
+    fn signs(&self) -> [&'static [&'static str]; 2] {
+        [&["\"tool_use\"", "\"relevant_memories\""], &[]]
+    }
+    fn row(&self, trail: &mut Trail, row: &Value) {
+        trail.session = text(row, "sessionId").to_owned();
+        trail.dir = text(row, "cwd").to_owned();
+        let at = when(row);
+        match text(row, "type") {
+            "assistant" => {
+                let content = row["message"]["content"].as_array();
+                for part in content.into_iter().flatten().filter(|p| text(p, "type") == "tool_use") {
+                    trail.calls(text(part, "id"), at, text(part, "name"), &part["input"]);
+                }
+            }
+            // It looks for notes that fit to a message, and adds them by itself.
+            "attachment" if text(&row["attachment"], "type") == "relevant_memories" => {
+                let all = row["attachment"]["memories"].as_array();
+                let files = all.into_iter().flatten().map(|m| text(m, "path"));
+                trail.recalls(text(row, "uuid"), at, files);
+            }
+            _ => {}
+        }
     }
 }
 

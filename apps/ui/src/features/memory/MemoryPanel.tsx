@@ -15,6 +15,7 @@ import { everywhere, placeOf, type Opened } from './model'
 import { usePlace } from './store'
 import type { Made } from './tidy/model'
 import { TidyPanel } from './tidy/TidyPanel'
+import type { Used } from './use/model'
 import { useFull } from './useFull'
 
 /** What is open: a memory, a file, an agent, what could be better, or what else a session reads. */
@@ -25,6 +26,7 @@ export function MemoryPanel({
   list,
   all,
   made,
+  used,
   colors,
   here,
   shares,
@@ -44,6 +46,8 @@ export function MemoryPanel({
   all: readonly Memory[]
   /** What was improved here lately. */
   made: readonly Made[]
+  /** How sessions use them. */
+  used?: Used
   /** The colors of the memories on the graph. */
   colors?: ReadonlyMap<string, string>
   /** The clients on this computer. */
@@ -162,6 +166,8 @@ export function MemoryPanel({
       full={full}
       made={made.filter((d) => d.id === card.id)}
       colors={colors}
+      used={used}
+      all={all}
       here={here}
       places={places}
       open={read}

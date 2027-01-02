@@ -56,21 +56,23 @@ import { askFor, useAsked, useFound, useHome, usePlace } from './store'
 import { doneIn, waitsIn } from './tidy/model'
 import { TidyButton } from './tidy/TidyButton'
 import { useTidy, useWanted } from './tidy/useTidy'
+import { partOf, parts as useParts } from './use/model'
+import { useUses } from './use/useUses'
 import { notesOf, useOwners } from './useOwners'
 
 /** This stays as somebody has left it, also on the page of another project. */
 const last = {
   /** What is shown where there is no room for both. */
   view: 'list' as 'list' | 'graph',
-  by: { machine: 'place', project: 'kind' } as Record<'machine' | 'project', By>,
+  by: { machine: 'place', project: 'use' } as Record<'machine' | 'project', By>,
   /** Of the list, once somebody has moved its edge. */
   width: undefined as number | undefined,
 }
 const none: Shown[] = []
 /** What the memories can be grouped by. A project can have a team, too, see `MemberSelect`. */
 const ways: Record<'machine' | 'project', By[]> = {
-  machine: ['place', 'client', 'kind'],
-  project: ['kind', 'client'],
+  machine: ['place', 'use', 'client', 'kind'],
+  project: ['use', 'kind', 'client'],
 }
 
 /**
@@ -98,7 +100,8 @@ export function MemoryPage({
     place = own ? '' : ctx.tab
   const { value: home } = useHome(),
     { value: page, problem } = usePlace(of),
-    { value: only } = usePlace(place || undefined)
+    { value: only } = usePlace(place || undefined),
+    { used, settled } = useUses(of)
   const [view, setView] = useState(last.view),
     [width, setWidth] = useState(last.width),
     [by, setBy] = useState(last.by[side]),
@@ -120,7 +123,15 @@ export function MemoryPage({
     list: readonly Shown[] = found?.list ?? page?.list ?? none
   const owners = useOwners(page?.list ?? none, own),
     { kind, client } = picked,
-    grouped = by === 'member' && !owners.names.size ? 'kind' : by,
+    // Before a session has opened one of them, nothing is known about their use.
+    usable = !!used?.list.some((u) => u.reads),
+    grouped: By =
+      (by === 'member' && !owners.names.size) || (by === 'use' && !usable && settled)
+        ? own
+          ? 'kind'
+          : 'place'
+        : by,
+    byUse = grouped === 'use' && usable,
     // After the last one is on the list again, nothing is left to check.
     sort = picked.sort === 'check' && !list.some(isLost) ? 'all' : picked.sort
   // A member can leave the team while only its notes are shown.
@@ -167,16 +178,26 @@ export function MemoryPage({
             shown.filter((m) => near.has(m.id)),
           ),
         ]
-      : [
-          part('week', t('memory.partWeek'), shown.filter(isNew)),
-          part(
-            'earlier',
-            t('memory.partEarlier'),
-            shown.filter((m) => !isNew(m)),
-          ),
-        ]
+      : byUse && used
+        ? useParts.map((id) => {
+            const reads = (m: Shown) => used.of.get(m.id)?.reads ?? 0
+            const own = shown.filter((m) => partOf(used.of.get(m.id)) === id)
+            return part(
+              id,
+              t(`memoryUse.part_${id}`),
+              own.sort((a, b) => reads(b) - reads(a)),
+            )
+          })
+        : [
+            part('week', t('memory.partWeek'), shown.filter(isNew)),
+            part(
+              'earlier',
+              t('memory.partEarlier'),
+              shown.filter((m) => !isNew(m)),
+            ),
+          ]
     return all.filter((p) => p.list.length)
-  }, [found, shown, t, fmt])
+  }, [found, shown, byUse, used, t, fmt])
 
   /* The places */
 
@@ -301,7 +322,16 @@ export function MemoryPage({
   const board = useBoard(of)
   const chosenColors = db.agents.flatMap((a) => (a.icon ? [[a.id, a.icon.color]] : [])),
     figures = useMemo(() => new Map(chosenColors as [string, string][]), [JSON.stringify(chosenColors)])
-  const drawn = usePicture(of, page, grouped, places, own?.name ?? t('memory.whole'), figures, owners),
+  const drawn = usePicture(
+      of,
+      page,
+      grouped,
+      places,
+      own?.name ?? t('memory.whole'),
+      figures,
+      owners,
+      used,
+    ),
     keepers = keepersOf(here, count)
   const counts = useMemo(() => {
     const all = new Map<string, number>()
@@ -367,11 +397,14 @@ export function MemoryPage({
         choose={(members) => change({ members })}
       />
     )
-  const map = some ? drawn : undefined,
+  // The map does not begin with another arrangement than the one that comes a moment later.
+  const map = some && (grouped !== 'use' || byUse) ? drawn : undefined,
     arrange = map && (
       <Choices
         label={t('memory.arrange')}
-        items={ways[side].map((id) => ({ id, name: t(`memory.by_${id}`) }))}
+        items={ways[side]
+          .filter((id) => id !== 'use' || usable)
+          .map((id) => ({ id, name: t(`memory.by_${id}`) }))}
         chosen={grouped}
         choose={arrangeBy}
       >
@@ -398,7 +431,7 @@ export function MemoryPage({
           page && (
             <>
               <Fact>{t(own ? 'memory.count' : 'memory.countAll', { count: page.list.length })}</Fact>
-              {!one && map && <Scale of={map.scale} />}
+              {!one && map && <Scale of={map.scale} used={byUse} />}
               <Fact>{t('memory.week', { count: page.list.filter(isNew).length })}</Fact>
               {!one && map && map.more > 0 && <span>{t('memory.mapMore', { count: map.more })}</span>}
             </>
@@ -426,6 +459,7 @@ export function MemoryPage({
         top={one && arrange}
         matches={onMap}
         busy={!!tidy?.run}
+        used={used}
         project={own}
         open={press}
       >
@@ -490,6 +524,7 @@ export function MemoryPage({
               colors={drawn?.colors}
               mixed={mixed}
               better={better}
+              used={byUse && !found ? used : undefined}
               open={press}
               aside={
                 lost > 0 &&
@@ -565,7 +600,8 @@ export function MemoryPage({
             ctx={ctx}
             opened={opened}
             open={show}
-            list={shown}
+            list={parts.flatMap((p) => p.list)}
+            used={used}
             all={page?.list ?? none}
             made={made}
             colors={drawn?.colors}

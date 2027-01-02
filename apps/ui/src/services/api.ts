@@ -40,6 +40,7 @@ import type {
   MemoryHome,
   MemoryPage,
   MemoryTidy,
+  MemoryUses,
   MessageAsk,
   MessageLook,
   MessagePlace,
@@ -415,6 +416,8 @@ const memories = {
   find: (q: { text: string; count: number; place?: string }) =>
     ask<MemoryHits>({ op: 'memoryFind', ...q }),
   read: (item: string) => ask<MemoryFull>({ op: 'memoryRead', item }),
+  /** How sessions use the memories of one place, or those of all. */
+  uses: (place?: string, rev?: string) => ask<MemoryUses | null>({ op: 'memoryUses', place, rev }),
   /** What can be better in one place, or in all of them. */
   tidy: (place?: string, rev?: string) => ask<MemoryTidy | null>({ op: 'memoryTidy', place, rev }),
   /** The session that a memory comes from. */

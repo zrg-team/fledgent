@@ -55,6 +55,8 @@ export const MemoryAsk = z.discriminatedUnion('op', [
       place: name.optional(),
     })
     .strict(),
+  /** How sessions use the memories of one place, or those of all. */
+  z.object({ op: z.literal('memoryUses'), place: name.optional(), rev }).strict(),
   /** One memory or one file with all of its text. */
   z.object({ op: z.literal('memoryRead'), item: name }).strict(),
   /** The session that a memory comes from. */
@@ -271,7 +273,45 @@ export type MemoryHits = {
   total: number
   list: MemoryHit[]
 }
+/** How sessions have used one memory. Times are null as long as it has not happened. */
+export type MemoryUse = {
+  id: string
+  /** Other notes name it so. Null for one that nobody can link to. */
+  name: string | null
+  /** How many times it was opened, and in how many sessions. */
+  reads: number
+  sessions: number
+  /** How many times it was changed after it was there. */
+  writes: number
+  /** The last time that it was opened, and that it was changed. */
+  at: number | null
+  changed: number | null
+  /** When a session wrote it. Null when nobody knows. */
+  born: number | null
+  /** From 0 to 1, which the most used one has. */
+  weight: number
+  /** Those with the same number are used together. The largest circle is 0. */
+  circle: number | null
+  /** How many times each client has opened it. */
+  clients: Partial<Record<Client, number>>
+}
+/** Memories that are not in the list were never used. */
+export type MemoryUses = {
+  rev: string
+  /** How much of the logs is read by now, in percent. Null when it is all of them. */
+  reading: number | null
+  /** The first time that is known. */
+  since: number | null
+  sessions: number
+  list: MemoryUse[]
+  /** Two that are used together, by their places in the list. Then how much they belong together, from 0
+   * to 1, and how many sessions have used both. */
+  ties: [number, number, number, number][]
+  /** When something was used, and what was opened and changed then. The oldest first. */
+  moments: [number, number[], number[]][]
+}
 export type MemoryReply =
+  | MemoryUses
   | MemoryHome
   | MemoryPage
   | MemoryHits

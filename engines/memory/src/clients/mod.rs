@@ -5,8 +5,10 @@ use crate::{
     model::{Item, Kind, Place, Way, Where},
     places::Map,
     state::Index,
+    uses::{Touch, Trail},
 };
 use fledgent_clients::Client;
+use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -52,6 +54,17 @@ pub trait Own: Sync {
         _title: &str,
         _text: &str,
     ) -> Option<(String, String)> {
+        None
+    }
+    /// The lines of its logs in which a session calls a tool have one of these signs, and those that say
+    /// where it works.
+    fn signs(&self) -> [&'static [&'static str]; 2] {
+        [&[], &[]]
+    }
+    /// Notes what such a line says about notes.
+    fn row(&self, _trail: &mut Trail, _row: &Value) {}
+    /// The same for all sessions in its database. `None` when it cannot be read.
+    fn database(&self, _file: &Path, _home: &str) -> Option<Vec<Touch>> {
         None
     }
 }

@@ -54,6 +54,7 @@ import { storage } from './storage'
 import { report } from './report'
 import { memory } from './memory'
 import { memoryText } from './memoryText'
+import { memoryUse } from './memoryUse'
 import { tidy } from './tidy'
 import { tidyText } from './tidyText'
 import { errors } from './errors'
@@ -124,6 +125,7 @@ export const vi = {
     report,
     memory,
     memoryText,
+    memoryUse,
     tidy,
     tidyText,
     errors,

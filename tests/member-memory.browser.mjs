@@ -164,6 +164,7 @@ test('one or more members are chosen right above the graph', { timeout: 60000 },
 test('a project without a team has no members to choose', async (t) => {
   const { p } = await project(t, { alone: true, team: false, locale: 'vi-VN' })
   const groups = p.getByRole('group', { name: 'Nhóm theo' })
+  await groups.getByRole('button').first().waitFor()
   assert.deepEqual(await groups.getByRole('button').allInnerTexts(), ['Loại', 'Client'])
 })
 

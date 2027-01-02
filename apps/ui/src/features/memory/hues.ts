@@ -29,6 +29,35 @@ export const accentHue = () =>
 export const clientHue = (client: Client) =>
   hueOf(clientFacts[client].color[document.documentElement.dataset.scheme as Scheme]) ?? 0
 
+/** The hue of each circle, by the memory that it is known by. */
+const circles = new Map<string, number>()
+/** No more circles than these have a color of their own. Nobody could tell them apart. */
+export const mostCircles = 8
+/**
+ * A hue for each circle of memories that are used together. `known` are its members, the most used one
+ * first. A circle keeps its color as long as most of them stay, also when it gets larger or smaller.
+ */
+export function circleHues(known: readonly (readonly string[])[]) {
+  const taken = new Set<number>()
+  const hues = known.map((ids) => {
+    const count = new Map<number, number>()
+    for (const id of ids) {
+      const hue = circles.get(id)
+      if (hue !== undefined && !taken.has(hue)) count.set(hue, (count.get(hue) ?? 0) + 1)
+    }
+    const old = [...count].sort((a, b) => b[1] - a[1])[0]
+    if (!old || old[1] * 2 < ids.length) return
+    taken.add(old[0])
+    return old[0]
+  })
+  return hues.map((old, n) => {
+    const hue = old ?? free.find((h) => !taken.has(h)) ?? free[0]!
+    taken.add(hue)
+    for (const id of known[n]!) circles.set(id, hue)
+    return hue
+  })
+}
+
 const between = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180)
 
 /**

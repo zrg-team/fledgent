@@ -1,5 +1,5 @@
 import type { Client, Memory, MemoryKind, MemoryPage, View } from '@fledgent/contracts'
-import { Folder } from 'lucide-react'
+import { Eye, Folder, Pencil } from 'lucide-react'
 import { useCallback, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bit } from '../../components/Bit'
 import { GraphBoard, type Dot, type Frame, type Hub, type Picture } from '../../components/graph/board'
@@ -9,15 +9,16 @@ import { degrees } from '../../components/graph/physics'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useTheme } from '../../theme/store'
 import { AgentAvatar, useIsAgent } from '../agents/AgentAvatars'
-import { accentHue, clientHue, kindHues, placeHues } from './hues'
+import { accentHue, circleHues, clientHue, kindHues, mostCircles, placeHues } from './hues'
 import { allKinds, kindIcons } from './kinds'
 import { OwnerMark } from './MemberMemory'
 import { everyone, everywhere, isNew, ownerOf, writerOf, writers, you, type Writer } from './model'
+import { matesOf, type Used } from './use/model'
 import type { Owners } from './useOwners'
 import { useWriterName, WriterMark } from './Writer'
 
-/** What the memories are grouped by on the map. */
-export type By = 'place' | 'client' | 'kind' | 'member'
+/** What the memories are grouped by on the map. With `use` it is what sessions open together. */
+export type By = 'place' | 'client' | 'kind' | 'member' | 'use'
 /** What a hub stands for. The one in the middle stands for all of them. */
 export type Group = { by: By; id: string }
 
@@ -45,18 +46,36 @@ export function useBoard(of: string) {
   }, [of])
 }
 
+/** A line between two memories of a list, and with what is used together how much it holds. */
+type Line = readonly [from: number, to: number, hold?: number]
 /** The memories that fit on a map, and the lines between them. */
-function onMap({ list, links }: Pick<MemoryPage, 'list' | 'links'>) {
-  if (list.length <= mostOnMap) return { shown: list, wires: links }
-  const degree = degrees(list.length, links)
-  const best = list.map((_, i) => i).sort((a, b) => degree[b]! - degree[a]! || a - b)
+function onMap(list: readonly Memory[], lines: readonly Line[], used?: Used) {
+  const split = (all: readonly Line[]) => ({
+    wires: all.map(([a, b]): [number, number] => [a, b]),
+    holds: used && all.map(([, , hold]) => hold!),
+  })
+  if (list.length <= mostOnMap) return { shown: list, ...split(lines) }
+  const degree = degrees(list.length, split(lines).wires),
+    worth = (i: number) => used?.of.get(list[i]!.id)?.weight ?? 0
+  const best = list
+    .map((_, i) => i)
+    .sort((a, b) => worth(b) - worth(a) || degree[b]! - degree[a]! || a - b)
   const at = new Map(best.slice(0, mostOnMap).map((i, n) => [i, n]))
-  const wires = links.flatMap(([a, b]): [number, number][] => {
+  const left = lines.flatMap(([a, b, hold]): Line[] => {
     const from = at.get(a),
       to = at.get(b)
-    return from === undefined || to === undefined ? [] : [[from, to]]
+    return from === undefined || to === undefined ? [] : [[from, to, hold]]
   })
-  return { shown: best.slice(0, mostOnMap).map((i) => list[i]!), wires }
+  return { shown: best.slice(0, mostOnMap).map((i) => list[i]!), ...split(left) }
+}
+/** The lines between what is used together. The strongest one is at 1, whatever that means here. */
+function tiesOf(list: readonly Memory[], { ties, list: known }: Used): Line[] {
+  const at = new Map(list.map((m, i) => [m.id, i])),
+    most = Math.max(...ties.map((t) => t[2]), 0.01)
+  return ties.flatMap(([a, b, much]): Line[] => {
+    const [from, to] = [at.get(known[a]!.id), at.get(known[b]!.id)]
+    return from === undefined || to === undefined ? [] : [[from, to, Math.sqrt(much / most)]]
+  })
 }
 
 export type MemoryPicture = {
@@ -82,13 +101,20 @@ export function usePicture(
   /** The colors that the user has chosen for the figures of projects. */
   figures: ReadonlyMap<string, string>,
   owners: Owners,
+  /** How sessions use them. What is used more is larger, whatever they are grouped by. */
+  used?: Used,
 ): MemoryPicture | undefined {
   const { t, fmt } = useI18n(),
     writerName = useWriterName()
   const theme = useTheme()
   return useMemo(() => {
     if (!page) return
-    const { shown, wires } = onMap(page)
+    const together = by === 'use' ? used : undefined
+    const { shown, wires, holds } = onMap(
+      page.list,
+      together ? tiesOf(page.list, together) : page.links,
+      together,
+    )
     const groupsOf = (m: Memory): readonly string[] =>
       by === 'place'
         ? [m.place]
@@ -96,17 +122,21 @@ export function usePicture(
           ? [writerOf(m)]
           : by === 'member'
             ? [ownerOf(m)]
-            : [m.kind]
+            : by === 'use'
+              ? ['']
+              : [m.kind]
     const count = new Map<string, number>()
     for (const m of page.list) for (const id of groupsOf(m)) count.set(id, (count.get(id) ?? 0) + 1)
     const order: readonly string[] =
       by === 'client'
         ? writers
-        : by === 'kind'
-          ? allKinds
-          : by === 'member'
-            ? [...owners.names.keys()]
-            : [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1))
+        : by === 'use'
+          ? []
+          : by === 'kind'
+            ? allKinds
+            : by === 'member'
+              ? [...owners.names.keys()]
+              : [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1))
     const nameOf = (id: string) =>
       by === 'client'
         ? writerName(id as Writer)
@@ -115,7 +145,7 @@ export function usePicture(
           : ((by === 'member' ? owners.names : places).get(id) ?? '')
     // Projects hang on what counts in all of them, and the members on what all of them know. Kinds hang
     // on the project, or on all of them.
-    const root = { place: everywhere, member: everyone, kind: '', client: undefined }[by]
+    const root = { place: everywhere, member: everyone, kind: '', use: '', client: undefined }[by]
     // The whole team is there, also those who have no note yet.
     const own = order.filter((id) => (by === 'member' || count.has(id)) && id !== root)
     const ids = root === undefined ? own : [root, ...own],
@@ -132,7 +162,23 @@ export function usePicture(
           ? clientHue(id as Client)
           : (hues?.get(id) ?? kindHues[id as MemoryKind])
     const on = shown.map((m) => groupsOf(m).map((id) => index.get(id)!)),
-      inks = inksOf(ids.map(hueOf), on, wires, scheme)
+      worth = shown.map((m) => used && (used.of.get(m.id)?.weight ?? 0))
+    // Circles are no hubs, but each of them has a color like one. They come after the one in the middle.
+    const circles: string[][] = []
+    for (const m of [...shown].sort((a, b) => weightOf(together, b) - weightOf(together, a))) {
+      const circle = together?.of.get(m.id)?.circle ?? mostCircles
+      if (circle < mostCircles) (circles[circle] ??= []).push(m.id)
+    }
+    const circleOf = new Map(circles.flatMap((ids, n) => ids.map((id) => [id, n] as const)))
+    const inks = together
+      ? inksOf(
+          [accentHue(), ...circleHues(Array.from(circles, (ids) => ids ?? []))],
+          shown.map((m) => [(circleOf.get(m.id) ?? -1) + 1]),
+          wires,
+          scheme,
+          (i) => worth[i],
+        )
+      : inksOf(ids.map(hueOf), on, wires, scheme)
     const hubs = ids.map((id, i): Hub => {
       const n = count.get(id)
       return {
@@ -143,24 +189,33 @@ export function usePicture(
     const dots = shown.map(
       (m, i): Dot => ({
         ...{ id: m.id, name: m.title, fresh: isNew(m) },
-        ...{ on: on[i]!, colors: inks.dots[i]! },
+        ...{ on: on[i]!, colors: inks.dots[i]!, worth: worth[i], circle: circleOf.get(m.id) },
       }),
     )
     const byId = new Map(shown.map((m) => [m.id, m])),
       largest = [...own].sort((a, b) => count.get(b)! - count.get(a)!)[0] ?? ids[0] ?? ''
     return {
-      picture: { key: `memory.${of}.${by}`, hubs, dots, wires, inks: inks.lines },
+      picture: {
+        ...{ key: `memory.${of}.${by}`, hubs, dots, wires, inks: inks.lines, holds },
+        circles: together && inks.hubs.slice(1),
+      },
       groups: new Map(ids.map((id) => [hubOf(id), { by, id }])),
       byId,
       colors: new Map([
-        ...page.list.map((m) => [m.id, ink(hueOf(groupsOf(m)[0]!), scheme, 0, 0)] as const),
+        ...page.list.map(
+          (m) => [m.id, ink(together ? accentHue() : hueOf(groupsOf(m)[0]!), scheme, 0, 0)] as const,
+        ),
         ...dots.map((d) => [d.id, d.colors[0]!] as const),
       ]),
-      scale: [-1, 0, 1].map((tone) => ink(hueOf(largest), scheme, tone)),
+      scale:
+        together && inks.hubs.length > 1
+          ? [1, 2, 3].map((n) => inks.hubs[Math.min(n, inks.hubs.length - 1)]!)
+          : [-1, 0, 1].map((tone) => ink(hueOf(largest), scheme, tone)),
       more: page.list.length - shown.length,
     }
-  }, [of, page, by, places, whole, figures, owners, theme, t, fmt])
+  }, [of, page, by, places, whole, figures, owners, used, theme, t, fmt])
 }
+const weightOf = (used: Used | undefined, { id }: Memory) => used?.of.get(id)?.weight ?? 0
 
 /**
  * Every memory as a dot around what it belongs to, with a line to those that it names. What belongs
@@ -174,6 +229,7 @@ export function MemoryGraph({
   project,
   matches,
   chosen,
+  used,
   open,
   pick,
 }: {
@@ -186,6 +242,7 @@ export function MemoryGraph({
   /** Those that the filters leave. Missing while there are none. */
   matches?: (id: string) => boolean
   chosen?: string
+  used?: Used
   open: (id: string) => void
   /** A click on a hub. */
   pick: (group: Group) => void
@@ -230,7 +287,7 @@ export function MemoryGraph({
       }}
       open={act}
     >
-      <Peek board={board} byId={byId} colors={colors} chosen={chosen} />
+      <Peek {...{ board, byId, colors, chosen, used }} together={!!picture.circles} />
     </Graph>
   )
 }
@@ -249,11 +306,16 @@ function Peek({
   byId,
   colors,
   chosen,
+  used,
+  together,
 }: {
   board: GraphBoard
   byId: ReadonlyMap<string, Memory>
   colors: ReadonlyMap<string, string>
   chosen?: string
+  used?: Used
+  /** The lines are between what is used together. */
+  together: boolean
 }) {
   const { t, fmt } = useI18n()
   // A row that the pointer is on says the same.
@@ -270,7 +332,10 @@ function Peek({
   if (!m) return null
   const Icon = kindIcons[m.kind],
     lines = board.linesOf(m.id),
-    at = board.fromCorner(m.id)
+    at = board.fromCorner(m.id),
+    use = used?.of.get(m.id),
+    mates = together && used ? matesOf(used, m.id).slice(0, 2) : []
+  const along = mates.flatMap((mate) => byId.get(mate.id)?.title ?? [])
   return (
     <div
       className="memPeek"
@@ -286,7 +351,22 @@ function Peek({
       </small>
       <b>{m.title}</b>
       {m.text !== m.title && <p>{m.text}</p>}
-      {lines > 0 && <small>{t('memory.lines', { count: lines })}</small>}
+      {used && (
+        <small className="memPeekUse">
+          <Eye />
+          {use?.reads
+            ? `${t('memoryUse.opened', { count: use.reads })} ${t('memoryUse.inSessions', { count: use.sessions })}`
+            : t('memoryUse.never')}
+          {!!use?.writes && (
+            <>
+              <Pencil />
+              {t('memoryUse.changed', { count: use.writes })}
+            </>
+          )}
+        </small>
+      )}
+      {along.length > 0 && <small>{t('memoryUse.with', { names: along.join(' · ') })}</small>}
+      {lines > 0 && !together && <small>{t('memory.lines', { count: lines })}</small>}
     </div>
   )
 }

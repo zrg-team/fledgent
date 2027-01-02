@@ -29,8 +29,14 @@ const fastest = 2600
 const longest = 1 / 100
 /** All dots are at rest when none of them is faster than this for a moment. */
 const still = 4
+/** How fast a dot goes to its seat, compared with how fast others sink to their hub. */
+const settles = 1.5
+/** How hard the hub in the middle keeps them off. */
+const keeps = 900
+/** What counts most is as large as one with so many lines. */
+const mostLines = 14
 /** The golden angle. Points that follow it fill a circle evenly. */
-const turn = Math.PI * (3 - Math.sqrt(5))
+export const turn = Math.PI * (3 - Math.sqrt(5))
 /** A picture is at rest after so many steps, or good enough. */
 const steps = 280
 
@@ -69,6 +75,15 @@ export type Hubs = {
   /** The hubs of a dot that is no hub itself. */
   on: (i: number) => readonly number[]
 }
+/** What is known about the dots beside their lines. Without it, only the lines decide. */
+export type Weights = {
+  /** From 0 to 1, how much a dot counts. It is as large as that. */
+  worth?: (i: number) => number | undefined
+  /** From 0 to 1, how much each line holds. A strong one is short. */
+  holds?: readonly number[]
+  /** Where a dot belongs, seen from the hub in the middle. */
+  seats?: readonly Spot[]
+}
 /** What stands below a hub: its name. Nothing lies on it. */
 export type Room = { width: number; height: number }
 
@@ -85,6 +100,8 @@ export class Physics {
   /** From the middle of a dot to its edge. */
   readonly radius: Float64Array
   readonly degree: number[]
+  /** How much each dot counts, in lines. */
+  readonly worth: readonly number[]
   /** Those that each dot is connected with, by a line or as its hub. */
   readonly near: Set<number>[]
   /** So many of the dots are hubs. */
@@ -103,6 +120,7 @@ export class Physics {
   private readonly stiff: Float64Array
   private readonly pins: (Spot | undefined)[]
   private readonly root: number
+  private readonly seats: readonly Spot[] | undefined
   /** The hubs of each dot. */
   private readonly on: readonly number[][]
   /** Dots with the same hubs have the same number. */
@@ -127,10 +145,12 @@ export class Physics {
     public wide = 1,
     before: (i: number) => (Spot & { vx?: number; vy?: number }) | undefined = () => undefined,
     { sizes, root = -1, on }: Hubs = { sizes: [], on: () => [] },
+    { worth, holds, seats }: Weights = {},
   ) {
     const list = () => new Float64Array(count)
     this.hubs = sizes.length
     this.root = root
+    this.seats = root < 0 ? undefined : seats
     this.on = Array.from({ length: count }, (_, i) => (i < this.hubs ? [] : [...on(i)]))
     this.x = list()
     this.y = list()
@@ -142,11 +162,15 @@ export class Physics {
     /** How many hang on each hub. One that hangs on two of them counts half for each. */
     const own = list()
     for (const hubs of this.on) for (const h of hubs) own[h]! += 1 / hubs.length
-    const weight = Array.from(this.degree, (d, i) => (i < this.hubs ? own[i]! : d))
-    this.radius = Float64Array.from(
-      this.degree,
-      (d, i) => sizes[i] ?? 4 + Math.min(10, 1.75 * Math.sqrt(d)),
-    )
+    const known = Array.from({ length: count }, (_, i) => (i < this.hubs ? undefined : worth?.(i)))
+    this.worth = this.degree.map((d, i) => (known[i] === undefined ? d : known[i] * mostLines))
+    const weight = this.worth.map((d, i) => (i < this.hubs ? own[i]! : d))
+    this.radius = Float64Array.from(this.degree, (d, i) => {
+      const part = known[i]
+      return (
+        sizes[i] ?? (part === undefined ? 4 + Math.min(10, 1.75 * Math.sqrt(d)) : 3.4 + 19 * part ** 2.1)
+      )
+    })
     this.push = Float64Array.from(weight, (d) => 1 + 0.3 * Math.sqrt(d))
     this.mass = Float64Array.from(weight, (d) => 1 + 0.3 * d)
     this.reach = Float64Array.from(sizes, (r, h) =>
@@ -169,10 +193,15 @@ export class Physics {
     wires.forEach(([a, b], n) => {
       const least = Math.min(this.degree[a]!, this.degree[b]!),
         [m, w] = [this.mass[a]!, this.mass[b]!],
+        hold = holds?.[n],
         close = this.close(a, b)
       const same = this.group[a] === this.group[b]
       this.rest[n] = this.radius[a]! + this.radius[b]! + 16 + (1.6 - close) * (14 + 6 * Math.sqrt(least))
       this.stiff[n] = (spring * spring * ((m * w) / (m + w)) * (0.2 + 1.5 * close)) / Math.sqrt(least)
+      if (hold !== undefined) {
+        this.rest[n] = this.radius[a]! + this.radius[b]! + 14 + (1 - hold) * 64
+        this.stiff[n] = (spring * spring * ((m * w) / (m + w)) * (0.12 + 1.7 * hold)) / Math.sqrt(least)
+      }
       // A line between two hubs' dots is long and weak, or it would pull the hubs into each other.
       if (!same) this.stiff[n]! *= 0.09
     })
@@ -209,9 +238,9 @@ export class Physics {
 
   /** Hubs come first, then those with the most lines, and the others next to them. */
   private begin(before: (i: number) => (Spot & { vx?: number; vy?: number }) | undefined) {
-    const { count, degree, near, x, y, hubs, root, reach } = this
+    const { count, worth, near, x, y, hubs, root, reach, seats } = this
     const rank = (i: number) => (i === root ? 0 : i < hubs ? 1 : 2)
-    const strongest = (a: number, b: number) => rank(a) - rank(b) || degree[b]! - degree[a]! || a - b
+    const strongest = (a: number, b: number) => rank(a) - rank(b) || worth[b]! - worth[a]! || a - b
     const order = Array.from({ length: count }, (_, i) => i).sort(strongest)
     const seen = new Uint8Array(count)
     let n = 0
@@ -225,6 +254,12 @@ export class Physics {
         y[i] = old.y
         this.vx[i] = old.vx ?? 0
         this.vy[i] = old.vy ?? 0
+        return
+      }
+      const seat = i < hubs ? undefined : seats?.[i - hubs]
+      if (seat) {
+        x[i] = x[root]! + seat.x * this.wide ** 0.45
+        y[i] = y[root]! + seat.y / this.wide ** 0.45
         return
       }
       const angle = n++ * turn,
@@ -403,8 +438,25 @@ export class Physics {
   }
   /** Dots sink to the ring around their hubs, and hubs keep their distance from the one in the middle. */
   private hang(flat: number, steep: number, down: number) {
-    const { count, on, push, mass, radius, x, y, ax, ay, hubs, root, arms } = this
+    const { count, on, push, mass, radius, x, y, ax, ay, hubs, root, arms, seats } = this
     for (let i = hubs; i < count; i++) {
+      const seat = seats?.[i - hubs]
+      if (seat) {
+        // The way to it is as long as it looks, so the picture is as wide as its window.
+        const by = settles * down * push[i]!
+        ax[i]! += by * flat * (x[root]! + seat.x / Math.sqrt(flat) - x[i]!)
+        ay[i]! += by * steep * (y[root]! + seat.y / Math.sqrt(steep) - y[i]!)
+        // Its friends pull it along, but never onto the hub.
+        const dx = x[i]! - x[root]!,
+          dy = y[i]! - y[root]!,
+          d = Math.hypot(dx, dy) || 0.01,
+          near = radius[root]! + ring + radius[i]! - d
+        if (near > 0) {
+          ax[i]! += (keeps * near * dx) / d
+          ay[i]! += (keeps * near * dy) / d
+        }
+        continue
+      }
       const own = on[i]!
       for (const h of own) {
         const dx = x[h]! - x[i]!,

@@ -7,11 +7,13 @@ use crate::{
     places::{Map, ALL},
     state::Index,
     text::{cut, lead, slug, title_of, words},
+    uses::{text, when, Trail},
 };
 use chrono::{DateTime, Utc};
 use fledgent_clients::Client;
 use regex::Regex;
 use serde::Deserialize;
+use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
@@ -67,6 +69,32 @@ impl Own for Codex {
         text: &str,
     ) -> Option<(String, String)> {
         Some((name(title, Utc::now()), compose(folder, kind, title, text)))
+    }
+    fn signs(&self) -> [&'static [&'static str]; 2] {
+        [&["_call\""], &["\"session_meta\"", "\"turn_context\""]]
+    }
+    fn row(&self, trail: &mut Trail, row: &Value) {
+        let p = &row["payload"];
+        let dir = text(p, "cwd");
+        match (text(row, "type"), text(p, "type")) {
+            // A log that was forked repeats the header of the session that it came from.
+            ("session_meta", _) if trail.session.is_empty() => {
+                (trail.session, trail.dir) = (text(p, "id").to_owned(), dir.to_owned());
+            }
+            ("turn_context", _) if !dir.is_empty() => trail.dir = dir.to_owned(),
+            ("response_item", "custom_tool_call") => {
+                trail.calls(text(p, "call_id"), when(row), text(p, "name"), &p["input"]);
+            }
+            ("response_item", "function_call") => {
+                let given = text(p, "arguments");
+                let input = serde_json::from_str(given).unwrap_or_else(|_| given.into());
+                trail.calls(text(p, "call_id"), when(row), text(p, "name"), &input);
+            }
+            ("response_item", "local_shell_call") => {
+                trail.calls(text(p, "call_id"), when(row), "shell", &p["action"]);
+            }
+            _ => {}
+        }
     }
 }
 struct Known;

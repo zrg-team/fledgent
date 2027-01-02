@@ -138,6 +138,7 @@ export const memory = {
   asList: 'List',
   asGraph: 'Graph',
   arrange: 'Grouped by',
+  by_use: 'Use',
   by_place: 'Projects',
   by_client: 'Clients',
   by_kind: 'Kinds',

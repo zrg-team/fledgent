@@ -11,6 +11,7 @@ import {
 import type { GraphBoard } from '../../components/graph/board'
 import { useRows } from '../../lib/useRows'
 import { MemoryRow, type Shown } from './MemoryRow'
+import type { Used } from './use/model'
 
 /** The height of a row, and of the name of a part that stays above them, see memory.css. */
 const high = 56,
@@ -29,6 +30,7 @@ export function MemoryList({
   colors,
   mixed,
   better,
+  used,
   open,
   aside,
   children,
@@ -47,6 +49,8 @@ export function MemoryList({
   mixed: boolean
   /** When Fledgent has improved some of them lately. */
   better?: ReadonlyMap<string, number>
+  /** Each row says how often it was opened. Missing where the list is about something else. */
+  used?: Used
   open: (id: string) => void
   /** Beside the name of the first part. */
   aside?: ReactNode
@@ -112,7 +116,7 @@ export function MemoryList({
           key={part.id}
           part={part}
           aside={!n && aside}
-          {...{ projects, nameOf, chosen, added, colors, mixed, better, open }}
+          {...{ projects, nameOf, chosen, added, colors, mixed, better, used, open }}
         />
       ))}
       {children}
@@ -130,6 +134,7 @@ function Rows({
   colors,
   mixed,
   better,
+  used,
   open,
 }: {
   projects: View[]
@@ -141,6 +146,8 @@ function Rows({
   colors?: ReadonlyMap<string, string>
   mixed: boolean
   better?: ReadonlyMap<string, number>
+  /** Each row says how often it was opened. Missing where the list is about something else. */
+  used?: Used
   open: (id: string) => void
 }) {
   const keys = useMemo(() => list.map((m) => m.id), [list])
@@ -175,6 +182,7 @@ function Rows({
             chosen={m.id === chosen}
             added={m.id === added}
             better={better?.get(m.id)}
+            times={used && (used.of.get(m.id)?.reads ?? 0)}
             open={open}
           />
         ))}
