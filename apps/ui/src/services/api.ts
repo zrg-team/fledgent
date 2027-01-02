@@ -259,8 +259,20 @@ const looks = {
 export let running: typeof looks = looks
 
 /** The files that each client reads by itself when it starts in the folder of an agent. */
-export const guides = async (id: string): Promise<Guides> =>
-  demo ? sample.sampleGuides(id) : ask<Guides>({ op: 'guides', id })
+export const guides = async (id: string, project?: boolean): Promise<Guides> =>
+  demo
+    ? {
+        ...sample.sampleGuides(id),
+        book: project
+          ? {
+              gaps: sample.sampleSync(id).gaps,
+              history: sample.sampleHistory(id),
+              common: sample.sampleCommon(id),
+              additions: {},
+            }
+          : undefined,
+      }
+    : ask<Guides>({ op: 'guides', id, project })
 
 /** The files of a project beside the database, and where they say something else. */
 export const written = async (id: string, act?: WrittenAsk['act']): Promise<WrittenFiles> =>

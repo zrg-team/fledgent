@@ -2,6 +2,8 @@
 //! do not have in common, and solves it without changing a file. docs/plans/CLIENT-SYNC.md has the
 //! rules and the reasons.
 mod agreed;
+mod book;
+pub use book::GuideDecisions;
 mod guides;
 pub use guides::is_about;
 mod memory;
@@ -262,14 +264,15 @@ impl Service {
         let programs = self.programs()?;
         let here = Client::ALL.iter().copied().filter(|c| programs.contains_key(c.name()));
         let clients: Vec<Client> = here.collect();
-        if clients.len() < 2 {
+        let readers = if book::scoped(a) { book::participants(a) } else { clients.clone() };
+        if clients.len() < 2 && readers.len() < 2 {
             return Ok((Look { clients, ..Look::default() }, known.clone()));
         }
         let world = &self.world;
         // The skills are read by another program, so nobody waits for one after the other.
         let (read, skills) = std::thread::scope(|s| {
             let skills = s.spawn(|| skills::look(world, a, &clients));
-            let read = guides::Read::new(world, &a.root, &clients, known);
+            let read = guides::Read::new(world, &a.root, &readers, known);
             (read, skills.join().expect("nothing in it can panic"))
         });
         let mut gaps = read.gaps(&a.root);
@@ -278,21 +281,7 @@ impl Service {
         let (servers, reached) = servers::gaps(world, a, &clients);
         gaps.extend(servers);
         let same = read.found.same + skills.same + reached;
-        let sync = a.sync.clone().unwrap_or_default();
-        // Without a rule it says what the usual one would do, so that a page can show it at once.
-        let rule = sync.rule.unwrap_or(Rule::Newer);
-        for gap in &mut gaps {
-            gap.fate = gap.fate(rule);
-            if gap.choice {
-                let by = |rule: Rule| Some((rule.name(), decide(rule, &gap.sides)?));
-                gap.by = Rule::all().filter_map(by).collect();
-            }
-            if sync.left.iter().flatten().any(|id| *id == gap.id) {
-                gap.status = Status::Left;
-            } else if sync.solved.iter().flatten().any(|s| s.id == gap.id) {
-                gap.status = Status::Solved;
-            }
-        }
+        book::annotate(a, &mut gaps);
         Ok((Look { clients, same, gaps }, read.found.agreed))
     }
     /// Solves these, or everything that is safe. With a rule, it is also what the rule can decide.
@@ -344,9 +333,16 @@ impl Service {
         kept.map_or_else(|| a.clone(), |(next, _)| next)
     }
     /// What differs later is settled by this rule, or waits for the user.
-    fn sync_auto(&self, a: &Agent, rule: Option<Rule>) -> Res<()> {
+    fn sync_auto(&self, a: &Agent, rule: Option<Rule>, project: Option<bool>) -> Res<()> {
         self.change_sync(a, |x| {
-            x.sync.get_or_insert_default().rule = rule;
+            let sync = x.sync.get_or_insert_default();
+            sync.rule = rule;
+            if project == Some(true) {
+                sync.project_guides = Some(true);
+                if let Some(rule) = rule {
+                    book::enable(&self.world, x, rule)?;
+                }
+            }
             x.event("syncAuto", if rule.is_some() { "on" } else { "off" });
             Ok(())
         })
@@ -418,7 +414,8 @@ impl Service {
         let mut told = Told::default();
         if has(Area::Instructions) {
             // Who has changed something does not matter any more.
-            let read = guides::Read::new(&self.world, &a.root, &clients, &BTreeSet::new());
+            let readers = if book::scoped(a) { book::participants(a) } else { clients.clone() };
+            let read = guides::Read::new(&self.world, &a.root, &readers, &BTreeSet::new());
             told.whole = read.told(&a.root, client, solved, ROOM);
             told.short = read.told(&a.root, client, solved, 0);
         }
@@ -530,7 +527,7 @@ impl Service {
         match r {
             Request::SyncSolve { picks, rest } => return self.sync_solve(a, picks, rest),
             Request::SyncUndo { gaps } => self.sync_undo(a, &gaps)?,
-            Request::SyncAuto { rule } => self.sync_auto(a, rule)?,
+            Request::SyncAuto { rule, project } => self.sync_auto(a, rule, project)?,
             Request::SyncLeave { gap, back } => self.sync_leave(a, &gap, back == Some(true))?,
             _ => {}
         }

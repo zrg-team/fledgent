@@ -419,6 +419,8 @@ pub struct SyncState {
     pub left: Option<Vec<String>>,
     /// The clients that were on this computer when something was solved.
     pub among: Option<Vec<Client>>,
+    /// Guide sync follows this folder's recorded sessions.
+    pub project_guides: Option<bool>,
     /// What differs later is settled by this rule when a session starts. Without one it waits.
     pub rule: Option<Rule>,
 }

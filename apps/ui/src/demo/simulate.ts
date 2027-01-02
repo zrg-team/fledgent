@@ -595,7 +595,22 @@ export function simulate(r: Request) {
       if (row) row.enabled = r.enabled
     }
     if (r.op === 'instructions') {
-      stack.push(structuredClone({ policy: a.policy, usage: a.usage }))
+      if (r.decisions) {
+        const { picks, separate, reopen } = r.decisions
+        if (picks.length) settleSample(a, { op: 'syncSolve', id: a.id, version: a.version, picks })
+        for (const gap of [...separate, ...reopen]) {
+          if (a.sync?.solved) a.sync.solved = a.sync.solved.filter((s) => s.id !== gap)
+          settleSample(a, {
+            op: 'syncLeave',
+            id: a.id,
+            version: a.version,
+            gap,
+            back: reopen.includes(gap),
+          })
+        }
+      }
+      if ((a.policy.instructions ?? '') !== r.text)
+        stack.push(structuredClone({ policy: a.policy, usage: a.usage }))
       a.rev++
       if (r.text) a.policy.instructions = r.text
       else delete a.policy.instructions
@@ -693,6 +708,9 @@ function catchUp(a: View) {
   advance(a, () => stack.push(structuredClone({ policy: a.policy, usage: a.usage })))
   undo.set(a.id, stack)
   a.canUndo = !!stack.length
+}
+export function sampleHistory(id: string) {
+  return [...new Set((undo.get(id) ?? []).map((s) => s.policy.instructions ?? '').reverse())]
 }
 export function sampleSync(id: string) {
   return alikeSample(structuredClone(db!.agents.find((a) => a.id === id)!))

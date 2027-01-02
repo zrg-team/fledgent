@@ -464,6 +464,20 @@ impl Store {
         .execute(params![id, UNDO_LIMIT as i64])?;
         Ok(())
     }
+    /// Restore only the authored Markdown. Policy checkpoints also contain unrelated skills and rules.
+    pub fn instruction_history(&self, a: &Agent) -> Res<Vec<String>> {
+        let mut seen = HashSet::from([a.policy.instructions.clone().unwrap_or_default()]);
+        let mut query=self.sql("SELECT coalesce(json_extract(body,'$.instructions'),'') FROM undo WHERE agent=? ORDER BY step DESC")?;
+        let mut rows = query.query([&a.id])?;
+        let mut history = vec![];
+        while let Some(row) = rows.next()? {
+            let text: String = row.get(0)?;
+            if seen.insert(text.clone()) {
+                history.push(text);
+            }
+        }
+        Ok(history)
+    }
     pub fn can_undo(&self, a: &Agent) -> Res<bool> {
         Ok(!a.undo.is_empty()
             || self

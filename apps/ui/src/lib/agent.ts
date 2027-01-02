@@ -1,5 +1,7 @@
 import { type Snapshot, type View, clients, loadsOnDemand } from '@fledgent/contracts'
 
+export const projectClients = (a: Pick<View, 'scan'>) => clients.filter((c) => a.scan.totals[c] > 0)
+
 export function total(a: View) {
   return clients.reduce((t, k) => t + a.scan.totals[k], 0)
 }

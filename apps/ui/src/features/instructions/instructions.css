@@ -1,0 +1,410 @@
+/* The editor inherits the typography, focus and selection tools from Team and Tasks. */
+.igPage {
+  width: 100%;
+  max-width: 940px;
+  justify-self: center;
+  padding: clamp(12px, 3cqh, 30px) clamp(0px, 4cqw, 48px) 20px;
+  color: var(--body);
+  min-width: 0;
+}
+.igPage h1 {
+  font-size: clamp(23px, 3.7cqw, 34px);
+  letter-spacing: -0.04em;
+  font-weight: 660;
+  color: var(--ink);
+  line-height: 1.26;
+  margin: 0;
+}
+.igFlex,
+.igTools,
+.igName,
+.igRow,
+.igFaces,
+.igSegment,
+.igHead small,
+.igPanel .link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.igFlex,
+.igTools {
+  flex-wrap: wrap;
+  gap: 9px 14px;
+}
+.igFlex {
+  justify-content: space-between;
+}
+.igPage small,
+.igPanel small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.igPage .btn,
+.igPanel .btn {
+  white-space: normal;
+  min-height: 32px;
+  height: auto;
+  padding-block: 7px;
+}
+.igPage .btn[data-active='true'],
+.igPage .igPreview {
+  background: var(--soft);
+  color: var(--accent);
+}
+.igPage .igPreview {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.igPage .igPreview:is(:hover, [aria-expanded='true']) {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.igAccess {
+  margin-top: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hair2);
+}
+.igName,
+.igRow,
+.igHead,
+.igPanel .link {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.igName,
+.igRow {
+  color: var(--body);
+  text-align: left;
+}
+button.igName {
+  padding-block: 5px;
+}
+.igName svg,
+.igHead svg,
+.igRow svg,
+.igPanel .link svg,
+.igSegment svg,
+.igTools svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+button.igName:hover,
+.igRow:hover {
+  color: var(--accent);
+}
+.igAccess .pick {
+  background: none;
+  box-shadow: none;
+  padding: 0 5px;
+}
+.igAccess .pick:hover,
+.igAccess .pick[aria-expanded='true'] {
+  background: var(--hov);
+}
+.igFaces {
+  gap: 0;
+}
+.igFaces .clientLogo {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hair2);
+}
+.igFaces .clientLogo + .clientLogo {
+  margin-left: -3px;
+}
+.igHead {
+  margin: 10px 0 15px;
+  color: var(--muted);
+}
+.igHead strong {
+  font-weight: 540;
+}
+.igHead .igTools {
+  gap: 2px;
+}
+.igHead small {
+  margin-right: 4px;
+}
+.igHead small svg,
+.igGood {
+  color: var(--accent);
+}
+.igEditor {
+  font-size: 15.5px;
+  line-height: 1.65;
+  margin: 0 0 18px;
+}
+.igEditor .editTextBox .ProseMirror[data-empty='true'] {
+  min-height: 4lh;
+}
+.igPage .igWarn,
+.igPanel .igWarn {
+  color: var(--caution);
+}
+.igPage .igReceipt {
+  background: var(--soft);
+  color: var(--accent);
+  padding: 8px 12px;
+  border-radius: 9px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.igRows {
+  margin-top: 15px;
+}
+.igRow {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 4px;
+  border-top: 1px solid var(--hair);
+  gap: 10px;
+  min-width: 0;
+}
+.igRow > span {
+  flex: none;
+  max-width: calc(100% - 56px);
+}
+.igRow > small {
+  min-width: 0;
+}
+.igRow > svg:last-child {
+  margin-left: auto;
+}
+.igPage footer {
+  padding-top: 9px;
+  border-top: 1px solid var(--hair);
+}
+.igPage footer button {
+  color: var(--muted);
+  font-size: 12px;
+}
+.igPanel {
+  font-size: 13px;
+  line-height: 1.55;
+  gap: 14px;
+  container: ig / inline-size;
+}
+.igPanel h2 {
+  font-size: 18px;
+  font-weight: 640;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.igPanel h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+.igPanel p,
+.igPanel pre,
+.igCommon pre {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  margin: 0;
+}
+.igPanel pre,
+.igCommon pre {
+  font: 12.5px/1.6 var(--mono);
+  color: var(--body);
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--inset);
+}
+.igPanel summary,
+.igCommon summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 530;
+}
+.igPanel details > summary + *,
+.igCommon pre {
+  margin-top: 8px;
+}
+.igCommon {
+  margin-bottom: 16px;
+  border-left: 2px solid var(--hair2);
+  padding-left: 14px;
+}
+.igCommon summary {
+  color: var(--muted);
+}
+.igCommon pre {
+  max-height: 14lh;
+  overflow: auto;
+  font-family: inherit;
+  font-size: 14px;
+  background: none;
+  padding: 0;
+}
+.igPanel .igWording details summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.igPanel .igWording details summary::after {
+  content: '⌄';
+}
+.igPanel .igWording details[open] summary::after {
+  transform: rotate(180deg);
+}
+.igPanel .igWording details[open] {
+  max-height: 180px;
+  overflow: auto;
+}
+.igPanel .igRow {
+  border: 1px solid var(--hair2);
+  border-radius: 10px;
+  padding: 10px;
+  align-items: flex-start;
+}
+.igRow span small {
+  display: block;
+  margin-top: 4px;
+}
+.igCard,
+.igWording,
+.igSide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  min-width: 0;
+}
+.igCard {
+  border-radius: 12px;
+  padding: 12px;
+  border: 1px solid var(--hair2);
+  background: var(--rest);
+}
+.igSide + .igSide {
+  padding-top: 12px;
+  border-top: 1px solid var(--hair2);
+}
+.igSide .btn {
+  justify-self: start;
+}
+.igWording mark {
+  color: var(--ink);
+  background: var(--caution-soft);
+  border-radius: 3px;
+}
+.igWording .igName {
+  font-weight: 550;
+  color: var(--ink);
+}
+.igPanel .btn,
+.igPanel .igName,
+.igPanel small,
+.igPanel summary,
+.igPanel strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.igPanel select {
+  max-width: 100%;
+}
+.igPanel .igPick {
+  max-width: 100%;
+  height: auto;
+  min-height: 34px;
+}
+.igPanel .igPick > .cut {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.4;
+}
+.igCompare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 7px;
+}
+.igCompare .iconBtn {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  transform: rotate(90deg);
+}
+.igSegment {
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--rest);
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.igSegment > button {
+  flex: 1 1 90px;
+  min-width: 0;
+  gap: 6px;
+  line-height: 1.4;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 7px 5px;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  align-self: stretch;
+  white-space: normal;
+}
+.igSegment > button[aria-pressed='true'],
+.igSegment > button[aria-pressed='false'] + .igPick {
+  color: var(--accent);
+  background: var(--soft);
+}
+.igSegment button:hover {
+  background: var(--hov);
+}
+.igPanel .igInput {
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: var(--soft);
+}
+.igInput pre {
+  max-height: 32vh;
+  overflow: auto;
+}
+.igMessage {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+}
+.igMessage pre {
+  background: none;
+  padding: 4px 0;
+}
+@container stage (max-width:550px) {
+  .igPage {
+    padding-inline: 8px;
+  }
+  .igEditor {
+    font-size: 14.5px;
+  }
+  .igAccess > .igTools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .igHead {
+    gap: 4px;
+  }
+  .igHead small svg,
+  .igRow > small {
+    display: none;
+  }
+}
+@container stage (max-width:330px) {
+  .igFaces {
+    display: none;
+  }
+  .igPage .igPreview {
+    width: 100%;
+  }
+}

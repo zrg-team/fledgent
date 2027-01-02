@@ -51,6 +51,15 @@ const projects: Record<string, GuideFile[]> = {
 }
 
 /** The files with instructions in the sample projects. */
+export function sampleCommon(id: string) {
+  const sources = projects[id] ?? []
+  if (sources.length < 2) return []
+  return sources[0].text
+    .split('\n')
+    .filter((line) => line.startsWith('- ') && sources.every((f) => f.text.includes(line)))
+    .map((s) => s.slice(2))
+}
+
 export function sampleGuides(id: string): Guides {
   const own = projects[id] ?? []
   return {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Client } from './clients'
+import type { Mismatch } from './sync'
 
 /** Every session starts with this text, so it stays short. */
 export const maxInstructions = 6000
@@ -35,9 +36,17 @@ export type GuideFile = {
   /** The start of it. Empty for an address, which only the client opens. */
   text: string
 }
+export type InstructionBook = {
+  gaps: Mismatch[]
+  scheduled?: { id: string; side: string }[]
+  common: string[]
+  history: string[]
+  additions: Partial<Record<Client, string>>
+}
 export type Guides = {
+  book?: InstructionBook
   files: GuideFile[]
   /** Clients that find no text of their own in the project. */
   without: Client[]
 }
-export type GuideAsk = { op: 'guides'; id: string }
+export type GuideAsk = { op: 'guides'; id: string; project?: boolean }

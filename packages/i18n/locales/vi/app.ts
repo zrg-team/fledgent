@@ -49,6 +49,8 @@ export const app: Translated<'app'> = {
   tab_features: 'Bật hoặc tắt các phần tùy chọn của dự án',
   tab_skills: 'Quản lý các skill của dự án',
   tab_mcp: 'Quản lý máy chủ và công cụ MCP',
+  tab_instructions: 'Viết hướng dẫn dự án và so sánh các client',
+  page_instructions: 'Hướng dẫn',
   tab_agentApps: 'Xem các ứng dụng đã thêm',
   tab_productivity: 'So sánh phiên, kết quả kiểm tra và công việc theo trình chạy',
   tab_costs: 'Xem mức sử dụng và chi phí',

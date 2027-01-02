@@ -587,7 +587,13 @@ impl Service {
                 let service = String::deserialize(&raw["service"]).map_err(fault)?;
                 return told(&sign_in_line(&self.world, client, &service)?);
             }
-            "guides" => return told(&guides(&self.world, &self.agent(&id)?.root)),
+            "guides" => {
+                let a = self.agent(&id)?;
+                if raw["project"] == true {
+                    return told(&self.instruction_book(&a)?);
+                }
+                return told(&guides(&self.world, &a.root));
+            }
             "syncLook" => {
                 let a = self.agent(&id)?;
                 // With a rule for them, what has come since is settled already when it is shown.

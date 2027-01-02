@@ -26,6 +26,7 @@
 @import './nodes.css';
 @import './map.css';
 @import './guides.css';
+@import '../features/instructions/instructions.css';
 @import './flow.css';
 @import './report.css';
 @import '../features/productivity/productivity.css';

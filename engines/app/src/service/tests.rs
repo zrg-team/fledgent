@@ -158,6 +158,55 @@ fn a_change_needs_the_version_that_the_user_has_seen() {
     assert!(h.app.apply(json!({ "op": "nothing" })).is_err());
 }
 #[test]
+fn project_instructions_are_scoped_and_restore_only_the_text() {
+    let h = home("instructions-page");
+    let file = h.desk.write("shop/CLAUDE.md", "Use npm for development.\n\nRun checks first.");
+    h.desk.write("shop/AGENTS.md", "Use yarn for development.\n\nRun checks first.");
+    let page = || h.app.instruction_book(&h.agent()).unwrap();
+    assert!(page()["files"].as_array().unwrap().is_empty());
+    h.ask("instructions", json!({"text":"One","previous":""})).unwrap();
+    h.ask("instructions", json!({"text":"Two","previous":"One"})).unwrap();
+    assert_eq!(page()["book"]["history"][0], "One");
+    assert_eq!(
+        h.problem("instructions", json!({"text":"Overwrite","previous":"One"})),
+        "versionChanged"
+    );
+    h.change(|a| {
+        a.scan.totals[Client::Claude] = 1.;
+        a.scan.totals[Client::Codex] = 2.;
+    });
+    let data = page();
+    assert!(data["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|f| !f["clients"].as_array().unwrap().contains(&json!("opencode"))));
+    let gap = &data["book"]["gaps"][0];
+    let id = &gap["id"];
+    let side = &gap["sides"][0]["key"];
+    let choose = json!({"picks":[{"gap":id,"side":side}],"separate":[],"reopen":[]});
+    h.ask("instructions", json!({"text":"Two","previous":"Two","decisions":choose})).unwrap();
+    assert_eq!(page()["book"]["gaps"][0]["status"], "solved");
+    assert_eq!(page()["book"]["additions"]["codex"], h.app.told(&h.agent(), Client::Codex).whole);
+    h.ask("instructions", json!({"text":"One","previous":"Two"})).unwrap();
+    assert_eq!(page()["book"]["gaps"][0]["status"], "solved");
+    let apart = json!({"picks":[],"separate":[id],"reopen":[]});
+    h.ask("instructions", json!({"text":"One","decisions":apart})).unwrap();
+    h.ask("syncAuto", json!({"rule":"claude","project":true})).unwrap();
+    assert_eq!(page()["book"]["gaps"][0]["status"], "left");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "Use npm for development.\n\nRun checks first."
+    );
+    std::fs::write(file, "Everything has changed.").unwrap();
+    assert_eq!(
+        h.problem("instructions", json!({"text":"Stale","decisions":choose})),
+        "syncChanged"
+    );
+    assert_eq!(h.agent().policy.instructions.as_deref(), Some("One"));
+}
+
+#[test]
 fn instructions_can_be_taken_back() {
     let h = home("instructions");
     h.ask("instructions", json!({ "text": "Use tabs." })).unwrap();

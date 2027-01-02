@@ -4,7 +4,7 @@ import type { Ctx } from '../../app/context'
 import { ClientPicker } from '../../components/ClientPicker'
 import { Modal } from '../../components/Modal'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
+import { guidePlacement, names } from '../../lib/clients'
 import { clientsHere } from '../../lib/here'
 import { demo, teamRequest } from '../../services/api'
 
@@ -19,7 +19,10 @@ function sections(text: string) {
       const tag = /^\[(Always|Team member|Project instructions|Project memory|Member memory)\]$/.exec(
         line.trimEnd(),
       )
-      if (tag || /^(?:(?:Project|Member) skill |Teammates:|MCP (?:via Freehand|servers on demand):)/.test(line)) {
+      if (
+        tag ||
+        /^(?:(?:Project|Member) skill |Teammates:|MCP (?:via Freehand|servers on demand):)/.test(line)
+      ) {
         if (pending) rows.push(pending)
         pending = ''
         if (tag) closing = '[/' + tag[1] + ']'
@@ -58,14 +61,7 @@ export function Told({ ctx, m, close }: { ctx: Ctx; m: TeamMember; close: () => 
   const [client, choose] = useState<Client>(m.client ?? ctx.a.client)
   const [text, set] = useState('')
   const guide = clientFacts[client].guide
-  const placement =
-    guide.delivery === 'file'
-      ? t('team.deliveryFile')
-      : guide.delivery === 'append'
-        ? t('team.deliveryAppend')
-        : guide.delivery === 'developer'
-          ? t('team.deliveryDeveloper')
-          : t('team.exact')
+  const placement = guidePlacement(client, t)
   const projectFile = guide.names.length ? (
     <div className="edge">
       <b>{guide.names.join(' · ')}</b>

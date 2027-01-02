@@ -3,6 +3,17 @@ import type { Translator } from '@fledgent/i18n'
 
 /** Product names are the same in every language. */
 export const names = each((c) => clientFacts[c].name)
+/** Placement in the launch profile, shared by Team and project instructions. */
+export function guidePlacement(c: Client, t: Translator) {
+  const { delivery } = clientFacts[c].guide
+  return delivery === 'file'
+    ? t('team.deliveryFile')
+    : delivery === 'append'
+      ? t('team.deliveryAppend')
+      : delivery === 'developer'
+        ? t('team.deliveryDeveloper')
+        : t('guides.own')
+}
 export const namesOf = (list: readonly Client[]) => list.map((c) => names[c])
 /** For a sentence that has to name them all, with `fmt.list`. */
 export const allNames = namesOf(clients)

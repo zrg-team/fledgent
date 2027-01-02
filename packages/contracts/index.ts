@@ -51,6 +51,7 @@ import {
   type MemoryReply,
 } from './memory'
 import {
+  GuideDecisions,
   SyncAuto,
   SyncLeave,
   SyncSolve,
@@ -691,7 +692,15 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('syncAuto'), ...ref, ...SyncAuto }).strict(),
   z.object({ op: z.literal('setUp'), ...ref, ...SetUp }).strict(),
   /** An empty text takes them away. */
-  z.object({ op: z.literal('instructions'), ...ref, text: Instructions }).strict(),
+  z
+    .object({
+      op: z.literal('instructions'),
+      ...ref,
+      text: Instructions,
+      previous: Instructions.optional(),
+      decisions: GuideDecisions.optional(),
+    })
+    .strict(),
   z.object({ op: z.literal('install'), ...ref, client: Client }).strict(),
   // `auto`: the app reads the history by itself because the agent was opened.
   z.object({ op: z.literal('scan'), ...ref, source, auto: z.boolean().optional() }).strict(),

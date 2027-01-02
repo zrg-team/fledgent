@@ -25,6 +25,10 @@ const Features = part(
   () => warm('free'),
 )
 // Few visits lead to these, and the first page is there sooner without them.
+const Instructions = part(
+  () => import('../features/instructions/Instructions').then((m) => m.Instructions),
+  'instructions',
+)
 const Settings = part(() => import('../features/settings/Settings').then((m) => m.Settings), 'settings')
 const Activity = part(() => import('../features/activity/Activity').then((m) => m.Activity), 'log')
 const Studio = part(() => import('../features/studio/Studio').then((m) => m.Studio), 'studio')
@@ -49,6 +53,7 @@ export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
   documents: Documents,
   library: Library,
   skills: Skills,
+  instructions: Instructions,
   mcp: Mcp,
   features: Features,
   agentApps: AgentApps,

@@ -12,6 +12,7 @@ import {
   History,
   LayoutDashboard,
   ListChecks,
+  ScrollText,
   Settings,
   Sprout,
   SquareTerminal,
@@ -41,6 +42,7 @@ export const tabGroups = [
   {
     name: 'resources',
     tabs: [
+      ['instructions', ScrollText],
       ['mcp', Cable],
       ['skills', GraduationCap],
       ['results', FileCheck],

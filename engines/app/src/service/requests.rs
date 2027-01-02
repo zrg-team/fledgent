@@ -430,7 +430,14 @@ impl Service {
                 auto_refresh(world, x);
             }
             Request::SetIcon { icon } => x.icon = icon.filter(|icon| !icon.is_null()),
-            Request::Instructions { text } => {
+            Request::Instructions { text, previous, decisions } => {
+                let current = x.policy.instructions.as_deref().unwrap_or_default();
+                if previous.as_deref().is_some_and(|p| p != current) {
+                    return Err(fault!("versionChanged"));
+                }
+                if let Some(changes) = decisions {
+                    self.review_guides(x, changes)?;
+                }
                 if text == x.policy.instructions.as_deref().unwrap_or_default() {
                     return Ok(());
                 }

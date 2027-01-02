@@ -1,6 +1,9 @@
 //! What the interface can ask and change. `packages/contracts` has the rules, and `schema` checks
 //! them before anything gets here.
-use super::{setup::SetUp, sync::Pick};
+use super::{
+    setup::SetUp,
+    sync::{GuideDecisions, Pick},
+};
 use crate::{
     clients::dialog::Answer,
     schema,
@@ -416,6 +419,8 @@ pub enum Request {
     },
     Instructions {
         text: String,
+        previous: Option<String>,
+        decisions: Option<GuideDecisions>,
     },
     OnDemand {
         enabled: bool,
@@ -458,6 +463,7 @@ pub enum Request {
     },
     SyncAuto {
         rule: Option<Rule>,
+        project: Option<bool>,
     },
     SetUp(SetUp),
     Rollback,

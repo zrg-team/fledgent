@@ -29,7 +29,7 @@ test('the project groups keep one searchable tab for each page', async () => {
   const groups = Object.fromEntries(tabGroups.map(({ name, tabs }) => [name, ids(tabs)]))
   assert.deepEqual(groups.projectActivity, ['home', 'running', 'agentTerminals'])
   assert.deepEqual(groups.collaboration, ['tasks', 'team'])
-  assert.deepEqual(groups.resources, ['mcp', 'skills', 'results', 'files'])
+  assert.deepEqual(groups.resources, ['instructions', 'mcp', 'skills', 'results', 'files'])
   assert.deepEqual(groups.enhance, ['memory', 'grown', 'features'])
   assert.deepEqual(groups.projectApps, ['agentApps'])
   assert.deepEqual(groups.tracking, ['productivity', 'costs', 'storage'])

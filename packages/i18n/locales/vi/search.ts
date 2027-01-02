@@ -42,7 +42,8 @@ export const search: Translated<'search'> = {
   words_projects: 'agent, thư mục, repo',
   words_terminals: 'terminals, hội thoại, trò chuyện, chat, lịch sử, tiếp tục',
   words_apps: 'có sẵn, mẫu, app',
-  words_machineProductivity: 'mức dùng, hiệu suất, chất lượng, năng suất, trình chạy, harness, phiên, kiểm tra, agent, client, việc đã xong',
+  words_machineProductivity:
+    'mức dùng, hiệu suất, chất lượng, năng suất, trình chạy, harness, phiên, kiểm tra, agent, client, việc đã xong',
   words_machineCosts: 'mức dùng, token, giá, hạn mức, gói, thuê bao',
   words_machineStorage: 'dung lượng, ổ đĩa, dọn dẹp, nén, xóa phiên',
   words_machineMemory: 'ghi chú, ghi nhớ, kiến thức',
@@ -62,8 +63,10 @@ export const search: Translated<'search'> = {
     'Freehand, Bash, công cụ có sẵn, tối ưu MCP & Skill, khi cần, ngữ cảnh, token, máy chủ, skill',
   words_skills: 'kỹ năng, chợ, cài đặt skill',
   words_mcp: 'máy chủ, công cụ, kết nối, tích hợp',
+  words_instructions: 'quy tắc, đồng bộ, lời nhắc',
   words_agentApps: 'có sẵn, mẫu, app',
-  words_productivity: 'mức dùng, hiệu suất, chất lượng, năng suất, trình chạy, harness, phiên, kiểm tra, agent, client, việc đã xong',
+  words_productivity:
+    'mức dùng, hiệu suất, chất lượng, năng suất, trình chạy, harness, phiên, kiểm tra, agent, client, việc đã xong',
   words_costs: 'mức dùng, token, giá',
   words_storage: 'dung lượng, ổ đĩa, dọn dẹp, nén, xóa phiên',
   words_log: 'sự kiện, lịch sử, thay đổi',

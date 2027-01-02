@@ -49,7 +49,12 @@ pub struct Read {
 }
 impl Read {
     pub fn new(world: &World, root: &str, clients: &[Client], agreed: &BTreeSet<String>) -> Self {
-        let sources = sources(world, root);
+        let mut sources = sources(world, root);
+        sources.retain_mut(|s| {
+            s.clients.retain(|c| clients.contains(c));
+            s.stops = s.stops.filter(|(c, _)| clients.contains(c));
+            !s.clients.is_empty()
+        });
         let texts: Vec<Text> = sources
             .iter()
             .map(|s| Text {
@@ -62,6 +67,50 @@ impl Read {
         let found =
             compare(&Asked { texts: &texts, clients, names: &names(), only: &is_about, agreed });
         Read { sources, found }
+    }
+    /// Text already shared by the project files needs no extra injection into a session.
+    pub fn common(&self, clients: &[Client]) -> Vec<&str> {
+        if clients.len() < 2 {
+            return vec![];
+        }
+        let mut seen = std::collections::BTreeMap::<&str, BTreeSet<Client>>::new();
+        let mut out = vec![];
+        for (file, units) in self.sources.iter().zip(&self.found.units) {
+            if !file.project {
+                continue;
+            }
+            for u in units {
+                let has = seen.entry(&u.key).or_default();
+                if has.len() == clients.len() {
+                    continue;
+                }
+                has.extend(file.clients.iter().copied());
+                if has.len() == clients.len() {
+                    out.push(u.text.as_str())
+                }
+            }
+        }
+        out
+    }
+    /// Whole-file choices still need their actual entries for the project editor.
+    /// Only include entries from the compared side, never unrelated sections of a file.
+    pub fn expand_files(&self, gaps: &mut [Mismatch]) {
+        for (gap, view) in self.found.gaps.iter().zip(gaps) {
+            if !gap.whole {
+                continue;
+            }
+            for (side, shown) in gap.sides.iter().zip(&mut view.sides) {
+                let mut seen = BTreeSet::new();
+                let entries = side
+                    .places
+                    .iter()
+                    .map(|p| self.unit(*p))
+                    .filter(|unit| seen.insert(&unit.key))
+                    .map(|unit| unit.text.as_str())
+                    .collect::<Vec<_>>();
+                shown.text = Some(entries.join("\n\n"));
+            }
+        }
     }
     fn unit(&self, p: Place) -> &Unit {
         &self.found.units[p.text][p.unit]

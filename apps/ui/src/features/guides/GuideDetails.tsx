@@ -1,4 +1,4 @@
-import { clients, maxGuideText, type GuideFile } from '@fledgent/contracts'
+import { clients, maxGuideText, type Client, type GuideFile } from '@fledgent/contracts'
 import { Brain } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { CopyLine } from '../../components/CopyLine'
@@ -10,7 +10,7 @@ import { sizeOf } from '../storage/model'
 import { shortName, whyNot } from './model'
 
 /** One file: who reads it, why another client does not, and what it says. */
-export function GuideDetails({ ctx, f }: { ctx: Ctx; f: GuideFile }) {
+export function GuideDetails({ ctx, f, audience }: { ctx: Ctx; f: GuideFile; audience?: Client[] }) {
   const { t, fmt } = useI18n()
   const link = /^https?:/.test(f.path)
   return (
@@ -19,7 +19,7 @@ export function GuideDetails({ ctx, f }: { ctx: Ctx; f: GuideFile }) {
       <h2>{shortName(f, t)}</h2>
       <CopyLine text={f.path} copy={ctx.copy} />
       <ul className="guideReaders">
-        {clientsHere(ctx.a, f.clients).map((c) => {
+        {(audience ?? clientsHere(ctx.a, f.clients)).map((c) => {
           const reads = f.clients.includes(c)
           return (
             <li key={c} data-reads={reads}>

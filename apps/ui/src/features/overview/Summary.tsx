@@ -356,7 +356,7 @@ function Resources({ ctx, whole, guides, reveal, look, autoSync }: Props) {
           ScrollText,
           t('guides.title'),
           guides && guides.files.length + Number(!!a.policy.instructions),
-          () => reveal(['instructions'], 'tool-instructions'),
+          () => go('instructions'),
         )}
       </section>
       <section>

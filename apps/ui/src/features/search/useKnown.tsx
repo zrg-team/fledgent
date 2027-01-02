@@ -30,6 +30,7 @@ import { presetIds } from '../../theme/presets'
 import { pairOf, setTheme, useTheme, type Choice } from '../../theme/store'
 import { AgentAvatar } from '../agents/AgentAvatars'
 import { appName } from '../apps/model'
+import { usualNames } from '../guides/model'
 import { allCommands } from '../library/commands'
 import { installedOf } from '../mcp/items'
 import { useTaskLocation } from '../tasks/location'
@@ -152,7 +153,9 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
         ...agentTools,
       ].map(([id, Icon]): Known => {
         const text = t(id === 'settings' ? 'app.agentSettings' : `app.page_${id}`)
-        const also = t(`search.words_${id}`)
+        const words = t(`search.words_${id}`)
+        // Somebody can look for the instructions by the name of a file that a client reads.
+        const also = id === 'instructions' ? [...usualNames, words].join(', ') : words
         return { group: 'here', key: id, face: <Icon />, text, also, run: () => go(id) }
       })
     : []

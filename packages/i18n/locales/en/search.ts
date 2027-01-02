@@ -65,8 +65,10 @@ export const search = {
     'Freehand, Bash, tools, built-in, MCP & Skills Optimization, on demand, lazy, context, tokens, servers, skills',
   words_skills: 'abilities, market, install',
   words_mcp: 'servers, tools, connections, integrations',
+  words_instructions: 'rules, sync, prompt',
   words_agentApps: 'ready-made, templates',
-  words_productivity: 'usage, performance, quality, productivity, harness, sessions, checks, agents, clients, tasks solved, review',
+  words_productivity:
+    'usage, performance, quality, productivity, harness, sessions, checks, agents, clients, tasks solved, review',
   words_costs: 'usage, tokens, prices',
   words_storage: 'disk space, clean up, compress, delete sessions',
   words_log: 'events, history, changes',

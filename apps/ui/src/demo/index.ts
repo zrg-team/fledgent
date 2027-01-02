@@ -3,7 +3,7 @@ export { sampleMachine } from './apps'
 export { sampleSignedIn, sampleSignInLine } from './get'
 export { sampleNearby } from './documents'
 export { sampleFinder } from './find'
-export { sampleGuides } from './guides'
+export { sampleGuides, sampleCommon } from './guides'
 export { sampleWritten } from './written'
 export { sampleLive, sampleRunning } from './live'
 export { sampleDetail, sampleMarket, sampleNotes } from './market'
@@ -16,6 +16,7 @@ export {
   sampleFound,
   sampleLook,
   sampleSync,
+  sampleHistory,
   sampleTests,
   sampleUsage,
   simulate,

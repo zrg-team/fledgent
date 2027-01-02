@@ -48,6 +48,8 @@ export const app = {
   tab_features: 'Turn optional parts of this project on or off',
   tab_skills: 'Manage skills for this project',
   tab_mcp: 'Manage MCP servers and tools',
+  tab_instructions: 'Write project instructions and compare clients',
+  page_instructions: 'Instructions',
   tab_agentApps: 'View apps added to this project',
   tab_productivity: 'Compare sessions, checks and task outcomes by harness',
   tab_costs: 'Track project usage and spend',

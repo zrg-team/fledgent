@@ -23,6 +23,8 @@ export const SyncState = z.object({
   left: z.array(gap).optional(),
   /** The clients that were on this computer when something was solved. */
   among: z.array(Client).optional(),
+  /** Compare guide files only for clients with sessions in this folder. */
+  projectGuides: z.boolean().optional(),
   /** What differs later is settled by this rule when a session starts. Missing means that it waits. */
   rule: SyncRule.optional(),
 })
@@ -39,7 +41,15 @@ export const SyncSolve = {
 }
 export const SyncUndo = { gaps: z.array(gap).min(1).max(500) }
 /** Whether the rule also settles what differs later. Without one it waits for the user. */
-export const SyncAuto = { rule: SyncRule.optional() }
+export const SyncAuto = { rule: SyncRule.optional(), project: z.boolean().optional() }
+export const GuideDecisions = z
+  .object({
+    picks: z.array(SyncPick).max(500),
+    separate: z.array(gap).max(500),
+    reopen: z.array(gap).max(500),
+  })
+  .strict()
+export type GuideDecisions = z.infer<typeof GuideDecisions>
 export const SyncLeave = { gap, back: z.boolean().optional() }
 
 /** One version of something, and who has it. */

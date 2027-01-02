@@ -45,6 +45,7 @@ export type AgentPage =
   | 'features'
   | 'free'
   | 'skills'
+  | 'instructions'
   | 'mcp'
   | 'agentApps'
   | 'productivity'
