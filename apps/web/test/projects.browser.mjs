@@ -40,7 +40,7 @@ for (const driver of ['opfs', 'idb']) {
       const packages = []
       page.on('request', (request) => {
         const { pathname } = new URL(request.url())
-        if (pathname.endsWith('.tgz')) packages.push(pathname)
+        if (pathname.endsWith('.tgz')) packages.push(pathname.split('/').at(-1))
         if (pathname === '/rpc' || pathname === '/lock') faults.push('Guest RPC escaped to the website')
       })
       page.on('pageerror', (e) => {
@@ -140,7 +140,7 @@ for (const driver of ['opfs', 'idb']) {
         )
         await page.locator('.fileDirty').waitFor({ state: 'detached' })
         const installed = packages.slice()
-        assert.deepEqual(installed, ['/engines.tgz', '/python.tgz', '/browser.tgz'])
+        assert.deepEqual(installed, ['engines.tgz', 'python.tgz', 'browser.tgz'])
         mark('Before reload')
         await page.reload()
         mark('Reload')
@@ -215,7 +215,7 @@ for (const driver of ['opfs', 'idb']) {
         )
         await page.getByRole('button', { name: 'Open without OpenCode' }).click()
         await page.locator('.projectHead').nth(2).waitFor()
-        assert.equal(packages.filter((path) => path === '/opencode.tgz').length, 1)
+        assert.equal(packages.filter((path) => path === 'opencode.tgz').length, 1)
         assert.deepEqual(faults, [])
       } catch (error) {
         console.log((await page.locator('body').innerText()).slice(0, 1100))

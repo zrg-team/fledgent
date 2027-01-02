@@ -57,6 +57,19 @@ async function asset(url, name, hash, algorithm, encoding) {
   return file
 }
 
+/**
+ * Every file gets a folder that is named after its content. The CDN of GitHub Pages keeps an answer for
+ * up to ten minutes and ignores the query, so the same address must never get other content.
+ */
+export async function publish(file, out, name = path.basename(file)) {
+  const hash = await digest(file)
+  const folder = path.join(out, 'files', hash.slice(0, 16))
+  mkdirSync(folder, { recursive: true })
+  copyFileSync(file, path.join(folder, name))
+  return hash
+}
+
+/** Builds what Linux needs and returns the hash of each file. */
 export async function packageGuest(out) {
   mkdirSync(cache, { recursive: true })
   const debs = [
@@ -121,8 +134,6 @@ export async function packageGuest(out) {
       asset('https://deb.debian.org/debian/pool/main/' + file, path.basename(file), hash),
     ),
   ])
-  copyFileSync(image, path.join(out, 'debian.erofs'))
-  copyFileSync(go, path.join(out, 'go.tgz'))
   const rustCache = path.join(
     cache,
     'rust-' +
@@ -138,9 +149,6 @@ export async function packageGuest(out) {
     })
     renameSync(temp, rustCache)
   }
-  copyFileSync(rustCache, path.join(out, 'rust.tgz'))
-  copyFileSync(node, path.join(out, 'node.tgz'))
-  copyFileSync(cli, path.join(out, 'opencode.tgz'))
   const stage = path.join(cache, 'bin')
   mkdirSync(stage, { recursive: true })
   const prebuilt = process.env.FLEDGENT_WEB_BIN
@@ -181,27 +189,33 @@ export async function packageGuest(out) {
   }
   // Build fresh copies in the guest stage, leaving the running desktop untouched.
   execFileSync(pythonIn(await buildPython()), ['-IB', 'scripts/engine.py', stage], { stdio: 'inherit' })
-  const tar =
-    process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar'
-  const pack = (dir, file, items) =>
-    execFileSync(tar, ['-czf', path.resolve(out, file), '-C', dir, ...items], { stdio: 'inherit' })
+  const own = pythonIn(await buildPython())
+  const pack = (dir, name, items) => {
+    const file = path.join(cache, name)
+    execFileSync(own, ['-IB', 'engines/web/pack.py', file, dir, ...items], { stdio: 'inherit' })
+    return file
+  }
   copyFileSync('engines/web/tool.py', path.join(stage, 'tool.py'))
   copyFileSync('engines/web/fetch.py', path.join(stage, 'fetch.py'))
   copyFileSync('engines/web/browser', path.join(cache, 'browser'))
-  pack(cache, 'browser.tgz', ['browser', ...debs.map(([file]) => path.basename(file))])
-  pack(stage, 'engines.tgz', [
-    ...engines.map((name) => 'fledgent-' + name),
-    'fetch.py',
-    'tool.py',
-    'engine.pyz',
-    'freehand.pyz',
-  ])
-  pack(python, 'python.tgz', ['bin', 'lib'])
-  const entries = await Promise.all(
-    ['engines', 'python', 'node', 'go', 'rust', 'browser', 'opencode'].map(async (name) => [
-      name,
-      await digest(path.join(out, name + '.tgz')),
+  const files = {
+    engines: pack(stage, 'engines.tgz', [
+      ...engines.map((name) => 'fledgent-' + name),
+      'fetch.py',
+      'tool.py',
+      'engine.pyz',
+      'freehand.pyz',
     ]),
-  )
-  return Object.fromEntries(entries)
+    python: pack(python, 'python.tgz', ['bin', 'lib']),
+    browser: pack(cache, 'browser.tgz', ['browser', ...debs.map(([file]) => path.basename(file))]),
+    node,
+    go,
+    rust: rustCache,
+    opencode: cli,
+    debian: image,
+  }
+  const hashes = {}
+  for (const [name, file] of Object.entries(files))
+    hashes[name] = await publish(file, out, name + path.extname(file))
+  return hashes
 }

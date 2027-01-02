@@ -1,4 +1,4 @@
-import { prepare, type Report } from './packages'
+import { prepare, published, readManifest, type Manifest, type Report } from './packages'
 import { connect, savedProvider, type Connection } from './provider'
 import { checkSupport, createKernel, dataDiskInfo, type WorkerKernel } from 'unkernel/web'
 import {
@@ -17,10 +17,11 @@ declare const WEB_WISP: string
 async function start(
   vm: WorkerKernel,
   report: Report,
+  manifest: Manifest,
   mode: Connection | undefined,
   failed: (e: unknown) => void,
 ) {
-  const { bin, python, browser, cleanup, env: tools, opencode } = await prepare(vm, report)
+  const { bin, python, browser, cleanup, env: tools, opencode } = await prepare(vm, report, manifest)
   let client = ''
   let config = {}
   if (mode) {
@@ -68,6 +69,7 @@ export function boot(report: Report, allowClient: boolean, failed: (e: unknown) 
   return ownDisk(async () => {
     report('boot')
     if (!(await checkSupport()).ok) throw Error('unsupported')
+    const manifest = await readManifest()
     const saved = savedProvider()
     const mode =
       allowClient && saved !== 'off'
@@ -78,8 +80,14 @@ export function boot(report: Report, allowClient: boolean, failed: (e: unknown) 
         worker: true,
         memoryMiB: 2048,
         onDiskError: () => failed(Error('storage')),
-        kernel: new URL('./unkernel.wasm', location.href).href,
-        distro: new URL('./debian.erofs', location.href).href,
+        kernel: published('unkernel.wasm', manifest.kernel),
+        // Linux reads parts of this image for as long as the tab is open. On GitHub Pages each deployment
+        // gives every file a new ETag, also when nothing in it has changed.
+        distro: {
+          kind: 'http',
+          url: published('debian.erofs', manifest.debian),
+          ignoreValidator: true,
+        },
         disks: [{ kind: 'data', template: 'bundled', name: diskName, backend, size: 4 * 1024 ** 3 }],
         ...(mode && 'relay' in mode
           ? { net: { kind: 'net' as const, backend: { kind: 'wisp' as const, servers: mode.relay } } }
@@ -106,7 +114,7 @@ export function boot(report: Report, allowClient: boolean, failed: (e: unknown) 
     report('boot')
     try {
       rememberDisk(localStorage, backend, separate)
-      return { ...(await start(vm, report, mode, failed)), backend, separate, mode, wisp: WEB_WISP }
+      return { ...(await start(vm, report, manifest, mode, failed)), backend, separate, mode, wisp: WEB_WISP }
     } catch (e) {
       await vm.stop()
       throw e

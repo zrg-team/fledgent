@@ -10,6 +10,7 @@ const mime = {
   '.css': 'text/css',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
+  '.svg': 'image/svg+xml',
 }
 // Local smoke tests use the same byte ranges as a static deployment.
 export function server(dir = 'trial/web/site') {
@@ -17,7 +18,7 @@ export function server(dir = 'trial/web/site') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()
     const url = URL.parse(req.url, 'http://localhost')
     if (!url || url.origin !== 'http://localhost') return res.writeHead(400).end()
-    const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+    const name = url.pathname.slice(1).replace(/(^|\/)$/, '$1index.html')
     if (!/^[\w./-]+$/.test(name)) return res.writeHead(404).end()
     const file = path.join(dir, name)
     const stat = statSync(file, { throwIfNoEntry: false })

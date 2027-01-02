@@ -11,7 +11,7 @@ const setup = {
     'for pkg in "$tmp"/*.deb; do dpkg-deb -x "$pkg" "$tmp"; done; mkdir "$tmp/bin"; mv "$tmp/browser" "$tmp/bin/browser"; chmod +x "$tmp/bin/browser"; ln -s browser "$tmp/bin/links"',
   opencode: 'chmod +x "$tmp/package/bin/opencode"',
 }
-type Manifest = Record<keyof typeof setup, string>
+export type Manifest = Record<keyof typeof setup | 'debian' | 'kernel', string>
 type Tool = 'node' | 'go' | 'rust'
 type Stage = 'usingIdb' | 'waitingDisk' | 'boot' | Exclude<keyof typeof setup, Tool> | 'starting'
 export type Report = (stage: Stage, percent?: number) => void
@@ -23,10 +23,23 @@ async function shell(vm: WorkerKernel, script: string, ...args: string[]) {
   return result.stdout.trim()
 }
 
-function destination(name: keyof typeof setup, hash: string) {
+function short(hash: string) {
   if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('backend')
-  return base + '/' + name + '-' + hash.slice(0, 16)
+  return hash.slice(0, 16)
 }
+
+const destination = (name: keyof typeof setup, hash: string) => base + '/' + name + '-' + short(hash)
+
+/** What this build of the site consists of. */
+export async function readManifest(): Promise<Manifest> {
+  const response = await fetch('./guest.json', { cache: 'no-store' })
+  if (!response.ok) throw Error('download')
+  return response.json()
+}
+
+/** The folder is named after the content, so an old copy on the way here can never pass for a new one. */
+export const published = (file: string, hash: string) =>
+  new URL('./files/' + short(hash) + '/' + file, location.href).href
 
 // Each port offers one fixed archive. Concurrent invocations share the install.
 function tools(vm: WorkerKernel, manifest: Manifest) {
@@ -72,7 +85,7 @@ async function install<N extends keyof typeof setup>(
   const dest = destination(name, hash)
   if (await shell(vm, 'if test -f "$1/.ready"; then echo ready; fi', dest)) return dest
   report(name)
-  const response = await fetch('./' + name + '.tgz')
+  const response = await fetch(published(name + '.tgz', hash))
   if (!response.ok || !response.body) throw Error('download')
   // Content-Length measures encoded bytes. Fetch gives us the decoded stream.
   const size = response.headers.has('content-encoding')
@@ -112,8 +125,7 @@ async function install<N extends keyof typeof setup>(
   return dest
 }
 
-export async function prepare(vm: WorkerKernel, report: Report) {
-  const manifest: Manifest = await (await fetch('./guest.json', { cache: 'no-store' })).json()
+export async function prepare(vm: WorkerKernel, report: Report, manifest: Manifest) {
   await shell(vm, 'mkdir -p "$1" /home/user/projects', base)
   const bin = await install(vm, 'engines', manifest.engines, report)
   const python = await install(vm, 'python', manifest.python, report)

@@ -67,13 +67,13 @@ test('Default Linux commands, first use and cleanup', { timeout: 1800000 }, asyn
   const downloads = []
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname
-    if (path.endsWith('.tgz')) downloads.push(path)
+    if (path.endsWith('.tgz')) downloads.push(path.split('/').at(-1))
   })
   await page.evaluate(async () => {
     const { boot } = await import('./app.js')
     window.workspace = await boot(() => {}, false, console.error)
   })
-  assert.deepEqual(downloads, ['/engines.tgz', '/python.tgz', '/browser.tgz'])
+  assert.deepEqual(downloads, ['engines.tgz', 'python.tgz', 'browser.tgz'])
   const run = async (command, expected) => {
     const result = await page.evaluate(async (script) => {
       const { vm, env } = window.workspace
@@ -95,7 +95,7 @@ test('Default Linux commands, first use and cleanup', { timeout: 1800000 }, asyn
     'echo \'package main;func main(){println("compiled-go")}\' >/tmp/a.go; go run /tmp/a.go 2>&1',
     /compiled-go/,
   )
-  assert.deepEqual(downloads.slice(3), ['/node.tgz', '/rust.tgz', '/go.tgz'])
+  assert.deepEqual(downloads.slice(3), ['node.tgz', 'rust.tgz', 'go.tgz'])
   await run(
     'cd /home/user/.local/share/fledgent-runtime; mkdir node-0123456789abcdef; touch node-0123456789abcdef/.ready; ln -s /home/user/projects node-fedcba9876543210; echo ok',
     /ok/,

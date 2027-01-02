@@ -117,7 +117,8 @@ describe('The landing page', { concurrency: 3 }, () => {
         ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]))
       for (const [, id] of html.matchAll(/ href="#([^"]+)"/g)) assert.ok(ids.has(id), `#${id} in ${name}`)
       const files = [...html.matchAll(/ (?:src|href)="(?!https?:|#|\/)([^"]+)"/g)].map((m) => m[1])
-      for (const file of files) await access(new URL(file, root))
+      // The web version is there only after npm run web:build, see apps/web/test/hosted.browser.mjs.
+      for (const file of files) if (file !== 'app/') await access(new URL(file, root))
       if (name !== 'index.html') continue
       const there = []
       for (const folder of ['engine', 'world', 'planets', 'window', 'page'])

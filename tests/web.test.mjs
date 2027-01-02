@@ -1,7 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { python } from './python.mjs'
 
 async function load(path) {
   const result = await build({
@@ -20,6 +24,7 @@ const { selectDisk, rememberDisk, checkMount, waitForDisk, openWorkspace, indexe
   await load('disk/select')
 const { planCopy, frames, projectName } = await load('projects/transfer')
 const { transport } = await load('runtime/http')
+const { published } = await load('runtime/packages')
 
 test('A new disk prefers OPFS. A saved disk never changes driver during an outage or upgrade', async () => {
   for (const [available, driver] of [
@@ -507,4 +512,34 @@ test('Relay checks close their sockets on failure, timeout, and cancellation', a
   assert.equal(await check(), null)
   assert.equal(sockets.length, 3)
   assert.ok(sockets.every((s) => s.closed && s.onmessage === null))
+})
+
+test('Visitors only download again what has changed', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'web-pack-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const build = (name, text, time) => {
+    const dir = path.join(root, name)
+    mkdirSync(dir + '/lib', { recursive: true })
+    for (const file of ['run', 'lib/b', 'lib/a']) {
+      writeFileSync(path.join(dir, file), text + file)
+      utimesSync(path.join(dir, file), time, time)
+    }
+    chmodSync(dir + '/run', time % 2 ? 0o755 : 0o644)
+    const file = path.join(dir, 'tools.tgz')
+    execFileSync(python, ['-IB', 'engines/web/pack.py', file, dir, 'run', 'lib'])
+    return readFileSync(file)
+  }
+  const first = build('first', 'same', 1e9 + 1)
+  assert.deepEqual(build('second', 'same', 1.5e9), first)
+  assert.notDeepEqual(build('third', 'new', 1e9 + 1), first)
+})
+
+test('A download has the address of its content, below the folder of the site', (t) => {
+  globalThis.location = { href: 'https://example.github.io/fledgent/app/?storage=idb' }
+  t.after(() => delete globalThis.location)
+  assert.equal(
+    published('go.tgz', 'ab'.repeat(32)),
+    'https://example.github.io/fledgent/app/files/' + 'ab'.repeat(8) + '/go.tgz',
+  )
+  for (const hash of [undefined, '', '../'.repeat(22)]) assert.throws(() => published('go.tgz', hash))
 })

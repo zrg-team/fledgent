@@ -1,15 +1,20 @@
 import { build } from 'esbuild'
 import { buildBrowser } from '../../scripts/ui.mjs'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { packageGuest } from './guest.mjs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { packageGuest, publish } from './guest.mjs'
 
 const outdir = 'trial/web/site'
 mkdirSync(outdir, { recursive: true })
 const manifest = outdir + '/guest.json'
-if (!process.argv.includes('--ui-only')) {
-  const guest = await packageGuest(outdir)
-  writeFileSync(manifest, JSON.stringify(guest))
-}
+const guest = process.argv.includes('--ui-only')
+  ? JSON.parse(readFileSync(manifest, 'utf8'))
+  : await packageGuest(outdir)
+guest.kernel = await publish('node_modules/unkernel/dist/unkernel.wasm', outdir)
+writeFileSync(manifest, JSON.stringify(guest))
+// Files of earlier builds are in other folders.
+const current = new Set(Object.values(guest).map((hash) => hash.slice(0, 16)))
+for (const name of readdirSync(outdir + '/files'))
+  if (!current.has(name)) rmSync(outdir + '/files/' + name, { recursive: true })
 const wisp = process.env.FLEDGENT_WISP || ''
 if (wisp) {
   const url = new URL(wisp)
@@ -22,7 +27,6 @@ if (wisp) {
   )
     throw Error('Use a trusted wss:// or local ws:// URL without credentials, query or fragment.')
 }
-copyFileSync('node_modules/unkernel/dist/unkernel.wasm', outdir + '/unkernel.wasm')
 mkdirSync(outdir + '/unkernel', { recursive: true })
 for (const file of ['LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md'])
   copyFileSync('node_modules/unkernel/' + file, outdir + '/unkernel/' + file)

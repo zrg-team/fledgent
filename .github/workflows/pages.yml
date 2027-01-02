@@ -1,9 +1,13 @@
-name: Fledgent landing page
+name: Fledgent landing page and web version
 on:
   push:
     branches: [main]
     paths:
       - public/**
+      # The web version follows its own code and each new version number. Other changes wait for these, so
+      # that visitors do not download Linux programs again after every push.
+      - apps/web/**
+      - package.json
       - scripts/pages.mjs
       - docs/assets/readme/fledgent.mp4
       - .github/workflows/pages.yml
@@ -17,14 +21,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A deployment replaces the whole site. So both parts are always built, and a mistake in one of them
+  # leaves the site as it was.
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: node scripts/version.mjs
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # About 75 MB. The other downloads take less time than a cache.
+      - id: programs
+        uses: actions/cache@v6
+        with:
+          path: |
+            trial/web/cargo/aarch64-unknown-linux-musl/release/fledgent-*
+            !trial/web/cargo/aarch64-unknown-linux-musl/release/*.d
+          key: web-${{ hashFiles('engines/**', 'packages/**', 'apps/web/guest.mjs', 'scripts/contracts.mjs', 'scripts/tools.mjs') }}
+      - if: steps.programs.outputs.cache-hit == 'true'
+        run: echo "FLEDGENT_WEB_BIN=trial/web/cargo/aarch64-unknown-linux-musl/release" >> "$GITHUB_ENV"
+      # The versions that docs/WEB.md names.
+      - if: steps.programs.outputs.cache-hit != 'true'
+        run: |
+          rustup target add aarch64-unknown-linux-musl
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild==0.25.0 ziglang==0.14.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - run: npm run web:build
       - name: Prepare the page
         run: |
           for file in public/{engine,world,planets,window,page}/*.js; do node --check "$file"; done
-          node scripts/pages.mjs
+          node scripts/pages.mjs --app
+          du -sm public
+      - name: Open the web version from the page
+        run: node --test apps/web/test/hosted.browser.mjs
+        env:
+          CHROME: /usr/bin/google-chrome
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
