@@ -480,6 +480,8 @@ pub struct Agent {
     pub client: Client,
     /// Only the interface draws it.
     pub icon: Option<Value>,
+    /// What kind of project it is. Only the interface knows what that means, and it can be from a newer one.
+    pub mode: Option<String>,
     pub rev: f64,
     pub version: f64,
     /// The MCP servers that are turned on.

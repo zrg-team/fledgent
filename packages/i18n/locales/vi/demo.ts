@@ -147,6 +147,21 @@ export const demo: Translated<'demo'> = {
   siteBread3: 'Ô liu và cỏ xạ hương',
   siteAbout3: 'Chỉ có vào thứ Sáu.',
   planTitle: 'Kế hoạch ra mắt',
+  letterTitle: 'Thư từ hòn đảo',
+  letterBefore: 'Phà đến vào thứ Ba. Phà mang theo thư.',
+  letterOne:
+    'Phà đến vào thứ Ba, khi biển cho phép. Mara dựng cổ áo đứng cuối cầu tàu, đếm từng đốm sáng cho đến khi một đốm hóa ra là con thuyền.',
+  letterRefrain: 'Có một lá thư. Lúc nào cũng có một lá thư.',
+  letterTwo:
+    'Cô đứng đọc thư trong bếp, vì ngồi xuống nghĩa là thừa nhận nó quan trọng. Bên ngoài, gió thử lay từng ô cửa sổ.',
+  letterNew: 'Lần này có hai lá thư, và một lá là nét chữ của chính cô.',
+  peopleTitle: 'Nhân vật',
+  peopleLine: 'Mara trông ngọn hải đăng. Ilya lái phà và đọc trộm bưu thiếp.',
+  workAnswer:
+    'Mắt người xem đến chỗ sáng nhất trước, và ở đây điều đó hợp lý. Mình sẽ giữ nguyên rồi xem tiếp các góc. Chưa có gì bị thay đổi.',
+  workDone_picture: 'Mình làm trời đêm sâu hơn và cửa sổ ấm hơn. Phiên bản trước vẫn còn.',
+  workDone_video: 'Mình dựng bản mới với hoàng hôn muộn hơn. Bản trước vẫn còn.',
+  workDone_text: 'Mình viết lại đoạn đó và giữ nguyên phần còn lại.',
   planLine: 'Trang lên mạng vào thứ Sáu. Nhận đơn từ tối hôm trước.',
   planOne: 'Chụp ba loại bánh trong nắng sớm',
   planTwo: 'In thực đơn để ở quầy',

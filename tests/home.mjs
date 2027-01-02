@@ -122,6 +122,11 @@ export async function home(t, clients = {}, files = {}) {
       assert.equal(made.status, 0, made.stderr)
       return JSON.parse(made.stdout)
     },
+    /** Makes it a project of this type. */
+    async mode(id, mode) {
+      const { version } = (await ask({ op: 'list' })).agents.find((x) => x.id === id)
+      return ask({ op: 'setMode', id, version, mode })
+    },
     /** Opens a window of the app. Several of them share everything on the disk. */
     start(executable = program) {
       const child = start(executable, ['--session'], {

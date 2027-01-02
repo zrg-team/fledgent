@@ -14,6 +14,13 @@ export const chatText = {
   failed: 'questions.noticeFailed',
 } as const
 
+/** The same for a chat that stands beside a work. */
+export const aboutWork = {
+  waiting: 'work.noticeWaiting',
+  done: 'work.noticeDone',
+  failed: 'work.noticeFailed',
+} as const
+
 /** A quick reply can arrive between two polls. A new turn in the same thread still counts. */
 export function chatEvent(before: ChatActivity | undefined, now: ChatActivity, first: boolean) {
   if (now.mood === before?.mood && (!now.turn || now.turn === before.turn)) return

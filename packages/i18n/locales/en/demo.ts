@@ -147,6 +147,21 @@ export const demo = {
   siteBread3: 'Olive and thyme',
   siteAbout3: 'Only on Fridays.',
   planTitle: 'Launch plan',
+  letterTitle: 'Letters from the island',
+  letterBefore: 'The ferry came on Tuesdays. It brought the mail.',
+  letterOne:
+    'The ferry came on Tuesdays, when the sea allowed it. Mara waited at the end of the pier with her collar up, counting the lights until one of them turned out to be a boat.',
+  letterRefrain: 'There was a letter. There was always a letter.',
+  letterTwo:
+    'She read it in the kitchen, standing, because sitting down would have meant that it was important. Outside the wind tried every window in turn.',
+  letterNew: 'This time there were two letters, and one of them was in her own handwriting.',
+  peopleTitle: 'Characters',
+  peopleLine: 'Mara keeps the light. Ilya runs the ferry and reads the postcards.',
+  workAnswer:
+    'The eye goes to the brightest spot first, and that works here. I would keep it and look at the edges next. Nothing was changed.',
+  workDone_picture: 'I made the night deeper and the windows warmer. The earlier version is still there.',
+  workDone_video: 'I made a new cut with the sunset later. The earlier cut is still there.',
+  workDone_text: 'I rewrote that passage and left everything around it as it was.',
   planLine: 'The page goes online on Friday. Orders open the evening before.',
   planOne: 'Photograph the three loaves in morning light',
   planTwo: 'Print the menu for the counter',

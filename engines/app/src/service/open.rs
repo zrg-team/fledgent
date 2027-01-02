@@ -175,13 +175,14 @@ impl Service {
         })
     }
     /// A chat uses exactly the same interactive launch, member identity, broker and
-    /// project permissions as Run agent. Opening just the terminal sends no input.
+    /// project permissions as Run agent. Opening just the terminal sends no input. Without a
+    /// `thread` it is a session like any other.
     pub(crate) fn start_chat(
         self: &Arc<Self>,
         a: &Agent,
         client: Client,
         member: Option<&str>,
-        thread: &str,
+        thread: Option<&str>,
         resume: Option<String>,
         text: Option<String>,
     ) -> Res<String> {
@@ -198,7 +199,7 @@ impl Service {
                 size: None,
                 optimize: None,
             },
-            Some(thread),
+            thread,
         )
     }
     /// Runs an agent in a new terminal.

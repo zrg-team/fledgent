@@ -1,0 +1,110 @@
+// Lets the page around a picture or a video know where somebody points, and shows the place they chose.
+// A point is a part of the picture, so it stays where it is while the picture is zoomed and moved.
+(() => {
+  if (parent === window) return
+  const tell = (said) => parent.postMessage({ fledgentWork: said }, '*')
+  const hear = (act) =>
+    addEventListener('message', (e) => {
+      if (e.source === parent && e.data?.fledgentWork) act(e.data.fledgentWork)
+    })
+  const video = document.querySelector('body > video')
+  if (video) {
+    video.loop = false
+    const ready = () =>
+      tell({ ready: { width: video.videoWidth, height: video.videoHeight, duration: video.duration || 0 } })
+    const now = () => tell({ time: video.currentTime, playing: !video.paused && !video.ended })
+    for (const event of ['timeupdate', 'seeked', 'play', 'pause', 'ended']) video.addEventListener(event, now)
+    video.addEventListener('loadedmetadata', ready)
+    video.addEventListener('error', () => tell({ broken: true }))
+    hear((order) => {
+      if (typeof order.seek === 'number') {
+        const end = video.duration || order.seek
+        video.currentTime = Math.min(Math.max(0, order.seek), end)
+      }
+      if (order.play === true) void video.play().catch(() => {})
+      if (order.play === false) video.pause()
+    })
+    if (video.error) tell({ broken: true })
+    else if (video.readyState >= 1) ready()
+    return
+  }
+  const room = document.querySelector('.picture-room')
+  const img = room?.querySelector('img')
+  if (!img) return
+  const pin = document.createElement('div')
+  pin.hidden = true
+  pin.style.cssText =
+    'position:fixed;z-index:9;width:22px;height:22px;margin:-22px 0 0 -11px;border:2px solid #fff;border-radius:50% 50% 50% 0;rotate:-45deg;background:#c2410c;box-shadow:0 2px 8px #0008;pointer-events:none'
+  document.body.append(pin)
+  let point = null
+  let picking = false
+  function draw() {
+    pin.hidden = !point
+    if (!point) return
+    const box = img.getBoundingClientRect()
+    const view = room.getBoundingClientRect()
+    const x = box.left + point.x * box.width
+    const y = box.top + point.y * box.height
+    pin.style.left = x + 'px'
+    pin.style.top = y + 'px'
+    // It does not stand over the tools while its place is out of sight.
+    pin.style.visibility =
+      x < view.left || x > view.right || y < view.top || y > view.bottom ? 'hidden' : 'visible'
+  }
+  const inside = (n) => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4
+  function choose(x, y) {
+    point = { x: inside(x), y: inside(y) }
+    draw()
+    tell({ point })
+  }
+  // While a place is being chosen, a click neither zooms nor moves the picture.
+  for (const kind of ['pointerdown', 'pointerup', 'click'])
+    addEventListener(
+      kind,
+      (e) => {
+        if (!picking || !room.contains(e.target)) return
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (kind !== 'click' || e.target !== img) return
+        const box = img.getBoundingClientRect()
+        choose((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height)
+        tell({ stop: true })
+      },
+      true,
+    )
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!picking || e.ctrlKey || e.metaKey || e.altKey) return
+      const far = e.shiftKey ? 0.1 : 0.01
+      const [x, y] = { ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far] }[e.key] ?? []
+      if (e.key === 'Escape' || (e.key === 'Enter' && point)) tell({ stop: true })
+      else if (e.key === 'Enter' || x !== undefined) {
+        const from = point ?? { x: 0.5, y: 0.5 }
+        choose(from.x + (point ? (x ?? 0) : 0), from.y + (point ? (y ?? 0) : 0))
+      } else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    },
+    true,
+  )
+  hear((order) => {
+    if ('pin' in order) point = order.pin
+    if ('pick' in order) {
+      picking = order.pick
+      room.style.cursor = picking ? 'crosshair' : ''
+      img.style.pointerEvents = ''
+      if (picking && order.focus) room.focus()
+    }
+    draw()
+  })
+  const ready = () => tell({ ready: { width: img.naturalWidth, height: img.naturalHeight } })
+  img.addEventListener('load', () => (ready(), draw()))
+  img.addEventListener('error', () => tell({ broken: true }))
+  room.addEventListener('scroll', draw, { passive: true })
+  addEventListener('resize', draw)
+  const size = new ResizeObserver(draw)
+  size.observe(img)
+  size.observe(room)
+  if (img.complete) img.naturalWidth ? ready() : tell({ broken: true })
+})()

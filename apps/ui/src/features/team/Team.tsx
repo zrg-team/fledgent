@@ -317,7 +317,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
     who,
     setWho,
   }
-  const count = questions.filter((q) => !q.parent && q.mode !== 'describe').length
+  const count = questions.filter((q) => !q.parent && !q.work && q.mode !== 'describe').length
   const showFirst = !members.length && !count
   if (!book.loaded)
     return (

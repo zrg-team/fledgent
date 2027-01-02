@@ -82,8 +82,20 @@ export const PreviewAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('previewList'), id, session: optionalSession }).strict(),
   /** Answers with the text of a file. */
   z.object({ op: z.literal('previewRead'), id, path }).strict(),
-  /** Answers with the address of a file, on a server that only this computer reaches. */
-  z.object({ op: z.literal('previewOpen'), id, path, locale, generated: optionalSession }).strict(),
+  /**
+   * Answers with the address of a file, on a server that only this computer reaches. With `work` the page
+   * also says where somebody points in a picture or a video.
+   */
+  z
+    .object({
+      op: z.literal('previewOpen'),
+      id,
+      path,
+      locale,
+      generated: optionalSession,
+      work: z.boolean().optional(),
+    })
+    .strict(),
   /** Answers with the address of a small picture of a file, or null when there is nothing to draw. */
   z.object({ op: z.literal('previewStill'), id, path }).strict(),
   /** Starts the website of the project. With `install` its packages are installed first. */

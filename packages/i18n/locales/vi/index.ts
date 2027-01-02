@@ -21,6 +21,8 @@ import { grown } from './grown'
 import { way } from './way'
 import { terminals } from './terminals'
 import { preview } from './preview'
+import { modes } from './modes'
+import { work } from './work'
 import { containers } from './containers'
 import { builds } from './builds'
 import { services } from './services'
@@ -92,6 +94,8 @@ export const vi = {
     way,
     terminals,
     preview,
+    modes,
+    work,
     containers,
     builds,
     services,

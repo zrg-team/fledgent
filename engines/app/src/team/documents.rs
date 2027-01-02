@@ -7,6 +7,7 @@ use crate::{
     fault::Res,
     home::{private, random},
     project::hash,
+    service::work::MAIN,
     store::Store,
     types::Client,
 };
@@ -214,7 +215,8 @@ impl Chat {
             if !self.participants.iter().any(|p| p.agent_id == id) {
                 self.participants.push(Participant {
                     agent_id: id.into(),
-                    agent_file: self.setup.is_none().then(|| format!("../agents/agent-{id}.json")),
+                    agent_file: (self.setup.is_none() && id != MAIN)
+                        .then(|| format!("../agents/agent-{id}.json")),
                     client: serde_json::from_value(a["client"].clone())?,
                     session_id: None,
                 });
@@ -274,6 +276,11 @@ pub(super) fn index(round: &Value) -> Res<String> {
     });
     if let Some(editing) = round.get("editing") {
         entry["editing"] = editing.clone();
+    }
+    // Which work a chat belongs to is asked without its file. The selected text stays in there.
+    if let Some(work) = round.get("work") {
+        entry["work"] = work.clone();
+        entry["work"].as_object_mut().ok_or(js::Wrong)?.remove("place");
     }
     entry["answers"] = Value::Array(
         round["answers"]

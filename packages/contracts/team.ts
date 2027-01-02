@@ -3,6 +3,7 @@ import { Client } from './clients'
 import { LocalSpec, Protection } from './extras'
 import type { RouteTool } from './freehand'
 import { SkillSource } from './skills'
+import { WorkContext, type WorkAbout, type WorkMade } from './work'
 
 const name = z
   .string()
@@ -193,6 +194,11 @@ const note = z
   })
   .strict()
 const install = { id, member: key, revision: z.number().int().min(0) }
+/**
+ * The agent of the project itself, for a chat beside a work. It is nobody in the team: it has no role, and
+ * its session is an ordinary one.
+ */
+export const mainAgent = '_main'
 /** So many files of the project can go with one question. */
 export const maxTeamFiles = 6
 export const TeamAsk = z.discriminatedUnion('op', [
@@ -251,6 +257,10 @@ export const TeamAsk = z.discriminatedUnion('op', [
       parent: key.optional(),
       // Below the project, with `/` on every system.
       files: z.array(z.string().min(1).max(1024)).max(maxTeamFiles).optional(),
+      /** The message is about a version of a work. One member gets it, or without one the main agent. */
+      work: WorkContext.optional(),
+      /** For this work only. Otherwise the member or the project decides. */
+      client: Client.optional(),
       locale: z.enum(['en', 'vi']),
     })
     .strict(),
@@ -288,6 +298,10 @@ export type TeamAnswer = {
   /** Older recorded answer without a resumable session. */
   local?: boolean
   text?: string
+  /** The versions that came of it, for a message about a work. */
+  made?: WorkMade[]
+  /** The file it was about is no longer what the user saw when they wrote this. */
+  changed?: boolean
 }
 export type TeamQuestion = {
   id: string
@@ -301,6 +315,7 @@ export type TeamQuestion = {
   parent?: string
   /** What the user added from the project. */
   files?: string[]
+  work?: WorkAbout
 }
 export type TeamBook = {
   members: TeamMember[]

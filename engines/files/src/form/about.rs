@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 pub const PATH: &str = "project.json";
 const NUMBER: &str = "format";
 /// What this version knows. Everything else in the file stays there, and nobody is told.
-const KNOWN: [&str; 5] = ["name", "icon", "checks", "apps", "documents"];
+const KNOWN: [&str; 6] = ["name", "icon", "checks", "apps", "documents", "mode"];
 /// The fields of an icon, and those of an entry in a list with the one that tells two apart.
 const ICON: [&str; 4] = ["shape", "motion", "color", "speed"];
 const APP: [&str; 4] = ["id", "brief", "skills", "tools"];

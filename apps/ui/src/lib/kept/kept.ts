@@ -17,6 +17,8 @@ import type {
   SyncLook,
   TeamSessions,
   Usage,
+  WorkKind,
+  WorkList,
 } from '@fledgent/contracts'
 import { startTransition, useCallback, useEffect, useState } from 'react'
 import { soften } from '../../components/Soft'
@@ -42,6 +44,8 @@ export type Answers = {
   place: MemoryPage
   tidy: MemoryTidy
   results: Results
+  /** The pictures, videos or texts of a project, whatever its type says. */
+  works: { kind: WorkKind; list: WorkList }
   sync: SyncLook
   nearby: Nearby[]
   usual: LiveUsual
@@ -69,7 +73,7 @@ const lasting: { [K in Kind]?: (answer: Answers[K]) => Partial<Answers[K]> | und
   // Without its mark, the whole answer comes the next time.
   tidy: (tidy) => ({ ...tidy, rev: '', run: null }),
   results: ({ run: _, ...results }) => results,
-  ...{ sync: whole, nearby: whole, usual: whole, marks: whole, market: whole },
+  ...{ works: whole, sync: whole, nearby: whole, usual: whole, marks: whole, market: whole },
 }
 /** These have the words of a memory or a session that somebody can delete. */
 const memories: Kind[] = ['home', 'place', 'tidy']

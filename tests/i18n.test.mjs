@@ -100,6 +100,7 @@ const inCode = [
   ],
   ['packages/contracts/apps/*.ts', sentence, 'only agents read it'],
   ['engines/app/src/team/rounds.rs', sentence, 'instructions for Team chat clients'],
+  ['engines/app/src/service/work.rs', sentence, 'where a message about a work says what is selected'],
   [
     'engines/app/src/team/setup.rs',
     /^(Wardrobe slots|Read the current draft|List project choices|Propose edits|No changes applied|Method not found)/,

@@ -22,6 +22,7 @@ import { driftOf } from '../sync/model'
 import { useSync } from '../sync/useSync'
 import { useFolds, useMapView } from './folds'
 import { connected, type Reveal } from './model'
+import { LatestWork } from '../work/LatestWork'
 import { useAlone } from './useAlone'
 import { useWhole } from './useWhole'
 
@@ -136,6 +137,7 @@ function WholeProject({ ctx: given, now }: { ctx: Ctx; now: LiveState }) {
           )
         }
       >
+        <LatestWork ctx={ctx} />
         {map && (
           <Choices
             label={t('map.detailLevel')}

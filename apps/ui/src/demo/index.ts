@@ -10,7 +10,8 @@ export { sampleDetail, sampleMarket, sampleNotes } from './market'
 export { sampleMemory } from './setup'
 export { sampleMessages } from './messages'
 export { pickFiles, pickFolder } from './pick'
-export { sampleFiles, samplePreview } from './preview'
+export { sampleFiles } from './preview'
+export { samplePreview, sampleWork } from './work'
 export { pretend, pretended } from './progress'
 export {
   sampleEvaluation,

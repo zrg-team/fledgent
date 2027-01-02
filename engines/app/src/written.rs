@@ -68,6 +68,8 @@ fn about(a: &Agent) -> Map<String, Value> {
         .filter(|source| !is_absolute(&source.path))
         .map(|source| json!({ "path": source.path, "folder": source.folder }))
         .collect();
+    // Only once somebody has chosen it, so that the file of an older project stays as it is.
+    let mode = a.mode.iter().map(|mode| ("mode", json!(mode)));
     let all = [
         ("name", json!(a.name)),
         ("icon", json!(a.icon)),
@@ -75,7 +77,7 @@ fn about(a: &Agent) -> Map<String, Value> {
         ("apps", apps),
         ("documents", documents),
     ];
-    all.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
+    all.into_iter().chain(mode).map(|(key, value)| (key.to_owned(), value)).collect()
 }
 /// The text of each file of a project.
 pub fn texts(a: &Agent) -> Texts {

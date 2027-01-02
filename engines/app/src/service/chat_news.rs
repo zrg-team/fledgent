@@ -1,6 +1,6 @@
 //! A chat can release every terminal between two polls. Read its last turn
 //! alongside live activity, without opening any conversation files.
-use super::{sessions::Shown, Service};
+use super::{sessions::Shown, work::MAIN, Service};
 use crate::{fault::Res, types::now};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -15,6 +15,9 @@ pub(super) struct Chat {
     question: String,
     mood: String,
     turn: String,
+    /// It stands beside this work and not on the page of the team.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    work: Option<String>,
 }
 
 #[derive(Default)]
@@ -36,7 +39,7 @@ pub(super) fn chats(app: &Service, list: &mut [Shown]) -> Res<Vec<Chat>> {
     )?;
     for x in list {
         let t = &x.about;
-        let Some(member) = &t.member else { continue };
+        let member = t.member.as_deref().unwrap_or(MAIN);
         let Some(root) = link
             .query_row([&t.id, &t.agent, member, t.client.name()], |r| r.get::<_, String>(0))
             .optional()?
@@ -96,8 +99,14 @@ pub(super) fn chats(app: &Service, list: &mut [Shown]) -> Res<Vec<Chat>> {
         }
         chats.insert(key, (turn, mood));
     }
-    Ok(chats
-        .into_iter()
-        .map(|((agent, question), (turn, mood))| Chat { agent, question, turn, mood })
-        .collect())
+    let mut about = s.sql(
+        "SELECT json_extract(body,'$.work.item') FROM team_questions WHERE agent=? AND id=?",
+    )?;
+    let mut all = vec![];
+    for ((agent, question), (turn, mood)) in chats {
+        let work: Option<Option<String>> =
+            about.query_row([&agent, &question], |r| r.get(0)).optional()?;
+        all.push(Chat { agent, question, turn, mood, work: work.flatten() });
+    }
+    Ok(all)
 }

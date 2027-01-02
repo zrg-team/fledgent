@@ -47,6 +47,12 @@ export type FramedPage = Exclude<
   | 'grown'
   | 'free'
   | 'messages'
+  | 'artboard'
+  | 'gallery'
+  | 'screening'
+  | 'shots'
+  | 'draft'
+  | 'changes'
 >
 export const screens: Record<FramedPage, ComponentType<{ ctx: Ctx }>> = {
   inbox: Inbox,

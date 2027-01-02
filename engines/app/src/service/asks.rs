@@ -141,6 +141,7 @@ pub enum PreviewAsk {
         path: String,
         locale: Option<String>,
         generated: Option<ResultSession>,
+        work: Option<bool>,
     },
     PreviewStill {
         path: String,
@@ -424,6 +425,9 @@ pub enum Request {
     },
     SetIcon {
         icon: Option<Value>,
+    },
+    SetMode {
+        mode: String,
     },
     Instructions {
         text: String,

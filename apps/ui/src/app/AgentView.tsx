@@ -9,6 +9,7 @@ import type { LiveState } from '../lib/useLive'
 import { AgentActions, ProjectPicker } from './AgentHeader'
 import { AgentTabs } from './AgentTabs'
 import { part } from '../lib/part'
+import { modeFor } from './modes'
 import { panelId, tabId, tabOf } from './tabs'
 import type { AgentPage, Ctx } from './context'
 import { DetailsFrame } from '../components/details/Beside'
@@ -16,6 +17,7 @@ import { BarPlace } from '../components/PageBar'
 import { useApprovals } from '../features/team/approvals'
 import { useNews } from './useNews'
 import { ScreenFrame } from './ScreenFrame'
+import type { FramedPage } from './screens'
 import { ViewBar } from './ViewBar'
 
 const AgentTerminals = part(
@@ -41,6 +43,9 @@ const Shown = memo(function Shown({
   ctx,
   ref,
 }: Pick<Props, 'page' | 'mapKey' | 'live' | 'ctx' | 'ref'>) {
+  const mode = modeFor(ctx.a),
+    Own = mode.pages?.[page]
+  if (Own) return <Own key={ctx.a.id} ctx={ctx} page={page} mode={mode} />
   if (page === 'home')
     return <Overview key={mapKey} initial={ctx.focusSkill ?? ''} ctx={ctx} now={live} />
   if (page === 'agentTerminals') return <AgentTerminals ctx={ctx} />
@@ -53,7 +58,7 @@ const Shown = memo(function Shown({
   if (page === 'grown') return <Grown ctx={ctx} />
   if (page === 'free') return <Freehand ctx={ctx} />
   if (page === 'messages') return <Messages key={ctx.a.id} ctx={ctx} />
-  return <ScreenFrame ref={ref} ctx={ctx} page={page} />
+  return <ScreenFrame ref={ref} ctx={ctx} page={page as FramedPage} />
 })
 
 type Props = {

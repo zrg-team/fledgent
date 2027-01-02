@@ -80,6 +80,10 @@ import type {
   TerminalSize,
   Usage,
   SyncLook,
+  WorkAsk,
+  WorkItem,
+  WorkKind,
+  WorkList,
   WrittenAsk,
   WrittenFiles,
 } from '@fledgent/contracts'
@@ -105,6 +109,7 @@ export async function prepare() {
   storage = sample.sampleStorage
   memory = sample.sampleMemory
   preview = sample.samplePreview
+  work = sample.sampleWork
   files = sample.sampleFiles
   running = sample.sampleRunning
   finder = sample.sampleFinder
@@ -513,8 +518,10 @@ const results = {
     path: string,
     locale?: string,
     generated?: ResultSession,
+    /** The page also tells where somebody points in it, see `features/work/views/useFrame.ts`. */
+    work?: boolean,
   ): Promise<{ url: string; page?: string }> => ({
-    url: await ask<string>({ op: 'previewOpen', id, path, locale, generated }),
+    url: await ask<string>({ op: 'previewOpen', id, path, locale, generated, work }),
   }),
   /** The address of a small picture, or null when there is nothing to draw. */
   still: async (id: string, path: string): Promise<{ url: string | null; page?: string }> => ({
@@ -531,3 +538,13 @@ const results = {
   ) => ask<null>({ op: 'previewShow', id, path, where, locale, generated }),
 }
 export let preview: typeof results = results
+
+/** What somebody works on one by one in a project, with its versions. */
+const works = {
+  look: (id: string, kind: WorkKind) => ask<WorkList>({ op: 'workLook', id, kind }),
+  approve: (id: string, r: Omit<Extract<WorkAsk, { op: 'workApprove' }>, 'op' | 'id'>) =>
+    ask<WorkItem>({ op: 'workApprove', id, ...r }),
+  /** Puts the file as it was for a message beside it. The answer is its path. */
+  back: (id: string, key: string) => ask<string>({ op: 'workBack', id, key }),
+}
+export let work: typeof works = works

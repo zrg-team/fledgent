@@ -54,6 +54,13 @@ export type AgentPage =
   | 'storage'
   | 'log'
   | 'settings'
+  // Only some types of projects have these, see `modes.ts`.
+  | 'artboard'
+  | 'gallery'
+  | 'screening'
+  | 'shots'
+  | 'draft'
+  | 'changes'
 export type Page = MainPage | AgentPage
 export const isMain = (page: Page): page is MainPage => mainPages.some((x) => x === page)
 
@@ -149,7 +156,7 @@ export type AppCtx = {
   /** Shows a session that has ended: in its project, or else on the page for all. */
   openStored: (session: StoredSession, agent: string | null) => void
   editIcon: (id: string) => void
-  /** Opens the project, defaulting to its overview. */
+  /** Opens a project, without a page on the one that its type begins with. */
   openProject: (agent: string, page?: AgentPage) => void
   openTasks: (agent: string, tab: string) => void
   /** Leads to where the first client of this computer is installed. */

@@ -81,8 +81,11 @@ impl Previews {
                 return Ok(to_raw_value(&self.list(app, a, session)?)?)
             }
             PreviewAsk::PreviewRead { path } => return Ok(to_raw_value(&read(a, &path)?)?),
-            PreviewAsk::PreviewOpen { path, locale, generated } => {
-                let url = self.open(app, a, &path, locale, generated.as_ref())?;
+            PreviewAsk::PreviewOpen { path, locale, generated, work } => {
+                let mut url = self.open(app, a, &path, locale, generated.as_ref())?;
+                if work == Some(true) {
+                    url = server::for_work(&url);
+                }
                 return Ok(to_raw_value(&url)?);
             }
             PreviewAsk::PreviewStill { path } => {
@@ -120,6 +123,10 @@ impl Previews {
         self.maker.close();
     }
 
+    /// What one session has made and changed. That reads its log.
+    pub(super) fn made_by(&self, a: &Agent, session: ResultSession) -> Res<Map<String, Value>> {
+        self.maker.made(&a.root, json!(session))
+    }
     fn list(
         &self,
         app: &Service,

@@ -46,6 +46,7 @@ import { sampleMessages } from './messages'
 import { foundIn, lookIn, setUpSample } from './setup'
 import { changeStorage } from './storage'
 import { alikeSample, settleSample } from './sync'
+import { sampleTypes } from './work'
 import { dropSample } from './terminals'
 import { refreshUsage, sampleModels, usageOf } from './usage'
 
@@ -66,7 +67,7 @@ function agent(
     scan.examples = n === 2 ? 2 : 5
     scan.gaps = { quiet: 21, unproven: 14, unmatched: 6 }
     for (const [i, date] of recent(14).entries()) {
-      const count = [2, 6, 5, 8, 7, 11, 6, 4, 9, 12, 9, 14, 10, 13][i] - n
+      const count = Math.max(1, [2, 6, 5, 8, 7, 11, 6, 4, 9, 12, 9, 14, 10, 13][i] - n)
       const claude = Math.round(count * 0.5),
         codex = Math.round(count * 0.32)
       const [a, b, c] = activity[i] ?? [0, 0, 0]
@@ -328,6 +329,8 @@ export function simulate(r: Request) {
     const { id, version } = db.agents[0]!
     simulateApp(db.agents[0]!, { op: 'useApp', id, version, app: 'landing-page', client: 'claude' })
     beginDrafts(db.agents[0]!, [inTest], 'claude', false, 9000)
+    for (const [name, mode] of sampleTypes)
+      db.agents.push({ ...agent(name, 'claude', nextAgent++), mode })
   }
   for (const a of db.agents) catchUp(a)
   if (r.op === 'unlockVault' || r.op === 'lockVault' || r.op === 'changePasscode') {
@@ -428,6 +431,11 @@ export function simulate(r: Request) {
     if (r.op === 'setIcon') {
       if (r.icon) a.icon = r.icon
       else delete a.icon
+      a.version++
+      return structuredClone(db)
+    }
+    if (r.op === 'setMode') {
+      a.mode = r.mode
       a.version++
       return structuredClone(db)
     }

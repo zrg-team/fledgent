@@ -1,12 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Ctx } from '../../app/context'
-import type {
-  Client,
-  TeamAsk,
-  TeamBook,
-  TeamMember,
-  TeamNotes,
-  TeamQuestion,
+import {
+  mainAgent,
+  type Client,
+  type TeamAsk,
+  type TeamBook,
+  type TeamMember,
+  type TeamNotes,
+  type TeamQuestion,
+  type WorkKind,
 } from '@fledgent/contracts'
 import { demo, teamRequest } from '../../services/api'
 import { addKitItem } from './kitItem'
@@ -277,7 +279,11 @@ export function leaveChat(ctx: Ctx, key: string, turn: string) {
 }
 
 /** Dispatch each message immediately. The composer never waits for a reply or a history read. */
-export async function sendChat(q: Extract<TeamAsk, { op: 'teamAsk' }>, client: Client) {
+export async function sendChat(
+  q: Extract<TeamAsk, { op: 'teamAsk' }>,
+  client: Client,
+  kind: WorkKind = 'text',
+) {
   const team = entry(q.id)
   const members = new Map(team.current.members.map((m) => [m.id, m]))
   const message: TeamQuestion = {
@@ -288,10 +294,12 @@ export async function sendChat(q: Extract<TeamAsk, { op: 'teamAsk' }>, client: C
     files: q.files,
     mode: 'ask',
     live: !demo,
-    answers: q.members.map((member) => ({
+    // Where a new version goes is only known once the app has looked at the folder.
+    work: q.work && { ...q.work, kind, next: '' },
+    answers: (q.work && !q.members.length ? [mainAgent] : q.members).map((member) => ({
       member,
       name: members.get(member)?.name ?? member,
-      client: members.get(member)?.client ?? client,
+      client: q.client ?? members.get(member)?.client ?? client,
       state: q.skipped?.includes(member) ? 'skipped' : 'sending',
     })),
   }

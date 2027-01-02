@@ -28,6 +28,7 @@ pub mod sync;
 mod tests;
 mod tidy;
 mod watch;
+pub(crate) mod work;
 
 use crate::{
     clients::{
@@ -488,7 +489,11 @@ impl Service {
         if self.works.is_busy(&a.id) {
             return Err(fault!("projectBusy"));
         }
-        self.pool.get()?.remove(&a.id)?;
+        {
+            let s = self.pool.get()?;
+            s.remove(&a.id)?;
+            work::forget(&s, &a.id);
+        }
         self.previews.drop_all(self, &a.id);
         self.terminals.drop_all(&a.id)?;
         self.runs.forget_all(&a.id);
@@ -670,6 +675,10 @@ impl Service {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;
             let a = self.agent(&id)?;
             return told(&self.previews.ask(self, &a, q)?);
+        }
+        if matches!(&*op, "workLook" | "workApprove" | "workBack") {
+            let (q, _): (work::WorkAsk, _) = asks::read("WorkAsk", raw)?;
+            return told(&work::request(self, &self.agent(&id)?, q)?);
         }
         if op.starts_with("live") {
             let (q, _): (LiveAsk, _) = asks::read("LiveAsk", raw)?;
