@@ -281,3 +281,56 @@ test('others get what was learned when somebody shares it', async (t) => {
   assert.equal(JSON.parse(w.run('files', 'share')).learned, undefined)
   assert.equal(read(file), '- Never edit `dist` by hand\n')
 })
+
+// The same project in each place, in turns.
+const timed = process.env.FLEDGENT_TIME_FILES === '1'
+test('time a save and the list in each place', { skip: !timed && 'only to measure' }, async (t) => {
+  const middle = (all) => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)]
+  const runs = {}
+  for (const to of ['managed', 'ignored', 'project']) {
+    const w = await project(t)
+    w.start()
+    git(w.cwd, 'init', '-q')
+    for (let n = 1; n < 12; n++) w.init('more-' + n, 'codex')
+    w.write('rules.md', Array.from({ length: 40 }, (_, n) => `- Rule ${n} about the build\n`).join(''))
+    for (let n = 0; n < 12; n++)
+      w.write(
+        `skills/skill-${n}/SKILL.md`,
+        `---\nname: skill-${n}\ndescription: Helps with ${n}\n---\n\n${'Do this step. '.repeat(150)}\n`,
+      )
+    w.run('files', 'use', to)
+    let n = 0
+    let seen = (await w.ask({ op: 'list', open: w.id })).mark
+    runs[to] = {
+      async save() {
+        const { version } = await w.now()
+        const start = performance.now()
+        await w.ask({ op: 'instructions', id: w.id, version, text: 'Use tabs. ' + n++ })
+        return performance.now() - start
+      },
+      async list() {
+        const start = performance.now()
+        const said = await w.ask({ op: 'list', open: w.id, seen })
+        const time = performance.now() - start
+        seen = said.mark
+        return time
+      },
+      async command() {
+        const start = performance.now()
+        w.run('files')
+        return performance.now() - start
+      },
+    }
+  }
+  for (const what of ['save', 'list', 'command']) {
+    const all = Object.fromEntries(Object.keys(runs).map((to) => [to, []]))
+    for (let round = 0; round < 10; round++)
+      for (const to of Object.keys(runs)) {
+        const times = []
+        for (let i = 0; i < (what === 'command' ? 3 : 15); i++) times.push(await runs[to][what]())
+        all[to].push(middle(times))
+      }
+    for (const [to, times] of Object.entries(all))
+      console.log('files-ms', what, to, middle(times).toFixed(2), 'up to', Math.max(...times).toFixed(2))
+  }
+})
