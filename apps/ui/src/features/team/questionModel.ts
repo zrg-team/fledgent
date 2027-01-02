@@ -109,6 +109,8 @@ export function threads(history: TeamQuestion[], setup = false) {
   const groups = new Map<string, TeamQuestion[]>()
   for (const round of history) {
     if (setup ? round.mode !== 'describe' || !round.live : round.mode === 'describe') continue
+    // It stands beside the work that it is about.
+    if (round.work) continue
     const id = round.parent ?? round.id
     const list = groups.get(id) ?? []
     list.push(round)

@@ -29,6 +29,7 @@ pub mod sync;
 mod tests;
 mod tidy;
 mod watch;
+pub(crate) mod work;
 
 use crate::{
     clients::{
@@ -199,6 +200,7 @@ pub struct Service {
     pub vault: Arc<Mutex<Vault>>,
     kits: Kits,
     works: Works,
+    sums: work::Sums,
     watcher: Watcher,
     /// Whatever this program asks a client goes through here.
     pub runs: Runs,
@@ -244,6 +246,7 @@ impl Service {
             vault: Arc::default(),
             kits: Kits::default(),
             works: Works::default(),
+            sums: Default::default(),
             watcher: Watcher::new(&world),
             runs: Runs::new(&world),
             team: Default::default(),
@@ -669,6 +672,10 @@ impl Service {
             let (q, _): (PreviewAsk, _) = asks::read("PreviewAsk", raw)?;
             let a = self.agent(&id)?;
             return told(&self.previews.ask(self, &a, q)?);
+        }
+        if matches!(&*op, "workLook" | "workApprove" | "workBack") {
+            let (q, _): (work::WorkAsk, _) = asks::read("WorkAsk", raw)?;
+            return told(&work::request(self, &self.agent(&id)?, q)?);
         }
         if op.starts_with("live") {
             let (q, _): (LiveAsk, _) = asks::read("LiveAsk", raw)?;

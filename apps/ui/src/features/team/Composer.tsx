@@ -1,6 +1,23 @@
-import type { TeamAsk, TeamBook, TeamDraft, TeamMember } from '@fledgent/contracts'
+import type {
+  Client,
+  TeamAnswer,
+  TeamAsk,
+  TeamBook,
+  TeamDraft,
+  TeamMember,
+  TeamQuestion,
+  WorkContext,
+  WorkKind,
+} from '@fledgent/contracts'
 import { ArrowUp, Check, ChevronDown, Square, UsersRound } from 'lucide-react'
-import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { Ctx } from '../../app/context'
 import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -19,8 +36,44 @@ import { leaveChat, questionRequest, sendChat } from './store'
 
 const enter = 'Enter'
 
+/** Who gets the next message about a work, and which chat goes on with it. */
+export type Aim = {
+  name: string
+  member?: TeamMember
+  client: Client
+  /** The first message of that chat. Without one a new chat begins. */
+  parent?: string
+  /** What Send does with its session, in words. */
+  going: string
+  /** Why nobody can answer. */
+  away?: string
+}
+/**
+ * The chat stands beside a work: one picture, video or text. Each message goes to one agent, with the
+ * version and the place that are on the screen.
+ */
+export type WorkTalk = {
+  /** All messages about this work, whoever got them. */
+  rounds: TeamQuestion[]
+  kind: WorkKind
+  context: WorkContext
+  draft: { text: string; files?: string[] }
+  write: (draft: { text: string; files?: string[] }) => void
+  /** `member` is somebody who is mentioned in the text. */
+  aim: (member?: string) => Aim
+  recipient: (aim: Aim, mentioned: boolean) => ReactNode
+  /** What the next message is about, and what one of them was about. */
+  about: ReactNode
+  note: (round: TeamQuestion) => ReactNode
+  /** What came of an answer. */
+  result: (round: TeamQuestion, answer: TeamAnswer) => ReactNode
+  /** The message is on its way. Gives the way back, in case it does not arrive. */
+  sent: (aim: Aim) => () => void
+}
+
 export type QuestionProps = {
   ctx: Ctx
+  work?: WorkTalk
   checking?: boolean
   setup?: {
     context: TeamDraft
@@ -104,8 +157,9 @@ export function useQuestionActions({
     parent?: string,
     files?: string[],
     target?: TeamMember,
+    about?: { work: WorkContext; client: Client; kind: WorkKind },
   ) {
-    if ((!setup && !to.count) || !text.trim()) return false
+    if ((!setup && !about && !to.count) || !text.trim()) return false
     const key = 'q-' + crypto.randomUUID()
     const at = visit.current
     const draft = target ? editContext(ctx.a, target, book.revision) : setup?.context
@@ -121,9 +175,10 @@ export function useQuestionActions({
       members: setup ? [] : to.selected.map((m) => m.id),
       ...(to.skipped.length && { skipped: to.skipped.map((m) => m.id) }),
       ...(files?.length && { files }),
+      ...(about && { work: about.work, client: about.client }),
     }
     if (!setup && mode === 'ask') {
-      const sent = sendChat(request, ctx.a.client)
+      const sent = sendChat(request, ctx.a.client, about?.kind)
       // The first message owns the thread from this keystroke onward, even
       // when the app is still starting its terminals.
       if (!parent) show(key)
@@ -284,15 +339,16 @@ export function StopReply({ busy, stop }: { busy: boolean; stop: () => void }) {
 }
 
 export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }) {
-  const { ctx, book, who, setWho, question, setup } = props
+  const { ctx, book, who, setWho, question, setup, work } = props
   const { t } = useI18n()
   const [drafts, setDrafts] = useState<Record<string, { text: string; files?: string[] }>>(() => ({
     '': { text: setup?.initialPrompt ?? '' },
   }))
   const key = question ?? ''
-  const { text = '', files: picked } = drafts[key] ?? {}
+  // What is written about a work has to outlive this page, so the page with the work keeps it.
+  const { text = '', files: picked } = work?.draft ?? drafts[key] ?? {}
   const write = (text: string, files = picked) =>
-    setDrafts((all) => ({ ...all, [key]: { text, files } }))
+    work ? work.write({ text, files }) : setDrafts((all) => ({ ...all, [key]: { text, files } }))
   const field = useRef<HTMLTextAreaElement>(null)
   useImperativeHandle(setup?.example, () => () => {
     write(t('team.draftExample'))
@@ -326,13 +382,19 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
     (setup &&
       !setup.needsMember &&
       book.members.find((m) => m.id === setup.context.editing?.member))
+  const aim = work?.aim(targets[0])
+  const only = aim?.member
   const to = useMemo(
-    () => plan(ctx.a, setup ? [] : book.members, targets.length ? targets : who),
-    [ctx.a, book.members, who, targets, !!setup],
+    () =>
+      work
+        ? { selected: only ? [only] : [], skipped: [], count: 1 }
+        : plan(ctx.a, setup ? [] : book.members, targets.length ? targets : who),
+    [ctx.a, book.members, who, targets, !!setup, !!work, only],
   )
   const count = to.selected.length
-  const name =
-    count === book.members.length && count > 1
+  const name = aim
+    ? aim.name
+    : count === book.members.length && count > 1
       ? t('questions.everyone')
       : count === 1
         ? to.selected[0].name
@@ -347,27 +409,34 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
   const client = (parent && !fresh && parent.answers[0]?.client) || ctx.a.client
   const prior = useMemo(
     () =>
-      setup
-        ? fresh
-          ? []
-          : (book.questions.find((q) => question && (q.parent ?? q.id) === question)?.files ?? [])
-        : filesOf(
-            book.questions,
-            question,
-            to.selected.filter((m) => !to.skipped.includes(m)),
-          ),
-    [book.questions, question, to, setup, fresh],
+      work
+        ? []
+        : setup
+          ? fresh
+            ? []
+            : (book.questions.find((q) => question && (q.parent ?? q.id) === question)?.files ?? [])
+          : filesOf(
+              book.questions,
+              question,
+              to.selected.filter((m) => !to.skipped.includes(m)),
+            ),
+    [book.questions, question, to, setup, fresh, !!work],
   )
   const files = picked ?? prior
   const chosen = { files, busy, set: (files: string[]) => write(text, files) }
   // Don't silently broadcast a message addressed to an unknown person.
-  const unknown = unresolved && (!!setup || !targets.length)
-  const multiple = setup && (targets.length > 1 || (!question && setup.context.editing && fresh))
+  const unknown = unresolved && (!!setup || !!work || !targets.length)
+  const multiple = work
+    ? targets.length > 1
+    : setup && (targets.length > 1 || (!question && setup.context.editing && fresh))
   const disabled =
     props.checking ||
     !text.trim() ||
-    (target && text.trim().toLowerCase() === '@' + target.name.toLowerCase()) ||
+    ((target ?? (work && only))
+      ? text.trim().toLowerCase() === '@' + (target ?? only)!.name.toLowerCase()
+      : false) ||
     (setup ? setup.locked : !to.count) ||
+    !!aim?.away ||
     busy ||
     unknown ||
     multiple ||
@@ -399,6 +468,15 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
         onSubmit={async (e) => {
           e.preventDefault()
           if (disabled) return
+          if (work && aim) {
+            const undo = work.sent(aim)
+            const about = { work: work.context, client: aim.client, kind: work.kind }
+            const sent = ask('ask', text, to, aim.parent, files, undefined, about)
+            work.write({ text: '' })
+            field.current?.focus({ preventScroll: true })
+            if (!(await sent)) undo()
+            return
+          }
           const thread = parent && !fresh ? (parent.parent ?? parent.id) : undefined
           const sent = ask('ask', text, to, thread, files, fresh ? target : undefined)
           if (setup && !(await sent)) return
@@ -423,6 +501,7 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
         }}
       >
         {picker.menu}
+        {work?.about}
         <textarea
           {...picker.input}
           ref={field}
@@ -443,9 +522,9 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
                         ? 'team.createOrEdit'
                         : 'team.describe',
                 )
-              : parent
+              : parent && !work
                 ? t('questions.follow')
-                : count === book.members.length
+                : count === book.members.length && !work
                   ? t('questions.placeholder')
                   : t('questions.askName', { name })
           }
@@ -470,6 +549,8 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
               <AgentAvatar id={ctx.a.id} />
               <span className="cut">{names[client]}</span>
             </span>
+          ) : work && aim ? (
+            work.recipient(aim, !!targets.length)
           ) : targets.length ? (
             <span className="whom addressed" title={t('questions.previous')}>
               <Crowd project={ctx.a} members={to.selected} limit={3} />
@@ -478,7 +559,7 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
           ) : (
             <Recipients props={props} name={name} to={to} />
           )}
-          {(!setup || !!book.members.length) && picker.trigger}
+          {((!setup && !work) || !!book.members.length) && picker.trigger}
           <AddFiles {...chosen} project={ctx.a.id} />
           <small role="status">
             {props.checking
@@ -487,9 +568,11 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
                 ? t('team.editing', { name: editing.name })
                 : demo
                   ? t('questions.sample')
-                  : setup
-                    ? t(setup.needsMember ? 'questions.mention' : 'team.projectSession')
-                    : t('questions.plan', { count: to.count })}
+                  : aim
+                    ? aim.going
+                    : setup
+                      ? t(setup.needsMember ? 'questions.mention' : 'team.projectSession')
+                      : t('questions.plan', { count: to.count })}
           </small>
           {running ? (
             <StopReply
@@ -517,6 +600,7 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
           {setup?.needsMember && !target && text.trim() && !picker.menu && !unknown && (
             <b>{t('team.mentionEdit')}</b>
           )}
+          {aim?.away && <b>{aim.away}</b>}
           <Skipped ctx={ctx} members={to.skipped} />
           {!setup && !to.count && <b>{t('questions.noOne')} </b>}
         </div>
@@ -526,7 +610,7 @@ export function Composer({ hints, ...props }: QuestionProps & { hints: boolean }
           t('questions.demo')
         ) : setup ? (
           <span>{t('team.draftCost', { client: names[client] })}</span>
-        ) : (
+        ) : work ? null : (
           <span title={t('questions.sharing')}>
             {t(to.count > 1 ? 'questions.queue' : 'questions.previous')}
           </span>

@@ -1,0 +1,436 @@
+/* The pages on which somebody works on one picture, video or text, with a chat beside it. */
+.workPage {
+  container: workroom / inline-size;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.workPick {
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 300px;
+}
+.workStale {
+  flex: none;
+  padding: 10px 16px 0;
+}
+.workBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.workMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.workHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 16px 6px;
+}
+.workHead > .fitRow {
+  flex: 1;
+  min-width: 64px;
+}
+.workTools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.workTools select {
+  max-width: 120px;
+}
+.workTools .btn.primary,
+.workTools .btn.soft {
+  margin-left: 6px;
+}
+.workStrip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.workStrip button {
+  flex: none;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: var(--body);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.workStrip button:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.workStrip button[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--ink);
+}
+.workStrip svg,
+.workLabel svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+/* Approved, and changed since. */
+.workPage svg[data-stale] {
+  color: var(--caution);
+}
+.workFacts,
+.workDoing {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  min-width: 0;
+  padding: 0 16px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.workFacts em {
+  color: var(--caution);
+  font-style: normal;
+}
+.workDoing {
+  color: var(--body);
+}
+.workDoing[data-state='waiting'],
+.workDoing[data-state='failed'] {
+  color: var(--caution);
+}
+.workStage {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--hair);
+}
+.workSide {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.workSide + .workSide {
+  border-left: 1px solid var(--hair2);
+}
+.workLabel {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 12.5px;
+}
+.workSide .workPoint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--hair2),
+    var(--float);
+}
+.workSide .workPoint[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.workSide .workPoint[aria-pressed='true'] svg {
+  color: inherit;
+}
+.workTime {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--hair);
+  color: var(--body);
+  font-size: 13px;
+}
+.workTime output {
+  min-width: 96px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.workPaper {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+.workPaper > small {
+  flex: none;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--caution);
+}
+.workText {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 30px max(24px, calc((100% - 660px) / 2)) 60px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+}
+.workText:focus-visible {
+  outline-offset: -3px;
+}
+.workText mark {
+  border-radius: 3px;
+  background: var(--selected);
+  box-shadow: 0 0 0 2px var(--selected);
+  color: var(--ink);
+}
+
+/* ---------- All works ---------- */
+.workAll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px max(16px, calc((100% - 940px) / 2)) 40px;
+}
+.workAll > input {
+  width: min(320px, 100%);
+  margin-bottom: 12px;
+}
+.workAll > p {
+  padding: 14px 4px;
+  color: var(--muted);
+}
+.workAll li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--hair);
+}
+.workAll .workStrip {
+  flex-wrap: wrap;
+}
+.workAll .workStrip button {
+  background: var(--rest);
+}
+.workAll .workStrip button:hover {
+  background: var(--hov);
+}
+.workName {
+  display: grid;
+  flex: 1 1 200px;
+  justify-content: start;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.workName:hover b {
+  color: var(--accent);
+}
+.workName > * {
+  max-width: 100%;
+}
+.workName small {
+  color: var(--muted);
+}
+.workBusy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.workBusy svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+/* ---------- The chat of the team, as narrow as it is beside a work ---------- */
+.teamPage.workChat {
+  --chatFace: 34px;
+  display: flex;
+  flex: 0 0 clamp(330px, 36%, 460px);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--hair2);
+  .teamWork {
+    --gutter: 16px;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .questionSpace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'reading' 'problem' 'compose';
+  }
+  .roomBar > .allQuestions {
+    display: none;
+  }
+  .questionStart h2 {
+    margin-bottom: 8px;
+    font-size: 17px;
+  }
+  .questionStart p {
+    max-width: 34ch;
+    color: var(--muted);
+    text-wrap: balance;
+  }
+  .ask textarea {
+    min-height: 46px;
+    padding: 10px 14px 6px;
+  }
+  .askEnd {
+    padding: 4px 9px 9px;
+  }
+  .whom {
+    max-width: 62%;
+  }
+  .whom .avatar,
+  .whom .avatar .agentSprite,
+  .chatPortrait .avatar,
+  .chatPortrait .avatar .agentSprite {
+    width: 24px;
+    height: 24px;
+  }
+}
+.workPage[data-narrow] .workChat {
+  flex: 1;
+  border-left: 0;
+}
+.workAbout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+.workAbout .chip[data-on] {
+  background: var(--soft);
+}
+.workAbout .chip button {
+  margin-right: -5px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.workAbout .chip button:hover {
+  color: var(--ink);
+}
+.workChat .workNote {
+  max-width: 100%;
+  font-weight: 500;
+}
+.workChat .workNote:hover:not(:disabled) {
+  background: var(--sel);
+}
+.workMade {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.workMade > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--body);
+  font-size: inherit;
+}
+.workMade > p > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--caution);
+}
+.workMade > p > span {
+  flex: 1 1 160px;
+}
+.workVersion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.workProblem {
+  grid-area: problem;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--caution-soft);
+  color: var(--caution);
+  font-size: 13px;
+}
+.workProblem svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+}
+#pop .workClients {
+  display: grid;
+  gap: 1px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--hair2);
+}
+#pop.workPeople .who > .tickBox.round {
+  border-radius: 50%;
+}
+#pop.workPeople .who .avatar,
+#pop.workPeople .who .avatar .agentSprite {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+@container workroom (max-width: 620px) {
+  .workHead {
+    flex-wrap: wrap;
+  }
+  .workHead > .fitRow {
+    flex: 1 1 100%;
+  }
+  .workTools {
+    flex: 1;
+    flex-wrap: wrap;
+  }
+  .workTools > .btn:last-child {
+    margin-left: auto;
+  }
+  .workStage[data-pair] {
+    flex-direction: column;
+  }
+  .workSide + .workSide {
+    border-top: 1px solid var(--hair2);
+    border-left: 0;
+  }
+}

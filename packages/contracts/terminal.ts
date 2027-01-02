@@ -47,6 +47,8 @@ export type ChatActivity = {
   question: string
   turn: string
   mood: 'waiting' | 'working' | 'idle' | 'failed' | 'stopped'
+  /** The work that the chat is about, when it stands beside one. */
+  work?: string
 }
 export type TerminalNews = ListNews<AgentTerminal> & { chats: ChatActivity[] }
 

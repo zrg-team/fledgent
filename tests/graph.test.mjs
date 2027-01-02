@@ -2,6 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 
+/** Nobody changes the theme here, and reading it needs a page. */
+const noTheme = {
+  name: 'no-theme',
+  setup(b) {
+    b.onResolve({ filter: /theme\/store$/ }, () => ({ path: 'theme', namespace: 'none' }))
+    b.onLoad({ filter: /./, namespace: 'none' }, () => ({
+      contents: 'export const onTheme = () => () => {}',
+    }))
+  },
+}
 async function load(name) {
   const { outputFiles } = await build({
     entryPoints: [`apps/ui/src/${name}.ts`],
@@ -9,6 +19,7 @@ async function load(name) {
     format: 'esm',
     platform: 'node',
     write: false,
+    plugins: [noTheme],
   })
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 }
@@ -19,7 +30,8 @@ const { Physics, around } = await load('components/graph/physics'),
   { placeHues, circleHues } = await load('features/memory/hues'),
   { orbits } = await load('components/graph/orbits'),
   { Replay } = await load('components/graph/replay'),
-  { calendar, matesOf, partOf, ready, storyOf } = await load('features/memory/use/model'),
+  { calendar, looksAlike, matesOf, partOf, ready, storyOf } = await load('features/memory/use/model'),
+  { GraphBoard } = await load('components/graph/board'),
   { contrast, fromHex } = await load('theme/color'),
   { paletteOf, schemeOf } = await load('theme/palette'),
   { presets } = await load('theme/presets'),
@@ -539,4 +551,137 @@ test('what is used together comes closest first, and what nobody opens is never 
     [undefined, use('x', { reads: 0 }), use('x'), use('x', { weight: 0.9 })].map(partOf),
     ['never', 'never', 'sometimes', 'often'],
   )
+})
+
+/** A board without a page. `next` draws a picture, and all work in the background is done by then. */
+function boardOf(t, { width = 900, height = 700, pad = [70, 26, 96, 26] } = {}) {
+  const asked = [],
+    before = {
+      matchMedia: globalThis.matchMedia,
+      requestAnimationFrame: globalThis.requestAnimationFrame,
+    }
+  globalThis.matchMedia = () => ({ matches: false })
+  globalThis.requestAnimationFrame = (run) => asked.push(run)
+  globalThis.devicePixelRatio = 1
+  t.after(() => Object.assign(globalThis, before))
+  const board = new GraphBoard()
+  Object.assign(board, {
+    room: { dataset: {}, setPointerCapture() {}, style: {} },
+    frame: { pad },
+    size: { width, height },
+    painter: { label: (text, level) => ({ text, level, width: 90 }), width: () => 60, draw() {} },
+  })
+  let now = performance.now()
+  const next = async () => {
+    for (let n = 0; n < 400 && (board.making || board.ahead); n++) await new Promise(setImmediate)
+    now += 1000 / 60
+    for (const run of asked.splice(0)) run(now)
+    return asked.length > 0
+  }
+  return { board, next }
+}
+/** Memories around a project. What they are worth and how they hold together can change. */
+function memories(change = 0) {
+  const count = 60,
+    chance = dice(11),
+    worth = Array.from({ length: count }, () => chance() ** 2)
+  worth[7] = Math.min(1, worth[7] + change)
+  const wires = Array.from({ length: 70 }, (_, i) => [i % 40, (i * 7 + 3) % 40]).filter(
+    ([a, b]) => a !== b,
+  )
+  return {
+    key: 'use',
+    hubs: [{ id: 'hub', name: 'Project', root: true, color: '#888888' }],
+    dots: worth.map((w, i) => ({
+      ...{ id: 'm' + i, name: 'Memory ' + i, on: [0], colors: ['#888888'] },
+      ...{ worth: i < 40 ? w : 0, circle: i < 40 ? i % 4 : undefined },
+    })),
+    wires,
+    inks: wires.map(() => '#888888'),
+    holds: wires.map((_, i) => 0.2 + ((i * 3) % 7) / 10 + change / 10),
+    circles: ['#111111', '#222222', '#333333', '#444444'],
+  }
+}
+const placesOf = (board) => Array.from(board.physics.x, (x, i) => [x, board.physics.y[i]])
+
+test('numbers that come while the map opens do not disturb it, and nothing swings to its new place', async (t) => {
+  const { board, next } = boardOf(t)
+  board.show(memories())
+  board.show(memories(0.05))
+  assert.ok(board.making, 'the first picture is still worked out')
+  for (let n = 0; n < 20; n++) await next()
+  assert.ok(board.growth, 'it opens')
+  const goal = Array.from(board.growth.x)
+  board.show(memories(0.3))
+  await next()
+  assert.deepEqual(Array.from(board.growth.x), goal, 'it goes on to where it was going')
+
+  while (board.growth) await next()
+  const from = placesOf(board)
+  await next()
+  while (!board.glide) await next()
+  const to = Array.from(board.glide.x, (x, i) => [x, board.glide.y[i]])
+  let last = from
+  while (board.glide) {
+    await next()
+    const at = placesOf(board)
+    for (const [i, [x, y]] of at.entries()) {
+      const left = ([a, b]) => Math.hypot(to[i][0] - a, to[i][1] - b)
+      assert.ok(left([x, y]) <= left(last[i]) + 1e-6, `dot ${i} does not turn back`)
+    }
+    last = at
+  }
+  for (let n = 0; n < 200 && (await next()); n++);
+  assert.deepEqual(placesOf(board), to, 'and there it rests')
+  assert.equal(board.picture.dots[7].worth, memories(0.3).dots[7].worth, 'the newest numbers')
+})
+
+test('the map can be used while it looks for new places, and a hand decides', async (t) => {
+  const { board, next } = boardOf(t)
+  board.show(memories())
+  for (let n = 0; n < 400 && (await next()); n++);
+  const before = placesOf(board)
+  board.show(memories(0.3))
+  assert.ok(board.ahead && !board.making)
+  assert.deepEqual(placesOf(board), before, 'all of it stays until the new places are known')
+  board.take({ pointer: 1, at: board.onScreen(5), i: 5, map: false })
+  board.physics.hold(5, { x: 300, y: 0 })
+  await next()
+  assert.ok(!board.ahead && !board.glide)
+  board.show(memories(0.5))
+  assert.equal(board.held.i, 5, 'nothing takes the dot out of the hand')
+  board.drop(false)
+  for (let n = 0; n < 900 && (await next()); n++);
+  assert.equal(board.picture.dots[7].worth, memories(0.5).dots[7].worth)
+})
+
+test('a map at rest is in view with all of its dots, and with room for their names', async (t) => {
+  for (const [width, height] of [
+    [1280, 1000],
+    [860, 820],
+    [480, 640],
+  ]) {
+    const pad = [70, 26, 96, 26],
+      { board, next } = boardOf(t, { width, height, pad })
+    board.show(memories())
+    for (let n = 0; n < 600 && (await next()); n++);
+    const aside = Math.min(70, width * 0.07),
+      above = Math.min(28, height * 0.07)
+    board.ids.forEach((id, i) => {
+      const { x, y } = board.onScreen(i)
+      assert.ok(x > pad[3] + aside && x < width - pad[1] - aside, `${id} at ${x} of ${width}`)
+      assert.ok(y > pad[0] + above && y < height - pad[2] - above, `${id} at ${y} of ${height}`)
+    })
+  }
+})
+
+test('a map is only arranged anew for a difference that somebody would see', () => {
+  const of = (...weights) =>
+    ready(uses(0, [], { list: weights.map((weight, i) => use('m' + i, { weight })) }))
+  const all = of(0.2, 0.8)
+  assert.ok(looksAlike(all, of(0.24, 0.79)))
+  assert.ok(looksAlike(all, of(0.2, 0.8, 0.05)))
+  assert.ok(!looksAlike(all, of(0.4, 0.8)))
+  assert.ok(!looksAlike(all, of(0.2)))
+  assert.ok(!looksAlike(all, of(0.2, 0.8, 0.5)))
 })

@@ -1,5 +1,13 @@
 import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
-import type { AgentTerminal, ChatActivity, Client, Progress, Request, Snapshot } from '@fledgent/contracts'
+import type {
+  AgentTerminal,
+  ChatActivity,
+  Client,
+  Progress,
+  Request,
+  Snapshot,
+  View,
+} from '@fledgent/contracts'
 import { message, toText, type Text, type Translator } from '@fledgent/i18n'
 import { localizeSample } from '../demo/localize'
 import { useI18n } from '../i18n/I18nProvider'
@@ -12,7 +20,7 @@ import { wantTidy } from '../features/memory/tidy/useTidy'
 import { doneText } from '../features/storage/model'
 import { pageOf, showsItself, titleOf, type Notice, type Started } from '../features/notices/model'
 import { useNotices } from '../features/notices/useNotices'
-import { chatId, chatTarget, chatText } from '../features/terminals/chatNews'
+import { aboutWork, chatId, chatTarget, chatText } from '../features/terminals/chatNews'
 import { eventText, keyOf, nameOf } from '../features/terminals/model'
 import { useOutside } from '../features/terminals/useOutside'
 import { useTerminals, type Event } from '../features/terminals/useTerminals'
@@ -30,9 +38,11 @@ import { projectHost } from '../services/host'
 import { demo, news, rpc } from '../services/api'
 import { isMain, type Ctx, type MemoryRequest, type Op, type Outcome, type Page } from './context'
 import { doneMessage } from './doneMessage'
+import { modeFor, pageIn } from './modes'
 import { useAutoScan } from './useAutoScan'
 import { useEvaluation } from './useEvaluation'
 import { useTray } from '../features/tray/useTray'
+import { openWork, setDesk } from '../features/work/store'
 import { useUpdateMessages } from '../features/update/useUpdateMessages'
 
 const refreshEvery = 8000
@@ -78,6 +88,7 @@ const repeatable: readonly Request['op'][] = [
   'useApp',
   'removeAgent',
   'setIcon',
+  'setMode',
   'syncShare',
   'syncSolve',
   'syncUndo',
@@ -125,7 +136,7 @@ export function useController() {
   const { t, fmt, locale } = useI18n()
   const [snapshot, setSnapshot] = useState<Snapshot>({ agents: [], cli: '' }),
     [id, select] = useState(''),
-    [page, setPage] = useState<Page>('projects'),
+    [wanted, setPage] = useState<Page>('projects'),
     [tab, setTab] = useState(''),
     [mapKey, resetMap] = useState(0),
     [focusSkill, setFocusSkill] = useState(''),
@@ -141,16 +152,21 @@ export function useController() {
     [outcome, setOutcome] = useState<Outcome>(),
     [starting, setStarting] = useState<{ id?: string; client?: Client }>()
   /** Where the user is on the way to. It is the same as `page` and `id` once that page is there. */
-  const [aimedPage, aimPage] = useOptimistic(page),
+  const [aimedPage, aimPage] = useOptimistic(wanted),
     [aimedAgent, aimAgent] = useOptimistic(id)
-  const update = useCallback((next: Snapshot) => setSnapshot((old) => share(old, next)), [])
+  /** A project can be opened in the same moment in which it arrives. */
+  const arrived = useRef(snapshot.agents)
+  const update = useCallback((next: Snapshot) => {
+    arrived.current = next.agents
+    setSnapshot((old) => share(old, next))
+  }, [])
   /** The state on the screen. The regular update asks only for what is different. */
   const mark = useRef<string>(undefined)
   mark.current = snapshot.mark
   const lock = useRef(false),
     // One long request for each agent, and one for the whole computer.
     longLocks = useRef(new Set<string | undefined>()),
-    shown = useRef({ page, id, adding }),
+    shown = useRef({ page: wanted, id, adding }),
     main = useRef<HTMLElement>(null)
   const notices = useNotices()
   useUpdateMessages(ready, notices.flash)
@@ -171,6 +187,9 @@ export function useController() {
       db.agents.findIndex((a) => a.id === id),
     ),
     a = db.agents[index]
+  // Another type of project can have other pages, and somebody can change it while one of them is open.
+  const placeOf = (page: Page, of?: View) => (isMain(page) || !of ? page : pageIn(modeFor(of), page)),
+    page = placeOf(wanted, a)
   shown.current = { page, id: a?.id ?? '', adding }
   const onScreen = () => (isMain(shown.current.page) ? undefined : shown.current.id || undefined)
   const own = isMain(page) ? undefined : started.find((s) => s.id === a?.id),
@@ -211,7 +230,14 @@ export function useController() {
     const chat = chatTarget(target)
     if (!chat) return void openTerminal(target)
     notices.drop('terminal:' + target)
-    switchTo(chat.agent, 'team', chat.question)
+    const about = terminals.chats.find((x) => chatId(x) === target)?.work
+    if (!about) return switchTo(chat.agent, 'team', chat.question)
+    // Without a page for the work, its session is where the answer is.
+    const area = modeFor(arrived.current.find((x) => x.id === chat.agent)).work
+    if (!area) return switchTo(chat.agent, 'agentTerminals')
+    openWork(chat.agent, about)
+    setDesk(chat.agent, { front: 'chat', chat: true })
+    switchTo(chat.agent, area.one)
   }
   function tellChat(chat: ChatActivity, what: Event) {
     const target = chatId(chat)
@@ -222,7 +248,10 @@ export function useController() {
       topic,
       unread: true,
       asks: what === 'waiting',
-      say: (t) => t(chatText[what]),
+      say: (t) =>
+        chat.work
+          ? t(aboutWork[what], { name: chat.work.split('/').at(-1)! })
+          : t(chatText[what]),
       open: { label: (t) => t('questions.openChat'), run: () => openNotification(target) },
     })
   }
@@ -279,7 +308,9 @@ export function useController() {
       resetMap((x) => x + 1)
     })
   }
-  function switchTo(next: string, to: Page = 'home', part = '') {
+  /** Without a page it opens on the one that its type begins with. */
+  const homeOf = (id: string) => modeFor(arrived.current.find((x) => x.id === id)).home
+  function switchTo(next: string, to: Page = homeOf(next), part = '') {
     fetchKept(next)
     startTransition(() => {
       aimAgent(next)
@@ -288,7 +319,10 @@ export function useController() {
       go(to, part)
     })
   }
-  /** The list below the name changes only the agent. The page stays, so the two can be compared. */
+  /**
+   * The list below the name changes only the agent. The page stays, so the two can be compared. A work page
+   * leads to the one of the other project, see `pageIn`.
+   */
   function swapTo(next: string) {
     const { page, id } = shown.current
     if (isMain(page)) switchTo(next)
@@ -711,15 +745,18 @@ export function useController() {
     ctx,
     page,
     /** The page and the agent that the menu and the tabs show. */
-    aim: { page: aimedPage, agent: aimedAgent || a?.id },
+    aim: {
+      page: placeOf(aimedPage, db.agents.find((x) => x.id === aimedAgent) ?? a),
+      agent: aimedAgent || a?.id,
+    },
     /** The projects of the menu. Until the first answer, they are those of the last time. */
     listed: ready ? db.agents : lastCards,
     main,
     mapKey,
     showMap,
     submit,
-    /** From the overview, or on a specific page. */
-    openAgent(next: string, to: Page = 'home') {
+    /** On the page that its type begins with, or on a specific one. */
+    openAgent(next: string, to: Page = homeOf(next)) {
       if (next === a?.id && !isMain(page)) go(to)
       else switchTo(next, to)
     },

@@ -64,8 +64,10 @@ export type Frame = {
 const sizes = { root: 24, other: 19 }
 /** The name of a hub: how high it is, how far below the hub, and the room beside it. */
 const below = { height: 17, gap: 5, side: 7 }
-/** The least room around the outer dots. */
-const rim = { x: 14, y: 12 }
+/** So much room is around the outer dots, so that their names fit beside them or below them. */
+const rim = { x: 76, y: 30 }
+/** In a small window it is at most this part of it. */
+const rimPart = 0.08
 /** A map with few dots is not drawn larger than this, and one with many not smaller. */
 const largest = 2,
   smallest = 0.1
@@ -97,12 +99,29 @@ const fades = {
 /** A new dot has arrived after this many milliseconds. A ring then goes out from it. */
 const landing = 620,
   ringing = 1100
+/** When the use of the dots has changed, all of them go to their new places in so many seconds. */
+const gliding = 0.9
 /** A place is kept as a part of this, like on the other maps. */
 const unit = 1000
 
 type Held =
   | { what: 'map'; pointer: number; last: Point; way: Track }
   | { what: 'dot'; pointer: number; i: number; off: Spot; last: Point; before: Places; way: Track }
+
+/** Where all dots are, by their numbers. */
+type Spots = { readonly x: Float64Array; readonly y: Float64Array }
+
+/** Does long work in parts, so the page can answer in between. It ends early if it is no longer `wanted`. */
+async function inParts(way: Generator<void>, wanted: () => boolean) {
+  let until = performance.now() + slice
+  while (!way.next().done) {
+    if (performance.now() < until) continue
+    await breath()
+    if (!wanted()) return false
+    until = performance.now() + slice
+  }
+  return true
+}
 
 /** Where the pointer was in the last moments, for the speed at which something is let go. */
 class Track {
@@ -160,6 +179,8 @@ export class GraphBoard {
   private picture: Picture = { key: '', hubs: [], dots: [], wires: [], inks: [] }
   /** What comes next, while the map is hidden. */
   private later?: Picture
+  /** What comes next, while the first picture still opens or the dots are on their way. */
+  private waits?: Picture
   /** The hubs and then the dots. All lists below have one entry for each of them. */
   private ids: string[] = []
   private hubs = 0
@@ -186,6 +207,10 @@ export class GraphBoard {
   private making = false
   /** While the picture grows: when each dot comes, and where it will be. */
   private growth?: { from: number; born: Float64Array; x: Float64Array; y: Float64Array }
+  /** Finds the next places of all dots, while the map itself still shows the last ones. */
+  private ahead?: Physics
+  /** While all dots go to other places: where they were, and where they will be. */
+  private glide?: { from: number; was: readonly Spot[]; x: Float64Array; y: Float64Array }
   /** New ones that come from somewhere on the page, and rings around those that have arrived. */
   private coming = new Map<string, Point>()
   private rings: { id: string; at: number }[] = []
@@ -303,6 +328,12 @@ export class GraphBoard {
       String(picture.wires) === String(old.picture.wires) &&
       String(picture.holds) === String(old.picture.holds) &&
       String(ofAll(picture)) === String(ofAll(old.picture))
+    // In the middle of its opening, another picture would throw everything about, and while somebody has
+    // a dot in the hand it would take that away.
+    const busy = this.making || this.growth || this.ahead || this.glide || this.held?.what === 'dot',
+      alike = String(hubs.map((h) => h.id)) === String(old.picture.hubs.map((h) => h.id))
+    this.waits = busy && !other && !same && alike ? picture : undefined
+    if (this.waits) return
     this.picture = picture
     if (other) {
       this.places = readPlaces(key)
@@ -362,8 +393,8 @@ export class GraphBoard {
         this.rings.push({ id, at: performance.now() + (calm() ? 0 : landing) })
         this.coming.delete(id)
       }
-      this.free = new Uint8Array(ids.length)
-      this.growth = undefined
+      this.free = Uint8Array.from(ids, (_, i) => this.free[was(i) ?? -1] ?? 0)
+      this.growth = this.ahead = this.glide = undefined
       this.held = undefined
       this.making = false
       if (this.replay) {
@@ -377,6 +408,8 @@ export class GraphBoard {
     if (!same) {
       if (!old.ids.length) void this.begin()
       else if (calm()) this.rest()
+      // Each place follows from all others there, so the dots only have to go to where they end up.
+      else if (picture.circles && !other) void this.regroup()
       // Everything looks for another place, which takes a little longer than a new dot.
       else this.physics.wake(other)
     }
@@ -409,16 +442,17 @@ export class GraphBoard {
     while (!way.next().done);
   }
   private *resting() {
-    const { physics } = this
+    yield* this.placing(this.physics)
+    this.box = this.extent()
+    this.go(this.whole(), false)
+  }
+  private *placing(physics: Physics) {
     // How much of the map the names need is only known when its size is.
     for (let n = 0; n < 2; n++) {
       yield* physics.settling()
-      this.box = this.extent()
-      this.makeRoom()
+      this.makeRoom(physics)
     }
     yield* physics.settling()
-    this.box = this.extent()
-    this.go(this.whole(), false)
   }
   /** Finds the first picture. With hundreds of dots this takes a third of a second, so it is cut up. */
   private async begin() {
@@ -428,21 +462,38 @@ export class GraphBoard {
       this.grown.fill(1)
       return
     }
-    const { physics } = this,
-      way = this.resting()
+    const { physics } = this
     this.making = true
-    let until = performance.now() + slice
-    while (!way.next().done) {
-      if (performance.now() < until) continue
+    const done = await inParts(this.resting(), () => {
       // The names of the hubs are elements of the page, and are not to be seen yet either.
       this.faces()
-      await breath()
-      // Another picture has come meanwhile.
-      if (this.physics !== physics) return
-      until = performance.now() + slice
-    }
+      // Another picture can come meanwhile.
+      return this.physics === physics
+    })
+    if (!done) return
     this.making = false
     this.sprout()
+    this.wake()
+  }
+  /**
+   * Everything goes straight to its new place, and nothing swings on the way. The map can be used
+   * while these places are looked for. As soon as somebody moves something, the forces decide.
+   */
+  private async regroup() {
+    const { physics } = this,
+      ahead = physics.twin()
+    physics.stop()
+    this.ahead = ahead
+    const done = await inParts(this.placing(ahead), () => this.ahead === ahead && !physics.awake)
+    if (this.ahead !== ahead) return
+    this.ahead = undefined
+    if (!done) return this.wake()
+    const was = Array.from(physics.x, (x, i) => ({ x, y: physics.y[i]! }))
+    physics.names = ahead.names
+    this.glide = { from: 0, was, x: ahead.x, y: ahead.y }
+    this.box = this.extent()
+    if (this.atHome) this.go(this.whole())
+    else this.reveal(this.index.get(this.chosen) ?? -1)
     this.wake()
   }
   /** The first picture grows along its lines. Each dot comes out of the one that it belongs to. */
@@ -540,9 +591,9 @@ export class GraphBoard {
     this.looked = 0
   }
   /** Names do not get smaller with the map, so how much of it they need depends on how large it is. */
-  private makeRoom() {
-    const zoom = Math.max(readable, this.whole().zoom)
-    this.physics.names = this.rooms.map((r) => ({ width: r.width / zoom, height: r.height / zoom }))
+  private makeRoom(physics = this.physics) {
+    const zoom = Math.max(readable, this.whole(physics).zoom)
+    physics.names = this.rooms.map((r) => ({ width: r.width / zoom, height: r.height / zoom }))
   }
   /** The best connected dots first. */
   private order() {
@@ -593,27 +644,36 @@ export class GraphBoard {
     }
     this.wake()
   }
-  private whole(): View {
+  private whole(at?: Spots): View {
     const { width, height } = this.size,
       { pad } = this.frame,
-      { left, top, right, bottom } = this.aim()
-    const w = Math.max(60, width - pad[1] - pad[3] - 2 * rim.x),
-      h = Math.max(60, height - pad[0] - pad[2] - 2 * rim.y)
+      { left, top, right, bottom } = this.aim(at)
+    const { width: w, height: h } = this.inside()
     const zoom = between(smallest, Math.min(w / (right - left || 1), h / (bottom - top || 1)), largest)
     return {
       zoom,
-      x: pad[3] + rim.x + w / 2 - ((left + right) / 2) * zoom,
-      y: pad[0] + rim.y + h / 2 - ((top + bottom) / 2) * zoom,
+      x: pad[3] + (width - pad[1] - pad[3]) / 2 - ((left + right) / 2) * zoom,
+      y: pad[0] + (height - pad[0] - pad[2]) / 2 - ((top + bottom) / 2) * zoom,
+    }
+  }
+  /** The part of the room that is for the dots themselves. */
+  private inside(): Size {
+    const { width, height } = this.size,
+      { pad } = this.frame,
+      x = Math.min(rim.x, width * rimPart),
+      y = Math.min(rim.y, height * rimPart)
+    return {
+      width: Math.max(60, width - pad[1] - pad[3] - 2 * x),
+      height: Math.max(60, height - pad[0] - pad[2] - 2 * y),
     }
   }
   /** What should be in view: what the filters leave. */
-  private aim() {
+  private aim(at?: Spots) {
     const { matching } = this
-    return matching.includes(1) ? this.extent((n) => !!matching[n]) : this.box
+    return matching.includes(1) ? this.extent((n) => !!matching[n], at) : this.box
   }
-  private extent(counts: (i: number) => boolean = () => true): Box {
-    const { radius, count, names } = this.physics,
-      { x, y } = this.spots()
+  private extent(counts: (i: number) => boolean = () => true, { x, y } = this.spots()): Box {
+    const { radius, count, names } = this.physics
     const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
     // The map does not go after a dot that is still on its way.
     const now = performance.now(),
@@ -630,14 +690,13 @@ export class GraphBoard {
     return box.left <= box.right ? box : { left: 0, top: 0, right: 1, bottom: 1 }
   }
   /** Where everything is, or where it will be as soon as the picture has grown. */
-  private spots(): { x: Float64Array; y: Float64Array } {
-    return this.growth ?? this.physics
+  private spots(): Spots {
+    return this.growth ?? this.glide ?? this.physics
   }
   /** How much wider than high the picture should be. */
   private wide() {
-    const { width, height } = this.size,
-      { pad } = this.frame
-    return between(0.6, (width - pad[1] - pad[3]) / Math.max(1, height - pad[0] - pad[2]), 2.2)
+    const { width, height } = this.inside()
+    return between(0.6, width / height, 2.2)
   }
   /** The shortest way that brings a dot and its name well into view. */
   private reveal(i: number) {
@@ -669,7 +728,7 @@ export class GraphBoard {
     // In a room of another shape everything spreads out again.
     if (Math.abs(Math.log(physics.wide / wide)) > 0.12) {
       physics.wide = wide
-      if (physics.count && !this.growth) physics.wake()
+      if (physics.count && !this.growth && !this.glide) physics.wake()
     }
     if (this.later) this.show(this.later)
     if (this.atHome) this.go(this.whole(), size.width > 0)
@@ -707,7 +766,7 @@ export class GraphBoard {
     if (this.making || !this.room || !this.size.width) return void (this.running = false)
     const time = between(0.001, (now - this.last) / 1000, 0.05)
     this.last = now
-    const grows = this.grow(now),
+    const grows = this.grow(now) || this.glides(now),
       moved = this.physics.awake,
       moves = !grows && this.physics.step(time)
     if (moved && !grows && (!moves || now - this.measured > looking)) {
@@ -727,6 +786,23 @@ export class GraphBoard {
     if (grows || moves || travels || happens || tints || this.sparks() || this.held || this.rings.length)
       requestAnimationFrame(this.turn)
     else this.running = false
+    if (this.waits && !grows && !this.ahead && !this.held) this.show(this.waits)
+  }
+  private glides(now: number): boolean {
+    const { glide, physics } = this
+    if (!glide) return false
+    const { was, x, y } = glide
+    glide.from ||= now
+    const part = between(0, (now - glide.from) / 1000 / gliding, 1),
+      // Slow at first and at the end.
+      way = part * part * part * (part * (6 * part - 15) + 10)
+    was.forEach((old, i) => {
+      physics.x[i] = old.x + (x[i]! - old.x) * way
+      physics.y[i] = old.y + (y[i]! - old.y) * way
+    })
+    if (part < 1) return true
+    this.glide = undefined
+    return false
   }
   private grow(now: number): boolean {
     const { growth, physics } = this
@@ -1078,7 +1154,7 @@ export class GraphBoard {
       const { physics } = this,
         on = this.onMap(at)
       // From here on the forces decide where everything is.
-      this.growth = undefined
+      this.growth = this.ahead = this.glide = undefined
       this.held = {
         ...{ what: 'dot', pointer, i, last: at, way, before: this.places },
         off: { x: physics.x[i]! - on.x, y: physics.y[i]! - on.y },

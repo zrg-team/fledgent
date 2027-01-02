@@ -470,6 +470,15 @@ pub enum Area {
     Skills,
     Servers,
 }
+/// A file that the user has approved, and what was in it. Another computer finds the same by that.
+#[skip_serializing_none]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ApprovedWork {
+    pub file: String,
+    pub sha256: String,
+    /// Its time and size on this computer. While the file still has them, it is not read again.
+    pub stamp: Option<String>,
+}
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -480,6 +489,10 @@ pub struct Agent {
     pub client: Client,
     /// Only the interface draws it.
     pub icon: Option<Value>,
+    /// What kind of project it is. Only the interface knows what that means, and it can be from a newer one.
+    pub mode: Option<String>,
+    /// The versions of its pictures, videos and texts that the user has approved, in the order of their paths.
+    pub approved: Option<Vec<ApprovedWork>>,
     pub rev: f64,
     pub version: f64,
     /// The MCP servers that are turned on.

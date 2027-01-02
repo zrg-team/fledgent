@@ -52,6 +52,7 @@ export function useTerminals(
     [view, setView] = useState<View>('one'),
     /** One that is in view on another page. */
     [watched, watch] = useState<string>(),
+    /** The chats in view, with a space between them. */
     [reading, watchChat] = useState<string>(),
     [chats, setChats] = useState<ChatActivity[]>([]),
     /** Sessions that finished their work while nobody was looking. */
@@ -101,7 +102,7 @@ export function useTerminals(
     previous.current = new Map(next.map((chat) => [chatId(chat), chat]))
     for (const [key, chat] of previous.current) {
       const event = chatEvent(before?.get(key), chat, !before)
-      if (event) tellChat(chat, reading === key && !unseen() ? 'seen' : event)
+      if (event) tellChat(chat, reading?.split(' ').includes(key) && !unseen() ? 'seen' : event)
     }
     for (const [key, old] of before ?? [])
       if (!previous.current.has(key) && old.mood === 'waiting') tellChat(old, 'seen')
@@ -110,8 +111,10 @@ export function useTerminals(
   useEffect(() => {
     if (!reading) return
     const read = () => {
-      const chat = previous.current?.get(reading)
-      if (chat && !unseen()) now.current.tellChat(chat, 'seen')
+      for (const key of reading.split(' ')) {
+        const chat = previous.current?.get(key)
+        if (chat && !unseen()) now.current.tellChat(chat, 'seen')
+      }
     }
     read()
     document.addEventListener('visibilitychange', read)

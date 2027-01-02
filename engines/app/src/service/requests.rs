@@ -451,6 +451,7 @@ impl Service {
                 auto_refresh(world, x);
             }
             Request::SetIcon { icon } => x.icon = icon.filter(|icon| !icon.is_null()),
+            Request::SetMode { mode } => x.mode = Some(mode),
             Request::Instructions { text, previous, decisions } => {
                 let current = x.policy.instructions.as_deref().unwrap_or_default();
                 if previous.as_deref().is_some_and(|p| p != current) {

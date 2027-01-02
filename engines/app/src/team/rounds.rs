@@ -10,7 +10,11 @@ use crate::{
     fault,
     fault::Res,
     programs::Stop,
-    service::{files, Service},
+    service::{
+        files,
+        work::{self as works, MAIN},
+        Service,
+    },
     store::Store,
     types::{now, Agent, Client},
 };
@@ -64,10 +68,12 @@ struct Job {
     group: bool,
     parent: String,
     mode: String,
+    /// The message is about a work, so its answer says what came of it.
+    work: bool,
 }
 impl Job {
     fn role(&self) -> Option<&str> {
-        (self.mode != "describe").then_some(self.member.as_str())
+        (self.mode != "describe" && self.member != MAIN).then_some(self.member.as_str())
     }
 }
 #[cfg(test)]
@@ -227,7 +233,16 @@ fn finish(app: &Service, job: &Job, state: &str, text: Option<&str>) -> Res<()> 
     } else {
         None
     };
+    let came = if job.work { came_of(app, job, state) } else { None };
     edit(app, job, |s, answer| {
+        if let Some((made, changed)) = came {
+            if !made.is_empty() {
+                answer["made"] = json!(made);
+            }
+            if changed {
+                answer["changed"] = json!(true);
+            }
+        }
         answer["state"] = json!(state);
         answer["at"] = json!(first.unwrap_or_else(|| now() as i64));
         answer.as_object_mut().ok_or(js::Wrong)?.remove("waiting");
@@ -240,6 +255,25 @@ fn finish(app: &Service, job: &Job, state: &str, text: Option<&str>) -> Res<()> 
         )?;
         Ok(())
     })
+}
+/// The versions that are there now and were not before. The user can be in another project by then, so
+/// they belong to the message and not to what is on the screen.
+fn came_of(app: &Service, job: &Job, state: &str) -> Option<(Vec<Value>, bool)> {
+    if state == "skipped" {
+        return None;
+    }
+    let (a, round, session) = {
+        let s = app.pool.get().ok()?;
+        let a = s.get(&job.key.0).ok()?;
+        let chat = s.transaction(|| Chat::read(&s, &a.id, &job.parent)).ok()?;
+        let person = chat.participants.into_iter().find(|p| p.agent_id == job.member);
+        let session = person.and_then(|p| Some(json!({"client":p.client,"key":p.session_id?})));
+        (a, chat.messages.into_iter().find(|r| r["id"] == job.key.1)?, session)
+    };
+    let about: works::About = serde_json::from_value(round["work"].clone()).ok()?;
+    // The client can go on with the next message in the same turn. Then only the agreed name is certain.
+    let session = session.filter(|_| state != "continued");
+    Some(works::made(app, &a, &about, round["at"].as_i64()?, session))
 }
 fn work(app: &Arc<Service>, job: &Job) -> Res<()> {
     if job.stop.is_set() && job.reconnect.is_none() {
@@ -368,6 +402,7 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
                 }
                 Ok(owned)
             })?;
+            let _ = works::tidy(s, &a.id);
             // Deleting a chat explicitly closes only the agent terminals it owns.
             chat::release(app, &a.id, owned)?;
             let terminals = app.terminals.agents()?;
@@ -379,11 +414,9 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
                             t.id == id
                                 && t.agent == a.id
                                 && t.member.as_deref()
-                                    == if row["mode"] == "describe" {
-                                        None
-                                    } else {
-                                        ans["member"].as_str()
-                                    }
+                                    == ans["member"]
+                                        .as_str()
+                                        .filter(|id| row["mode"] != "describe" && *id != MAIN)
                         }) {
                             app.terminals.end(id);
                         }
@@ -403,15 +436,24 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
     let text = q["text"].as_str().ok_or(js::Wrong)?;
     let selected = q["members"].as_array().ok_or(js::Wrong)?;
     let creating = mode == "describe";
+    let about = q.get("work").map(|work| works::about(s, a, work)).transpose()?;
+    // One agent works on it at a time, and it is asked by name or is the main one.
+    js::ensure(match &about {
+        Some(_) => mode == "ask" && selected.len() <= 1 && q.get("skipped").is_none(),
+        None => q.get("client").is_none(),
+    })?;
     js::ensure(creating == q.get("draft").is_some())?;
     js::ensure(match mode {
         "describe" => selected.is_empty() && q.get("skipped").is_none(),
         "summary" => selected.len() == 1 && parent.is_some(),
         "discuss" => !selected.is_empty() && parent.is_some(),
-        _ => !selected.is_empty(),
+        _ => !selected.is_empty() || about.is_some(),
     })?;
-    let writer = [json!(setup::DESIGNER)];
-    let selected = if creating { writer.as_slice() } else { selected.as_slice() };
+    let only = [json!(if creating { setup::DESIGNER } else { MAIN })];
+    let main = about.is_some() && selected.is_empty();
+    let selected = if creating || main { only.as_slice() } else { selected.as_slice() };
+    let wanted: Option<Client> =
+        q.get("client").map(|c| serde_json::from_value(c.clone())).transpose()?;
     let chosen: Vec<&str> =
         q["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let mut designer = a.client;
@@ -423,6 +465,14 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
             designer = serde_json::from_value(root["answers"][0]["client"].clone())?;
         } else {
             js::ensure(root["mode"] == "ask")?;
+            // A chat beside a work is one session about that work. Anything else begins a new one.
+            js::ensure(match &about {
+                Some(about) => {
+                    root["work"]["item"] == about.item
+                        && root["answers"][0]["member"] == selected[0]
+                }
+                None => root.get("work").is_none(),
+            })?;
         }
     }
     // The session runs inside the project and can open files using its tools.
@@ -448,10 +498,17 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
     if !chosen.is_empty() && (mode == "ask" || creating) {
         message += &format!("\nProject files: {}", js::text(&chosen));
     }
+    if let Some(about) = &about {
+        message += "\n\n";
+        message += &works::told(&a.root, about)?;
+    }
     let group = selected.len() > 1;
     let instruction = Arc::new(message);
     let roster = if creating {
         vec![json!({"id":setup::DESIGNER,"name":designer.title(),"client":designer})]
+    } else if main {
+        let client = wanted.unwrap_or(a.client);
+        vec![json!({"id":MAIN,"name":client.title(),"client":client})]
     } else {
         read(s, &a.id)?
     };
@@ -463,9 +520,10 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
         let m = roster.iter().find(|m| m["id"] == *id).ok_or(js::Wrong)?;
         let member = id.as_str().ok_or(js::Wrong)?;
         js::ensure(ids.insert(member))?;
-        let client = match m.get("client") {
-            Some(c) => serde_json::from_value(c.clone())?,
-            None => a.client,
+        let client = match (wanted, m.get("client")) {
+            (Some(client), _) => client,
+            (None, Some(c)) => serde_json::from_value(c.clone())?,
+            (None, None) => a.client,
         };
         if q["skipped"].as_array().is_some_and(|list| list.contains(id)) {
             answers.push(json!({"member":member,"name":m["name"],"client":client,"state":"skipped","text":"unavailable"}));
@@ -483,6 +541,7 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
             instruction: instruction.clone(),
             group,
             parent: parent.unwrap_or(key).into(),
+            work: about.is_some(),
         });
     }
     if parent.is_some() {
@@ -508,6 +567,9 @@ pub(super) fn handle(app: &Arc<Service>, s: &Store, a: &Agent, q: &Value) -> Res
     }
     if !chosen.is_empty() {
         round["files"] = json!(chosen)
+    }
+    if let Some(about) = &about {
+        round["work"] = json!(about);
     }
     documents::transaction(s, || {
         s.db.execute(

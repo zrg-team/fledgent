@@ -20,7 +20,8 @@ import {
 } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { AgentPage, MainPage } from '../../app/context'
-import { agentTabs, agentTools } from '../../app/tabs'
+import { modeFor, tabsOf } from '../../app/modes'
+import { agentTools } from '../../app/tabs'
 import type { useController } from '../../app/useController'
 import { useI18n } from '../../i18n/I18nProvider'
 import { kitOf } from '../../lib/kit'
@@ -144,7 +145,7 @@ export function useKnown(app: ReturnType<typeof useController>, inAgent?: View, 
   })
   const here = inAgent
     ? [
-        ...agentTabs.filter(([id]) =>
+        ...tabsOf(modeFor(inAgent)).filter(([id]) =>
           id === 'tasks'
             ? !!location && location.mode !== 'off'
             : id !== 'agentApps' || !!inAgent.policy.apps?.length,

@@ -1,4 +1,4 @@
-import type { TeamAnswer, TeamMember, TeamQuestion } from '@fledgent/contracts'
+import { mainAgent, type TeamAnswer, type TeamMember, type TeamQuestion } from '@fledgent/contracts'
 import {
   Copy,
   Ellipsis,
@@ -19,6 +19,8 @@ import { activityGroups, answerContent, vote } from './questionModel'
 import { QuestionTasks } from './QuestionTasks'
 
 type ChatProps = QuestionProps & {
+  /** Opens the closed session of an answer again, where that is possible. */
+  reopen?: (answer: TeamAnswer) => ((trigger: HTMLButtonElement) => Promise<void>) | undefined
   selectedSession?: string
   sessionOf: (answer: TeamAnswer) => string | undefined
   openSession: (answer: TeamAnswer, trigger: HTMLButtonElement) => void
@@ -41,12 +43,21 @@ export function tone(m: TeamMember | undefined, props: QuestionProps) {
   } as CSSProperties
 }
 
-export function Portrait({ member, props }: { member?: TeamMember; props: QuestionProps }) {
+export function Portrait({
+  member,
+  main,
+  props,
+}: {
+  member?: TeamMember
+  /** It is the agent of the project itself. */
+  main?: boolean
+  props: QuestionProps
+}) {
   const { t } = useI18n()
   if (!member)
     return (
       <span className="chatPortrait">
-        {props.setup ? <AgentAvatar id={props.ctx.a.id} /> : <UserRound />}
+        {props.setup || main ? <AgentAvatar id={props.ctx.a.id} /> : <UserRound />}
       </span>
     )
   return (
@@ -69,7 +80,7 @@ export function SessionLink({
   props,
   children,
   inline,
-  reopen,
+  reopen = props.reopen?.(answer),
 }: {
   answer: TeamAnswer
   props: ChatProps
@@ -159,7 +170,7 @@ export function Typing({
           data-waiting={a.waiting || undefined}
           style={tone(member, props)}
         >
-          <Portrait member={member} props={props} />
+          <Portrait member={member} main={a.member === mainAgent} props={props} />
           <SessionLink answer={a} props={props}>
             <span className="cut">{t(groups[0].key, { name: a.name, count: 1 })}</span>
             {groups[0].dots && typingDots}
@@ -174,7 +185,12 @@ export function Typing({
     <div className="typing" role="status">
       <div className="chatFaces typingFaces">
         {active.slice(0, 4).map((a) => (
-          <Portrait key={a.member} member={people.get(a.member)} props={props} />
+          <Portrait
+            key={a.member}
+            member={people.get(a.member)}
+            main={a.member === mainAgent}
+            props={props}
+          />
         ))}
         {active.length > 4 && <span className="chatPortrait">+{active.length - 4}</span>}
       </div>
@@ -217,6 +233,7 @@ export function Reply({ answer, member, round, props, showContext }: Props) {
   const side = !summary && vote(answer)
   const text = live ? answer.partial : summary ? (answer.text?.trim() ?? '') : answerContent(answer)
   const at = answer.at ?? round.at
+  const main = answer.member === mainAgent
   const direct = () => {
     if (member) props.mention?.current?.(member)
   }
@@ -236,6 +253,7 @@ export function Reply({ answer, member, round, props, showContext }: Props) {
               : t(state === 'stopped' ? 'questions.stopped' : 'questions.failed')}
         </span>
         <SessionLink answer={answer} props={props} />
+        {props.work?.result(round, answer)}
       </div>
     )
   return (
@@ -252,12 +270,16 @@ export function Reply({ answer, member, round, props, showContext }: Props) {
         }
       }}
     >
-      <Portrait {...{ member, props }} />
+      <Portrait {...{ member, props }} main={main} />
       <div className="messageBody">
         <header className="replyWho">
           <b className="cut">{answer.name}</b>
           <span className="cut">
-            {props.setup ? ctx.a.name : member?.title || (!member && t('questions.removed'))}
+            {props.setup
+              ? ctx.a.name
+              : props.work
+                ? names[answer.client]
+                : member?.title || (!member && t('questions.removed'))}
           </span>
           <time title={fmt.time(at)}>{fmt.clock(at)}</time>
           {answer.local && <small title={t('questions.localHint')}>{t('questions.local')}</small>}
@@ -319,6 +341,7 @@ export function Reply({ answer, member, round, props, showContext }: Props) {
             text && <Markdown text={text} trailing={live && !answer.waiting && typingDots} />
           )}
         </div>
+        {done && props.work?.result(round, answer)}
         {done && (
           <footer hidden={!more}>
             <QuestionTasks {...{ answer, round, ctx, book, tasks }} />

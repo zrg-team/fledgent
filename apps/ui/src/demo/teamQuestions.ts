@@ -1,7 +1,8 @@
-import { clients } from '@fledgent/contracts'
+import { clients, mainAgent } from '@fledgent/contracts'
 import type { Client, TeamAnswer, TeamAsk, TeamBook, TeamQuestion } from '@fledgent/contracts'
 import { createTranslator } from '@fledgent/i18n'
 import { dropRun, sampleAnswer } from './runs'
+import { sampleAbout, sampleMade, sampleSays } from './work'
 
 type Request = Extract<TeamAsk, { op: 'teamAsk' | 'teamForget' | 'teamStop' }>
 const sides = ['YES', 'NO', 'DEPENDS'] as const
@@ -29,6 +30,7 @@ export function sampleQuestions(
     mode: q.mode,
     parent: q.parent,
     files: q.files,
+    work: q.work && sampleAbout(q.id, q.work),
     answers: [],
   }
   function add(answer: TeamAnswer) {
@@ -70,6 +72,15 @@ export function sampleQuestions(
       state: 'done',
       text: q.draft ? reply : prompt,
       suggestion: q.draft ? suggestion : undefined,
+    })
+  } else if (round.work) {
+    const member = book.members.find((m) => m.id === q.members[0])
+    add({
+      member: member?.id ?? mainAgent,
+      name: member?.name ?? t('terminals.mainAgent'),
+      client: q.client ?? member?.client ?? client,
+      state: 'done',
+      text: t(sampleSays(round)),
     })
   } else {
     const ids = new Set(q.members)
@@ -120,7 +131,7 @@ export function playSample(
         setTimeout(
           () => {
             handles.delete(key)
-            const done = { ...a, at: Date.now() }
+            const done = { ...a, at: Date.now(), made: sampleMade(q.id, first) }
             done.run = sampleAnswer(q.id, first, done)
             publish(
               read().questions.map((row) =>

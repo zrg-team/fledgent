@@ -158,7 +158,7 @@ Inside `apps/ui/src`:
 | Folder | Contents |
 | --- | --- |
 | `app/` | Window bar, main menu, header and tabs of a project, navigation and shared state |
-| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `demand` (the servers and skills beside the tool map), `documents`, `features`, `freehand` (**Tool Optimization**, the map of both optimizations), `grow`, `grown`, `guides`, `inbox`, `library`, `map` (how one skill was made), `mcp`, `memory`, `notices`, `optimize`, `overview` (the **Overview** tab), `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `setup` (adding a project), `skills`, `storage`, `studio`, `sync` (what the clients do not have in common), `terminals`, `vault` |
+| `features/` | One folder per screen or part of one: `activity`, `agents`, `apps`, `costs`, `demand` (the servers and skills beside the tool map), `documents`, `features`, `freehand` (**Tool Optimization**, the map of both optimizations), `grow`, `grown`, `guides`, `inbox`, `library`, `map` (how one skill was made), `mcp`, `memory`, `notices`, `optimize`, `overview` (the **Overview** tab), `preview` (the **Results** tab), `projects`, `result`, `running`, `search`, `settings`, `setup` (adding a project), `skills`, `storage`, `studio`, `sync` (what the clients do not have in common), `terminals`, `vault`, `work` (the pages of creative projects, see [Types of projects](#types-of-projects)) |
 | `components/` | Small parts used by several screens, such as dialogs and notices, see [Pages](#pages). `components/shelf/` has the parts that the Skills and MCP pages share, `components/details/` the panel on the right, `components/report/` the charts, `components/canvas/` the map that all diagrams are drawn on, and `components/graph/` the map of dots that moves like real things |
 | `lib/`, `services/` | Shared helpers, and requests to the local server or desktop shell |
 | `i18n/` | Current language, language menu and saved choice |
@@ -183,6 +183,27 @@ All pages are put together from the same parts, so a better part makes every pag
 
 `tests/interface.test.mjs` fails when Skills and MCP are made of different parts, when a button with only an icon has no name or no tooltip, and when a class in the stylesheets is used nowhere.
 
+### Types of projects
+
+A type decides where a project opens and which pages come first, and nothing else. Sessions, files, tasks and every setting are the same in all of them. `app/modes.ts` has one `ProjectMode` for each, and everything that leads to a page asks it: the tabs and their order on the keyboard, the search, the project switcher and the way back from the Overview. A project without a type, or with one that this version does not know, is a generic one.
+
+To add a type:
+
+1. Put its ID into `projectModes` in `packages/contracts/modes.ts`, and its name and purpose into the texts `modes.name_…` and `modes.about_…`.
+2. Add it to `modes`. One that only has another order of the shared pages is done with that, as **Software** is.
+3. Pages of its own go into `AgentPage`, `app/tabs.ts` (the icon) and the texts `app.page_…` and `app.tab_…`. Load them with `part`, so that other projects do not read them. `tests/modes.test.mjs` fails when a type has lost a shared page or has one twice.
+
+Somebody who works on one thing after another gets the **work area**, `features/work`. It has the versions, the comparison, the approval and the chat, and a type only brings its `View`: how one version looks, and how a place in it is selected.
+
+- **Versions are files.** `cover.png` and `cover-v2.png` are two versions of one work, see `name_of` in `engines/app/src/service/work.rs`. Nothing is kept beside them except a private copy of the file that a message was about, in `projects/<id>/copies/` of the data folder.
+- **What the user decides is in files.** The type and the approved versions are in `project.json`, each version with its path and a sum of what is in it. Its time is different after a checkout, and the sum is not. An approval never allows anything to run. What was said is in the file of the chat. Give a new choice a field there too, and no table in the database: `about()` in `written.rs`, `KNOWN` in `engines/files/src/form/about.rs`.
+- **A message takes along what was on the screen:** the work, the version with its time and size, and the place. The app refuses it when the file is no longer the same. What comes of it is linked to that message, whatever is open by then.
+- **Nobody loses anything to a late answer.** A new version follows by itself only while nothing is selected, written or compared. When an agent writes over the file instead of making a new one, the chat says so and brings the earlier version back.
+- **The chat is the one of the team,** with its `Composer` and `Questions`. They get a `WorkTalk`, which says who is asked and what about. Without a member it is the agent of the project itself, `_main`, which is never saved as a member. Each work, agent and client has a session of its own, and it is a usual one in Sessions and on Running.
+- **Pictures and videos stand in a frame** that the preview server fills. `service/preview/work.txt` runs in it and only sends words: where somebody points, and which moment it is.
+
+Open `dist/preview.html#types` to try all of them with sample data.
+
 ### Diagrams
 
 The project map, the way of a skill, Freehand, Grown and Running are drawn on the same map, `components/canvas`. A page calls `useBoard` with a name for the arrangement and `usePorts` for its wires, and puts its nodes into `Canvas`:
@@ -202,7 +223,7 @@ The styles of the page say where the nodes are at first. Below a width of 1180 p
 
 **Running** is a `live` map (third argument of `useBoard`), because its nodes come and go by themselves. There a node that is dragged along its column changes its turn (`order.ts`), and one that is put elsewhere is free: its column closes up, and it steps aside while something else needs its place (`dodge.ts`). So cards never lie on each other and leave no holes. `ownRuns.ts` makes a session out of what Fledgent itself asks a client, so the map, its details and the list in **Sessions** show it like every other one.
 
-**The map of memories** is different, because hundreds of dots move at once: `components/graph` draws them as one picture on a canvas. `physics.ts` has the forces. Dots push each other away, lines pull like springs, everything sinks to the middle, and after a moment all of it is at rest. The same dots and lines always give the same picture. `board.ts` has the mouse, the keys and the arrangement, with the same buttons as the other maps, `paint.ts` draws, and `names.ts` finds out which names have room. With **Use**, `orbits.ts` gives each dot a seat, the most used one nearest to the middle, and each circle a side of its own. The seats pull only softly, so lines and hands still move the dots. `replay.ts` plays what happened and only says how warm and how large each dot is at a moment. Nothing is drawn while nothing moves. `tests/graph.test.mjs` checks the forces, the names and the colors.
+**The map of memories** is different, because hundreds of dots move at once: `components/graph` draws them as one picture on a canvas. `physics.ts` has the forces. Dots push each other away, lines pull like springs, everything sinks to the middle, and after a moment all of it is at rest. The same dots and lines always give the same picture. `board.ts` has the mouse, the keys and the arrangement, with the same buttons as the other maps, `paint.ts` draws, and `names.ts` finds out which names have room. With **Use**, `orbits.ts` gives each dot a seat, the most used one nearest to the middle, and each circle a side of its own. The seats pull only softly, so lines and hands still move the dots. When the numbers change, the new places are worked out on a copy (`Physics.twin`) and all dots then go straight there, because forces that start again would make the whole map swing. A picture that comes while the map opens waits for its turn. `replay.ts` plays what happened and only says how warm and how large each dot is at a moment. Nothing is drawn while nothing moves. `tests/graph.test.mjs` checks the forces, the names, the colors, and how the map opens.
 
 The colors explain what belongs together. Each hub has a hue (`features/memory/hues.ts`), `kin.ts` puts its dots in an order in which linked ones are next to each other, and `inks.ts` makes a color of both: the place in this order turns the hue a little, and more lines make it stronger. So keep every color of a dot in `inks.ts`, where a test checks that it can be seen on each theme. `paint.ts` draws everything of one color at once. That is what makes many colors as fast as one. Use it only for a net of equal things, and `Canvas` for everything that has a direction or a content of its own.
 
@@ -272,7 +293,7 @@ Both lists have the same order, and every page shows the clients in it. The ID i
 - `store.rs` keeps that in `uses.db`. It has paths, times and sessions, never a text or a command. When you change what a line means, raise `VERSION` there, and all logs are read again.
 - `count.rs` matches the paths with the notes of a place and counts. Two notes are tied when they are opened together more often than chance explains, and `circles.rs` finds the groups (the method of Louvain). The same logs always give the same circles.
 
-On the page, `features/memory/use` has all of it: `model.ts` the bars and the story of a replay, `UseSection.tsx` the part in an open memory. `tests/uses.test.mjs` goes the whole way with made-up logs, `tests/graph.test.mjs` checks seats, sizes, bars and the replay, and `tests/memory-use.browser.mjs` the clicks and keys in a real browser.
+On the page, `features/memory/use` has all of it: `useUses.ts` asks for the numbers, `model.ts` has the bars and the story of a replay, `UseSection.tsx` the part in an open memory. Whatever is arranged by the numbers takes `calm` from `useUses` and not `used`, so it only changes when somebody would see a difference. `tests/uses.test.mjs` goes the whole way with made-up logs, `tests/graph.test.mjs` checks seats, sizes, bars and the replay, and `tests/memory-use.browser.mjs` the clicks and keys in a real browser.
 
 **One memory for all clients** is the choice `sync.share` of a project. `base()` in `state.rs` then gives one folder for all of them, and `known.rs` what a client does not know yet. No other code asks who shares: a note simply belongs to every client. `clients/profile.rs` in `engines/app` tells a session about it, and `command/memory.rs` answers it. A new client has nothing to do for this. If it keeps notes itself, `notes()` and `way()` in its own file say so, and if it tells its programs which session they belong to, `session_name()` does. [The plan](docs/plans/CLIENT-SYNC.md) has the reasons.
 

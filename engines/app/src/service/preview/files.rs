@@ -121,6 +121,11 @@ pub struct Said {
     text: String,
     cut: bool,
 }
+impl Said {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
 /// The text of a file, or nothing when it is none.
 pub fn text_of(file: &str) -> std::io::Result<Option<Said>> {
     let mut bytes = vec![];

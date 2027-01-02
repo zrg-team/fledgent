@@ -7,8 +7,8 @@ use crate::{
     project::short,
     rules, schema,
     types::{
-        now, Agent, AppPart, AppUse, Check, DocumentPlace, Documents, Note, NoteSource, Origin,
-        Skill,
+        now, Agent, AppPart, AppUse, ApprovedWork, Check, DocumentPlace, Documents, Note,
+        NoteSource, Origin, Skill,
     },
 };
 use fledgent_files::{self as files, Problem, Texts, Why};
@@ -173,11 +173,37 @@ fn about(a: &mut Agent, text: &str, all: &Map<String, Value>) -> Result<(), Wron
         None => None,
         Some(icon) => Some(schema::check("AgentIcon", icon.clone()).map_err(|_| wrong("icon"))?),
     };
+    // Any word, because a newer version can know more types. This one opens such a project as a generic one.
+    let word = |own: &Value| {
+        own.as_str().filter(|own| (1..=40).contains(&js::length(own))).map(str::to_owned)
+    };
+    a.mode = all.get("mode").map(|own| word(own).ok_or_else(|| wrong("mode"))).transpose()?;
     let none = json!([]);
     let list = |field: &str| all.get(field).unwrap_or(&none);
     checks(a, list("checks")).ok_or_else(|| wrong("checks"))?;
     apps(a, list("apps")).ok_or_else(|| wrong("apps"))?;
-    documents(a, list("documents")).ok_or_else(|| wrong("documents"))
+    documents(a, list("documents")).ok_or_else(|| wrong("documents"))?;
+    approved(a, list("approved")).ok_or_else(|| wrong("approved"))
+}
+/// Which version of a picture, a video or a text counts. It allows nothing: the page shows a mark at a
+/// file of this project that has this path, and whether it still has the same in it.
+fn approved(a: &mut Agent, all: &Value) -> Option<()> {
+    let had = a.approved.take().unwrap_or_default();
+    let mut next: Vec<ApprovedWork> = vec![];
+    for own in all.as_array()? {
+        let (file, sha256) = (own["file"].as_str()?, own["sha256"].as_str()?);
+        (!is_absolute(file) && file.split('/').all(|part| part != "..")).then_some(())?;
+        if next.iter().any(|other| other.file == file) {
+            continue;
+        }
+        // When this computer has seen the same file, it does not have to read it again.
+        let known = had.iter().find(|x| x.file == file && x.sha256 == sha256).cloned();
+        let new = || ApprovedWork { file: file.into(), sha256: sha256.into(), stamp: None };
+        next.push(schema::read("ApprovedWork", json!(known.unwrap_or_else(new))).ok()?);
+    }
+    (next.len() <= limit("maxApproved")).then_some(())?;
+    a.approved = Some(next).filter(|next| !next.is_empty());
+    Some(())
 }
 /// Sessions are told to run these, so only commands that check a project are possible.
 fn checks(a: &mut Agent, all: &Value) -> Option<()> {

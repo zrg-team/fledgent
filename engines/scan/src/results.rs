@@ -305,6 +305,20 @@ pub fn find(root: &Path) -> Results {
     }
     Results { more: all - pieces - shown.len(), files: shown, site: site(root) }
 }
+/// Every picture, video or text of a project by itself, for somebody who works on them one by one.
+pub fn works(root: &Path, wanted: &str) -> Vec<Item> {
+    let text = |name: &str| changed_kind(name).filter(|kind| *kind == "text");
+    let find = if wanted == "text" { text } else { kind };
+    let mut files = Vec::new();
+    walk(root, root, 0, &Wanted { kind: find, since: 0 }, &mut 0, &mut files);
+    let end = |x: &Item| x.path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    // Tables, subtitles and logs are not written by hand.
+    files.retain(|x| {
+        x.kind == wanted
+            && (wanted != "text" || ["md", "markdown", "txt"].contains(&end(x).as_str()))
+    });
+    files
+}
 /// What was changed since then, with the code. `own` says which files belong to the question.
 /// What can be looked at comes before the code.
 pub fn changed(root: &Path, since: u64, own: impl Fn(&Item) -> bool) -> Results {
@@ -409,6 +423,24 @@ mod tests {
         assert_eq!(found.len(), 2);
         let set = found.iter().find(|x| x.kind == "pictures").unwrap();
         assert_eq!((set.path.as_str(), set.count, set.size), ("art/slices", Some(9), 18));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn works_are_single_files_of_one_kind() {
+        let names: Vec<_> = (0..9).map(|i| format!("art/{i}.png")).collect();
+        let mut files: Vec<_> = names.iter().map(|n| (n.as_str(), "12")).collect();
+        files.extend([("a.mp4", "1"), ("notes.txt", "1"), ("book/one.md", "1"), ("run.log", "1")]);
+        files.extend([("table.csv", "1"), (".hidden/x.md", "1"), ("node_modules/r.md", "1")]);
+        let root = folder_with("works", &files);
+        let of = |kind: &str| {
+            let mut all: Vec<_> = works(&root, kind).into_iter().map(|x| x.path).collect();
+            all.sort();
+            all
+        };
+        assert_eq!(of("picture"), names);
+        assert_eq!(of("video"), ["a.mp4"]);
+        assert_eq!(of("text"), ["book/one.md", "notes.txt"]);
         fs::remove_dir_all(root).unwrap();
     }
 

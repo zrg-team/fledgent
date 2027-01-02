@@ -17,6 +17,16 @@ export function partOf(use: MemoryUse | undefined): (typeof parts)[number] {
   return use.weight >= often ? 'often' : 'sometimes'
 }
 
+/** With less than this, nobody would see on the map that a memory counts more or less than before. */
+const visible = 0.1
+/** Whether a map of one looks almost like a map of the other. */
+export function looksAlike(a: Used, b: Used) {
+  const weightIn = (used: Used, id: string) => used.of.get(id)?.weight ?? 0
+  return [...new Set([...a.of.keys(), ...b.of.keys()])].every(
+    (id) => Math.abs(weightIn(a, id) - weightIn(b, id)) < visible,
+  )
+}
+
 export type Mate = { id: string; name: string | null; much: number; sessions: number }
 /** The memories that are used together with this one, the closest first. */
 export function matesOf(used: Used, id: string): Mate[] {

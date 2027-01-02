@@ -26,6 +26,8 @@ export * from './sync'
 export * from './setup'
 export * from './messages'
 export * from './written'
+export * from './modes'
+export * from './work'
 import { LocalSpec, Passcode, Protection, Price, type PresetId, type Report, type Usage } from './extras'
 import { OnDemand, type RouteTool } from './freehand'
 import { Instructions, type GuideAsk, type Guides } from './guides'
@@ -66,6 +68,8 @@ import { MessageLimit, type MessageAsk, type MessageReply } from './messages'
 import { SetUp, type FolderLook, type FoundFolder, type SetupAsk, type TaskExclusion } from './setup'
 import { filePlaces, type WrittenAsk, type WrittenFiles } from './written'
 import type { Tidied } from './tidy'
+import { projectModes } from './modes'
+import { ApprovedWork, maxApproved, type WorkAsk, type WorkItem, type WorkList } from './work'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
 export * from './team'
@@ -378,6 +382,9 @@ export const Agent = z.object({
   name: slug,
   client: Client,
   icon: AgentIcon.optional(),
+  /** What kind of project it is, see `modeOf`. Any name, because a newer app can have saved it. */
+  mode: z.string().max(40).optional(),
+  approved: z.array(ApprovedWork).max(maxApproved).optional(),
   rev: z.number(),
   version: z.number(),
   routeKeys: z.array(routeKey).optional(),
@@ -646,6 +653,8 @@ export const Request = z.discriminatedUnion('op', [
     .strict(),
   /** A null icon restores the default. */
   z.object({ op: z.literal('setIcon'), ...ref, icon: AgentIcon.nullable() }).strict(),
+  /** What kind of project it is. Nothing else of it changes. */
+  z.object({ op: z.literal('setMode'), ...ref, mode: z.enum(projectModes) }).strict(),
   /** Reconnect a missing project after the user chooses its new location. */
   z.object({ op: z.literal('relocateProject'), ...ref, root: z.string().min(1).max(4096) }).strict(),
   z
@@ -803,6 +812,7 @@ export type Ask =
   | StorageAsk
   | MemoryAsk
   | PreviewAsk
+  | WorkAsk
   | FilesAsk
   | import('./team').TeamAsk
   | FindAsk
@@ -857,6 +867,8 @@ export type AskReply = {
     | MemoryReply
     | Results
     | ResultText
+    | WorkList
+    | WorkItem
     | FolderPage
     | import('./files').FileMarks
     | import('./team').TeamReply

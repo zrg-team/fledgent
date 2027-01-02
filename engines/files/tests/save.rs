@@ -397,11 +397,14 @@ fn a_project_that_is_gone_takes_its_files_along() {
     fs::create_dir(&other).unwrap();
     fs::write(other.join("mine"), "x").unwrap();
     common::link(&other, &desk.file("linked"));
+    fs::create_dir(desk.at("projects/ra-1/copies")).unwrap();
+    fs::write(desk.at("projects/ra-1/copies/cover.png"), "old").unwrap();
     let lock = Lock::take(&place, Duration::ZERO).unwrap();
     put_away(&place, "2027-01-02-ra-1").unwrap();
     drop(lock);
     let away = |name: &str| fs::read_to_string(desk.at("removed").join(name)).unwrap();
     assert_eq!(away("2027-01-02-ra-1/files/rules.md"), BASE);
+    assert_eq!(away("2027-01-02-ra-1/copies/cover.png"), "old");
     // The same once more on this day.
     desk.put(RULES, NEXT);
     put_away(&place, "2027-01-02-ra-1").unwrap();

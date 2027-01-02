@@ -5,7 +5,8 @@ import { grownCount } from '../features/grown/growing'
 import type { Running } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
 import { part, warm } from '../lib/part'
-import { agentTabs, panelId, tabGroups, tabId, type AgentTab } from './tabs'
+import { modeFor, tabsOf } from './modes'
+import { panelId, tabId, type AgentTab, type Tab, type TabGroup } from './tabs'
 
 const TaskSetup = part(
   () => import('../features/tasks/TaskSetup').then((m) => m.TaskSetup),
@@ -72,7 +73,8 @@ export function AgentTabs({
     choose(!location && unread === a.id ? 'settings' : id)
   }
   const hasApps = chosen === 'agentApps' || !!a.policy.apps?.length
-  const entry = chosen ?? agentTabs[0][0]
+  const mode = modeFor(a)
+  const entry = chosen ?? tabsOf(mode)[0][0]
   /** Arrow keys move between the tabs. Enter opens one, because a page can take a moment. */
   function move(e: KeyboardEvent<HTMLDivElement>) {
     const tabs = [...e.currentTarget.querySelectorAll('button')]
@@ -82,7 +84,7 @@ export function AgentTabs({
     e.preventDefault()
     tabs[(to + tabs.length) % tabs.length].focus()
   }
-  function tab([id, Icon]: (typeof agentTabs)[number], context: string) {
+  function tab([id, Icon]: Tab, context: string) {
     const name = t(`app.page_${id}`)
     const detail = t(`app.tab_${id}`)
     const { count, tone, says } = counts[id] ?? {}
@@ -118,7 +120,7 @@ export function AgentTabs({
       </button>
     )
   }
-  function group({ name, tabs }: (typeof tabGroups)[number]) {
+  function group({ name, tabs }: TabGroup) {
     const visible = tabs.filter(([id]) => id !== 'agentApps' || hasApps)
     if (!visible.length) return null
     const title = t(`app.${name}`)
@@ -140,11 +142,13 @@ export function AgentTabs({
   return (
     <div
       className="agentTabs"
+      // With so many names in the first group, only the pages of the work keep theirs where it is narrow.
+      data-many={mode.groups[0].tabs.length > 4 || undefined}
       role="tablist"
       aria-label={t('app.toolsOf', { name: a.name })}
       onKeyDown={move}
     >
-      {group(tabGroups[0])}
+      {group(mode.groups[0])}
       <div
         ref={shortcuts}
         className="tabShortcuts"
@@ -161,7 +165,7 @@ export function AgentTabs({
           }
         }}
       >
-        {tabGroups.slice(1).map(group)}
+        {mode.groups.slice(1).map(group)}
       </div>
       {settingUp && <TaskSetup id={a.id} close={() => setUp(false)} done={() => choose('tasks')} />}
     </div>

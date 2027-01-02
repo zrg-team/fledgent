@@ -1,7 +1,12 @@
 //! Team rooms point to real agent terminals. The client owns the conversation,
 //! its tools and its log. The native session survives a terminal replacement.
 use super::{documents, edit, finish, Job, Store};
-use crate::{fault::Res, service::Service, terminal::About, types::Agent};
+use crate::{
+    fault::Res,
+    service::{work::MAIN, Service},
+    terminal::About,
+    types::Agent,
+};
 use fledgent_js as js;
 use rusqlite::{params, OptionalExtension};
 use serde_json::json;
@@ -160,8 +165,8 @@ fn record(
     Ok(recorded)
 }
 
-/// Reopen the designer from this chat's own saved identity. There is no new
-/// user turn, delivery or transcript entry until the user sends a message.
+/// Reopen the designer, or the agent of a chat about a work, from this chat's own saved identity. There is
+/// no new user turn, delivery or transcript entry until the user sends a message.
 pub(super) fn open_setup(
     app: &Arc<Service>,
     s: &Store,
@@ -173,26 +178,31 @@ pub(super) fn open_setup(
     // Serialize with ask/leave so a late launch cannot escape chat cleanup.
     let state = app.team.0.lock();
     js::ensure(!state.closed)?;
-    let (client, native, previous, busy) = s.transaction(|| {
+    let (client, native, previous, busy, who) = s.transaction(|| {
         let chat = documents::Chat::read(s, &a.id, root)?;
         let [person] = chat.participants.as_slice() else { return Err(js::Wrong.into()) };
         let last = chat.messages.last().ok_or(js::Wrong)?;
-        js::ensure(chat.setup.is_some() && person.agent_id == DESIGNER && last["mode"] == "describe")?;
+        js::ensure(if person.agent_id == DESIGNER {
+            chat.setup.is_some() && last["mode"] == "describe"
+        } else {
+            last.get("work").is_some()
+        })?;
         if last["id"] != turn {
             return Err(crate::fault!("dataChanged"));
         }
         let previous = s.db.query_row(
             "SELECT terminal FROM team_terminals WHERE agent=? AND question=? AND member=? AND client=?",
-            params![a.id, root, DESIGNER, person.client.name()],
+            params![a.id, root, person.agent_id, person.client.name()],
             |r| r.get::<_, String>(0),
         ).optional()?.ok_or_else(|| crate::fault!("terminalGone"))?;
         let busy = matches!(last["answers"][0]["state"].as_str(), Some("sending" | "queued" | "working"));
-        Ok((person.client, person.session_id.clone(), previous, busy))
+        Ok((person.client, person.session_id.clone(), previous, busy, person.agent_id.clone()))
     })?;
+    let role = Some(who.as_str()).filter(|id| *id != DESIGNER && *id != MAIN);
     let live = app.terminals.agents()?.into_iter().find(|t| {
         t.agent == a.id
             && t.client == client
-            && t.member.is_none()
+            && t.member.as_deref() == role
             && t.ended.is_none()
             && (t.id == previous || (native.is_some() && t.resume == native))
     });
@@ -205,12 +215,12 @@ pub(super) fn open_setup(
         let key = native
             .filter(|id| !id.is_empty() && id != "last")
             .ok_or_else(|| crate::fault!("terminalGone"))?;
-        (app.start_chat(a, client, None, root, Some(key), None)?, true)
+        (app.start_chat(a, client, role, room(&who, root), Some(key), None)?, true)
     };
     if id != previous {
         let attached = s.db.execute(
             "UPDATE team_terminals SET terminal=? WHERE agent=? AND question=? AND member=? AND terminal=?",
-            params![id, a.id, root, DESIGNER, previous],
+            params![id, a.id, root, who, previous],
         );
         if !matches!(attached, Ok(1)) {
             if started {
@@ -220,6 +230,12 @@ pub(super) fn open_setup(
         }
     }
     Ok(id)
+}
+
+/// The main agent has an ordinary session. It knows nothing of a chat, and the user can go on with it
+/// like with any other.
+fn room<'a>(who: &str, root: &'a str) -> Option<&'a str> {
+    Some(root).filter(|_| who != MAIN)
 }
 
 /// Reopening a chat or submitting another message revokes its pending close,
@@ -348,6 +364,10 @@ pub(super) fn leave(app: &Arc<Service>, s: &Store, agent: &str, root: &str, turn
         if !chat.messages.last().is_some_and(|r| r["id"] == turn) {
             return Ok(Vec::new());
         }
+        // The sessions of a chat about a work are ordinary ones and stay open like them.
+        if chat.messages[0].get("work").is_some() {
+            return Ok(Vec::new());
+        }
         if chat.setup.is_none() && chat.messages[0]["mode"] != "describe" {
             s.db.execute(
                 "INSERT INTO team_departures(agent,question,turn) VALUES(?,?,?)
@@ -403,7 +423,7 @@ pub(super) fn owned(s: &Store, agent: &str, root: &str) -> Res<Vec<ChatTerminal>
     let mut owned = Vec::new();
     while let Some(row) = rows.next()? {
         let member: String = row.get(2)?;
-        let role = (member != super::setup::DESIGNER).then_some(member);
+        let role = (member != super::setup::DESIGNER && member != MAIN).then_some(member);
         owned.push((row.get::<_, String>(0)?, row.get::<_, String>(1)?, role));
     }
     Ok(owned)
@@ -459,6 +479,7 @@ pub(in crate::team) fn reconnect(
             parent: row.get(0)?,
             mode: round["mode"].as_str().unwrap_or("ask").to_owned(),
             group: answers.len() > 1,
+            work: round.get("work").is_some(),
             instruction: Default::default(),
             reconnect: Some((
                 row.get(3)?,
@@ -668,7 +689,8 @@ pub(super) fn deliver(app: &Arc<Service>, a: &Agent, job: &Job) -> Res<()> {
         send(app, job, &id, &text)?;
         id
     } else {
-        app.start_chat(a, job.client, job.role(), &job.parent, chat.native, Some(text))?
+        let room = room(&job.member, &job.parent);
+        app.start_chat(a, job.client, job.role(), room, chat.native, Some(text))?
     };
     // Startup can finish after leaving. A stopped answer cannot claim a new process.
     let saved = record(app, job, &terminal, pos, context.seen.as_deref());

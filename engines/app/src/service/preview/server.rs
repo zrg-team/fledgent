@@ -32,6 +32,9 @@ const OWN: &str = "/__fledgent/";
 const STILL: &str = "/__fledgent/still/";
 /// Stands behind the address of a page that has a text of Fledgent, before the name of its language.
 const IN: &str = "?in=";
+/// The page also says where somebody points in it, see `work.txt`.
+const WORK: &str = "work";
+const WORK_SCRIPT: &str = include_str!("work.txt");
 /// Changed files are looked for this often, but only while somebody sees the page.
 const BEAT: Duration = Duration::from_millis(600);
 /// Without a viewer for this long, nobody needs the server.
@@ -52,6 +55,11 @@ pub(super) fn view_path(name: &str, kind: Option<Kind>) -> String {
         Some(Kind::Page | Kind::Pdf) => format!("/{}", link(name)),
         _ => format!("{OWN}view/{}", link(name)),
     }
+}
+
+/// The address of the same page, for somebody who works on what it shows.
+pub(super) fn for_work(url: &str) -> String {
+    format!("{url}{}{WORK}", if url.contains('?') { '&' } else { '?' })
 }
 
 /// Puts the script as far to the front as possible, so that it hears of every problem.
@@ -293,6 +301,7 @@ impl Shop {
                     Err(_) => refuse(asked, 404),
                 }
             }
+            "work.js" => return script(asked, WORK_SCRIPT.as_bytes()),
             "changes" => return self.tell_changes(asked),
             _ => {}
         }
@@ -315,12 +324,17 @@ impl Shop {
             self.state.lock().watch(format!("{OWN}view/{wanted}"), found.file.clone(), state);
         }
         let name = wanted.strip_suffix('/').unwrap_or(&wanted);
-        let language = asked.url.split_once(IN).and_then(|(_, name)| Say::named(name));
+        let query = asked.url.split_once('?').map_or("", |(_, query)| query);
+        let language = query.split('&').find_map(|part| Say::named(part.strip_prefix(&IN[1..])?));
         let say = language.unwrap_or_else(Say::english);
         let mut page = viewer(name.strip_prefix('/').unwrap_or(name), &found, say);
         // Somebody has clicked on its picture, so it plays at once.
         if asked.url.ends_with("?play") {
             page = page.replacen("<video ", "<video autoplay ", 1);
+        }
+        if query.split('&').any(|part| part == WORK) {
+            page =
+                page.replace("</body>", &format!("<script src=\"{OWN}work.js\"></script></body>"));
         }
         let page = reviewed(&page);
         asked.answer(200, &with(&[("Content-Type", PAGE)]), page.as_bytes())

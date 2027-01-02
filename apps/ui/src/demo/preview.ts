@@ -114,7 +114,7 @@ body {
 }
 `,
 }
-const frame = (head: string, body: string) =>
+export const frame = (head: string, body: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><script>${reviewScript}</script><style>${head}</style></head><body>${body}</body></html>`
 const loaf = (hue: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><ellipse cx="60" cy="66" rx="50" ry="8" fill="#0002"/><path d="M10 48c0-22 24-34 50-34s50 12 50 34c0 12-10 18-20 18H30c-10 0-20-6-20-18z" fill="hsl(${hue} 58% 52%)"/><path d="M34 26l12 22M56 22l12 24M78 26l12 20" stroke="hsl(${hue} 70% 82%)" stroke-width="5" stroke-linecap="round"/></svg>`

@@ -59,6 +59,7 @@
 @import './talk.css';
 @import './messages.css';
 @import './preview.css';
+@import '../features/work/work.css';
 @import './files.css';
 @import './shells.css';
 @import './covers.css';

@@ -1,4 +1,4 @@
-import type { TeamAnswer, TeamMember, TeamQuestion } from '@fledgent/contracts'
+import { mainAgent, type TeamAnswer, type TeamMember, type TeamQuestion } from '@fledgent/contracts'
 import {
   ArrowDown,
   ArrowLeft,
@@ -44,6 +44,10 @@ export function Questions(props: QuestionProps) {
   const setup = !!props.setup
   const groups = useMemo(() => threads(book.questions, setup), [book.questions, setup])
   const rounds = question && groups.get(question)
+  if (props.work)
+    return props.work.rounds.length ? (
+      <Thread rounds={props.work.rounds} {...{ props, people }} />
+    ) : null
   return (
     <>
       <QuestionHistory {...{ props, groups, people }} />
@@ -66,16 +70,22 @@ function Thread({
   const [folded, fold] = useState<Set<string>>(new Set())
   const actions = useQuestionActions(base)
   const root = rounds[0]
+  /** Beside a work, the chats with all its agents are one conversation. Else there is only one. */
+  const chatOf = (round: TeamQuestion) => round.parent ?? round.id
+  const roots = [...new Set(rounds.map(chatOf))]
   const { watchChat } = base.ctx.terminals
+  const watched = roots.map((question) => chatId({ agent: base.ctx.a.id, question })).join(' ')
   useEffect(() => {
     if (base.setup) return
-    watchChat(chatId({ agent: base.ctx.a.id, question: root.id }))
+    watchChat(watched)
     return () => watchChat(undefined)
-  }, [base.ctx.a.id, root.id, watchChat, !!base.setup])
+  }, [watched, watchChat, !!base.setup])
   const latestRound = useRef(rounds[0])
   const transferred = useRef(false)
   latestRound.current = rounds.at(-1)!
   useEffect(() => {
+    // The sessions of a work stay open like all others, so nothing has to keep them.
+    if (base.work) return
     if (root.live && root.mode !== 'describe') enterChat(base.ctx, root.id)
     return () => {
       const turn = latestRound.current
@@ -128,8 +138,16 @@ function Thread({
 
   const lines = useMemo(() => timeline(rounds), [rounds])
   const sessions = new Map<string, TeamAnswer>()
+  const seats = new Map<TeamAnswer, TeamQuestion>()
+  const seatOf = (answer: TeamAnswer) => {
+    const round = seats.get(answer)
+    return base.work && round ? chatOf(round) + '/' + answer.member : answer.member
+  }
   for (const round of rounds)
-    for (const answer of round.answers) if (answer.session) sessions.set(answer.member, answer)
+    for (const answer of round.answers) {
+      seats.set(answer, round)
+      if (answer.session) sessions.set(seatOf(answer), answer)
+    }
   // A saved chat can outlive its processes. Refresh on attachment, not on
   // every streamed word, and only show controls for terminals that still exist.
   const attached = [...sessions.values()].map((a) => a.session).join(',')
@@ -152,7 +170,7 @@ function Thread({
   function sessionOf(answer: TeamAnswer) {
     if (resumed && base.ctx.terminals.list.some((x) => x.id === resumed && !x.ended)) return resumed
     if (!answer.session) return answer.run
-    const latest = sessions.get(answer.member)
+    const latest = sessions.get(seatOf(answer))
     const id = latest?.client === answer.client ? latest.session : answer.session
     if (!base.ctx.terminals.list.some((x) => x.id === id && !x.ended)) return
     return id
@@ -175,6 +193,21 @@ function Thread({
     setSession({ answer: last.answers[0], trigger })
     await ctx.terminals.refresh()
   }
+  /** Beside a work, each answer leads to its own session in Sessions, also when that was closed. */
+  const reopenWork = (answer: TeamAnswer) => {
+    const seat = seats.get(answer)
+    if (!base.work || !seat || !answer.session) return
+    return async () => {
+      const key = chatOf(seat)
+      const { terminal } = await teamRequest<{ terminal: string }>({
+        op: 'teamOpenSetup',
+        id: base.ctx.a.id,
+        key,
+        turn: rounds.findLast((round) => chatOf(round) === key)!.id,
+      })
+      base.ctx.openTerminal(terminal)
+    }
+  }
   function closeSession() {
     setSession(undefined)
     const trigger = session?.trigger
@@ -185,7 +218,9 @@ function Thread({
     ...base,
     sessionOf,
     selectedSession,
+    reopen: reopenWork,
     openSession(answer: TeamAnswer, trigger: HTMLButtonElement) {
+      if (base.work) return base.ctx.openTerminal(sessionOf(answer)!)
       showDetails(false)
       if (selectedSession === sessionOf(answer)) closeSession()
       else setSession({ answer, trigger })
@@ -193,8 +228,12 @@ function Thread({
   }
   useDismiss(menu, details, () => showDetails(false))
   useEffect(() => showDetails(false), [rounds.length])
-  const group = participants.length > 1
-  const roster = participants.map((m) => m.name).join(', ')
+  const main = rounds.some((round) => round.answers[0]?.member === mainAgent)
+  const group = participants.length + Number(main) > 1
+  const roster = [
+    ...(main ? [t('terminals.mainAgent')] : []),
+    ...participants.map((m) => m.name),
+  ].join(', ')
   const [filter, select] = useState<{ round: string; side: Vote }>()
   const sides = voters(last.answers)
   const poll = choices.filter((v) => sides[v].length)
@@ -212,7 +251,7 @@ function Thread({
           <ArrowLeft />
         </button>
         <div className="chatFaces">
-          {props.setup && <Portrait props={props} />}
+          {(props.setup || main) && <Portrait props={props} main={main} />}
           {participants.slice(0, 4).map((member) => (
             <Portrait key={member.id} {...{ member, props }} />
           ))}
@@ -221,14 +260,16 @@ function Thread({
           <b className="cut">
             {props.setup
               ? root.text
-              : group
-                ? t('questions.group')
-                : (participants[0]?.name ?? t('questions.solo'))}
+              : props.work
+                ? t('work.chat')
+                : group
+                  ? t('questions.group')
+                  : (participants[0]?.name ?? t('questions.solo'))}
           </b>
           <small className="cut" title={roster}>
             {props.setup
               ? props.ctx.a.name + ' · ' + root.answers[0].name
-              : group
+              : group || main
                 ? roster
                 : (participants[0]?.title ?? t('questions.removed'))}
           </small>
@@ -259,7 +300,11 @@ function Thread({
           <div className="chatOptions" hidden={!details}>
             <b>{t('questions.sessions')}</b>
             <small>{t(demo ? 'questions.demo' : 'questions.projectTools')}</small>
-            <p>{t(props.setup ? 'team.draftHint' : 'questions.sharing')}</p>
+            <p>
+              {t(
+                props.setup ? 'team.draftHint' : props.work ? 'work.sharing' : 'questions.sharing',
+              )}
+            </p>
             <div className="roomPeople">
               {participants.map((member) => (
                 <div className="roomPerson" key={member.id}>
@@ -273,7 +318,7 @@ function Thread({
                     <span className="cut">@{member.name}</span>
                     <small className="cut">{member.title}</small>
                   </button>
-                  {sessions.has(member.id) && (
+                  {!props.work && sessions.has(member.id) && (
                     <SessionLink answer={sessions.get(member.id)!} props={props} />
                   )}
                 </div>
@@ -299,15 +344,18 @@ function Thread({
                 ))}
               </div>
             )}
-            {!props.setup && !active && last.answers.some((a) => a.state === 'done') && (
-              <NextRound
-                {...{ props, root, actions }}
-                round={last}
-                summarized={rounds
-                  .slice(rounds.indexOf(last) + 1)
-                  .some((r) => r.mode === 'summary' && r.answers.some((a) => a.state === 'done'))}
-              />
-            )}
+            {!props.setup &&
+              !props.work &&
+              !active &&
+              last.answers.some((a) => a.state === 'done') && (
+                <NextRound
+                  {...{ props, root, actions }}
+                  round={last}
+                  summarized={rounds
+                    .slice(rounds.indexOf(last) + 1)
+                    .some((r) => r.mode === 'summary' && r.answers.some((a) => a.state === 'done'))}
+                />
+              )}
             <button
               className="btn small ghost danger"
               disabled={active || actions.busy}
@@ -382,6 +430,7 @@ function Thread({
                               {file.split('/').at(-1)}
                             </span>
                           ))}
+                          {props.work?.note(round)}
                         </Heading>
                       ) : (
                         <span className="chatEvent">
@@ -448,7 +497,10 @@ function Thread({
               title={t('questions.delete')}
               action={t('questions.delete')}
               forGood
-              run={() => actions.forget(root.id)}
+              run={async () => {
+                for (const chat of roots) if (!(await actions.forget(chat))) return false
+                return true
+              }}
               problem={t('questions.failedSave')}
               close={() => remove(false)}
             >

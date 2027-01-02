@@ -21,17 +21,20 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-/// `results` is a project folder to look through. Everything else reads sessions.
+/// `results` is a project folder to look through, and `works` one in which only files of a kind are wanted.
+/// Everything else reads sessions.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Ask {
     Results { results: String },
+    Works { works: String, kind: String },
     Sessions(Request),
 }
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Answer {
     Results(results::Results),
+    Works(Vec<results::Item>),
     Sessions(Response),
 }
 #[derive(Deserialize)]
@@ -173,6 +176,9 @@ fn main() {
             let q = match ask {
                 Ask::Results { results } => {
                     return Ok(Answer::Results(results::find(Path::new(&results))))
+                }
+                Ask::Works { works, kind } => {
+                    return Ok(Answer::Works(results::works(Path::new(&works), &kind)))
                 }
                 Ask::Sessions(q) => q,
             };

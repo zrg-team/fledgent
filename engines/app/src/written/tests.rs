@@ -282,6 +282,8 @@ fn a_broken_file_changes_nothing_and_names_its_line() {
         ("project.json", "{\n  \"name\": \"Not Good\"\n}", 2, "value"),
         ("project.json", "{\n  \"icon\": { \"shape\": \"table\" }\n}", 2, "value"),
         ("project.json", "{\n  \"checks\": [\"npm test && rm -rf /\"]\n}", 2, "value"),
+        ("project.json", "{\n  \"mode\": 7\n}", 2, "value"),
+        ("project.json", "{\n  \"approved\": [{\"file\": \"a.png\", \"sha256\": \"x\"}]\n}", 2, "value"),
         (
             "project.json",
             "{\n  \"documents\": [{ \"path\": \"../other\", \"folder\": true }]\n}",
@@ -351,12 +353,16 @@ fn every_field_of_the_project_comes_back() {
         "accent": "#445566", "pixels": "1".repeat(256), "intensity": 50 });
     let about = json!({ "format": 1, "name": "shop", "icon": icon, "checks": ["npm test"],
         "apps": [{ "id": "recordly", "brief": "Short.", "skills": ["cut"], "tools": ["player"] }],
-        "documents": [{ "path": "docs", "folder": true }] });
+        "documents": [{ "path": "docs", "folder": true }], "mode": "images",
+        "approved": [{ "file": "art/cover-v2.png", "sha256": "a1".repeat(32) }] });
     for x in [&a, &b] {
         h.put(x, "project.json", &format!("{about:#}"));
         assert!(h.look(x), "{:?}", h.store.differences(&x.id));
         let now = h.get(x);
         assert_eq!((&*now.name, now.icon.as_ref()), ("shop", Some(&icon)));
+        assert_eq!(now.mode.as_deref(), Some("images"));
+        let approved = &now.approved.unwrap()[0];
+        assert_eq!((&*approved.file, approved.sha256.len()), ("art/cover-v2.png", 64));
         let app = &now.policy.apps()[0];
         assert_eq!((&*app.id, &*app.skills[0].name, app.tools[0].own), ("recordly", "cut", false));
         // The app has nothing to write, so the file has everything already.
@@ -372,6 +378,7 @@ fn every_field_of_the_project_comes_back() {
     assert!(h.look(&b));
     let now = h.get(&b);
     assert!(now.icon.is_none() && now.policy.checks.is_empty() && now.policy.apps().is_empty());
+    assert!(now.mode.is_none() && now.approved.is_none());
 }
 #[test]
 fn both_have_changed_a_file() {

@@ -1,6 +1,7 @@
 // What a project knows is in files that people edit with any program, and the next session has it.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -214,6 +215,61 @@ test('a second computer has the same after a checkout', async (t) => {
   git(w.cwd, 'pull', '-q', cwd)
   assert.match(w.run('run', '--client', 'codex', '--task', 'Say hello'), /Write tests first/)
   assert.equal(git(w.cwd, 'status', '--porcelain'), '')
+})
+
+test('a second computer opens the same type of project and knows what was approved', async (t) => {
+  const w = await project(t)
+  w.start()
+  git(w.cwd, 'init', '-q')
+  const files = {
+    'art/cover.svg': '<svg>one</svg>',
+    'art/cover-v2.svg': '<svg>two</svg>',
+    'story.md': 'a\nb\n',
+  }
+  for (const [name, text] of Object.entries(files)) w.put('shop/' + name, text)
+  await w.change('setMode', { mode: 'images' })
+  const approve = async (w, id, kind, n) => {
+    const { items } = await w.ask({ op: 'workLook', id, kind })
+    const { file, stamp } = items[0].versions[n]
+    return w.ask({ op: 'workApprove', id, kind, item: items[0].key, file, stamp, on: true })
+  }
+  await approve(w, w.id, 'picture', 1)
+  await approve(w, w.id, 'text', 0)
+  w.run('files', 'use', 'project')
+  git(w.cwd, 'add', '-A')
+  git(w.cwd, 'commit', '-qm', 'Share it')
+
+  const other = await home(t, { codex })
+  git(other.base, 'clone', '-q', w.cwd, 'copy')
+  const cwd = path.join(other.base, 'copy')
+  // Source control there writes the same text with other ends of the lines, and every file is newer.
+  fs.writeFileSync(path.join(cwd, 'story.md'), 'a\r\nb\r\n')
+  const init = ['init', '--name', 'copy', '--client', 'codex', '--files', 'project']
+  assert.equal(spawnSync(program, init, { cwd, env: other.env, input: '' }).status, 0)
+  other.start()
+  const there = async (open) => (await other.ask({ op: 'list', open })).agents[0]
+  const { id, mode } = await there()
+  assert.equal(mode, 'images')
+  const look = async (kind) => (await other.ask({ op: 'workLook', id, kind })).items[0].approved
+  assert.deepEqual(await look('picture'), { file: 'art/cover-v2.svg', same: true })
+  assert.deepEqual(await look('text'), { file: 'story.md', same: true })
+  fs.writeFileSync(path.join(cwd, 'art/cover-v2.svg'), '<svg>new</svg>')
+  assert.deepEqual(await look('picture'), { file: 'art/cover-v2.svg', same: false })
+
+  // Somebody changes both in an editor, and the page that has the project open gets it by itself.
+  const about = path.join(cwd, '.fledgent/project.json')
+  const now = JSON.parse(read(about))
+  const approved = now.approved.filter((x) => x.file !== 'story.md')
+  fs.writeFileSync(about, JSON.stringify({ ...now, mode: 'writing', approved }, null, 2))
+  await until(async () => (await there(id)).mode === 'writing', 'the other type', 15000)
+  assert.equal(await look('text'), undefined)
+  assert.equal((await look('picture')).file, 'art/cover-v2.svg')
+  // Two people have approved different versions, and both lines are there after a merge.
+  const sha256 = createHash('sha256').update(files['art/cover.svg']).digest('hex')
+  approved.push({ file: 'art/cover.svg', sha256 })
+  fs.writeFileSync(about, JSON.stringify({ ...now, mode: 'images', approved }, null, 2))
+  await until(async () => (await there(id)).mode === 'images', 'both versions', 15000)
+  assert.equal((await look('picture')).file, 'art/cover-v2.svg')
 })
 
 test('a place that is chosen for a new project, or nothing is added', async (t) => {

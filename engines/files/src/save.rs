@@ -442,7 +442,7 @@ pub fn note(place: &Place, name: &str, text: &str) -> Result<(), Why> {
 /// the data folder, and the rest is deleted. The caller has its `Lock`.
 pub fn put_away(place: &Place, name: &str) -> Result<(), Why> {
     place.own_folder(&[])?;
-    for own in ["files", "kept", "place.json", "learned.json"] {
+    for own in ["files", "kept", "copies", "place.json", "learned.json"] {
         let from = place.private().join(own);
         if fs::symlink_metadata(&from).is_err() {
             continue;

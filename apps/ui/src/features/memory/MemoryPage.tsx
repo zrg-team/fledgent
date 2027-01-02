@@ -101,7 +101,7 @@ export function MemoryPage({
   const { value: home } = useHome(),
     { value: page, problem } = usePlace(of),
     { value: only } = usePlace(place || undefined),
-    { used, settled } = useUses(of)
+    { used, calm, settled } = useUses(of)
   const [view, setView] = useState(last.view),
     [width, setWidth] = useState(last.width),
     [by, setBy] = useState(last.by[side]),
@@ -124,7 +124,7 @@ export function MemoryPage({
   const owners = useOwners(page?.list ?? none, own),
     { kind, client } = picked,
     // Before a session has opened one of them, nothing is known about their use.
-    usable = !!used?.list.some((u) => u.reads),
+    usable = !!calm?.list.some((u) => u.reads),
     grouped: By =
       (by === 'member' && !owners.names.size) || (by === 'use' && !usable && settled)
         ? own
@@ -178,10 +178,10 @@ export function MemoryPage({
             shown.filter((m) => near.has(m.id)),
           ),
         ]
-      : byUse && used
+      : byUse && calm
         ? useParts.map((id) => {
-            const reads = (m: Shown) => used.of.get(m.id)?.reads ?? 0
-            const own = shown.filter((m) => partOf(used.of.get(m.id)) === id)
+            const reads = (m: Shown) => calm.of.get(m.id)?.reads ?? 0
+            const own = shown.filter((m) => partOf(calm.of.get(m.id)) === id)
             return part(
               id,
               t(`memoryUse.part_${id}`),
@@ -197,7 +197,7 @@ export function MemoryPage({
             ),
           ]
     return all.filter((p) => p.list.length)
-  }, [found, shown, byUse, used, t, fmt])
+  }, [found, shown, byUse, calm, t, fmt])
 
   /* The places */
 
@@ -330,7 +330,7 @@ export function MemoryPage({
       own?.name ?? t('memory.whole'),
       figures,
       owners,
-      used,
+      calm,
     ),
     keepers = keepersOf(here, count)
   const counts = useMemo(() => {
@@ -397,8 +397,8 @@ export function MemoryPage({
         choose={(members) => change({ members })}
       />
     )
-  // The map does not begin with another arrangement than the one that comes a moment later.
-  const map = some && (grouped !== 'use' || byUse) ? drawn : undefined,
+  // The map does not begin with other sizes or another arrangement than those that come a moment later.
+  const map = some && settled && (grouped !== 'use' || byUse) ? drawn : undefined,
     arrange = map && (
       <Choices
         label={t('memory.arrange')}
@@ -460,6 +460,7 @@ export function MemoryPage({
         matches={onMap}
         busy={!!tidy?.run}
         used={used}
+        waits={asGraph && some && !map}
         project={own}
         open={press}
       >
