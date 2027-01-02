@@ -130,8 +130,21 @@ export const chooseDocuments = () => (demo ? sample.pickFiles() : invoke<string[
 /** The theme of the desktop window, which also keeps its colors for the next start. */
 export type Look = { theme: Scheme | null } & Partial<Record<Scheme, { nav?: string; bg?: string }>>
 export const dressWindow = (look: Look) => invoke<void>('theme', { look })
-/** From now on the page is seen, and no longer what the window paints by itself. */
-export const sayDrawn = () => invoke<void>('drawn')
+/** Left, top, width, height, corners, and whether it is a plate with other things on it. */
+type Bone = [number, number, number, number, number, 0 | 1]
+export type Point = [x: number, y: number]
+export type FirstPage = { size: [number, number]; bones: Bone[] }
+/** What the window paints by itself until the page is drawn, see `opening.rs`. */
+export const opening = {
+  /** Whether that is more than an empty frame. */
+  painted: () => invoke<boolean>('painted'),
+  /** From now on the page is seen. The answer is where somebody has clicked before that. */
+  drawn: () => invoke<Point | null>('drawn'),
+  /** Takes a picture of the page as it is now, for the next start. */
+  keep: (page: FirstPage) => invoke<void>('keep', { page }),
+  /** The first page would look different now, so that picture is wrong. */
+  outdated: () => invoke<void>('outdated'),
+}
 /** New versions of the app. Only its window can get them. */
 export const updates = {
   able: native && !demo,
@@ -450,8 +463,12 @@ export const workFiles = {
 }
 const projectFiles = {
   status: (id: string) => ask<import('@fledgent/contracts').FileMarks>({ op: 'filesStatus', id }),
-  manage: (id: string, action: import('@fledgent/contracts').FileAction, path: string, target?: string) =>
-    ask<string>({ op: 'filesManage', id, action, path, target }),
+  manage: (
+    id: string,
+    action: import('@fledgent/contracts').FileAction,
+    path: string,
+    target?: string,
+  ) => ask<string>({ op: 'filesManage', id, action, path, target }),
   list: (id: string, path: string, from = 0, around?: string, fresh?: boolean) =>
     ask<FolderPage>({ op: 'filesList', id, path, from, around, fresh }),
   open: (id: string, path: string) => ask<ProjectFile>({ op: 'filesOpen', id, path }),

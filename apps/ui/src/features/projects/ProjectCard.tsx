@@ -1,4 +1,3 @@
-import type { View } from '@fledgent/contracts'
 import {
   Blocks,
   Ellipsis,
@@ -17,15 +16,14 @@ import { ClientLogo } from '../../components/ClientLogo'
 import { Popover } from '../../components/Popover'
 import { Signal } from '../../components/Signal'
 import { useI18n } from '../../i18n/I18nProvider'
-import { learnState, total } from '../../lib/agent'
 import { roughly } from '../../lib/elapsed'
 import { useMoment } from '../../lib/useSecond'
 import { preview } from '../../services/api'
 import { AgentAvatar, useAgentColor } from '../agents/AgentAvatars'
 import { appName } from '../apps/model'
-import { grownCount } from '../grown/growing'
 import { useSetups } from '../setup/store'
 import { isOver, seenIn, showSeen, type Seen } from '../terminals/seen'
+import type { Card } from './card'
 
 const learning = {
   on: 'app.learningOn',
@@ -42,13 +40,23 @@ function shine(e: PointerEvent<HTMLElement>) {
 }
 
 /** One agent at a glance: what it does right now, what it has learned and what waits for the user. */
-export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () => void }) {
+export function ProjectCard({
+  ctx,
+  a,
+  remove,
+}: {
+  ctx: Ctx
+  a: Card
+  /** Absent while the project is only known from the last time. */
+  remove?: () => void
+}) {
   const { t, fmt } = useI18n()
   const setups = useSetups()
-  const waiting = a.pending.length,
-    state = learnState(a),
-    uses = a.policy.apps?.map((u) => appName(u.id, t)).join(', ')
-  const now = seenIn(ctx, a.id).find((x) => !isOver(x.mood))
+  const { waiting, sessions } = a,
+    known = sessions !== undefined,
+    uses = a.apps.map((id) => appName(id, t)).join(', ')
+  const now = seenIn(ctx, a.id).find((x) => !isOver(x.mood)),
+    looking = !ctx.terminals.ready || !ctx.outside.ready
   return (
     <article
       className="card project"
@@ -71,9 +79,9 @@ export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () 
             {a.root}
           </small>
         </span>
-        <More ctx={ctx} a={a} remove={remove} />
+        {remove && <More ctx={ctx} a={a} remove={remove} />}
       </div>
-      {a.folderGone ? (
+      {a.gone ? (
         <p className="projectNow" data-s="gone">
           <TriangleAlert />
           <b>{t('projects.folderGone')}</b>
@@ -86,6 +94,10 @@ export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () 
           <b className="cut">{t('setup.unfinished')}</b>
           <span>{t('setup.goOn')}</span>
         </button>
+      ) : looking ? (
+        <p className="projectNow" aria-busy="true">
+          <i className="bone" />
+        </p>
       ) : (
         <button className="projectNow" data-s="none" onClick={() => ctx.run(a.id)}>
           <Plus />
@@ -94,12 +106,11 @@ export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () 
       )}
       <dl>
         <div>
-          {/* Nobody has looked yet, so it is not known. That is not the same as none. */}
-          <dd>{a.scan.at ? fmt.number(total(a)) : '–'}</dd>
+          <dd>{known ? fmt.number(sessions) : '–'}</dd>
           <dt>{t('projects.sessions')}</dt>
         </div>
         <div>
-          <dd>{fmt.number(grownCount(a, t))}</dd>
+          <dd>{fmt.number(a.grown)}</dd>
           <dt>{t('app.page_grown')}</dt>
         </div>
         <div data-waiting={waiting > 0}>
@@ -118,10 +129,10 @@ export function ProjectCard({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () 
           </span>
         )}
         <span className="projectLearns">
-          <i className="dot" data-s={a.scan.at && state === 'on' ? 'on' : undefined} />
-          {a.scan.at ? t(learning[state]) : t('common.notScanned')}
+          <i className="dot" data-s={known && a.learns === 'on' ? 'on' : undefined} />
+          {known ? t(learning[a.learns]) : t('common.notScanned')}
         </span>
-        {!a.folderGone && (
+        {!a.gone && (
           <button className="btn small" onClick={() => ctx.run(a.id)}>
             <Play />
             {t('projects.run')}
@@ -148,7 +159,7 @@ function Now({ x, open }: { x: Seen; open: () => void }) {
 }
 
 /** What is needed now and then. */
-function More({ ctx, a, remove }: { ctx: Ctx; a: View; remove: () => void }) {
+function More({ ctx, a, remove }: { ctx: Ctx; a: Card; remove: () => void }) {
   const { t } = useI18n()
   const button = useRef<HTMLButtonElement>(null)
   const [open, show] = useState(false)

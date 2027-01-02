@@ -149,7 +149,7 @@ test('an unreadable project shows its name, folder and problem with no actions',
     terminals: { list: [] },
     outside: { list: [] },
   }
-  const card = draw('projects', { ctx }).match(/<article.*?<\/article>/)?.[0]
+  const card = draw('projects', { ctx, ready: true }).match(/<article.*?<\/article>/)?.[0]
   assert.match(card, /archive/)
   assert.ok(card.includes('/old/site') && card.includes(t('errors.projectJson')))
   assert.doesNotMatch(card, /<button|<a |<input|tabindex/i)

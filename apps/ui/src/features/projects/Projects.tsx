@@ -5,11 +5,21 @@ import type { Ctx } from '../../app/context'
 import { Heading } from '../../components/Heading'
 import { useI18n } from '../../i18n/I18nProvider'
 import { StatusLine } from '../terminals/StatusLine'
+import { cardOf, lastCards } from './card'
 import { ProjectCard } from './ProjectCard'
 import { RemoveProject } from './RemoveProject'
 
 /** All agents, one for each project folder. The last place in the grid adds another one. */
-export function Projects({ ctx, add }: { ctx: Ctx; add: () => void }) {
+export function Projects({
+  ctx,
+  ready,
+  add,
+}: {
+  ctx: Ctx
+  /** The first answer has arrived. */
+  ready: boolean
+  add: () => void
+}) {
   const { t } = useI18n()
   const { agents, unreadable } = ctx.db
   const [removing, setRemoving] = useState<string>()
@@ -32,9 +42,12 @@ export function Projects({ ctx, add }: { ctx: Ctx; add: () => void }) {
         </div>
       </Heading>
       <div className="projectGrid">
-        {agents.map((a) => (
-          <ProjectCard key={a.id} ctx={ctx} a={a} remove={() => setRemoving(a.id)} />
-        ))}
+        {ready
+          ? agents.map((a) => (
+              <ProjectCard key={a.id} ctx={ctx} a={cardOf(a, t)} remove={() => setRemoving(a.id)} />
+            ))
+          : lastCards.map((a) => <ProjectCard key={a.id} ctx={ctx} a={a} />)}
+        {!ready && !lastCards.length && [0, 1, 2].map((i) => <NoCard key={i} />)}
         {unreadable?.map(({ name, root, problem }) => (
           <article className="card projectUnreadable" key={root}>
             <strong>
@@ -56,5 +69,29 @@ export function Projects({ ctx, add }: { ctx: Ctx; add: () => void }) {
       </div>
       {gone && <RemoveProject ctx={ctx} a={gone} close={() => setRemoving(undefined)} />}
     </div>
+  )
+}
+
+/** Something comes here, and nobody knows yet what. It has the measures of a card. */
+function NoCard() {
+  return (
+    <article className="card project noCard" aria-busy="true">
+      <div className="projectHead">
+        <i className="bone projectPlate" />
+        <span>
+          <i className="bone" />
+          <i className="bone" />
+        </span>
+      </div>
+      <p className="projectNow" />
+      <dl>
+        {[0, 1, 2].map((i) => (
+          <i className="bone" key={i} />
+        ))}
+      </dl>
+      <footer>
+        <i className="bone" />
+      </footer>
+    </article>
   )
 }

@@ -18,7 +18,7 @@ export function AppIcons({
   children: ReactNode
 }) {
   const { ctx, started, ended } = app
-  const { db, terminals, outside } = ctx
+  const { terminals, outside } = ctx
   const works = useWorks(started, ended)
   // Some of them ask a client, and that is a session in the list from its first second on.
   const runs = works.flatMap((w) => w.run ?? []).join()
@@ -49,7 +49,7 @@ export function AppIcons({
     notice: app.notices.latest,
   }
   const pictures = picturesOf(
-    db.agents,
+    app.listed,
     terminals.list,
     { ...activity, liveProject: ctx.a?.id, background: outside.list },
     now,

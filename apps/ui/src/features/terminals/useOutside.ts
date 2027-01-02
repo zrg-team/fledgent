@@ -1,6 +1,7 @@
 import type { Client, ElsewhereSession, RunOptions } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { startTransition, useCallback, useState } from 'react'
+import { opened } from '../../app/useOpening'
 import { share } from '../../lib/share'
 import { useEvery } from '../../lib/useEvery'
 import { useLocal } from '../../lib/useLocal'
@@ -43,11 +44,13 @@ export function useOutside(
     [ready, setReady] = useState(false)
   const list = useLocal(found)
   const refresh = useCallback(async () => {
-    const next = await terminal.outside()
-    startTransition(() => {
-      setList((old) => share(old, next))
-      setReady(true)
-    })
+    await opened
+    try {
+      const next = await terminal.outside()
+      startTransition(() => setList((old) => share(old, next)))
+    } finally {
+      startTransition(() => setReady(true))
+    }
   }, [])
   useEvery(watch ? { near, far }[watch] : 0, 'outside', refresh)
 
@@ -88,7 +91,7 @@ export function useOutside(
     /** The list is as new as it can be. */
     watching: watch === 'near',
     list,
-    /** There was an answer, so an empty list means that there are none. */
+    /** They were looked for, so an empty list means that there are none. */
     ready,
     moving,
     problems,

@@ -28,13 +28,15 @@ const Tour = part(() => import('../features/setup/Tour').then((m) => m.Tour))
 
 export function App() {
   const app = useController()
-  useOpening(app.ready)
+  useOpening(app)
   useEffect(() => {
     // Whoever opens it types at once, so its file is read before.
     if (app.ready) warm('startAgent')
   }, [app.ready])
   const { ctx, page, aim, editingIcon } = app
   const { a, db, go } = ctx
+  // Until the first answer nothing was asked for by the user, so nothing has to wait for it.
+  const busy = app.busy && app.ready
   const learner = app.outcome && db.agents.find((x) => x.id === app.outcome!.id)
   const error = app.error && (
     <ErrorNotice
@@ -49,7 +51,7 @@ export function App() {
   const live = useOwnRuns(useLive(inAgent ? a.id : undefined, page === 'running'))
   const touring = useSetups().touring()
   return (
-    <div className={app.busy ? 'app busy' : 'app'}>
+    <div className={busy ? 'app busy' : 'app'}>
       <AppIcons app={app} live={live.problem ? undefined : live.live}>
         <div className="frame">
           <WindowBar />
@@ -121,7 +123,7 @@ export function App() {
             }}
           />
         )}
-        {app.busy && <div className="progress" />}
+        {busy && <div className="progress" />}
         {a && <Handoffs ctx={ctx} />}
         <Tips />
       </AppIcons>

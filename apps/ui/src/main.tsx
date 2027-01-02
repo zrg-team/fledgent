@@ -14,7 +14,7 @@ import './styles/index.css'
 // Before the first picture, so that no other theme shows up for a moment.
 showTheme()
 colorClients()
-waitInFrame()
+const frame = waitInFrame()
 // Scrollbars look different there, see base.css.
 document.documentElement.toggleAttribute('data-mac', mac)
 // The pictures of the apps move only for a moment or under the pointer. The signs of a session are on
@@ -23,7 +23,7 @@ document.documentElement.toggleAttribute('data-mac', mac)
 watchSight()
 calmDown({ free: '.cover', figures: '.avatar, .bit, .beat, .dot, .slWho', crowd: '.rnBoard, .rnLive' })
 async function start() {
-  await Promise.all([firstTexts(), prepare()])
+  await Promise.all([firstTexts(), prepare(), frame])
   sessionStorage.removeItem('fledgent-anew')
   createRoot(document.getElementById('root')!).render(
     <I18nProvider>

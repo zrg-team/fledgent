@@ -267,6 +267,19 @@ details[open] > summary > svg:last-child {
   white-space: nowrap;
 }
 
+/* Something comes here, and nobody knows yet what. */
+.bone {
+  display: block;
+  flex: none;
+  border-radius: 5px;
+  background: var(--hair2);
+  animation: waiting 1.5s ease-in-out infinite;
+}
+@keyframes waiting {
+  50% {
+    opacity: 0.45;
+  }
+}
 /* Something is on its way. */
 .turning {
   animation: turning 1s linear infinite;

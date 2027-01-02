@@ -10,8 +10,11 @@
   color: var(--ink);
 }
 /* It knows nothing yet, and the window shows this frame by itself, see useOpening.ts. */
-:root[data-opening] .app {
+:root[data-opening=''] .app {
   opacity: 0;
+}
+:root[data-opening] .app {
+  pointer-events: none;
 }
 .curtain {
   position: fixed;
@@ -326,6 +329,31 @@ main {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+}
+/* A project that is not known yet. Mostly the answer is there before anybody sees it. */
+.noItem {
+  display: flex;
+  align-items: center;
+  animation: boneIn 0.2s 0.2s backwards;
+}
+.noItem > .bone {
+  flex: 0 1 96px;
+  height: 9px;
+}
+.noItem > .bone:first-child {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  border-radius: 6px;
+}
+.sidePanel[data-collapsed='true'] .noItem > .bone + .bone {
+  display: none;
+}
+@keyframes boneIn {
+  from {
+    opacity: 0;
+  }
 }
 /* The round button on the edge of a collapsed panel. */
 .sideToggle {

@@ -1,5 +1,6 @@
 import type { AgentTerminal, LiveRun } from '@fledgent/contracts'
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { opened } from '../../app/useOpening'
 import { useI18n } from '../../i18n/I18nProvider'
 import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
@@ -128,6 +129,7 @@ export function useTerminals(
     setReady(true)
   }, [])
   const refresh = useCallback(async (later = false) => {
+    await opened
     // An answer on its way can be older than what has just been changed.
     await asking.current
     asking.current ??= terminal

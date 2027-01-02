@@ -41,7 +41,7 @@ export const SidePanel = memo(function SidePanel({
   works: Progress[]
   scene: BitScene
 }) {
-  const { page, aim, ctx, notices, follow } = app
+  const { page, aim, ctx, notices, follow, listed } = app
   const { terminals, outside, go, db } = ctx
   const { t } = useI18n()
   const { collapsed, toggle } = useSidePanel(!isMain(page))
@@ -57,8 +57,8 @@ export const SidePanel = memo(function SidePanel({
         ? { n: running, title: t('terminals.running', { count: running }) }
         : undefined
   const signs = useMemo(
-    () => Object.fromEntries(db.agents.map((a) => [a.id, signOf(a.id, list, outside.list)])),
-    [db.agents, list, outside.list],
+    () => Object.fromEntries(listed.map((a) => [a.id, signOf(a.id, list, outside.list)])),
+    [listed, list, outside.list],
   )
   const item = (id: MainPage, icon: LucideIcon, count?: Count) => (
     <Item
@@ -121,7 +121,7 @@ export const SidePanel = memo(function SidePanel({
         {item('machineCosts', ChartNoAxesColumn)}
         {item('machineStorage', HardDrive)}
       </div>
-      {db.agents.length > 0 && (
+      {(listed.length > 0 || !app.ready) && (
         <>
           <div className="sideTitle">
             <span>{t('app.agents')}</span>
@@ -135,7 +135,14 @@ export const SidePanel = memo(function SidePanel({
             </button>
           </div>
           <div className="sideList sideAgents">
-            {db.agents.map((a) => {
+            {!listed.length &&
+              [0, 1, 2].map((i) => (
+                <span className="sideItem noItem" key={i}>
+                  <i className="bone" />
+                  <i className="bone" />
+                </span>
+              ))}
+            {listed.map((a) => {
               const sign = signs[a.id]
               return (
                 <button

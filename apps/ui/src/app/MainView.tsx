@@ -50,11 +50,11 @@ export function MainView({
   ref: Ref<HTMLElement>
 }) {
   const { agents } = ctx.db
-  if (page === 'projects' && !agents.length && !ctx.db.unreadable?.length)
+  if (page === 'projects' && ready && !agents.length && !ctx.db.unreadable?.length)
     return (
       <main className="welcome">
         {error}
-        {ready && <Welcome create={add} choose={() => ctx.go('apps')} />}
+        <Welcome create={add} choose={() => ctx.go('apps')} />
       </main>
     )
   // A terminal takes all the room there is, and scrolls by itself.
@@ -79,7 +79,7 @@ export function MainView({
     <DetailsFrame key={page}>
       <PageFrame ref={ref}>
         {error}
-        {page === 'projects' && <Projects ctx={ctx} add={add} />}
+        {page === 'projects' && <Projects ctx={ctx} ready={ready} add={add} />}
         {page === 'apps' && <Apps ctx={ctx} open={open} />}
         {page === 'machineProductivity' && <Productivity ctx={ctx} />}
         {page === 'machineCosts' && <Costs ctx={ctx} />}

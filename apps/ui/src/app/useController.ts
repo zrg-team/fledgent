@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { changes, lastChange } from '../features/grow/changes'
 import { setUpMessage } from '../features/apps/model'
 import { reread } from '../features/memory/store'
+import { cardOf, keepCards, lastCards } from '../features/projects/card'
 import { setups } from '../features/setup/store'
 import { wantTidy } from '../features/memory/tidy/useTidy'
 import { doneText } from '../features/storage/model'
@@ -151,6 +152,12 @@ export function useController() {
   const notices = useNotices()
   useUpdateMessages(ready, notices.flash)
   const db = useLocal(snapshot)
+  useEffect(() => {
+    // Only an answer has a mark, so a start that failed does not forget them.
+    if (!snapshot.mark) return
+    const timer = setTimeout(() => keepCards(db.agents.map((a) => cardOf(a, t))), 1000)
+    return () => clearTimeout(timer)
+  }, [db.agents, !snapshot.mark])
   // For the pages that are about the whole computer. All projects are told the same.
   useEffect(() => foundHere(snapshot.agents[0]?.available), [snapshot.agents[0]?.available])
   const index = Math.max(
@@ -675,6 +682,8 @@ export function useController() {
     page,
     /** The page and the agent that the menu and the tabs show. */
     aim: { page: aimedPage, agent: aimedAgent || a?.id },
+    /** The projects of the menu. Until the first answer, they are those of the last time. */
+    listed: ready ? db.agents : lastCards,
     main,
     mapKey,
     showMap,
