@@ -66,6 +66,22 @@ fn a_linked_folder_and_a_repository_inside_of_it_are_refused() {
     assert!(!own());
 }
 #[test]
+fn two_blocks_in_one_file_do_not_touch_each_other() {
+    let [one, two] = [".tasks", ".fledgent"].map(|name| block::block(name, name));
+    for text in ["", "*.o", "*.o\n", "a\n\n", "a\r\nb\r\n"] {
+        for first in [true, false] {
+            for (goes, stays) in [(&one, &two), (&two, &one)] {
+                let next = block::with(text.as_bytes(), &one, first).unwrap();
+                let both = block::with(&next, &two, first).unwrap();
+                let left = block::without(&both, goes).unwrap();
+                assert!(block::with(&left, stays, first).is_none(), "{text:?} {first}");
+                let none = block::without(&left, stays).unwrap();
+                assert_eq!(none, text.as_bytes(), "{text:?} {first}");
+            }
+        }
+    }
+}
+#[test]
 fn a_block_goes_without_a_trace() {
     let ours = block::block(".tasks", "*");
     for text in ["", "a", "a\n", "a\r\n", "\n", "a\n\n"] {

@@ -273,6 +273,8 @@ for (const [name, system] of Object.entries(systems)) {
     const { run } = w
     system.mine(run, w)
     const mine = system.rules(run, w)
+    // Most systems say nothing about a folder that they do not follow themselves.
+    system.add(run)
     const agreed = system.wide && { agreed: [name] }
     const ask = (act, more) => ({ op: 'written', id: w.id, act, ...more })
     const followed = (folder) =>

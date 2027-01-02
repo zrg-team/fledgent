@@ -8,6 +8,8 @@ use std::{
 };
 
 const MOST: u64 = 1 << 20;
+const START: &str = "# Fledgent: ";
+const END: &str = "# End Fledgent";
 
 /// Whose file it is decides what happens with a link.
 #[derive(Clone, Copy)]
@@ -20,7 +22,7 @@ pub enum Owner {
 
 /// Our lines, with a line before and after them.
 pub fn block(name: &str, lines: &str) -> String {
-    format!("# Fledgent: {name} stays out of source control\n{lines}\n# End Fledgent\n")
+    format!("{START}{name} stays out of source control\n{lines}\n{END}\n")
 }
 fn windows(text: &[u8]) -> Vec<u8> {
     String::from_utf8_lossy(text).replace('\n', "\r\n").into_bytes()
@@ -57,8 +59,15 @@ pub fn without(text: &[u8], block: &str) -> Option<Vec<u8>> {
     let before = &text[..at.start];
     // The line end that we put before it goes as well, but two lines never become one.
     let end = if text[at.clone()].ends_with(b"\r\n") { b"\r\n".as_slice() } else { b"\n" };
-    let less = before.strip_suffix(end).filter(|b| at.end == text.len() || b.ends_with(b"\n"));
-    Some([less.unwrap_or(before), &text[at.end..]].concat())
+    let rest = &text[at.end..];
+    // Another block of ours after this one brings its own line end.
+    let next = rest.strip_prefix(end).is_some_and(|rest| rest.starts_with(START.as_bytes()));
+    let less = before
+        .strip_suffix(end)
+        .filter(|b| rest.is_empty() || next || b.ends_with(b"\n"))
+        // This line end belongs to the block before it. Without it, nobody would find that one again.
+        .filter(|b| !b.ends_with(END.as_bytes()));
+    Some([less.unwrap_or(before), rest].concat())
 }
 
 fn read(file: &Path) -> Res<Option<Vec<u8>>> {
