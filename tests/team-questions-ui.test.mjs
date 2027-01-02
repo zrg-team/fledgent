@@ -34,7 +34,7 @@ const { outputFiles } = await build({
         }))
         build.onLoad({ filter: /.*/, namespace: 'sample' }, () => ({
           contents:
-            'export const MemberIcon=()=>null, demo=false, finder={}, terminal={}, teamRequest=()=>{throw Error("Unexpected request")}',
+            'export const MemberIcon=()=>null, demo=false, finder={}, terminal={}, workFiles={}, teamRequest=()=>{throw Error("Unexpected request")}',
         }))
       },
     },

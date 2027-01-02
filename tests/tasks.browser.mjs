@@ -3,6 +3,7 @@
 // Only HTTP transport is substituted. The app, files and PTY are real.
 // Both the session log and CLI are fixtures in an isolated home.
 import { home, until } from './home.mjs'
+import { oldProfiles } from './profiles.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -3315,7 +3316,9 @@ test('Review modal when one outside session ends', async (t) => {
 
 test('Restore an edited profile after reviewing a backup', async (t) => {
   const { w, id, p, l, b, errors } = await project(t)
-  const a = (await w.ask({ op: 'list' })).agents.find((x) => x.id === id)
+  const now = async () => (await w.ask({ op: 'list' })).agents.find((x) => x.id === id)
+  oldProfiles(w.env.FLEDGENT_HOME, await now(), 'codex')
+  const a = await now()
   await w.ask({ op: 'install', id, version: a.version, client: 'codex' })
   const file = w.put('atlas-demo/' + a.profiles.codex.path, 'My edits')
   await p.reload()
