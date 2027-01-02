@@ -1,5 +1,6 @@
 //! Keeps an agent awake while there is nothing to do.
 use crate::documents::{changed_at, same_time, Documents};
+use fledgent_files::{glance, Place};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -14,7 +15,7 @@ use std::{
 
 /// The app takes an agent for asleep when it has heard nothing for 15 seconds.
 const PULSE: Duration = Duration::from_secs(3);
-/// Looking at all documents costs much more than a pulse, and nobody waits for it.
+/// Looking at all documents and files costs much more than a pulse, and nobody waits for it.
 const DOCUMENTS: Duration = Duration::from_secs(15);
 /// A new build of the app is complete after this many milliseconds.
 const BUILDING: f64 = 5000.0;
@@ -34,9 +35,23 @@ struct Task {
     built: f64,
     until: f64,
     documents: Option<Documents>,
+    /// A version from before the files counted does not send it.
+    files: Option<Files>,
     /// How the app goes on.
     run: Vec<String>,
     cwd: PathBuf,
+}
+/// The files of the project, and what they looked like when the app has read them.
+#[derive(Deserialize)]
+struct Files {
+    /// The data folder of the app.
+    data: PathBuf,
+    mark: String,
+}
+impl Files {
+    fn changed(&self, id: &str) -> bool {
+        glance(&Place::managed(&self.data, id)).mark != self.mark
+    }
 }
 enum Look {
     Rest,
@@ -154,9 +169,10 @@ pub fn run() -> Result<(), String> {
         // While a build writes this file, it is missing or new.
         due |= changed_at(&task.cli)
             .is_some_and(|at| !same_time(at, task.built) && now() - at > BUILDING);
-        if let (false, Some(documents)) = (due || Instant::now() < next, &task.documents) {
+        if !due && Instant::now() >= next {
             let start = Instant::now();
-            due = documents.changed();
+            due = task.files.as_ref().is_some_and(|files| files.changed(&task.id))
+                || task.documents.as_ref().is_some_and(Documents::changed);
             next = Instant::now() + pause(start.elapsed());
         }
         // The program can be missing for a moment while the app is updated. Then it is tried again.

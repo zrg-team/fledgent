@@ -38,58 +38,18 @@ pub enum FilesAsk {
         #[serde(default)]
         agreed: Vec<String>,
     },
-    FilesWorkspace {
-        area: String,
-        since: Option<String>,
-    },
-    FilesWriteNote {
-        area: String,
-        path: String,
-        name: String,
-        revision: String,
-        text: String,
-    },
-    FilesAddImage {
-        path: String,
-        name: String,
-        data: String,
-    },
-    FilesRemoveImage {
-        path: String,
-        name: String,
-    },
-    FilesImage {
-        src: String,
-    },
-    FilesList {
-        path: String,
-        from: usize,
-        around: Option<String>,
-        fresh: Option<bool>,
-    },
+    FilesWorkspace { area: String, since: Option<String> },
+    FilesWriteNote { area: String, path: String, name: String, revision: String, text: String },
+    FilesAddImage { path: String, name: String, data: String },
+    FilesRemoveImage { path: String, name: String },
+    FilesImage { src: String },
+    FilesList { path: String, from: usize, around: Option<String>, fresh: Option<bool> },
     FilesStatus,
-    FilesManage {
-        action: manage::Action,
-        path: String,
-        target: Option<String>,
-    },
-    FilesOpen {
-        path: String,
-    },
-    FilesChanges {
-        items: Vec<Check>,
-    },
-    FilesLines {
-        path: String,
-        stamp: String,
-        from: Option<usize>,
-        line: Option<usize>,
-    },
-    FilesSave {
-        path: String,
-        revision: String,
-        text: String,
-    },
+    FilesManage { action: manage::Action, path: String, target: Option<String> },
+    FilesOpen { path: String },
+    FilesChanges { items: Vec<Check> },
+    FilesLines { path: String, stamp: String, from: Option<usize>, line: Option<usize> },
+    FilesSave { path: String, revision: String, text: String },
 }
 #[derive(Deserialize)]
 pub struct Check {

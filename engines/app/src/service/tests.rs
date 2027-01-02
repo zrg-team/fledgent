@@ -13,6 +13,7 @@ use crate::{
     project::{hash, short},
     testing::{stand_in, Desk},
     types::{now, Agent, Client, DocumentPlace, Documents, Draft, Grow, Skill},
+    written::When,
 };
 use fledgent_js as js;
 use serde_json::{json, Value};
@@ -801,7 +802,8 @@ fn a_new_version_of_the_app_takes_over() {
 #[test]
 fn a_smaller_program_waits_in_its_place() {
     let h = home("small");
-    let rest = Rest { agent: "hash".into(), built: 5.0, until: 9.0, synced: 7.5 };
+    let files = "mark".to_owned();
+    let rest = Rest { agent: "hash".into(), built: 5.0, until: 9.0, synced: 7.5, files };
     let id = h.agent().id;
     assert!(!h.app.hand_over(&id, GENERATION, &rest, None));
     stand_in(&h.app.world.sibling("wait"));
@@ -811,9 +813,89 @@ fn a_smaller_program_waits_in_its_place() {
     let wanted = json!({
         "id": id, "generation": GENERATION, "agent": "hash", "built": 5.0, "until": 9.0,
         "db": join(&[&h.app.pool.dir, "agents.db"]), "cli": app, "cwd": h.app.pool.dir,
-        "run": [app, "_watch", id, GENERATION, "7.5"], "documents": { "every": 2 }
+        "run": [app, "_watch", id, GENERATION, "7.5"], "documents": { "every": 2 },
+        "files": { "data": h.app.pool.dir, "mark": "mark" }
     });
     assert_eq!(task, wanted);
+}
+
+impl Home {
+    fn file(&self, name: &str) -> String {
+        join(&[&self.app.pool.dir, "projects", &self.agent().id, "files", name])
+    }
+    fn write(&self, name: &str, text: &str) {
+        fs::create_dir_all(dirname(&self.file(name))).unwrap();
+        fs::write(self.file(name), text).unwrap();
+    }
+    /// A draft of a skill that waits for its test.
+    fn draft(&self) {
+        let rev = self.agent().rev;
+        let trial = json!({ "state": "review", "mode": "sleep", "rev": rev, "round": 1, "train": [],
+            "validation": [], "requests": [], "examples": [], "answers": {} });
+        self.change(|x| x.trial = Some(serde_json::from_value(trial).unwrap()));
+    }
+}
+#[test]
+fn an_edit_in_a_file_is_told_to_the_clients_and_makes_a_draft_outdated() {
+    let h = home("edit");
+    h.ask("install", json!({ "client": "claude" })).unwrap();
+    h.draft();
+    let (before, id) = (h.agent(), h.agent().id);
+    h.write("instructions.md", "Answer in Vietnamese.\n");
+    assert!(h.app.look_at_files(&id, When::Now).unwrap());
+    let now = h.agent();
+    assert_eq!(now.policy.instructions.as_deref(), Some("Answer in Vietnamese."));
+    assert_eq!((now.rev, h.last()), (before.rev + 1.0, ("files".into(), "instructions.md".into())));
+    // The draft was made for the project as it was.
+    assert_ne!(now.trial.unwrap().rev, now.rev);
+    assert_ne!(now.profiles, before.profiles);
+    let profile = fs::read_to_string(h.desk.at("shop/.claude/agents/shop.md")).unwrap();
+    assert!(profile.contains("Answer in Vietnamese."));
+    // Undo is the same button as always.
+    assert!(!h.app.look_at_files(&id, When::Now).unwrap());
+    h.ask("rollback", json!({})).unwrap();
+    assert_eq!(h.agent().policy.instructions, None);
+    assert_eq!(fs::read_to_string(h.file("instructions.md")).unwrap(), "");
+}
+#[test]
+fn only_the_project_on_the_screen_is_looked_at() {
+    let h = home("screen");
+    let id = h.agent().id;
+    let list = |more: Value| {
+        let mut all = json!({ "op": "list" });
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        js::parse(&h.app.rpc(all)).unwrap()
+    };
+    h.write("rules.md", "- Always use tabs\n");
+    thread::sleep(Duration::from_millis(2100));
+    // The list of all projects never looks at a file.
+    assert!(list(json!({}))["ok"] == true && !h.app.look_at_screen().unwrap());
+    assert!(h.agent().policy.rules.is_empty());
+    assert!(list(json!({ "open": id }))["ok"] == true);
+    assert!(h.app.look_at_screen().unwrap());
+    assert_eq!(h.agent().policy.rules[0].text, "Always use tabs");
+    assert!(!h.app.look_at_screen().unwrap(), "nothing is new");
+    // Somebody is still writing.
+    h.write("rules.md", "- Always use sp");
+    assert!(!h.app.look_at_screen().unwrap());
+    h.write("rules.md", "- Always use spaces\n");
+    thread::sleep(Duration::from_millis(2100));
+    assert!(h.app.look_at_screen().unwrap());
+    assert_eq!(h.agent().policy.rules[0].text, "Always use spaces");
+    assert!(list(json!({ "open": "other" }))["ok"] == false);
+}
+#[test]
+fn a_change_on_the_page_is_joined_with_the_one_in_a_file() {
+    let h = home("page");
+    h.ask("instructions", json!({ "text": "Build first.\n\nAnswer briefly.\n\nTest last." }))
+        .unwrap();
+    let text = fs::read_to_string(h.file("instructions.md")).unwrap();
+    h.write("instructions.md", &text.replace("Build first.", "Build and lint first."));
+    h.ask("instructions", json!({ "text": "Build first.\n\nAnswer briefly.\n\nTest at the end." }))
+        .unwrap();
+    let both = "Build and lint first.\n\nAnswer briefly.\n\nTest at the end.";
+    assert_eq!(h.agent().policy.instructions.as_deref(), Some(both));
+    assert_eq!(fs::read_to_string(h.file("instructions.md")).unwrap(), format!("{both}\n"));
 }
 
 #[test]

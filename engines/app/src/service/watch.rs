@@ -23,7 +23,9 @@ use crate::{
     programs::{detached, Stop},
     skills::kit,
     types::{now, Agent, Client, Documents, Halted},
+    written::{place, When, QUIET},
 };
+use fledgent_files as files;
 use fledgent_js as js;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -44,8 +46,6 @@ const LINGER: f64 = 9_000.0;
 /// Tests of skills are counted by the day. This is how exactly the next day is noticed.
 const AT_LEAST_EVERY: f64 = 900_000.0;
 const HOUR: f64 = 3_600_000.0;
-/// How often files are tried again that could not be written.
-const FILES_AGAIN: Duration = Duration::from_secs(15);
 
 /// What the small program has to know that waits in place of this one.
 pub(super) struct Rest {
@@ -55,6 +55,8 @@ pub(super) struct Rest {
     pub built: f64,
     pub until: f64,
     pub synced: f64,
+    /// What its files looked like.
+    pub files: String,
 }
 /// When the sessions were read, and when there was something to do.
 struct Clock {
@@ -118,24 +120,6 @@ impl Service {
         self.look_after_files();
         Ok(())
     }
-    /// Makes the files of the projects that have none yet, and tries again what another program held.
-    /// Nothing waits for it.
-    fn look_after_files(self: &Arc<Self>) {
-        let app = Arc::downgrade(self);
-        thread::spawn(move || {
-            let mut first = true;
-            while let Some(app) = app.upgrade() {
-                // When this fails, the next look tries again.
-                let _ = app.pool.get().and_then(|store| match first {
-                    true => store.settle_files(),
-                    false => store.write_waiting(),
-                });
-                first = false;
-                drop(app);
-                thread::sleep(FILES_AGAIN);
-            }
-        });
-    }
     /// What `fledgent-wait` needs to know. See `engines/wait/src/rest.rs`.
     pub(super) fn errand(
         &self,
@@ -149,7 +133,8 @@ impl Service {
         let mut task = json!({
             "id": id, "generation": generation, "agent": seen.agent, "built": seen.built,
             "until": seen.until, "db": join(&[&self.pool.dir, "agents.db"]), "cli": app,
-            "cwd": self.pool.dir, "run": [app, "_watch", id, generation, synced]
+            "cwd": self.pool.dir, "run": [app, "_watch", id, generation, synced],
+            "files": { "data": self.pool.dir, "mark": seen.files }
         });
         if let Some(documents) = documents {
             task["documents"] = documents;
@@ -247,12 +232,24 @@ impl Service {
         let mut clock = Clock { synced, due, active: now() };
         let (mut look, mut seen) = (0.0, String::new());
         let (mut texts, mut state) = (String::new(), String::new());
+        let (own, mut filed) = (place(&self.pool.dir, id), String::new());
         let open = Mutex::new(Unproven::new());
         let data = join(&[&self.pool.dir, "agents.db"]);
         while self.pool.get()?.beat(id, generation)? {
             // Linux and macOS let it go on with a file that somebody has deleted.
             if !there(&data) {
                 return Ok(());
+            }
+            // Whatever it learns starts from what people have written.
+            let found = files::glance(&own);
+            let calm = found.mark == filed;
+            if !calm {
+                clock.active = now();
+                if found.is_quiet(QUIET) {
+                    // A file that can not be used is named on the page, and nothing else stops for it.
+                    let _ = self.look_at_files(id, When::Quiet);
+                    filed = found.mark;
+                }
             }
             let (a, digest) = self.pool.get()?.look(id)?;
             if digest != state {
@@ -333,8 +330,9 @@ impl Service {
                 let until =
                     (now() + if by_day { AT_LEAST_EVERY } else { HOUR }).min(sessions).min(reading);
                 // A document that has just changed is looked at once more here.
-                let calm = documents.as_ref().is_none_or(|(mark, _)| *mark == seen);
-                let rest = Rest { agent: digest, built: version, until, synced: clock.synced };
+                let calm = calm && documents.as_ref().is_none_or(|(mark, _)| *mark == seen);
+                let (synced, files) = (clock.synced, filed.clone());
+                let rest = Rest { agent: digest, built: version, until, synced, files };
                 if calm
                     && until - now() > LINGER
                     && self.hand_over(id, generation, &rest, documents.map(|(_, task)| task))

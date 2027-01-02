@@ -38,6 +38,7 @@ use crate::{
     skills::Named,
     store::skill_version,
     types::{Agent, Client, OnDemand, Origin},
+    written::When,
 };
 use fledgent_js as js;
 use options::{client, usage, Options};
@@ -237,7 +238,15 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     let of_all = matches!(op, "costs" | "files") && o.word(1) == "all";
     let a = match of_all {
         true => app.pool.get()?.list()?.into_iter().next(),
-        false => Some(app.pool.get()?.find(&root)?),
+        false => {
+            let a = app.pool.get()?.find(&root)?;
+            // A session, and everything that one asks for, starts from what people have written. A
+            // file that can not be used is named on the page, and the last good text goes on.
+            match app.look_at_files(&a.id, When::Now) {
+                Ok(true) => Some(app.pool.get()?.get(&a.id)?),
+                _ => Some(a),
+            }
+        }
     };
     let Some(a) = a else {
         if op == "files" {

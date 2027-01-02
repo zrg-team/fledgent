@@ -31,7 +31,7 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 const ROUNDS: usize = 20;
 /// Somebody who is writing files often writes more than one, and a source control takes files away
 /// before it brings the new ones.
-const QUIET: Duration = Duration::from_secs(2);
+pub const QUIET: Duration = Duration::from_secs(2);
 
 /// When a change in a file counts.
 #[derive(Clone, Copy, Debug, PartialEq)]

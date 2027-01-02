@@ -1,0 +1,116 @@
+//! Who looks at the files of a project, and when: before a session, now and then for the project on
+//! the screen, and in the background for one that learns. The list of all projects never does.
+use super::Service;
+use crate::{
+    clients::profile::refresh,
+    fault::Res,
+    written::{place, Shown, When, QUIET},
+};
+use fledgent_files::glance;
+use parking_lot::Mutex;
+use serde::Deserialize;
+use std::{
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
+
+/// How often the files of the project on the screen are looked at. It takes under a millisecond.
+const LOOK: Duration = Duration::from_secs(2);
+/// How often files are tried again that could not be written.
+const AGAIN: Duration = Duration::from_secs(15);
+/// The page says every few seconds which project it shows. After this it is closed or asleep.
+const SHOWN: Duration = Duration::from_secs(60);
+
+/// The project on the screen, and what its files looked like.
+#[derive(Default)]
+pub(super) struct Screen(Mutex<Option<Open>>);
+struct Open {
+    id: String,
+    heard: Instant,
+    mark: Option<String>,
+}
+impl Screen {
+    pub fn shows(&self, id: &str) {
+        let mut open = self.0.lock();
+        let mark = open.take().filter(|open| open.id == id).and_then(|open| open.mark);
+        *open = Some(Open { id: id.to_owned(), heard: Instant::now(), mark });
+    }
+}
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Act {
+    Restore,
+    Folder,
+}
+impl Service {
+    /// Takes over what somebody has changed in the files of a project, and tells its clients. True when
+    /// the project is another one now.
+    pub fn look_at_files(&self, id: &str, when: When) -> Res<bool> {
+        let took = self.pool.get()?.look_at_files(id, when)?;
+        if took {
+            self.tell_clients(id)?;
+        }
+        Ok(took)
+    }
+    fn tell_clients(&self, id: &str) -> Res<()> {
+        let mut a = self.agent(id)?;
+        let before = a.profiles.clone();
+        // A profile that can not be written now is shown as an old one.
+        let _ = refresh(&self.world, &mut a);
+        if a.profiles != before {
+            self.commit(id, |x| {
+                x.profiles = a.profiles;
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+    pub(super) fn project_files(&self, id: &str, act: Option<Act>) -> Res<Shown> {
+        let a = self.agent(id)?;
+        self.look_at_files(&a.id, When::Now)?;
+        let shown = self.pool.get()?.show_files(&a.id, act == Some(Act::Restore))?;
+        if act == Some(Act::Folder) {
+            crate::programs::show_folder(&shown.folder, false)?;
+        }
+        Ok(shown)
+    }
+    /// Looks at the project on the screen when one of its files is another one.
+    pub(super) fn look_at_screen(&self) -> Res<bool> {
+        let (id, seen) = match &*self.screen.0.lock() {
+            Some(open) if open.heard.elapsed() < SHOWN => (open.id.clone(), open.mark.clone()),
+            _ => return Ok(false),
+        };
+        let now = glance(&place(&self.pool.dir, &id));
+        // Somebody who is writing is not disturbed. The next look comes soon.
+        if Some(&now.mark) == seen.as_ref() || !now.is_quiet(QUIET) {
+            return Ok(false);
+        }
+        let took = self.look_at_files(&id, When::Quiet)?;
+        if let Some(open) = self.screen.0.lock().as_mut().filter(|open| open.id == id) {
+            open.mark = Some(now.mark);
+        }
+        Ok(took)
+    }
+    /// Makes the files of the projects that have none yet, tries again what another program held, and
+    /// looks at the project on the screen. Nothing waits for it.
+    pub(super) fn look_after_files(self: &Arc<Self>) {
+        let app = Arc::downgrade(self);
+        thread::spawn(move || {
+            let mut last = None::<Instant>;
+            while let Some(app) = app.upgrade() {
+                // When this fails, the next look tries again.
+                if last.is_none_or(|last| last.elapsed() >= AGAIN) {
+                    let _ = app.pool.get().and_then(|store| match last {
+                        None => store.settle_files(),
+                        Some(_) => store.write_waiting(),
+                    });
+                    last = Some(Instant::now());
+                }
+                let _ = app.look_at_screen();
+                drop(app);
+                thread::sleep(LOOK);
+            }
+        });
+    }
+}

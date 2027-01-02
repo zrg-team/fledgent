@@ -620,7 +620,14 @@ export const Request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('resolve'), ...ref, accept: z.boolean() }).strict(),
   z.object({ op: z.literal('removeSkill'), ...ref, name: slug }).strict(),
   /** `seen` is the mark of the last answer. The new one is empty when nothing has changed since. */
-  z.object({ op: z.literal('list'), seen: z.string().max(64).optional() }).strict(),
+  z
+    .object({
+      op: z.literal('list'),
+      seen: z.string().max(64).optional(),
+      /** The project on the screen. Only the files of this one are looked at. */
+      open: id.optional(),
+    })
+    .strict(),
   z
     .object({
       op: z.literal('create'),

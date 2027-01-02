@@ -16,6 +16,7 @@ mod moves;
 mod open;
 pub mod preview;
 mod progress;
+mod project_files;
 mod requests;
 mod running;
 mod search;
@@ -226,6 +227,7 @@ pub struct Service {
     listing: Mutex<Option<Arc<Listing>>>,
     /// The skills of all agents at the last answer. Other processes also add some.
     grown: Mutex<Option<String>>,
+    screen: project_files::Screen,
 }
 impl Service {
     pub fn new(world: World) -> Res<Arc<Self>> {
@@ -264,6 +266,7 @@ impl Service {
             found: Mutex::default(),
             listing: Mutex::default(),
             grown: Mutex::default(),
+            screen: Default::default(),
             world,
         }))
     }
@@ -621,13 +624,8 @@ impl Service {
                 };
             }
             "written" => {
-                let a = self.agent(&id)?;
-                let store = self.pool.get()?;
-                let shown = store.show_files(&a.id, raw["act"] == "restore")?;
-                if raw["act"] == "folder" {
-                    crate::programs::show_folder(&shown.folder, false)?;
-                }
-                return told(&shown);
+                let act = Option::deserialize(&raw["act"]).map_err(|_| fault!("invalidInput"))?;
+                return told(&self.project_files(&id, act)?);
             }
             "setupFound" => return told(&self.setup_found()?),
             "setupTaskExclusion" => {
@@ -714,6 +712,9 @@ impl Service {
             return told(&self.memory.ask(self, q)?);
         }
         let seen = raw["seen"].as_str().map(str::to_owned);
+        if let Some(open) = raw["open"].as_str().filter(|_| op == "list") {
+            self.screen.shows(open);
+        }
         let auto = js::truthy(raw.get("auto"));
         let own = self.apply_when(raw, begun)?;
         let list = op == "list";
