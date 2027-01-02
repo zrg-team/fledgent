@@ -214,7 +214,9 @@ fn names_what_is_not_finished() {
     repo.git("shop", &["switch", "-q", "main"]);
     repo.desk.write("shop/a.txt", "main\n");
     repo.commit("shop", "Main");
-    let merge = Command::new("git").args(["merge", "side"]).current_dir(repo.root()).output();
+    // Git needs a name for this as well, and a computer that only runs tests has none.
+    let who = ["-c", "user.name=Ann", "-c", "user.email=a@example.invalid", "merge", "side"];
+    let merge = Command::new("git").args(who).current_dir(repo.root()).output();
     assert!(!merge.unwrap().status.success());
     assert!(look(&repo, &mut known)[0].contains("a.txt Conflict"));
     assert_eq!(known.seen[0].place.doing, Some(Doing::Merge));
