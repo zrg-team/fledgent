@@ -64,6 +64,18 @@ fn a_file_is_made_changed_emptied_and_taken_away() {
     assert_eq!((desk.left().len(), desk.kept().len()), (0, 0));
 }
 #[test]
+fn the_marks_of_a_conflict_go_when_a_file_is_written_again() {
+    let half = "<<<<<<< HEAD\n- Theirs\n";
+    let whole = "# Mine\n\n<<<<<<< HEAD\n- Theirs\n=======\n- Others\n>>>>>>> work\n";
+    for text in [half, whole] {
+        let desk = Desk::new("again");
+        desk.put(RULES, text);
+        one(&desk, job(None, Some(NEXT)), Wins::App);
+        assert_eq!(desk.text(RULES), NEXT);
+        assert_eq!(desk.kept(), [text]);
+    }
+}
+#[test]
 fn an_edit_before_between_and_after_each_step_is_never_lost() {
     let steps = {
         let desk = Desk::new("count");

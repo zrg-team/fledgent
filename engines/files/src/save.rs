@@ -225,6 +225,10 @@ impl Work<'_> {
     fn out(&self) -> Result<Option<String>, Why> {
         let Some(want) = &self.want else { return Ok(None) };
         let Some(form) = &self.form else { return Ok(Some(want.clone())) };
+        // The marks of a conflict are no text of somebody, and they would stay between the lines.
+        if self.wins == Wins::App && !matches!(resolve(self.path, None, form), Ok(None)) {
+            return Ok(Some(want.clone()));
+        }
         match (onto(self.path, form, want), self.wins) {
             (Err(why), Wins::Both) => Err(why),
             (Err(_), Wins::App) => Ok(Some(want.clone())),
