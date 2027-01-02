@@ -200,3 +200,12 @@ pub fn onto(path: &str, old: &str, new: &str) -> Result<String, Why> {
     let body = if same { parts.body.to_owned() } else { body(&next.body) };
     Ok(format!("---\n{}---\n{body}", head.concat()))
 }
+/// The file with other fields in its head than those that the app knows.
+pub fn with_rest(path: &str, text: &str, rest: &str) -> Result<String, Why> {
+    let code = |(why, _): Wrong| why;
+    let own = read(path, text).map_err(code)?;
+    let body = split(text).map_err(code)?.body;
+    let (name, about) = (value(&own.name), value(&own.description));
+    let end = if rest.is_empty() || rest.ends_with('\n') { "" } else { "\n" };
+    Ok(format!("---\nname: {name}\ndescription: {about}\n{rest}{end}---\n{body}"))
+}

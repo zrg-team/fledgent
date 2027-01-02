@@ -69,4 +69,5 @@ export const activity: Translated<'activity'> = {
   event_growDocuments: 'Tự học skill từ tài liệu',
   event_approve: 'Duyệt lệnh',
   event_import: 'Nhập dữ liệu',
+  event_files: 'Tệp được sửa bên ngoài Fledgent',
 }

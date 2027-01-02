@@ -7,8 +7,26 @@ pub const PATH: &str = "project.json";
 const NUMBER: &str = "format";
 /// What this version knows. Everything else in the file stays there, and nobody is told.
 const KNOWN: [&str; 5] = ["name", "icon", "checks", "apps", "documents"];
-/// The fields of an icon, and those of an entry in a list with the one that tells two apart.
-const ICON: [&str; 4] = ["shape", "motion", "color", "speed"];
+/// The fields of an icon, as in `packages/contracts`.
+pub const ICON: [&str; 16] = [
+    "shape",
+    "color",
+    "motion",
+    "speed",
+    "accent",
+    "eyes",
+    "face",
+    "hat",
+    "effect",
+    "hover",
+    "working",
+    "waiting",
+    "intensity",
+    "blink",
+    "adaptive",
+    "pixels",
+];
+/// The fields of an entry in a list. The first one tells two apart.
 const APP: [&str; 4] = ["id", "brief", "skills", "tools"];
 const DOCUMENT: [&str; 2] = ["path", "folder"];
 

@@ -211,9 +211,11 @@ impl Store {
  CREATE TABLE IF NOT EXISTS project_files(agent TEXT NOT NULL,path TEXT NOT NULL,digest TEXT NOT NULL,seen TEXT,pending TEXT,PRIMARY KEY(agent,path));
  CREATE INDEX IF NOT EXISTS by_waiting_file ON project_files(agent) WHERE pending IS NOT NULL;
  CREATE TABLE IF NOT EXISTS project_problems(agent TEXT NOT NULL,file TEXT NOT NULL,line INTEGER NOT NULL,why TEXT NOT NULL,PRIMARY KEY(agent,file));
+ CREATE TABLE IF NOT EXISTS project_clashes(agent TEXT NOT NULL,file TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,file));
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
         )?;
         store.db.execute_batch(crate::messages::TABLES)?;
+        store.date_files()?;
         // Take the write lock before reading. Incrementing version invalidates any draft
         // of this row still held by 0.21.0, which must reload before it can save again.
         store.once("separate-undo", |a| !a.undo.is_empty())?;

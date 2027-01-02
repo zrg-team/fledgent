@@ -57,6 +57,16 @@ pub enum Why {
     Missing,
     /// The app does not know this file.
     Added,
+    /// The app and somebody else have changed the same text, and both are kept.
+    Both,
+    /// A text is longer than the app can use.
+    Long,
+    /// There are more skills than a project can have.
+    Many,
+    /// The name in the head is not the one of the folder.
+    Differs,
+    /// A field has a value that the app can not use.
+    Value,
     /// What the system says.
     Other(String),
 }
@@ -82,6 +92,11 @@ impl Why {
             Why::Changed => "changed",
             Why::Missing => "missing",
             Why::Added => "added",
+            Why::Both => "both",
+            Why::Long => "long",
+            Why::Many => "many",
+            Why::Differs => "differs",
+            Why::Value => "value",
             Why::Other(_) => "other",
         }
     }
@@ -90,7 +105,7 @@ impl Why {
         use Why::*;
         let all = [
             Link, Large, NotText, Marks, Json, Head, Name, Twice, Empty, Newer, Folder, Held,
-            Denied, Full, Busy, Changed, Missing, Added,
+            Denied, Full, Busy, Changed, Missing, Added, Both, Long, Many, Differs, Value,
         ];
         all.into_iter().chain([Other(String::new())])
     }

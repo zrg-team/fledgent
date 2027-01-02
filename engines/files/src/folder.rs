@@ -9,7 +9,7 @@ use std::{
     io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
     thread::sleep,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 /// As for tasks. A project needs a few kilobytes.
@@ -43,6 +43,10 @@ impl Place {
     /// Where this computer keeps what is for nobody else.
     pub fn private(&self) -> PathBuf {
         self.data.join(&self.own[0]).join(&self.own[1])
+    }
+    /// When somebody has written a file last.
+    pub fn written_at(&self, path: &str) -> Option<SystemTime> {
+        fs::symlink_metadata(self.file(path)).ok()?.modified().ok()
     }
     pub(crate) fn file(&self, path: &str) -> PathBuf {
         path.split('/').fold(self.files(), |dir, part| dir.join(part))
@@ -164,6 +168,17 @@ pub(crate) fn text(bytes: Vec<u8>) -> Result<String, (Why, usize)> {
     }
     String::from_utf8(bytes).map_err(|e| line(&e.as_bytes()[..e.utf8_error().valid_up_to()]))
 }
+/// What lies in the folder with the skills, or None when there is no such folder.
+pub(crate) fn skills(place: &Place) -> Result<Option<Vec<String>>, Why> {
+    if !place.way_to(&["skills"], false)? {
+        return Ok(None);
+    }
+    let list = fs::read_dir(place.file("skills")).map_err(|e| said(&e))?;
+    let names = list.flatten().filter_map(|e| e.file_name().into_string().ok());
+    let mut names: Vec<String> = names.take(MOST).collect();
+    names.sort_unstable();
+    Ok(Some(names))
+}
 /// What is in the folder of a project.
 #[derive(Debug, Default)]
 pub struct Found {
@@ -187,25 +202,19 @@ pub fn read(place: &Place) -> Found {
         }
     }
     let mut paths: Vec<String> = [prose::PATH, about::PATH, rules::PATH].map(str::to_owned).into();
-    match place.way_to(&["skills"], false) {
-        Ok(false) => {}
+    match skills(place) {
+        Ok(None) => {}
         Err(why) => wrong("skills", 0, why),
-        Ok(true) => match fs::read_dir(place.file("skills")) {
-            Err(e) => wrong("skills", 0, said(&e)),
-            Ok(list) => {
-                let names = list.flatten().filter_map(|e| e.file_name().into_string().ok());
-                let mut names: Vec<String> = names.take(MOST).collect();
-                names.sort_unstable();
-                for name in names {
-                    match place.way_to(&["skills", &name], false) {
-                        Ok(true) => paths.push(format!("skills/{name}/SKILL.md")),
-                        // A file beside the skills is no skill.
-                        Ok(false) | Err(Why::Folder) => {}
-                        Err(why) => wrong(&format!("skills/{name}"), 0, why),
-                    }
+        Ok(Some(names)) => {
+            for name in names {
+                match place.way_to(&["skills", &name], false) {
+                    Ok(true) => paths.push(format!("skills/{name}/SKILL.md")),
+                    // A file beside the skills is no skill.
+                    Ok(false) | Err(Why::Folder) => {}
+                    Err(why) => wrong(&format!("skills/{name}"), 0, why),
                 }
             }
-        },
+        }
     }
     for path in paths {
         match bytes(&place.file(&path)).map(|all| all.map(text)) {
@@ -230,6 +239,52 @@ pub(crate) fn settled(place: &Place, path: &str, text: Option<&String>) -> Optio
     }
     now
 }
+/// Whether one of the problems is about this file, or about a folder that it lies in.
+fn named(path: &str, problems: &[Problem]) -> bool {
+    let inside = |file: &str| {
+        let rest = path.strip_prefix(file);
+        file.is_empty() || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    problems.iter().any(|p| inside(&p.file))
+}
+/// What somebody has changed in the files since the app has seen them.
+#[derive(Debug, Default)]
+pub struct News {
+    /// The files with another text, as they are now.
+    pub changed: Texts,
+    /// Those that had something and are not there any more.
+    pub gone: Vec<String>,
+    /// What can not be read at all.
+    pub problems: Vec<Problem>,
+    /// See `Found`.
+    pub missing: bool,
+}
+pub fn news(place: &Place, seen: &Texts) -> News {
+    let Found { texts, problems, missing } = read(place);
+    let mut news = News { problems, missing, ..News::default() };
+    if missing {
+        return news;
+    }
+    let blank = |text: Option<&String>| text.is_none_or(|text| text.trim().is_empty());
+    for path in texts.keys().chain(seen.keys().filter(|path| !texts.contains_key(*path))) {
+        let (now, before) = (texts.get(path), seen.get(path));
+        let equal = match (now, before) {
+            (Some(now), Some(before)) => same(path, before, now),
+            _ => blank(now) && blank(before),
+        };
+        if equal || named(path, &news.problems) {
+            continue;
+        }
+        // An editor can be about to write it.
+        let now = if blank(now) { settled(place, path, now) } else { now.cloned() };
+        match now {
+            Some(now) if before.is_some_and(|before| same(path, before, &now)) => {}
+            Some(now) => drop(news.changed.insert(path.clone(), now)),
+            None => news.gone.push(path.clone()),
+        }
+    }
+    news
+}
 /// Where the files say something else than the app. The line is the first one that is different.
 pub fn compare(place: &Place, wanted: &Texts) -> Vec<Problem> {
     let found = read(place);
@@ -241,15 +296,6 @@ pub fn compare(place: &Place, wanted: &Texts) -> Vec<Problem> {
     let mut problems = found.problems;
     let (_, broken) = Project::read(&found.texts);
     problems.extend(broken);
-    let named = |path: &str, problems: &[Problem]| {
-        let inside = |file: &str| {
-            file.is_empty()
-                || path
-                    .strip_prefix(file)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        };
-        problems.iter().any(|p| inside(&p.file))
-    };
     let mut more = vec![];
     for (path, text) in wanted {
         if named(path, &problems) {

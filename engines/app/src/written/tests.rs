@@ -70,6 +70,16 @@ impl Home {
     fn put(&self, a: &Agent, name: &str, text: &str) {
         fs::write(self.at(a, &format!("files/{name}")), text).unwrap();
     }
+    fn get(&self, a: &Agent) -> Agent {
+        self.store.get(&a.id).unwrap()
+    }
+    fn texts_of(&self, a: &Agent) -> Vec<String> {
+        self.get(a).policy.rules.into_iter().map(|rule| rule.text).collect()
+    }
+    /// As before a session.
+    fn look(&self, a: &Agent) -> bool {
+        self.store.look_at_files(&a.id, When::Now).unwrap()
+    }
     /// Everything that is on the disk, as the library reads it.
     fn read(&self, a: &Agent) -> files::Texts {
         files::read(&place(&self.store.dir, &a.id)).texts
@@ -79,7 +89,11 @@ impl Home {
         let mut all = self.read(a);
         // Two files stay when they have nothing any more.
         all.retain(|_, text| !text.is_empty());
-        found.is_empty() && all == texts(&self.store.get(&a.id).unwrap())
+        let own = texts(&self.get(a));
+        let same = |(path, text): (&String, &String)| {
+            own.get(path).is_some_and(|own| files::same(path, own, text))
+        };
+        found.is_empty() && all.len() == own.len() && all.iter().all(same)
     }
     fn waits(&self) -> i64 {
         let sql = "SELECT count(*) FROM project_files WHERE pending IS NOT NULL";
@@ -152,48 +166,363 @@ fn no_file_has_anything_of_this_computer_alone() {
     }
 }
 #[test]
-fn an_edit_outside_is_shown_and_the_database_counts() {
+fn an_edit_outside_is_a_step_like_any_other() {
     let h = home("edit");
     let a = h.agent("one");
     h.rules(&a, &["First rule", "Second rule"]);
     h.change(&a, |x| x.policy.skills = Some(vec![skill("tea", "Boil")]));
-    let edit = "# Mine\n\n- First rule\n- Second rule\n- Third rule\n";
+    let before = h.get(&a);
+    let edit =
+        "# Mine\n\n- First rule\n- Second rule, and more\n- Use `any` [link](https://x.org)\n";
     h.put(&a, "rules.md", edit);
-    h.put(&a, "project.json", "{");
-    let found = h.store.compare_files(&a.id).unwrap();
-    assert_eq!(said(&found), [("project.json", 1, "json"), ("rules.md", 5, "changed")]);
-    // It stays as it is, and the app goes on with its own.
-    assert_eq!(h.text(&a, "rules.md"), edit);
-    assert_eq!(h.store.get(&a.id).unwrap().policy.rules.len(), 2);
-    assert_eq!(h.store.differences(&a.id).unwrap(), found);
-    // Changing something else does not touch the file, and a new rule does.
-    h.change(&a, |x| x.policy.instructions = Some("Build".into()));
-    assert_eq!(h.text(&a, "rules.md"), edit);
-    h.rules(&a, &["First rule", "Second rule", "Own rule"]);
-    assert_eq!(h.text(&a, "rules.md"), "# Mine\n\n- First rule\n- Second rule\n- Own rule\n");
-    assert_eq!(said(&h.store.differences(&a.id).unwrap()), [("project.json", 1, "json")]);
-    let kept = || {
-        let list = fs::read_dir(h.at(&a, "kept")).into_iter().flatten().flatten();
-        list.map(|e| fs::read_to_string(e.path()).unwrap()).collect::<String>()
-    };
-    assert!(kept().contains("Third rule"));
-    // One click brings everything back to the text of the app.
-    assert!(h.store.restore_files(&a.id).unwrap().is_empty());
-    assert!(h.text(&a, "project.json").contains("one") && kept().contains('{'));
+    h.put(&a, "instructions.md", "Build first.\r\n");
+    h.put(&a, "skills/tea/SKILL.md", "---\nname: tea\ndescription: Green\n---\nBoil less\n");
+    fs::create_dir_all(h.at(&a, "files/skills/soup")).unwrap();
+    h.put(&a, "skills/soup/SKILL.md", "Cook\n");
+    assert!(h.look(&a));
+    let now = h.get(&a);
+    assert_eq!(
+        h.texts_of(&a),
+        ["First rule", "Second rule, and more", "Use `any` [link](https://x.org)"]
+    );
+    assert_eq!(now.policy.instructions.as_deref(), Some("Build first."));
+    let skills = now.policy.skills().iter().map(|s| (&*s.name, &*s.description, &*s.body));
+    assert_eq!(skills.collect::<Vec<_>>(), [("tea", "Green", "Boil less"), ("soup", "", "Cook")]);
+    // One step, which the history names, and the files stay as somebody has written them.
+    assert_eq!((now.rev, &*now.events[0].kind), (before.rev + 1.0, "files"));
+    assert!(now.events[0].detail.contains("rules.md") && now.events[0].detail.contains("soup"));
+    assert_eq!((h.text(&a, "rules.md"), h.waits()), (edit.to_owned(), 0));
+    assert!(h.store.differences(&a.id).unwrap().is_empty());
+    assert!(!h.look(&a), "nothing is taken over twice");
+    assert_eq!(h.get(&a).version, now.version);
+    // What the app changes afterwards keeps the title of the person.
+    h.change(&a, |x| x.policy.rules.push(note("Own rule")));
+    assert_eq!(h.text(&a, "rules.md"), format!("{edit}- Own rule\n"));
+    // Undo takes everything back, also in the files.
+    for _ in 0..1 {
+        h.store.commit(&a.id, |x| h.store.rollback(x)).unwrap();
+    }
+    assert_eq!(h.texts_of(&a), ["First rule", "Second rule"]);
+    assert_eq!(h.text(&a, "rules.md"), "# Mine\n\n- First rule\n- Second rule\n");
+    assert!(h.text(&a, "instructions.md").is_empty());
+    assert!(fs::metadata(h.at(&a, "files/skills/soup/SKILL.md")).is_err());
+    assert!(!h.look(&a) && h.is_same(&a));
 }
 #[test]
-fn what_is_deleted_outside_comes_back() {
-    let h = home("deleted");
+fn what_a_person_wrote_belongs_to_the_person() {
+    let h = home("person");
+    let a = h.agent("one");
+    h.change(&a, |x| {
+        let learned = |text: &str| Note {
+            id: crate::project::short(&format!("{}\n{}", x.id, text.to_lowercase())),
+            auto: Some(true),
+            sessions: vec!["s1".into()],
+            ..note(text)
+        };
+        x.policy.rules = ["Always use tabs", "Always test first", "Never push"].map(learned).into();
+        x.policy.skills = Some(vec![crate::types::Skill {
+            auto: Some(true),
+            proof: Some(Default::default()),
+            ..skill("tea", "Boil")
+        }]);
+    });
+    let id = |text: &str| crate::project::short(&format!("{}\n{}", a.id, text.to_lowercase()));
+    h.put(&a, "rules.md", "- Always use tabs\n- Always test twice\n");
+    h.put(&a, "skills/tea/SKILL.md", "Boil twice");
+    assert!(h.look(&a));
+    let now = h.get(&a);
+    let [tabs, twice] = &now.policy.rules[..] else { panic!("{:?}", now.policy.rules) };
+    assert_eq!((tabs.auto, tabs.sessions.len()), (Some(true), 1), "what nobody touched stays");
+    assert_eq!((twice.auto, &twice.id), (None, &id("Always test twice")));
+    let tea = &now.policy.skills()[0];
+    assert!(tea.auto.is_none() && tea.proof.is_none(), "its test was for another text");
+    // Learning does not bring back what somebody has taken out.
+    assert_eq!(now.policy.blocked, [id("Always test first"), id("Never push")]);
+    let again = |text: &str| h.get(&a).propose(text, NoteSource::History, &[], None).unwrap();
+    assert_eq!(again("Never push"), None);
+    // A new word of the user in a session goes against it, and the rule of the person stays.
+    h.change(&a, |x| {
+        x.grow = Some(serde_json::from_value(json!({ "sessions": true })).unwrap());
+        x.propose("Never test twice", NoteSource::History, &["s2".into()], None).unwrap();
+        crate::learning::rules::take_over(x);
+    });
+    assert_eq!(h.texts_of(&a), ["Always use tabs", "Always test twice"]);
+    // It was turned down here, and it is in the file again.
+    h.put(&a, "rules.md", "- Always use tabs\n- Always test twice\n- Never push\n");
+    assert!(h.look(&a));
+    assert!(!h.get(&a).policy.blocked.contains(&id("Never push")));
+}
+#[test]
+fn a_broken_file_changes_nothing_and_names_its_line() {
+    let h = home("broken");
     let a = h.agent("one");
     h.rules(&a, &["First rule"]);
     h.change(&a, |x| x.policy.skills = Some(vec![skill("tea", "Boil")]));
+    let before = h.get(&a);
+    fs::create_dir_all(h.at(&a, "files/skills/soup")).unwrap();
+    let long = format!("- Short rule\n- {}\n", "word ".repeat(60));
+    let head = "---\nname: soup\n---\nCook\n";
+    for (file, text, line, why) in [
+        ("project.json", "{\n  \"name\": \"one\",\n}", 3, "json"),
+        ("project.json", "{\n  \"name\": \"Not Good\"\n}", 2, "value"),
+        ("project.json", "{\n  \"icon\": { \"shape\": \"table\" }\n}", 2, "value"),
+        ("project.json", "{\n  \"checks\": [\"npm test && rm -rf /\"]\n}", 2, "value"),
+        (
+            "project.json",
+            "{\n  \"documents\": [{ \"path\": \"../other\", \"folder\": true }]\n}",
+            2,
+            "value",
+        ),
+        ("project.json", "{ \"format\": 9 }", 1, "newer"),
+        ("rules.md", &long, 2, "long"),
+        ("instructions.md", &"word ".repeat(1300), 0, "long"),
+        ("skills/tea/SKILL.md", "---\nname: tea\n", 1, "head"),
+        ("skills/tea/SKILL.md", head, 2, "differs"),
+        ("skills/soup/SKILL.md", &"word ".repeat(1300), 0, "long"),
+        ("rules.md", "<<<<<<< HEAD\n- One\n", 1, "marks"),
+    ] {
+        let was = fs::read_to_string(h.at(&a, &format!("files/{file}"))).ok();
+        h.put(&a, file, text);
+        assert!(!h.look(&a), "{file} {why}");
+        assert_eq!(said(&h.store.differences(&a.id).unwrap()), [(file, line, why)]);
+        assert_eq!(h.text(&a, file), text, "nobody writes over it");
+        let now = h.get(&a);
+        assert_eq!((now.version, &now.policy), (before.version, &before.policy), "{file} {why}");
+        match was {
+            Some(was) => h.put(&a, file, &was),
+            None => fs::remove_file(h.at(&a, &format!("files/{file}"))).unwrap(),
+        }
+        assert!(!h.look(&a) && h.store.differences(&a.id).unwrap().is_empty(), "{file} {why}");
+    }
+    // The others are taken over all the same. What was broken counts as soon as it is whole.
+    h.put(&a, "rules.md", "- Second rule\n");
+    h.put(&a, "project.json", "{");
+    assert!(h.look(&a));
+    assert_eq!(h.texts_of(&a), ["Second rule"]);
+    // The app changes the same file. Its text waits until somebody has repaired it.
+    h.change(&a, |x| x.name = "new-name".into());
+    assert_eq!((h.text(&a, "project.json"), h.waits()), ("{".to_owned(), 1));
+    assert_eq!(said(&h.store.differences(&a.id).unwrap()), [("project.json", 1, "json")]);
+    h.put(&a, "project.json", "{ \"mine\": 1, \"checks\": [\"npm test\"] }");
+    assert!(h.look(&a) && h.waits() == 0);
+    let now = h.get(&a);
+    assert_eq!((&*now.name, &*now.policy.checks[0].command), ("new-name", "npm test"));
+    assert!(h.text(&a, "project.json").contains("\"mine\": 1"));
+}
+#[test]
+fn one_click_gives_a_broken_file_the_last_good_text() {
+    let h = home("restore");
+    let a = h.agent("one");
+    h.rules(&a, &["First rule"]);
+    h.put(&a, "project.json", "{ half");
+    assert!(h.store.restore_files(&a.id).unwrap().is_empty());
+    assert!(h.text(&a, "project.json").contains("one") && h.is_same(&a));
+    let list = fs::read_dir(h.at(&a, "kept")).unwrap().flatten();
+    let kept: String = list.map(|e| fs::read_to_string(e.path()).unwrap()).collect();
+    assert!(kept.contains("{ half"));
+}
+#[test]
+fn every_field_of_the_project_comes_back() {
+    let h = home("fields");
+    let (a, b) = (h.agent("one"), h.agent("two"));
+    let full = h.desk.at("elsewhere");
+    h.change(&a, |x| {
+        x.documents = Some(crate::types::Documents {
+            sources: vec![crate::types::DocumentPlace { path: full.clone(), folder: true }],
+            ..Default::default()
+        });
+    });
+    let icon = json!({ "shape": "owl", "color": "#112233", "motion": "blink", "speed": "normal",
+        "accent": "#445566", "pixels": "1".repeat(256), "intensity": 50 });
+    let about = json!({ "format": 1, "name": "shop", "icon": icon, "checks": ["npm test"],
+        "apps": [{ "id": "recordly", "brief": "Short.", "skills": ["cut"], "tools": ["player"] }],
+        "documents": [{ "path": "docs", "folder": true }] });
+    for x in [&a, &b] {
+        h.put(x, "project.json", &format!("{about:#}"));
+        assert!(h.look(x), "{:?}", h.store.differences(&x.id));
+        let now = h.get(x);
+        assert_eq!((&*now.name, now.icon.as_ref()), ("shop", Some(&icon)));
+        let app = &now.policy.apps()[0];
+        assert_eq!((&*app.id, &*app.skills[0].name, app.tools[0].own), ("recordly", "cut", false));
+        // The app has nothing to write, so the file has everything already.
+        assert!(h.is_same(x) && h.waits() == 0);
+    }
+    let paths = |x: &Agent| {
+        let d = h.get(x).documents.unwrap();
+        d.sources.into_iter().map(|own| own.path).collect::<Vec<_>>()
+    };
+    assert_eq!((paths(&a), paths(&b)), (vec!["docs".into(), full], vec!["docs".to_owned()]));
+    // What somebody takes out is gone.
+    h.put(&b, "project.json", "{ \"name\": \"shop\" }");
+    assert!(h.look(&b));
+    let now = h.get(&b);
+    assert!(now.icon.is_none() && now.policy.checks.is_empty() && now.policy.apps().is_empty());
+}
+#[test]
+fn both_have_changed_a_file() {
+    let h = home("both");
+    let a = h.agent("one");
+    h.rules(&a, &["First rule", "Second rule", "Third rule"]);
+    // Somebody adds one, and the app adds another one before it has looked.
+    h.put(&a, "rules.md", "- First rule\n- Second rule\n- Third rule\n- By hand\n");
+    h.change(&a, |x| x.policy.rules.push(note("By the app")));
+    let all = ["First rule", "Second rule", "Third rule", "By hand", "By the app"];
+    assert_eq!(h.texts_of(&a), all);
+    assert_eq!(h.text(&a, "rules.md").lines().count(), 5);
+    assert!(h.store.differences(&a.id).unwrap().is_empty() && h.is_same(&a));
+    // The same rule: both stay, and one question is left.
+    let clash = |outside: &str, here: &str| {
+        let text = h.text(&a, "rules.md").replace("Second rule", outside);
+        h.put(&a, "rules.md", &text);
+        h.change(&a, |x| {
+            let rule = x.policy.rules.iter_mut().find(|rule| rule.text == "Second rule").unwrap();
+            *rule = note(here);
+        });
+        assert_eq!(said(&h.store.differences(&a.id).unwrap()), [("rules.md", 0, "both")]);
+        let both = h.store.clashes(&a.id).unwrap().remove(0);
+        assert_eq!((&*both.parts[0].theirs, &*both.parts[0].ours), (outside, here));
+        assert!(both.ours_at >= both.theirs_at && both.theirs_at > 0.0);
+        let now = h.texts_of(&a);
+        assert!(now.contains(&outside.to_owned()) && now.contains(&here.to_owned()), "{now:?}");
+    };
+    let back = || h.store.commit(&a.id, |x| h.store.rollback(x)).unwrap();
+    for (keep, stays, goes) in [
+        (Keep::File, "Second by hand", "Second by the app"),
+        (Keep::App, "Second by the app", "Second by hand"),
+        (Keep::Newer, "Second by the app", "Second by hand"),
+    ] {
+        clash("Second by hand", "Second by the app");
+        h.store.decide_files(&a.id, None, keep).unwrap();
+        let (now, text) = (h.texts_of(&a), h.text(&a, "rules.md"));
+        assert!(now.contains(&stays.to_owned()) && !now.contains(&goes.to_owned()), "{now:?}");
+        assert!(text.contains(stays) && !text.contains(goes), "{text}");
+        assert!(h.store.clashes(&a.id).unwrap().is_empty() && h.is_same(&a));
+        // The decision is one step back, and the rules go back to where they were for the next round.
+        back();
+        assert!(h.texts_of(&a).contains(&goes.to_owned()));
+        h.rules(&a, &all);
+        assert!(h.is_same(&a));
+    }
+    // Somebody answers the question in the file.
+    clash("Second by hand", "Second by the app");
+    h.put(&a, "rules.md", &h.text(&a, "rules.md").replace("- Second by hand\n", ""));
+    assert!(h.look(&a) && h.store.clashes(&a.id).unwrap().is_empty());
+    assert!(h.store.differences(&a.id).unwrap().is_empty());
+}
+#[test]
+fn the_sides_of_a_conflict_are_joined() {
+    let h = home("marks");
+    let a = h.agent("one");
+    h.rules(&a, &["First rule"]);
+    let marked = "- First rule\n<<<<<<< HEAD\n- Mine\n=======\n- Theirs\n>>>>>>> main\n";
+    h.put(&a, "rules.md", marked);
+    assert!(h.look(&a));
+    let mut all = h.texts_of(&a);
+    all.sort();
+    assert_eq!(all, ["First rule", "Mine", "Theirs"]);
+    assert!(!h.text(&a, "rules.md").contains("<<<") && h.is_same(&a));
+}
+#[test]
+fn what_is_deleted_outside() {
+    let h = home("deleted");
+    let a = h.agent("one");
+    h.rules(&a, &["First rule"]);
+    h.change(&a, |x| x.policy.skills = Some(vec![skill("tea", "Boil"), skill("soup", "Cook")]));
+    // A file of the project itself comes back. To have no rules, somebody empties it.
     fs::remove_file(h.at(&a, "files/rules.md")).unwrap();
-    assert!(h.is_same(&a));
-    fs::remove_dir_all(h.at(&a, "files")).unwrap();
-    // Without these files everything works as before, and they are made again.
-    assert_eq!(h.store.get(&a.id).unwrap().policy.rules.len(), 1);
-    h.store.settle_files().unwrap();
-    assert!(h.is_same(&a));
+    assert!(!h.look(&a) && h.is_same(&a));
+    assert_eq!(h.text(&a, "rules.md"), "- First rule\n");
+    h.put(&a, "rules.md", "");
+    assert!(h.look(&a) && h.texts_of(&a).is_empty());
+    // A skill goes with its file, but not in the moment when a source control brings a new one.
+    fs::remove_dir_all(h.at(&a, "files/skills/tea")).unwrap();
+    assert!(!h.look(&a));
+    assert_eq!(h.get(&a).policy.skills().len(), 2);
+    std::thread::sleep(QUIET + Duration::from_millis(100));
+    assert!(h.look(&a));
+    assert_eq!(h.get(&a).policy.skills()[0].name, "soup");
+    h.store.commit(&a.id, |x| h.store.rollback(x)).unwrap();
+    assert!(h.text(&a, "skills/tea/SKILL.md").contains("Boil") && h.is_same(&a));
+    // The whole folder is gone. That is no wish of anybody.
+    for act in [false, true] {
+        fs::remove_dir_all(h.at(&a, "files")).unwrap();
+        match act {
+            true => h.change(&a, |x| x.policy.instructions = Some("Build".into())),
+            false => h.store.settle_files().unwrap(),
+        }
+        assert_eq!(h.get(&a).policy.skills().len(), 2);
+        assert!(h.is_same(&a) && h.text(&a, "skills/soup/SKILL.md").contains("Cook"));
+    }
+    // Somebody cleans up, and is not done yet.
+    fs::remove_dir_all(h.at(&a, "files/skills")).unwrap();
+    fs::remove_file(h.at(&a, "files/project.json")).unwrap();
+    std::thread::sleep(QUIET + Duration::from_millis(100));
+    h.look(&a);
+    assert_eq!(h.get(&a).policy.skills().len(), 2);
+}
+#[test]
+fn a_file_that_somebody_is_writing_is_left_alone() {
+    let h = home("busy");
+    let a = h.agent("one");
+    h.rules(&a, &["First rule"]);
+    h.put(&a, "rules.md", "- Half a ru");
+    let quiet = || h.store.look_at_files(&a.id, When::Quiet).unwrap();
+    assert!(!quiet() && h.texts_of(&a) == ["First rule"]);
+    std::thread::sleep(QUIET + Duration::from_millis(100));
+    assert!(quiet() && h.texts_of(&a) == ["Half a ru"]);
+    // A session that starts gets what is there.
+    h.put(&a, "rules.md", "- Another rule\n");
+    assert!(h.look(&a) && h.texts_of(&a) == ["Another rule"]);
+}
+#[test]
+fn many_skills_and_how_many_a_project_can_have() {
+    let h = home("skills");
+    let a = h.agent("one");
+    let put = |from: usize, to: usize| {
+        for n in from..to {
+            fs::create_dir_all(h.at(&a, &format!("files/skills/skill-{n:02}"))).unwrap();
+            h.put(&a, &format!("skills/skill-{n:02}/SKILL.md"), &format!("Step {n}"));
+        }
+    };
+    h.look(&a);
+    put(0, 13);
+    assert!(h.look(&a));
+    // 0.21.0 can not list a project with more, so somebody has to say yes first.
+    assert_eq!(h.get(&a).policy.skills().len(), 12);
+    assert_eq!(
+        said(&h.store.differences(&a.id).unwrap()),
+        [("skills/skill-12/SKILL.md", 0, "many")]
+    );
+    h.change(&a, |x| x.settings.allow_more_skills = Some(true));
+    assert!(h.look(&a) && h.store.differences(&a.id).unwrap().is_empty());
+    put(13, 65);
+    assert!(h.look(&a));
+    assert_eq!(h.get(&a).policy.skills().len(), 64);
+    assert_eq!(h.store.differences(&a.id).unwrap().len(), 1);
+}
+#[test]
+fn the_app_changes_the_project_while_somebody_looks() {
+    let h = home("meanwhile");
+    let a = h.agent("one");
+    h.rules(&a, &["First rule"]);
+    let other = Store::open_in(&h.store.dir).unwrap();
+    for n in 0..20 {
+        h.put(&a, "rules.md", &format!("{}- By hand {n}\n", h.text(&a, "rules.md")));
+        std::thread::scope(|threads| {
+            threads.spawn(|| h.desk.0.len());
+            let id = a.id.clone();
+            let other = Store::open_in(&other.dir).unwrap();
+            threads.spawn(move || {
+                other
+                    .commit(&id, |x| Ok(x.policy.rules.push(note(&format!("By the app {n}")))))
+                    .unwrap();
+            });
+            h.look(&a);
+        });
+    }
+    h.look(&a);
+    assert_eq!(h.texts_of(&a).len(), 41, "{}", h.text(&a, "rules.md"));
+    assert!(h.is_same(&a) && h.store.clashes(&a.id).unwrap().is_empty());
 }
 #[test]
 fn a_program_that_ends_after_the_change_is_repaired_at_the_next_start() {
@@ -293,7 +622,7 @@ fn the_database_is_free_while_files_are_written() {
             }
             Ok(())
         };
-        h.store.write_files(&a.id, &hook).unwrap();
+        h.store.write_files(&a.id, When::Now, &hook).unwrap();
         drop(sender);
     });
     assert_eq!(h.text(&a, "rules.md").lines().count(), 13);

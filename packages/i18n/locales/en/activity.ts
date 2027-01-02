@@ -67,4 +67,5 @@ export const activity = {
   event_growDocuments: 'Skills learned automatically from documents',
   event_approve: 'Command approved',
   event_import: 'Data imported',
+  event_files: 'Files changed outside Fledgent',
 } as const
