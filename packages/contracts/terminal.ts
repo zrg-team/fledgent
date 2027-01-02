@@ -41,6 +41,15 @@ const since = z.number().int().min(0).optional()
 /** A list as it is now. Items that are not in `list` are as they were. */
 export type ListNews<T> = { at: number; ids: string[]; list: T[] }
 
+/** One notification target across all the interactive terminals of a conversation. */
+export type ChatActivity = {
+  agent: string
+  question: string
+  turn: string
+  mood: 'waiting' | 'working' | 'idle' | 'failed' | 'stopped'
+}
+export type TerminalNews = ListNews<AgentTerminal> & { chats: ChatActivity[] }
+
 /** What a terminal in the app is asked while its program runs. */
 export const TerminalAsk = z.discriminatedUnion('op', [
   /** Everything after `from`. Waits for more when there is nothing yet, except with `now`. */
@@ -326,6 +335,8 @@ export type AgentTerminal = TerminalState & {
   agent: string
   member?: string
   memberName?: string
+  /** Root question of a Team chat. Independently opened member sessions have none. */
+  chat?: string
   /** Where it runs, when that is not the folder of the agent itself. */
   dir?: string
   /** The first line of the task it was started with. */

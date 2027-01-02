@@ -40,6 +40,9 @@ pub struct Session {
     #[serde(default)]
     pub project: Option<String>,
     pub mood: Mood,
+    /// Only a team chat has a turn. It can finish entirely between polls.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
     /// The name is only that of its client. The page has a nicer one.
     #[serde(skip)]
     pub bare: bool,
@@ -65,6 +68,8 @@ impl Now {
 pub struct Words {
     pub open: String,
     pub quit: String,
+    #[serde(default)]
+    pub chat: Option<String>,
     /// With `{title}`.
     pub waiting: String,
     /// For one, and for more with `{count}`.

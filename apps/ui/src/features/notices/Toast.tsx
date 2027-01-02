@@ -83,7 +83,11 @@ export function Toast({
           <span>
             <small className="cut">{about}</small>
             {act && (
-              <button className="link" onClick={act.run}>
+              <button
+                className="link"
+                data-chat={n.topic?.startsWith('terminal:chat/') || undefined}
+                onClick={act.run}
+              >
                 {act.label}
               </button>
             )}

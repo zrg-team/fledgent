@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { chatId } from '../terminals/chatNews'
 import { demo, teamRequest } from '../../services/api'
 import { Confirm } from '../../components/Confirm'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -65,6 +66,12 @@ function Thread({
   const [folded, fold] = useState<Set<string>>(new Set())
   const actions = useQuestionActions(base)
   const root = rounds[0]
+  const { watchChat } = base.ctx.terminals
+  useEffect(() => {
+    if (base.setup) return
+    watchChat(chatId({ agent: base.ctx.a.id, question: root.id }))
+    return () => watchChat(undefined)
+  }, [base.ctx.a.id, root.id, watchChat, !!base.setup])
   const latestRound = useRef(rounds[0])
   const transferred = useRef(false)
   latestRound.current = rounds.at(-1)!

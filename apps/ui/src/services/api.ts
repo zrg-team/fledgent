@@ -54,6 +54,8 @@ import type {
   Snapshot,
   Unchanged,
   AgentTerminal,
+  TerminalNews,
+  ChatActivity,
   Client,
   ElsewhereSession,
   ListNews,
@@ -347,11 +349,11 @@ export const signInLine = async (client: Client, service: string): Promise<strin
   demo ? sample.sampleSignInLine(client, service) : ask<string>({ op: 'signInLine', client, service })
 
 /** Both lists are asked for all the time, so only what is new in them comes over. */
-const mine = new Latest(
-  (since) => ask<ListNews<AgentTerminal>>({ op: 'terminalList', since }),
+const mine = new Latest<AgentTerminal, TerminalNews>(
+  (since) => ask<TerminalNews>({ op: 'terminalList', since }),
   (x) => x.id,
 )
-const others = new Latest(
+const others = new Latest<ElsewhereSession>(
   (since) => ask<ListNews<ElsewhereSession>>({ op: 'terminalElsewhere', since }),
   (x) => x.client + ':' + x.key,
 )
@@ -362,7 +364,7 @@ export const runModels = async (client: Client): Promise<RunModel[]> =>
 /** The terminals in the app. `read` waits until there is something after `from`. */
 const terminals = {
   /** The agents of all projects. */
-  list: () => mine.next(),
+  list: (receive?: (chats: ChatActivity[]) => void) => mine.next((news) => receive?.(news.chats ?? [])),
   /** Runs an agent, and resolves with the ID of its terminal. */
   start: (what: About<'terminalStart'>) => ask<string>({ op: 'terminalStart', ...what }),
   /** Installs a client, or lets the user sign in with it, and resolves with the ID of its terminal. */

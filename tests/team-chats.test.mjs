@@ -1,6 +1,7 @@
 // Real Team RPCs in a disposable home with a persistent interactive client.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { home, until } from './home.mjs'
@@ -143,10 +144,14 @@ test(
   async (t) => {
     const { w, id, ask, read, finish, log, members } = await chat(t, 2)
     const terminals = () => w.ask({ op: 'terminalList' })
+    const news = async () => (await w.ask({ op: 'terminalList', since: 0 })).chats
     const leave = (turn) => w.ask({ op: 'teamLeave', id, key: 'q-start', turn })
     await ask('q-start', 'Count to 100')
     const [root] = await finish()
     const first = new Map(log().map((m) => [m.name, m]))
+    assert.deepEqual((await terminals()).map((t) => t.chat), ['q-start', 'q-start'])
+    const activity = (turn, mood) => ({ agent: id, question: 'q-start', turn, mood })
+    assert.deepEqual(await news(), [activity('q-start', 'idle')])
     await ask('q-follow', 'rồi ai thắng\nStream the preview')
     await until(() => log().length === 4, 'pasted follow-up reached both members', 12000)
     const advance = () =>
@@ -173,6 +178,13 @@ test(
         ),
       'both real permission prompts',
       10000,
+    )
+    assert.deepEqual(await news(), [activity('q-follow', 'waiting')])
+    const icon = path.join(path.dirname(program), 'fledgent-tray' + path.extname(program))
+    const background = JSON.parse(execFileSync(icon, ['--now'], { env: w.env, windowsHide: true }))
+    assert.deepEqual(
+      background.map((x) => [x.id, x.mood]),
+      [[`chat/${id}/q-start`, 'waiting']],
     )
     await advance()
     const [complete] = await finish()
@@ -206,6 +218,7 @@ test(
       10000,
     )
     assert.equal((await terminals()).length, 3)
+    assert.deepEqual((await news()).find((x) => x.question === 'q-start'), activity('q-direct', 'waiting'))
     await w.ask({ op: 'terminalWrite', id: waiting.session, text: 'y' })
     const [saved] = await finish()
     assert.equal(saved.answers[0].state, 'done')
@@ -215,6 +228,7 @@ test(
       (await terminals()).map((x) => x.id),
       [other.answers[0].session],
     )
+    assert.deepEqual((await news()).find((x) => x.question === 'q-start'), activity('q-direct', 'idle'))
     await ask('q-back', 'Continue')
     const [back] = await finish()
     assert.ok(back.answers.every((a) => a.state === 'done'))

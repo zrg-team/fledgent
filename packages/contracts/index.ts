@@ -86,6 +86,7 @@ import {
   RunOptions,
   TerminalSize,
   type AgentTerminal,
+  type TerminalNews,
   type CompactPage,
   type Matches,
   type SearchPage,
@@ -831,7 +832,7 @@ export type AskReply = {
     | CompactPage[]
     | AgentTerminal[]
     | ElsewhereSession[]
-    | ListNews<AgentTerminal>
+    | TerminalNews
     | ListNews<ElsewhereSession>
     | Matches
     | SearchPage

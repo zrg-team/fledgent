@@ -1,4 +1,4 @@
-import type { AgentTerminal, LiveRun } from '@fledgent/contracts'
+import type { AgentTerminal, ChatActivity, LiveRun } from '@fledgent/contracts'
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { opened } from '../../app/useOpening'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -9,6 +9,7 @@ import { useShared, useSteady } from '../../lib/useSteady'
 import { terminal } from '../../services/api'
 import { lookOf } from '../running/ownRuns'
 import { trayOn } from '../tray/store'
+import { chatEvent, chatId } from './chatNews'
 import { type Mood, moodOf, type Spot } from './model'
 
 /**
@@ -39,6 +40,7 @@ export function useTerminals(
   /** The projects in their order, which the list follows. */
   agents: { id: string }[],
   tell: (x: AgentTerminal, what: Event) => void,
+  tellChat: (chat: ChatActivity, what: Event) => void,
   /** The project whose sessions are on the page. Without it the page has those of all. */
   only?: string,
 ) {
@@ -50,9 +52,12 @@ export function useTerminals(
     [view, setView] = useState<View>('one'),
     /** One that is in view on another page. */
     [watched, watch] = useState<string>(),
+    [reading, watchChat] = useState<string>(),
+    [chats, setChats] = useState<ChatActivity[]>([]),
     /** Sessions that finished their work while nobody was looking. */
     [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
   const asking = useRef<Promise<void>>(undefined),
+    previous = useRef<Map<string, ChatActivity>>(undefined),
     moods = useRef(new Map<string, Mood>()),
     /** Sessions that a message is about. */
     told = useRef(new Map<string, AgentTerminal>()),
@@ -87,8 +92,31 @@ export function useTerminals(
     newest((x) => !x.ended && listed(x)) ??
     newest(listed)
   )?.id
-  const now = useRef({ open, view, chosen, watched, tell, listed })
-  now.current = { open, view, chosen, watched, tell, listed }
+  const now = useRef({ open, view, chosen, watched, tell, listed, reading, tellChat })
+  now.current = { open, view, chosen, watched, tell, listed, reading, tellChat }
+
+  function takeChats(next: ChatActivity[]) {
+    const { reading, tellChat } = now.current
+    const before = previous.current
+    previous.current = new Map(next.map((chat) => [chatId(chat), chat]))
+    for (const [key, chat] of previous.current) {
+      const event = chatEvent(before?.get(key), chat, !before)
+      if (event) tellChat(chat, reading === key && !unseen() ? 'seen' : event)
+    }
+    for (const [key, old] of before ?? [])
+      if (!previous.current.has(key) && old.mood === 'waiting') tellChat(old, 'seen')
+    setChats((old) => share(old, next))
+  }
+  useEffect(() => {
+    if (!reading) return
+    const read = () => {
+      const chat = previous.current?.get(reading)
+      if (chat && !unseen()) now.current.tellChat(chat, 'seen')
+    }
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => document.removeEventListener('visibilitychange', read)
+  }, [reading])
 
   const take = useCallback((next: AgentTerminal[], later = false) => {
     const { open, view, chosen, watched, tell, listed } = now.current
@@ -100,8 +128,11 @@ export function useTerminals(
       here = (x: AgentTerminal) => (open && !unseen() && listed(x)) || beside(x),
       looked = (x: AgentTerminal) => beside(x) || (here(x) && (view === 'all' || x.id === chosen))
     for (const x of next) {
-      // The work that it belongs to has a message of its own.
-      if (x.run) continue
+      // A chat or background job has its own notification and unread count.
+      if (x.run || x.chat) {
+        if (told.current.delete(x.id)) tell(x, 'seen')
+        continue
+      }
       const mood = moods.current.get(x.id)!,
         seen = looked(x)
       const event = eventOf(before.get(x.id), mood, seen)
@@ -119,7 +150,7 @@ export function useTerminals(
       }
     setFresh((old) => {
       for (const x of next)
-        if (old.has(x.id) && !looked(x) && moods.current.get(x.id) === 'idle') done.add(x.id)
+        if (!x.chat && old.has(x.id) && !looked(x) && moods.current.get(x.id) === 'idle') done.add(x.id)
       return done.size === old.size && [...done].every((id) => old.has(id)) ? old : done
     })
     const show = () => setList((old) => share(old, next))
@@ -133,7 +164,7 @@ export function useTerminals(
     // An answer on its way can be older than what has just been changed.
     await asking.current
     asking.current ??= terminal
-      .list()
+      .list(takeChats)
       .then((next) => take(next, later))
       // The next question can have an answer again. An open terminal shows its own problems.
       .catch(() => {})
@@ -204,6 +235,8 @@ export function useTerminals(
     setView,
     /** Tells which session is in view on another page. Nobody needs a message about that one. */
     watch,
+    watchChat,
+    chats,
     fresh,
     refresh: () => refresh(),
   })

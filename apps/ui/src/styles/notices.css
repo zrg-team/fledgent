@@ -291,7 +291,14 @@
 .toast .link {
   flex: none;
 }
+/* The chat action covers the notification while the close button stays separate. */
+.toast .link[data-chat]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
 .toast .iconBtn {
+  position: relative;
   width: 24px;
   height: 24px;
   margin: -3px -1px 0 0;

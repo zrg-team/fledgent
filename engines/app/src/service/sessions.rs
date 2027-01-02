@@ -40,7 +40,7 @@ fn aside(work: impl FnOnce() + Send + 'static) -> Receiver<()> {
 #[skip_serializing_none]
 #[derive(Serialize)]
 pub struct Look {
-    state: String,
+    pub(super) state: String,
     since: f64,
     #[serialize_always]
     name: Option<String>,
@@ -111,12 +111,13 @@ fn look_of(s: &Session, trees: &[Tree]) -> Look {
 pub struct Shown {
     #[serde(flatten)]
     pub about: About,
+    pub(super) chat: Option<String>,
     pub look: Option<Look>,
     pub run: Option<Box<RawValue>>,
 }
 impl Shown {
     fn session(about: About, look: Option<Look>) -> Self {
-        Shown { about, look, run: None }
+        Shown { about, chat: None, look, run: None }
     }
     fn run(ran: Ran) -> Self {
         let mut about = About::new(&ran.agent.unwrap_or_default(), ran.client);
@@ -127,7 +128,7 @@ impl Shown {
             lost: (ended.how == "lost").then_some(true),
             stopped: (ended.how == "stopped").then_some(true),
         });
-        Shown { about, look: None, run: Some(ran.all) }
+        Shown { about, chat: None, look: None, run: Some(ran.all) }
     }
 }
 /// A client may have several logs open. The list changes order as they work, so the first

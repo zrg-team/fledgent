@@ -2746,3 +2746,72 @@ test('the compact skill menu fits a narrow window and the project icon installs 
   assert.equal(await l('.inspector').count(), 0)
   assert.equal(await menu.count(), 0)
 })
+
+test(
+  'one notification opens the team chat across approvals and terminal cleanup',
+  { timeout: 70000 },
+  async (t) => {
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const w = await home(t, { claude: chatClient })
+    const id = w.init('alpha', 'claude')
+    w.start()
+    const { l, page, errors } = await openProject(browser, w)
+    await l('#agentTab-team').click()
+    await l('.first .set').first().click()
+    const send = async (text) => {
+      await l('.ask textarea').fill(text)
+      await l('.ask button[type=submit]:enabled').click()
+    }
+    await send('@Rivet Another conversation')
+    await l('.asked[data-s=done]').waitFor({ timeout: 16000 })
+    await l('.newQuestion').click()
+    await send('Stream the preview')
+    const get = async () => (await w.ask({ op: 'teamRead', id, history: true })).questions[0]
+    const group = await until(
+      async () => {
+        const q = await get()
+        return q.answers.length === 3 && q.answers.every((a) => a.session) && q
+      },
+      'all group sessions',
+      18000,
+    )
+    const advance = (a) => w.ask({ op: 'terminalWrite', id: a.session, text: 'y' })
+    await l('.askRow').filter({ hasText: 'Another conversation' }).click()
+    await l('.thread')
+      .getByText(/Another conversation/)
+      .waitFor()
+    await Promise.all(group.answers.map(advance))
+    await until(async () => (await get()).answers.every((a) => a.partial), 'first progress', 10000)
+    await Promise.all(group.answers.map(advance))
+    await l('.toast').getByText('Team chat needs your answer').waitFor({ timeout: 18000 })
+    await l('.noticeButton').click()
+    const rows = l('.noticeRows button')
+    assert.equal(await rows.filter({ hasText: /Open (session|chat)/ }).count(), 1)
+    await rows.filter({ hasText: 'Open chat' }).click()
+    await l('.thread').getByText('Stream the preview').waitFor()
+    assert.equal(await l('.chatSessionPanel').count(), 0)
+    await l('#agentTab-home').click()
+    await Promise.all(group.answers.map(advance))
+    await until(
+      async () => !(await w.ask({ op: 'terminalList' })).length,
+      'chat terminals released',
+      10000,
+    )
+    const done = l('.toast').getByText('Team chat has new replies')
+    await done.waitFor({ timeout: 18000 })
+    await done.evaluate((el) =>
+      Promise.all(
+        el
+          .closest('.toast')
+          .getAnimations()
+          .map((a) => a.finished),
+      ),
+    )
+    const box = await done.boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await l('.thread').getByText('Stream the preview').waitFor()
+    await l('.asked[data-s=done]').nth(2).waitFor()
+    assert.deepEqual(errors, [])
+  },
+)

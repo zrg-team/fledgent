@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
-import type { AgentTerminal, Client, Progress, Request, Snapshot } from '@fledgent/contracts'
+import type { AgentTerminal, ChatActivity, Client, Progress, Request, Snapshot } from '@fledgent/contracts'
 import { message, toText, type Text, type Translator } from '@fledgent/i18n'
 import { localizeSample } from '../demo/localize'
 import { useI18n } from '../i18n/I18nProvider'
@@ -12,6 +12,7 @@ import { wantTidy } from '../features/memory/tidy/useTidy'
 import { doneText } from '../features/storage/model'
 import { pageOf, showsItself, titleOf, type Notice, type Started } from '../features/notices/model'
 import { useNotices } from '../features/notices/useNotices'
+import { chatId, chatTarget, chatText } from '../features/terminals/chatNews'
 import { eventText, keyOf, nameOf } from '../features/terminals/model'
 import { useOutside } from '../features/terminals/useOutside'
 import { useTerminals, type Event } from '../features/terminals/useTerminals'
@@ -200,8 +201,27 @@ export function useController() {
   useEffect(() => {
     if (page === 'running' && latest?.asks && latest.id === a?.id) notices.hide()
   }, [page, a?.id])
-  const terminals = useTerminals(onTerminals, db.agents, tell, inProject ? a?.id : undefined)
-  useTray(ready && terminals.ready, terminals.list, db.agents, notices.list, openTerminal)
+  function openNotification(target: string) {
+    const chat = chatTarget(target)
+    if (!chat) return void openTerminal(target)
+    notices.drop('terminal:' + target)
+    switchTo(chat.agent, 'team', chat.question)
+  }
+  function tellChat(chat: ChatActivity, what: Event) {
+    const target = chatId(chat)
+    const topic = 'terminal:' + target
+    if (what === 'seen') return notices.drop(topic)
+    notices.add({
+      id: chat.agent,
+      topic,
+      unread: true,
+      asks: what === 'waiting',
+      say: (t) => t(chatText[what]),
+      open: { label: (t) => t('questions.openChat'), run: () => openNotification(target) },
+    })
+  }
+  const terminals = useTerminals(onTerminals, db.agents, tell, tellChat, inProject ? a?.id : undefined)
+  useTray(ready && terminals.ready, terminals.list, db.agents, notices.list, openNotification, terminals.chats)
   // The sample has them on every page, because its projects have no folder to look at.
   // The project grid also shows what the agents are doing in other windows.
   const some = db.agents.length > 0,
@@ -253,12 +273,12 @@ export function useController() {
       resetMap((x) => x + 1)
     })
   }
-  function switchTo(next: string, to: Page = 'home') {
+  function switchTo(next: string, to: Page = 'home', part = '') {
     startTransition(() => {
       aimAgent(next)
       select(next)
       choose(undefined)
-      go(to)
+      go(to, part)
     })
   }
   /** The list below the name changes only the agent. The page stays, so the two can be compared. */

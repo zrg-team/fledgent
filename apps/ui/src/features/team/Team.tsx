@@ -58,8 +58,8 @@ export function Team({ ctx }: { ctx: Ctx }) {
   const { members, questions } = book
   const asked = useAskedMember(a.id)
   const [selected, select] = useState(asked),
-    [history, setHistory] = useState(() => !asked && openChats.has(a.id)),
-    [question, choose] = useState<string | undefined>(() => openChats.get(a.id))
+    [history, setHistory] = useState(() => !!ctx.tab || (!asked && openChats.has(a.id))),
+    [question, choose] = useState<string | undefined>(() => ctx.tab || openChats.get(a.id))
   useEffect(() => {
     if (history && question) openChats.set(a.id, question)
     else openChats.delete(a.id)
@@ -247,7 +247,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
   now.current = ctx
   const openOne = useCallback<OpenSession>((...which) => openMemberSession(now.current, ...which), [])
   const free = tasks.ready ? tasks.open.filter((t) => !t.owners.length) : []
-  const [designer, design] = useState(() => (asked ? undefined : openSetups.get(a.id)))
+  const [designer, design] = useState(() => (asked || ctx.tab ? undefined : openSetups.get(a.id)))
   const [starter, prefill] = useState<string | { member: string; returnTo?: string }>('')
   const quick = typeof starter === 'string' ? undefined : members.find((m) => m.id === starter.member)
   const initialPrompt = typeof starter === 'string' ? starter : quick && '@' + quick.name + ' '
@@ -267,6 +267,14 @@ export function Team({ ctx }: { ctx: Ctx }) {
     if (typeof starter !== 'string') select(starter.returnTo)
     prefill('')
   }
+  // A notification can arrive while another conversation in this project is open.
+  useEffect(() => {
+    if (!ctx.tab) return
+    close()
+    leaveSetup()
+    openQuestion(ctx.tab)
+    ctx.go('team')
+  }, [ctx.tab])
   const start = (tab: AddTab = 'roles') => show({ kind: 'add', tab })
   const [verified, verify] = useState<View['available']>()
   useEffect(() => {

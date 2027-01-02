@@ -388,3 +388,35 @@ test('the icon knows each session like the page, in the language of the user', a
   assert.deepEqual(vi.words.working, ['1 phiên đang làm việc', '{count} phiên đang làm việc'])
   assert.match(vi.words.waiting, /\{title\}/)
 })
+
+test('the tray opens the root chat and keeps independent member sessions separate', async () => {
+  const { newsOf, createTranslator, chatTarget, chatEvent } = await load(
+    [
+      "export { newsOf } from './features/tray/model'",
+      "export { createTranslator } from '@fledgent/i18n'",
+      "export { chatTarget, chatEvent } from './features/terminals/chatNews'",
+    ].join('\n'),
+  )
+  const agent = 'shop'
+  const question = 'q-first'
+  const chat = { agent, question, turn: 'q-follow', mood: 'waiting' }
+  const member = { agent, member: 'lens', client: 'claude', since: 1, look: { state: 'waiting' } }
+  const list = [
+    { ...member, id: 'one', chat: question },
+    { ...member, id: 'two', member: 'rivet', chat: question },
+    { ...member, id: 'three' },
+  ]
+  const en = newsOf(list, [], createTranslator('en'), [chat, { ...chat, agent: 'elsewhere' }])
+  const [solo, group, other] = en.now.sessions
+  assert.equal(en.now.sessions.length, 3)
+  assert.equal(solo.id, 'three')
+  assert.equal(chatTarget(solo.id), undefined)
+  assert.equal(group.name, 'Team chat')
+  assert.deepEqual(chatTarget(group.id), { agent, question })
+  assert.notEqual(group.id, other.id)
+  const done = { ...chat, mood: 'idle' }
+  assert.equal(chatEvent(undefined, done, true), undefined)
+  assert.equal(chatEvent(chat, done, false), 'done')
+  assert.equal(chatEvent(done, done, false), undefined)
+  assert.equal(chatEvent(done, { ...done, turn: 'q-later' }, false), 'done')
+})

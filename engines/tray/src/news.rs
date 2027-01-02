@@ -31,7 +31,7 @@ pub struct Texts {
 #[derive(Default)]
 pub struct News {
     /// How each session was at the last look. None before the first one, when everything would be new.
-    known: Option<HashMap<String, Mood>>,
+    known: Option<HashMap<String, (Mood, Option<String>)>>,
     /// The sessions with something new, and how they were then.
     due: Vec<(String, Mood)>,
 }
@@ -46,7 +46,8 @@ fn new(before: Option<Mood>, now: Mood) -> bool {
 impl News {
     /// Takes note of what is different. `seen` means that the user looks at the window.
     pub fn look(&mut self, now: &Now, seen: bool) {
-        let next: HashMap<_, _> = now.sessions.iter().map(|x| (x.id.clone(), x.mood)).collect();
+        let next: HashMap<_, _> =
+            now.sessions.iter().map(|x| (x.id.clone(), (x.mood, x.turn.clone()))).collect();
         let before = self.known.replace(next);
         // What has changed again meanwhile is not worth a word any more.
         self.due.retain(|(id, mood)| now.sessions.iter().any(|x| x.id == *id && x.mood == *mood));
@@ -56,9 +57,22 @@ impl News {
         let Some(before) = before else { return };
         let count = self.due.len();
         for x in &now.sessions {
-            let known = before.get(&x.id).copied();
-            // One that failed before anybody knew it is old news.
-            if new(known, x.mood) && !(known.is_none() && x.mood == Mood::Failed) {
+            let old = before.get(&x.id);
+            let known = old.map(|(mood, _)| *mood);
+            let changed = x
+                .turn
+                .as_ref()
+                .is_some_and(|turn| !turn.is_empty() && old.and_then(|(_, t)| t.as_ref()) != Some(turn));
+            let announce = if x.turn.is_some() {
+                match x.mood {
+                    Mood::Idle => changed || matches!(known, Some(Mood::Working | Mood::Waiting)),
+                    Mood::Waiting | Mood::Failed => changed || known != Some(x.mood),
+                    _ => false,
+                }
+            } else {
+                new(known, x.mood) && !(known.is_none() && x.mood == Mood::Failed)
+            };
+            if announce && !self.due.iter().any(|(id, _)| *id == x.id) {
                 self.due.push((x.id.clone(), x.mood));
             }
         }
@@ -69,14 +83,18 @@ impl News {
             });
         }
     }
-    /// What the user gets to hear now, all in one.
+    /// Keep each chat clickable, even when other sessions finish in the same batch.
     pub fn take(&mut self, now: &Now, texts: &Texts) -> Option<Note> {
         let text = |mood| match mood {
             Mood::Waiting => &texts.waiting,
             Mood::Failed => &texts.failed,
             _ => &texts.done,
         };
-        let due = std::mem::take(&mut self.due);
+        let due = if let Some(i) = self.due.iter().position(|(id, _)| id.starts_with("chat/")) {
+            vec![self.due.remove(i)]
+        } else {
+            std::mem::take(&mut self.due)
+        };
         let all: Vec<_> = now.sessions.iter().filter(|x| due.iter().any(|(id, _)| *id == x.id)).collect();
         match all[..] {
             [] => None,
@@ -108,6 +126,7 @@ mod tests {
             name: format!("Session {id}"),
             project: (*id == "a").then(|| "shop".into()),
             mood: *mood,
+            turn: None,
             bare: false,
         };
         Now { sessions: all.iter().map(one).collect() }
@@ -151,6 +170,24 @@ mod tests {
         let steps: &[(&[(&str, Mood)], bool)] =
             &[(&[("a", Working)], false), (&[("a", Idle)], false), (&[("a", Working)], false)];
         assert_eq!(after(steps), None);
+    }
+    #[test]
+    fn a_chat_has_its_own_target_even_in_a_batch_and_across_fast_turns() {
+        let chat = "chat/shop/q-start";
+        let mut previous = now(&[(chat, Waiting), ("b", Working)]);
+        previous.sessions[0].turn = Some("q-start".into());
+        let mut next = now(&[(chat, Idle), ("b", Idle)]);
+        next.sessions[0].turn = Some("q-start".into());
+        let mut news = News::default();
+        news.look(&previous, false);
+        news.look(&next, false);
+        assert_eq!(news.take(&next, &texts()).unwrap().show.as_deref(), Some(chat));
+        assert_eq!(news.take(&next, &texts()).unwrap().show.as_deref(), Some("b"));
+        news.look(&next, false);
+        assert_eq!(news.take(&next, &texts()), None);
+        next.sessions[0].turn = Some("q-follow".into());
+        news.look(&next, false);
+        assert_eq!(news.take(&next, &texts()).unwrap().show.as_deref(), Some(chat));
     }
     #[test]
     fn many_are_one() {

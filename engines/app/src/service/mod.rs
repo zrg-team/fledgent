@@ -6,6 +6,7 @@ pub mod asks;
 mod attachments;
 mod builds;
 mod changes;
+mod chat_news;
 pub mod files;
 pub(crate) use files::task_folder;
 mod find;

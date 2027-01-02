@@ -197,6 +197,11 @@ impl Tray {
                     }
                     // Only the page knows what the projects and the clients are called.
                     for x in &mut now.sessions {
+                        if x.turn.is_some() {
+                            if let Some(title) = self.words.as_ref().and_then(|words| words.chat.as_ref()) {
+                                x.name.clone_from(title);
+                            }
+                        }
                         let Some(old) = self.now.sessions.iter().find(|old| old.id == x.id) else { continue };
                         x.project.clone_from(&old.project);
                         // A new look at a long log can miss where its turn began. Its end is never missed.
@@ -213,7 +218,7 @@ impl Tray {
             }
             Event::Due => {
                 let texts = self.words.as_ref().map(|words| &words.news);
-                if let Some(note) = texts.and_then(|texts| self.news.take(&self.now, texts)) {
+                while let Some(note) = texts.and_then(|texts| self.news.take(&self.now, texts)) {
                     self.toast(&note);
                 }
             }
@@ -349,13 +354,14 @@ pub mod tests {
         Words {
             open: "Open Fledgent".into(),
             quit: "Quit".into(),
+            chat: Some("Team chat".into()),
             waiting: "{title} needs you".into(),
             working: ["1 session is working".into(), "{count} sessions are working".into()],
             news: Texts { waiting: "Asks".into(), done: "Done".into(), failed: "Failed".into() },
         }
     }
     fn session(name: &str, mood: State) -> Session {
-        Session { id: "7".into(), name: name.into(), project: None, mood, bare: false }
+        Session { id: "7".into(), name: name.into(), project: None, mood, bare: false, turn: None }
     }
 
     #[test]

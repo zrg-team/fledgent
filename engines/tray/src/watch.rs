@@ -27,7 +27,20 @@ struct Answer {
 }
 #[derive(Deserialize)]
 struct Reply {
-    data: Option<Vec<serde_json::Value>>,
+    data: Option<Listing>,
+}
+#[derive(Deserialize)]
+struct Listing {
+    list: Vec<serde_json::Value>,
+    #[serde(default)]
+    chats: Vec<Chat>,
+}
+#[derive(Deserialize)]
+struct Chat {
+    agent: String,
+    question: String,
+    turn: String,
+    mood: String,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -49,6 +62,7 @@ struct Terminal {
     client: String,
     title: Option<String>,
     task: Option<String>,
+    chat: Option<String>,
     look: Option<Look>,
     ended: Option<End>,
     /// A question of Fledgent itself. Nobody has to answer that.
@@ -57,7 +71,7 @@ struct Terminal {
 
 /// The same as on the page, see `moodOf` and `nameOf` in `apps/ui/src/features/terminals/model.ts`.
 fn now(line: &str) -> Option<Now> {
-    let list = serde_json::from_str::<Answer>(line).ok()?.reply.data?;
+    let Listing { list, chats } = serde_json::from_str::<Answer>(line).ok()?.reply.data?;
     let one = |x: Terminal| {
         let look = x.look.unwrap_or_default();
         let mood = match x.ended {
@@ -67,11 +81,22 @@ fn now(line: &str) -> Option<Now> {
         };
         let name = look.title.or(x.title).or(look.prompt).or(x.task);
         let bare = name.is_none();
-        Some(Session { id: x.id, name: name.unwrap_or(x.client), project: None, mood, bare })
+        Some(Session { id: x.id, name: name.unwrap_or(x.client), project: None, mood, bare, turn: None })
     };
     // One that this program does not understand must not hide the others.
     let known = list.into_iter().filter_map(|x| serde_json::from_value::<Terminal>(x).ok());
-    Some(Now { sessions: known.filter(|x| x.run.is_none()).filter_map(one).collect() })
+    let mut sessions: Vec<_> = known.filter(|x| x.run.is_none() && x.chat.is_none()).filter_map(one).collect();
+    for chat in chats.into_iter().filter(|x| x.mood != "stopped") {
+        sessions.push(Session {
+            id: format!("chat/{}/{}", chat.agent, chat.question),
+            name: "Team chat".into(),
+            project: None,
+            mood: serde_json::from_value(chat.mood.into()).unwrap_or(Mood::Open),
+            turn: Some(chat.turn),
+            bare: false,
+        });
+    }
+    Some(Now { sessions })
 }
 
 /// Ends the watch when it is dropped.
@@ -92,7 +117,7 @@ impl App {
     /// Without an answer there is nothing to show, and the next window finds out why.
     fn ask(&mut self) -> Option<Now> {
         // Nothing else is asked, so every answer can have the same number.
-        let ask = json!({ "call": 1, "message": { "op": "terminalList" } });
+        let ask = json!({ "call": 1, "message": { "op": "terminalList", "since": 0 } });
         writeln!(self.input.as_mut()?, "{ask}").ok()?;
         now(&self.lines.next()?.ok()?)
     }
@@ -170,7 +195,7 @@ mod tests {
             { "id": "f", "client": "codex", "since": 1, "run": { "op": "drive" },
               "look": { "state": "working" } }
         ]);
-        let line = json!({ "call": 1, "reply": { "ok": true, "data": list } });
+        let line = json!({ "call": 1, "reply": { "ok": true, "data": { "list": list } } });
         let seen = now(&line.to_string()).unwrap();
         let all: Vec<_> = seen.sessions.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.mood)).collect();
         assert_eq!(
@@ -184,6 +209,22 @@ mod tests {
             ]
         );
         assert!(seen.runs());
+    }
+    #[test]
+    fn a_closed_window_still_reports_one_target_per_chat() {
+        let list = json!([
+            { "id":"a", "client":"claude", "chat":"q-start", "look":{"state":"waiting"} },
+            { "id":"b", "client":"codex", "chat":"q-start", "look":{"state":"idle"} },
+            { "id":"c", "client":"codex", "member":"lens", "look":{"state":"waiting"} }
+        ]);
+        let chats = json!([{"agent":"shop","question":"q-start","turn":"q-next","mood":"waiting"}]);
+        let line = json!({"reply":{"data":{"list":list, "chats":chats}}});
+        let seen = now(&line.to_string()).unwrap();
+        assert_eq!(seen.sessions.len(), 2);
+        assert_eq!(seen.sessions[0].id, "c");
+        assert_eq!(seen.sessions[1].id, "chat/shop/q-start");
+        assert_eq!(seen.sessions[1].mood, Mood::Waiting);
+        assert_eq!(seen.sessions[1].turn.as_deref(), Some("q-next"));
     }
     #[test]
     fn an_error_is_no_list() {

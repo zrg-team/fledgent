@@ -224,6 +224,37 @@ impl Chat {
         Ok(())
     }
     pub fn save(&self, s: &Store) -> Res<()> {
+        if let Some(last) =
+            self.messages.last().filter(|m| m["live"] == true && m["mode"] != "describe")
+        {
+            let mut answers =
+                self.messages.iter().flat_map(|m| m["answers"].as_array().into_iter().flatten());
+            let mood = if answers.clone().any(|a| a["waiting"] == true) {
+                "waiting"
+            } else if answers
+                .any(|a| matches!(a["state"].as_str(), Some("sending" | "queued" | "working")))
+            {
+                "working"
+            } else if last["answers"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(|a| a["state"] == "failed"))
+            {
+                "failed"
+            } else if last["answers"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(|a| a["state"] == "done"))
+            {
+                "idle"
+            } else {
+                "stopped"
+            };
+            s.db.execute(
+                "INSERT INTO team_activity(agent,question,turn,mood,changed) VALUES(?,?,?,?,?)
+                 ON CONFLICT(agent,question) DO UPDATE SET turn=excluded.turn,mood=excluded.mood,changed=excluded.changed
+                 WHERE turn!=excluded.turn OR mood!=excluded.mood",
+                params![self.project, self.id, last["id"].as_str(), mood, crate::types::now() as i64],
+            )?;
+        }
         stage(s, &self.project, CHAT, &self.id, &serde_json::to_string_pretty(self)?)
     }
     pub fn delete(s: &Store, project: &str, id: &str) -> Res<()> {

@@ -315,10 +315,17 @@ impl Service {
                 raw(&self.terminals.read(&id, from, now == Some(true))?)
             }
             TerminalAsk::TerminalList { since } => {
-                let list = self.sessions.list(self)?;
+                #[derive(Serialize)]
+                struct Listing {
+                    #[serde(flatten)]
+                    news: super::changes::News,
+                    chats: Vec<super::chat_news::Chat>,
+                }
+                let mut list = self.sessions.list(self)?;
+                let chats = super::chat_news::chats(self, &mut list)?;
                 let Some(since) = since else { return raw(&list) };
                 let named = list.into_iter().map(|x| (x.about.id.clone(), x)).collect();
-                raw(&self.listed.news(named, since)?)
+                raw(&Listing { news: self.listed.news(named, since)?, chats })
             }
             TerminalAsk::TerminalView(q) => self.sessions.view(self, &q),
             TerminalAsk::TerminalCompacts { sessions } => self.search.compacts(sessions),

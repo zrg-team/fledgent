@@ -1,4 +1,4 @@
-import type { AgentTerminal } from '@fledgent/contracts'
+import type { AgentTerminal, ChatActivity } from '@fledgent/contracts'
 import { useEffect, useRef } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { trays } from '../../services/api'
@@ -19,6 +19,7 @@ export function useTray(
   agents: Agents,
   notices: Notice[],
   open: (id: string) => void,
+  chats: ChatActivity[],
 ) {
   const { t } = useI18n()
   const choices = useTrayChoices(),
@@ -31,7 +32,7 @@ export function useTray(
     if (!on) last.current = ''
     if (!on || !ready) return
     const next: TrayNews = {
-      ...newsOf(list, agents, t),
+      ...newsOf(list, agents, t, chats),
       ...{ update, notify: choices.notify, ...startChoices() },
       seen: document.hasFocus(),
     }
@@ -44,7 +45,7 @@ export function useTray(
   }
   const now = useRef({ send, open })
   now.current = { send, open }
-  useEffect(() => send(), [ready, list, agents, update, choices, t])
+  useEffect(() => send(), [ready, list, agents, update, choices, t, chats])
 
   // The sessions tell about themselves, see `news.rs`.
   const [latest] = notices

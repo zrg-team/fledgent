@@ -184,6 +184,11 @@ impl Store {
  CREATE TABLE IF NOT EXISTS members(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,id TEXT NOT NULL,position INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,id));
  CREATE TABLE IF NOT EXISTS team_questions(agent TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,id TEXT NOT NULL,at INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,id));
  CREATE INDEX IF NOT EXISTS by_question_date ON team_questions(agent,at);
+ CREATE TABLE IF NOT EXISTS team_activity(
+   agent TEXT NOT NULL,question TEXT NOT NULL,turn TEXT NOT NULL,mood TEXT NOT NULL,changed INTEGER NOT NULL,
+   PRIMARY KEY(agent,question),
+   FOREIGN KEY(agent,question) REFERENCES team_questions(agent,id) ON DELETE CASCADE);
+ CREATE INDEX IF NOT EXISTS by_team_activity ON team_activity(changed);
  CREATE TABLE IF NOT EXISTS team_terminals(
    agent TEXT NOT NULL,question TEXT NOT NULL,member TEXT NOT NULL,client TEXT NOT NULL,
    terminal TEXT NOT NULL UNIQUE,seen TEXT,pending TEXT,offset INTEGER NOT NULL DEFAULT 0,

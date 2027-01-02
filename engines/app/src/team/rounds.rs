@@ -41,6 +41,10 @@ struct Submission {
     _dispatch: Option<chat::Dispatch>,
 }
 impl Queue {
+    pub(crate) fn watching(&self, project: &str, turn: &str) -> bool {
+        self.0.lock().open.contains_key(&(project.to_owned(), turn.to_owned()))
+    }
+
     pub fn close(&self) {
         let mut state = self.0.lock();
         state.closed = true;
