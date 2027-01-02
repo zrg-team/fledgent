@@ -24,4 +24,4 @@ pub use form::{about::ICON, onto, plain, prose::bare, rules::line, same};
 pub use glance::{glance, Glance};
 pub use join::{join, resolve, Clash, Joined};
 pub use project::{emptied, path_of, Problem, Project, Skill, Texts, Why, FORMAT};
-pub use save::{forget, note, save, tidy, Done, Hook, Job, Lock, Step, Wins};
+pub use save::{note, put_away, save, tidy, Done, Hook, Job, Lock, Step, Wins};

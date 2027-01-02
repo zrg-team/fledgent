@@ -12,6 +12,9 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+#[path = "moved_tests.rs"]
+mod moved_tests;
+
 struct Home {
     desk: Desk,
     store: Store,

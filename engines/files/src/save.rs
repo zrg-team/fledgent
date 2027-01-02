@@ -438,9 +438,22 @@ pub fn note(place: &Place, name: &str, text: &str) -> Result<(), Why> {
     let new = file.with_extension("new");
     write(&new, text.as_bytes(), None).and_then(|()| fs::rename(new, file)).map_err(|e| said(&e))
 }
-/// Deletes everything that this computer has for a project. The caller has its `Lock`.
-pub fn forget(place: &Place) -> Result<(), Why> {
+/// Takes a project away from this computer: what people can want back goes into `removed/<name>/` of
+/// the data folder, and the rest is deleted. The caller has its `Lock`.
+pub fn put_away(place: &Place, name: &str) -> Result<(), Why> {
     place.own_folder(&[])?;
+    for own in ["files", "kept", "place.json"] {
+        let from = place.private().join(own);
+        if fs::symlink_metadata(&from).is_err() {
+            continue;
+        }
+        // A project that was deleted twice on one day has two of them.
+        let free = |to: &PathBuf| fs::symlink_metadata(to.join(own)).is_err();
+        let names = (1..100).map(|n| if n == 1 { name.to_owned() } else { format!("{name}-{n}") });
+        let to = names.map(|name| place.removed(&name)).find(free).ok_or(Why::Folder)?;
+        place.make_removed(&to)?;
+        fs::rename(&from, to.join(own)).map_err(|e| said(&e))?;
+    }
     fs::remove_dir_all(place.private()).map_err(|e| said(&e))
 }
 /// Says that this program writes the files of a project. It ends with the program in any case.

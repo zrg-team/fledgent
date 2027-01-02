@@ -210,6 +210,7 @@ impl Store {
  CREATE UNIQUE INDEX IF NOT EXISTS by_member_session ON member_sessions(client,session);
  CREATE TABLE IF NOT EXISTS project_files(agent TEXT NOT NULL,path TEXT NOT NULL,digest TEXT NOT NULL,seen TEXT,pending TEXT,PRIMARY KEY(agent,path));
  CREATE INDEX IF NOT EXISTS by_waiting_file ON project_files(agent) WHERE pending IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS project_places(agent TEXT PRIMARY KEY,files TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS project_problems(agent TEXT NOT NULL,file TEXT NOT NULL,line INTEGER NOT NULL,why TEXT NOT NULL,PRIMARY KEY(agent,file));
  CREATE TABLE IF NOT EXISTS project_clashes(agent TEXT NOT NULL,file TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,file));
  CREATE TABLE IF NOT EXISTS evaluation(agent TEXT NOT NULL REFERENCES agents(id),source TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(agent,source))",
@@ -425,6 +426,7 @@ impl Store {
             let (body, undo) = self.text(a)?;
             self.sql("INSERT INTO agents VALUES (?,?,?)")?.execute([&a.id, &a.root, &body])?;
             self.push_undo(&a.id, &undo)?;
+            self.let_files_count(&a.id)?;
             self.stage(a)
         })
     }

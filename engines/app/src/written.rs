@@ -246,14 +246,19 @@ impl Store {
         };
         let mut waits: BTreeMap<String, (String, Why)> = BTreeMap::new();
         let mut restored = false;
+        let mut counts = self.files_count(id)?;
         for _ in 0..ROUNDS {
             // Read first: what is saved after it waits as well, because it can not be written now.
             let sql = "SELECT root FROM agents WHERE id=?";
             let Some(root) =
                 self.sql(sql)?.query_row([id], |r| r.get::<_, String>(0)).optional()?
             else {
-                let _ = files::forget(&place);
-                self.sql("DELETE FROM project_files WHERE agent=?")?.execute([id])?;
+                // What another program holds is tried again later.
+                if self.put_away(id) {
+                    for table in ["project_files", "project_places"] {
+                        self.sql(&format!("DELETE FROM {table} WHERE agent=?"))?.execute([id])?;
+                    }
+                }
                 return Ok(took);
             };
             let agent = self.get(id).ok();
@@ -270,7 +275,9 @@ impl Store {
                 if let Err(why) = files::note(&place, "place.json", &place_note(id, &root)) {
                     return self.keep_problems(id, all(why)).map(|()| took);
                 }
-                took |= self.write_some(id, &place, next, &mut waits, hook)?;
+                // Until the files count, what somebody has written there is put aside.
+                let wins = if counts { Wins::Both } else { Wins::App };
+                took |= self.write_some(id, &place, next, wins, &mut waits, hook)?;
                 continue;
             }
             // What a program has left behind can have an edit for a file that still waits.
@@ -279,6 +286,24 @@ impl Store {
             }
             // A project that can not be read takes nothing over.
             let Some(agent) = agent else { return Ok(took) };
+            if !counts {
+                if !restored && files::glance(&place).missing {
+                    restored = true;
+                    self.stage_again(id, &texts(&agent), None)?;
+                    continue;
+                }
+                let found = match waits.is_empty() {
+                    true => self.move_files(&agent)?,
+                    false => Some(vec![]),
+                };
+                if let Some(mut found) = found {
+                    let held =
+                        waits.into_iter().map(|(file, (_, why))| Problem { file, line: 0, why });
+                    found.extend(held);
+                    return self.keep_problems(id, found).map(|()| took);
+                }
+                counts = true;
+            }
             let Some(mut found) = self.take_over(&agent, &place, when, &waits, &mut took)? else {
                 continue;
             };
@@ -440,6 +465,7 @@ impl Store {
         id: &str,
         place: &Place,
         next: Vec<Waiting>,
+        wins: Wins,
         waits: &mut BTreeMap<String, (String, Why)>,
         hook: Hook,
     ) -> Res<bool> {
@@ -457,7 +483,7 @@ impl Store {
             Some(at.as_millis() as f64)
         };
         let since: Vec<f64> = jobs.iter().map(|job| since(&job.path).unwrap_or_default()).collect();
-        let done = files::save(place, &jobs, Wins::Both, hook);
+        let done = files::save(place, &jobs, wins, hook);
         self.transaction(|| {
             let latest = self.waiting(id)?;
             let mut written = self
@@ -484,7 +510,7 @@ impl Store {
                 if !done.clashes.is_empty() {
                     self.keep_clashes(id, &file.path, done.clashes, (file.at, at))?;
                 }
-                if done.theirs.is_empty() {
+                if done.theirs.is_empty() || wins == Wins::App {
                     if done.text.is_none() {
                         gone.execute([id, &file.path])?;
                     }
@@ -684,6 +710,7 @@ impl Store {
     /// Brings the files of all projects up to date when the app starts: the first ones are made, a
     /// save that has not ended goes on, and a change of an older Fledgent comes into them.
     pub fn settle_files(&self) -> Res<()> {
+        self.clear_old();
         for a in self.projects()?.0 {
             // What fails for one project does not stop the others.
             let _ = self.catch_up(&a.id, When::Quiet);
@@ -709,6 +736,7 @@ fn place_note(id: &str, root: &str) -> String {
     format!("{all:#}\n")
 }
 
+mod moved;
 mod take;
 #[cfg(test)]
 mod tests;

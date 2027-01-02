@@ -44,6 +44,14 @@ impl Place {
     pub fn private(&self) -> PathBuf {
         self.data.join(&self.own[0]).join(&self.own[1])
     }
+    /// Where the files of a deleted project stay for a time.
+    pub(crate) fn removed(&self, name: &str) -> PathBuf {
+        self.data.join("removed").join(name)
+    }
+    pub(crate) fn make_removed(&self, to: &Path) -> Result<(), Why> {
+        let name = to.file_name().unwrap_or_default().to_string_lossy();
+        walk(&self.data, ["removed", &*name].into_iter(), true).map(|_| ())
+    }
     /// When somebody has written a file last.
     pub fn written_at(&self, path: &str) -> Option<SystemTime> {
         fs::symlink_metadata(self.file(path)).ok()?.modified().ok()

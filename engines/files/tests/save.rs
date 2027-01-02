@@ -1,7 +1,7 @@
 //! Saving loses nothing, whoever writes at the same time and wherever the program ends.
 mod common;
 use common::Desk;
-use fledgent_files::{forget, note, save, tidy, Done, Job, Lock, Step, Why, Wins};
+use fledgent_files::{note, put_away, save, tidy, Done, Job, Lock, Step, Why, Wins};
 use std::{
     fs, io,
     path::Path,
@@ -398,8 +398,15 @@ fn a_project_that_is_gone_takes_its_files_along() {
     fs::write(other.join("mine"), "x").unwrap();
     common::link(&other, &desk.file("linked"));
     let lock = Lock::take(&place, Duration::ZERO).unwrap();
-    forget(&place).unwrap();
+    put_away(&place, "2027-01-02-ra-1").unwrap();
     drop(lock);
+    let away = |name: &str| fs::read_to_string(desk.at("removed").join(name)).unwrap();
+    assert_eq!(away("2027-01-02-ra-1/files/rules.md"), BASE);
+    // The same once more on this day.
+    desk.put(RULES, NEXT);
+    put_away(&place, "2027-01-02-ra-1").unwrap();
+    assert_eq!(away("2027-01-02-ra-1/files/rules.md"), BASE);
+    assert_eq!(away("2027-01-02-ra-1-2/files/rules.md"), NEXT);
     assert!(!desk.at("projects/ra-1").exists() && desk.at("projects/ra-2").exists());
     assert!(other.join("mine").exists());
 }
