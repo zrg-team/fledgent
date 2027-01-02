@@ -1,6 +1,8 @@
 //! File-only project tasks, their images and private session handoffs. The caller supplies a single
 //! filename, never a path to write. A location change invalidates outstanding saves.
-use super::{super::attachments, bytes, hash, random, resolve, save, stamp, told, FilesAsk};
+use super::{
+    super::attachments, bytes, hash, manage::trash, random, resolve, save, stamp, told, FilesAsk,
+};
 use crate::{
     contracts::limit,
     control::{self, Rule},
@@ -150,16 +152,61 @@ fn data_url(file: &Path) -> Res<String> {
 /// text beside it names it: another task can show it too, and so can what somebody else just wrote.
 fn take_out(dir: &Path, name: &str) -> Res<Option<String>> {
     let Ok((file, _)) = resolve(dir, &format!("{IMAGES}/{name}"), false) else { return Ok(None) };
-    for item in fs::read_dir(dir)? {
-        let path = item?.path();
-        let text = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("md"));
-        if text && path.is_file() && String::from_utf8_lossy(&fs::read(&path)?).contains(name) {
-            return Ok(None);
-        }
+    if named(dir, name)? {
+        return Ok(None);
     }
     let url = data_url(&file)?;
     fs::remove_file(file)?;
     Ok(Some(url))
+}
+/// Whether any text in the folder of the tasks names this image.
+fn named(dir: &Path, name: &str) -> Res<bool> {
+    for item in fs::read_dir(dir)? {
+        let path = item?.path();
+        let text = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("md"));
+        if text && path.is_file() && String::from_utf8_lossy(&fs::read(&path)?).contains(name) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+/// Whether the app gave this name to an image, like `t-007-0a1b2c3d.png`. Others belong to somebody.
+fn pasted(name: &str) -> bool {
+    let Some((stem, _)) = name.rsplit_once('.') else { return false };
+    let mut parts = stem.split('-');
+    parts.next() == Some("t")
+        && parts.next().is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        && parts.next().is_some_and(|n| n.len() == 8 && n.bytes().all(|b| b.is_ascii_hexdigit()))
+        && parts.next().is_none()
+}
+/// The images that were pasted into a task and that no text shows now that it is gone.
+fn orphans(dir: &Path, text: &str) -> Res<Vec<PathBuf>> {
+    let mut found = vec![];
+    for item in fs::read_dir(dir.join(IMAGES))? {
+        let Ok(name) = item?.file_name().into_string() else { continue };
+        if pasted(&name) && text.contains(&name) && !named(dir, &name)? {
+            found.push(resolve(dir, &format!("{IMAGES}/{name}"), false)?.0);
+        }
+    }
+    Ok(found)
+}
+/// Deletes a task as people last saw it. `drop` says where to, so that a test leaves the trash alone.
+fn remove(dir: &Path, name: &str, revision: &str, drop: impl Fn(&Path) -> Res<()>) -> Res<()> {
+    // Somebody else was faster, for example with Git.
+    if !dir.join(name).try_exists()? {
+        return Ok(());
+    }
+    let (file, _) = resolve(dir, name, false)?;
+    let data = bytes(&file, LIMIT + 1)?;
+    if hash(&data) != revision {
+        return Err(fault!("fileChanged"));
+    }
+    drop(&file)?;
+    // The task is gone now. An image that cannot follow it just stays.
+    for image in orphans(dir, &String::from_utf8_lossy(&data)).unwrap_or_default() {
+        let _ = drop(&image);
+    }
+    Ok(())
 }
 // Publish a complete file without ever replacing a competing creator.
 fn create(dir: &Path, name: &str, data: &[u8]) -> Res<String> {
@@ -300,7 +347,7 @@ pub(super) fn request(
         FilesAsk::FilesWorkspace { area, .. } => (area.as_str(), false),
         FilesAsk::FilesWriteNote { area, .. } => (area.as_str(), true),
         FilesAsk::FilesAddImage { .. } => ("tasks", true),
-        FilesAsk::FilesRemoveImage { .. } => ("tasks", false),
+        FilesAsk::FilesRemoveImage { .. } | FilesAsk::FilesRemoveTask { .. } => ("tasks", false),
         FilesAsk::FilesImage { .. } => ("tasks", false),
         _ => unreachable!(),
     };
@@ -377,6 +424,13 @@ pub(super) fn request(
                 return Err(fault!("fileCannotSave"));
             }
             told(&take_out(&dir, &name)?)
+        }
+        FilesAsk::FilesRemoveTask { path, name, revision } => {
+            // The name has passed the contracts, so it is never the board.
+            if path != shown(&dir) {
+                return Err(fault!("fileCannotSave"));
+            }
+            told(&remove(&dir, &name, &revision, trash)?)
         }
         FilesAsk::FilesImage { src } => {
             // A task in the project can also show an image of the project itself.
@@ -476,6 +530,32 @@ mod tests {
         assert!(run("two", list()).is_err());
         assert!(valid("handoffs", "claude-session.md"));
         assert!(!valid("handoffs", "codex-..\\note.md"));
+    }
+    #[test]
+    fn a_deleted_task_takes_only_its_own_images_along() {
+        let d = Desk::new("task-remove");
+        let (own, both) = ("t-001-0a1b2c3d.png", "t-001-0a1b2c3e.png");
+        let text = format!("![](images/{own}) ![](images/{both}) ![](images/t-shirt.png)");
+        d.write("tasks/t-001.md", &text);
+        d.write("tasks/t-002.md", &format!("![](images/{both})"));
+        for name in [own, both, "t-shirt.png", "t-001-0a1b2c3f.png"] {
+            d.write(&format!("tasks/images/{name}"), "image");
+        }
+        let dir = fs::canonicalize(d.at("tasks")).unwrap();
+        let gone = std::cell::RefCell::new(vec![]);
+        let drop = |file: &Path| {
+            gone.borrow_mut().push(file.file_name().unwrap().to_string_lossy().into_owned());
+            fs::remove_file(file).map_err(Into::into)
+        };
+        let run = |revision: &str| remove(&dir, "t-001.md", revision, drop);
+        assert!(run(&hash("as it was before")).is_err(), "an agent has changed it meanwhile");
+        assert!(gone.borrow().is_empty());
+        let refused = remove(&dir, "t-001.md", &hash(&text), |_| Err(fault!("fileTrash")));
+        assert!(refused.is_err() && dir.join("t-001.md").exists(), "it stays as it was");
+        run(&hash(&text)).unwrap();
+        assert_eq!(*gone.borrow(), ["t-001.md", own]);
+        run(&hash(&text)).unwrap();
+        assert_eq!(gone.borrow().len(), 2, "it is gone already");
     }
     #[test]
     fn an_image_lies_beside_the_tasks_and_is_shown_from_there_alone() {

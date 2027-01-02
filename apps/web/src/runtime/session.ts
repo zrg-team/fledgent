@@ -13,6 +13,7 @@ const writes = new Set<Operation>([
   'filesWriteNote',
   'filesAddImage',
   'filesRemoveImage',
+  'filesRemoveTask',
   'create',
   'install',
   'removeAgent',

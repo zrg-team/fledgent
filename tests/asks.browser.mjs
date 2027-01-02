@@ -77,13 +77,14 @@ test('A question opens at its session, and an answer leads to what comes next', 
   await card.waitFor({ state: 'detached' })
 })
 
-test('The whole conversation opens beside the map with the same answer below it', async (t) => {
+test('The session terminal opens beside the map with the same answer below it', async (t) => {
   const { page, pop } = await open(t)
   await pop.locator('fieldset').nth(0).locator('textarea').fill('Half an answer')
   await pop.locator('footer .link').click()
   const panel = page.locator('.rnAskPart')
   await panel.waitFor()
-  await page.locator('button[aria-pressed=true]', { hasText: 'Conversation' }).waitFor()
+  await page.locator('.rnPane button[aria-pressed=true]', { hasText: 'Session' }).waitFor()
+  await page.locator('.rnPane .terminalBox[data-ready=true]').waitFor()
   // One question is never open at two places.
   await pop.waitFor({ state: 'detached' })
   assert.equal(await panel.locator('textarea').first().inputValue(), 'Half an answer')

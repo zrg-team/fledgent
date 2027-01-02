@@ -107,6 +107,16 @@ export const FilesAsk = z.discriminatedUnion('op', [
    * keep it again. Nothing happens while any task still shows it.
    */
   z.object({ op: z.literal('filesRemoveImage'), id, path, name: taskImage }).strict(),
+  /** Moves a task to the trash, with the images that only it shows. */
+  z
+    .object({
+      op: z.literal('filesRemoveTask'),
+      id,
+      path,
+      name: z.string().regex(/^t-\d{1,12}\.md$/),
+      revision: stamp,
+    })
+    .strict(),
   /** An image as a data URL. `src` is what the Markdown of a task says, without any escapes. */
   z.object({ op: z.literal('filesImage'), id, src: path.min(1) }).strict(),
   z

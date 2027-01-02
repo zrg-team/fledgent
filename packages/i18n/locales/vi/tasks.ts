@@ -6,6 +6,16 @@ export const tasks: Translated<'tasks'> = {
   noBlockers: 'Đã giải quyết mọi trở ngại.',
   removeMissingLink: 'Gỡ liên kết bị mất',
   openTask: 'Mở công việc',
+  deleteTask: 'Xóa công việc',
+  deleteTitle: 'Xóa “{title}”?',
+  deleteMoves: 'Tệp này sẽ được chuyển vào thùng rác của máy:',
+  deleteKeeps:
+    'Công việc con, phiên và bản bàn giao vẫn được giữ. Các liên kết tới công việc này sẽ được gỡ.',
+  deleteChanged: 'Tệp vừa thay đổi. Nếu vẫn muốn xóa, hãy bấm xóa lần nữa.',
+  deleteOpen: {
+    one: '{count} phiên của công việc này vẫn đang mở và sẽ tiếp tục chạy.',
+    other: '{count} phiên của công việc này vẫn đang mở và sẽ tiếp tục chạy.',
+  },
   reviewBlockers: 'Xem trở ngại',
   oneMarkdownFilePerTask: 'Mỗi việc một tệp Markdown',
   taskFolder: 'Thư mục công việc',

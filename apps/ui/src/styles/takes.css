@@ -794,7 +794,7 @@
   color: var(--caution);
 }
 
-/* One file, and a conversation: they take the whole height. */
+/* Files, conversations and terminals fill the panel. */
 .inspector.rnFills {
   gap: 0;
   padding-bottom: 0;
@@ -804,10 +804,14 @@
   position: relative;
   top: 0;
 }
-.rnFills > :is(.rnTalk, .rnDiff, .pvCode, .fileLarge, .pvStage, .pvEmpty) {
+.rnFills > :is(.rnTalk, .terminalBox, .rnDiff, .pvCode, .fileLarge, .pvStage, .pvEmpty) {
   flex: 1 1 0;
   min-height: 0;
   margin: 0 -20px;
+}
+.rnFills > .terminalBox {
+  border: 0;
+  border-radius: 0;
 }
 .rnFills > .fileStatus {
   margin-inline: -20px;

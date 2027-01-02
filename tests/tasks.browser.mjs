@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 const { chromium } = createRequire(import.meta.url)('playwright')
@@ -1359,6 +1360,73 @@ test('everything that was added to a task can be taken off again', { timeout: 60
   await p.keyboard.press('Backspace')
   await gone(file, /team\.ts/)
   assert.match(text(file), /Read\s+first/)
+  assert.deepEqual(errors, [])
+})
+
+test('a deleted task leaves no link behind, and a changed one asks again', { timeout: 60000 }, async (t) => {
+  const { w, id, key, p, l, b, errors } = await project(t)
+  const dir = 'atlas-demo/.tasks/'
+  const seed = (n, title, extra = '') =>
+    w.put(dir + 't-00' + n + '.md', '---\ntype: task\ntitle: ' + title + '\n' + extra + '---\n')
+  const file = seed(1, 'Team feature', 'x-fledgent-related: [t-004.md]\n')
+  const child = seed(2, 'Draw the icons', 'x-fledgent-parent: t-001.md\n')
+  const next = seed(3, 'Announce the team', 'x-fledgent-needs: [t-001.md]\n')
+  seed(4, 'Release plan')
+  const board = w.put(
+    dir + 'fledgent-board.md',
+    '---\ntype: task-board\ncard-order: [t-002.md, t-001.md]\ncolumns:\n  - id: todo\n    stage: todo\n---\n',
+  )
+  const text = (path) => fs.readFileSync(path, 'utf8')
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  const { path: folder, handoffs } = await w.ask({ op: 'filesWorkspace', id, area: 'tasks' })
+  const link = folder.replaceAll('\\', '/') + '/t-001.md'
+  const name = 'claude-' + key + '.md'
+  const head = { type: 'handoff', client: 'claude', session: key, source: 'claude:' + key, started: 1 }
+  const more = { session_name: 'Search', sequence: 1, saved: '2026-12-31T10:00:00.000Z', tasks: [link] }
+  const note = '---\n' + JSON.stringify({ ...head, ...more }) + '\n---\n\nThe search works.\n'
+  await w.ask({ op: 'filesWriteNote', id, area: 'handoffs', path: handoffs, name, revision: '', text: note })
+
+  // The trash belongs to the person who runs this test, so only the last step is played here.
+  const seen = []
+  await p.route('**/rpc', async (route) => {
+    const msg = route.request().postDataJSON()
+    if (msg.op !== 'filesRemoveTask') return route.fallback()
+    seen.push(msg.name)
+    if (createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== msg.revision)
+      return route.fallback()
+    fs.rmSync(file)
+    await route.fulfill({ json: { ok: true, data: null } })
+  })
+  await openTasks(p)
+  await l('[data-card="t-004.md"] .ftCardBody').click()
+  await l('.ftPanel .ftEdge').getByText('Team feature').click()
+  await l('.ftPanel .ftNote').waitFor()
+  const ask = l('dialog[aria-label="Delete “Team feature”?"]')
+  await b('Delete task', '.ftPanel').click()
+  await ask.getByText('t-001.md').waitFor()
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await ask.waitFor({ state: 'detached' })
+  assert.deepEqual(seen, [])
+
+  await b('Delete task', '.ftPanel').click()
+  fs.appendFileSync(file, '\nAn agent is writing here.\n')
+  await ask.getByRole('button', { name: 'Delete task' }).click()
+  await ask.getByText('The file has just changed').waitFor()
+  assert.match(text(file), /An agent is writing/)
+  await ask.getByRole('button', { name: 'Delete task' }).click()
+  await ask.waitFor({ state: 'detached' })
+  assert(!fs.existsSync(file))
+  await l('[data-card="t-001.md"]').waitFor({ state: 'detached' })
+  // Back to the task that led to it.
+  await l('.ftPanel h1').getByText('Release plan').waitFor()
+  for (const place of [child, next, board, path.join(handoffs, name)])
+    await until(() => !/t-001/.test(text(place)), 'without it: ' + place, 5000)
+  assert.match(text(child), /Draw the icons/)
+  assert.match(text(board), /t-002/)
+  await b('Refresh files').click()
+  assert.equal(await l('[data-card]').count(), 3)
+  await b('Run', '[data-card="t-003.md"]').waitFor()
   assert.deepEqual(errors, [])
 })
 

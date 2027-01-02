@@ -43,6 +43,7 @@ pub enum FilesAsk {
     FilesWriteNote { area: String, path: String, name: String, revision: String, text: String },
     FilesAddImage { path: String, name: String, data: String },
     FilesRemoveImage { path: String, name: String },
+    FilesRemoveTask { path: String, name: String, revision: String },
     FilesImage { src: String },
     FilesList { path: String, from: usize, around: Option<String>, fresh: Option<bool> },
     FilesStatus,
@@ -81,6 +82,7 @@ impl Files {
                 | FilesAsk::FilesWriteNote { .. }
                 | FilesAsk::FilesAddImage { .. }
                 | FilesAsk::FilesRemoveImage { .. }
+                | FilesAsk::FilesRemoveTask { .. }
                 | FilesAsk::FilesImage { .. }
         ) {
             // A large image does not hold up what is saved meanwhile.
@@ -97,6 +99,7 @@ impl Files {
             | FilesAsk::FilesWriteNote { .. }
             | FilesAsk::FilesAddImage { .. }
             | FilesAsk::FilesRemoveImage { .. }
+            | FilesAsk::FilesRemoveTask { .. }
             | FilesAsk::FilesImage { .. } => unreachable!(),
             FilesAsk::FilesStatus => unreachable!(),
             FilesAsk::FilesManage { action, path, target } => {

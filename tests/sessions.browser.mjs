@@ -6,8 +6,8 @@ import { test } from 'node:test'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const app = new URL('../dist/preview.html', import.meta.url).href
 
-async function preview(t) {
-  const browser = await chromium.launch()
+async function preview(t, options) {
+  const browser = await chromium.launch(options)
   t.after(() => browser.close())
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 880 } })
   page.setDefaultTimeout(6000)
@@ -67,8 +67,9 @@ test('working project and session icons move without hover and respect reduced m
   assert.deepEqual(await times(session), [])
 })
 
-test('session actions stay accessible while scrolling and switching tabs', async (t) => {
-  const page = await preview(t)
+test('Running reuses the live terminal across tabs and keeps session actions accessible', async (t) => {
+  // Read the sample terminal's rows through the DOM renderer.
+  const page = await preview(t, { args: ['--disable-webgl'] })
   await page.locator('.sideAgents .sideItem').first().click()
   await page.locator('#agentTab-running').click()
   // The question of another session opens by itself and covers this card.
@@ -97,14 +98,29 @@ test('session actions stay accessible while scrolling and switching tabs', async
   await page.locator('.rnAskStop').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('.rnAskStop').waitFor({ state: 'detached' })
-  await pane.getByRole('button', { name: 'Conversation', exact: true }).click()
-  await pane.locator('.rnTalk').waitFor()
+  const session = pane.getByRole('button', { name: 'Session', exact: true })
+  await session.click()
+  const terminal = pane.locator('.terminalBox[data-ready=true]')
+  await terminal.locator('.xterm-helper-textarea:focus').waitFor({ state: 'attached' })
+  assert.equal(await pane.locator('.rnTalk').count(), 0)
+  assert.ok((await terminal.boundingBox()).height > 200)
+  await page.keyboard.type('still-here')
+  const marker = terminal.locator('.xterm-rows').filter({ hasText: 'still-here' })
+  await marker.waitFor()
+  await pane.getByRole('button', { name: 'Details', exact: true }).click()
+  await terminal.waitFor({ state: 'detached' })
+  await session.click()
+  await marker.waitFor()
   await check()
   await handoff.click()
   await page.locator('dialog[open]').getByText(title, { exact: true }).first().waitFor()
   await page.keyboard.press('Escape')
   await open.click()
   assert.equal(await page.locator('.tmPage .tmTitle > b').first().innerText(), title)
+  await page
+    .locator('.tmPage .terminalBox[data-ready=true] .xterm-rows')
+    .filter({ hasText: 'still-here' })
+    .waitFor()
 })
 
 test('finished sessions line up with working sessions and leave room for the group button', async (t) => {

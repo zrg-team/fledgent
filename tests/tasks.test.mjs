@@ -196,6 +196,12 @@ test('task folders opt in, preserve conflicts and isolate local handoffs across 
   assert.equal(await w.ask(gone), null)
   assert.equal((await w.reply({ op: 'filesImage', id, src })).ok, false)
   assert.equal((await read('tasks')).files.length, 1)
+  // Only a task can be deleted, and only as it was last seen. One that is gone already is fine.
+  const drop = { op: 'filesRemoveTask', id, path: folder.path, name: task.name, revision }
+  for (const wrong of [{}, { name: 'fledgent-board.md' }, { name: '../t-043.md' }, { path: w.base }])
+    assert.equal((await w.reply({ ...drop, ...wrong })).ok, false)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'edited by another tool')
+  assert.equal(await w.ask({ ...drop, name: 't-999.md' }), null)
   const store = await read('handoffs')
   const handoff = {
     ...write,
@@ -636,6 +642,30 @@ test('the map of all tasks puts what comes first on the left and keeps every tas
   // A prerequisite of a late task stands right before it.
   const late = [task(1), task(2, { needs: [name(1)] }), task(3, { needs: [name(2), name(4)] }), task(4)]
   assert.deepEqual(names(mapTasks(late)).groups, [[[1], [2, 4], [3]]])
+})
+
+test('tasks and handoffs let go of a task that was deleted', () => {
+  const task = (id, links = {}) => ({ ...model.blank(model.filename(id)), ...links })
+  const name = model.filename
+  const other = task(5, { needs: [name(3)] })
+  const all = [
+    task(2, { needs: [name(1), name(3)], parent: name(1) }),
+    task(4, { related: [name(1)], parent: name(3) }),
+    other,
+  ]
+  assert.deepEqual(model.withoutTask(all, name(1)), [
+    task(2, { needs: [name(3)], parent: undefined }),
+    task(4, { parent: name(3) }),
+  ])
+  const notes = [
+    { ...note, tasks: ['/a/t-001.md', '/a/t-002.md'], excluded: [] },
+    { ...note, tasks: [], excluded: ['/a/t-001.md'] },
+    { ...note, tasks: ['/b/t-001.md'] },
+  ]
+  assert.deepEqual(model.noteWithout(notes, '/a/t-001.md'), [
+    { ...note, tasks: ['/a/t-002.md'], excluded: [] },
+    { ...note, tasks: [], excluded: [] },
+  ])
 })
 
 test('two tasks let go of each other in both files, and a parent stays apart from the rest', () => {

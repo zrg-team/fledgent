@@ -77,6 +77,7 @@ export const fourth = {
   name: 'Fourth Agent',
   logo: 'M4 4h16v16H4z',
   color: { dark: '#7fb069', light: '#3f7a2c' },
+  profile: '.fourth/agents/{name}.md',
   program: 'fourth',
   resume: '--continue',
 } as const satisfies ClientFile

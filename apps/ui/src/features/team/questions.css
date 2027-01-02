@@ -1314,13 +1314,6 @@
   width: 80%;
   height: 80%;
 }
-.chatSessionPanel > .terminalBox {
-  flex: 1 1 0;
-  min-height: 0;
-  margin-inline: -20px;
-  border: 0;
-  border-radius: 0;
-}
 .chatSessionPanel > .teamApprovals {
   margin-block: 10px;
 }

@@ -278,8 +278,11 @@ test('Running finds a short word inside a conversation and opens the matching me
   const pane = page.locator('.rnPane')
   await pane.locator('.rnTalk .tkItemBox[data-hit]').filter({ hasText: /wu/i }).waitFor()
   assert.equal(await pane.locator('.rnHead h2').textContent(), title)
-  const conversation = pane.getByRole('button', { name: 'Conversation', exact: true })
-  assert.equal(await conversation.getAttribute('aria-pressed'), 'true')
+  const session = pane.getByRole('button', { name: 'Session', exact: true })
+  assert.equal(await session.getAttribute('aria-pressed'), 'true')
+  assert.equal(await pane.locator('.terminalBox').count(), 0)
+  await pane.getByRole('button', { name: 'Back to the terminal' }).click()
+  await pane.locator('.terminalBox[data-ready=true]').waitFor()
   await page.locator('.detailsClose').click()
   await pane.waitFor({ state: 'detached' })
   await page.locator('.rnFindClear').click()
@@ -289,6 +292,15 @@ test('Running finds a short word inside a conversation and opens the matching me
     .locator('[data-match], [data-current-match], [data-dim]')
     .first()
     .waitFor({ state: 'detached' })
+})
+
+test('Running shows the saved conversation for a session in another window', async (t) => {
+  const page = await open(t)
+  const card = page.locator('.rnCard:has(.rnVia[data-app=true])').first()
+  await card.getByRole('button', { name: /^Session: / }).press('Enter')
+  const pane = page.locator('.rnPane')
+  await pane.locator('.rnTalk').waitFor()
+  assert.equal(await pane.locator('.terminalBox').count(), 0)
 })
 
 test('Running scopes messages by app, browses older hits and distinguishes tool output', async (t) => {

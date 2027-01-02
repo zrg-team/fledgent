@@ -66,6 +66,11 @@ fn copy_tree(source: &Path, dest: &Path) -> Res<()> {
     Ok(())
 }
 
+/// Only to where people can get it back.
+pub(super) fn trash(path: &Path) -> Res<()> {
+    trash2::delete(path).map_err(|_| fault!("fileTrash"))
+}
+
 pub(super) fn apply(root: &Path, action: Action, path: &str, target: Option<&str>) -> Res<String> {
     use Action::*;
     if path.is_empty() && action != Reveal {
@@ -87,7 +92,7 @@ pub(super) fn apply(root: &Path, action: Action, path: &str, target: Option<&str
     }
     match action {
         Reveal => show_folder(&shown(&source), !path.is_empty())?,
-        Trash => trash2::delete(&source).map_err(|_| fault!("fileTrash"))?,
+        Trash => trash(&source)?,
         Move | Copy => {
             let target = target.ok_or_else(|| fault!("fileInvalid"))?;
             let dest = destination(root, target)?;
