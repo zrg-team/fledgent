@@ -415,3 +415,42 @@ fn a_deleted_project_leaves_its_folder_and_a_new_one_starts_from_it() {
     assert_eq!((&*now.name, now.policy.rules.len(), now.policy.skills().len()), ("one", 2, 1));
     assert!(h.store.clashes(&b.id).unwrap().is_empty() && h.is_same_there(&b));
 }
+#[test]
+fn an_older_fledgent_takes_no_new_field_away() {
+    for place in [Managed, Project] {
+        let h = home(&format!("older-{place:?}"));
+        let a = h.agent("one");
+        go(&h, &a, place).unwrap();
+        h.change(&a, |x| {
+            x.mode = Some("images".into());
+            x.approved = Some(vec![approved("b.png")]);
+        });
+        // It saves a project without what it does not know.
+        let older = || {
+            let sql = "UPDATE agents SET body=json_remove(body,'$.mode','$.approved') WHERE id=?";
+            h.store.db.execute(sql, [&a.id]).unwrap();
+            assert!(h.get(&a).mode.is_none() && h.get(&a).approved.is_none());
+        };
+        let has = |n: usize| {
+            let now = h.get(&a);
+            assert_eq!(now.mode.as_deref(), Some("images"), "{place:?}");
+            assert_eq!(now.approved.map_or(0, |all| all.len()), n, "{place:?}");
+            assert!(h.is_same_there(&a));
+            let text = own(&h, &a, "project.json");
+            assert_eq!(text.matches("sha256").count(), n, "{text}");
+        };
+        // With the next look, and with the next change.
+        older();
+        h.look(&a);
+        has(1);
+        older();
+        h.rules(&a, &["A rule"]);
+        has(1);
+        // What the user takes away here is gone, and stays so.
+        h.change(&a, |x| x.approved = Some(vec![]));
+        has(0);
+        older();
+        h.look(&a);
+        has(0);
+    }
+}

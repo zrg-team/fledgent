@@ -251,9 +251,7 @@ fn approve(app: &Service, a: &Agent, item: &str, own: Option<ApprovedWork>) -> R
             let at = all.iter().position(|other| other.file > own.file).unwrap_or(all.len());
             all.insert(at, own);
         }
-        if all.is_empty() {
-            x.approved = None;
-        }
+        // An empty list stays here, because without one it is an older Fledgent that has left it out.
         Ok(())
     })?;
     Ok(a)

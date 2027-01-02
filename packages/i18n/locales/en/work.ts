@@ -7,7 +7,7 @@ export const work = {
   compareWith: 'Compare with',
   approve: 'Approve',
   approved: 'Approved',
-  approvedOld: 'The file has changed since you approved it',
+  approvedOld: 'The file has changed since it was approved',
   session: 'Open session',
   inFiles: 'Show in Files',
   madeBy: 'By {name} · {client}',

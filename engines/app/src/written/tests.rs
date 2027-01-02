@@ -3,7 +3,7 @@ use crate::{
     agent::create,
     fault,
     testing::{world, Desk},
-    types::{Agent, Client, Note, NoteSource, Origin},
+    types::{Agent, ApprovedWork, Client, Note, NoteSource, Origin},
 };
 use fledgent_files::Step;
 use std::{
@@ -449,6 +449,26 @@ fn the_sides_of_a_conflict_are_joined() {
     all.sort();
     assert_eq!(all, ["First rule", "Mine", "Theirs"]);
     assert!(!h.text(&a, "rules.md").contains("<<<") && h.is_same(&a));
+}
+fn approved(file: &str) -> ApprovedWork {
+    ApprovedWork { file: file.into(), sha256: "a1".repeat(32), stamp: None }
+}
+#[test]
+fn a_conflict_in_project_json_is_joined() {
+    let h = home("json-marks");
+    let a = h.agent("one");
+    h.change(&a, |x| x.approved = Some(vec![approved("b.png")]));
+    // Two people have approved a file each, and a source control puts its marks inside of an entry.
+    let own = |file: &str| format!("\"file\": \"{file}\",\n\"sha256\": \"{}\"\n", "a1".repeat(32));
+    let marks = format!("<<<<<<< HEAD\n{}=======\n{}>>>>>>> main\n", own("a.png"), own("c.png"));
+    let text = h.text(&a, "project.json");
+    let text = text.replace("\"approved\": [\n", &format!("\"approved\": [\n{{\n{marks}}},\n"));
+    h.put(&a, "project.json", &text.replace("\"format\": 1,", "\"format\": 1,\n  \"ours\": true,"));
+    assert!(h.look(&a), "{:?}", h.store.differences(&a.id));
+    let all: Vec<_> = h.get(&a).approved.unwrap().into_iter().map(|own| own.file).collect();
+    assert_eq!(all.len(), 3, "{all:?}");
+    let text = h.text(&a, "project.json");
+    assert!(!text.contains("<<<") && text.contains("\"ours\": true") && h.is_same(&a));
 }
 #[test]
 fn what_is_deleted_outside() {

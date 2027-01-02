@@ -545,6 +545,7 @@ impl Store {
     }
     fn write(&self, a: &mut Agent) -> Res<()> {
         a.version += 1.0;
+        self.refill(a)?;
         let (body, undo) = self.text(a)?;
         self.push_undo(&a.id, &undo)?;
         a.undo.clear();

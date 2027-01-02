@@ -190,6 +190,17 @@ impl Store {
     fn own_texts(&self, a: &Agent) -> Res<Texts> {
         Ok(texts(a, self.choice_of(&a.id)? == Choice::Project))
     }
+    /// Gives a project what an older Fledgent has left out when it saved it, see `take::refill`.
+    /// True when something came back.
+    pub(crate) fn refill(&self, a: &mut Agent) -> Res<bool> {
+        if a.mode.is_some() && a.approved.is_some() {
+            return Ok(false);
+        }
+        let sql = "SELECT seen FROM {} WHERE agent=? AND path='project.json'";
+        let sql = sql.replace("{}", self.table(&a.id)?);
+        let seen = self.sql(&sql)?.query_row([&a.id], |r| r.get::<_, Option<String>>(0));
+        Ok(seen.optional()?.flatten().is_some_and(|text| take::refill(a, &text)))
+    }
     /// The files whose text is not the one that the database had last, as the text and its hash. A
     /// file that the project has no more is empty.
     fn news(&self, a: &Agent) -> Res<BTreeMap<String, (String, String)>> {
@@ -716,6 +727,10 @@ impl Store {
         self.differences(id)
     }
     fn catch_up(&self, id: &str, when: When) -> Res<bool> {
+        if self.get(id).is_ok_and(|mut a| self.refill(&mut a).unwrap_or_default()) {
+            // Each change does that, also one without anything else in it.
+            self.commit(id, |_| Ok(()))?;
+        }
         // A project that can not be read has nothing new to write.
         let news = self.get(id).is_ok_and(|a| self.news(&a).is_ok_and(|news| !news.is_empty()));
         if news {

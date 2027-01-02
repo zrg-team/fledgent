@@ -181,6 +181,37 @@ test(
   },
 )
 
+test('the page follows what somebody changes in project.json', { timeout: 120000 }, async (t) => {
+  const art = { 'art/cover.svg': svg('teal'), 'art/cover-v2.svg': svg('navy'), 'story.md': story }
+  const { w, id, l, shown, shot } = await project(t, 'images', art)
+  const about = path.join(w.env.FLEDGENT_HOME, 'projects', id, 'files/project.json')
+  const read = () => JSON.parse(fs.readFileSync(about, 'utf8'))
+  const write = (next) => fs.writeFileSync(about, JSON.stringify(next, null, 2))
+  await l('#agentTab-artboard').click()
+  await shown('v2')
+  await l('.workTools').getByRole('button', { name: 'Approve' }).click()
+  await l('.workStrip [aria-pressed=true] svg').waitFor()
+  const [{ file, sha256 }] = read().approved
+  assert.equal(file, 'art/cover-v2.svg')
+  // The first version counts now, and what is in its file is something else than what was approved.
+  write({ ...read(), approved: [{ file: 'art/cover.svg', sha256 }] })
+  await l('.workStrip button')
+    .filter({ hasText: 'v1' })
+    .locator('svg[data-stale]')
+    .waitFor({ timeout: 30000 })
+  await shot('file-approved')
+  // Another type has other tabs, without a start of the app.
+  write({ ...read(), mode: 'writing' })
+  await l('#agentTab-artboard').waitFor({ state: 'detached', timeout: 30000 })
+  await shot('file-type')
+  // A type that this version does not know opens as a generic one, and stays in the file.
+  write({ ...read(), mode: 'podcast' })
+  await l('#agentTab-home').waitFor()
+  await w.mode(id, 'images')
+  await l('#agentTab-artboard').waitFor({ timeout: 30000 })
+  assert.equal(read().mode, 'images')
+})
+
 test(
   'a project without any work says how to begin, and a generic one is as before',
   { timeout: 90000 },

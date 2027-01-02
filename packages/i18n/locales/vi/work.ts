@@ -7,7 +7,7 @@ export const work: Translated<'work'> = {
   compareWith: 'So sánh với',
   approve: 'Duyệt',
   approved: 'Đã duyệt',
-  approvedOld: 'Tệp đã thay đổi sau khi bạn duyệt',
+  approvedOld: 'Tệp đã thay đổi sau khi được duyệt',
   session: 'Mở phiên',
   inFiles: 'Xem trong Tệp',
   madeBy: 'Của {name} · {client}',

@@ -72,6 +72,27 @@ fn one(a: &mut Agent, path: &str, text: Option<&str>, shared: bool) -> Result<()
         },
     }
 }
+/// An older Fledgent saves a project without the fields that it does not know. They are still in
+/// `project.json` then, and come back from there. Nobody has taken them away: this version leaves an empty
+/// list for that, and every project that has chosen a type keeps one. True when something came back.
+pub fn refill(a: &mut Agent, text: &str) -> bool {
+    let alone: Texts = [("project.json".to_owned(), text.to_owned())].into();
+    let (own, _) = files::Project::read(&alone);
+    let had = (a.mode.is_some(), a.approved.is_some());
+    if !had.0 {
+        a.mode = own.about.get("mode").and_then(word);
+    }
+    if let (false, Some(all)) = (had.1, own.about.get("approved")) {
+        if approved(a, all).is_none() {
+            a.approved = None;
+        }
+    }
+    had != (a.mode.is_some(), a.approved.is_some())
+}
+/// Any word, because a newer version can know more types. This one opens such a project as a generic one.
+fn word(own: &Value) -> Option<String> {
+    own.as_str().filter(|own| (1..=40).contains(&js::length(own))).map(str::to_owned)
+}
 fn instructions(a: &mut Agent, text: Option<String>) -> Result<(), Wrong> {
     if text.as_ref().is_some_and(|text| js::length(text) > limit("maxInstructions")) {
         return Err((Why::Long, 0));
@@ -172,10 +193,6 @@ fn about(a: &mut Agent, text: &str, all: &Map<String, Value>) -> Result<(), Wron
     a.icon = match all.get("icon") {
         None => None,
         Some(icon) => Some(schema::check("AgentIcon", icon.clone()).map_err(|_| wrong("icon"))?),
-    };
-    // Any word, because a newer version can know more types. This one opens such a project as a generic one.
-    let word = |own: &Value| {
-        own.as_str().filter(|own| (1..=40).contains(&js::length(own))).map(str::to_owned)
     };
     a.mode = all.get("mode").map(|own| word(own).ok_or_else(|| wrong("mode"))).transpose()?;
     let none = json!([]);
