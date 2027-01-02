@@ -1,6 +1,11 @@
 import type { Translated } from '../../types'
 
 export const projects: Translated<'projects'> = {
+  locateDesktop: 'Dùng ứng dụng máy tính để tìm thư mục đã di chuyển.',
+  locate: 'Tìm thư mục',
+  reconnect: 'Kết nối lại dự án',
+  checkFolder: 'Kết nối lại {name} với thư mục này? Hãy chọn đúng dự án để áp dụng các tác nhân và cài đặt cho đúng tệp.',
+  stillMissing: 'Vẫn chưa tìm thấy thư mục ban đầu.',
   unreadable: 'Không thể đọc dự án',
   subtitle: 'Mỗi dự án có một thư mục riêng.',
   addHint: 'Chọn thư mục dự án',
@@ -12,7 +17,7 @@ export const projects: Translated<'projects'> = {
   folderGone: 'Thiếu thư mục',
   folderGoneAt: 'Không tìm thấy thư mục của dự án này:',
   folderGoneBody:
-    'Thư mục đã bị xóa, chuyển đi, đổi tên hoặc ổ đĩa chưa được kết nối. Đưa thư mục về đúng chỗ cũ thì dự án sẽ hoạt động lại. Những gì dự án đã học vẫn còn.',
+    'Nếu bạn đã di chuyển hoặc đổi tên thư mục, hãy chọn vị trí mới. Nếu ổ đĩa bị ngắt kết nối, hãy kết nối lại rồi thử lại. Dữ liệu dự án vẫn còn.',
   remove: 'Xóa dự án',
   removeTitle: 'Xóa {name}?',
   removeLearned: 'Dự án sẽ quên những gì đã học: {count} quy ước và skill. Không thể hoàn tác việc này.',

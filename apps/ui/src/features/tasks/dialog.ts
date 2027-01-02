@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from 'react'
-import type { Handoff, Run, Source, Task } from './model'
+import type { Handoff, Run, Task } from './model'
+import type { FinishSession } from './taskSessions'
 import type { Folder } from './store'
 
 export type Dialog = {
   id: string
-  view: 'library' | 'compose' | 'read' | 'link' | 'run' | 'launch' | 'connect' | 'assign'
+  column?: string
+  includeSessions?: boolean
+  retry?: (latest: Task) => void
+  view: 'blockers' | 'library' | 'compose' | 'read' | 'link' | 'run' | 'launch' | 'connect' | 'assign'
   task?: string
   raw?: boolean
   note?: string
@@ -17,7 +21,7 @@ export type Finish = {
   tasks: Folder<'tasks'>
   task: Task
   state: string
-  sessions: Source[]
+  sessions: FinishSession[]
   apply: (current: Task) => void
 }
 let shown: Dialog | Finish | undefined

@@ -80,6 +80,8 @@ function doneKey(r: Request, sample: boolean): DoneKey {
     case 'instructions':
     case 'setIcon':
     case 'runDefaults':
+    case 'restoreProfile':
+    case 'relocateProject':
     case 'removeAgent':
       return `app.done_${r.op}`
     default:

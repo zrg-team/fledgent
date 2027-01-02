@@ -3,6 +3,7 @@ import { Brain, Check, Copy, GraduationCap, Play, RefreshCw, ScrollText } from '
 import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { ProfileRecovery } from '../terminals/ProfileRecovery'
 import type { Shared } from './Board'
 import { hurdle, hurdles, sayMade } from './model'
 import { Quick, Row } from './parts'
@@ -83,11 +84,7 @@ export function ClientFacts({ ctx, whole: { skills, memory }, guides, c }: Props
   return (
     <div className="nodeBody whBody whFacts">
       {why === 'missing' && <p>{t('terminals.notInPath', { client: names[c] })}</p>}
-      {why === 'edited' && (
-        <p>
-          {t('terminals.modified')} <code>{ctx.a.profiles[c].path}</code>
-        </p>
-      )}
+      {why === 'edited' && <ProfileRecovery key={ctx.a.id + c} ctx={ctx} client={c} />}
       <small>{t('overview.startsWith')}</small>
       <div className="nodeLines">
         {rows.map(({ icon: Icon, name, of, n = of }) => (

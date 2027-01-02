@@ -554,6 +554,56 @@ pub fn status(world: &World, a: &Agent, c: Client) -> Status {
     let state = state().unwrap_or("modified");
     Status { path, state }
 }
+#[derive(Serialize)]
+pub struct Review {
+    current: String,
+    replacement: String,
+    revision: String,
+    backup: String,
+}
+
+pub fn review(world: &World, a: &Agent, c: Client) -> Res<Review> {
+    let Profile { path, text } = profile(world, a, c);
+    let file = target(&a.root, &path, false)?;
+    if fs::metadata(&file)?.len() > 2 << 20 {
+        return Err(fault!("fileCannotSave"));
+    }
+    let current = fs::read_to_string(&file).map_err(|_| fault!("fileCannotSave"))?;
+    // A repeat repair should keep every previous backup, even for identical edits.
+    let mut suffix = 1;
+    while there(&format!("{file}.{suffix}.bak")) {
+        suffix += 1;
+    }
+    let backup = format!("{path}.{suffix}.bak");
+    let revision = hash(js::text(&json!([a.root, path, current, text, backup])));
+    Ok(Review { current, replacement: text, revision, backup })
+}
+
+/// Only the explicit review flow may replace a user edit. Never overwrite a backup or a
+/// file that appeared while moving the original aside.
+pub fn restore(world: &World, a: &mut Agent, c: Client, revision: &str) -> Res<()> {
+    let seen = review(world, a, c)?;
+    if seen.revision != revision {
+        return Err(fault!("profileJustChanged"));
+    }
+    let (path, _) = own(c).profile(&a.name);
+    let file = target(&a.root, &path, false)?;
+    let backup = target(&a.root, &seen.backup, false)?;
+    renamore::rename_exclusive(&file, &backup)?;
+    a.profiles.remove(&c);
+    let mut write = || -> Res<()> {
+        if fs::read(&backup)? != seen.current.as_bytes() {
+            return Err(fault!("profileJustChanged"));
+        }
+        install(world, a, c)
+    };
+    let result = write();
+    if result.is_err() {
+        let _ = renamore::rename_exclusive(&backup, &file);
+    }
+    result
+}
+
 /// Writes the profile, but never over a file that the user has changed.
 pub fn install(world: &World, a: &mut Agent, c: Client) -> Res<()> {
     write_profile(world, a, c, true)

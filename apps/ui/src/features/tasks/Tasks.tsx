@@ -188,7 +188,9 @@ function TaskCard({
           ? tr(`terminals.mood_${mood === 'unknown' ? 'open' : mood}`)
           : tr('tasks.viewRun')
       : waiting.length
-        ? tr('tasks.blockedBy') + taskId(waiting[0])
+        ? waiting.length === 1 && w.tasks.get(waiting[0])
+          ? tr('tasks.blockedBy') + taskId(waiting[0])
+          : tr('tasks.reviewBlockers')
         : finished
           ? tr('tasks.Done')
           : tr('tasks.run')
@@ -197,9 +199,9 @@ function TaskCard({
     run
       ? w.ctx.openTasks(w.id, 'manage/' + t.name + '/' + run.id)
       : waiting.length
-        ? w.tasks.get(waiting[0])
+        ? waiting.length === 1 && w.tasks.get(waiting[0])
           ? w.ctx.openTasks(w.id, 'details/' + waiting[0])
-          : pick()
+          : dialog({ id: w.id, view: 'blockers', task: t.name })
         : dialog({ id: w.id, view: 'launch', task: t.name })
   return (
     <article
@@ -972,11 +974,14 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
               {doneColumn && (
                 <button
                   className="btn"
-                  disabled={!!tasks.blocked(current).length && !isDone}
                   onClick={() => change({ state: isDone ? reopenColumn.id : doneColumn.id })}
                 >
                   <Check />
-                  {isDone ? tr('tasks.reopen') : tr('tasks.markDone')}
+                  {isDone
+                    ? tr('tasks.reopen')
+                    : tasks.blocked(current).length
+                      ? tr('tasks.reviewBlockers')
+                      : tr('tasks.markDone')}
                 </button>
               )}
               <button

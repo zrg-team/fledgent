@@ -1,4 +1,6 @@
 export const app = {
+  done_relocateProject: 'Project reconnected.',
+  done_restoreProfile: 'Profile restored. Your edits are in the backup.',
   windowMinimize: 'Minimize',
   windowMaximize: 'Maximize',
   windowRestore: 'Restore',

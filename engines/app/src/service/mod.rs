@@ -598,6 +598,12 @@ impl Service {
                 let service = String::deserialize(&raw["service"]).map_err(fault)?;
                 return told(&sign_in_line(&self.world, client, &service)?);
             }
+            "profileReview" => {
+                let client =
+                    Client::deserialize(&raw["client"]).map_err(|_| fault!("invalidInput"))?;
+                let a = self.agent(&id)?;
+                return told(&crate::clients::profile::review(&self.world, &a, client)?);
+            }
             "guides" => {
                 let a = self.agent(&id)?;
                 if raw["project"] == true {

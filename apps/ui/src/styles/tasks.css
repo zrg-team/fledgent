@@ -754,10 +754,12 @@
 }
 .ftCardFoot button[data-mood='review'],
 .ftCardFoot button[data-mood='waiting'],
+.ftFinish li[data-mood='waiting'] em,
 .ftRun[data-mood='waiting'] em {
   color: var(--caution);
 }
 .ftCardFoot button[data-mood='working'],
+.ftFinish li[data-mood='working'] em,
 .ftRun[data-mood='working'] em {
   color: var(--accent);
 }
@@ -1306,11 +1308,14 @@ input.ftAdd:focus {
   display: block;
   margin-top: 3px;
 }
+.ftFinish li em,
 .ftRun em {
   font-size: 12px;
   font-style: normal;
-  text-transform: capitalize;
   white-space: nowrap;
+}
+.ftRun em {
+  text-transform: capitalize;
 }
 .ftEdge > button:first-child {
   min-width: 0;
@@ -2262,15 +2267,46 @@ input.ftAdd:focus {
 .ftSessionTasks .ftChild > small {
   flex: none;
 }
-.ftFinish,
+.ftBlockers section {
+  display: grid;
+  gap: 9px;
+  padding-block: 10px;
+  border-top: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+.ftBlockers .ftText {
+  justify-self: start;
+  text-align: left;
+  white-space: normal;
+}
+.ftBlockers .ftBetween {
+  flex-wrap: wrap;
+}
+.ftBlockers .ftActions {
+  justify-content: flex-end;
+}
+.ftFinish {
+  overflow-wrap: anywhere;
+}
 .ftAfterSession {
   width: min(470px, 94vw);
   overflow-wrap: anywhere;
 }
 .ftFinish ul {
+  max-height: 36vh;
+  overflow: auto;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.ftFinish li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.ftFinish li small {
+  display: block;
 }
 .ftFinish li,
 .ftAfterSession .ftBetween {
@@ -2280,6 +2316,12 @@ input.ftAdd:focus {
 .ftFinish .ftActions,
 .ftAfterSession .ftActions {
   justify-content: flex-end;
+}
+@media (max-width: 510px) {
+  .ftFinish .ftActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 .ftSessionTasks h3 {
   padding: 5px 6px 6px;

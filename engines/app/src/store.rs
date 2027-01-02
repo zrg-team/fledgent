@@ -384,16 +384,37 @@ impl Store {
         let (id, _) = found.ok_or_else(|| fault!("initRequired"))?;
         self.get(&id)
     }
+    fn check_location(&self, root: &str, except: Option<&str>) -> Res<()> {
+        let known = self.roots()?.into_iter().filter(|(id, _)| Some(id.as_str()) != except);
+        if std::iter::once(self.dir.clone())
+            .chain(known.map(|(_, path)| path))
+            .any(|r| inside(&r, root) || inside(root, &r))
+        {
+            return Err(fault!("folderOverlap"));
+        }
+        Ok(())
+    }
+    /// Keep the indexed root, serialized agent and staged project in the same transaction.
+    pub fn relocate(&self, a: &Agent, root: &str) -> Res<Agent> {
+        let root = crate::agent::project_root(root)?;
+        self.change(&a.id, a.version, |x| {
+            if crate::project::folder_there(&x.root) || x.root != a.root {
+                return Err(fault!("folderChanged"));
+            }
+            self.check_location(&root, Some(&x.id))?;
+            self.sql("UPDATE agents SET root=? WHERE id=?")?.execute([&root, &x.id])?;
+            self.sql("DELETE FROM workers WHERE agent=?")?.execute([&x.id])?;
+            self.sql("DELETE FROM cache WHERE agent=?")?.execute([&x.id])?;
+            x.root = root;
+            x.scan = Default::default();
+            x.settings.poll = 0.0;
+            Ok(())
+        })
+        .map(|(agent, ())| agent)
+    }
     pub fn add(&self, a: &Agent) -> Res<()> {
         self.transaction(|| {
-            let known = self.roots()?.into_iter().map(|(_, root)| root);
-            if [self.dir.clone()]
-                .into_iter()
-                .chain(known)
-                .any(|r| inside(&r, &a.root) || inside(&a.root, &r))
-            {
-                return Err(fault!("folderOverlap"));
-            }
+            self.check_location(&a.root, None)?;
             let (body, undo) = self.text(a)?;
             self.sql("INSERT INTO agents VALUES (?,?,?)")?.execute([&a.id, &a.root, &body])?;
             self.push_undo(&a.id, &undo)?;

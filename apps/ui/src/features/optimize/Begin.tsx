@@ -6,6 +6,8 @@ import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { ProfileRecovery } from '../terminals/ProfileRecovery'
+import { FolderRecovery } from '../projects/FolderGone'
 import { RunFields, useRunOptions } from '../terminals/RunFields'
 import { nameOf } from '../terminals/model'
 import { VaultButton } from '../vault/VaultButton'
@@ -42,14 +44,13 @@ export function Begin({ ctx, now }: { ctx: Ctx; now: Optimize }) {
       {state === 'folderGone' ? (
         <Notice kind="warn">
           {t('projects.folderGoneAt')} <code>{a.root}</code>
+          <FolderRecovery key={a.id} ctx={ctx} />
         </Notice>
       ) : state === 'missing' ? (
         <Notice kind="warn">{t('terminals.notInPath', { client: names[client] })}</Notice>
       ) : (
         state === 'modified' && (
-          <Notice kind="warn">
-            {t('terminals.modified')} <code>{a.profiles[client].path}</code>
-          </Notice>
+          <ProfileRecovery key={a.id + client} ctx={ctx} client={client} choose={now.choose} />
         )
       )}
       <RunFields run={run} />

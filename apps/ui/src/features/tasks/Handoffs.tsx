@@ -19,6 +19,7 @@ import { StartAgent } from '../terminals/StartAgent'
 import { close, dialog, openSource, resolve, useDialog, useWork, type Dialog, type Work } from './work'
 import { useLatestNotes, useSessionNotes } from './compacts'
 import { FinishSessions, SessionEvents } from './SessionStatus'
+import { Blockers } from './Blockers'
 import { FileProblem } from './FileProblem'
 import { HandoffNote, taskTitle, toggle } from './HandoffNote'
 import { selection } from './selection'
@@ -31,7 +32,6 @@ import {
   runOf,
   sameRun,
   taskPrompt,
-  taskId,
   toggleTask,
   uniqueLabels,
   type Handoff,
@@ -128,27 +128,10 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
   const eligible = linked?.filter((x) => !completed(x, tasks.columns) && !tasks.blocked(x).length)
   const selected = t ?? (eligible?.length === 1 ? eligible[0] : undefined)
   const project = ctx.db.agents.find((a) => a.id === id)
+  if (view === 'blockers') return <Blockers w={w} choice={d} />
   if (view === 'launch' && project && (t || h) && ready) {
     const task = selected
-    const needed = task && tasks.blocked(task)[0]
-    if (needed)
-      return (
-        <Modal title={tr('tasks.blockedBy') + taskId(needed)} close={close} name="ftModal">
-          <p>{tr('tasks.finish') + taskId(needed) + ' ' + tr('tasks.first')}</p>
-          {tasks.get(needed) && (
-            <button
-              className="btn primary"
-              onClick={() => {
-                close()
-                ctx.openTasks(id, 'details/' + needed)
-              }}
-            >
-              {tasks.get(needed)!.title}
-              <ArrowUpRight />
-            </button>
-          )}
-        </Modal>
-      )
+    if (task && tasks.blocked(task).length) return <Blockers w={w} choice={d} />
     const local = inProject(location)
     const owner = task?.owners.find((id): id is (typeof clients)[number] =>
       clients.some((c) => c === id),
@@ -200,6 +183,7 @@ function Picker({ ctx, d: initial }: { ctx: Ctx; d: Dialog }) {
     )
   }
   const labels = {
+    blockers: tr('tasks.reviewBlockers'),
     library: t ? tr('tasks.handOff') : tr('tasks.handoffs'),
     compose: tr('tasks.generateHandoff'),
     read: tr('tasks.handoff'),

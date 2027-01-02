@@ -1,4 +1,11 @@
 export const terminals = {
+  useInstead: 'Use {client}',
+  reviewProfile: 'Review changes',
+  restoreProfile: 'Restore profile',
+  backupProfile: 'Your edited file will be saved here',
+  newProfile: 'Restored profile',
+  currentProfile: 'Edited profile',
+  reviewAgain: 'Review the latest changes before restoring.',
   // One list, first by what happens now and then by day
   dayToday: 'Today',
   dayBefore: 'Yesterday',
@@ -196,7 +203,7 @@ export const terminals = {
   installs: 'Starting this session saves the project profile to',
   syncs: 'Starting this session updates the project profile at',
   modified:
-    'The profile was edited outside the app. Fledgent leaves the file as it is and cannot start this client with it.',
+    'This profile was edited outside Fledgent. Review and restore it to start this client.',
   bash: "Bash runs with your permissions, outside the client's sandbox. Check each command before you allow it.",
   ownTools: '{client} uses its own tools and asks for approval in its own way.',
   other: 'Other ways to start',

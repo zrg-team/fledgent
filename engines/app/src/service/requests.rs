@@ -175,6 +175,16 @@ impl Service {
     fn apply_to(self: &Arc<Self>, a: Agent, r: Request, op: &str) -> Res<()> {
         let (world, id) = (&*self.world, Some(&*a.id));
         match r {
+            Request::RelocateProject { root } => {
+                if self.works.is_busy(&a.id) {
+                    return Err(fault!("projectBusy"));
+                }
+                let moved = self.pool.get()?.relocate(&a, &root)?;
+                self.previews.drop_all(self, &a.id);
+                self.looked.lock().remove(&a.id);
+                self.kits.expire();
+                self.wake(&moved)?;
+            }
             Request::RemoveAgent => self.remove(&a)?,
             Request::UnlockVault { passphrase } => {
                 self.vault.lock().unlock(world, &passphrase)?;
@@ -407,6 +417,10 @@ impl Service {
             Request::Route { key, enabled } => {
                 let name = switch(world, x, &key, enabled)?;
                 x.event("route", &format!("{name} · {}", if enabled { "on" } else { "off" }));
+            }
+            Request::RestoreProfile { client, revision } => {
+                crate::clients::profile::restore(world, x, client, &revision)?;
+                x.event("install", client.name());
             }
             Request::Install { client } => {
                 install(world, x, client)?;

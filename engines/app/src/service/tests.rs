@@ -1118,3 +1118,60 @@ fn an_unchanged_list_still_detects_usage_workers_and_external_edits() {
     other.db.execute("UPDATE agents SET body='{' WHERE id=?", [&a.id]).unwrap();
     assert_eq!(list("")["unreadable"][0]["problem"]["code"], "projectJson");
 }
+
+#[test]
+fn recovery_missing_project_keeps_identity_and_checks_overlap() {
+    let h = home("relocate");
+    let original = h.agent();
+    let root = h.desk.at("moved");
+    fs::create_dir(&root).unwrap();
+    assert_eq!(h.problem("relocateProject", json!({"root":root})), "folderChanged");
+    fs::rename(&original.root, h.desk.at("backup")).unwrap();
+    h.app.add(&h.desk.at("backup"), "other", Client::Claude, None).unwrap();
+    let change = |root: &str| {
+        h.app.apply(json!({
+            "op":"relocateProject","id":original.id,"version":original.version,"root":root
+        }))
+    };
+    assert!(change(&h.desk.at("backup")).err().unwrap().is("folderOverlap"));
+    assert_eq!(h.app.agent(&original.id).unwrap().root, original.root);
+    change(&root).unwrap();
+    let moved = h.app.pool.get().unwrap().find(&root).unwrap();
+    assert_eq!(moved.id, original.id);
+    assert_eq!(moved.name, original.name);
+    assert!(change(&root).err().unwrap().is("versionChanged"));
+}
+
+#[test]
+fn recovery_profile_requires_exact_review_and_preserves_edits() {
+    let h = home("restore");
+    h.ask("install", json!({"client":"claude"})).unwrap();
+    let a = h.agent();
+    let path = crate::clients::profile::status(&h.app.world, &a, Client::Claude).path;
+    let file = join(&[&a.root, &path]);
+    let read = || {
+        let reply = h.app.rpc(json!({"op":"profileReview","id":a.id,"client":"claude"}));
+        serde_json::from_str::<Value>(&reply).unwrap()["data"].clone()
+    };
+    let restore = |v: &Value| json!({"client":"claude","revision":v["revision"]});
+    fs::write(&file, "first edit").unwrap();
+    let first = read();
+    assert_eq!(first["current"], "first edit");
+    fs::write(&file, "new edit").unwrap();
+    assert_eq!(h.problem("restoreProfile", restore(&first)), "profileJustChanged");
+    let latest = read();
+    h.ask("restoreProfile", restore(&latest)).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), latest["replacement"]);
+    let backup = join(&[&a.root, latest["backup"].as_str().unwrap()]);
+    assert_eq!(fs::read_to_string(&backup).unwrap(), "new edit");
+    fs::write(&file, "new edit").unwrap();
+    let next = read();
+    assert_ne!(next["backup"], latest["backup"]);
+    assert_eq!(h.problem("restoreProfile", restore(&latest)), "profileJustChanged");
+    h.ask("restoreProfile", restore(&next)).unwrap();
+    assert_eq!(fs::read_to_string(&backup).unwrap(), "new edit");
+    assert_eq!(
+        crate::clients::profile::status(&h.app.world, &h.agent(), Client::Claude).state,
+        "ready"
+    );
+}

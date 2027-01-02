@@ -8,6 +8,7 @@ import type {
   FileVersion,
   FolderPage,
   ProjectFile,
+  ProfileReview,
   FolderLook,
   FoundFiles,
   FoundFolder,
@@ -261,6 +262,8 @@ const looks = {
 export let running: typeof looks = looks
 
 /** The files that each client reads by itself when it starts in the folder of an agent. */
+export const profileReview = (id: string, client: Client) =>
+  ask<ProfileReview>({ op: 'profileReview', id, client })
 export const guides = async (id: string, project?: boolean): Promise<Guides> =>
   demo
     ? {
@@ -407,7 +410,7 @@ const sent = {
   text: (id: string) => ask<string>({ op: 'messageText', id }),
   allow: (id: string) => ask<null>({ op: 'messageAllow', id }),
   drop: (id: string) => ask<null>({ op: 'messageDrop', id }),
-  again: (id: string) => ask<{ terminal: string }>({ op: 'messageAgain', id }),
+  again: (id: string, restart?: string) => ask<{ terminal: string }>({ op: 'messageAgain', id, restart }),
 }
 export let letters: typeof sent = sent
 

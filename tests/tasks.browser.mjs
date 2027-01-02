@@ -699,8 +699,9 @@ test(
     await l('.ftPanel .ftQuestion').filter({ hasText: text }).waitFor()
     await shot('task-question')
     await b('Mark done', '.ftPanel').click()
-    await l('.ftPage [role=alert]').waitFor()
-    assert.equal(await l('.ftFinish').count(), 0)
+    await l('.ftFinish li[data-mood=waiting]').filter({ hasText: second.task }).waitFor()
+    assert.equal(await l('.ftFinish li').count(), 2)
+    await b('Cancel', '.ftFinish').click()
     assert.equal(read(), before)
     await question.click()
     await l('.rnPane .rnAskPart').filter({ hasText: text }).waitFor()
@@ -875,8 +876,39 @@ test(
   },
 )
 
+test('Change status only keeps every session running', { timeout: 60000 }, async (t) => {
+  const { w, p, l, b, list, read, shot, errors } = await taskSessions(t)
+  const dir = path.join(w.env.CLAUDE_CONFIG_DIR, 'sessions')
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    const file = path.join(dir, name)
+    const client = JSON.parse(fs.readFileSync(file, 'utf8'))
+    fs.writeFileSync(file, JSON.stringify({ ...client, status: 'busy' }))
+  }
+  await until(
+    async () => (await list()).every((s) => s.look?.state === 'working'),
+    'busy clients',
+    10000,
+  )
+  await openTasks(p)
+  await l('.ftCardBody').click()
+  await b('Mark done', '.ftPanel').click()
+  const ask = l('.ftFinish')
+  await ask.locator('li[data-mood=working]').nth(1).waitFor()
+  assert.match(await ask.innerText(), /Shipped/)
+  await p.setViewportSize({ width: 390, height: 740 })
+  assert(await ask.evaluate((e) => e.clientWidth >= e.scrollWidth))
+  await shot('confirm-working-small')
+  await b('Change status only', '.ftFinish').click()
+  await ask.waitFor({ state: 'detached' })
+  await until(() => read().includes('x-fledgent-status: shipped'), 'status saved', 6000)
+  const sessions = await list()
+  assert.equal(sessions.filter((x) => !x.ended).length, 2)
+  for (const s of sessions) assert(read().includes(s.id))
+  assert.deepEqual(errors, [])
+})
+
 test(
-  'Done checks resting sessions again on confirmation and keeps their history',
+  'Done checks for new activity before closing working sessions and keeps their history',
   { timeout: 60000 },
   async (t) => {
     const { w, p, l, b, list, read, shot, errors } = await taskSessions(t)
@@ -911,18 +943,18 @@ test(
     }
     await activity('busy', 'working')
     await l('.ftCardFoot [data-mood=review]').waitFor({ state: 'detached' })
-    await b('End and mark done').click()
+    await b('Close all sessions', '.ftFinish').click()
     await ask.getByRole('alert').waitFor()
+    await ask.locator('li[data-mood=working]').waitFor()
     assert.equal((await list()).filter((x) => !x.ended).length, 2)
     assert.match(read(), /x-fledgent-status: in-progress/)
     await b('Cancel', '.ftFinish').click()
     await b('Mark done').click()
-    await l('.ftPage [role="alert"]').waitFor()
-    assert.equal(await ask.count(), 0)
-    await activity('idle', 'idle')
-    await b('Review', '.ftCardFoot').waitFor()
-    await b('Mark done').click()
-    await b('End and mark done').click()
+    await ask.locator('li[data-mood=working]').waitFor()
+    assert.equal(await ask.locator('li[data-mood=idle]').count(), 1)
+    assert.equal(await l('.ftPage [role=alert]').count(), 0)
+    await shot('confirm-working')
+    await b('Close all sessions', '.ftFinish').click()
     await until(() => read().includes('x-fledgent-status: shipped'), 'done after confirmed exits', 10000)
     assert.equal((await list()).filter((x) => x.ended?.stopped).length, 2)
     await l('[data-column=shipped] .ftCard').waitFor()
@@ -3103,5 +3135,193 @@ test('quick child tasks and the link picker keep the parent open', { timeout: 45
   assert.equal(await b('Parent of', '.ftLinkPicker').getAttribute('aria-pressed'), 'true')
   await search.press('Escape')
   assert(await b('Add child task', '.ftManager').isVisible())
+  assert.deepEqual(errors, [])
+})
+
+test('Blockers show every prerequisite on the board and in the column editor', async (t) => {
+  const { w, p, l, b, errors } = await project(t)
+  w.put(
+    'atlas-demo/.tasks/t-001.md',
+    '---\ntype: task\ntitle: Ship team page\nx-fledgent-status: todo\nx-fledgent-needs: [t-099.md, t-002.md]\n---\n',
+  )
+  w.put('atlas-demo/.tasks/t-002.md', '---\ntype: task\ntitle: Check layout\n---\n')
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  const card = l('[data-card="t-001.md"]')
+  await card.waitFor()
+  await b('Edit column · To do').click()
+  await l('.ftColumnForm select').selectOption('done')
+  await b('Review blockers', '.ftColumnForm').click()
+  const review = l('.ftBlockers')
+  await review.getByText(/Check layout/).waitFor()
+  await review.getByText(/t-099.md/).waitFor()
+  await b('Open task', '.ftBlockers').click()
+  await l('.ftPanel').waitFor()
+  await p.keyboard.press('Escape')
+  await card.dragTo(l('[data-column=done] header'))
+  await review.getByText(/Check layout/).waitFor()
+  await b('Remove missing link', '.ftBlockers').click()
+  await review.getByText(/t-099.md/).waitFor({ state: 'detached' })
+  await until(
+    () => !fs.readFileSync(path.join(w.base, 'atlas-demo/.tasks/t-001.md'), 'utf8').includes('t-099.md'),
+    'missing link removed',
+  )
+  assert.match(fs.readFileSync(path.join(w.base, 'atlas-demo/.tasks/t-001.md'), 'utf8'), /t-002.md/)
+  await p.keyboard.press('Escape')
+  await card.locator('.ftCardBody').click()
+  await b('New run', '.ftPanel footer').click()
+  await review.getByText(/Check layout/).waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('Review modal when one outside session ends', async (t) => {
+  const { w, p, l, b, id, errors } = await project(t)
+  const make = (key, host) => ({
+    client: 'codex',
+    key,
+    agent: id,
+    dir: w.dir('atlas-demo'),
+    state: 'working',
+    host,
+    app: 'editor',
+    title: key,
+    since: Date.now(),
+    started: Date.now(),
+  })
+  const open = [make('writer-test', 'app'), make('reviewer-test', 'terminal')]
+  const links = open.map((s) => ({
+    client: s.client,
+    key: s.key,
+    id: 'codex:' + s.key,
+    title: s.title,
+    at: s.since,
+  }))
+  w.put(
+    'atlas-demo/.tasks/t-001.md',
+    '---\ntype: task\ntitle: Verify release\nx-fledgent-status: in-progress\nx-fledgent-run-details: ' +
+      JSON.stringify(links) +
+      '\n---\n',
+  )
+  let version = 1,
+    seen = 0
+  const reply = w.reply
+  w.reply = async (req) => {
+    if (req.op === 'terminalElsewhere') {
+      seen = version
+      return {
+        ok: true,
+        data: { at: version, ids: open.map((x) => x.client + ':' + x.key), list: open },
+      }
+    }
+    if (req.op === 'live') {
+      const res = await reply(req)
+      res.data.sessions = open.map((s) => ({
+        ...s,
+        id: s.key,
+        terminal: null,
+        closes: s.host === 'terminal',
+        tasks: [],
+        past: [],
+        steps: [],
+        processes: [],
+      }))
+      return res
+    }
+    return reply(req)
+  }
+  await b('Project settings').click()
+  await p.getByRole('switch', { name: 'Tasks', exact: true }).click()
+  await openTasks(p)
+  await l('.ftCardBody').click()
+  await b('Mark done', '.ftPanel footer').click()
+  await l('.ftFinish li').nth(1).waitFor()
+  assert(await b('Close all sessions', '.ftFinish').isDisabled())
+  open.shift()
+  version++
+  await until(() => seen === 2, 'outside refresh', 15000)
+  await l('.ftFinish')
+    .getByRole('button', { name: 'Close session', exact: true, disabled: false })
+    .waitFor()
+  assert.equal(await l('.ftFinish li').count(), 1)
+  open.pop()
+  version++
+  await until(() => seen === 3, 'last session ended', 15000)
+  await l('.ftFinish').getByText('All sessions have ended.').waitFor()
+  await b('Cancel', '.ftFinish').click()
+  assert.deepEqual(errors, [])
+})
+
+test('Restore an edited profile after reviewing a backup', async (t) => {
+  const { w, id, p, l, b, errors } = await project(t)
+  const a = (await w.ask({ op: 'list' })).agents.find((x) => x.id === id)
+  await w.ask({ op: 'install', id, version: a.version, client: 'codex' })
+  const file = w.put('atlas-demo/' + a.profiles.codex.path, 'My edits')
+  await p.reload()
+  await l('.projectOpen[aria-label*="atlas-demo"]').click()
+  await l('#agentTab-agentTerminals').click()
+  await b('New session', '.tmList').click()
+  await b('Review changes', '.startDialog').click()
+  await p.setViewportSize({ width: 520, height: 760 })
+  const panel = l('.profileComparison')
+  await panel.getByText('My edits').waitFor()
+  const restore = b('Restore profile', '.startDialog')
+  const bounds = await restore.boundingBox()
+  assert(bounds.y + bounds.height <= (await l('.startDialog .formEnd').last().boundingBox()).y)
+  const backup = path.join(w.base, 'atlas-demo', await panel.locator('code').innerText())
+  const replacement = await panel.locator('pre').last().textContent()
+  assert.equal(fs.readFileSync(file, 'utf8'), 'My edits')
+  await restore.click()
+  await panel.waitFor({ state: 'detached' })
+  assert.equal(fs.readFileSync(file, 'utf8'), replacement)
+  assert.equal(fs.readFileSync(backup, 'utf8'), 'My edits')
+  assert.deepEqual(errors, [])
+})
+
+test('Retry finds a project when the folder returns', async (t) => {
+  const { w, p, l, b, errors } = await project(t)
+  const dir = w.dir('atlas-demo')
+  fs.renameSync(dir, dir + '-moved')
+  await p.reload()
+  await l('.projectOpen[aria-label*="atlas-demo"]').click()
+  await b('Retry', '.folderGone').click()
+  await l('.folderGone [role=status]').waitFor()
+  fs.renameSync(dir + '-moved', dir)
+  await b('Retry', '.folderGone').click()
+  await l('.folderGone').waitFor({ state: 'detached' })
+  assert.deepEqual(errors, [])
+})
+
+test('Locate folder previews the new path and waits for confirmation', async (t) => {
+  const { w, id, p, l, b, errors } = await project(t)
+  const dir = w.dir('atlas-demo')
+  const moved = dir + '-moved'
+  fs.renameSync(dir, moved)
+  // Simulate the desktop bridge. All requests still go to the real service.
+  await p.addInitScript((selected) => {
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      invoke: async (name, args) => {
+        if (name === 'folder') return selected
+        if (name === 'request') {
+          const res = await fetch('/rpc', { method: 'POST', body: JSON.stringify(args.message) })
+          return res.json()
+        }
+      },
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+    }
+  }, moved)
+  await p.reload()
+  await l('.projectOpen[aria-label*="atlas-demo"]').click()
+  await b('Locate folder', '.folderGone').click()
+  assert.equal(await l('.folderRecovery code').innerText(), moved)
+  await b('Cancel', '.folderGone').click()
+  const current = async () => (await w.ask({ op: 'list' })).agents.find((x) => x.id === id)
+  assert.equal((await current()).root, dir)
+  await b('Locate folder', '.folderGone').click()
+  await b('Reconnect project', '.folderGone').click()
+  await l('.folderGone').waitFor({ state: 'detached' })
+  assert.equal((await current()).root, moved)
   assert.deepEqual(errors, [])
 })

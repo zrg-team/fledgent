@@ -32,6 +32,8 @@ import { useTeam } from '../team/store'
 import { assignedMember } from './assignment'
 import { VaultButton } from '../vault/VaultButton'
 import { AttachFiles } from './AttachFiles'
+import { FolderRecovery } from '../projects/FolderGone'
+import { ProfileRecovery } from './ProfileRecovery'
 import { ChooseClient } from './ChooseClient'
 import { editFirstTask, firstMessage, withHandoff } from './firstTask'
 import { focusTerminal } from './focus'
@@ -280,13 +282,12 @@ export function StartAgent({
           {state === 'folderGone' ? (
             <Notice kind="warn">
               {t('projects.folderGoneAt')} <code>{a.root}</code>
+              <FolderRecovery key={a.id} ctx={own} />
             </Notice>
           ) : state === 'missing' ? (
             <Notice kind="warn">{t('terminals.notInPath', { client: names[client] })}</Notice>
           ) : state === 'modified' ? (
-            <Notice kind="warn">
-              {t('terminals.modified')} <code>{profile.path}</code>
-            </Notice>
+            <ProfileRecovery key={a.id + client} ctx={own} client={client} choose={changeClient} />
           ) : (
             !demo &&
             freehand &&

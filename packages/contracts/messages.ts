@@ -28,7 +28,7 @@ export const MessageAsk = z.discriminatedUnion('op', [
    * Sends one again that has not arrived. A session that has ended goes on for it in a new terminal,
    * and the answer names that one.
    */
-  z.object({ op: z.literal('messageAgain'), id }).strict(),
+  z.object({ op: z.literal('messageAgain'), id, restart: z.string().min(1).max(128).optional() }).strict(),
 ])
 export type MessageAsk = z.infer<typeof MessageAsk>
 

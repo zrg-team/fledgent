@@ -1,6 +1,8 @@
 import type { Translated } from '../../types'
 
 export const messages: Translated<'messages'> = {
+  restartWarning: 'Khởi động lại “{name}” và gửi lại tin nhắn này? Thao tác này sẽ dừng công việc đang chạy. Nội dung chưa gửi có thể bị mất.',
+  restart: 'Khởi động lại và gửi lại',
   name: 'Tin nhắn giữa các phiên',
   about:
     'Một agent có thể nhắn cho phiên khác của dự án này, kể cả khi phiên đó chạy trong client khác.',
@@ -40,7 +42,7 @@ export const messages: Translated<'messages'> = {
   why_ended: 'Chưa nhận: phiên đó đã kết thúc',
   why_off: 'Chưa nhận: tin nhắn đã bị tắt',
   why_unsure: 'Không thấy tin nhắn đến nơi. Hãy xem phiên đó trước khi gửi lại.',
-  why_old: 'Chưa nhận: phiên đó được mở bằng phiên bản cũ. Hãy kết thúc rồi tiếp tục nó.',
+  why_old: 'Phiên này dùng phiên bản cũ nên không thể nhận tin nhắn.',
   short_works: 'Chờ đến lượt',
   short_question: 'Chờ bạn trả lời ở phiên đó',
   short_mine: 'Đến sau khi bạn trả lời',

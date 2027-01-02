@@ -1,4 +1,9 @@
 export const projects = {
+  locateDesktop: 'Use the desktop app to locate a moved folder.',
+  locate: 'Locate folder',
+  reconnect: 'Reconnect project',
+  checkFolder: 'Reconnect {name} to this folder? Choose the same project so its agents and settings apply to the right files.',
+  stillMissing: 'The original folder is still missing.',
   unreadable: 'Could not read project',
   subtitle: 'Each project has a folder of its own.',
   addHint: 'Choose a project folder',
@@ -10,7 +15,7 @@ export const projects = {
   folderGone: 'Folder is missing',
   folderGoneAt: 'The folder of this project is missing:',
   folderGoneBody:
-    'It was deleted, moved or renamed, or its drive is not connected. Put it back in the same place, and the project works again. What the project has learned is still here.',
+    'If you moved or renamed the folder, select its new location. If the drive is disconnected, reconnect it and try again. Your project data is still here.',
   remove: 'Delete project',
   removeTitle: 'Delete {name}?',
   removeLearned: {

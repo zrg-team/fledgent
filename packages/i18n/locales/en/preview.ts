@@ -1,4 +1,6 @@
 export const preview = {
+  reviewEdit: 'Review',
+  saveAffected: 'Save all ({count})',
   changedResult: 'This result has changed.',
   compareVersions: 'Compare versions',
   openedVersion: 'Version you opened',
@@ -24,6 +26,7 @@ export const preview = {
   trashConfirm: 'Move “{name}” to the trash?',
   trashFolder: 'This includes all files and folders inside.',
   saveFirst: 'Save or discard edits inside this item first.',
+  renameTo: 'Rename “{name}” to “{target}”?',
   moveHere: 'Move “{name}” to “{folder}”?',
   move: 'Move',
   projectRoot: 'Project root',

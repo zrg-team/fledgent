@@ -84,6 +84,7 @@ export function Files({ ctx }: { ctx: Ctx }) {
       actions.focus('tree')
       locate({ folder })
     },
+    saveDraft: (name: string) => edits.save(name),
     save(all = false) {
       for (const name of all ? edits.paths() : path ? [path] : []) void edits.save(name).catch(ctx.fail)
     },

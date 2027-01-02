@@ -1,5 +1,6 @@
 // Optional, like tasks.browser.mjs. Build the app first and provide Playwright with Chromium.
 import { test } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -184,3 +185,44 @@ test('an agent of the team is shown with its picture and its name', { timeout: 1
   assert.equal(await page.locator('.msSaid .msAgent svg').count(), 0)
   assert.deepEqual(errors, [])
 })
+
+test(
+  'Restart and resend requires confirmation and targets only the old recipient',
+  { timeout: 150000 },
+  async (t) => {
+    const w = await project(t)
+    const from = await w.open('claude', 'Check prices')
+    const to = await w.open('codex', 'Build the page, take your time')
+    const text = 'Here is the price list'
+    await w.send(from, to, text)
+    const m = await w.message(text, 'waiting')
+    // The fixture is current. Reproduce the delivery result returned by an older client.
+    const db = new DatabaseSync(join(w.env.FLEDGENT_HOME, 'agents.db'), { timeout: 8000 })
+    try {
+      db.prepare("UPDATE session_messages SET state='failed',why='old',changed=? WHERE id=?").run(
+        Date.now(),
+        m.id,
+      )
+    } finally {
+      db.close()
+    }
+    w.put('go', '')
+    assert.equal((await w.reply({ op: 'messageAgain', id: m.id, restart: from })).ok, false)
+    const { page, errors } = await app(t, w)
+    await page.locator('#agentTab-features').click()
+    await page.getByRole('region', { name }).getByRole('button', { name: 'Show messages' }).click()
+    const restart = page.locator('.msSaid').getByRole('button', { name: 'Restart and resend' })
+    await restart.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    assert.equal((await w.message(text, 'failed')).to.terminal, to)
+    await restart.click()
+    await dialog.getByRole('button', { name: 'Restart and resend' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    const delivered = await w.message(text, 'delivered')
+    assert.notEqual(delivered.to.terminal, to)
+    assert.equal(delivered.from.terminal, from)
+    assert.equal(w.got(delivered.to.terminal).length, 1)
+    assert.deepEqual(errors, [])
+  },
+)

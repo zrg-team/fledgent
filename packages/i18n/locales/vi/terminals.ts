@@ -1,6 +1,13 @@
 import type { Translated } from '../../types'
 
 export const terminals: Translated<'terminals'> = {
+  useInstead: 'Dùng {client}',
+  reviewProfile: 'Xem thay đổi',
+  restoreProfile: 'Khôi phục hồ sơ',
+  backupProfile: 'Tệp đã chỉnh sửa sẽ được lưu tại đây',
+  newProfile: 'Hồ sơ sau khi khôi phục',
+  currentProfile: 'Hồ sơ đã chỉnh sửa',
+  reviewAgain: 'Xem lại các thay đổi mới nhất trước khi khôi phục.',
   // Một danh sách, trước theo việc đang diễn ra rồi theo ngày
   dayToday: 'Hôm nay',
   dayBefore: 'Hôm qua',
@@ -189,7 +196,7 @@ export const terminals: Translated<'terminals'> = {
   installs: 'Khi bắt đầu, profile của dự án cũng được lưu vào repo:',
   syncs: 'Khi bắt đầu, profile của dự án trong repo cũng được cập nhật:',
   modified:
-    'Profile đã được chỉnh sửa bên ngoài. Fledgent giữ nguyên tệp này nên không thể chạy client với nó.',
+    'Hồ sơ này đã được chỉnh sửa bên ngoài Fledgent. Hãy xem lại và khôi phục để chạy client này.',
   bash: 'Bash chạy với quyền của bạn, ngoài sandbox của client. Kiểm tra từng lệnh trước khi cho phép.',
   ownTools: '{client} dùng công cụ riêng và xin chấp thuận theo cách của nó.',
   other: 'Cách khác để bắt đầu',

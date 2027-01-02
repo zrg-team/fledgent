@@ -1,6 +1,8 @@
 import type { Translated } from '../../types'
 
 export const app: Translated<'app'> = {
+  done_relocateProject: 'Đã kết nối lại dự án.',
+  done_restoreProfile: 'Đã khôi phục hồ sơ và sao lưu các chỉnh sửa của bạn.',
   windowMinimize: 'Thu nhỏ',
   windowMaximize: 'Phóng to',
   windowRestore: 'Khôi phục',

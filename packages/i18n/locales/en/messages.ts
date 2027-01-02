@@ -1,4 +1,6 @@
 export const messages = {
+  restartWarning: 'Restart “{name}” and resend this message? This stops ongoing work. Unsent text may be lost.',
+  restart: 'Restart and resend',
   name: 'Messages between sessions',
   about:
     'An agent can write to another session of this project, also when that one runs in another client.',
@@ -48,7 +50,7 @@ export const messages = {
   why_ended: 'Not delivered: that session has ended',
   why_off: 'Not delivered: messages were turned off',
   why_unsure: 'Nobody saw it arrive. Look into that session before you send it again.',
-  why_old: 'Not delivered: that session was started by an older version. End it and continue it first.',
+  why_old: 'This session uses an older version and cannot receive the message.',
   short_works: 'Waits for its turn',
   short_question: 'Waits for your answer there',
   short_mine: 'Arrives after your answer',

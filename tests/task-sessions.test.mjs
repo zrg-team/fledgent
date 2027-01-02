@@ -17,6 +17,8 @@ const { blank, initialColumns, runOf, external } = await load('model.ts')
 const {
   openSessions,
   linkedSessions,
+  finishList,
+  confirmedSessions,
   resting,
   lastTasks,
   reviewIndex,
@@ -95,7 +97,7 @@ test('links follow a resume once, respect the client, and match by run before th
   )
 })
 
-test('only explicitly idle app terminals without active background work can be finished together', () => {
+test('only idle app terminals without active background work are ready for review', () => {
   const ready = (look) => resting(openSessions('shop', [{ ...here, look }], [])[0])
   assert.ok(ready(look('idle')))
   assert.ok(ready(look('idle', [{ id: 'mcp', kind: 'server', parent: null }])))
@@ -104,6 +106,39 @@ test('only explicitly idle app terminals without active background work can be f
   for (const state of ['working', 'waiting', 'unknown']) assert.ok(!ready(look(state)), state)
   assert.ok(!ready(undefined))
   assert.ok(!resting(openSessions('shop', [], [away])[0]))
+})
+
+test('completion lists each open session once and only stops the work the user saw', () => {
+  const working = { ...here, look: look('working') }
+  const next = { ...here, id: 'run-2' }
+  const list = (items, live = []) => finishList(task, openSessions('shop', items, []), live)
+  const idle = list([here])
+  const busy = list([working])
+  const waiting = list([working], [{ client: here.client, terminal: here.id, asks: { id: 'ask' } }])
+  assert.equal(waiting[0].mood, 'waiting')
+  assert.equal(list([{ ...here, look: look('idle', [{ kind: 'command' }]) }])[0].mood, 'working')
+  assert.deepEqual(list([{ ...here, ended: { code: 0 } }]), [])
+  assert.ok(confirmedSessions(idle, busy))
+  assert.ok(confirmedSessions(busy, busy))
+  assert.ok(!confirmedSessions(busy, idle))
+  assert.ok(!confirmedSessions(waiting, busy))
+  assert.ok(!confirmedSessions(list([working, next]), busy))
+  assert.ok(!confirmedSessions(list([next]), idle))
+})
+
+test('completion distinguishes closable terminals from other apps and history-only reports', () => {
+  const link = external(away)
+  const linked = { ...task, runs: [link, link, ...task.runs] }
+  const history = [{ ...link, stored: { runs: {} } }]
+  const live = [{ client: away.client, key: away.key, closes: true }]
+  const list = (outside) => finishList(linked, openSessions('shop', [here], outside), live, history)
+  const both = list([away])
+  assert.equal(both.length, 2)
+  assert.ok(confirmedSessions(both, both))
+  assert.ok(!confirmedSessions(list([{ ...away, started: away.started + 10 }]), both))
+  assert.ok(!list([{ ...away, host: 'app' }])[1].canClose)
+  assert.ok(!list([])[1].canClose)
+  assert.ok(!confirmedSessions(list([]), both))
 })
 
 test('ending the last linked session offers unfinished tasks only, even with earlier runs', () => {

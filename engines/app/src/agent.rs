@@ -11,7 +11,7 @@ use crate::{
 
 pub(crate) const UNDO_LIMIT: usize = 10;
 
-pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
+pub fn project_root(root: &str) -> Res<String> {
     if !is_absolute(root) {
         return Err(fault!("absolutePathRequired"));
     }
@@ -19,6 +19,10 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
     if dirname(&root) == root || !folder_there(&root) {
         return Err(fault!("projectFolderRequired"));
     }
+    Ok(root)
+}
+pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
+    let root = project_root(root)?;
     schema::check("slug", name.into())?;
     Ok(Agent {
         root,

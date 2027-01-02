@@ -334,3 +334,40 @@ button.projectNow:hover {
   align-items: center;
   gap: 20px;
 }
+
+.folderGone .between,
+.folderRecovery {
+  flex-wrap: wrap;
+}
+.folderRecovery {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.folderRecovery p {
+  flex-basis: 100%;
+}
+.profileComparison {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.profileComparison pre {
+  max-height: 28vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--inset);
+  color: var(--ink);
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.profileComparison p,
+.profileComparison .folderRecovery {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}

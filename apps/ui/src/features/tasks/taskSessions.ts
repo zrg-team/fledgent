@@ -1,13 +1,15 @@
 import type { AgentTerminal, ElsewhereSession, LiveSession } from '@fledgent/contracts'
-import { moodOf } from '../terminals/model'
+import { moodOf, type Mood } from '../terminals/model'
 import {
   completed,
   external,
   ref,
   reference,
+  resolve,
   runOf,
   stepSession,
   sameSession,
+  sameRun,
   type Column,
   type Run,
   type Source,
@@ -36,6 +38,52 @@ export const linkedSessions = (task: Task, open: Source[]) =>
 // Ending a terminal also stops its children. MCP servers live as long as the client.
 export function resting({ terminal: x }: Source) {
   return !!x && !x.run && moodOf(x) === 'idle' && !x.look?.tasks.some((t) => t.kind !== 'server')
+}
+
+export type FinishSession = Source & {
+  canClose: boolean
+  question?: string
+  mood: Mood
+}
+
+/** Prefer live handles over history. A history flag alone is never a stop target. */
+export function finishList(task: Task, open: Source[], live: LiveSession[], sources: Source[] = []) {
+  const linked = linkedSessions(task, open)
+  for (const run of task.runs) {
+    const s = resolve(sources, run)
+    if (s?.stored?.runs && !linked.some((x) => sameSession(x, s))) linked.push(s)
+  }
+  return linked.map((s): FinishSession => {
+    const info = live.find(
+      (x) =>
+        x.client === s.client && (s.terminal ? x.terminal === s.id : !x.terminal && x.key === s.key),
+    )
+    const state = s.terminal ? moodOf(s.terminal) : s.outside?.state
+    const question = info?.asks?.id ?? (state === 'waiting' ? 'waiting' : undefined)
+    let mood: Mood = !state || state === 'unknown' ? 'open' : state
+    if (question) mood = 'waiting'
+    else if ((s.terminal?.look ?? s.outside?.look)?.tasks.some((t) => t.kind !== 'server')) mood = 'working'
+    return {
+      ...s,
+      canClose: !!s.terminal || (s.outside?.host === 'terminal' && !!info?.closes),
+      question,
+      mood,
+    }
+  })
+}
+
+/** Reconfirm a new process, newly active work or a new question before interrupting it. */
+export function confirmedSessions(current: FinishSession[], confirmed: FinishSession[]) {
+  return current.every((s) => {
+    const before = confirmed.find((x) => sameRun(x, s))
+    return (
+      s.canClose &&
+      before?.canClose &&
+      s.outside?.started === before.outside?.started &&
+      (!s.question || before.question === s.question) &&
+      (s.mood === before.mood || s.mood === 'idle')
+    )
+  })
 }
 
 export function lastTasks(tasks: Task[], columns: Column[], ended: Run[], open: Source[]) {

@@ -26,6 +26,7 @@ import {
   type Column,
   type Stage,
 } from './model'
+import { dialog } from './dialog'
 import { working, type Work } from './work'
 
 export const statusIcon = (c: Column) =>
@@ -159,7 +160,26 @@ function ColumnForm({
           ))}
         </select>
       </label>
-      {locked && <small role="alert">{t('tasks.columnLocked')}</small>}
+      {locked && column && (
+        <>
+          <small role="alert">{t('tasks.columnLocked')}</small>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              finish()
+              dialog({
+                view: 'blockers',
+                id: w.id,
+                column: column.id,
+                includeSessions: stage === 'done',
+              })
+            }}
+          >
+            {t('tasks.reviewBlockers')}
+          </button>
+        </>
+      )}
       <div className="ftBetween">
         {column ? (
           <button className="ftDanger" type="button" onClick={() => confirm(true)}>

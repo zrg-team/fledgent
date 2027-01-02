@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { clients } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
+import { Logo } from '../../components/Logo'
 import { Modal } from '../../components/Modal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { useLocal } from '../../lib/useLocal'
+import { live } from '../../services/api'
 import { useWanted } from '../../lib/wanted'
 import { currentSessions, finishSessions, statusProblem } from './changeStatus'
 import { StatusSelect, statusName } from './Columns'
-import { close, type Finish } from './dialog'
+import { allStored } from '../terminals/allStored'
+import { close, dialog, type Finish } from './dialog'
 import { FileProblem } from './FileProblem'
 import { useTaskLocation } from './location'
-import { columnOf, completed, unplaced, taskId, type Task } from './model'
+import { columnOf, completed, unplaced, taskId, previous, ref, type Task } from './model'
 import { useFiles } from './store'
 import {
+  finishList,
   lastTasks,
   linkedSessions,
   transitions,
@@ -27,19 +32,54 @@ const title = (task: Task) => '#' + taskId(task.name) + ' · ' + task.title
 export function FinishSessions({ ctx, choice }: { ctx: Ctx; choice: Finish }) {
   const { t } = useI18n()
   const { task, state, apply } = choice
-  const sessions = useLocal(choice.sessions)
+  const [review, setReview] = useState(choice.sessions)
+  const sessions = useLocal(review)
+  const canClose = !!sessions.length && sessions.every((s) => s.canClose)
   const tasks = useFiles(choice.tasks.id, 'tasks')
   const column = columnOf(tasks.columns, state)
-  const [busy, wait] = useState(false)
+  const [action, setAction] = useState<'close' | 'status'>()
+  const busy = !!action
   const [problem, report] = useState('')
+  // A session owned by another window can disappear while this dialog stays open.
+  // Refresh the list when a reviewed handle leaves, but recheck again before stopping anything.
+  const [refresh, reload] = useState(0)
+  const missing = review
+    .filter((s) =>
+      s.terminal
+        ? ctx.terminals.ready && !ctx.terminals.list.some((x) => x.id === s.id && !x.ended)
+        : s.outside &&
+          ctx.outside.ready &&
+          !ctx.outside.list.some((x) => x.client === s.client && x.key === s.key),
+    )
+    .map(ref)
+    .join(',')
+  useEffect(() => {
+    if (busy || (!missing && !refresh)) return
+    let stale = false
+    const history = review.some((s) => s.stored) ? allStored({ agent: tasks.id }, () => stale) : []
+    Promise.all([currentSessions(tasks.id), live(tasks.id), history])
+      .then(([open, snapshot, stored]) => {
+        if (stale) return
+        const current = tasks.get(task.name)
+        const sources = stored.map((x) => ({ ...previous(x), stored: x }))
+        if (current) setReview(finishList(current, open, snapshot.sessions, sources))
+        if (refresh) reload(0)
+      })
+      .catch(() => {
+        if (!stale) report(t('tasks.checkSessionsFailed'))
+      })
+    return () => {
+      stale = true
+    }
+  }, [missing, refresh, busy])
   const shared = tasks.items.filter(
     (other) =>
       other.name !== task.name &&
       !completed(other, tasks.columns) &&
       linkedSessions(other, sessions).length,
   )
-  async function finish() {
-    wait(true)
+  async function finish(mode: 'close' | 'status') {
+    setAction(mode)
     report('')
     try {
       await tasks.flush()
@@ -47,10 +87,17 @@ export function FinishSessions({ ctx, choice }: { ctx: Ctx; choice: Finish }) {
       const current = tasks.get(task.name)
       if (!current || current.state !== task.state || columnOf(tasks.columns, state).stage !== 'done')
         return report(t('tasks.statusChanged'))
+      if (!tasks.error && tasks.blocked(current).length)
+        return dialog({ id: tasks.id, view: 'blockers', task: current.name })
       const problem = statusProblem(tasks, current, state, t)
       if (problem) return report(problem)
-      if (!(await finishSessions(tasks.id, current, sessions)))
-        return report(t('tasks.sessionsChanged'))
+      if (mode === 'close') {
+        const remaining = await finishSessions(tasks.id, current, review)
+        if (remaining) {
+          setReview(remaining)
+          return report(t('tasks.sessionsChanged'))
+        }
+      }
       const latest = tasks.get(task.name)
       if (
         !latest ||
@@ -64,34 +111,64 @@ export function FinishSessions({ ctx, choice }: { ctx: Ctx; choice: Finish }) {
       await tasks.flush()
       if (!tasks.error) close()
     } catch {
-      report(t('tasks.sessionsChanged'))
+      report(t('tasks.checkSessionsFailed'))
     } finally {
-      wait(false)
-      void ctx.terminals.refresh()
+      setAction(undefined)
+      if (mode === 'close') void ctx.terminals.refresh()
     }
   }
   return (
     <Modal
       name="ftModal ftFinish"
-      title={t('tasks.endResting', { count: sessions.length })}
+      title={
+        sessions.length ? t('tasks.openSessions', { count: sessions.length }) : t('tasks.sessionsClosed')
+      }
       close={close}
       busy={busy}
       instead
     >
       <strong>{title(task)}</strong>
-      <p>{t('tasks.endBeforeDone', { status: statusName(column, t) })}</p>
+      <p>
+        {t(!sessions.length ? 'tasks.moveNow' : canClose ? 'tasks.finishPrompt' : 'tasks.keepSessions', {
+          status: statusName(column, t),
+        })}
+      </p>
       <ul>
-        {sessions.map((s) => (
-          <li key={s.id}>
-            <small>{names[s.client]} · </small>
-            {s.title}
-          </li>
-        ))}
+        {sessions.map((s) => {
+          const { mood } = s
+          const key = s.key || s.id
+          return (
+            <li key={ref(s)} data-mood={mood}>
+              <span className="ftLibraryIcon">
+                <Logo index={clients.indexOf(s.client)} />
+              </span>
+              <span>
+                <b>{s.title}</b>
+                <small title={key}>
+                  {names[s.client]} · {key.slice(0, 10)}
+                  {!s.canClose && ' · ' + t('tasks.closeElsewhere')}
+                </small>
+              </span>
+              <em>{t(`terminals.mood_${mood}`)}</em>
+            </li>
+          )
+        })}
       </ul>
+      {!canClose && !!sessions.length && (
+        <button
+          className="btn small"
+          onClick={() => {
+            report('')
+            reload((x) => x + 1)
+          }}
+          disabled={busy}
+        >
+          {t('tasks.refreshSessions')}
+        </button>
+      )}
+      {canClose && <small>{t('tasks.closeWarning')}</small>}
       {!!shared.length && (
-        <p className="ftProblem">
-          {t('tasks.sharedSessions', { tasks: shared.map(title).join(', ') })}
-        </p>
+        <p className="ftProblem">{t('tasks.sharedSessions', { tasks: shared.map(title).join(', ') })}</p>
       )}
       <FileProblem files={tasks} />
       {problem && (
@@ -106,10 +183,23 @@ export function FinishSessions({ ctx, choice }: { ctx: Ctx; choice: Finish }) {
         <button
           className="btn primary"
           disabled={busy || !!tasks.error || tasks !== choice.tasks}
-          onClick={finish}
+          onClick={() => finish('status')}
         >
-          {busy ? t('tidy.stopping') : t('tasks.endAndComplete')}
+          {action === 'status'
+            ? t('tasks.saving')
+            : t(sessions.length ? 'tasks.statusOnly' : 'common.save')}
         </button>
+        {!!sessions.length && (
+          <button
+            className="btn danger"
+            disabled={!canClose || busy || !!tasks.error || tasks !== choice.tasks}
+            onClick={() => finish('close')}
+          >
+            {action === 'close'
+              ? t('tidy.stopping')
+              : t('tasks.closeAllSessions', { count: sessions.length })}
+          </button>
+        )}
       </div>
     </Modal>
   )
@@ -202,12 +292,16 @@ function AfterSession({
     if (changes[task.name]) return changes[task.name]
     if (!resumed) return task.state
     const next = !tasks.blocked(task).length && tasks.columns.find((c) => c.stage === 'in-progress')
-    return (next || tasks.columns.find((c) => c.stage === 'todo' && c.id !== unplaced.id) || unplaced)
-      .id
+    return (next || tasks.columns.find((c) => c.stage === 'todo' && c.id !== unplaced.id) || unplaced).id
   }
   const edits = rows
     .map((before) => ({ before, state: chosen(before) }))
     .filter(({ before, state }) => state !== before.state)
+  const blocked = edits.filter(
+    ({ before, state }) =>
+      columnOf(tasks.columns, state).stage !== 'todo' &&
+      tasks.blocked(tasks.get(before.name) ?? before).length,
+  )
   async function save() {
     wait(true)
     try {
@@ -267,6 +361,16 @@ function AfterSession({
           />
         </div>
       ))}
+      {blocked.map(({ before }) => (
+        <button
+          key={before.name}
+          className="btn small"
+          disabled={busy}
+          onClick={() => dialog({ id, view: 'blockers', task: before.name })}
+        >
+          {t('tasks.reviewBlockers')} · {title(before)}
+        </button>
+      ))}
       {problem && (
         <p className="ftProblem" role="alert">
           {problem}
@@ -278,7 +382,7 @@ function AfterSession({
         </button>
         <button
           className="btn primary"
-          disabled={busy || !!tasks.error || !edits.length}
+          disabled={busy || !!tasks.error || !edits.length || !!blocked.length}
           onClick={save}
         >
           {t(resumed ? 'tasks.reopen' : 'common.save')}

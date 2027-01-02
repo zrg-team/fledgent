@@ -300,6 +300,13 @@ pub enum Request {
         back: Option<bool>,
     },
     MemoryAuto(Alone),
+    RelocateProject {
+        root: String,
+    },
+    RestoreProfile {
+        client: Client,
+        revision: String,
+    },
     RemoveAgent,
     UnlockVault {
         passphrase: String,

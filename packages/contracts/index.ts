@@ -631,6 +631,16 @@ export const Request = z.discriminatedUnion('op', [
     .strict(),
   /** A null icon restores the default. */
   z.object({ op: z.literal('setIcon'), ...ref, icon: AgentIcon.nullable() }).strict(),
+  /** Reconnect a missing project after the user chooses its new location. */
+  z.object({ op: z.literal('relocateProject'), ...ref, root: z.string().min(1).max(4096) }).strict(),
+  z
+    .object({
+      op: z.literal('restoreProfile'),
+      ...ref,
+      client: Client,
+      revision: z.string().regex(/^[0-9a-f]{64}$/),
+    })
+    .strict(),
   /** Takes a project out of the app. Its folder stays, and so do the sessions of the clients. */
   z.object({ op: z.literal('removeAgent'), ...ref }).strict(),
   z
@@ -753,8 +763,10 @@ export type Progress = {
   parts?: Record<string, PartState>
 }
 export type Follow = (now: Partial<Progress>) => void
+export type ProfileReview = { current: string; replacement: string; revision: string; backup: string }
 /** Requests answered without a snapshot. */
 export type Ask =
+  | { op: 'profileReview'; id: string; client: Client }
   | { op: 'progress' }
   /** `live` first asks the clients for their plan limits, unless that was minutes ago. It takes seconds. */
   | { op: 'usage'; live?: boolean }
@@ -784,6 +796,7 @@ export type AskReply = {
   ok: true
   data:
     | Unchanged
+    | ProfileReview
     | Progress[]
     | Usage
     | Live

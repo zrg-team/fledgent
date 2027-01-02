@@ -624,7 +624,11 @@ export function simulate(r: Request) {
       if (r.text) a.policy.instructions = r.text
       else delete a.policy.instructions
     }
-    if (r.op === 'install') a.profiles[r.client].state = 'ready'
+    if (r.op === 'relocateProject') {
+      a.root = r.root
+      a.folderGone = false
+    }
+    if (r.op === 'install' || r.op === 'restoreProfile') a.profiles[r.client].state = 'ready'
     if (r.op === 'rollback' && stack.length) {
       if (
         !a.settings.allowMoreSkills &&

@@ -1,6 +1,8 @@
 import type { Translated } from '../../types'
 
 export const preview: Translated<'preview'> = {
+  reviewEdit: 'Xem lại',
+  saveAffected: 'Lưu tất cả ({count})',
   changedResult: 'Kết quả này đã thay đổi.',
   compareVersions: 'So sánh phiên bản',
   openedVersion: 'Phiên bản đã mở',
@@ -26,6 +28,7 @@ export const preview: Translated<'preview'> = {
   trashConfirm: 'Chuyển “{name}” vào thùng rác?',
   trashFolder: 'Bao gồm tất cả tệp và thư mục bên trong.',
   saveFirst: 'Hãy lưu hoặc bỏ các chỉnh sửa trong mục này trước.',
+  renameTo: 'Đổi tên “{name}” thành “{target}”?',
   moveHere: 'Di chuyển “{name}” vào “{folder}”?',
   move: 'Di chuyển',
   projectRoot: 'Thư mục gốc của dự án',

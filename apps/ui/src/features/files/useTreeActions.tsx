@@ -24,6 +24,8 @@ import { useTreeDrag } from './useTreeDrag'
 
 export type TreeTools = {
   root: string
+  pick: (path: string) => void
+  saveDraft: (path: string) => Promise<void>
   copy: (text: string) => void
   fail: (error: unknown) => void
   terminal: (path: string) => void
@@ -62,15 +64,30 @@ export function useTreeActions(
     problem(undefined)
     name({ action, item })
   }
-  const protect = (path: string) => {
-    if ([...edited].some((key) => key === path || key.startsWith(path + '/')))
-      throw Error(t('preview.saveFirst'))
+  const affected = (path: string) =>
+    [...edited].filter((key) => key === path || key.startsWith(path + '/'))
+  const drafts = confirm ? affected(confirm.item.path) : []
+  async function saveDrafts() {
+    wait(true)
+    problem(undefined)
+    try {
+      for (const path of drafts) await tools.saveDraft(path)
+    } catch (e) {
+      problem(translateText(toText(e), t))
+    } finally {
+      wait(false)
+    }
   }
   async function apply(action: FileAction, item: Item, target?: string) {
     if (busy) return false
+    if ((action === 'move' || action === 'trash') && affected(item.path).length) {
+      name(undefined)
+      problem(undefined)
+      ask({ item, target })
+      return false
+    }
     wait(true)
     try {
-      if (action === 'move' || action === 'trash') protect(item.path)
       const result = await files.manage(id, action, item.path, target)
       if (action === 'reveal') return true
       const before = action === 'move' || action === 'trash' ? item.path : undefined
@@ -167,6 +184,8 @@ export function useTreeActions(
   const parent =
     naming && (naming.action === 'rename' ? folderOf(naming.item.path) : folderFor(naming.item))
   const moving = confirm?.target !== undefined
+  const renaming = confirm?.target !== undefined && fileOf(confirm.target) !== fileOf(confirm.item.path)
+  const confirmLabel = t(renaming ? 'preview.rename' : moving ? 'preview.move' : 'preview.trash')
   const controls = (
     <>
       {naming && (
@@ -296,22 +315,55 @@ export function useTreeActions(
       )}
       {confirm && (
         <Confirm
-          title={t(moving ? 'preview.move' : 'preview.trash')}
-          action={t(moving ? 'preview.move' : 'preview.trash')}
-          icon={moving ? FolderOpen : Trash2}
-          close={close}
+          title={confirmLabel}
+          action={confirmLabel}
+          icon={renaming ? Pencil : moving ? FolderOpen : Trash2}
+          close={() => {
+            if (!busy) close()
+          }}
+          disabled={busy || !!drafts.length}
           problem={error}
+          extra={
+            !!drafts.length && (
+              <button className="btn primary" disabled={busy} onClick={saveDrafts}>
+                {t('preview.saveAffected', { count: drafts.length })}
+              </button>
+            )
+          }
           run={() => apply(moving ? 'move' : 'trash', confirm.item, confirm.target)}
         >
           <p>
-            {confirm.target !== undefined
-              ? t('preview.moveHere', {
-                  name: confirm.item.path,
-                  folder: folderOf(confirm.target) || t('preview.projectRoot'),
-                })
-              : t('preview.trashConfirm', { name: confirm.item.path })}
+            {confirm.target === undefined
+              ? t('preview.trashConfirm', { name: confirm.item.path })
+              : renaming
+                ? t('preview.renameTo', { name: confirm.item.path, target: confirm.target })
+                : t('preview.moveHere', {
+                    name: confirm.item.path,
+                    folder: folderOf(confirm.target) || t('preview.projectRoot'),
+                  })}
           </p>
           {!moving && confirm.item.folder && <p>{t('preview.trashFolder')}</p>}
+          {!!drafts.length && (
+            <>
+              <p>{t('preview.saveFirst')}</p>
+              {drafts.map((path) => (
+                <div key={path} className="between">
+                  <code style={{ overflowWrap: 'anywhere' }}>{path}</code>
+                  <button
+                    className="btn small"
+                    disabled={busy}
+                    onClick={() => {
+                      close()
+                      tools.pick(path)
+                    }}
+                  >
+                    {t('preview.reviewEdit')}
+                  </button>
+                </div>
+              ))}
+              {error && <p role="alert">{error}</p>}
+            </>
+          )}
         </Confirm>
       )}
       {drag.hint}
