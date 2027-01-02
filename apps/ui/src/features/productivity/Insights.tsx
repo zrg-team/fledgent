@@ -1,10 +1,10 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { Client, View } from '@fledgent/contracts'
 import { ClientLogo } from '../../components/ClientLogo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { elapsed } from '../../lib/elapsed'
 import { names } from '../../lib/clients'
-import { running } from '../../services/api'
+import { useLast } from '../running/useWork'
 import { PageControls, usePage } from './PageControls'
 import { effort, signals } from './signals'
 
@@ -109,21 +109,8 @@ function Values({ client, labels, values }: { client: Client; labels: string[]; 
 
 function Recent({ id, focus }: { id: string; focus?: Client }) {
   const { t, fmt } = useI18n()
-  const [rows, set] = useState<ReturnType<typeof effort> | null>()
-  useEffect(() => {
-    let left = false
-    running.usual(id).then(
-      (result) => {
-        if (!left) set(effort(result.sessions))
-      },
-      () => {
-        if (!left) set(null)
-      },
-    )
-    return () => {
-      left = true
-    }
-  }, [id])
+  const { value, failed } = useLast(id)
+  const rows = useMemo(() => value && effort(value.sessions), [value])
   const labels = [
     t('common.client'),
     t('productivity.sampleSize'),
@@ -158,11 +145,11 @@ function Recent({ id, focus }: { id: string; focus?: Client }) {
       ) : (
         <small>
           {t(
-            rows === undefined
-              ? 'productivity.reading'
-              : rows === null
+            rows
+              ? 'productivity.noRecent'
+              : failed
                 ? 'productivity.unavailable'
-                : 'productivity.noRecent',
+                : 'productivity.reading',
           )}
         </small>
       )}

@@ -25,6 +25,7 @@ import type { BitScene } from './bitScene'
 import { countOf } from '../features/terminals/model'
 import { signOf } from '../features/terminals/own'
 import { useI18n } from '../i18n/I18nProvider'
+import { fetchKept } from '../lib/kept/kept'
 import { warm } from '../lib/part'
 import { keyName } from '../lib/keys'
 import { demo, standalone } from '../services/api'
@@ -153,6 +154,7 @@ export const SidePanel = memo(function SidePanel({
                   data-tip={collapsed ? a.name : undefined}
                   data-side="right"
                   title={collapsed ? undefined : a.root}
+                  onPointerEnter={() => fetchKept(a.id)}
                   onClick={() => app.swapTo(a.id)}
                 >
                   <AgentAvatar id={a.id} />

@@ -1,13 +1,28 @@
 import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+/**
+ * The page keeps answers of the app for its next start. Those of another version can look different, so
+ * they are only used while everything that says how answers look is the same.
+ */
+function answers() {
+  const sum = createHash('sha256')
+  for (const file of readdirSync('packages/contracts', { recursive: true }).sort())
+    if (file.endsWith('.ts') && !file.includes('node_modules'))
+      sum.update(file).update(readFileSync(path.join('packages/contracts', file)))
+  return sum.digest('hex').slice(0, 16)
+}
 const common = {
   entryPoints: { app: 'apps/ui/src/main.tsx' },
   bundle: true,
   // Readable code for measuring. It still has to be the fast version of React.
   minify: !process.env.PLAIN,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    answersForm: JSON.stringify(answers()),
+  },
   platform: 'browser',
   target: ['chrome110', 'safari16', 'firefox110'],
   legalComments: 'inline',

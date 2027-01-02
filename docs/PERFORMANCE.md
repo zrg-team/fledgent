@@ -67,6 +67,7 @@ A change that breaks one of these limits needs a reason or a fix. "ms/s" is proc
 | Pictures while a map is moved | 95 of 100 within 8.5 ms at 120 Hz | Reached on Overview, and on Running with up to 30 busy sessions for all but zooming and scrolling (94), see [Maps](#maps) (December 30) |
 | Window that is minimised or hidden | 0 requests, 0 pictures | 0.0 ms/s and 107 MB over 20 s |
 | Window with others over all of it | 0 pictures, one look at the sessions per minute | 0.0 ms/s for the page and graphics, was 165 (December 30, start page) |
+| Page that was open before, until its content | 150 ms | 31 to 132 ms (January 2, 2027), see [Kept answers](#kept-answers) |
 | Window after a click on the icon, in the colors of the page | 100 ms, nothing white | 40 to 60 ms (January 1, 2027), see [Start](#start) |
 | Cold page until the projects are visible | 500 ms | 637 ms with 12 projects and 720 sessions |
 | Background program until its first project list | 350 ms | 355 ms |
@@ -140,6 +141,32 @@ The page loads 1,168 KB of code before the first picture. It was 1,245 KB before
 - **Never fade in the page itself.** Chrome holds back its first picture while everything has `opacity: 0`, and it came after 1,240 to 1,490 ms. A curtain with the look of the frame lies above the page instead, and goes away.
 - **When no page comes,** the title bar of Windows is back after 10 seconds, so that the window can be moved and closed.
 - **On macOS and Linux,** the window only has the color of the frame from the start.
+
+### Kept answers
+
+Some questions take long with real projects: 0.5 s for the costs, 0.6 s for the finished sessions, 1.1 s for the sizes on the disk, and up to 3.3 s for the work of the last sessions. So a page shows the last answer at once and asks all the same. The new answer then takes its place. This is `useKept` in `lib/kept`. In the installed app, the answers are also there at the next start, in the IndexedDB of the page.
+
+Time from a click until the content is on the screen, median of 5 starts for each build in turns:
+
+| Page | Before | Now |
+| --- | --- | --- |
+| Storage | 956 ms | 132 ms |
+| Sessions of a project | 677 ms | 61 ms |
+| Cost of a project | 539 ms | 31 ms |
+| Memory of all projects | 246 ms | 94 ms |
+| Results | 231 ms | 36 ms |
+| Overview, Memory of a project | 87 and 56 ms | 87 and 68 ms, the same within what two runs differ |
+
+Measured on January 2, 2027 in a browser without a window, with 4 made-up projects and 240 sessions. Made-up data answers too fast, so each answer was held back for as long as it took with real projects. The very first time, every page waits as before. At rest nothing changed: the Overview takes 46 instead of 47 ms/s and Running 26 instead of 24, the work of the page alone, median of 7 runs each.
+
+- **Use it for what takes longer than about 100 ms.** Below that, the question itself is quick enough. Tasks, settings and the list of files take 30 to 60 ms and are not kept.
+- **Never keep what runs right now,** or whether something is allowed. A page would show work that ended long ago. Live sessions, terminals and containers always wait for their answer.
+- **`old` says that the answer is from the last time.** Use it where a wrong one would do harm: **Clean up** on Storage waits for the new sizes, and a finished session is listed only when it is known that nobody works in it.
+- **What somebody deletes has to go from there, too.** `forgetAfter` in `kept.ts` names the actions. A new kind of answer with the words of a session or a memory belongs in its lists, and in [Data and privacy](PRIVACY.md#kept-for-the-next-start).
+- **Answers of another version are not used.** `scripts/ui.mjs` makes a sum of everything in `packages/contracts`, and each answer is stored with it.
+- **Only what is new moves.** `components/Soft.tsx` fades in what says something else, and lets the rest glide to its place, in 220 ms. An answer that says the same draws nothing. With more than 80 changes, with reduced motion and in a covered window nothing moves.
+
+`tests/kept.browser.mjs` checks all of this with the real app in a made-up home.
 
 ### Lists and React
 
@@ -715,6 +742,7 @@ A change is finished when the app costs no more at rest than before. Go through 
 - [ ] `npm run eval pages` stays below 60 ms/s for each page with 100 projects.
 - [ ] A list that can have more than 100 rows uses `useRows`.
 - [ ] A large new part loads with `part()`, and `tests/page.test.mjs` passes.
+- [ ] An answer that takes longer than about 100 ms with real projects uses `useKept`, unless it is about what runs right now.
 - [ ] What an answer brings goes through `share()`, and what nobody waits for through `startTransition`.
 - [ ] After a click, the next picture comes within 50 ms, and no step takes longer than that.
 

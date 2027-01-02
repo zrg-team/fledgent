@@ -19,6 +19,7 @@ import { useTerminals, type Event } from '../features/terminals/useTerminals'
 import { outcomeOf as resultOf } from '../lib/evaluation'
 import { inField } from '../lib/fields'
 import { clientsHere, preferred } from '../lib/here'
+import { fetchKept, forgetAfter, sortOut } from '../lib/kept/kept'
 import { share } from '../lib/share'
 import { unseen } from '../lib/sight'
 import { foundHere } from '../lib/useClients'
@@ -159,6 +160,9 @@ export function useController() {
     const timer = setTimeout(() => keepCards(db.agents.map((a) => cardOf(a, t))), 1000)
     return () => clearTimeout(timer)
   }, [db.agents, !snapshot.mark])
+  useEffect(() => {
+    if (snapshot.mark) sortOut(snapshot.agents.map((a) => a.id))
+  }, [!snapshot.mark])
   // For the pages that are about the whole computer. All projects are told the same.
   useEffect(() => foundHere(snapshot.agents[0]?.available), [snapshot.agents[0]?.available])
   const index = Math.max(
@@ -274,6 +278,7 @@ export function useController() {
     })
   }
   function switchTo(next: string, to: Page = 'home', part = '') {
+    fetchKept(next)
     startTransition(() => {
       aimAgent(next)
       select(next)
@@ -377,6 +382,7 @@ export function useController() {
     try {
       const answer = quiet && r.op === 'list' ? await news(mark.current) : await ask(r)
       if (!answer) return true
+      forgetAfter(r.op, 'id' in r ? r.id : undefined)
       const { storage: done, memory: _, ...data } = answer
       // Nobody waits for the regular update, so what somebody does meanwhile goes first.
       if (quiet) startTransition(() => update(data))
@@ -531,6 +537,7 @@ export function useController() {
     // It has an answer of its own and changes no project, so nothing else has to wait for it.
     async remember(r, quiet) {
       const { memory, ...data } = await ask(r)
+      forgetAfter(r.op)
       update(data)
       reread()
       const done = memory!,

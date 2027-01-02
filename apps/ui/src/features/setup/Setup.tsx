@@ -47,7 +47,7 @@ export function Setup({
   close: () => void
 }) {
   const { t, locale } = useI18n()
-  const { machine, look: lookAround } = useMachine(),
+  const { machine, old, look: lookAround } = useMachine(),
     { folders, counts } = useFolders()
   // When first enabled, follow the Git checkbox until a folder is explicitly chosen.
   const [choice, setTasks] = useState<TaskLocation | undefined>({ mode: 'off' })
@@ -66,8 +66,8 @@ export function Setup({
     [getting, get] = useState<boolean>(),
     [got, have] = useState<Client>()
   useEffect(() => {
-    if (machine) get((old) => old ?? !machine.client)
-  }, [machine])
+    if (machine && !old) get((first) => first ?? !machine.client)
+  }, [machine, old])
   const rest = useRest(),
     lone = useLone(plan?.from ?? empty)
   const { agents } = ctx.db,

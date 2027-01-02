@@ -1,4 +1,3 @@
-import type { MemoryTidy } from '@fledgent/contracts'
 import { useEffect } from 'react'
 import { memory } from '../../../services/api'
 import { again, reread, useAnswer, useTurn } from '../store'
@@ -8,8 +7,9 @@ const soon = 1200
 
 /** What can be better in one place, or in all of them without one. `pace` is how soon it asks again. */
 export const useTidy = (place?: string, waiting = false, pace = again) =>
-  useAnswer<MemoryTidy>(
-    `tidy ${place ?? ''}`,
+  useAnswer(
+    'tidy',
+    place ?? '',
     (rev) => memory.tidy(place, rev),
     (value) => (waiting || value?.run ? soon : pace),
   )

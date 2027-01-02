@@ -1,7 +1,7 @@
-import type { Results, ResultSession } from '@fledgent/contracts'
+import type { ResultSession } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
-import { share } from '../../lib/share'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useKept } from '../../lib/kept/kept'
 import { unseen } from '../../lib/sight'
 import { useLocal } from '../../lib/useLocal'
 import { preview } from '../../services/api'
@@ -20,10 +20,11 @@ export function useResults(
   working: boolean,
   { session, follow = true }: { session?: ResultSession; follow?: boolean } = {},
 ) {
-  const of = [id, session?.client, session?.key].join()
-  const [state, set] = useState<{ of: string; results?: Results; problem?: Text }>({ of })
+  const part = session ? session.client + ':' + session.key : '',
+    of = id + part
+  const { value: found, old, keep } = useKept('results', id, part),
+    [failed, fail] = useState<{ of: string; problem: Text }>()
   const again = useRef<() => Promise<void>>(async () => {})
-  const { results: found, problem } = state.of === of ? state : {}
   const run = found?.run?.state
   const wait = run === 'starting' || run === 'installing' ? near : working ? often : rare
   useEffect(() => {
@@ -38,12 +39,13 @@ export function useResults(
       if (!unseen())
         try {
           const results = await preview.list(agent, session)
-          if (!stopped && mine === round)
-            startTransition(() => set((old) => share(old, { of, results })))
+          if (!stopped && mine === round) {
+            keep(results)
+            fail(undefined)
+          }
         } catch (e) {
           // The last list stays, with the reason why it stands still.
-          if (!stopped && mine === round)
-            set((old) => ({ ...(old.of === of ? old : { of }), problem: toText(e) }))
+          if (!stopped && mine === round) fail({ of, problem: toText(e) })
         }
       if (follow && !stopped && mine === round) timer = window.setTimeout(next, wait)
     }
@@ -60,5 +62,6 @@ export function useResults(
     }
   }, [of, wait, follow])
   const results = useLocal(found)
-  return { results, problem, refresh: useCallback(() => again.current(), []) }
+  const problem = failed?.of === of ? failed.problem : undefined
+  return { results, old, problem, refresh: useCallback(() => again.current(), []) }
 }

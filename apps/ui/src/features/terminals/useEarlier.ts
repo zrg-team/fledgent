@@ -1,6 +1,8 @@
 import type { SessionQuery, StoredSession } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { soften } from '../../components/Soft'
+import { useKept } from '../../lib/kept/kept'
 import { useLocal } from '../../lib/useLocal'
 import { storage } from '../../services/api'
 
@@ -32,23 +34,33 @@ export function useEarlier(which: Which, text: string, changed: string) {
     of = useRef(''),
     reading = useRef(false)
   const words = text.trim(),
-    wanted = nameOfWhich(which) + words
+    wanted = nameOfWhich(which) + words,
+    all = wanted === nameOfWhich({ agent: which.agent })
+  // Only the whole list is worth it. The next search is for something else.
+  const { value: kept, keep } = useKept('sessions', all ? (which.agent ?? '') : undefined)
   const read = useCallback(
     async (from: number, count: number) => {
       const mine = run.current
       reading.current = true
       try {
         const about = { ...which, text: words || undefined, own: true, sort: 'new' } as const
-        const { list, total } = await storage.sessions({ ...about, from, count })
+        const answer = await storage.sessions({ ...about, from, count }),
+          { list, total } = answer
         if (mine !== run.current) return
-        const old = of.current === wanted ? (now.current?.list ?? []) : []
+        const first = !now.current,
+          old = of.current === wanted ? (now.current?.list ?? []) : []
         of.current = wanted
         now.current = {
           of: wanted,
           list: from ? [...old.slice(0, from), ...list] : withRest(list, old, total),
           total,
         }
-        setFound(now.current)
+        startTransition(() => {
+          setFound(now.current)
+          // Those of the last time are still there.
+          if (first) soften()
+        })
+        if (!from) keep({ ...answer, list: list.slice(0, page) })
         fail('')
       } catch (e) {
         if (mine === run.current) fail(toText(e))
@@ -71,7 +83,16 @@ export function useEarlier(which: Which, text: string, changed: string) {
     const { list, total } = now.current ?? { list: [], total: 0 }
     if (of.current === wanted && list.length < total && !reading.current) void read(list.length, further)
   }, [read])
-  return { found: useLocal(found), current: found?.of === wanted, problem, more }
+  const last = useMemo(() => kept && { ...kept, of: wanted }, [kept, wanted]),
+    shown = found ?? last
+  return {
+    found: useLocal(shown),
+    /** It is from the last time. What was over then can go on now. */
+    old: !found && !!last,
+    current: shown?.of === wanted,
+    problem,
+    more,
+  }
 }
 
 /** The newest ones as they are now, and after them what was read before. The reader can be down there. */

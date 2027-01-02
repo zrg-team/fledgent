@@ -23,7 +23,7 @@ const { outputFiles } = await build({
       setup(build) {
         build.onResolve({ filter: /\/services\/api$/ }, ({ path }) => ({ path, namespace: 'sample' }))
         build.onLoad({ filter: /.*/, namespace: 'sample' }, () => ({
-          contents: 'export const running = {}',
+          contents: 'export const running = {}, demo = false, native = false',
         }))
       },
     },

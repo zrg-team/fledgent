@@ -1,6 +1,7 @@
 import type { Market, MarketNote, MarketPick, MarketView, Topic } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useEffect, useRef, useState } from 'react'
+import { latest, useKept } from '../../lib/kept/kept'
 import { useLocal } from '../../lib/useLocal'
 import { market, marketNotes } from '../../services/api'
 
@@ -11,17 +12,25 @@ const workers = 4
 export const keyOfPick = (x: MarketPick) => x.registry + ':' + x.id
 export type Notes = Record<string, MarketNote | null | undefined>
 type Search = { view: MarketView; topic?: Topic; query: string }
+/** They were downloaded and checked since the start, so nobody has to wait for them again. */
+const noted: Notes = {}
 
 /** One list of the market. What a card needs from the skill itself arrives later. */
 export function useMarket(agent: string, { view, topic, query }: Search) {
-  const [data, show] = useState<Market>(),
-    [problem, fail] = useState<Text>(''),
+  // What the page begins with is also there at the next start.
+  const part = view === 'popular' && !topic && !query ? '' : JSON.stringify([view, topic, query]),
+    { value, keep } = useKept('market', agent, part),
+    last = useRef(value)
+  // The old list stays until there is one for the new search.
+  const data = value ?? last.current
+  useEffect(() => void (last.current = data), [data])
+  const [problem, fail] = useState<Text>(''),
     [loading, wait] = useState(true),
     [filling, fill] = useState(false),
-    [notes, note] = useState<Notes>({}),
+    [notes, note] = useState(noted),
     [count, grow] = useState(page)
   const run = useRef(0),
-    asked = useRef(new Set<string>())
+    asked = useRef(new Set(Object.keys(noted)))
 
   async function load(size: number, fresh = false) {
     const mine = ++run.current
@@ -39,14 +48,16 @@ export function useMarket(agent: string, { view, topic, query }: Search) {
     try {
       let found = await market({ ...question, ...(fresh ? { fresh } : { first: true }) })
       if (mine !== run.current) return
-      show(found)
+      // Between a whole list and the next one, a part of it would only make the page jump.
+      const shows = !found.partial || !latest('market', agent, part)
+      if (shows) keep(found)
       wait(false)
-      void describe(found, mine)
+      if (shows) void describe(found, mine)
       if (!found.partial) return
       fill(true)
       found = await market(question)
       if (mine !== run.current) return
-      show(found)
+      keep(found)
       fill(false)
       await describe(found, mine)
     } catch (e) {
@@ -70,6 +81,7 @@ export function useMarket(agent: string, { view, topic, query }: Search) {
         // A card without a note says so. The rest of the list does not depend on it.
         const got = await marketNotes(picks).catch(() => [])
         const found = new Map(got.map((n) => [keyOfPick(n), n]))
+        for (const [key, n] of found) noted[key] = n
         note((old) => ({
           ...old,
           ...Object.fromEntries(picks.map((p) => [keyOfPick(p), found.get(keyOfPick(p)) ?? null])),
@@ -79,8 +91,9 @@ export function useMarket(agent: string, { view, topic, query }: Search) {
     await Promise.all(Array.from({ length: workers }, work))
   }
   useEffect(() => {
-    grow(page)
-    void load(page)
+    const size = Math.max(page, latest('market', agent, part)?.items.length ?? 0)
+    grow(size)
+    void load(size)
     return () => void run.current++
   }, [agent, view, topic, query])
 

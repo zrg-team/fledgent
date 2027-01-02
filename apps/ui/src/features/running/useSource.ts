@@ -1,6 +1,5 @@
-import type { LiveSource } from '@fledgent/contracts'
-import { startTransition, useCallback, useRef, useState } from 'react'
-import { share } from '../../lib/share'
+import { useCallback, useRef } from 'react'
+import { useKept } from '../../lib/kept/kept'
 import { useEvery } from '../../lib/useEvery'
 import { running } from '../../services/api'
 import type { Kept } from './model'
@@ -13,8 +12,7 @@ const far = 30000
  * again. The worktrees in which a session runs come first.
  */
 export function useSource(id: string, sessions: Kept[] | undefined) {
-  const [state, set] = useState<{ id: string; seen?: LiveSource }>({ id })
-  const seen = state.id === id ? state.seen : undefined
+  const { value: seen, keep } = useKept('source', id)
   const own = useRef<Parameters<typeof running.source>[1]>([])
   own.current = (sessions ?? [])
     .flatMap(({ client, key, tree, ended }) =>
@@ -24,7 +22,7 @@ export function useSource(id: string, sessions: Kept[] | undefined) {
   const look = useCallback(
     async (current: () => boolean) => {
       const seen = await running.source(id, own.current)
-      if (current()) startTransition(() => set((old) => share(old, { id, seen })))
+      if (current()) keep(seen)
     },
     [id],
   )

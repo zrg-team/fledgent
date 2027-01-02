@@ -19,7 +19,7 @@ import { useStorage } from './useStorage'
 export function Storage({ ctx }: { ctx: AppCtx }) {
   const { t, fmt } = useI18n()
   const figures = useStorage(ctx, true)
-  const { totals, parts, problem, load, reading } = figures
+  const { totals, parts, old, problem, load, reading } = figures
   const [cleaning, setCleaning] = useState(false)
   const rows = totals?.rows ?? []
   const list = rooms(rows, parts?.parts ?? [])
@@ -56,7 +56,8 @@ export function Storage({ ctx }: { ctx: AppCtx }) {
             main
             icon={BrushCleaning}
             name={free >= 1e6 ? t('storage.cleanSize', { size: sizeOf(fmt, free) }) : t('storage.clean')}
-            disabled={!parts || ctx.working}
+            // What can go is only known for sure after this look.
+            disabled={!parts || old || ctx.working}
             onClick={() => setCleaning(true)}
           />
         </div>

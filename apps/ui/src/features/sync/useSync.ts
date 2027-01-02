@@ -1,7 +1,8 @@
 import type { Guides, SyncLook } from '@fledgent/contracts'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
+import { useKept } from '../../lib/kept/kept'
 import { untilSeen } from '../../lib/sight'
 import { demo, syncLook } from '../../services/api'
 
@@ -14,7 +15,7 @@ const pause = 60000
  */
 export function useSync(id: string, version: number, guides?: Guides): SyncLook | undefined {
   const { t } = useI18n()
-  const [found, set] = useState<SyncLook & { id: string }>()
+  const { value: own, keep } = useKept('sync', id)
   useEffect(() => {
     if (!guides) return
     let stopped = false,
@@ -24,9 +25,8 @@ export function useSync(id: string, version: number, guides?: Guides): SyncLook 
       if (stopped || Date.now() - asked < pause) return
       asked = Date.now()
       try {
-        const next = { ...(await syncLook(id)), id }
-        // The same answer must not draw the map again.
-        if (!stopped) set((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next))
+        const next = await syncLook(id)
+        if (!stopped) keep(next)
       } catch {
         // An older service does not know the question. The page then says nothing about it.
       }
@@ -39,6 +39,5 @@ export function useSync(id: string, version: number, guides?: Guides): SyncLook 
       window.removeEventListener('focus', back)
     }
   }, [id, version, guides])
-  const own = found?.id === id ? found : undefined
   return useMemo(() => (own && demo ? localizeSample(own, t) : own), [own, t])
 }

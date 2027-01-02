@@ -1,7 +1,7 @@
 import type { AgentTerminal, Results } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import { AppWindow, FileCheck } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Notice } from '../../components/Notice'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -21,7 +21,7 @@ export function Preview({ ctx }: { ctx: Ctx }) {
   const { t } = useI18n()
   const { a } = ctx
   const sessions = listeners(ctx.terminals.list, a.id)
-  const { results, problem, refresh } = useResults(
+  const { results, old, problem, refresh } = useResults(
     a.id,
     sessions.some((x) => moodOf(x) === 'working'),
   )
@@ -55,31 +55,39 @@ export function Preview({ ctx }: { ctx: Ctx }) {
         </span>
       </div>
     )
-  return <Found key={a.id} {...{ ctx, sessions, results, refresh, since }} />
+  return <Found key={a.id} {...{ ctx, sessions, results, old, refresh, since }} />
 }
 
 function Found({
   ctx,
   sessions,
   results,
+  old,
   refresh,
   since,
 }: {
   ctx: Ctx
   sessions: AgentTerminal[]
   results: Results
+  /** They are those of the last time, and a newer one can come first. */
+  old: boolean
   refresh: () => Promise<void>
   since: number
 }) {
   const { files, site, run } = results
   const page = useRef<HTMLDivElement>(null),
     narrow = useNarrow(page, wide)
-  const [chosen, choose] = useState<string>(() =>
-      (ctx.tab === website && site) || files.some((x) => x.path === ctx.tab)
-        ? ctx.tab
-        : (firstOf(results) ?? ''),
-    ),
-    [hidden, hide] = useState(false)
+  const first = () =>
+    (ctx.tab === website && site) || files.some((x) => x.path === ctx.tab)
+      ? ctx.tab
+      : (firstOf(results) ?? '')
+  const [chosen, choose] = useState(first),
+    [hidden, hide] = useState(false),
+    /** Somebody has chosen it, so it stays. */
+    picked = useRef(false)
+  useEffect(() => {
+    if (!old && !picked.current) choose(first())
+  }, [old])
   const current = files.find((x) => x.path === chosen)
   const retained = useRef(current)
   if (current) retained.current = current
@@ -90,6 +98,7 @@ function Found({
       results={results}
       chosen={chosen}
       choose={(path) => {
+        picked.current = true
         choose(path)
         done?.()
       }}

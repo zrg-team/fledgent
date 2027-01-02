@@ -1,6 +1,7 @@
 import type { Nearby } from '@fledgent/contracts'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { useKept } from '../../lib/kept/kept'
 import { nearby } from '../../services/api'
 
 /**
@@ -8,18 +9,20 @@ import { nearby } from '../../services/api'
  * there. Without one, the page only leaves them out.
  */
 export function useNearby({ a }: Ctx): Nearby[] | undefined {
-  const [found, show] = useState<{ id: string; list: Nearby[] }>()
+  const { value: known, keep } = useKept('nearby', a.id),
+    [failed, fail] = useState('')
   const sources = a.documents?.sources.map((s) => s.path) ?? []
   useEffect(() => {
     let left = false
-    const keep = (list: Nearby[]) => {
-      if (!left) show({ id: a.id, list })
-    }
-    nearby(a.id).then(keep, () => keep([]))
+    nearby(a.id).then(
+      (list) => !left && keep(list),
+      () => !left && fail(a.id),
+    )
     return () => {
       left = true
     }
   }, [a.id, sources.join('\n')])
   // One that was added a moment ago is gone at once.
-  return found?.id === a.id ? found.list.filter((n) => !sources.includes(n.path)) : undefined
+  const list = known ?? (failed === a.id ? [] : undefined)
+  return list?.filter((n) => !sources.includes(n.path))
 }

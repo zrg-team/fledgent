@@ -1,6 +1,7 @@
 import { maxLive, type LiveDone, type LiveOf, type LiveWorks } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { startTransition, useEffect, useMemo, useState } from 'react'
+import { useKept } from '../../lib/kept/kept'
 import { share } from '../../lib/share'
 import { unseen } from '../../lib/sight'
 import { useSame, useShared } from '../../lib/useSteady'
@@ -160,17 +161,23 @@ export function useWorkRecords(id: string, asked: LiveOf[], visible: readonly st
 
 /** What is usual in a project. Undefined until it is known. */
 export function useUsual(id: string): Usual | undefined {
-  const [state, set] = useState<{ id: string; usual: Usual }>()
+  const { value, failed } = useLast(id)
+  return useMemo(() => (value || failed ? usualOf(value?.sessions ?? []) : undefined), [value, failed])
+}
+
+/** The work in the last sessions. All of their logs are read for that, which can take seconds. */
+export function useLast(id: string) {
+  const { value, keep } = useKept('usual', id),
+    [failed, fail] = useState('')
   useEffect(() => {
     let left = false
-    const keep = (usual: Usual) => !left && set({ id, usual })
     running.usual(id).then(
-      (last) => keep(usualOf(last.sessions)),
-      () => keep(usualOf([])),
+      (last) => !left && keep(last),
+      () => !left && fail(id),
     )
     return () => {
       left = true
     }
   }, [id])
-  return state?.id === id ? state.usual : undefined
+  return { value, failed: failed === id }
 }

@@ -182,9 +182,12 @@ export function SessionList({
     // Until the other windows were looked at, one that runs could belong to them.
     () =>
       earlier.found?.list.filter(
-        (s) => !above.has(keyOf(s)) && (!s.runs || outside.ready) && fits(factsStored(s)),
+        (s) =>
+          !above.has(keyOf(s)) &&
+          (earlier.old ? outside.ready && terminals.ready : !s.runs || outside.ready) &&
+          fits(factsStored(s)),
       ),
-    [earlier.found, above, outside.ready, fits],
+    [earlier.found, earlier.old, above, outside.ready, terminals.ready, fits],
   )
   const over = useMemo(() => doneOf(ended, old, words, names), [ended, old, words, names])
   const days = useMemo(() => daysOf(over, !searched), [over, searched])

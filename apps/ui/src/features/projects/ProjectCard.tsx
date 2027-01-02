@@ -17,6 +17,7 @@ import { Popover } from '../../components/Popover'
 import { Signal } from '../../components/Signal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { roughly } from '../../lib/elapsed'
+import { fetchKept } from '../../lib/kept/kept'
 import { useMoment } from '../../lib/useSecond'
 import { preview } from '../../services/api'
 import { AgentAvatar, useAgentColor } from '../agents/AgentAvatars'
@@ -61,6 +62,7 @@ export function ProjectCard({
     <article
       className="card project"
       style={{ '--c': useAgentColor(a.id) } as CSSProperties}
+      onPointerEnter={() => fetchKept(a.id)}
       onPointerMove={shine}
     >
       {/* It lies below everything else, so the whole card opens the project. */}

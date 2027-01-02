@@ -3,6 +3,7 @@ import { App } from './app/App'
 import { waitInFrame } from './app/useOpening'
 import { firstTexts, I18nProvider } from './i18n/I18nProvider'
 import { calmDown } from './lib/calm'
+import { fetchKept } from './lib/kept/kept'
 import { mac } from './lib/keys'
 import { orAnew } from './lib/part'
 import { watchSight } from './lib/sight'
@@ -21,6 +22,8 @@ document.documentElement.toggleAttribute('data-mac', mac)
 // every page and as small as a figure, so they share its pictures. On the map of what runs, the most
 // things move at once, and the light on a line makes the browser draw the whole diagram.
 watchSight()
+// The pages of the main menu. Those of a project follow when somebody points at it.
+fetchKept('')
 calmDown({ free: '.cover', figures: '.avatar, .bit, .beat, .dot, .slWho', crowd: '.rnBoard, .rnLive' })
 async function start() {
   await Promise.all([firstTexts(), prepare(), frame])

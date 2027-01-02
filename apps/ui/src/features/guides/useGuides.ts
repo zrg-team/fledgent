@@ -2,16 +2,19 @@ import type { Guides } from '@fledgent/contracts'
 import { useEffect, useMemo, useState } from 'react'
 import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
+import { useKept } from '../../lib/kept/kept'
 import { unseen } from '../../lib/sight'
 import { demo, guides } from '../../services/api'
 
 /** The files can change at any time, also outside of the app. */
 const again = 15000
 
+const nothing: Guides = { files: [], without: [] }
+
 /** The files that the clients read in the project. Nothing until the first answer. */
 export function useGuides(id: string, version: number, project = false): Guides | undefined {
   const { t } = useI18n()
-  const [found, set] = useState<Guides & { id: string }>()
+  const { value: found, keep } = useKept('guides', id, project ? 'project' : 'files')
   const [failed, fail] = useState('')
 
   useEffect(() => {
@@ -22,9 +25,7 @@ export function useGuides(id: string, version: number, project = false): Guides 
         .then((next) => {
           if (stopped) return
           fail('')
-          // The same answer must not draw the map again.
-          const now = { ...next, id }
-          set((old) => (JSON.stringify(old) === JSON.stringify(now) ? old : now))
+          keep(next)
         })
         // An older service does not know the question. The map then has only the own text.
         .catch(() => {
@@ -40,6 +41,6 @@ export function useGuides(id: string, version: number, project = false): Guides 
       window.removeEventListener('focus', look)
     }
   }, [id, version, project])
-  const own = found?.id === id ? found : failed === id ? { files: [], without: [] } : undefined
+  const own = found ?? (failed === id ? nothing : undefined)
   return useMemo(() => (own && demo ? localizeSample(own, t) : own), [own, t])
 }

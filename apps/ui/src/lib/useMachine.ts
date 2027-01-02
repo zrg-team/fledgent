@@ -1,21 +1,19 @@
-import type { Machine } from '@fledgent/contracts'
 import { useEffect, useState } from 'react'
 import { machineInfo } from '../services/api'
+import { useKept } from './kept/kept'
 import { foundHere } from './useClients'
-
-/** Kept while the app is open, so the next page does not start with question marks. */
-let known: Machine | undefined
 
 /** What is installed on this computer. It is looked at again every time a page needs it. */
 export function useMachine() {
-  const [machine, show] = useState(known),
+  // The page does not start with question marks. `old`: something can have been installed since then.
+  const { value: machine, old, keep } = useKept('machine', ''),
     [looking, wait] = useState(false)
   async function look() {
     wait(true)
     try {
-      known = await machineInfo()
-      show(known)
-      foundHere(known.clients)
+      const now = await machineInfo()
+      keep(now)
+      foundHere(now.clients)
     } catch {
       // Unknown stays unknown. The page says so, and "Check again" is there.
     } finally {
@@ -23,5 +21,5 @@ export function useMachine() {
     }
   }
   useEffect(() => void look(), [])
-  return { machine, looking, look: () => void look() }
+  return { machine, old, looking, look: () => void look() }
 }

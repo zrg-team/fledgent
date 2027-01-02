@@ -1,6 +1,7 @@
-import type { MemoryHits, MemoryHome, MemoryPage } from '@fledgent/contracts'
+import type { MemoryHits } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { keep, latest, useKept, type Answers } from '../../lib/kept/kept'
 import { useEvery } from '../../lib/useEvery'
 import { useLocal } from '../../lib/useLocal'
 import { memory } from '../../services/api'
@@ -13,8 +14,6 @@ const typing = 110
 /** So many of them are shown, the best first. */
 const all = 200
 
-/** The last answers. A page that was open before is there at once, and then brought up to date. */
-const known = new Map<string, { rev: string }>()
 const problems = new Map<string, Text>()
 let turn = 0
 const listeners = new Set<() => void>()
@@ -43,38 +42,41 @@ export function askFor(what?: Asked) {
 }
 export const useAsked = () => useSyncExternalStore(listen, () => asked)
 
-export function useAnswer<T extends { rev: string }>(
-  key: string | undefined,
-  ask: (rev?: string) => Promise<T | null>,
+/** What is known about a place, or with '' about all of them, and then what is new there. */
+export function useAnswer<K extends 'home' | 'place' | 'tidy'>(
+  kind: K,
+  place: string | undefined,
+  ask: (rev?: string) => Promise<Answers[K] | null>,
   /** How soon it is asked again, for an answer that changes faster than others. */
-  pace: (value?: T) => number = () => again,
+  pace: (value?: Answers[K]) => number = () => again,
 ) {
-  const now = useTurn()
-  const get = () => (key === undefined ? undefined : known.get(key))
-  const value = useSyncExternalStore(listen, get) as T | undefined
-  const problem = useSyncExternalStore(listen, () => (key === undefined ? undefined : problems.get(key)))
-  useEvery(key === undefined ? 0 : pace(value), `${key} ${now}`, async (current) => {
-    if (key === undefined) return
+  const now = useTurn(),
+    key = `${kind} ${place}`
+  const { value, old } = useKept(kind, place)
+  const problem = useSyncExternalStore(listen, () => problems.get(key))
+  useEvery(place === undefined ? 0 : pace(value), `${key} ${now}`, async (current) => {
+    if (place === undefined) return
     try {
-      const next = await ask(known.get(key)?.rev)
+      const last = latest(kind, place),
+        next = (await ask(last?.rev)) ?? last
       if (!current()) return
-      if (!next && !problems.has(key)) return
-      if (next) known.set(key, next)
-      problems.delete(key)
+      if (next) keep(kind, place, next)
+      if (!problems.delete(key)) return
     } catch (e) {
       if (!current()) return
       problems.set(key, toText(e))
     }
     tellAll()
   })
-  return { value: useLocal(value), problem: value ? undefined : problem }
+  return { value: useLocal(value), problem: value && !old ? undefined : problem }
 }
 
 /** Every place where something is remembered. Nothing is asked while nobody `needs` it. */
-export const useHome = (needs = true) => useAnswer<MemoryHome>(needs ? '' : undefined, memory.home)
+export const useHome = (needs = true) => useAnswer('home', needs ? '' : undefined, memory.home)
 /** Everything in one place, or in all of them `together`. Without an ID nothing is asked. */
 export const usePlace = (id: string | undefined, pace = again) =>
-  useAnswer<MemoryPage>(
+  useAnswer(
+    'place',
     id,
     (rev) => memory.place(id === together ? undefined : id, rev),
     () => pace,

@@ -2,6 +2,7 @@ import type { TeamSessions } from '@fledgent/contracts'
 import { toText, type Text } from '@fledgent/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { useKept } from '../../lib/kept/kept'
 import { useLocal } from '../../lib/useLocal'
 import { useShared } from '../../lib/useSteady'
 import { want } from '../../lib/wanted'
@@ -9,8 +10,6 @@ import { storage } from '../../services/api'
 import { openSession } from '../search/open'
 import { goesOn, sessionsOf, type MemberSession, type Sessions } from './sessions'
 
-/** What was read of each project, so that its page is complete at once the next time. */
-const known = new Map<string, { all: TeamSessions; listed: string }>()
 const nothing: TeamSessions = {}
 /** Cards and panels show fewer. Some of these can have the same title. */
 const each = 8
@@ -20,7 +19,8 @@ const each = 8
  * on the disk. `team` says whether it has members. Without them there is nothing to ask for.
  */
 export function useSessions({ a, terminals, outside }: Ctx, team: boolean) {
-  const [, changed] = useState(0),
+  const { value: all, keep } = useKept('team', team ? a.id : undefined),
+    [told, tell] = useState(''),
     [problem, fail] = useState<Text>('')
   // One that is taken out of the list is only on the disk after that.
   const listed = terminals.list
@@ -35,8 +35,8 @@ export function useSessions({ a, terminals, outside }: Ctx, team: boolean) {
       .team(a.id, each)
       .then((all) => {
         if (gone) return
-        known.set(a.id, { all, listed })
-        changed((n) => n + 1)
+        keep(all)
+        tell(a.id + listed)
         fail('')
       })
       .catch((e: unknown) => {
@@ -45,10 +45,9 @@ export function useSessions({ a, terminals, outside }: Ctx, team: boolean) {
     return () => {
       gone = true
     }
-  }, [a.id])
+  }, [a.id, team])
   useEffect(() => (team ? read() : undefined), [read, listed, team])
-  const last = known.get(a.id)
-  const stored = useLocal(last?.all)
+  const stored = useLocal(all)
   const latest = useShared(
     useMemo(
       () => sessionsOf(a.id, terminals.list, outside.list, stored ?? nothing),
@@ -57,7 +56,7 @@ export function useSessions({ a, terminals, outside }: Ctx, team: boolean) {
   )
   // A session whose terminal is closed stays where it is until the disk has told of it.
   const shown = useRef<{ id: string; of: Sessions }>(undefined)
-  if (last?.listed === listed || problem || shown.current?.id !== a.id)
+  if (told === a.id + listed || problem || shown.current?.id !== a.id)
     shown.current = { id: a.id, of: latest }
   return { of: shown.current.of, problem, read: read as () => void }
 }

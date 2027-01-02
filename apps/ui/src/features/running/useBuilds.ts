@@ -1,7 +1,6 @@
-import type { LiveBuilds } from '@fledgent/contracts'
-import { startTransition, useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { running } from '../../services/api'
-import { share } from '../../lib/share'
+import { useKept } from '../../lib/kept/kept'
 import { useEvery } from '../../lib/useEvery'
 import { hasBuilds } from './builds'
 
@@ -14,12 +13,11 @@ const far = 30000
  */
 export function useBuilds(id: string, on: boolean) {
   const about = id + on
-  const [state, set] = useState<{ about: string; seen?: LiveBuilds }>({ about })
-  const seen = state.about === about ? state.seen : undefined
+  const { value: seen, keep } = useKept('builds', id, String(on))
   const look = useCallback(
     async (current: () => boolean) => {
       const seen = await running.builds(id)
-      if (current()) startTransition(() => set((old) => share(old, { about, seen })))
+      if (current()) keep(seen)
     },
     [id, about],
   )

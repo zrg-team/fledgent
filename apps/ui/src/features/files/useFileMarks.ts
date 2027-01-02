@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useKept } from '../../lib/kept/kept'
 import { unseen } from '../../lib/sight'
 import { demo, files } from '../../services/api'
 import { fileMarks } from './status'
 
 /** Git must never hold up the first listing, or run once per expanded folder. */
 export function useFileMarks(id: string, hidden: boolean, revision: number) {
-  const [marks, set] = useState(() => fileMarks([]))
+  const { value, keep } = useKept('marks', id)
   useEffect(() => {
     if (hidden) return
     let left = false,
@@ -18,9 +19,9 @@ export function useFileMarks(id: string, hidden: boolean, revision: number) {
       const start = performance.now()
       try {
         const items = await files.status(id)
-        if (!left) set(() => fileMarks(items))
+        if (!left) keep(items)
       } catch {
-        if (!left) set(() => fileMarks([]))
+        if (!left) keep([])
       } finally {
         busy = false
         if (!left && !demo)
@@ -37,5 +38,5 @@ export function useFileMarks(id: string, hidden: boolean, revision: number) {
       window.removeEventListener('focus', read)
     }
   }, [id, hidden, revision])
-  return marks
+  return useMemo(() => fileMarks(value ?? []), [value])
 }

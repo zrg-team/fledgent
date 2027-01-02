@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Soft } from '../components/Soft'
 import { Tips } from '../components/Tips'
 import { IconDialog } from '../features/agents/IconDialog'
 import { LearnResult } from '../features/result/LearnResult'
@@ -55,7 +56,7 @@ export function App() {
       <AppIcons app={app} live={live.problem ? undefined : live.live}>
         <div className="frame">
           <WindowBar />
-          <div className="stage">
+          <Soft>
             {app.adding ? (
               <Setup ctx={ctx} back={app.adding.id} error={onPage} close={app.stopAdding} />
             ) : isMain(page) || !a ? (
@@ -82,7 +83,7 @@ export function App() {
                 error={onPage}
               />
             )}
-          </div>
+          </Soft>
         </div>
         {app.searching && <Search app={app} close={() => app.setSearching(false)} />}
         {editingIcon && (

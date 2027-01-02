@@ -16,9 +16,10 @@ import type { AppCtx } from '../../app/context'
 import { Chip } from '../../components/Chip'
 import { Logo } from '../../components/Logo'
 import { Notice } from '../../components/Notice'
-import { localizeSample } from '../../demo/localize'
 import { useI18n } from '../../i18n/I18nProvider'
-import { demo, storage } from '../../services/api'
+import { useKept } from '../../lib/kept/kept'
+import { useLocal } from '../../lib/useLocal'
+import { storage } from '../../services/api'
 import { ConfirmRemove } from './ConfirmRemove'
 import { pick, pickAll, type Picked, placeOf, sizeOf } from './model'
 
@@ -42,12 +43,15 @@ export function SessionTable({
   const { t, fmt } = useI18n()
   const [sort, setSort] = useState<Sort>('size'),
     [from, setFrom] = useState(0),
-    [found, setFound] = useState<StoredPage>(),
+    [read, setRead] = useState<StoredPage>(),
     [problem, fail] = useState<Text>(''),
     [picked, setPicked] = useState<Picked>(),
     [removing, setRemoving] = useState<Picked>()
   const top = useRef<HTMLDivElement>(null)
-  const about = JSON.stringify(filter)
+  const about = JSON.stringify(filter),
+    { agent } = filter,
+    first = about === JSON.stringify({ agent }) && sort === 'size' && !from
+  const { value: kept, keep } = useKept('largest', first ? (agent ?? '') : undefined)
   // Letters that are typed fast ask only once.
   const typed = useRef(filter.text)
   useEffect(() => {
@@ -67,11 +71,12 @@ export function SessionTable({
             // The last page can be gone after a change.
             if (!page.list.length && page.total)
               return setFrom(Math.floor((page.total - 1) / size) * size)
-            setFound(demo ? localizeSample(page, t) : page)
+            setRead(page)
+            if (first) keep(page)
             fail('')
           })
           .catch((e) => current && fail(toText(e))),
-      found ? 90 : 0,
+      read ? 90 : 0,
     )
     return () => {
       current = false
@@ -79,6 +84,7 @@ export function SessionTable({
     }
   }, [about, sort, from, changed])
 
+  const found = useLocal(kept ?? read)
   const list = found?.list ?? [],
     total = found?.total ?? 0,
     free = list.filter((s) => !s.runs)
