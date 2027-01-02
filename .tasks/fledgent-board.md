@@ -18,8 +18,18 @@ tag-colors:
   idea: "#0d6e44"
   bug: rose
 card-order:
+  - t-057.md
+  - t-056.md
+  - t-055.md
+  - t-054.md
+  - t-053.md
+  - t-052.md
+  - t-051.md
+  - t-050.md
+  - t-049.md
+  - t-048.md
+  - t-047.md
   - t-045.md
-  - t-044.md
   - t-043.md
   - t-042.md
   - t-041.md
@@ -31,6 +41,7 @@ card-order:
   - t-035.md
   - t-032.md
   - t-026.md
+  - t-044.md
   - t-031.md
   - t-030.md
   - t-033.md
