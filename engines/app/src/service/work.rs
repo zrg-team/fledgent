@@ -1,13 +1,16 @@
 //! What somebody works on one by one in a project: its pictures, its videos or its texts, each with its
 //! versions. A message about one of them keeps the version and the place that were on the screen, and its
-//! answer says what came of it. Nothing here writes into the project, except for the way back.
+//! answer says what came of it. Nothing here writes into the folder of the project, except for the way back.
+//!
+//! Everything that the user decides here is in files: the versions are files of the project, `project.json`
+//! says which of them is approved, and the chat keeps what each message was about.
 use super::{
     asks::ResultSession,
     preview::files::{end_of, kind_of, text_of, within, Found, Kind as Shown},
     Service,
 };
 use crate::{
-    contracts::ALL,
+    contracts::{limit, ALL},
     fault,
     fault::Res,
     helpers::{ask, fields},
@@ -15,13 +18,21 @@ use crate::{
     paths::join,
     project::hash,
     store::Store,
-    types::{now, Agent},
+    types::{Agent, ApprovedWork},
 };
 use fledgent_js as js;
-use rusqlite::{params, OptionalExtension};
+use parking_lot::Mutex;
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::HashMap, fs, path::PathBuf, time::UNIX_EPOCH};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{ErrorKind, Read},
+    path::PathBuf,
+    time::UNIX_EPOCH,
+};
 
 /// The main agent of a project in a chat about a work, see `packages/contracts/team.ts`.
 pub(crate) const MAIN: &str = "_main";
@@ -97,7 +108,6 @@ pub struct Version {
 #[derive(Serialize, Debug, PartialEq)]
 struct Approved {
     file: String,
-    at: i64,
     same: bool,
 }
 #[derive(Serialize, Debug, PartialEq)]
@@ -154,29 +164,98 @@ fn found(world: &World, root: &str, kind: Kind) -> Res<Vec<Item>> {
     }
     Ok(grouped(files))
 }
-/// Adds what the user has approved.
-fn marked(s: &Store, project: &str, items: &mut [Item]) -> Res<()> {
-    let rows =
-        s.rows("SELECT item,file,stamp,at FROM work_approved WHERE agent=?", [project], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                (r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?),
-            ))
-        })?;
-    let mut all: HashMap<String, (String, String, i64)> = rows.into_iter().collect();
-    for item in items {
-        let Some((file, was, at)) = all.remove(&item.key) else { continue };
-        let Some(version) = item.versions.iter().find(|v| v.file == file) else { continue };
-        item.approved = Some(Approved { file, at, same: version.stamp == was });
+/// What is in files that were approved and have another time by now, such as after a checkout. Each is read
+/// once, by its place and its stamp.
+#[derive(Default)]
+pub(super) struct Sums(Mutex<HashMap<String, String>>);
+impl Sums {
+    fn of(&self, kind: Kind, file: &str, stamp: &str) -> Res<String> {
+        let key = format!("{stamp} {file}");
+        if let Some(sum) = self.0.lock().get(&key) {
+            return Ok(sum.clone());
+        }
+        let sum = sum(kind, file)?;
+        let mut all = self.0.lock();
+        if all.len() >= limit("maxApproved") {
+            all.clear();
+        }
+        all.insert(key, sum.clone());
+        Ok(sum)
     }
-    Ok(())
+}
+/// The same on every computer. Source control can change the ends of the lines of a text, so they do not
+/// count there.
+fn sum(kind: Kind, file: &str) -> Res<String> {
+    if kind == Kind::Text {
+        let text = fs::read(file)?;
+        let ends = |n: usize| text[n] == b'\r' && text.get(n + 1) == Some(&b'\n');
+        return Ok(hash(
+            (0..text.len()).filter(|n| !ends(*n)).map(|n| text[n]).collect::<Vec<_>>(),
+        ));
+    }
+    let (mut from, mut sum) = (fs::File::open(file)?, Sha256::new());
+    let mut part = vec![0; 1 << 20];
+    loop {
+        match from.read(&mut part) {
+            Ok(0) => return Ok(crate::home::hex(&sum.finalize())),
+            Ok(n) => sum.update(&part[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+/// Adds what the user has approved. A file that says something else than then is marked as changed. When
+/// two people have approved different versions of one work, the later version counts.
+fn marked(app: &Service, a: &Agent, kind: Kind, items: &mut [Item]) {
+    for own in a.approved.iter().flatten() {
+        let key = name_of(&own.file).key;
+        let Some(item) = items.iter_mut().find(|x| x.key == key) else { continue };
+        let at = |file: &str| item.versions.iter().position(|v| v.file == file);
+        let Some(place) = at(&own.file) else { continue };
+        if item.approved.as_ref().is_some_and(|other| at(&other.file) > Some(place)) {
+            continue;
+        }
+        let version = &item.versions[place];
+        let size = |stamp: &str| stamp.rsplit('-').next().map(str::to_owned);
+        let same = match &own.stamp {
+            Some(was) if *was == version.stamp => true,
+            // No need to read a large file again and again while it is written.
+            Some(was) if kind != Kind::Text && size(was) != size(&version.stamp) => false,
+            _ => within(&a.root, &own.file)
+                .and_then(|found| app.sums.of(kind, &found.file, &version.stamp).ok())
+                .is_some_and(|sum| sum == own.sha256),
+        };
+        item.approved = Some(Approved { file: own.file.clone(), same });
+    }
 }
 fn look(app: &Service, a: &Agent, kind: Kind) -> Res<List> {
     let mut items = found(&app.world, &a.root, kind)?;
     let more = items.len().saturating_sub(LISTED);
     items.truncate(LISTED);
-    marked(&*app.pool.get()?, &a.id, &mut items)?;
+    marked(app, a, kind, &mut items);
     Ok(List { items, more })
+}
+/// Keeps in the project which version of a work counts, and so in its `project.json`. Without a version
+/// it is none.
+fn approve(app: &Service, a: &Agent, item: &str, own: Option<ApprovedWork>) -> Res<Agent> {
+    let (a, ()) = app.pool.get()?.commit(&a.id, |x| {
+        let all = x.approved.get_or_insert_default();
+        all.retain(|other| name_of(&other.file).key != item);
+        if let Some(own) = own {
+            let most = limit("maxApproved");
+            if all.len() >= most {
+                return Err(fault!("workFull", count = most));
+            }
+            // In the order of their paths, so that two people who approve something rarely meet.
+            let at = all.iter().position(|other| other.file > own.file).unwrap_or(all.len());
+            all.insert(at, own);
+        }
+        if all.is_empty() {
+            x.approved = None;
+        }
+        Ok(())
+    })?;
+    Ok(a)
 }
 /// A version as the user has it on the screen. Nothing that changed meanwhile goes along unseen.
 fn seen(root: &str, item: &str, file: &str, was: &str) -> Res<Found> {
@@ -192,28 +271,18 @@ pub(super) fn request(app: &Service, a: &Agent, q: WorkAsk) -> Res<Value> {
     match q {
         WorkAsk::WorkLook { kind } => Ok(serde_json::to_value(look(app, a, kind)?)?),
         WorkAsk::WorkApprove { kind, item, file, stamp, on } => {
-            {
-                let s = app.pool.get()?;
-                if on {
+            let own = match on {
+                false => None,
+                true => {
+                    js::ensure(Kind::of(&file) == Some(kind))?;
+                    let sha256 = sum(kind, &seen(&a.root, &item, &file, &stamp)?.file)?;
+                    // Somebody can have written it while it was read.
                     seen(&a.root, &item, &file, &stamp)?;
-                    s.sql(
-                        "INSERT INTO work_approved(agent,item,file,stamp,at) VALUES(?,?,?,?,?)
-                         ON CONFLICT(agent,item) DO UPDATE SET
-                         file=excluded.file,stamp=excluded.stamp,at=excluded.at",
-                    )?
-                    .execute(params![
-                        a.id,
-                        item,
-                        file,
-                        stamp,
-                        now() as i64
-                    ])?;
-                } else {
-                    s.sql("DELETE FROM work_approved WHERE agent=? AND item=?")?
-                        .execute([&a.id, &item])?;
+                    Some(ApprovedWork { file, sha256, stamp: Some(stamp) })
                 }
-            }
-            let all = look(app, a, kind)?.items;
+            };
+            let a = approve(app, a, &item, own)?;
+            let all = look(app, &a, kind)?.items;
             Ok(json!(all.into_iter().find(|x| x.key == item).ok_or_else(|| fault!("workGone"))?))
         }
         WorkAsk::WorkBack { key } => Ok(json!(back(app, a, &key)?)),
@@ -258,12 +327,17 @@ pub(crate) struct About {
     pub kept: bool,
 }
 
+/// The private folder of the project, and not the one with its files: nobody else needs these copies.
 fn folder(s: &Store, project: &str) -> PathBuf {
-    PathBuf::from(&s.dir).join("teams").join(project).join("work")
+    crate::written::place(&s.dir, project).private().join("copies")
 }
+/// People can tell by its name what it is. The rest of the name belongs to the folder and the version.
 fn copy_of(s: &Store, project: &str, about: &About) -> PathBuf {
-    let name = &hash(format!("{}\0{}", about.file, about.stamp))[..32];
-    folder(s, project).join(format!("{name}.{}", end_of(&about.file)))
+    let name = about.file.rsplit('/').next().unwrap_or(&about.file);
+    let stem: String =
+        name.rsplit_once('.').map_or(name, |(stem, _)| stem).chars().take(80).collect();
+    let own = &hash(format!("{}\0{}", about.file, about.stamp))[..12];
+    folder(s, project).join(format!("{stem}.{own}.{}", end_of(&about.file)))
 }
 /// A private copy of the version, so that an agent that writes over it takes nothing away.
 fn keep(s: &Store, project: &str, about: &About, found: &Found) -> Res<bool> {
@@ -299,10 +373,6 @@ pub(crate) fn tidy(s: &Store, project: &str) -> Res<()> {
         let _ = fs::remove_file(file);
     }
     Ok(())
-}
-/// The project is gone from the app, and so is what was kept for it.
-pub(super) fn forget(s: &Store, project: &str) {
-    let _ = fs::remove_dir_all(folder(s, project));
 }
 
 /// A name for the next version, that no file has and that no open request was given.
@@ -488,6 +558,7 @@ fn back(app: &Service, a: &Agent, key: &str) -> Res<String> {
 mod tests {
     use super::*;
     use crate::testing::{agent, world, Desk};
+    use rusqlite::params;
 
     #[test]
     fn a_name_says_the_work_and_its_version() {
@@ -502,6 +573,19 @@ mod tests {
         for file in ["mpv2.md", "v2.png", "cover-v20255.png", "nov5"] {
             assert_eq!(of(file).1, None, "{file}");
         }
+    }
+    #[test]
+    fn a_text_is_the_same_with_other_line_ends_and_a_picture_is_not() {
+        let desk = Desk::new("sums");
+        let of = |kind, text: &str| sum(kind, &desk.write("one", text)).unwrap();
+        assert_eq!(of(Kind::Text, "a\r\nb\r\n"), of(Kind::Text, "a\nb\n"));
+        assert_eq!(of(Kind::Text, "a\nb"), hash("a\nb"));
+        for other in ["a\rb", "a\n\nb", "a\nb\r"] {
+            assert_ne!(of(Kind::Text, other), hash("a\nb"), "{other:?}");
+        }
+        assert_ne!(of(Kind::Picture, "a\r\nb"), of(Kind::Picture, "a\nb"));
+        let large = "0123456789".repeat(200_000);
+        assert_eq!(of(Kind::Video, &large), hash(&large));
     }
     #[test]
     fn versions_stand_together_and_the_newest_work_first() {

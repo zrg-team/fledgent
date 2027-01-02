@@ -6,17 +6,19 @@ use serde_json::{Map, Value};
 pub const PATH: &str = "project.json";
 const NUMBER: &str = "format";
 /// What this version knows. Everything else in the file stays there, and nobody is told.
-const KNOWN: [&str; 6] = ["name", "icon", "checks", "apps", "documents", "mode"];
+const KNOWN: [&str; 7] = ["name", "mode", "icon", "checks", "apps", "documents", "approved"];
 /// The fields of an icon, and those of an entry in a list with the one that tells two apart.
 const ICON: [&str; 4] = ["shape", "motion", "color", "speed"];
 const APP: [&str; 4] = ["id", "brief", "skills", "tools"];
 const DOCUMENT: [&str; 2] = ["path", "folder"];
+const APPROVED: [&str; 2] = ["file", "sha256"];
 
 /// The known fields of a list, the first of which tells two entries apart.
 fn entries(key: &str) -> Option<&'static [&'static str]> {
     Some(match key {
         "apps" => &APP,
         "documents" => &DOCUMENT,
+        "approved" => &APPROVED,
         _ => return None,
     })
 }

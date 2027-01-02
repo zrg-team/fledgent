@@ -91,6 +91,8 @@ test('a place in a picture goes with the message, and the new version belongs to
   const { page, l, project, shot, send, tab } = await open(t)
   await project('night-passage')
   await l('.workPoint').click()
+  // The cursor says when the picture takes a place.
+  await page.frameLocator('.pvScreen iframe').locator('.picture-room[style*=crosshair]').waitFor()
   const box = await l('.pvScreen iframe').boundingBox()
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5)
   await l('.workAbout .chip[data-on]').waitFor()

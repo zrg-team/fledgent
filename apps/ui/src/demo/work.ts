@@ -65,7 +65,7 @@ const samples: Record<WorkKind, () => Piece[]> = {
   ],
 }
 const made = new Map<string, Piece[]>()
-const approved = new Map<string, { file: string; at: number }>()
+const approved = new Map<string, string>()
 function piecesOf(project: string, kind: WorkKind) {
   const key = project + ' ' + kind
   let list = made.get(key)
@@ -91,7 +91,7 @@ function itemsOf(project: string, kind: WorkKind): WorkItem[] {
   for (const item of items.values()) {
     item.versions.sort((a, b) => a.n - b.n)
     const yes = approved.get(project + ' ' + item.key)
-    if (yes) item.approved = { ...yes, same: true }
+    if (yes) item.approved = { file: yes, same: true }
   }
   const last = (x: WorkItem) => Math.max(...x.versions.map((v) => v.at))
   return [...items.values()].sort((a, b) => last(b) - last(a))
@@ -112,7 +112,7 @@ export const sampleWork = {
     r: { kind: WorkKind; item: string; file: string; stamp: string; on: boolean },
   ) {
     const key = project + ' ' + r.item
-    if (r.on) approved.set(key, { file: r.file, at: Date.now() })
+    if (r.on) approved.set(key, r.file)
     else approved.delete(key)
     return itemsOf(project, r.kind).find((x) => x.key === r.item)!
   },

@@ -1,6 +1,7 @@
 // The chat beside a picture, a video or a text, in a home of its own with clients that only act: who gets
 // a message, what it says about the file, and what is linked to it afterwards.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -319,6 +320,17 @@ test('one version is approved at a time, and it says when its file has changed',
   assert.equal((await approve(one)).approved.file, one.file)
   const both = await approve(two)
   assert.deepEqual([both.approved.file, both.approved.same], [two.file, true])
+  // The file of the project says so, and nothing else has to be asked.
+  const file = path.join(w.env.FLEDGENT_HOME, 'projects', id, 'files/project.json')
+  const kept = () => JSON.parse(fs.readFileSync(file, 'utf8')).approved
+  const sha256 = createHash('sha256').update('<svg>second</svg>').digest('hex')
+  assert.deepEqual(kept(), [{ file: two.file, sha256 }])
+  // Another time, as after a checkout, changes nothing as long as the picture is the same.
+  const disk = path.join(w.base, 'pictures', two.file)
+  fs.utimesSync(disk, 1e9, 1e9)
+  const [again] = (await look()).items
+  assert.notEqual(again.versions[1].stamp, two.stamp)
+  assert.deepEqual(again.approved, { file: two.file, same: true })
   w.put('pictures/posters/cover-v2.svg', '<svg>changed since</svg>')
   assert.equal((await look()).items[0].approved.same, false)
   const late = await w.reply({
@@ -335,4 +347,5 @@ test('one version is approved at a time, and it says when its file has changed',
   assert.equal(late.ok, false)
   const now = (await look()).items[0].versions[1]
   assert.equal((await approve(now, false)).approved, undefined)
+  assert.equal(kept(), undefined)
 })

@@ -60,6 +60,19 @@ export type WorkAbout = WorkContext & {
   kept?: boolean
 }
 
+/** So many works can be approved in a project. */
+export const maxApproved = 500
+/**
+ * A version that the user has approved, one for each work. `project.json` has its path and what is in it,
+ * so it is the same one on another computer. The stamp is for this computer only: while the file still
+ * has it, nobody has to read it.
+ */
+export const ApprovedWork = z.object({
+  file: path,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  stamp: stamp.optional(),
+})
+
 /** One version of a work. */
 export type WorkVersion = { file: string; n: number; at: number; size: number; stamp: string }
 /**
@@ -72,7 +85,7 @@ export type WorkItem = {
   /** The first one is the oldest. */
   versions: WorkVersion[]
   /** The version that the user has approved. `same` is false when its file has changed since. */
-  approved?: { file: string; at: number; same: boolean }
+  approved?: { file: string; same: boolean }
 }
 /** The work of a project, the newest first. */
 export type WorkList = { items: WorkItem[]; more: number }

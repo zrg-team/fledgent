@@ -65,6 +65,8 @@ export function OneWork({
     try {
       const { file, stamp } = version
       put(await work.approve(a.id, { kind: area.kind, item: item.key, file, stamp, on: !isApproved }))
+      // It is kept with the project, so the page has an older one of that now.
+      ctx.refresh()
     } catch (e) {
       ctx.flash({ say: (t) => translateText(toText(e), t) })
       void refresh()

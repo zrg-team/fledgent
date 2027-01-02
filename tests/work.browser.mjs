@@ -82,6 +82,7 @@ test(
     const room = p.frameLocator('.pvScreen iframe').locator('.picture-room img')
     await room.waitFor()
     await l('.workPoint').click()
+    await p.frameLocator('.pvScreen iframe').locator('.picture-room[style*=crosshair]').waitFor()
     const box = await room.boundingBox()
     await p.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.75)
     assert.match(await l('.workAbout .chip[data-on]').innerText(), /25\.\d.*7[45]\.\d/)
@@ -192,7 +193,7 @@ test(
     await p.keyboard.press('Escape')
     await l('.sideAgents .sideItem').filter({ hasText: 'plain' }).click()
     await l('#agentTab-home[aria-selected=true]').waitFor()
-    assert.equal(await l('#agentTab-artboard').count(), 0)
+    await l('#agentTab-artboard').waitFor({ state: 'detached' })
     assert.equal(
       await l('.barTools')
         .getByRole('button', { name: /latest work/ })

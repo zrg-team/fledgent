@@ -199,6 +199,7 @@ pub struct Service {
     pub vault: Arc<Mutex<Vault>>,
     kits: Kits,
     works: Works,
+    sums: work::Sums,
     watcher: Watcher,
     /// Whatever this program asks a client goes through here.
     pub runs: Runs,
@@ -243,6 +244,7 @@ impl Service {
             vault: Arc::default(),
             kits: Kits::default(),
             works: Works::default(),
+            sums: Default::default(),
             watcher: Watcher::new(&world),
             runs: Runs::new(&world),
             team: Default::default(),
@@ -489,11 +491,7 @@ impl Service {
         if self.works.is_busy(&a.id) {
             return Err(fault!("projectBusy"));
         }
-        {
-            let s = self.pool.get()?;
-            s.remove(&a.id)?;
-            work::forget(&s, &a.id);
-        }
+        self.pool.get()?.remove(&a.id)?;
         self.previews.drop_all(self, &a.id);
         self.terminals.drop_all(&a.id)?;
         self.runs.forget_all(&a.id);

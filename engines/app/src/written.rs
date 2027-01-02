@@ -68,6 +68,12 @@ fn about(a: &Agent) -> Map<String, Value> {
         .filter(|source| !is_absolute(&source.path))
         .map(|source| json!({ "path": source.path, "folder": source.folder }))
         .collect();
+    let approved: Value = a
+        .approved
+        .iter()
+        .flatten()
+        .map(|own| json!({ "file": own.file, "sha256": own.sha256 }))
+        .collect();
     // Only once somebody has chosen it, so that the file of an older project stays as it is.
     let mode = a.mode.iter().map(|mode| ("mode", json!(mode)));
     let all = [
@@ -76,6 +82,7 @@ fn about(a: &Agent) -> Map<String, Value> {
         ("checks", checks),
         ("apps", apps),
         ("documents", documents),
+        ("approved", approved),
     ];
     all.into_iter().chain(mode).map(|(key, value)| (key.to_owned(), value)).collect()
 }

@@ -31,6 +31,7 @@ pub fn create(root: &str, name: &str, client: Client) -> Res<Agent> {
         id: format!("ra-{}", random(12)),
         icon: None,
         mode: None,
+        approved: None,
         rev: 0.0,
         version: 0.0,
         route_keys: None,

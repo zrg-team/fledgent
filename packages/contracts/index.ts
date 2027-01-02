@@ -69,7 +69,7 @@ import { SetUp, type FolderLook, type FoundFolder, type SetupAsk, type TaskExclu
 import type { WrittenAsk, WrittenFiles } from './written'
 import type { Tidied } from './tidy'
 import { projectModes } from './modes'
-import type { WorkAsk, WorkItem, WorkList } from './work'
+import { ApprovedWork, maxApproved, type WorkAsk, type WorkItem, type WorkList } from './work'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
 export * from './team'
@@ -384,6 +384,7 @@ export const Agent = z.object({
   icon: AgentIcon.optional(),
   /** What kind of project it is, see `modeOf`. Any name, because a newer app can have saved it. */
   mode: z.string().max(40).optional(),
+  approved: z.array(ApprovedWork).max(maxApproved).optional(),
   rev: z.number(),
   version: z.number(),
   routeKeys: z.array(routeKey).optional(),
