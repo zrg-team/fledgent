@@ -522,8 +522,13 @@ async function taskSessions(t) {
   const ui = await project(t, { claude })
   const { w, p, id, l } = ui
   p.setDefaultTimeout(12000)
-  const [a] = (await w.ask({ op: 'list' })).agents
-  await w.ask({ op: 'install', id, version: a.version, client: 'claude' })
+  // The window reads the project at the same time, which can change its version in between.
+  await until(async () => {
+    const [a] = (await w.ask({ op: 'list' })).agents
+    const done = await w.reply({ op: 'install', id, version: a.version, client: 'claude' })
+    if (!done.ok) assert.equal(done.message?.code, 'dataChanged', JSON.stringify(done))
+    return done.ok
+  }, 'the client of the project')
   await w.ask({ op: 'filesTaskSettings', id, mode: 'project' })
   const list = () => w.ask({ op: 'terminalList' })
   for (const task of ['Review the layout', 'Check the copy'])
@@ -1553,7 +1558,7 @@ test('new tasks follow the Git checkbox until a folder is explicitly chosen', as
   const { button, menu, choose } = taskFolderPicker(p)
   await l('.ftChoice input').check()
   assert.equal(await button.innerText(), 'Excluded from source control')
-  await l('.ftDest small').filter({ hasText: /Agents can edit.*Git skips/ }).waitFor()
+  await l('.ftDest small').filter({ hasText: /Agents can edit.*Git leaves this folder out/ }).waitFor()
   await button.click()
   const options = menu.getByRole('menuitemradio')
   assert.deepEqual(await options.locator('.pickName > span').allTextContents(), [
@@ -1605,14 +1610,14 @@ test('opening a folder checks exclusion only after a project is chosen', async (
   await l('.ob .obNext').click()
   await l('.ob[data-step=alone] .ftChoice .pick').waitFor()
   await button.click()
-  await excluded.getByText(/Git skips/).waitFor()
+  await excluded.getByText(/Git leaves this folder out/).waitFor()
   await excluded.click()
   assert.equal(await button.innerText(), 'Excluded from source control')
   assert.equal(fs.existsSync(rules) ? fs.readFileSync(rules, 'utf8') : undefined, before)
   assert.deepEqual(errors, [])
 })
 
-test('the task folder picker explains an unverified SVN exclusion', async (t) => {
+test('the task folder picker says why SVN cannot leave it out', async (t) => {
   const { p, l, errors } = await project(t, {
     prepare(w) {
       w.dir('atlas-demo/.svn')
@@ -1623,9 +1628,9 @@ test('the task folder picker explains an unverified SVN exclusion', async (t) =>
   const { button, menu } = taskFolderPicker(p)
   await button.click()
   const excluded = menu.getByRole('menuitemradio', { name: /Excluded from source control/ })
-  await excluded.getByText(/SVN must already ignore/).waitFor()
+  await excluded.getByText(/isn’t on this computer|can’t confirm a rule/).waitFor()
   assert(await excluded.isDisabled())
-  assert(await menu.getByRole('menuitemradio', { name: /Fledgent’s private folder/ }).isEnabled())
+  assert(await menu.getByRole('menuitemradio', { name: /^Fledgent’s private folder/ }).isEnabled())
   await p.keyboard.press('Escape')
   assert.equal(await button.innerText(), 'In this project')
   assert.deepEqual(errors, [])
@@ -1644,7 +1649,7 @@ test('a new Git project offers ignored tasks and keeps the same files when shari
     async () => (await button.innerText()) === 'Excluded from source control',
     'default task folder',
   )
-  await l('.ftDest small').filter({ hasText: 'Git skips' }).waitFor()
+  await l('.ftDest small').filter({ hasText: 'Git leaves this folder out' }).waitFor()
   await button.click()
   await menu.waitFor()
   await p.keyboard.press('ArrowUp')
@@ -1668,7 +1673,7 @@ test('a new Git project offers ignored tasks and keeps the same files when shari
   assert.match(await l('.ftSetting .ftDest small').innerText(), /share .* with your code/)
   execFileSync('git', ['add', '--', name], { cwd: w.dir('atlas-demo'), env: w.env, windowsHide: true })
   await choose('Excluded from source control')
-  await l('.ftSetting [role=alert]').filter({ hasText: 'Git already tracks' }).waitFor()
+  await l('.ftSetting [role=alert]').filter({ hasText: 'Git already follows' }).waitFor()
   assert.equal(await button.innerText(), 'In this project')
   await openTasks(p)
   await l('.ftCardBody').filter({ hasText: 'An ignored task' }).waitFor()

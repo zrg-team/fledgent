@@ -153,11 +153,13 @@ test('a relative HTML link in a running session opens beside the terminal on a s
       loader: 'tsx',
       resolveDir: 'apps/ui/src',
       contents: `
+        import { clients } from '@fledgent/contracts'
         import { createRoot } from 'react-dom/client'
         import { I18nProvider, firstTexts } from './i18n/I18nProvider'
         import { Terminals } from './features/terminals/Terminals'
         import { files, preview, terminal } from './services/api'
-        const agent = { id: 'a', name: 'Test', root: 'C:/work' }
+        const profiles = Object.fromEntries(clients.map((name) => [name, { state: 'ready' }]))
+        const agent = { id: 'a', name: 'Test', root: 'C:/work', settings: {}, profiles }
         const session = { id: 't', agent: 'a', client: 'codex', resume: 'thread-1', since: 0,
           look: { state: 'idle', title: 'Mock HTML', tasks: [], past: [] } }
         const ctx = { db: { agents: [agent] }, a: agent, fail(e) { throw e },
