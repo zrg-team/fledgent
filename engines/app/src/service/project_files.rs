@@ -5,11 +5,11 @@ use crate::{
     clients::profile::refresh,
     fault,
     fault::Res,
-    written::{place, Keep, Shown, When, QUIET},
+    written::{Choice, Keep, Plan, Shown, When, Wish, QUIET},
 };
 use fledgent_files::glance;
 use parking_lot::Mutex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     sync::Arc,
     thread,
@@ -46,6 +46,16 @@ pub(super) struct Ask {
     keep: Option<Keep>,
     /// Only in these files.
     files: Option<Vec<String>>,
+    /// Where the files go, for `plan` and `move`.
+    #[serde(flatten)]
+    wish: Wish,
+}
+/// What the page gets: how it is, or what would happen.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(super) enum Said {
+    Shown(Shown),
+    Plan(Plan),
 }
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -53,6 +63,8 @@ enum Act {
     Restore,
     Folder,
     Decide,
+    Plan,
+    Move,
 }
 impl Service {
     /// Takes over what somebody has changed in the files of a project, and tells its clients. True when
@@ -69,6 +81,18 @@ impl Service {
         self.pool.get()?.decide_files(id, only, keep)?;
         self.tell_clients(id)
     }
+    /// Puts the files of a project in another place, and tells its clients when there were some.
+    pub fn move_files(&self, id: &str, wish: &Wish) -> Res<()> {
+        if self.pool.get()?.move_to(&self.world, id, wish)? {
+            self.tell_clients(id)?;
+        }
+        Ok(())
+    }
+    /// For a folder that is new here: files that are there already count.
+    pub fn start_files(&self, id: &str, to: Choice, agreed: Vec<String>) -> Res<()> {
+        let wish = Wish { to, agreed, join: true, theirs: true, ..Wish::default() };
+        self.move_files(id, &wish)
+    }
     fn tell_clients(&self, id: &str) -> Res<()> {
         let mut a = self.agent(id)?;
         let before = a.profiles.clone();
@@ -82,18 +106,25 @@ impl Service {
         }
         Ok(())
     }
-    pub(super) fn project_files(&self, id: &str, ask: Ask) -> Res<Shown> {
+    pub(super) fn project_files(&self, id: &str, ask: Ask) -> Res<Said> {
         let (a, act) = (self.agent(id)?, ask.act);
         self.look_at_files(&a.id, When::Now)?;
+        if act == Some(Act::Plan) {
+            let plan = self.pool.get()?.plan_files(&self.world, &a.id, ask.wish.to)?;
+            return Ok(Said::Plan(plan));
+        }
+        if act == Some(Act::Move) {
+            self.move_files(&a.id, &ask.wish)?;
+        }
         if act == Some(Act::Decide) {
             let keep = ask.keep.ok_or_else(|| fault!("invalidInput"))?;
             self.decide_files(&a.id, ask.files.as_deref(), keep)?;
         }
-        let shown = self.pool.get()?.show_files(&a.id, act == Some(Act::Restore))?;
+        let shown = self.pool.get()?.show_files(&self.world, &a.id, act == Some(Act::Restore))?;
         if act == Some(Act::Folder) {
             crate::programs::show_folder(&shown.folder, false)?;
         }
-        Ok(shown)
+        Ok(Said::Shown(shown))
     }
     /// Looks at the project on the screen when one of its files is another one.
     pub(super) fn look_at_screen(&self) -> Res<bool> {
@@ -101,7 +132,7 @@ impl Service {
             Some(open) if open.heard.elapsed() < SHOWN => (open.id.clone(), open.mark.clone()),
             _ => return Ok(false),
         };
-        let now = glance(&place(&self.pool.dir, &id));
+        let now = glance(&self.pool.get()?.place_of(&id)?);
         // Somebody who is writing is not disturbed. The next look comes soon.
         if Some(&now.mark) == seen.as_ref() || !now.is_quiet(QUIET) {
             return Ok(false);
@@ -122,7 +153,10 @@ impl Service {
                 // When this fails, the next look tries again.
                 if last.is_none_or(|last| last.elapsed() >= AGAIN) {
                     let _ = app.pool.get().and_then(|store| match last {
-                        None => store.settle_files(),
+                        None => {
+                            store.finish_moves(&app.world);
+                            store.settle_files()
+                        }
                         Some(_) => store.write_waiting(),
                     });
                     last = Some(Instant::now());

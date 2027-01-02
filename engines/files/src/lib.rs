@@ -19,7 +19,7 @@ mod save;
 mod settle;
 mod swap;
 
-pub use folder::{compare, news, read, Found, News, Place, LIMIT};
+pub use folder::{compare, news, read, Found, News, Place, FOLDER, LIMIT};
 pub use form::{about::ICON, onto, plain, prose::bare, rules::line, same};
 pub use glance::{glance, Glance};
 pub use join::{join, resolve, Clash, Joined};

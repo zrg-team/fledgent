@@ -18,6 +18,8 @@ pub const LIMIT: usize = 512 << 10;
 const MOST: usize = 1000;
 /// An editor can empty a file before it writes the new text. Then the text is there soon.
 const EMPTY: [u64; 3] = [5, 15, 30];
+/// What the folder in a project is called.
+pub const FOLDER: &str = ".fledgent";
 
 /// Where the files of a project are.
 #[derive(Clone, Debug)]
@@ -36,6 +38,20 @@ impl Place {
         let way = ["projects", id, "files"].map(str::to_owned).into();
         let own = ["projects", id].map(str::to_owned);
         Place { top: data.to_owned(), way, data: data.to_owned(), own }
+    }
+    /// In the folder of the project itself, where people and their other programs find them.
+    pub fn in_project(data: &Path, id: &str, root: &Path) -> Self {
+        let way = vec![FOLDER.to_owned()];
+        Place { top: root.to_owned(), way, ..Self::managed(data, id) }
+    }
+    /// The folder is somewhere that this program does not look after: another branch can lack it, and
+    /// its drive can be away. So nothing makes it again without being asked.
+    pub fn is_outside(&self) -> bool {
+        self.top != self.data
+    }
+    /// What is above the files is not there either.
+    pub fn is_away(&self) -> bool {
+        self.is_outside() && !self.top.is_dir()
     }
     pub fn files(&self) -> PathBuf {
         self.way.iter().fold(self.top.clone(), |dir, part| dir.join(part))

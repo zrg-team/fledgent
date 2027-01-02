@@ -343,7 +343,10 @@ mod tests {
         let key = "sk-ant-".to_owned() + &"aB3dE5gH7jK9mN1pQ2sT".repeat(2);
         let text = format!("# Start\n\nThe PIN is 4711.\nUse {key} here\n");
         let found = find(&text);
-        assert_eq!(found.iter().map(|f| (f.line, f.text)).collect::<Vec<_>>(), [(3, "4711"), (4, &*key)]);
+        assert_eq!(
+            found.iter().map(|f| (f.line, f.text)).collect::<Vec<_>>(),
+            [(3, "4711"), (4, &*key)]
+        );
         assert_eq!(found.iter().map(Found::hint).collect::<Vec<_>>(), ["4…", "sk-a…"]);
         assert!(find("Run `npm test` first.").is_empty());
     }

@@ -9,6 +9,7 @@ use crate::{
     schema,
     terminal::Size,
     types::{Client, Rule, RunOptions},
+    written::Choice,
 };
 use fledgent_js as js;
 use indexmap::IndexMap;
@@ -206,6 +207,10 @@ pub struct New {
     pub client: Option<Client>,
     pub icon: Option<Value>,
     pub make: Option<Make>,
+    /// Where the files of the project go. Without one, Fledgent keeps them.
+    pub files: Option<Choice>,
+    /// The source controls whose rule can count for more than this project.
+    pub agreed: Option<Vec<String>>,
 }
 #[derive(Deserialize)]
 pub struct Order {

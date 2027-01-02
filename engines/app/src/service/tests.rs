@@ -803,7 +803,8 @@ fn a_new_version_of_the_app_takes_over() {
 fn a_smaller_program_waits_in_its_place() {
     let h = home("small");
     let files = "mark".to_owned();
-    let rest = Rest { agent: "hash".into(), built: 5.0, until: 9.0, synced: 7.5, files };
+    let rest =
+        Rest { agent: "hash".into(), built: 5.0, until: 9.0, synced: 7.5, files, root: None };
     let id = h.agent().id;
     assert!(!h.app.hand_over(&id, GENERATION, &rest, None));
     stand_in(&h.app.world.sibling("wait"));
@@ -814,7 +815,7 @@ fn a_smaller_program_waits_in_its_place() {
         "id": id, "generation": GENERATION, "agent": "hash", "built": 5.0, "until": 9.0,
         "db": join(&[&h.app.pool.dir, "agents.db"]), "cli": app, "cwd": h.app.pool.dir,
         "run": [app, "_watch", id, GENERATION, "7.5"], "documents": { "every": 2 },
-        "files": { "data": h.app.pool.dir, "mark": "mark" }
+        "files": { "data": h.app.pool.dir, "mark": "mark", "root": null }
     });
     assert_eq!(task, wanted);
 }

@@ -23,7 +23,7 @@ use crate::{
     programs::{detached, Stop},
     skills::kit,
     types::{now, Agent, Client, Documents, Halted},
-    written::{place, When, QUIET},
+    written::{When, QUIET},
 };
 use fledgent_files as files;
 use fledgent_js as js;
@@ -57,6 +57,8 @@ pub(super) struct Rest {
     pub synced: f64,
     /// What its files looked like.
     pub files: String,
+    /// The folder of the project, when they are in it.
+    pub root: Option<String>,
 }
 /// When the sessions were read, and when there was something to do.
 struct Clock {
@@ -134,7 +136,7 @@ impl Service {
             "id": id, "generation": generation, "agent": seen.agent, "built": seen.built,
             "until": seen.until, "db": join(&[&self.pool.dir, "agents.db"]), "cli": app,
             "cwd": self.pool.dir, "run": [app, "_watch", id, generation, synced],
-            "files": { "data": self.pool.dir, "mark": seen.files }
+            "files": { "data": self.pool.dir, "mark": seen.files, "root": seen.root }
         });
         if let Some(documents) = documents {
             task["documents"] = documents;
@@ -232,7 +234,7 @@ impl Service {
         let mut clock = Clock { synced, due, active: now() };
         let (mut look, mut seen) = (0.0, String::new());
         let (mut texts, mut state) = (String::new(), String::new());
-        let (own, mut filed) = (place(&self.pool.dir, id), String::new());
+        let mut filed = String::new();
         let open = Mutex::new(Unproven::new());
         let data = join(&[&self.pool.dir, "agents.db"]);
         while self.pool.get()?.beat(id, generation)? {
@@ -241,7 +243,7 @@ impl Service {
                 return Ok(());
             }
             // Whatever it learns starts from what people have written.
-            let found = files::glance(&own);
+            let found = files::glance(&self.pool.get()?.place_of(id)?);
             let calm = found.mark == filed;
             if !calm {
                 clock.active = now();
@@ -332,7 +334,9 @@ impl Service {
                 // A document that has just changed is looked at once more here.
                 let calm = calm && documents.as_ref().is_none_or(|(mark, _)| *mark == seen);
                 let (synced, files) = (clock.synced, filed.clone());
-                let rest = Rest { agent: digest, built: version, until, synced, files };
+                let place = self.pool.get()?.place_of(id)?;
+                let root = place.is_outside().then(|| a.root.clone());
+                let rest = Rest { agent: digest, built: version, until, synced, files, root };
                 if calm
                     && until - now() > LINGER
                     && self.hand_over(id, generation, &rest, documents.map(|(_, task)| task))

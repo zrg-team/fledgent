@@ -136,6 +136,7 @@ TypeScript code lives in `apps` and `packages`. Programs in any other language l
 | `engines/js` | Rust library for texts, numbers and patterns that have to come out exactly as in JavaScript, because the page or saved data have them in that form |
 | `engines/clients` | Rust library with the list of clients, which all programs share, see [Clients](#clients) |
 | `engines/files` | Rust library that writes instructions, rules and skills as files, reads them back and compares them |
+| `engines/secret` | Rust library that finds keys and passwords in a text, for memories and for files that others would see |
 | `engines/sync` | Rust library that finds what the clients of a project are told differently, see [the plan](docs/plans/CLIENT-SYNC.md) |
 | `engines/scan` | Rust library and program that finds and reads session history |
 | `engines/meter` | Rust program that counts and prices usage and checks plan limits |

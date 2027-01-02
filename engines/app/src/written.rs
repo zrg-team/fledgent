@@ -9,6 +9,7 @@
 //!   both texts.
 use crate::{
     fault::Res,
+    home::World,
     paths::is_absolute,
     project::hash,
     store::Store,
@@ -20,9 +21,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
     time::{Duration, UNIX_EPOCH},
 };
+
+pub use choice::{Choice, Key, Plan, Wish};
 
 /// How long a save waits for another program that writes files of the same project. That one also
 /// writes what came in the meantime, so nothing is lost by not waiting.
@@ -92,12 +94,15 @@ fn about(a: &Agent) -> Map<String, Value> {
     ];
     all.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
 }
-/// The text of each file of a project.
-pub fn texts(a: &Agent) -> Texts {
+/// The text of each file of a project. Where others see them (`shared`), what Fledgent has learned by
+/// itself stays out until somebody shares it: a file that changes without anybody having touched it
+/// can stop the next update from a source control.
+pub fn texts(a: &Agent, shared: bool) -> Texts {
+    let goes = |auto: Option<bool>| !shared || auto != Some(true);
     files::Project {
         instructions: a.policy.instructions.clone(),
-        rules: a.policy.rules.iter().map(|rule| rule.text.clone()).collect(),
-        skills: a.policy.skills().iter().map(skill).collect(),
+        rules: a.policy.rules.iter().filter(|r| goes(r.auto)).map(|r| r.text.clone()).collect(),
+        skills: a.policy.skills().iter().filter(|s| goes(s.auto)).map(skill).collect(),
         about: about(a),
     }
     .plain()
@@ -143,18 +148,18 @@ pub enum Keep {
 /// What the page and the command line show about the files of a project.
 #[derive(Serialize)]
 pub struct Shown {
+    pub files: Choice,
     pub folder: String,
     pub differences: Vec<Difference>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub both: Vec<Both>,
 }
-pub fn place(dir: &str, id: &str) -> Place {
-    Place::managed(Path::new(dir), id)
-}
 fn no_hook(_: files::Step, _: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The files that can not be written now: the text that waits, why, and the line if there is one.
+type Waits = BTreeMap<String, (String, Why, usize)>;
 /// A file that waits to be written.
 struct Waiting {
     path: String,
@@ -182,12 +187,16 @@ impl Store {
     }
     /// The files whose text is not the one that the database had last, as the text and its hash. A
     /// file that the project has no more is empty.
+    /// What the files of a project have to say, wherever they are.
+    fn own_texts(&self, a: &Agent) -> Res<Texts> {
+        Ok(texts(a, self.choice_of(&a.id)? == Choice::Project))
+    }
     fn news(&self, a: &Agent) -> Res<BTreeMap<String, (String, String)>> {
         let sql = "SELECT path,digest FROM project_files WHERE agent=?";
         let known = self.rows(sql, [&a.id], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
         let mut known: BTreeMap<String, String> = known.into_iter().collect();
         let mut news = BTreeMap::new();
-        for (path, text) in texts(a) {
+        for (path, text) in self.own_texts(a)? {
             let digest = hash(&text);
             if known.remove(&path).as_ref() != Some(&digest) {
                 news.insert(path, (text, digest));
@@ -236,7 +245,11 @@ impl Store {
         self.catch_up(id, when)
     }
     fn write_files(&self, id: &str, when: When, hook: Hook) -> Res<bool> {
-        let place = place(&self.dir, id);
+        self.write_all(id, when, false, hook)
+    }
+    /// With `make`, a folder in a project is made again that is not there.
+    fn write_all(&self, id: &str, when: When, make: bool, hook: Hook) -> Res<bool> {
+        let place = self.place_of(id)?;
         let all = |why: Why| vec![Problem { file: String::new(), line: 0, why }];
         let mut took = false;
         let _lock = match Lock::take(&place, PATIENCE) {
@@ -244,7 +257,7 @@ impl Store {
             Ok(None) => return Ok(took),
             Err(why) => return self.keep_problems(id, all(why)).map(|()| took),
         };
-        let mut waits: BTreeMap<String, (String, Why)> = BTreeMap::new();
+        let mut waits = Waits::new();
         let mut restored = false;
         let mut counts = self.files_count(id)?;
         for _ in 0..ROUNDS {
@@ -262,17 +275,24 @@ impl Store {
                 return Ok(took);
             };
             let agent = self.get(id).ok();
+            // Another branch can lack the folder, and its drive can be away. What waits goes on waiting.
+            if place.is_outside() && !make && files::glance(&place).missing {
+                let why = if place.is_away() { Why::Away } else { Why::Missing };
+                return self.keep_problems(id, all(why)).map(|()| took);
+            }
             let mut next = self.waiting(id)?;
-            next.retain(|file| waits.get(&file.path).is_none_or(|(held, _)| *held != file.digest));
+            next.retain(|file| waits.get(&file.path).is_none_or(|(held, ..)| *held != file.digest));
             if !next.is_empty() {
                 // Here the folder can be gone with everything in it. Then it gets all files at once,
                 // because a skill that is missing beside others counts as deleted.
                 if let (Some(a), false, true) = (&agent, restored, files::glance(&place).missing) {
                     restored = true;
-                    self.stage_again(id, &texts(a), None)?;
+                    self.stage_again(id, &self.own_texts(a)?, None)?;
                     continue;
                 }
-                if let Err(why) = files::note(&place, "place.json", &place_note(id, &root)) {
+                if let Err(why) =
+                    files::note(&place, "place.json", &place_note(id, &root, self.choice_of(id)?))
+                {
                     return self.keep_problems(id, all(why)).map(|()| took);
                 }
                 // Until the files count, what somebody has written there is put aside.
@@ -289,12 +309,12 @@ impl Store {
             if !counts {
                 if !restored && files::glance(&place).missing {
                     restored = true;
-                    self.stage_again(id, &texts(&agent), None)?;
+                    self.stage_again(id, &self.own_texts(&agent)?, None)?;
                     continue;
                 }
                 let found = match waits.is_empty() {
                     true => self.move_files(&agent)?,
-                    false => Some(files::compare(&place, &texts(&agent))),
+                    false => Some(files::compare(&place, &self.own_texts(&agent)?)),
                 };
                 if let Some(found) = found {
                     return self.keep_problems(id, with_waits(found, waits)).map(|()| took);
@@ -310,10 +330,10 @@ impl Store {
                 .filter(|p| p.why == Why::Missing && !waits.contains_key(&p.file))
                 .map(|p| p.file.clone())
                 .collect();
-            if !missing.is_empty() && !restored {
+            if !missing.is_empty() && !restored && !place.is_outside() {
                 restored = true;
                 let all = missing.iter().any(String::is_empty);
-                self.stage_again(id, &texts(&agent), (!all).then_some(&missing))?;
+                self.stage_again(id, &self.own_texts(&agent)?, (!all).then_some(&missing))?;
                 continue;
             }
             let both = self.open_clashes(id, &place)?;
@@ -334,7 +354,7 @@ impl Store {
         a: &Agent,
         place: &Place,
         when: When,
-        waits: &BTreeMap<String, (String, Why)>,
+        waits: &Waits,
         took: &mut bool,
     ) -> Res<Option<Vec<Problem>>> {
         let id = &*a.id;
@@ -380,7 +400,7 @@ impl Store {
             return Ok(Some(problems));
         }
         if !marked.is_empty() {
-            self.stage_again(id, &texts(a), Some(&marked))?;
+            self.stage_again(id, &self.own_texts(a)?, Some(&marked))?;
             // A file that the app has nothing for yet.
             let mut add = self.sql(
                 "INSERT OR IGNORE INTO project_files(agent,path,digest,pending,at) VALUES(?,?,'','',0)",
@@ -410,14 +430,15 @@ impl Store {
     /// is named, and counts as not seen.
     fn give(&self, id: &str, next: &take::Changed) -> Res<Vec<Problem>> {
         let mut tried = self.get(id)?;
-        let wrong = take::take(&mut tried, next);
+        let shared = self.choice_of(id)? == Choice::Project;
+        let wrong = take::take(&mut tried, next, shared);
         let good = |path: &&String| !wrong.iter().any(|p| p.file == **path);
         if next.keys().filter(good).count() == 0 {
             return Ok(wrong);
         }
         self.commit(id, |x| {
             *x = tried;
-            let now = texts(x);
+            let now = texts(x, shared);
             let mut keep = self.sql(
                 "INSERT INTO project_files(agent,path,digest,seen) VALUES(?,?,?,?)
                  ON CONFLICT(agent,path) DO UPDATE
@@ -458,7 +479,7 @@ impl Store {
         place: &Place,
         next: Vec<Waiting>,
         wins: Wins,
-        waits: &mut BTreeMap<String, (String, Why)>,
+        waits: &mut Waits,
         hook: Hook,
     ) -> Res<bool> {
         let job = |file: &Waiting| Job {
@@ -469,6 +490,20 @@ impl Store {
                 text => Some(text.to_owned()),
             },
         };
+        // A file that others see keeps its last text until the key is out of the new one.
+        let mut keys = vec![];
+        if self.choice_of(id)? == Choice::Project {
+            keys = choice::keys_in(next.iter().map(|w| (&w.path, &w.text)), &self.known_keys(id)?);
+        }
+        let (held, next): (Vec<Waiting>, Vec<Waiting>) =
+            next.into_iter().partition(|w| keys.iter().any(|key| key.file == w.path));
+        for file in held {
+            let line = keys.iter().find(|key| key.file == file.path).map_or(0, |key| key.line);
+            waits.insert(file.path, (file.digest, Why::Key, line));
+        }
+        if next.is_empty() {
+            return Ok(false);
+        }
         let jobs: Vec<Job> = next.iter().map(job).collect();
         let since = |path: &str| {
             let at = place.written_at(path)?.duration_since(UNIX_EPOCH).ok()?;
@@ -488,7 +523,7 @@ impl Store {
             let mut theirs: take::Changed = BTreeMap::new();
             for (((file, job), done), at) in next.iter().zip(jobs).zip(done).zip(since) {
                 if let Some(why) = done.waits {
-                    waits.insert(done.path, (file.digest.clone(), why));
+                    waits.insert(done.path, (file.digest.clone(), why, 0));
                     continue;
                 }
                 let same = latest.iter().any(|x| x.path == file.path && x.digest == file.digest);
@@ -616,7 +651,9 @@ impl Store {
         self.look_at_files(id, When::Now)?;
         self.transaction(|| {
             let mut next: take::Changed = BTreeMap::new();
-            let now = texts(&self.get(id)?);
+            let a = self.get(id)?;
+            let shared = self.choice_of(id)? == Choice::Project;
+            let now = texts(&a, shared);
             for mut both in self.clashes(id)? {
                 if only.is_some_and(|only| !only.contains(&both.file)) {
                     continue;
@@ -640,7 +677,7 @@ impl Store {
             }
             if !next.is_empty() {
                 self.commit(id, |x| {
-                    take::take(x, &next);
+                    take::take(x, &next, shared);
                     Ok(())
                 })?;
             }
@@ -668,16 +705,27 @@ impl Store {
         }
         self.write_files(id, when, &no_hook)
     }
-    pub fn show_files(&self, id: &str, restore: bool) -> Res<Shown> {
-        let differences = if restore { self.restore_files(id)? } else { self.compare_files(id)? };
-        let folder = place(&self.dir, id).files().to_string_lossy().into_owned();
-        Ok(Shown { folder, differences, both: self.clashes(id)? })
+    pub fn show_files(&self, world: &World, id: &str, restore: bool) -> Res<Shown> {
+        let differences = match restore {
+            true => self.restore_files(world, id)?,
+            false => self.compare_files(id)?,
+        };
+        let folder = self.place_of(id)?.files().to_string_lossy().into_owned();
+        Ok(Shown { files: self.choice_of(id)?, folder, differences, both: self.clashes(id)? })
     }
     /// Gives every file that can not be used the last good text again. What it had is put aside.
-    pub fn restore_files(&self, id: &str) -> Res<Vec<Difference>> {
+    pub fn restore_files(&self, world: &World, id: &str) -> Res<Vec<Difference>> {
         let broken = self.compare_files(id)?;
-        let own = texts(&self.get(id)?);
-        let place = place(&self.dir, id);
+        let a = self.get(id)?;
+        let (own, place) = (self.own_texts(&a)?, self.place_of(id)?);
+        if place.is_outside() && !place.is_away() {
+            self.leave_out_again(world, id, &a.root)?;
+            if broken.iter().any(|d| d.file.is_empty() && d.why == Why::Missing.code()) {
+                self.stage_again(id, &own, None)?;
+                self.write_all(id, When::Now, true, &no_hook)?;
+                return self.compare_files(id);
+            }
+        }
         let broken = broken.into_iter().filter(|d| d.why != Why::Both.code());
         let jobs: Vec<Job> = broken
             .filter(|d| !d.file.is_empty())
@@ -723,26 +771,27 @@ impl Store {
     }
 }
 /// What is wrong with the files of a project, and why some of them wait.
-fn with_waits(mut found: Vec<Problem>, waits: BTreeMap<String, (String, Why)>) -> Vec<Problem> {
+fn with_waits(mut found: Vec<Problem>, waits: Waits) -> Vec<Problem> {
     // When it is the folder itself, each of its files would say the same.
     if let Some(at) = found.iter().position(|p| p.file.is_empty()) {
         return vec![found.swap_remove(at)];
     }
-    for (file, (_, why)) in waits {
+    for (file, (_, why, line)) in waits {
         // A broken file is named with its line already.
         if !found.iter().any(|p| p.file == file && p.why == why) {
             found.retain(|p| p.file != file);
-            found.push(Problem { file, line: 0, why });
+            found.push(Problem { file, line, why });
         }
     }
     found
 }
 /// Tells which project the files belong to, when nothing else is left of it.
-fn place_note(id: &str, root: &str) -> String {
-    let all = json!({ "format": files::FORMAT, "id": id, "root": root, "files": "managed" });
+fn place_note(id: &str, root: &str, files: Choice) -> String {
+    let all = json!({ "format": files::FORMAT, "id": id, "root": root, "files": files });
     format!("{all:#}\n")
 }
 
+mod choice;
 mod moved;
 mod take;
 #[cfg(test)]

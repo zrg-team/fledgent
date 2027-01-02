@@ -62,8 +62,11 @@ impl<'a> Place<'a> {
     }
     /// What Fledgent writes there. A rule for only some of it is not enough.
     pub fn examples(&self) -> [String; 3] {
-        ["t-0.md", "fledgent-board.md", "images/t-0-00000000.png"]
-            .map(|file| format!("{}/{file}", self.name))
+        let files = match self.name {
+            fledgent_files::FOLDER => ["rules.md", "project.json", "skills/a/SKILL.md"],
+            _ => ["t-0.md", "fledgent-board.md", "images/t-0-00000000.png"],
+        };
+        files.map(|file| format!("{}/{file}", self.name))
     }
     /// The names of some files in the folder and in the folders of it.
     pub fn files(&self) -> Vec<String> {

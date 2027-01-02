@@ -46,11 +46,17 @@ struct Task {
 struct Files {
     /// The data folder of the app.
     data: PathBuf,
+    /// The folder of the project, when its files are there.
+    root: Option<PathBuf>,
     mark: String,
 }
 impl Files {
     fn changed(&self, id: &str) -> bool {
-        glance(&Place::managed(&self.data, id)).mark != self.mark
+        let place = match &self.root {
+            Some(root) => Place::in_project(&self.data, id, root),
+            None => Place::managed(&self.data, id),
+        };
+        glance(&place).mark != self.mark
     }
 }
 enum Look {

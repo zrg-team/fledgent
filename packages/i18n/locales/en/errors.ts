@@ -206,6 +206,21 @@ export const errors = {
     'The program of {system} is not installed on this computer, so nobody can confirm the rule. Install it, or choose Fledgent’s private folder.',
   controlAsk:
     'The rule for {system} counts for more than this project, so Fledgent only adds {folder} to it when you agree.',
+  filesBusy: 'Another program is writing the files of this project. Try again in a moment.',
+  filesBroken:
+    '{file} can’t be read, see line {line}. Repair it first, or have Fledgent write it again.',
+  filesKey: 'Line {line} of {file} has a password or a key that others would see. Take it out first.',
+  filesThere:
+    '.fledgent/ in this project already has files that say something else. Choose to use them too.',
+  filesAway:
+    'The folder of this project can’t be reached. Connect its drive, or let Fledgent keep the files.',
+  filesMissing:
+    'The folder with the files of this project is missing. Have Fledgent write them again first.',
+  filesLink: '.fledgent/ in this project is a link to another place, so Fledgent writes nothing there.',
+  filesFolder: 'There is a file where the folder .fledgent/ should be. Move it away first.',
+  filesDenied:
+    'Fledgent may not write in this folder. Windows can protect folders such as Documents. Allow Fledgent there, or let it keep the files.',
+  filesFull: 'The disk is full, so the files stay where they are.',
   controlNone: 'This project is not in source control yet, so {folder}/ can’t be left out of it.',
   gitFailed: 'Git could not start a repository in the new folder. {detail}',
   runnerMissing: '{name} is not installed on this computer, so this server can not start.',

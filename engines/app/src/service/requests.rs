@@ -34,6 +34,7 @@ use crate::{
     skills,
     terminal::{About, Kind, Task},
     types::{now, Agent, Client, Note, OnDemand, Skill, SkillTest, TrialState},
+    written::Choice,
 };
 use fledgent_js as js;
 use serde::Deserialize;
@@ -72,9 +73,15 @@ impl Service {
         match r {
             Request::List => {}
             Request::LockVault => self.vault.lock().lock(),
-            Request::Create(New { name, root, client, icon, make }) => {
+            Request::Create(New { name, root, client, icon, make, files, agreed }) => {
                 let client = client.map_or_else(|| self.suggested(), Ok)?;
-                let add = |root: &str| self.add(root, &name, client, icon).map(|_| ());
+                let add = |root: &str| {
+                    let a = self.add(root, &name, client, icon)?;
+                    let Some(to) = files.filter(|to| *to != Choice::Managed) else { return Ok(()) };
+                    // Somebody who has chosen a place gets it, or hears why before anything is there.
+                    let agreed = agreed.unwrap_or_default();
+                    self.start_files(&a.id, to, agreed).inspect_err(|_| drop(self.remove(&a)))
+                };
                 let Some(make) = make else { return add(&root).map(|()| None) };
                 let git = if make.git {
                     let roots = self.pool.get()?.roots()?.into_iter().map(|(_, root)| root);

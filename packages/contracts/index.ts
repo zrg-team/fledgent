@@ -64,7 +64,7 @@ import {
 } from './sync'
 import { MessageLimit, type MessageAsk, type MessageReply } from './messages'
 import { SetUp, type FolderLook, type FoundFolder, type SetupAsk, type TaskExclusion } from './setup'
-import type { WrittenAsk, WrittenFiles } from './written'
+import { filePlaces, type WrittenAsk, type WrittenFiles } from './written'
 import type { Tidied } from './tidy'
 import { AppUse, appRequests, maxApps, type PartState } from './apps'
 import type { PreviewAsk, Results, ResultText } from './preview'
@@ -636,6 +636,10 @@ export const Request = z.discriminatedUnion('op', [
       /** Without one, the app takes the one that it suggests. */
       client: Client.optional(),
       icon: AgentIcon.optional(),
+      /** Where the files of the project go. Without one, Fledgent keeps them. */
+      files: z.enum(filePlaces).optional(),
+      /** The source controls whose rule can count for more than this project. */
+      agreed: z.array(z.string().max(40)).max(20).optional(),
       /** The folder is new. `git` also starts a repository in it. */
       make: z.object({ git: z.boolean() }).strict().optional(),
     })

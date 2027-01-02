@@ -28,6 +28,9 @@ const TEXTS: &[&str] = &[
     "with",
     "rest",
     "on-demand",
+    "files",
+    "agree",
+    "no-key",
 ];
 const FLAGS: &[&str] = &[
     "unlock-stdin",
@@ -44,6 +47,8 @@ const FLAGS: &[&str] = &[
     "keeps",
     "all",
     "demo",
+    "plan",
+    "join",
     "help",
 ];
 #[derive(Default, Debug)]
@@ -103,6 +108,11 @@ impl Options {
     /// A text that is not empty.
     pub fn some(&self, name: &str) -> Option<&str> {
         self.text(name).filter(|text| !text.is_empty())
+    }
+    /// Several names with commas between them.
+    pub fn names(&self, name: &str) -> Vec<String> {
+        let all = self.text(name).unwrap_or_default().split(',').map(str::trim);
+        all.filter(|name| !name.is_empty()).map(str::to_owned).collect()
     }
     pub fn is(&self, name: &str) -> bool {
         self.flags.contains(name)

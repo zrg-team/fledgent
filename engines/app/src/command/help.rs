@@ -8,13 +8,17 @@ type Line = (&'static str, &'static str);
 /// `CLIENT` is one of the names in the last line of the help. What belongs together stands together.
 const GROUPS: &[&[Line]] = &[
     &[
-        ("init [DIR] [--name NAME] [--client CLIENT]", "init"),
+        ("init [DIR] [--name NAME] [--client CLIENT] [--files project|ignored|managed]", "init"),
         ("list", "list"),
         ("show", "show"),
         ("guide", "guide"),
         ("rollback", "rollback"),
         ("files [all] | files restore", "files"),
         ("files keep newer|file|fledgent [FILE...]", "filesKeep"),
+        (
+            "files use project|ignored|managed [--plan] [--join] [--agree SYSTEM] [--no-key ID]",
+            "filesUse",
+        ),
         ("migrate", "migrate"),
     ],
     &[

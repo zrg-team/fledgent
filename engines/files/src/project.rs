@@ -55,6 +55,8 @@ pub enum Why {
     /// It has another text than the app.
     Changed,
     Missing,
+    /// The folder of the project is not there, as with a drive that is not connected.
+    Away,
     /// The app does not know this file.
     Added,
     /// The app and somebody else have changed the same text, and both are kept.
@@ -67,6 +69,8 @@ pub enum Why {
     Differs,
     /// A field has a value that the app can not use.
     Value,
+    /// It has a key, and others would see it.
+    Key,
     /// What the system says.
     Other(String),
 }
@@ -91,12 +95,14 @@ impl Why {
             Why::Busy => "busy",
             Why::Changed => "changed",
             Why::Missing => "missing",
+            Why::Away => "away",
             Why::Added => "added",
             Why::Both => "both",
             Why::Long => "long",
             Why::Many => "many",
             Why::Differs => "differs",
             Why::Value => "value",
+            Why::Key => "key",
             Why::Other(_) => "other",
         }
     }
@@ -105,7 +111,8 @@ impl Why {
         use Why::*;
         let all = [
             Link, Large, NotText, Marks, Json, Head, Name, Twice, Empty, Newer, Folder, Held,
-            Denied, Full, Busy, Changed, Missing, Added, Both, Long, Many, Differs, Value,
+            Denied, Full, Busy, Changed, Missing, Away, Added, Both, Long, Many, Differs, Value,
+            Key,
         ];
         all.into_iter().chain([Other(String::new())])
     }

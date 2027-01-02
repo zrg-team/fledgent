@@ -38,7 +38,7 @@ use crate::{
     skills::Named,
     store::skill_version,
     types::{Agent, Client, OnDemand, Origin},
-    written::{Keep, When},
+    written::{Choice, Keep, When, Wish},
 };
 use fledgent_js as js;
 use options::{client, usage, Options};
@@ -229,6 +229,8 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
                 ("root", Some(dir.clone().into())),
                 ("name", Some(name.into())),
                 ("client", o.some("client").map(Into::into)),
+                ("files", o.some("files").map(Into::into)),
+                ("agreed", o.some("agree").map(|_| o.names("agree").into())),
             ]))?;
             return print(world, app.pool.get()?.find(&dir)?.id.into());
         }
@@ -291,7 +293,7 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     }
     of_project(world, d, &o, session)
 }
-const FILES: &str = "files [all] | files restore | files keep newer|file|fledgent [FILE...]";
+const FILES: &str = "files [all] | files restore | files keep newer|file|fledgent [FILE...] | files use project|ignored|managed [--plan] [--join] [--agree SYSTEM] [--no-key ID]";
 /// The code that says so. What a server says never comes with it, see `engines/tools/src/demand.rs`.
 const KEPT: i32 = 4;
 /// A client or a session starts one of the servers of a project.
@@ -568,13 +570,13 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
             let store = d.app.pool.get()?;
             return match what {
                 "" | "restore" => {
-                    let shown = store.show_files(&a.id, what == "restore")?;
+                    let shown = store.show_files(world, &a.id, what == "restore")?;
                     print(world, serde_json::to_value(shown)?)
                 }
                 "all" => {
                     let mut all = vec![];
                     for x in store.list()? {
-                        let shown = store.show_files(&x.id, false)?;
+                        let shown = store.show_files(world, &x.id, false)?;
                         let mut row = fields(json!({ "name": x.name }));
                         row.extend(fields(shown));
                         all.push(Value::Object(row));
@@ -590,7 +592,25 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
                     };
                     let only = o.words.get(3..).filter(|only| !only.is_empty());
                     d.app.decide_files(&a.id, only, keep)?;
-                    print(world, serde_json::to_value(store.show_files(&a.id, false)?)?)
+                    print(world, serde_json::to_value(store.show_files(world, &a.id, false)?)?)
+                }
+                "use" => {
+                    let to = Choice::of(o.word(2)).ok_or_else(|| usage(FILES))?;
+                    if o.is("plan") {
+                        return print(
+                            world,
+                            serde_json::to_value(store.plan_files(world, &a.id, to)?)?,
+                        );
+                    }
+                    let wish = Wish {
+                        to,
+                        join: o.is("join"),
+                        agreed: o.names("agree"),
+                        no_keys: o.names("no-key"),
+                        ..Wish::default()
+                    };
+                    d.app.move_files(&a.id, &wish)?;
+                    print(world, serde_json::to_value(store.show_files(world, &a.id, false)?)?)
                 }
                 _ => Err(usage(FILES)),
             };

@@ -79,7 +79,8 @@ export const errors: Translated<'errors'> = {
   messageSandbox:
     'Sandbox của client không cho lệnh này ghi vào dữ liệu của Fledgent. Hãy chạy lệnh ngoài sandbox. Việc đó do người dùng quyết định.',
   messageNotHere: 'Phiên này không dùng tin nhắn.',
-  messageNoSession: 'Dự án này không có phiên nào đang mở tên “{name}”. Lệnh “sessions” liệt kê các phiên.',
+  messageNoSession:
+    'Dự án này không có phiên nào đang mở tên “{name}”. Lệnh “sessions” liệt kê các phiên.',
   messageManyNamed: 'Có nhiều phiên cùng tên “{name}”. Hãy dùng mã phiên mà lệnh “sessions” liệt kê.',
   messageToItself: 'Đây chính là phiên của bạn.',
   messageEmpty: 'Tin nhắn chưa có nội dung.',
@@ -202,6 +203,17 @@ export const errors: Translated<'errors'> = {
     'Máy này chưa cài chương trình của {system} nên không xác nhận được quy tắc. Hãy cài nó, hoặc chọn Thư mục riêng của Fledgent.',
   controlAsk:
     'Quy tắc của {system} áp dụng cho nhiều dự án hơn, nên Fledgent chỉ thêm {folder} khi bạn đồng ý.',
+  filesBusy: 'Chương trình khác đang ghi các tệp của dự án này. Hãy thử lại sau giây lát.',
+  filesBroken: 'Không đọc được {file}, xem dòng {line}. Hãy sửa tệp trước, hoặc để Fledgent ghi lại.',
+  filesKey: 'Dòng {line} của {file} có mật khẩu hoặc khóa mà người khác sẽ thấy. Hãy xóa nó trước.',
+  filesThere: '.fledgent/ trong dự án này đã có tệp với nội dung khác. Hãy chọn dùng cả các tệp đó.',
+  filesAway: 'Không mở được thư mục của dự án này. Hãy kết nối lại ổ đĩa, hoặc để Fledgent giữ các tệp.',
+  filesMissing: 'Thiếu thư mục chứa các tệp của dự án này. Hãy để Fledgent ghi lại chúng trước.',
+  filesLink: '.fledgent/ trong dự án này là liên kết đến nơi khác, nên Fledgent không ghi gì vào đó.',
+  filesFolder: 'Đang có một tệp ở chỗ của thư mục .fledgent/. Hãy chuyển tệp đó đi trước.',
+  filesDenied:
+    'Fledgent không có quyền ghi trong thư mục này. Windows có thể bảo vệ các thư mục như Documents. Hãy cho phép Fledgent, hoặc để Fledgent giữ các tệp.',
+  filesFull: 'Ổ đĩa đã đầy nên các tệp vẫn ở chỗ cũ.',
   controlNone: 'Dự án này chưa nằm trong hệ thống quản lý phiên bản nào, nên chưa thể bỏ qua {folder}/.',
   gitFailed: 'Git không khởi tạo được repo trong thư mục mới. {detail}',
   runnerMissing: 'Máy này chưa cài {name} nên không khởi động được máy chủ này.',

@@ -27,12 +27,13 @@ fn line_of(text: &str, part: &str) -> usize {
 }
 /// Takes over every file that can be read, as one step that the user can take back. The others are
 /// named, and the project keeps what it had from them.
-pub fn take(a: &mut Agent, changed: &Changed) -> Vec<Problem> {
+/// With `shared`, the files do not have what Fledgent has learned by itself, and say nothing about it.
+pub fn take(a: &mut Agent, changed: &Changed, shared: bool) -> Vec<Problem> {
     let (before, mut wrong) = (a.policy.clone(), vec![]);
     let mut taken = vec![];
     for (path, text) in changed {
         let was = a.clone();
-        match one(a, path, text.as_deref()) {
+        match one(a, path, text.as_deref(), shared) {
             Ok(()) => taken.push(path.as_str()),
             Err((why, line)) => {
                 // Half of a file is worse than none of it.
@@ -51,7 +52,7 @@ pub fn take(a: &mut Agent, changed: &Changed) -> Vec<Problem> {
     }
     wrong
 }
-fn one(a: &mut Agent, path: &str, text: Option<&str>) -> Result<(), Wrong> {
+fn one(a: &mut Agent, path: &str, text: Option<&str>, shared: bool) -> Result<(), Wrong> {
     let Some(text) = text else {
         remove_skill(a, path);
         return Ok(());
@@ -63,7 +64,7 @@ fn one(a: &mut Agent, path: &str, text: Option<&str>) -> Result<(), Wrong> {
     }
     match path {
         "instructions.md" => instructions(a, own.instructions),
-        "rules.md" => rules_of(a, text, own.rules),
+        "rules.md" => rules_of(a, text, own.rules, shared),
         "project.json" => about(a, text, &own.about),
         _ => match own.skills.pop() {
             Some(skill) => skill_of(a, path, text, skill),
@@ -79,7 +80,7 @@ fn instructions(a: &mut Agent, text: Option<String>) -> Result<(), Wrong> {
     Ok(())
 }
 /// A rule that a person has changed is theirs from now on, so learning never replaces it.
-fn rules_of(a: &mut Agent, text: &str, wanted: Vec<String>) -> Result<(), Wrong> {
+fn rules_of(a: &mut Agent, text: &str, wanted: Vec<String>, shared: bool) -> Result<(), Wrong> {
     if let Some(long) = wanted.iter().find(|rule| js::length(rule) > 240) {
         // It can go on in the next line.
         let start: String = long.chars().take(30).collect();
@@ -91,13 +92,17 @@ fn rules_of(a: &mut Agent, text: &str, wanted: Vec<String>) -> Result<(), Wrong>
         // The file has a rule in one line, and the app can have it in two.
         let line = |rule: &Note| rule.text == text || files::line(&rule.text) == text;
         if let Some(same) = had.iter().find(|rule| line(rule)) {
-            return same.clone();
+            // Somebody has written it down themselves.
+            return Note { auto: same.auto.filter(|_| !shared), ..same.clone() };
         }
         let (source, since) = (NoteSource::Resource, Some(now()));
         let resource = Some("rules.md".to_owned());
         Note { id, text, source, sessions: vec![], resource, at: since, auto: None, since }
     };
-    let all: Vec<Note> = wanted.into_iter().map(note).collect();
+    let mut all: Vec<Note> = wanted.into_iter().map(note).collect();
+    let learned = |rule: &&Note| shared && rule.auto == Some(true);
+    let stays = had.iter().filter(learned).filter(|rule| !all.iter().any(|own| own.id == rule.id));
+    all.extend(stays.cloned().collect::<Vec<_>>());
     let has = |id: &str| all.iter().any(|rule| rule.id == id);
     // What is back in the file counts again, and what is gone is not proposed once more.
     a.policy.blocked.retain(|id| !has(id));

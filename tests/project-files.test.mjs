@@ -39,6 +39,21 @@ async function project(t) {
   return { ...w, id, cwd, files, run, write, show, now, change }
 }
 const read = (file) => fs.readFileSync(file, 'utf8')
+const git = (cwd, ...args) => {
+  const own = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false']
+  const r = spawnSync('git', [...own, ...args], { cwd, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  return r.stdout
+}
+/** Every file below a folder, with its text. */
+const all = (dir) =>
+  Object.fromEntries(
+    fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => path.join(e.parentPath, e.name))
+      .map((file) => [path.relative(dir, file).replaceAll('\\', '/'), read(file)]),
+  )
 
 test('what somebody edits is in the next session', async (t) => {
   const w = await project(t)
@@ -148,4 +163,101 @@ test('every file says the same as the database, whatever happens to it', async (
   const waits = db.prepare('SELECT count(*) AS n FROM project_files WHERE pending IS NOT NULL').get()
   db.close()
   assert.equal(waits.n, 0)
+})
+
+test('a second computer has the same after a checkout', async (t) => {
+  const w = await project(t)
+  git(w.cwd, 'init', '-q')
+  w.write('instructions.md', 'Answer in Vietnamese.\n')
+  w.write('rules.md', '- Never edit `dist` by hand\n')
+  w.write(
+    'skills/release/SKILL.md',
+    '---\nname: release\ndescription: Makes a release\n---\n\nRun the tests.\n',
+  )
+  assert.equal(JSON.parse(w.run('files', 'use', 'project')).files, 'project')
+  git(w.cwd, 'add', '-A')
+  git(w.cwd, 'commit', '-qm', 'Share it')
+  const files = all(path.join(w.cwd, '.fledgent'))
+  assert.deepEqual(Object.keys(files).sort(), [
+    'instructions.md',
+    'project.json',
+    'rules.md',
+    'skills/release/SKILL.md',
+  ])
+  // Nothing in them is about this computer.
+  const text = Object.values(files).join('\n')
+  for (const own of [w.id, w.base, w.base.replaceAll('\\', '/'), JSON.stringify(w.base).slice(1, -1)])
+    assert(!text.includes(own), own)
+
+  const other = await home(t, { codex })
+  git(other.base, 'clone', '-q', w.cwd, 'copy')
+  const cwd = path.join(other.base, 'copy')
+  const run = (...args) => {
+    const r = spawnSync(program, args, { cwd, env: other.env, encoding: 'utf8', input: '' })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  run('init', '--name', 'copy', '--client', 'codex', '--files', 'project')
+  const a = JSON.parse(run('show'))
+  assert.equal(a.name, 'shop')
+  assert.equal(a.policy.instructions, 'Answer in Vietnamese.')
+  assert.deepEqual(
+    a.policy.rules.map((rule) => rule.text),
+    ['Never edit `dist` by hand'],
+  )
+  assert.match(run('skill', 'release'), /Run the tests\./)
+  assert.match(run('run', '--client', 'codex', '--task', 'Say hello'), /Answer in Vietnamese\./)
+  assert.equal(git(cwd, 'status', '--porcelain'), '', 'nobody has touched anything')
+  // A change there comes here with the next update.
+  fs.appendFileSync(path.join(cwd, '.fledgent/rules.md'), '- Write tests first\n')
+  git(cwd, 'commit', '-qam', 'One more')
+  git(w.cwd, 'pull', '-q', cwd)
+  assert.match(w.run('run', '--client', 'codex', '--task', 'Say hello'), /Write tests first/)
+  assert.equal(git(w.cwd, 'status', '--porcelain'), '')
+})
+
+test('a place that is chosen for a new project, or nothing is added', async (t) => {
+  const w = await home(t, { codex })
+  const cwd = w.dir('new')
+  const run = (...args) => spawnSync(program, args, { cwd, env: w.env, encoding: 'utf8', input: '' })
+  const no = run('init', '--name', 'new', '--client', 'codex', '--files', 'ignored')
+  assert.notEqual(no.status, 0)
+  assert.match(no.stderr, /not in source control/)
+  assert.notEqual(run('show').status, 0, 'there is no project')
+  git(cwd, 'init', '-q')
+  assert.equal(run('init', '--name', 'new', '--client', 'codex', '--files', 'ignored').status, 0)
+  assert(fs.existsSync(path.join(cwd, '.fledgent/project.json')))
+  assert.equal(git(cwd, 'status', '--porcelain', '.fledgent'), '')
+  assert.notEqual(run('init', '--name', 'x', '--files', 'nowhere').status, 0)
+  // Without the choice, as an older page asks, nothing comes into the folder.
+  const other = w.dir('plain')
+  spawnSync(program, ['init', '--name', 'plain', '--client', 'codex'], { cwd: other, env: w.env })
+  assert.deepEqual(fs.readdirSync(other), [])
+})
+
+test('the page sees what a move would do, and a key stops it', async (t) => {
+  const w = await project(t)
+  w.start()
+  git(w.cwd, 'init', '-q')
+  const key = 'sk-ant-' + 'aB3dE5gH7jK9mN1pQ2sT'.repeat(2)
+  await w.change('instructions', { text: 'Use ' + key })
+  const ask = (act, more) => ({ op: 'written', id: w.id, act, ...more })
+  const plan = await w.ask(ask('plan', { to: 'project' }))
+  assert.deepEqual(plan.files, ['instructions.md', 'project.json'])
+  assert.equal(plan.keys[0].line, 1)
+  assert(!JSON.stringify(plan).includes(key))
+  assert.deepEqual(
+    plan.controls.map((x) => x.name),
+    ['git'],
+  )
+  const no = await w.reply(ask('move', { to: 'project' }))
+  assert.equal(no.message.code, 'filesKey')
+  assert(!fs.existsSync(path.join(w.cwd, '.fledgent')))
+  const done = await w.ask(ask('move', { to: 'ignored' }))
+  assert.equal(done.files, 'ignored')
+  assert.equal(done.folder, path.join(w.cwd, '.fledgent'))
+  assert(!fs.existsSync(w.files()))
+  const said = await w.ask(ask('move', { to: 'project', noKeys: [plan.keys[0].id] }))
+  assert.equal(said.files, 'project')
+  assert.match(git(w.cwd, 'status', '--porcelain', '.fledgent'), /\.fledgent/)
 })

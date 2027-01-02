@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     agent::create,
     fault,
-    testing::Desk,
+    testing::{world, Desk},
     types::{Agent, Client, Note, NoteSource, Origin},
 };
 use fledgent_files::Step;
@@ -12,6 +12,8 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+#[path = "choice_tests.rs"]
+mod choice_tests;
 #[path = "moved_tests.rs"]
 mod moved_tests;
 
@@ -86,18 +88,29 @@ impl Home {
     }
     /// Everything that is on the disk, as the library reads it.
     fn read(&self, a: &Agent) -> files::Texts {
-        files::read(&place(&self.store.dir, &a.id)).texts
+        files::read(&self.store.place_of(&a.id).unwrap()).texts
     }
     fn is_same(&self, a: &Agent) -> bool {
         let found = self.store.compare_files(&a.id).unwrap();
         let mut all = self.read(a);
         // Two files stay when they have nothing any more.
         all.retain(|_, text| !text.is_empty());
-        let own = texts(&self.get(a));
+        let own = texts(&self.get(a), false);
         let same = |(path, text): (&String, &String)| {
             own.get(path).is_some_and(|own| files::same(path, own, text))
         };
         found.is_empty() && all.len() == own.len() && all.iter().all(same)
+    }
+    /// The same as `is_same`, wherever the files are.
+    fn is_same_there(&self, a: &Agent) -> bool {
+        let found = self.store.compare_files(&a.id).unwrap();
+        let all = files::read(&self.store.place_of(&a.id).unwrap()).texts;
+        let shared = self.store.choice_of(&a.id).unwrap() == Choice::Project;
+        let own = texts(&self.get(a), shared);
+        found.is_empty()
+            && own
+                .iter()
+                .all(|(path, own)| all.get(path).is_some_and(|text| files::same(path, own, text)))
     }
     fn waits(&self) -> i64 {
         let sql = "SELECT count(*) FROM project_files WHERE pending IS NOT NULL";
@@ -319,7 +332,7 @@ fn one_click_gives_a_broken_file_the_last_good_text() {
     let a = h.agent("one");
     h.rules(&a, &["First rule"]);
     h.put(&a, "project.json", "{ half");
-    assert!(h.store.restore_files(&a.id).unwrap().is_empty());
+    assert!(h.store.restore_files(&world(&h.desk, &[]), &a.id).unwrap().is_empty());
     assert!(h.text(&a, "project.json").contains("one") && h.is_same(&a));
     let list = fs::read_dir(h.at(&a, "kept")).unwrap().flatten();
     let kept: String = list.map(|e| fs::read_to_string(e.path()).unwrap()).collect();
@@ -583,7 +596,10 @@ fn the_command_line_needs_no_start_of_the_app() {
     for restore in [false, true] {
         h.store.db.execute_batch("DELETE FROM project_files").unwrap();
         fs::remove_dir_all(h.desk.at("data/projects")).unwrap();
-        assert_eq!(said(&h.store.show_files(&a.id, restore).unwrap().differences), []);
+        assert_eq!(
+            said(&h.store.show_files(&world(&h.desk, &[]), &a.id, restore).unwrap().differences),
+            []
+        );
         assert_eq!(h.text(&a, "rules.md"), "- Use tabs\n");
     }
 }
@@ -704,7 +720,7 @@ fn a_change_that_fails_writes_nothing_and_a_project_takes_its_files_along() {
 fn every_reason_has_a_text() {
     // The page shows them, so the texts are not in this program. See `packages/contracts/written.ts`.
     let file = |path: &str| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         fs::read_to_string(root.join(path)).unwrap()
     };
     let list = file("packages/contracts/written.ts");

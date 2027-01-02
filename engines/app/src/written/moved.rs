@@ -1,5 +1,5 @@
 //! Projects from before the files counted, and what stays for 30 days after that and after deleting.
-use super::{place, texts};
+use super::texts;
 use crate::{
     fault::Res,
     home::{private, random},
@@ -44,11 +44,11 @@ impl Store {
     /// every later look does: only when the same project comes back, and there is a copy of the
     /// database from before, the files count. None when they do, and otherwise what is in the way.
     pub(super) fn move_files(&self, a: &Agent) -> Res<Option<Vec<Problem>>> {
-        let place = place(&self.dir, &a.id);
+        let place = self.place_of(&a.id)?;
         let sql = "SELECT path,seen FROM project_files WHERE agent=? AND seen IS NOT NULL";
         let seen: Texts =
             self.rows(sql, [&a.id], |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect();
-        let wanted = texts(a);
+        let wanted = texts(a, false);
         // An edit from before the move is no reason to wait. The first look takes it over.
         let (back, broken) = files::Project::read(&seen);
         let lost = !broken.is_empty() || back.plain().texts() != wanted;
@@ -112,7 +112,7 @@ impl Store {
     /// Moves the files of a project that is gone to a place where people find them for 30 days. False
     /// when another program holds one of them.
     pub(super) fn put_away(&self, id: &str) -> bool {
-        let place = place(&self.dir, id);
+        let place = files::Place::managed(Path::new(&self.dir), id);
         !matches!(files::put_away(&place, &removed(id)), Err(Why::Held | Why::Denied))
     }
 }

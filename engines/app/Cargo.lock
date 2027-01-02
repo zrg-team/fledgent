@@ -384,6 +384,7 @@ dependencies = [
  "fledgent-clients",
  "fledgent-files",
  "fledgent-js",
+ "fledgent-secret",
  "fledgent-sync",
  "getrandom 0.3.4",
  "httparse",
@@ -439,6 +440,13 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+]
+
+[[package]]
+name = "fledgent-secret"
+version = "0.21.0"
+dependencies = [
+ "regex",
 ]
 
 [[package]]
