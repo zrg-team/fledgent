@@ -160,9 +160,14 @@ test('Files stream in relative order with exact lengths, an explicit commit and 
       file('a/.fledgent/' + x),
     ),
   )
-  assert.deepEqual([...shared.items.keys()], own.map((x) => '.fledgent/' + x))
+  assert.deepEqual(
+    [...shared.items.keys()],
+    own.map((x) => '.fledgent/' + x),
+  )
   assert.equal(shared.skipped.length, 4)
-  assert.deepEqual(planCopy([file('a/x'), file('a/b/.fledgent/rules.md')]).skipped, ['b/.fledgent/rules.md'])
+  assert.deepEqual(planCopy([file('a/x'), file('a/b/.fledgent/rules.md')]).skipped, [
+    'b/.fledgent/rules.md',
+  ])
   const seen = []
   const bytes = Buffer.concat(
     await Array.fromAsync(frames(copy, new AbortController().signal, (n) => seen.push(n))),
