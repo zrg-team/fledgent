@@ -8,7 +8,7 @@ import os from 'node:os'
 import { once } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
 import { program, remove } from './program.mjs'
-import { home } from './home.mjs'
+import { home, until } from './home.mjs'
 
 function fixture(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'upgrade-')))
@@ -217,6 +217,65 @@ test('a saved 0.21.0 home works in both directions with another connection open'
   }
   assert.equal(ok(['rollback']).policy.rules.length, 0)
   assert.equal(ok(['show']).canUndo, false)
+})
+
+test('projects from before the files counted are moved, with a copy of the database', async (t) => {
+  const w = await home(t)
+  const names = ['one', 'two', 'three', 'four', 'five']
+  const ids = names.map((name) => w.init(name))
+  const data = (...p) => path.join(w.env.FLEDGENT_HOME, ...p)
+  const files = (i, ...p) => data('projects', ids[i], 'files', ...p)
+  // As 0.21.0 has left it: no files, and nothing in the database about them.
+  const db = new DatabaseSync(data('agents.db'), { timeout: 8000 })
+  for (const name of ['files', 'places', 'problems', 'clashes']) db.exec('DROP TABLE project_' + name)
+  for (const [i, id] of ids.entries()) {
+    const a = JSON.parse(db.prepare('SELECT body FROM agents WHERE id=?').get(id).body)
+    const rule = { source: 'agent', sessions: [], at: 1, since: 1 }
+    a.policy.rules = [{ ...rule, id: 'ae99989fba0390b' + i, text: 'Rule of ' + a.name }]
+    db.prepare('UPDATE agents SET body=? WHERE id=?').run(JSON.stringify(a), id)
+  }
+  fs.rmSync(data('projects'), { recursive: true })
+  // One of them has no place for its files.
+  fs.mkdirSync(data('projects', ids[1]), { recursive: true })
+  fs.writeFileSync(files(1), 'mine')
+
+  // Two windows open at the same moment.
+  w.start()
+  const other = w.start()
+  const text = (i) => fs.readFileSync(files(i, 'rules.md'), 'utf8')
+  const moved = () => {
+    const sql = "SELECT count(*) AS n FROM sqlite_master WHERE name='project_places'"
+    if (!db.prepare(sql).get().n) return []
+    return db.prepare('SELECT agent FROM project_places').all()
+  }
+  await until(() => moved().length === 4, 'four projects')
+  assert.deepEqual(
+    [0, 2, 3, 4].map(text),
+    ['one', 'three', 'four', 'five'].map((name) => `- Rule of ${name}\n`),
+  )
+  const agents = (await w.ask({ op: 'list' })).agents
+  assert.equal(agents.length, 5)
+  const shown = await w.ask({ op: 'written', id: ids[1] })
+  assert.deepEqual(shown.differences, [{ file: '', line: 0, why: 'folder' }])
+  // The copy can be opened, and has everything from before.
+  const days = fs.readdirSync(data('backup'))
+  assert.equal(days.length, 1)
+  const copy = new DatabaseSync(data('backup', days[0], 'agents.db'), { readOnly: true })
+  const rules = copy
+    .prepare('SELECT body FROM agents')
+    .all()
+    .map((row) => JSON.parse(row.body).policy.rules)
+  copy.close()
+  assert.deepEqual(
+    rules.map((all) => all.length),
+    [1, 1, 1, 1, 1],
+  )
+  // The last one follows as soon as there is a place.
+  fs.rmSync(files(1))
+  assert.deepEqual((await other.ask({ op: 'written', id: ids[1] })).differences, [])
+  assert.equal(text(1), '- Rule of two\n')
+  assert.equal(moved().length, 5)
+  db.close()
 })
 
 test(

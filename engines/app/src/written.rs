@@ -294,17 +294,14 @@ impl Store {
                 }
                 let found = match waits.is_empty() {
                     true => self.move_files(&agent)?,
-                    false => Some(vec![]),
+                    false => Some(files::compare(&place, &texts(&agent))),
                 };
-                if let Some(mut found) = found {
-                    let held =
-                        waits.into_iter().map(|(file, (_, why))| Problem { file, line: 0, why });
-                    found.extend(held);
-                    return self.keep_problems(id, found).map(|()| took);
+                if let Some(found) = found {
+                    return self.keep_problems(id, with_waits(found, waits)).map(|()| took);
                 }
                 counts = true;
             }
-            let Some(mut found) = self.take_over(&agent, &place, when, &waits, &mut took)? else {
+            let Some(found) = self.take_over(&agent, &place, when, &waits, &mut took)? else {
                 continue;
             };
             // Nobody loses anything when a file comes back that is not there.
@@ -319,15 +316,10 @@ impl Store {
                 self.stage_again(id, &texts(&agent), (!all).then_some(&missing))?;
                 continue;
             }
-            for (file, (_, why)) in waits {
-                // A broken file is named with its line already.
-                if !found.iter().any(|p| p.file == file && p.why == why) {
-                    found.retain(|p| p.file != file);
-                    found.push(Problem { file, line: 0, why });
-                }
-            }
             let both = self.open_clashes(id, &place)?;
-            found.extend(both.into_iter().map(|file| Problem { file, line: 0, why: Why::Both }));
+            let both = both.into_iter().map(|file| Problem { file, line: 0, why: Why::Both });
+            let mut found = with_waits(found, waits);
+            found.extend(both);
             found.sort_by(|a, b| a.file.cmp(&b.file));
             found.dedup_by(|a, b| a.file == b.file);
             self.keep_problems(id, found)?;
@@ -729,6 +721,21 @@ impl Store {
         self.publish(ids.into_iter().collect());
         Ok(())
     }
+}
+/// What is wrong with the files of a project, and why some of them wait.
+fn with_waits(mut found: Vec<Problem>, waits: BTreeMap<String, (String, Why)>) -> Vec<Problem> {
+    // When it is the folder itself, each of its files would say the same.
+    if let Some(at) = found.iter().position(|p| p.file.is_empty()) {
+        return vec![found.swap_remove(at)];
+    }
+    for (file, (_, why)) in waits {
+        // A broken file is named with its line already.
+        if !found.iter().any(|p| p.file == file && p.why == why) {
+            found.retain(|p| p.file != file);
+            found.push(Problem { file, line: 0, why });
+        }
+    }
+    found
 }
 /// Tells which project the files belong to, when nothing else is left of it.
 fn place_note(id: &str, root: &str) -> String {
