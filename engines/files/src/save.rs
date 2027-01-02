@@ -199,7 +199,11 @@ impl Work<'_> {
                 // A source control can have left both sides of a conflict in it.
                 let whole = resolve(self.path, seen, text).map_err(|(why, _)| why)?;
                 let (text, mut clashes) = match whole {
-                    Some(whole) => (whole.text, whole.clashes),
+                    Some(whole) => {
+                        // Its marks are no form: a file of fields could not be read with them.
+                        self.form = Some(whole.text.clone());
+                        (whole.text, whole.clashes)
+                    }
                     None => (text.to_owned(), vec![]),
                 };
                 // What one has changed and the other has deleted stays.

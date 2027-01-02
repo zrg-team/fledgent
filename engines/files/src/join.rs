@@ -7,6 +7,7 @@ use crate::{
 };
 use diffy::{ConflictStyle, DiffOptions, Line, MergeOptions};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 
 /// Something that both have changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -262,6 +263,9 @@ fn join_values(
             let (all, found) = join_lists(key, base, o, t);
             (Some(all), found)
         }
+        // Two sums of one approved file. Nobody can choose between them, and the page says when the file
+        // has something else in it than what was approved.
+        _ if key.starts_with("approved ") => (Some(t.clone()), vec![]),
         _ => {
             let (before, part) = (base.map(shown), key.to_owned());
             let clash = Clash { part, before, ours: shown(o), theirs: shown(t) };
@@ -319,11 +323,27 @@ pub fn join(path: &str, base: Option<&str>, ours: &str, theirs: &str) -> Result<
     };
     Ok(Joined { text: crate::form::styled(theirs, text), clashes })
 }
+/// What both sides began with, when the marks do not say it. What was seen last is mostly one of the sides,
+/// so a line that only one of them has can be new there just as well. It does not count, and stays: else it
+/// would look as if the other side had taken it away. The entries of `project.json` have more than one line.
+fn began(path: &str, seen: &str, sides: &[String]) -> Option<String> {
+    if Kind::of(path) == Some(Kind::About) {
+        return None;
+    }
+    let sides: Vec<HashSet<&str>> =
+        sides.iter().map(|side| side.lines().map(str::trim_end).collect()).collect();
+    let counts = |line: &&str| {
+        let having = sides.iter().filter(|side| side.contains(line.trim_end())).count();
+        having == 0 || having == sides.len()
+    };
+    Some(seen.split_inclusive('\n').filter(counts).collect())
+}
 /// Joins the sides of a conflict that a source control has left in a file. None when the file has no
-/// marks, and otherwise why it is broken and where.
-pub fn resolve(path: &str, base: Option<&str>, text: &str) -> Result<Option<Joined>, (Why, usize)> {
-    let Some(all) = versions(base, text)? else { return Ok(None) };
-    let base = all.base.as_deref().or(base);
+/// marks, and otherwise why it is broken and where. Marks that `seen` has as well belong to the text.
+pub fn resolve(path: &str, seen: Option<&str>, text: &str) -> Result<Option<Joined>, (Why, usize)> {
+    let Some(all) = versions(seen, text)? else { return Ok(None) };
+    let base = all.base.or_else(|| seen.and_then(|seen| began(path, seen, &all.sides)));
+    let base = base.as_deref();
     let mut sides = all.sides.iter();
     let mut done = Joined { text: sides.next().cloned().unwrap_or_default(), clashes: vec![] };
     for side in sides {

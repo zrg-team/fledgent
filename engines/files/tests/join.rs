@@ -159,6 +159,10 @@ fn the_project_is_joined_field_by_field() {
     assert!(done.text.contains("market"));
     assert_eq!((&*done.clashes[0].part, &*done.clashes[0].ours), ("name", "\"store\""));
     assert_eq!(join("project.json", Some(base), ours, "{").unwrap_err(), Why::Json);
+    // The same file was approved twice, each time with something else in it. That is no question.
+    let sum = |sum: &str| format!(r#"{{"approved":[{{"file":"a.png","sha256":"{sum}"}}]}}"#);
+    let done = join("project.json", Some(&sum("1")), &sum("2"), &sum("3")).unwrap();
+    assert!(done.text.contains("\"3\"") && done.clashes.is_empty());
 }
 
 /// What each source control writes when two people have changed the same rule and each has added one.
@@ -201,6 +205,28 @@ fn the_marks_of_every_source_control_are_read() {
         count += 1;
     }
     assert!(count >= 12, "{count}");
+}
+#[test]
+fn what_this_branch_has_stays_in_a_conflict() {
+    // The app has seen the side of this branch already, and that is not what both began with.
+    let seen = "- First\n- Mine\n";
+    let text = "- First\n<<<<<<< HEAD\n- Mine\n=======\n- Theirs\n>>>>>>> main\n";
+    let done = resolve(RULES, Some(seen), text).unwrap().unwrap();
+    assert!(
+        ["- First", "- Mine", "- Theirs"].iter().all(|rule| done.text.contains(rule)),
+        "{}",
+        done.text
+    );
+    // Another one came after that, and the app has not looked since.
+    let more = text.replace("- Mine\n", "- Mine\n- Mine too\n");
+    let done = resolve(RULES, Some(seen), &more).unwrap().unwrap();
+    assert_eq!(read(&done.text).len(), 4, "{}", done.text);
+    let entry = |file: &str| format!("{{\n\"file\": \"{file}\",\n\"sha256\": \"a\"\n}}");
+    let json = |list: &str| format!("{{\n\"approved\": [\n{list}\n]\n}}\n");
+    let marks = format!("<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> main", entry("a-v2"), entry("b"));
+    let done =
+        resolve("project.json", Some(&json(&entry("a-v2"))), &json(&marks)).unwrap().unwrap();
+    assert!(done.text.contains("\"a-v2\"") && done.text.contains("\"b\""), "{}", done.text);
 }
 #[test]
 fn half_a_mark_makes_a_broken_file() {

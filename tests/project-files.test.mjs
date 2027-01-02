@@ -272,6 +272,59 @@ test('a second computer opens the same type of project and knows what was approv
   assert.equal((await look('picture')).file, 'art/cover-v2.svg')
 })
 
+test('a conflict of Git keeps what both branches have', async (t) => {
+  const w = await project(t)
+  w.start()
+  git(w.cwd, 'init', '-q', '-b', 'main')
+  for (const name of ['a.svg', 'a-v2.svg', 'b.svg', 'm.svg'])
+    w.put('shop/art/' + name, `<svg>${name}</svg>`)
+  w.run('files', 'use', 'project')
+  const rules = path.join(w.cwd, '.fledgent/rules.md'),
+    about = path.join(w.cwd, '.fledgent/project.json')
+  const open = async () => (await w.ask({ op: 'list', open: w.id })).agents.find((a) => a.id === w.id)
+  const approve = async (item, n = 0) => {
+    const { items } = await w.ask({ op: 'workLook', id: w.id, kind: 'picture' })
+    const { file, stamp } = items.find((x) => x.key === item).versions[n]
+    await w.ask({ op: 'workApprove', id: w.id, kind: 'picture', item, file, stamp, on: true })
+  }
+  // The app has seen what this branch has, as nearly always. So that is not what both began with.
+  const edit = async (text, count) => {
+    fs.writeFileSync(rules, text)
+    await until(async () => (await open()).policy.rules.length === count, 'the edit', 20000)
+  }
+  const commit = (name) => git(w.cwd, 'add', '-A') + git(w.cwd, 'commit', '-qm', name)
+  await edit('- First rule\n', 1)
+  await approve('art/b.svg')
+  commit('Both begin here')
+  git(w.cwd, 'branch', 'mine')
+  await edit('- First rule\n- Theirs\n', 2)
+  await approve('art/a.svg')
+  commit('Theirs')
+  git(w.cwd, 'checkout', '-q', 'mine')
+  const back = async (a) => a.policy.rules.length === 1 && a.approved.length === 1
+  await until(async () => back(await open()), 'the other branch', 20000)
+  await edit('- First rule\n- Mine\n', 2)
+  await approve('art/a.svg', 1)
+  await approve('art/m.svg')
+  commit('Mine')
+  const said = spawnSync('git', ['merge', 'main'], { cwd: w.cwd, encoding: 'utf8' }).stdout
+  assert.match(said, /CONFLICT.*rules\.md/)
+  assert.match(said, /CONFLICT.*project\.json/)
+  const joined = async () => (await open()) && !/<<<|>>>/.test(read(rules) + read(about))
+  await until(joined, 'one text again', 30000)
+  for (const rule of ['First rule', 'Mine', 'Theirs'])
+    assert.match(read(rules), new RegExp(`^- ${rule}$`, 'm'))
+  const files = JSON.parse(read(about)).approved.map((x) => x.file)
+  assert.deepEqual(files.sort(), ['art/a-v2.svg', 'art/a.svg', 'art/b.svg', 'art/m.svg'])
+  // Of two versions of one picture the later one counts.
+  const { items } = await w.ask({ op: 'workLook', id: w.id, kind: 'picture' })
+  assert.deepEqual(items.find((x) => x.key === 'art/a.svg').approved, {
+    file: 'art/a-v2.svg',
+    same: true,
+  })
+  assert.deepEqual(w.show().differences, [])
+})
+
 test('a place that is chosen for a new project, or nothing is added', async (t) => {
   const w = await home(t, { codex })
   const cwd = w.dir('new')
@@ -341,7 +394,8 @@ test('what the page needs before the files get a place, and after it', async (t)
   await w.ask({ op: 'written', id: w.id, act: 'move', to: 'project' })
   assert.match(read(profile), /Build first\./)
   assert.equal((await state()).how, 'shared')
-  for (const own of [w.id, w.base, w.base.replaceAll('\\', '\\\\')]) assert.ok(!read(profile).includes(own))
+  for (const own of [w.id, w.base, w.base.replaceAll('\\', '\\\\')])
+    assert.ok(!read(profile).includes(own))
   await w.change('instructions', { text: 'Test first.' })
   assert.match(read(profile), /Test first\./)
   w.put('shop/.fledgent/rules.md', '- Prices are in cents\n')
