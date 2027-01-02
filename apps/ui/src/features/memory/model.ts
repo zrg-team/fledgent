@@ -5,7 +5,6 @@ import {
   type Client,
   type Memory,
   type MemoryKind,
-  type MemoryPage,
   type MemoryPlace,
   type MemoryWay,
   type Snapshot,
@@ -119,33 +118,19 @@ export type Choice = {
   kind: MemoryKind | ''
   place: string
   client: Client | ''
-  /** A member of the team, or `everyone`. */
-  member: string
+  /** Members of the team, and `everyone`. Empty for all of them. */
+  members: readonly string[]
 }
-export const everything: Choice = { sort: 'all', kind: '', place: '', client: '', member: '' }
+export const everything: Choice = { sort: 'all', kind: '', place: '', client: '', members: [] }
 /** Whose memory it is: that of a member, or the one of the project, which everyone reads. */
 export const everyone = 'everyone'
 export const ownerOf = (m: Pick<Memory, 'member'>) => m.member ?? everyone
-/** What one member remembers, and what it leads to in the memory of the project. */
-export function ofMember({ list, links }: Pick<MemoryPage, 'list' | 'links'>, member: string) {
-  const own = new Set(list.flatMap((m, i) => (m.member === member ? [i] : []))),
-    near = new Set(links.flatMap(([from, to]) => (own.has(from) ? [to] : [])))
-  const at = new Map(
-    [...list.keys()].filter((i) => own.has(i) || near.has(i)).map((i, place) => [i, place]),
-  )
-  return {
-    list: [...at.keys()].map((i) => list[i]!),
-    links: links.flatMap(([a, b]): [number, number][] =>
-      at.has(a) && at.has(b) ? [[at.get(a)!, at.get(b)!]] : [],
-    ),
-  }
-}
 export const sorts = { all: () => true, new: isNew, check: isLost }
-export const fits = (m: Memory, { sort, kind, place, client, member }: Choice) =>
+export const fits = (m: Memory, { sort, kind, place, client, members }: Choice) =>
   (!kind || m.kind === kind) &&
   (!place || m.place === place) &&
   (!client || m.clients.includes(client)) &&
-  (!member || ownerOf(m) === member) &&
+  (!members.length || members.includes(ownerOf(m))) &&
   sorts[sort](m)
 
 /** Who else gets it: one that reads the same file knows it, too. */

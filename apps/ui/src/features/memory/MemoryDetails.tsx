@@ -8,7 +8,7 @@ import {
 import { toText, translateText, type Text } from '@fledgent/i18n'
 import { Copy, ListPlus, Pencil, SquareTerminal, Trash2, TriangleAlert } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
-import type { AppCtx } from '../../app/context'
+import type { AppCtx, Ctx } from '../../app/context'
 import { CopyLine } from '../../components/CopyLine'
 import { DetailsTitle } from '../../components/details/DetailsTitle'
 import { Facts } from '../../components/details/Facts'
@@ -20,6 +20,7 @@ import { names } from '../../lib/clients'
 import { memory } from '../../services/api'
 import { Composer, type PlaceItem } from './Composer'
 import { kindIcons } from './kinds'
+import { MemberActs } from './MemberActs'
 import { MemberMemory } from './MemberMemory'
 import { MemoryEditor, type Draft } from './MemoryEditor'
 import { MemoryText } from './MemoryText'
@@ -41,6 +42,7 @@ export function MemoryDetails({
   open,
   openFile,
   openPlace,
+  team,
   next,
   close,
 }: {
@@ -59,6 +61,8 @@ export function MemoryDetails({
   openFile: (id: string) => void
   /** Shows only the memories of its place. Missing where they are what the page shows. */
   openPlace?: (id: string) => void
+  /** The project, on whose tab a note of one member can be given to all of them. */
+  team?: Ctx
   /** The memory that is read when this one is deleted: the next in the list, or else the one before it. */
   next?: string
   close: () => void
@@ -261,6 +265,11 @@ export function MemoryDetails({
         <section>
           <h3>{t('memory.known')}</h3>
           <MemberMemory id={card.member} project={ctx.db.agents.find((a) => a.id === card.place)} />
+          {team && card.edits && (
+            <div className="detailsActs">
+              <MemberActs ctx={team} full={full} busy={busy} act={change} />
+            </div>
+          )}
         </section>
       ) : (
         <Readers full={full} here={here} busy={busy} change={again} />

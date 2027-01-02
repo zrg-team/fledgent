@@ -30,7 +30,6 @@ import { MemberMemory } from './MemberMemory'
 import { MemberWork, type Unread } from './MemberWork'
 import { Menu } from './Menu'
 import { valid } from './model'
-import { useNotes, type Notes } from './notes'
 import { Picture } from './Picture'
 import type { OpenSession, Sessions } from './sessions'
 import { stage, type Edit, type Saved, type Status, type Tasks } from './Team'
@@ -88,7 +87,6 @@ export function MemberPanel({
 }: Props) {
   const { t, fmt } = useI18n()
   const { a } = ctx
-  const notes = useNotes(a.id, m.id)
   const [told, tell] = useState(false),
     [failed, fail] = useState(false),
     [loss, risk] = useState<{ names: string[]; edit: Edit }>()
@@ -110,7 +108,7 @@ export function MemberPanel({
   return (
     <aside className="memberSide" aria-label={m.name}>
       <div className="sideTop">
-        <State {...{ ctx, m, notes, saving, failed, saved, revision: book.revision }} />
+        <State {...{ ctx, m, saving, failed, saved }} />
         <button
           type="button"
           className="iconBtn"
@@ -197,7 +195,7 @@ export function MemberPanel({
           {!loadsOnDemand(a) && <p className="need">{t('team.clientOnly')}</p>}
           <Kit {...props} kind="skills" />
           <Kit {...props} kind="servers" />
-          <MemberMemory {...props} notes={notes} />
+          <MemberMemory {...props} />
           <Works {...props} />
           <button type="button" className="memberLine" onClick={() => tell(true)}>
             <Eye />
@@ -225,41 +223,31 @@ export function MemberPanel({
   )
 }
 
-/** That a change is saved, and the way back from it: from the last one, whether to the member or its notes. */
+/** That a change is saved, and the way back from it. */
 function State({
   ctx,
   m,
-  notes: { last, request },
   saving,
   failed,
   saved,
-  revision,
 }: {
   ctx: Ctx
   m: TeamMember
-  notes: Notes
   saving: boolean
   failed: boolean
   saved?: Saved
-  revision: number
 }) {
   const { t } = useI18n()
   // Most changes are saved before anybody could read that they are being saved.
   const slow = useSettled(String(saving), 400) && saving
-  const noted: Saved | undefined =
-    last && (last.revision === revision || saving)
-      ? { later: false, undo: () => void request({ op: 'undo', token: last.token }) }
-      : saved
   const [back, goBack] = useState(false)
   // A click on Undo right after writing means what was written, and that is still being saved then.
   useEffect(() => {
     if (!back || saving) return
     goBack(false)
-    noted?.undo?.()
+    saved?.undo?.()
   }, [back, saving])
-  const running = ctx.terminals.list.some(
-    (x) => x.member === m.id && x.agent === ctx.a.id && !x.ended,
-  )
+  const running = ctx.terminals.list.some((x) => x.member === m.id && x.agent === ctx.a.id && !x.ended)
   return (
     <div className="memberState" role="status">
       {slow ? (
@@ -267,11 +255,11 @@ function State({
       ) : failed ? (
         <small data-tone="ask">{t('questions.failedSave')}</small>
       ) : (
-        noted && (
+        saved && (
           <>
             <Check />
-            <small>{t(noted.later && running ? 'team.next' : 'team.changed')}</small>
-            {noted.undo && (
+            <small>{t(saved.later && running ? 'team.next' : 'team.changed')}</small>
+            {saved.undo && (
               <button type="button" className="link" onClick={() => goBack(true)}>
                 {t('team.undo')}
               </button>

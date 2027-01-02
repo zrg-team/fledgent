@@ -14,6 +14,15 @@ export function OwnerMark({ id, project, size }: { id: string; project?: View; s
   return member && project ? <MemberIcon member={member} project={project} size={size} /> : <UserRound />
 }
 
+/** The same as large as the other signs in a list, whoever it is. A figure has room for a hat around it. */
+export function OwnerFace({ id, project }: { id: string; project?: View }) {
+  return (
+    <i className="memFace">
+      <OwnerMark id={id} project={project} size={38} />
+    </i>
+  )
+}
+
 /** Only visible member notes need their team's roster. */
 export function MemberMemory({
   id,
@@ -34,7 +43,7 @@ export function MemberMemory({
       {mark}
     </span>
   ) : (
-    <span className="memWho">
+    <span className="memOwner">
       {mark}
       <span>{label}</span>
     </span>

@@ -358,25 +358,27 @@ test('a member keeps their look, rules and private notes through edits, sharing 
   await page.getByRole('button', { name: 'Add a rule' }).click()
   await page.keyboard.type('Test with a fresh project.')
   await page.keyboard.press('Tab')
-  await part(page, /Memory/)
-  await page.getByRole('button', { name: 'Add a note' }).click()
-  await page.keyboard.type('Only for Sage')
-  await page.keyboard.press('Control+Enter')
-  await l('.memberNote .iconBtn').click()
-  await page.getByRole('menuitem', { name: 'Share with the project' }).click()
-  await l('.memberNote').waitFor({ state: 'detached' })
-  await l('.memberState').getByText('Undo', { exact: true }).click()
-  await l('.memberNote').waitFor()
+  // Its notes are on the Memory page, which shows only those of this member then.
+  await page.getByRole('button', { name: 'Show in Memory' }).click()
+  const field = page.getByPlaceholder('What should Sage remember?')
+  await field.fill('Only for Sage')
+  await field.press('Enter')
+  // All clients need one memory before a note can be given to all of them.
+  await page.getByRole('switch', { name: 'One memory for all clients' }).click()
+  await l('.memRow').filter({ hasText: 'Only for Sage' }).click()
+  await page.getByRole('button', { name: 'Share with the project' }).click()
+  await page.getByText('Only Sage receives this note').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await page.getByText('Only Sage receives this note').waitFor()
+  await page.getByRole('button', { name: 'Back to the list' }).click()
+  await page.getByRole('button', { name: 'Open in Team' }).click()
+  await l('.memberMemory').getByText('1 note').waitFor()
   await l('.memberSide .sideTop button').last().click()
   await l('.person .open').nth(1).click()
-  await page.getByRole('button', { name: 'Add a note' }).waitFor()
-  assert.equal(await l('.memberNote').count(), 0)
+  assert.equal(await l('.memberMemory').getByText('1 note').count(), 0)
   await l('.person .open').first().click()
-  await l('.memberNote').waitFor()
-  assert.equal(
-    await l('.memberRules [role=textbox]').last().innerText(),
-    'Test with a fresh project.',
-  )
+  await l('.memberMemory').getByText('1 note').waitFor()
+  assert.equal(await l('.memberRules [role=textbox]').last().innerText(), 'Test with a fresh project.')
   await l('.memberSide .acts button').first().click()
   await l('.ask textarea').fill('@Sage Is it ready?')
   await l('.ask button[type=submit]').click()
@@ -405,9 +407,8 @@ test('a member is changed where the text stands, and the last change can be take
   const shown = (n) =>
     page.waitForFunction(
       (n) =>
-        [...document.querySelectorAll('.editPen')].filter(
-          (x) => getComputedStyle(x).opacity === '1',
-        ).length === n,
+        [...document.querySelectorAll('.editPen')].filter((x) => getComputedStyle(x).opacity === '1')
+          .length === n,
       n,
     )
   await shown(0)
@@ -519,10 +520,7 @@ test('instructions and rules are written like the description of a task', async 
   await l('.memberRules').getByRole('alert').waitFor({ state: 'detached' })
   // What the client is told is the Markdown.
   await page.getByRole('button', { name: /^What .* is told/ }).click()
-  await page
-    .locator('dialog')
-    .getByText('1. [Read the **whole** change](https://example.org)')
-    .waitFor()
+  await page.locator('dialog').getByText('1. [Read the **whole** change](https://example.org)').waitFor()
 })
 
 test('a card opens Update with AI for that member in one click', async (t) => {
@@ -711,8 +709,7 @@ async function openProject(browser, w) {
     const request = route.request()
     const url = new URL(request.url())
     if (url.host !== 'localhost') return route.abort()
-    if (url.pathname === '/rpc')
-      return route.fulfill({ json: await w.reply(request.postDataJSON()) })
+    if (url.pathname === '/rpc') return route.fulfill({ json: await w.reply(request.postDataJSON()) })
     const name = url.pathname === '/' ? '/index.html' : url.pathname
     if (request.method() !== 'GET' || !/^\/(parts\/)?[\w.-]+\.(js|html|css)$/.test(name))
       return route.abort()
@@ -748,9 +745,7 @@ test('Update with AI opens from a member and waits for a request before starting
   const input = l('.draftChat .ask textarea')
   assert.equal(await input.inputValue(), '@' + name + ' ')
   assert.ok(
-    await input.evaluate(
-      (el) => el === document.activeElement && el.selectionStart === el.value.length,
-    ),
+    await input.evaluate((el) => el === document.activeElement && el.selectionStart === el.value.length),
   )
   assert.ok(await l('.draftChat .ask [type=submit]').isDisabled())
   assert.equal(await l('.questionStart h1').innerText(), 'Editing ' + name)
@@ -804,10 +799,7 @@ test('Update with AI opens from a member and waits for a request before starting
   await l('.askRow').filter({ hasText: 'Flag blockers first.' }).click()
   await l('.asked').getByText('Ready for review.').waitFor()
   assert.deepEqual(await w.ask({ op: 'terminalList' }), [])
-  w.put(
-    'opencode.db.answer',
-    JSON.stringify({ reply: 'Follow-up ready.', title: 'Issue reviewer' }),
-  )
+  w.put('opencode.db.answer', JSON.stringify({ reply: 'Follow-up ready.', title: 'Issue reviewer' }))
   await input.fill('Use the title Issue reviewer.')
   await input.press('Enter')
   await l('.asked').getByText('Follow-up ready.').waitFor({ timeout: 20000 })
@@ -1243,11 +1235,7 @@ test('Create with AI saves a reviewed profile and retries only missing private n
   assert.ok(questions.every((q) => q.answers[0].session === session.id && !q.answers[0].run))
   assert.equal(questions.filter((q) => !q.parent).length, 1)
   await l('.setupHeading .iconBtn').first().click()
-  await until(
-    async () => !(await w.ask({ op: 'terminalList' })).length,
-    'closed setup session',
-    8000,
-  )
+  await until(async () => !(await w.ask({ op: 'terminalList' })).length, 'closed setup session', 8000)
   await l('.first').getByRole('button', { name: 'Create with AI' }).click()
   await l('.askRow').filter({ hasText: 'Design a QA reviewer' }).click()
   assert.equal(await name.inputValue(), 'Sage')
@@ -1528,11 +1516,7 @@ test(
     assert.equal(await activity.count(), 1)
     assert.equal(await l('.askRow[aria-current=page] .activePreview').count(), 0)
     assert.equal(await activity.locator('svg').count(), 0)
-    assert.deepEqual(await activity.locator('.typingName').allTextContents(), [
-      'Rivet',
-      'Lens',
-      'Fizz',
-    ])
+    assert.deepEqual(await activity.locator('.typingName').allTextContents(), ['Rivet', 'Lens', 'Fizz'])
     const portraits = l('.typingFaces .chatPortrait')
     await portraits.nth(2).waitFor()
     const rects = await portraits.evaluateAll((items) =>
@@ -1788,12 +1772,7 @@ test(
     await l('#agentTab-team').click()
     await l('.first .set').first().click()
     const input = l('.ask textarea')
-    const messages = [
-      'One Pause now',
-      '@Lens Two Pause now',
-      '@Lens Three Pause now',
-      'Steer this turn',
-    ]
+    const messages = ['One Pause now', '@Lens Two Pause now', '@Lens Three Pause now', 'Steer this turn']
     const sent = []
     const gate = Promise.withResolvers()
     await page.route('**/rpc', async (route) => {
@@ -1823,11 +1802,7 @@ test(
         assert.deepEqual(await bubbles.allTextContents(), messages.slice(0, index + 1))
       }
       await input.fill('Draft for later')
-      await until(
-        () => sent.length === 4,
-        'all sends dispatched before the first acknowledgement',
-        5000,
-      )
+      await until(() => sent.length === 4, 'all sends dispatched before the first acknowledgement', 5000)
       assert.ok(sent.slice(1).every((q) => q.parent === sent[0].key))
       await until(
         () => log().length === 8,
@@ -2066,11 +2041,7 @@ test(
     assert.equal(new Set(turns.map((x) => x.pid)).size, 3)
     await l('.newQuestion').click()
     const released = () =>
-      until(
-        async () => !(await w.ask({ op: 'terminalList' })).length,
-        'chat terminals closed',
-        10000,
-      )
+      until(async () => !(await w.ask({ op: 'terminalList' })).length, 'chat terminals closed', 10000)
     await released()
     await send('@Rivet new topic')
     const fresh = await finish('Rivet fresh')

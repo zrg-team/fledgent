@@ -146,6 +146,7 @@ export function MemoryPanel({
       open={read}
       openFile={(id) => open({ kind: 'file', id })}
       openPlace={card.place === place || !pickPlace ? undefined : pickPlace}
+      team={project?.ctx}
       next={at < 0 ? undefined : (list[at + 1] ?? list[at - 1])?.id}
       close={back.go}
     />,

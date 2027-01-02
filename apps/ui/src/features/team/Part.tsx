@@ -21,15 +21,12 @@ export function Part({
   name,
   icon: Icon,
   about,
-  aside,
   children,
 }: {
   id: string
   name: string
   icon: LucideIcon
   about: ReactNode
-  /** What can be done without opening it. */
-  aside?: ReactNode
   children: ReactNode
 }) {
   const box = useRef<HTMLElement>(null)
@@ -54,7 +51,6 @@ export function Part({
           </span>
           <ChevronRight />
         </button>
-        {aside}
       </h3>
       {open && <div className="memberPartBody">{children}</div>}
     </section>

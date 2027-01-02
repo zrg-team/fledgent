@@ -618,10 +618,12 @@ New members start with **Private, reads project**. No other member reads the not
 - **It works the same in Claude Code, Codex and OpenCode,** with the same files, and none of them asks you before each note.
 - **What it needs.** The notes of the project need [One memory for all clients](#one-memory-for-all-clients). In Codex and OpenCode, a member needs one of the two optimizations under **Features** for its memory. If something is off, the panel says so and has a button that turns it on.
 
-- **It is a graph.** Each note of its own holds one fact and links to others that belong to it, also to notes of the project. You see it in its **Memory**, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
+- **It is a graph.** Each note of its own holds one fact and links to others that belong to it, also to notes of the project. What a session writes meanwhile appears by itself.
 - **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode have a small tool of Fledgent for that. The notes are the same for all of them.
-- **See it in Memory.** **Show in Memory** in the panel of a member opens the [Memory](#memory) tab of the project with only its notes. There, you can also choose a member in the filter, or **Members** under **Grouped by** and then its figure on the graph. The line above the list says how this member remembers and leads back to its panel. If it has no notes of its own yet, it says so, and how many notes of the project it reads. With **Project**, you see those of the project at once. What nobody owns is under **Everyone**.
-- **Share it.** Only you can give a note of one member to all of them, with **Share with the project**.
+- **See it in Memory.** **Show in Memory** in the panel of a member opens the [Memory](#memory) tab of the project with only its notes. The line above the list says how this member remembers, and **Open in Team** leads back. If it has no notes of its own yet, it says so, and how many notes of the project it reads.
+- **Choose one or more.** **Members**, above the graph, opens the whole team. Search for a name and check as many as you like, or **All**. The first entry has the name of the project and stands for the notes of the project. A click on a figure on the graph shows only that one.
+- **Tell it something.** While only one member is shown, what you write in the field below the graph is a note of its own.
+- **Share it, or make more of it.** Only you can give a note of one member to all of them. Open the note and choose **Share with the project**. The button beside it makes a rule of the note, or locks a tool for this member.
 
 ### Create a member with AI
 

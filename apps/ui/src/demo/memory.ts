@@ -514,7 +514,7 @@ export function memberNotes(
   const list = place(id).filter((n) => n.member === member || (!n.member && !n.own && !n.by)),
     [own, all] = [list.filter((n) => n.member), list.filter((n) => !n.member)]
   return {
-    shared: true,
+    shared: shared.has(id),
     token: done,
     notes: [...own, ...all].map((n) => ({
       ...{ id: n.id, own: !!n.member, title: said(titleOf(n)), text: said(n.text) },

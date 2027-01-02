@@ -25,10 +25,23 @@ export const keepsOwn = (mode: MemoryMode) => mode === 'private' || mode === 're
 export const knowsProject = (mode: MemoryMode) => mode === 'reads' || mode === 'project'
 
 /** Where a member keeps what it learns, and what still stands in the way of that. */
-export function MemoryChoice({ ctx, m, update }: SectionProps) {
+export function MemoryChoice({
+  ctx,
+  m,
+  update,
+  icon,
+  name,
+  more,
+}: SectionProps & {
+  /** What it is about, where no title above it says so. Then only the list explains each choice. */
+  name?: string
+  icon?: LucideIcon
+  more?: string
+}) {
   const { t } = useI18n()
   const { mode } = m.memory
-  const Icon = marks[mode]
+  const Icon = icon ?? marks[mode],
+    now = t(`team.memory_${mode}`)
   return (
     <>
       <Pick
@@ -46,8 +59,8 @@ export function MemoryChoice({ ctx, m, update }: SectionProps) {
       >
         <Icon />
         <span className="col">
-          <span>{t(`team.memory_${mode}`)}</span>
-          <small>{t(`team.memoryAbout_${mode}`)}</small>
+          {name ? <b>{name}</b> : <span>{now}</span>}
+          <small>{name ? [now, more].filter(Boolean).join(' · ') : t(`team.memoryAbout_${mode}`)}</small>
         </span>
       </Pick>
       <Missing ctx={ctx} m={m} />

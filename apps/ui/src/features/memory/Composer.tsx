@@ -11,7 +11,8 @@ import { Audience } from './Audience'
 import { guessKind } from './guess'
 import { kindIcons } from './kinds'
 import { able, reached } from './model'
-import { usePlace } from './store'
+import { notesFor } from '../team/store'
+import { reread, usePlace } from './store'
 
 const examples = ['memory.try1', 'memory.try2', 'memory.try3'] as const
 /** The browser makes the field as high as its text by itself, see memory.css. */
@@ -21,7 +22,15 @@ const leaving = 240
 
 export type PlaceItem = { id: string; name: string; mark?: ReactNode; about?: string }
 /** What was saved, and where it came from on the page. */
-export type Saved = { id: string; place: string; kind: MemoryKind; clients: Client[]; from: DOMRect }
+export type Saved = {
+  id: string
+  place: string
+  kind: MemoryKind
+  clients: Client[]
+  from: DOMRect
+  /** Only this member has it. */
+  member?: string
+}
 
 type Draft = { text: string; kind?: MemoryKind; who?: Client[]; place?: string }
 /** What somebody has begun to write stays, also when they look at another page. */
@@ -45,6 +54,7 @@ export function Composer({
   places,
   here,
   only,
+  member,
   eager,
   saved,
 }: {
@@ -60,6 +70,8 @@ export function Composer({
   here: readonly Client[]
   /** It is about what these know, so nobody else can be chosen. It stays open while there is a text. */
   only?: Client[]
+  /** It is a note of this member of the team, so there is nothing else to choose. */
+  member?: { id: string; name: string }
   /** Somebody has just asked for it, so the cursor is there at once. */
   eager?: boolean
   saved: (what: Saved) => void
@@ -85,7 +97,7 @@ export function Composer({
       (only ?? draft.who ?? can).filter((c) => can.includes(c)),
     )
   const kind = draft.kind ?? guessKind(text)
-  const ready = some && chosen.length > 0 && !busy
+  const ready = some && (!!member || chosen.length > 0) && !busy
 
   function write(next: Draft) {
     if (next.text) drafts.set(of, next)
@@ -115,12 +127,20 @@ export function Composer({
     setBusy(true)
     setProblem('')
     try {
-      const { id } = await ctx.remember({
-        op: 'memorySave',
-        ...{ place, kind, text: text.trim(), clients: chosen },
-      })
+      const words = text.trim()
+      let id: string | null | undefined
+      if (member) {
+        const { notes } = await notesFor(place, member.id, { op: 'add', text: words })
+        reread()
+        id = notes.find((n) => n.own && n.text.trim() === words)?.id
+      } else
+        ({ id } = await ctx.remember({
+          op: 'memorySave',
+          ...{ place, kind, text: words, clients: chosen },
+        }))
       write({ text: '' })
-      if (id) saved({ id, place, kind, clients: chosen, from })
+      if (id)
+        saved({ id, place, kind, clients: member ? here.slice() : chosen, from, member: member?.id })
     } catch (e) {
       setProblem(toText(e))
     }
@@ -188,22 +208,24 @@ export function Composer({
           <div>
             {some ? (
               <div className="memTellSet">
-                <Pick
-                  label={t('memory.kindOf')}
-                  chosen={kind}
-                  choose={(kind) => {
-                    write({ ...draft, kind })
-                    setTimeout(back)
-                  }}
-                  items={memoryKinds.map((k) => {
-                    const Icon = kindIcons[k]
-                    return {
-                      ...{ id: k, name: t(`memory.kind_${k}`), about: t(`memory.kindAbout_${k}`) },
-                      mark: <Icon />,
-                    }
-                  })}
-                />
-                {places && name && (
+                {!member && (
+                  <Pick
+                    label={t('memory.kindOf')}
+                    chosen={kind}
+                    choose={(kind) => {
+                      write({ ...draft, kind })
+                      setTimeout(back)
+                    }}
+                    items={memoryKinds.map((k) => {
+                      const Icon = kindIcons[k]
+                      return {
+                        ...{ id: k, name: t(`memory.kind_${k}`), about: t(`memory.kindAbout_${k}`) },
+                        mark: <Icon />,
+                      }
+                    })}
+                  />
+                )}
+                {!member && places && name && (
                   <>
                     <span>{t('memory.forWord')}</span>
                     <Pick
@@ -217,7 +239,7 @@ export function Composer({
                     />
                   </>
                 )}
-                {!only && (
+                {!only && !member && (
                   <Audience
                     ways={ways}
                     here={here}
@@ -225,6 +247,7 @@ export function Composer({
                     change={(who) => write({ ...draft, who })}
                   />
                 )}
+                {member && <small>{t('memory.memberNote', { name: member.name })}</small>}
                 <small className="push">
                   {text.length > maxMemory * 0.8 ? (
                     t('memory.chars', { count: fmt.number(text.length), max: fmt.number(maxMemory) })
@@ -236,7 +259,8 @@ export function Composer({
                 </small>
               </div>
             ) : (
-              !only && (
+              !only &&
+              !member && (
                 <div className="memTellTry">
                   <small>{t('memory.tryFirst')}</small>
                   {examples.map((example) => (

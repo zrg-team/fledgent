@@ -20,6 +20,7 @@ export function Choices<Id extends string | number | boolean>({
   chosen,
   choose,
   name = '',
+  children,
 }: {
   label: string
   items: ChoiceItem<Id>[]
@@ -28,6 +29,8 @@ export function Choices<Id extends string | number | boolean>({
   choose: (id: Id) => void
   /** A class, like `wide` for one that takes all the room there is. */
   name?: string
+  /** One more at its end, that opens a list. */
+  children?: ReactNode
 }) {
   return (
     <div className={'seg ' + name} role="group" aria-label={label}>
@@ -46,6 +49,7 @@ export function Choices<Id extends string | number | boolean>({
           {count !== undefined && <em data-ask={asks || undefined}>{count}</em>}
         </button>
       ))}
+      {children}
     </div>
   )
 }

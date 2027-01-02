@@ -1,4 +1,4 @@
-import { clients, type Memory, type View } from '@fledgent/contracts'
+import { clients, type Memory } from '@fledgent/contracts'
 import { CalendarDays, Globe, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Filtered, FilterMenu, type FilterGroup } from '../../components/FilterMenu'
@@ -8,10 +8,8 @@ import { ToolRow } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
 import { allKinds, kindIcons } from './kinds'
-import { OwnerMark } from './MemberMemory'
 import { PlaceMark } from './MemoryGraph'
-import { type Choice, everyone, everywhere, fits } from './model'
-import { notesOf, type Owners } from './useOwners'
+import { type Choice, everywhere, fits } from './model'
 
 /**
  * One line above the list: a search, all that can narrow it behind one button, and what can be done
@@ -22,8 +20,6 @@ export function MemoryFilters({
   choice,
   change,
   places,
-  owners,
-  project,
   text,
   write,
   children,
@@ -34,9 +30,6 @@ export function MemoryFilters({
   change: (next: Partial<Choice>) => void
   /** The names of all places. Missing where all memories are from the same one. */
   places?: ReadonlyMap<string, string>
-  /** Whose memories they are, in this project. */
-  owners: Owners
-  project?: View
   /** What is looked for. */
   text: string
   write: (text: string) => void
@@ -45,24 +38,21 @@ export function MemoryFilters({
 }) {
   const { t, fmt } = useI18n()
   /** What the other choices leave. */
-  const left = (free: Partial<Choice>) =>
-    list.filter((m) => fits(m, { ...choice, member: notesOf(choice.member, owners), ...free }))
+  const left = (free: Partial<Choice>) => list.filter((m) => fits(m, { ...choice, ...free }))
   /** One choice for each value that some memory has, with how many it would show. */
   const group = <Id extends string>(
-    id: 'kind' | 'place' | 'client' | 'member',
+    id: 'kind' | 'place' | 'client',
     name: string,
     values: readonly Id[],
     of: (m: Memory) => readonly string[],
     item: (id: Id) => { name: string; mark: ReactNode },
-    /** Also those that no memory has. */
-    all = false,
   ): FilterGroup => {
     const rest = left({ [id]: '' }),
       chosen = choice[id]
     return {
       ...{ id, name, chosen, choose: (next) => change({ [id]: next }) },
       items: values
-        .filter((value) => all || value === chosen || list.some((m) => of(m).includes(value)))
+        .filter((value) => value === chosen || list.some((m) => of(m).includes(value)))
         .map((value) => ({
           ...{ id: value, ...item(value) },
           count: fmt.number(rest.filter((m) => of(m).includes(value)).length),
@@ -106,17 +96,6 @@ export function MemoryFilters({
         ]
       : []),
     group(
-      'member',
-      t('memory.by_member'),
-      [...owners.names.keys()],
-      (m) => (m.member ? [m.member] : [everyone, ...owners.together]),
-      (id) => ({
-        name: owners.names.get(id)!,
-        mark: <OwnerMark id={id} project={project} size={20} />,
-      }),
-      true,
-    ),
-    group(
       'client',
       t('memory.by_client'),
       clients,
@@ -125,10 +104,8 @@ export function MemoryFilters({
     ),
     // Where all are the same, there is nothing to choose.
   ].filter((g) => g.items.length > (g.id === 'sort' ? 0 : 1) || g.chosen)
-  // A place and a member have a line of their own there, with what can be done with it.
-  const chosen = groups.filter(
-    (g) => g.id !== 'place' && (g.id !== 'member' || choice.member === everyone),
-  )
+  // A place has a line of its own there, with what can be done with it.
+  const chosen = groups.filter((g) => g.id !== 'place')
   return (
     <div className="memFind">
       <ToolRow

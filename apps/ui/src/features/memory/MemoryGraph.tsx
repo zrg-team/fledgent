@@ -38,8 +38,6 @@ const mostOnMap = 600
 const frames = {
   roomy: { pad: [70, 26, 96, 26] },
   tight: { pad: [70, 18, 130, 18] },
-  // A part of a panel, which the wheel scrolls.
-  inside: { pad: [18, 20, 18, 20], scrolls: true },
 } satisfies Record<string, Frame>
 
 /** The last maps, so that one looks the same when somebody comes back to it. */
@@ -92,8 +90,6 @@ export function usePicture(
   /** The colors that the user has chosen for the figures of projects. */
   figures: ReadonlyMap<string, string>,
   owners: Owners,
-  /** The member whose memory it is. The others then hang on it. */
-  middle?: string,
 ): MemoryPicture | undefined {
   const { t, fmt } = useI18n()
   const theme = useTheme()
@@ -126,20 +122,18 @@ export function usePicture(
           : ((by === 'member' ? owners.names : places).get(id) ?? '')
     // Projects hang on what counts in all of them, and the members on what all of them know. Kinds hang
     // on the project, or on all of them.
-    const all = { place: everywhere, member: everyone, kind: '', client: undefined }[by],
-      root = middle ?? all
+    const root = { place: everywhere, member: everyone, kind: '', client: undefined }[by]
     // The whole team is there, also those who have no note yet.
-    const team = by === 'member' && middle === undefined
-    const own = order.filter((id) => (team || count.has(id)) && id !== root)
+    const own = order.filter((id) => (by === 'member' || count.has(id)) && id !== root)
     const ids = root === undefined ? own : [root, ...own],
       index = new Map(ids.map((id, i) => [id, i]))
     /* The colors: a hue for each group, and what is linked with each other has almost the same one. */
     const scheme = document.documentElement.dataset.scheme === 'light' ? 'light' : 'dark',
       chosen = by === 'place' ? figures : by === 'member' ? owners.colors : undefined,
-      dyed = ids.filter((id) => id !== all),
+      dyed = ids.filter((id) => id !== root),
       hues = chosen && placeHues(new Map(dyed.map((id) => [id, count.get(id) ?? 0])), chosen)
     const hueOf = (id: string) =>
-      id === all
+      id === root
         ? accentHue()
         : by === 'client'
           ? clientHue(id as Client)
@@ -172,7 +166,7 @@ export function usePicture(
       scale: [-1, 0, 1].map((tone) => ink(hueOf(largest), scheme, tone)),
       more: page.list.length - shown.length,
     }
-  }, [of, page, by, places, whole, figures, owners, middle, theme, t, fmt])
+  }, [of, page, by, places, whole, figures, owners, theme, t, fmt])
 }
 
 /**

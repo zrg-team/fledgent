@@ -8,7 +8,7 @@ Your team learns from you now, and each member remembers its own lessons.
 
 ### 🧠 Every member has its own memory
 
-Correct a member once, and it notes that down by itself for the next time. Its notes link to each other and to those of the project, and its panel shows them as a graph. Claude Code keeps them the way it keeps its own. In **Memory**, group by **Members** to see who remembers what.
+Correct a member once, and it notes that down by itself for the next time. Its notes link to each other and to those of the project. Claude Code keeps them the way it keeps its own. In **Memory**, open **Members** and check whose notes you want to see.
 
 ![The Memory page grouped by members: each one has its own notes around it](docs/assets/releases/0.22.0/memory.webp)
 
@@ -21,7 +21,7 @@ Correct a member once, and it notes that down by itself for the next time. Its n
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
 - 💬 **Agents write to each other.** One session tells another what it needs to know, also from Claude Code to Codex or OpenCode. Turn it on under **Features → Messages between sessions**.
 - 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. One that only reads the project never changes its notes. This is the same in Claude Code, Codex and OpenCode, and none of them asks you before each note.
-- 🔎 **See the memory of one member.** **Show in Memory** in its panel leads there, and the filter in **Memory** has the whole team, also those who have noted nothing yet.
+- 🔎 **See the memory of one member, or of several.** **Show in Memory** in its panel leads there. **Members**, above the graph in **Memory**, has the whole team with a search. While one member is shown, you can also tell it something or share a note of it.
 
 ### Fixed
 

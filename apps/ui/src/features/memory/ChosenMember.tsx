@@ -4,29 +4,43 @@ import type { ReactNode } from 'react'
 import type { Ctx } from '../../app/context'
 import { Bit } from '../../components/Bit'
 import { useI18n } from '../../i18n/I18nProvider'
-import { knowsProject } from '../team/MemoryMode'
+import { keepsOwn, knowsProject } from '../team/MemoryMode'
 import { openMember } from '../team/open'
-import { OwnerMark } from './MemberMemory'
+import { OwnerFace } from './MemberMemory'
+import { everyone } from './model'
+import type { Owners } from './useOwners'
 import { useSharing } from './useSharing'
 
-type Props = {
-  ctx: Ctx
-  id: string
-  name: string
-  /** What it may remember. Missing for somebody who has left the team. */
-  mode?: MemoryMode
-}
+/** So many figures stand in a line before it says enough. */
+const few = 5
 
-/** The member whose memory is shown, how it remembers, and the way to its panel, where that is chosen. */
-export function ChosenMember({ ctx, id, name, mode, leave }: Props & { leave: () => void }) {
-  const { t } = useI18n()
+/** Whose memory is shown. A single member also says how it remembers, and leads to its panel. */
+export function ChosenMembers({
+  ctx,
+  ids,
+  owners: { names, modes },
+  leave,
+}: {
+  ctx: Ctx
+  ids: readonly string[]
+  owners: Owners
+  /** Shows those of everyone again. */
+  leave: () => void
+}) {
+  const { t, fmt } = useI18n()
+  const one = ids.length === 1 ? ids[0]! : undefined,
+    mode = one && modes.get(one)
   return (
-    <div className="memPlace">
-      <OwnerMark id={id} project={ctx.a} size={32} />
-      <b className="cut">{name}</b>
-      <small className="cut">{mode && t(`team.memory_${mode}`)}</small>
-      {mode && (
-        <button className="link" onClick={() => openMember(ctx, id)}>
+    <div className="memPlace" data-many={!one || undefined}>
+      {ids.slice(0, few).map((id) => (
+        <OwnerFace key={id} id={id} project={ctx.a} />
+      ))}
+      <b className="cut">{fmt.list(ids.map((id) => names.get(id)!))}</b>
+      <small className="cut">
+        {one === everyone ? t('memory.ofProject') : mode && t(`team.memory_${mode}`)}
+      </small>
+      {one && mode && (
+        <button className="link" onClick={() => openMember(ctx, one)}>
           {t('memory.openMember')}
           <ArrowRight />
         </button>
@@ -43,7 +57,7 @@ export function ChosenMember({ ctx, id, name, mode, leave }: Props & { leave: ()
   )
 }
 
-/** Below its own notes: what it knows from the project. Without own ones, also why there are none. */
+/** Below the notes of one member: what it knows from the project. Without own ones, also why. */
 export function MemberKnows({
   ctx,
   name,
@@ -51,12 +65,16 @@ export function MemberKnows({
   none,
   shared,
   show,
-}: Omit<Props, 'id'> & {
+}: {
+  ctx: Ctx
+  name: string
+  /** What it may remember. Missing for somebody who has left the team. */
+  mode?: MemoryMode
   /** It has written nothing down yet. */
   none: boolean
   /** How many notes the project has. */
   shared: number
-  /** Shows those. */
+  /** Shows those, too. */
   show: () => void
 }) {
   const { t } = useI18n()
@@ -69,7 +87,13 @@ export function MemberKnows({
         <ArrowRight />
       </button>
     )
-  if (!none) return more('link memMore')
+  if (!none)
+    return (
+      <>
+        {mode && !keepsOwn(mode) && <small className="memMore">{t('memory.memberKeeps')}</small>}
+        {more('link memMore')}
+      </>
+    )
   return (
     <div className="blank">
       <Bit scene="sleep" />

@@ -249,6 +249,68 @@
 .memPlace > small {
   flex: 1;
 }
+.memPlace[data-many] {
+  gap: 4px;
+}
+.memPlace[data-many] > b {
+  flex: 0 1 auto;
+  max-width: none;
+  margin-left: 5px;
+}
+/* Everyone is as large as the others, and the lines begin below each other. */
+.memFace {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.memFace > * {
+  margin: -6px;
+}
+.memFace > .avatar {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+}
+.memFace > svg {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  color: var(--muted);
+}
+/* Whose memories are shown. It stands at the end of what they are grouped by. */
+.memSelect .cut {
+  max-width: 150px;
+}
+.memSelect > svg {
+  margin-left: -2px;
+}
+.memSelect .avatar {
+  width: 20px;
+  height: 20px;
+}
+.memMembers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  max-height: min(460px, calc(100vh - 16px));
+  padding: 10px;
+}
+.memMembers .shelfSearch {
+  flex: none;
+  width: 100%;
+}
+.memMembers .rowList {
+  overflow: auto;
+}
+.memMembers .rowList > * {
+  flex: none;
+}
+.memMembers .rowList > small {
+  padding: 10px 13px;
+}
 .memPlace + .notice {
   margin: 0 12px 6px;
 }
@@ -456,7 +518,7 @@ section + section > .memPart {
   display: block;
   font-weight: 520;
 }
-.memWho {
+.memOwner {
   display: flex;
   align-items: center;
   gap: 10px;

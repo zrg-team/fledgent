@@ -117,11 +117,8 @@ export const team = {
   memoryAbout_reads: 'Keeps its own notes. Reads those of the project, and never changes them.',
   memory_project: 'Project',
   memoryAbout_project: 'Reads and writes the notes of the project. Has none of its own.',
-  keptNotes: {
-    one: '{count} note of its own is kept, but not used now.',
-    other: '{count} notes of its own are kept, but not used now.',
-  },
-  needShare: 'The clients of this project do not share one memory, so this member remembers nothing yet.',
+  needShare:
+    'The clients of this project do not share one memory, so this member remembers nothing yet.',
   needShareToRead:
     'The clients of this project do not share one memory, so this member only has its own notes.',
   turnOnShare: 'Turn on one memory for all clients',
@@ -129,7 +126,6 @@ export const team = {
   needWaysToRead: 'Without Tool Optimization, {clients} only has the notes of the member itself.',
   turnOnWays: 'Turn on MCP & Skills Optimization',
   notes: { one: '{count} note', other: '{count} notes' },
-  noteWords: 'Title and search words',
   askRight: 'What may {name} do with them?',
   look: 'Look only',
   askFirst: 'Ask first',
@@ -148,8 +144,6 @@ export const team = {
   share: 'Share with the project',
   makeRule: 'Make it a rule',
   note: 'What should this member remember?',
-  noteTitle: 'Note title',
-  private: 'Only you can share this member’s notes.',
   shareOff: 'Enable shared project memory to share notes.',
   changed: 'Saved',
   save: 'Save',
@@ -240,8 +234,7 @@ export const team = {
   savedOnly: 'Review these changes before starting a session.',
   clientOnly:
     'MCP & Skills Optimization is off, so tool permissions and MCP servers do not apply. Turn it on under Features.',
-  promptOnly:
-    'Role prompts can guide a client. Tool permissions apply only to calls through Fledgent.',
+  promptOnly: 'Role prompts can guide a client. Tool permissions apply only to calls through Fledgent.',
   customSkill: 'Write a skill',
   skillBody: 'Steps to follow when using this skill',
   ownOnly: 'Only what is listed above',

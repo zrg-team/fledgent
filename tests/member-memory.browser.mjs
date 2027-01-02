@@ -74,41 +74,90 @@ async function project(t, { locale = 'en-US', alone = false, modes = [], team = 
   return { w, id, p, shot, titles }
 }
 
-test('the notes of one member are a choice, and a group on the graph', { timeout: 60000 }, async (t) => {
+const words = async (rows) =>
+  (await rows.allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim())
+/** The select for the members, beside what the memories are grouped by. */
+const members = (p) => {
+  const button = p.getByRole('group', { name: 'Grouped by' }).getByRole('button', { name: /^Members/ })
+  const list = p.getByRole('dialog', { name: 'Members' })
+  return { button, list, rows: list.locator('.tick'), tick: (name) => list.getByLabel(name) }
+}
+const toTeam = (p) =>
+  p
+    .locator('#agentTab-team')
+    .or(p.getByRole('tab', { name: 'Team' }))
+    .first()
+    .click()
+const openMember = async (p, name) => {
+  await toTeam(p)
+  await p.locator('.person .open', { hasText: name }).first().click()
+}
+
+test('one or more members are chosen right above the graph', { timeout: 60000 }, async (t) => {
   const { p, shot, titles } = await project(t)
+  const { button, list, rows, tick } = members(p)
   await p.waitForTimeout(shots ? 2500 : 0)
   await shot('all')
-  const filter = p
-    .locator('.memBook')
-    .getByRole('button', { name: /^Filter by/ })
-    .first()
-  await filter.click()
-  const who = p.getByRole('group', { name: 'Members' }).last()
-  assert.deepEqual(
-    (await who.getByRole('button').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()),
-    ['Everyone 2', 'Lens 2', 'Rivet 1', 'Former member 1'],
-  )
-  await p.waitForTimeout(shots ? 400 : 0)
-  await shot('filter')
-  await who.getByRole('button', { name: 'Lens' }).click()
-  await p.keyboard.press('Escape')
+  assert.equal(await button.innerText(), 'Members')
+  await button.click()
+  assert.deepEqual(await words(rows), [
+    'All',
+    'atlas-demo Notes of the project 2',
+    'Lens Private, reads project 2',
+    'Rivet Private, reads project 1',
+    'Former member 1',
+  ])
+  assert.equal(await tick('All').isChecked(), true)
+  // The same click groups them on the graph.
+  assert.equal(await button.getAttribute('aria-pressed'), 'true')
+  await p.waitForTimeout(shots ? 2500 : 0)
+  await shot('select')
+
+  await tick('Lens').check()
   assert.deepEqual(await titles(), ['Order of a review', 'Short reviews'])
-  // It has a line of its own, which says how it remembers and leads back to everyone.
+  assert.equal(await button.innerText(), 'Lens')
+  assert.equal(await tick('All').isChecked(), false)
+  // It has a line of its own, which says how it remembers.
   const line = p.locator('.memPlace')
   assert.match(await line.innerText(), /Lens\s+Private, reads project\s+Open in Team/)
+
+  await tick('Rivet').check()
+  assert.deepEqual(await titles(), ['Order of a review', 'Short reviews', 'Small commits'])
+  assert.equal(await button.innerText(), '2 chosen')
+  assert.match(await line.innerText(), /^Lens and Rivet\s*$/)
+  await p.waitForTimeout(shots ? 1500 : 0)
+  await shot('select-two')
+  // All of them are the same as no choice.
+  for (const name of ['atlas-demo', 'Former member']) await tick(name).click()
+  assert.equal(await tick('All').isChecked(), true)
+  assert.equal(await tick('Lens').isChecked(), false)
+  await line.waitFor({ state: 'detached' })
+  assert.equal((await titles()).length, 6)
+
+  await list.getByLabel('Find a member').fill('riv')
+  assert.deepEqual(await words(rows), ['Rivet Private, reads project 1'])
+  await tick('Rivet').check()
+  await p.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+  assert.deepEqual(await titles(), ['Small commits'])
+
+  // The choice stays when something else groups them, and the other filters go on with it.
+  await p.getByRole('group', { name: 'Grouped by' }).getByRole('button', { name: 'Kinds' }).click()
+  assert.equal(await button.innerText(), 'Rivet')
+  assert.deepEqual(await titles(), ['Small commits'])
   await line.getByRole('button', { name: 'Show the notes of everyone' }).click()
   assert.equal((await titles()).length, 6)
 
-  const groups = p.getByRole('group', { name: 'Grouped by' })
-  await groups.getByRole('button', { name: 'Members' }).click()
-  // The dots need a moment until they rest.
+  // A figure on the graph does the same. It lies on the canvas and leaves the pointer to it.
+  await button.click()
+  await p.keyboard.press('Escape')
   await p.waitForTimeout(2500)
   await shot('graph')
-  // A hub lies on the canvas and leaves the pointer to it. The one in the middle is for everyone.
   const rivet = p.locator('.graphHubs > div', { hasText: 'Rivet' }).locator('.graphFace')
   const { x, y } = await rivet.boundingBox()
   await p.mouse.click(x + 12, y + 12)
   assert.deepEqual(await titles(), ['Small commits'])
+  await p.waitForTimeout(shots ? 1200 : 0)
   await shot('picked')
 })
 
@@ -120,22 +169,15 @@ test('a project without a team has no members to choose', async (t) => {
 
 test('members can be chosen before they have a note', { timeout: 60000 }, async (t) => {
   const { w, id, p, shot, titles } = await project(t, { alone: true, modes: ['reads', 'project'] })
-  const team = p
-    .locator('#agentTab-team')
-    .or(p.getByRole('tab', { name: 'Team' }))
-    .first()
   const side = p.locator('.memberSide'),
     line = p.locator('.memPlace'),
     blank = p.locator('.memBook .blank')
-  const open = async (name) => {
-    await team.click()
-    await p.locator('.person .open', { hasText: name }).first().click()
-  }
+  const { button, rows, tick } = members(p)
   const { version } = (await w.ask({ op: 'list' })).agents[0]
   await w.ask({ op: 'syncShare', id, version, on: true })
   await p.reload()
   await p.locator('.projectOpen[aria-label*="atlas-demo"]').click()
-  await open('Lens')
+  await openMember(p, 'Lens')
   await p.waitForTimeout(shots ? 1200 : 0)
   await shot('panel-none')
   await side.getByRole('button', { name: 'Show in Memory' }).click()
@@ -143,97 +185,102 @@ test('members can be chosen before they have a note', { timeout: 60000 }, async 
   // It says why there is nothing, and what the member knows all the same.
   await blank.getByText('Lens has no notes of its own yet').waitFor()
   assert.match(await line.innerText(), /Lens\s+Private, reads project/)
-  const groups = p.getByRole('group', { name: 'Grouped by' })
-  assert.equal(
-    await groups.getByRole('button', { name: 'Members' }).getAttribute('aria-pressed'),
-    'true',
-  )
+  assert.equal(await button.innerText(), 'Lens')
   const hubs = (await p.locator('.graphHubs .graphName').allInnerTexts()).map((x) => x.trim())
-  assert.deepEqual(hubs, ['Everyone 2', 'Lens', 'Rivet'])
+  assert.deepEqual(hubs, ['atlas-demo 2', 'Lens', 'Rivet'])
   await p.waitForTimeout(shots ? 2500 : 0)
   await shot('none')
   await blank.getByRole('button', { name: 'Also reads 2 notes of the project' }).click()
   assert.equal((await titles()).length, 2)
+  assert.match(await line.innerText(), /^Lens and atlas-demo\s*$/)
 
   // One that works with the memory of the project has that one.
-  await p
-    .locator('.memBook')
-    .getByRole('button', { name: /^Filter by/ })
-    .first()
-    .click()
-  const who = p.getByRole('group', { name: 'Members' }).last()
-  assert.deepEqual(
-    (await who.getByRole('button').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()),
-    ['Everyone 2', 'Lens 0', 'Rivet 2'],
-  )
-  await shot('none-filter')
-  await who.getByRole('button', { name: 'Rivet' }).click()
+  await button.click()
+  assert.deepEqual(await words(rows), [
+    'All',
+    'atlas-demo Notes of the project 2',
+    'Lens Private, reads project 0',
+    'Rivet Project 2',
+  ])
+  await tick('All').check()
+  await tick('Rivet').check()
   await p.keyboard.press('Escape')
   assert.match(await line.innerText(), /Rivet\s+Project/)
   assert.equal((await titles()).length, 2)
-  await shot('none-project')
 
   // And back to the member.
   await line.getByRole('button', { name: 'Open in Team' }).click()
   await p.getByRole('complementary', { name: 'Rivet' }).waitFor()
 })
 
-test('the panel of a member shows its memory as the same graph', { timeout: 60000 }, async (t) => {
-  const { w, id, p, shot, titles } = await project(t)
-  await p
-    .locator('#agentTab-team')
-    .or(p.getByRole('tab', { name: 'Team' }))
-    .first()
-    .click()
-  await p.locator('.person .open', { hasText: 'Lens' }).first().click()
-  const side = p.locator('.memberSide')
-  await side.locator('.memberPart .memberLine', { hasText: 'Memory' }).click()
-  const map = side.locator('.memberMap')
-  await map.locator('.graphFace').first().waitFor()
-  const hubs = async () => (await map.locator('.graphName').allInnerTexts()).map((x) => x.trim())
-  assert.deepEqual(await hubs(), ['Lens 2', 'Everyone 1'])
-  await p.waitForTimeout(2500)
-  await map.scrollIntoViewIfNeeded()
-  await shot('panel')
+test(
+  'the panel of a member has one way to its notes, and everything else is there',
+  {
+    timeout: 90000,
+  },
+  async (t) => {
+    const { w, id, p, shot, titles } = await project(t)
+    const { version } = (await w.ask({ op: 'list' })).agents[0]
+    await w.ask({ op: 'syncShare', id, version, on: true })
+    await p.reload()
+    await p.locator('.projectOpen[aria-label*="atlas-demo"]').click()
+    await openMember(p, 'Lens')
+    const memory = p.locator('.memberSide .memberMemory')
+    await memory.getByText('Private, reads project · 2 notes').waitFor()
+    await p.waitForTimeout(shots ? 1200 : 0)
+    await shot('panel')
+    await memory.getByRole('button', { name: 'Show in Memory' }).click()
+    await p.locator('.memBook .memRow').first().waitFor()
+    assert.deepEqual(await titles(), ['Order of a review', 'Short reviews'])
+    await p.waitForTimeout(shots ? 2500 : 0)
+    await shot('from-panel')
 
-  // A row opens its note, and so does its dot. The arrow keys go from dot to dot.
-  const rows = side.locator('.memberNotes .memberNote')
-  assert.equal(await rows.count(), 2)
-  await rows.filter({ hasText: 'Short reviews' }).getByRole('button').first().click()
-  const open = side.locator('.memberNotes [data-chosen]')
-  assert.match(await open.locator('[role=textbox]').last().innerText(), /Only what is wrong/)
-  await shot('panel-open')
-  await open.getByRole('button').first().click()
-  assert.equal(await open.count(), 0)
+    // What is written down here now is a note of this member.
+    const field = p.getByPlaceholder('What should Lens remember?')
+    await field.fill('Ask for the log first.')
+    await p.waitForTimeout(shots ? 500 : 0)
+    await shot('tell')
+    await field.press('Enter')
+    await p.locator('.memRow', { hasText: 'Ask for the log first' }).waitFor()
+    assert.equal((await titles()).length, 3)
+    const own = async () => {
+      const request = { op: 'list' }
+      const { notes } = await w.ask({ op: 'teamMemory', id, member: 'm-lens', request })
+      return notes.filter((n) => n.own).map((n) => n.text)
+    }
+    assert.ok((await own()).includes('Ask for the log first.'))
 
-  // What a session writes meanwhile comes to both of them by itself.
-  const more = { op: 'add', title: 'Third', text: 'Ask for the log. See [[short-reviews]].' }
-  await w.ask({ op: 'teamMemory', id, member: 'm-lens', request: more })
-  await rows.filter({ hasText: 'Third' }).waitFor({ timeout: 20000 })
-  assert.deepEqual(await hubs(), ['Lens 3', 'Everyone 1'])
+    // Only the user gives it to all of them, and can take that back.
+    const open = p.locator('.memOpen')
+    await p.locator('.memRow', { hasText: 'Ask for the log first' }).click()
+    await open.getByText('Only Lens receives this note').waitFor()
+    await p.waitForTimeout(shots ? 800 : 0)
+    await shot('note')
+    await open.getByRole('button', { name: 'Share with the project' }).click()
+    await open.getByText('Only Lens receives this note').waitFor({ state: 'detached' })
+    assert.ok(!(await own()).includes('Ask for the log first.'))
+    await p.getByRole('button', { name: 'Undo' }).click()
+    await p.waitForTimeout(600)
+    assert.ok((await own()).includes('Ask for the log first.'))
 
-  await side.getByRole('button', { name: 'Show in Memory' }).click()
-  await p.locator('.memBook .memRow').first().waitFor()
-  assert.deepEqual(await titles(), ['Order of a review', 'Short reviews', 'Third'])
-  await p.waitForTimeout(shots ? 2500 : 0)
-  await shot('from-panel')
-})
+    // It can become a rule of the member, which stands in its instructions then.
+    await openMember(p, 'Lens')
+    await memory.getByRole('button', { name: 'Show in Memory' }).click()
+    await p.locator('.memRow', { hasText: 'Short reviews' }).click()
+    await open.getByRole('button', { name: /^More/ }).click()
+    await p.getByRole('menuitem', { name: 'Make it a rule' }).click()
+    await p.getByText('Lens is changed.').waitFor()
+    const { members: team } = await w.ask({ op: 'teamRead', id })
+    assert.deepEqual(team[0].always, ['Only what is wrong, with the line.'])
+  },
+)
 
 test('where a member keeps what it learns is one choice', { timeout: 60000 }, async (t) => {
   const { w, id, p, shot } = await project(t)
-  await p
-    .locator('#agentTab-team')
-    .or(p.getByRole('tab', { name: 'Team' }))
-    .first()
-    .click()
-  await p.locator('.person .open', { hasText: 'Lens' }).first().click()
-  const side = p.locator('.memberSide')
-  const line = side.locator('.memberPart .memberLine', { hasText: 'Memory' }).first()
-  await line.getByText('Private, reads project · 2 notes').waitFor()
-  await line.click()
+  await openMember(p, 'Lens')
+  const side = p.locator('.memberSide .memberMemory')
   const mode = side.getByRole('button', { name: /^What may this member remember/ })
-  const own = side.locator('.memberMap'),
-    need = side.locator('.need')
+  const need = side.locator('.need')
   const change = async (name) => {
     await mode.click()
     await p.waitForTimeout(shots ? 300 : 0)
@@ -242,34 +289,30 @@ test('where a member keeps what it learns is one choice', { timeout: 60000 }, as
       .getByRole('menuitemradio')
       .filter({ has: p.getByText(name, { exact: true }) })
       .click()
-    await mode.getByText(name, { exact: true }).waitFor()
   }
   const saved = async () => {
     const { members } = await w.ask({ op: 'teamRead', id })
     return members.find((m) => m.id === 'm-lens').memory
   }
   // Nobody shares a memory in this project yet. One click changes that.
+  await mode.getByText('Private, reads project · 2 notes').waitFor()
   await need.getByText('only has its own notes').waitFor()
+  await p.waitForTimeout(shots ? 800 : 0)
+  await shot('mode-unshared')
   await need.getByRole('button', { name: 'Turn on one memory for all clients' }).click()
   await need.waitFor({ state: 'detached' })
-  await side.getByRole('button', { name: /^From the project/ }).waitFor()
-  await p.waitForTimeout(shots ? 2000 : 0)
-  await shot('mode-reads')
 
+  // What it has noted stays, and the page says that it is not used.
   await change('Project')
-  await own.waitFor({ state: 'detached' })
-  await side.getByText('2 notes of its own are kept, but not used now.').waitFor()
-  assert.equal(await side.getByRole('button', { name: 'Add a note' }).count(), 0)
-  await side.getByRole('button', { name: /^From the project/ }).click()
-  await side.locator('.kitShared').getByText('Prices are in cents.').waitFor()
-  await shot('mode-project')
+  await mode.getByText('Project', { exact: true }).waitFor()
+  await side.getByRole('button', { name: 'Show in Memory' }).click()
+  await p.getByText('These notes are kept, but this member does not use them now.').waitFor()
+  await p.getByPlaceholder('What should they remember about atlas-demo?').waitFor()
+  await p.getByRole('button', { name: 'Open in Team' }).click()
   await change('Off')
-  await side.locator('.kitShared').waitFor({ state: 'detached' })
-  await shot('mode-off')
+  await mode.getByText('Off', { exact: true }).waitFor()
   await change('Private')
-  await own.waitFor()
-  assert.equal(await side.locator('.memberNotes .memberNote').count(), 2)
-  assert.equal(await side.getByRole('button', { name: /^From the project/ }).count(), 0)
+  await mode.getByText('Private · 2 notes').waitFor()
   await p.waitForTimeout(500)
   assert.deepEqual(await saved(), { mode: 'private' })
 
@@ -281,14 +324,7 @@ test('where a member keeps what it learns is one choice', { timeout: 60000 }, as
   }
   await p.reload()
   await p.locator('.projectOpen[aria-label*="atlas-demo"]').click()
-  await p
-    .locator('#agentTab-team')
-    .or(p.getByRole('tab', { name: 'Team' }))
-    .first()
-    .click()
-  await p.locator('.person .open', { hasText: 'Lens' }).first().click()
-  await line.waitFor()
-  if ((await line.getAttribute('aria-expanded')) !== 'true') await line.click()
+  await openMember(p, 'Lens')
   await mode.waitFor()
   assert.equal(await need.getByText('Without Tool Optimization').count(), 0)
   await change('Private, reads project')
