@@ -1,4 +1,4 @@
-import { clients, type FilePlace, type FilePlan } from '@fledgent/contracts'
+import type { FilePlace, FilePlan } from '@fledgent/contracts'
 import { toText, translateText } from '@fledgent/i18n'
 import { ArrowRight, KeyRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -56,10 +56,8 @@ export function MoveFiles({
     stuck = to === 'ignored' && !!plan && !canIgnore(plan.controls)
   const moved = rows.filter((r) => plan?.files.includes(r.file)),
     skills = moved.filter((r) => r.kind === 'skill').map((r) => nameOf(r.file))
-  const without = clients.filter(
-    (c) => a.profiles[c].how !== 'shared' && a.profiles[c].state !== 'absent',
-  )
-  const has = (c: (typeof clients)[number]) => a.profiles[c].how === 'shared'
+  const profiles = Object.values(a.profiles),
+    without = profiles.filter((p) => p.how !== 'shared' && p.state !== 'absent')
   async function go() {
     wait(true)
     const moved = await act({
@@ -165,7 +163,9 @@ export function MoveFiles({
         {from === 'project' && controls.length > 0 && (
           <p>{t('projectFiles.historyStays', { system: fmt.list(controls.map((x) => x.title)) })}</p>
         )}
-        {from === 'project' && clients.some(has) && <p>{t('projectFiles.profilesOut')}</p>}
+        {from === 'project' && profiles.some((p) => p.how === 'shared') && (
+          <p>{t('projectFiles.profilesOut')}</p>
+        )}
       </div>
       <div className="formEnd">
         <button className="btn ghost" disabled={busy} onClick={close}>
