@@ -100,6 +100,7 @@ test('project tabs reveal names inside their own buttons and keep primary tabs l
   await info.waitFor()
   assert.equal(await info.textContent(), 'Resources')
   assert.deepEqual((await info.getAttribute('data-list')).split(/\s*·\s*/), [
+    'Instructions',
     'MCP',
     'Skills',
     'Results',

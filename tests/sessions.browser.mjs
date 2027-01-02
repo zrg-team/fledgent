@@ -71,6 +71,10 @@ test('session actions stay accessible while scrolling and switching tabs', async
   const page = await preview(t)
   await page.locator('.sideAgents .sideItem').first().click()
   await page.locator('#agentTab-running').click()
+  // The question of another session opens by itself and covers this card.
+  await page.locator('.rnCard .rnAsked').first().waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.rnAskPop').waitFor({ state: 'detached' })
   await page.locator('.rnCard[data-state="working"] > .rnOpen').first().click()
   const pane = page.locator('.rnPane')
   const title = await pane.locator('h2').innerText()
