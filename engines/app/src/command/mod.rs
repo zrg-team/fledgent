@@ -228,12 +228,15 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
         "apps" => return print(world, apps::apps(&app, &root, &o)?),
         _ => {}
     }
-    let of_all = op == "costs" && o.word(1) == "all";
+    let of_all = matches!(op, "costs" | "files") && o.word(1) == "all";
     let a = match of_all {
         true => app.pool.get()?.list()?.into_iter().next(),
         false => Some(app.pool.get()?.find(&root)?),
     };
     let Some(a) = a else {
+        if op == "files" {
+            return print(world, json!([]));
+        }
         return print(world, json!({ "currency": "USD", "totals": totals(&[]), "reports": [] }));
     };
     if o.some("agent").is_some_and(|id| id != a.id) {

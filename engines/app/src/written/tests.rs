@@ -243,6 +243,18 @@ fn a_change_of_an_older_version_comes_into_the_files() {
     assert!(h.text(&a, "project.json").contains("one"));
 }
 #[test]
+fn the_command_line_needs_no_start_of_the_app() {
+    let h = home("first");
+    let a = h.agent("one");
+    h.rules(&a, &["Use tabs"]);
+    for restore in [false, true] {
+        h.store.db.execute_batch("DELETE FROM project_files").unwrap();
+        fs::remove_dir_all(h.desk.at("data/projects")).unwrap();
+        assert_eq!(said(&h.store.show_files(&a.id, restore).unwrap().differences), []);
+        assert_eq!(h.text(&a, "rules.md"), "- Use tabs\n");
+    }
+}
+#[test]
 fn the_database_is_free_while_files_are_written() {
     let h = home("free");
     let a = h.agent("one");

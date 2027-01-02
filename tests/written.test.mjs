@@ -120,9 +120,10 @@ test('two windows that save at the same time leave one whole text', async (t) =>
 
 test('the command line names the files and what is different', async (t) => {
   const w = await open(t)
+  let cwd = path.join(w.base, 'project-0')
   const run = (...args) => {
     const { stdout, stderr, status } = spawnSync(program, ['files', ...args], {
-      ...{ cwd: path.join(w.base, 'project-0'), env: w.env, encoding: 'utf8' },
+      ...{ cwd, env: w.env, encoding: 'utf8' },
     })
     assert.equal(status, 0, stderr)
     return JSON.parse(stdout)
@@ -133,6 +134,9 @@ test('the command line names the files and what is different', async (t) => {
   assert.equal(run('all').length, 1)
   assert.deepEqual(run('restore').differences, [])
   assert.doesNotMatch(fs.readFileSync(w.files('skills/skill-1/SKILL.md'), 'utf8'), /One more line/)
+  // All projects can be asked for from any folder.
+  cwd = w.base
+  assert.equal(run('all').length, 1)
 })
 
 // FLEDGENT_TIME_SAVE names the program of release 1. Both run at once and take turns.

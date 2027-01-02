@@ -299,10 +299,19 @@ impl Store {
             Ok(Difference { file: r.get(0)?, line: r.get::<_, i64>(1)? as usize, why: r.get(2)? })
         })
     }
-    /// Compares the files of a project now.
+    /// Compares the files of a project now. Before that, it makes those that are not there yet and
+    /// takes over what an older Fledgent has changed.
     pub fn compare_files(&self, id: &str) -> Res<Vec<Difference>> {
-        self.write_files(id, &no_hook)?;
+        self.catch_up(id)?;
         self.differences(id)
+    }
+    fn catch_up(&self, id: &str) -> Res<()> {
+        // A project that can not be read has nothing new to write.
+        let news = self.get(id).is_ok_and(|a| self.news(&a).is_ok_and(|news| !news.is_empty()));
+        match news {
+            true => self.transaction(|| self.stage(&self.get(id)?)),
+            false => self.write_files(id, &no_hook),
+        }
     }
     pub fn show_files(&self, id: &str, restore: bool) -> Res<Shown> {
         let differences = if restore { self.restore_files(id)? } else { self.compare_files(id)? };
@@ -321,11 +330,8 @@ impl Store {
     /// save that has not ended goes on, and a change of an older Fledgent comes into them.
     pub fn settle_files(&self) -> Res<()> {
         for a in self.projects()?.0 {
-            if self.news(&a)?.is_empty() {
-                let _ = self.write_files(&a.id, &no_hook);
-            } else {
-                self.transaction(|| self.stage(&self.get(&a.id)?))?;
-            }
+            // What fails for one project does not stop the others.
+            let _ = self.catch_up(&a.id);
         }
         let sql =
             "SELECT DISTINCT agent FROM project_files WHERE agent NOT IN (SELECT id FROM agents)";

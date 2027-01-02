@@ -63,7 +63,7 @@ A command that finds that Fledgent has just saved something else reads the proje
 | `sync leave ID`, `sync undo ID` | Leave a mismatch as it is, or open it again |
 | `sync memory on\|off` | Let all clients of this project use one memory, or each its own |
 | `files`, `files all` | Show where the instructions, rules and skills of this project, or of all projects, are kept as files, and what is different there |
-| `files restore` | Write these files again from what Fledgent has |
+| `files restore` | Write these files again from what Fledgent has. Another text that is in one of them goes into `kept/` first |
 | `memory [NAME]` | List the notes of this memory, or read one |
 | `memory find WORDS` | Search them. The best match comes first, and not every word has to be in it |
 | `memory add KIND "TITLE" "TEXT" [--search "WORDS"]` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference`. `WORDS` are other names that a search finds it by, with commas between them |
