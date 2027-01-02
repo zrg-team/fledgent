@@ -104,6 +104,10 @@ test('the user sees, allows and deletes messages where they work', { timeout: 18
   await w.message('The field is called `status`.', 'waiting')
   await page.locator('.msSaid').getByText('The field is called').waitFor()
   await shot(page, 'page')
+  // It has no place in the other session yet, and its button opens that session as it is.
+  await page.locator('.msSaid').getByRole('button', { name: /^Build the page/ }).click()
+  await page.locator('.tmPane').and(page.getByLabel('Build the page')).first().waitFor()
+  assert.equal(await page.locator('.tmPane [data-hit]').count(), 0)
 
   // Both sessions show it above their terminal, each with the way to the other one.
   await page.locator('#agentTab-agentTerminals').click()
@@ -167,7 +171,8 @@ test('every message leads to its place in the session', { timeout: 180000 }, asy
   await show()
   // Both sessions can be opened from the line above, each with an icon that says so.
   assert.equal(await head.locator('button .msGo svg').count(), 2)
-  assert.equal(await said.locator('button .msGo svg').count(), 3)
+  // Each message has both: the session that sent it, and the one that it was for.
+  assert.equal(await said.locator('button .msGo svg').count(), 6)
   await shot(page, 'icons')
   await head.getByRole('button', { name: /^Build the page/ }).click()
   await pane.and(page.getByLabel('Build the page')).first().waitFor()
@@ -185,6 +190,14 @@ test('every message leads to its place in the session', { timeout: 180000 }, asy
   await page.getByRole('button', { name: /Back to the terminal/ }).click()
   await hit.waitFor({ state: 'detached' })
 
+  // Its other button opens the session that got it, at the place where it arrived.
+  await show()
+  await said.nth(1).getByRole('button', { name: /^Build the page/ }).click()
+  await hit.getByText('Message from').waitFor()
+  await hit.getByText('It comes with every row.').waitFor()
+  assert.equal(await hit.count(), 1)
+
+  await page.locator('.slRow').filter({ hasText: 'Load the list faster' }).first().click()
   // Above the terminal it names the other session, and leads to where it arrived there.
   await page.locator('.msStrip').getByRole('button', { name: '3 messages' }).click()
   const row = page.locator('.msList > li').filter({ hasText: 'The field is called' })

@@ -1,5 +1,5 @@
 import type { SessionMessage } from '@fledgent/contracts'
-import { ArrowLeftRight, Clock, Mails } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Clock, Mails } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
 import { Fact, PageBar } from '../../components/PageBar'
@@ -152,6 +152,7 @@ export function Messages({ ctx }: { ctx: Ctx }) {
 
 /** One conversation, with one session at each side. It stays at its end while the reader is there. */
 function Said({ ctx, talk }: { ctx: Ctx; talk: Talk }) {
+  const { t } = useI18n()
   const box = useRef<HTMLUListElement>(null),
     low = useRef(true)
   useLayoutEffect(() => {
@@ -172,6 +173,8 @@ function Said({ ctx, talk }: { ctx: Ctx; talk: Talk }) {
           <li key={m.id} data-side={begun ? 'left' : 'right'} data-ask={asks(m) || undefined}>
             <div className="msHead">
               <SessionLink ctx={ctx} of={m.from} agent={m.agent} m={m} />
+              <ArrowRight className="msWay" aria-label={t('messages.to')} />
+              <SessionLink ctx={ctx} of={m.to} agent={m.agent} m={m} />
               <Ago since={m.at} />
             </div>
             <MessageText m={m} />

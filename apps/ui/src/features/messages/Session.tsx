@@ -53,24 +53,25 @@ export function Who({ ctx, of, agent }: Props) {
 }
 
 /**
- * The name of a session, which leads to it: to the end of its conversation, or to the place of the
- * message `m` there.
+ * The name of a session, which leads to it: to the end of its conversation, or to where the message `m`
+ * was sent or has arrived. Before it has arrived, it has no place in the session that it is for.
  */
 export function SessionLink({ ctx, of, agent, m }: Props & { m?: SessionMessage }) {
   const { t } = useI18n()
   const [asking, ask] = useState(false)
-  const session = sessionOf(ctx, of)
+  const session = sessionOf(ctx, of),
+    side = m && (of === m.from ? 'from' : m.state === 'delivered' ? 'to' : undefined)
   async function show() {
-    if (!m && session) return ctx.openTerminal(session.id)
+    if (!side && session) return ctx.openTerminal(session.id)
     ask(true)
     try {
-      const { session: kept, hit } = m
-        ? await letters.place(m.id, of === m.from ? 'from' : 'to')
+      const { session: kept, hit } = side
+        ? await letters.place(m!.id, side)
         : { session: await memory.session(of.client, of.key!), hit: undefined }
       if (kept) openSession({ ctx }, kept, '', hit)
       else if (session) ctx.openTerminal(session.id)
       else return ctx.flash({ say: (t) => t('messages.noSession') })
-      if (m && !hit) ctx.flash({ say: (t) => t('messages.noPlace') })
+      if (side && !hit) ctx.flash({ say: (t) => t('messages.noPlace') })
     } catch (e) {
       ctx.fail(e)
     } finally {
@@ -89,7 +90,7 @@ export function SessionLink({ ctx, of, agent, m }: Props & { m?: SessionMessage 
   return (
     <button
       className="msEnd"
-      title={t(m ? 'messages.openPlace' : 'messages.openSession') + '\n' + about}
+      title={t(side ? `messages.place_${side}` : 'messages.openSession') + '\n' + about}
       aria-busy={asking || undefined}
       disabled={asking}
       onClick={() => void show()}
