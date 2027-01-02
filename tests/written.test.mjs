@@ -102,11 +102,12 @@ test('two windows that save at the same time leave one whole text', async (t) =>
     for (let i = 0; i < 12; i++) {
       const { agents } = await window.ask({ op: 'list' })
       const { id, version } = agents.find((a) => a.id === w.id)
-      // Who comes second has to read again. That is an answer and no lost text.
+      // Who comes second has to read again. That is an answer and no lost text. The first code is for
+      // a change before the request, the second for one in the middle of it.
       const text = `${name} ${i}\n` + name.repeat(4000)
       const reply = await window.reply({ op: 'instructions', id, version, text })
       if (reply.ok) saved++
-      else assert.equal(reply.message?.code, 'dataChanged')
+      else assert.match(String(reply.message?.code), /^(versionChanged|dataChanged)$/)
     }
   }
   await Promise.all([write(w, 'a'), write(other, 'b')])
