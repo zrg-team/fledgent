@@ -115,6 +115,29 @@ fn a_key_never_goes_where_others_see_it() {
     assert!(h.store.compare_files(&a.id).unwrap().is_empty());
 }
 #[test]
+fn a_file_that_waits_or_is_gone_does_not_hold_the_others_back() {
+    let h = home("leaves");
+    let a = project(&h, "one");
+    go(&h, &a, Project).unwrap();
+    // To keep the files for oneself is a way out when one of them has a key.
+    let key = "sk-ant-".to_owned() + &"aB3dE5gH7jK9mN1pQ2sT".repeat(2);
+    h.change(&a, |x| x.policy.rules.push(note(&format!("The token is {key}"))));
+    assert_eq!(h.store.differences(&a.id).unwrap()[0].why, "key");
+    go(&h, &a, Managed).unwrap();
+    assert!(own(&h, &a, "rules.md").contains(&key) && inside(&h, &a).is_empty());
+    assert!(h.store.differences(&a.id).unwrap().is_empty() && h.is_same_there(&a));
+    h.change(&a, |x| drop(x.policy.rules.pop()));
+    // Nobody has said that a file which is gone should be empty.
+    go(&h, &a, Project).unwrap();
+    fs::remove_file(format!("{}/.fledgent/rules.md", a.root)).unwrap();
+    go(&h, &a, Ignored).unwrap();
+    assert_eq!(h.texts_of(&a), ["First rule", "Second rule"]);
+    assert_eq!(said(&h.store.differences(&a.id).unwrap()), [("rules.md", 0, "missing")]);
+    go(&h, &a, Managed).unwrap();
+    assert_eq!(own(&h, &a, "rules.md"), "- First rule\n- Second rule\n");
+    assert!(h.is_same_there(&a));
+}
+#[test]
 fn somebody_can_say_that_it_is_no_key() {
     let h = home("nokey");
     let (a, world) = (project(&h, "one"), computer(&h));

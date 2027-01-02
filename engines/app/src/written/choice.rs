@@ -1,7 +1,7 @@
 //! Where the files of a project are, and how they get to another place. The database says which one
 //! counts, and it says so in one step: before it the new files are only a copy, and after it the old
 //! ones are.
-use super::{no_hook, texts, When, PATIENCE};
+use super::{no_hook, texts, Difference, When, PATIENCE};
 use crate::{
     control::{self, Rule, Seen},
     fault,
@@ -356,7 +356,7 @@ impl Store {
         let from = self.place_for(id, Some(&root), was.files);
         // Without its folder nothing can be read. What the database has is the last that anybody knows.
         let lost = from.is_outside() && files::glance(&from).missing;
-        if !lost && self.differences(id)?.iter().any(|d| d.why != Why::Both.code()) {
+        if !lost && self.in_the_way(id)?.is_some() {
             return Err(self.why_not(id)?);
         }
         let to = self.place_for(id, Some(&root), wish.to);
@@ -407,11 +407,17 @@ impl Store {
         self.finish_move(world, id)?;
         self.look_at_files(id, When::Now)
     }
-    /// The first thing that keeps the files from moving.
+    /// The first thing that keeps the files from moving. What both have changed is known, and so is the
+    /// text of a file that is gone or waits because of a key.
+    fn in_the_way(&self, id: &str) -> Res<Option<Difference>> {
+        let known = |d: &Difference| {
+            let one = [Why::Both, Why::Key, Why::Missing].iter().any(|why| why.code() == d.why);
+            one && !d.file.is_empty()
+        };
+        Ok(self.differences(id)?.into_iter().find(|d| !known(d)))
+    }
     fn why_not(&self, id: &str) -> Res<Fault> {
-        let all = self.differences(id)?;
-        let first = all.iter().find(|d| d.why != Why::Both.code());
-        Ok(match first {
+        Ok(match self.in_the_way(id)? {
             Some(d) if d.file.is_empty() => {
                 stuck(&Why::all().find(|w| w.code() == d.why).unwrap_or(Why::Busy))
             }
