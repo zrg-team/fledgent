@@ -40,6 +40,7 @@ export const settings = {
   file_changed: 'The text is different',
   file_missing: 'Is missing',
   file_away: 'The folder of this project can’t be reached. Nothing is lost',
+  file_open: 'Source control does not leave these files out',
   file_key: 'Has a password or a key that others would see',
   file_added: 'Fledgent does not know this file',
   file_both: 'Changed here and outside. Both texts are kept',

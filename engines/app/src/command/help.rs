@@ -19,6 +19,7 @@ const GROUPS: &[&[Line]] = &[
             "files use project|ignored|managed [--plan] [--join] [--agree SYSTEM] [--no-key ID]",
             "filesUse",
         ),
+        ("files share [NAME...]", "filesShare"),
         ("migrate", "migrate"),
     ],
     &[

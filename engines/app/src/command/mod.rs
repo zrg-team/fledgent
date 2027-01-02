@@ -293,7 +293,7 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     }
     of_project(world, d, &o, session)
 }
-const FILES: &str = "files [all] | files restore | files keep newer|file|fledgent [FILE...] | files use project|ignored|managed [--plan] [--join] [--agree SYSTEM] [--no-key ID]";
+const FILES: &str = "files [all] | files restore | files keep newer|file|fledgent [FILE...] | files use project|ignored|managed [--plan] [--join] [--agree SYSTEM] [--no-key ID] | files share [NAME...]";
 /// The code that says so. What a server says never comes with it, see `engines/tools/src/demand.rs`.
 const KEPT: i32 = 4;
 /// A client or a session starts one of the servers of a project.
@@ -592,6 +592,10 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
                     };
                     let only = o.words.get(3..).filter(|only| !only.is_empty());
                     d.app.decide_files(&a.id, only, keep)?;
+                    print(world, serde_json::to_value(store.show_files(world, &a.id, false)?)?)
+                }
+                "share" => {
+                    store.share_files(&a.id, o.words.get(2..).filter(|only| !only.is_empty()))?;
                     print(world, serde_json::to_value(store.show_files(world, &a.id, false)?)?)
                 }
                 "use" => {

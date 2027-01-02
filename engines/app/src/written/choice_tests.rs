@@ -273,6 +273,83 @@ fn what_was_learned_stays_here_until_somebody_shares_it() {
     assert_eq!(h.texts_of(&a).len(), 3);
 }
 #[test]
+fn what_was_learned_is_shared_when_somebody_says_so() {
+    let h = home("share");
+    let a = project(&h, "one");
+    h.change(&a, |x| {
+        x.policy.rules[1].auto = Some(true);
+        x.policy.skills.as_mut().unwrap()[0].auto = Some(true);
+    });
+    let shown = |h: &Home| h.store.show_files(&computer(h), &a.id, false).unwrap().learned;
+    assert!(shown(&h).is_empty(), "with Fledgent nobody has to share anything");
+    let kept = h.at(&a, "learned.json");
+    assert!(fs::metadata(&kept).is_err());
+    go(&h, &a, Project).unwrap();
+    // Without the database, it is still on this computer.
+    let text = fs::read_to_string(&kept).unwrap();
+    assert!(
+        text.contains("Second rule") && text.contains("Boil water.") && !text.contains("First")
+    );
+    let all = shown(&h);
+    let names: Vec<(&str, &str)> = all.iter().map(|x| (&*x.file, &*x.text)).collect();
+    assert_eq!(names, [("rules.md", "Second rule"), ("skills/tea/SKILL.md", "tea")]);
+    // One of them.
+    h.store.share_files(&a.id, Some(&["skills/tea/SKILL.md".into()])).unwrap();
+    assert!(own(&h, &a, "skills/tea/SKILL.md").contains("Boil water."));
+    assert_eq!(own(&h, &a, "rules.md"), "- First rule\n");
+    assert_eq!(shown(&h), [all[0].clone()]);
+    assert!(!fs::read_to_string(&kept).unwrap().contains("Boil"));
+    // A rule is named by its text, because all rules are in one file.
+    h.store.share_files(&a.id, Some(&["Second rule".into()])).unwrap();
+    assert_eq!(own(&h, &a, "rules.md"), "- First rule\n- Second rule\n");
+    assert!(shown(&h).is_empty() && fs::metadata(&kept).is_err());
+    assert!(h.is_same_there(&a));
+    // Learning goes on. All at once, and a key stays here.
+    let key = "sk-ant-".to_owned() + &"aB3dE5gH7jK9mN1pQ2sT".repeat(2);
+    h.change(&a, |x| {
+        for text in [&*format!("Use {key} there"), "Third rule"] {
+            x.policy.rules.push(Note { auto: Some(true), ..note(text) });
+        }
+    });
+    let refused = h.store.share_files(&a.id, None).unwrap_err();
+    assert_eq!(refused.0.code(), Some("filesKey"));
+    assert_eq!(shown(&h).len(), 2);
+    h.store.share_files(&a.id, Some(&["Third rule".into()])).unwrap();
+    assert!(own(&h, &a, "rules.md").ends_with("- Third rule\n"));
+    // Back with Fledgent, everything is in the files again.
+    go(&h, &a, Managed).unwrap();
+    assert!(own(&h, &a, "rules.md").contains(&key) && fs::metadata(&kept).is_err());
+}
+#[test]
+fn a_rule_that_somebody_has_deleted_comes_back() {
+    let h = home("rule");
+    let (a, world) = (project(&h, "one"), computer(&h));
+    go(&h, &a, Ignored).unwrap();
+    let rule = format!("{}/.fledgent/.gitignore", a.root);
+    fs::remove_file(&rule).unwrap();
+    assert!(git(&h, &a, &["status", "--porcelain"]).contains(".fledgent"));
+    h.store.keep_out(&world, &a.id).unwrap();
+    assert!(!git(&h, &a, &["status", "--porcelain"]).contains(".fledgent"));
+    // Somebody has shared a file in spite of the rule. Only they can undo that.
+    git(&h, &a, &["add", "-f", ".fledgent/rules.md"]);
+    fs::remove_file(&rule).unwrap();
+    let found = h.store.show_files(&world, &a.id, false).unwrap().differences;
+    assert_eq!(said(&found), [("", 0, "open")]);
+    git(&h, &a, &["rm", "-q", "--cached", ".fledgent/rules.md"]);
+    assert!(h.store.show_files(&world, &a.id, false).unwrap().differences.is_empty());
+    // The folder itself does not come back with it.
+    fs::remove_dir_all(format!("{}/.fledgent", a.root)).unwrap();
+    h.store.keep_out(&world, &a.id).unwrap();
+    assert!(fs::metadata(format!("{}/.fledgent", a.root)).is_err());
+    // Nothing of this is for the other places.
+    h.store.restore_files(&world, &a.id).unwrap();
+    for to in [Project, Managed] {
+        go(&h, &a, to).unwrap();
+        h.store.keep_out(&world, &a.id).unwrap();
+        assert!(fs::metadata(&rule).is_err());
+    }
+}
+#[test]
 fn a_deleted_project_leaves_its_folder_and_a_new_one_starts_from_it() {
     let h = home("again");
     let (a, world) = (project(&h, "one"), computer(&h));

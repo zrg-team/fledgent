@@ -9,12 +9,15 @@ use crate::{
     home::World,
     project::{hash, short},
     store::Store,
-    types::now,
+    types::{now, Agent},
 };
 use fledgent_files::{self as files, Job, Lock, Place, Texts, Why, Wins};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path, time::UNIX_EPOCH};
+
+/// What was learned and not shared yet. It is beside the other files of this computer alone.
+const LEARNED: &str = "learned.json";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -144,7 +147,98 @@ fn stuck(why: &Why) -> Fault {
     }
 }
 
+/// Something that Fledgent has learned, and that others do not have yet.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Learned {
+    /// The file that it would come into.
+    pub file: String,
+    /// The rule, or the name of the skill.
+    pub text: String,
+}
+impl Learned {
+    fn of(a: &Agent) -> Vec<Self> {
+        let rules = a.policy.rules.iter().filter(|rule| rule.auto == Some(true));
+        let rules = rules.map(|rule| Learned { file: "rules.md".into(), text: rule.text.clone() });
+        let skills = a.policy.skills().iter().filter(|skill| skill.auto == Some(true));
+        let skills = skills.map(|skill| Learned { file: path(skill), text: skill.name.clone() });
+        rules.chain(skills).collect()
+    }
+}
+/// Where a skill of a project is.
+fn path(skill: &crate::types::Skill) -> String {
+    format!("skills/{}/SKILL.md", skill.name)
+}
+/// What only this computer has of a project, as the files that it would be.
+fn learned_texts(a: &Agent) -> Texts {
+    let mut own = a.clone();
+    own.policy.instructions = None;
+    own.policy.rules.retain(|rule| rule.auto == Some(true));
+    own.policy.skills.iter_mut().for_each(|all| all.retain(|skill| skill.auto == Some(true)));
+    let mut all = texts(&own, false);
+    all.retain(|path, text| path != "project.json" && !text.trim().is_empty());
+    all
+}
+
 impl Store {
+    /// What others do not have yet. Only files that they see can lack something.
+    pub(super) fn learned(&self, a: &Agent) -> Res<Vec<Learned>> {
+        Ok(if self.choice_of(&a.id)? == Choice::Project { Learned::of(a) } else { vec![] })
+    }
+    /// What was learned is a file as well, so it is not lost without the database. Others never see it.
+    pub(super) fn keep_learned(&self, a: &Agent, place: &Place) -> Res<()> {
+        let all = match self.choice_of(&a.id)? {
+            Choice::Project => learned_texts(a),
+            _ => Texts::new(),
+        };
+        let file = place.private().join(LEARNED);
+        if all.is_empty() {
+            let _ = fs::remove_file(file);
+            return Ok(());
+        }
+        let text = serde_json::to_string_pretty(&all)? + "\n";
+        // When it can not be written now, the next save tries it again.
+        let _ = files::note(place, LEARNED, &text);
+        Ok(())
+    }
+    /// Gives others what Fledgent has learned: everything, or only these files, rules and skills.
+    pub fn share_files(&self, id: &str, only: Option<&[String]>) -> Res<()> {
+        if self.choice_of(id)? != Choice::Project {
+            return Ok(());
+        }
+        let known = self.known_keys(id)?;
+        let goes = |file: &str, text: &str| {
+            only.is_none_or(|only| only.iter().any(|name| name == file || name == text))
+        };
+        self.commit(id, |a| {
+            let before = texts(a, true);
+            let rules = a.policy.rules.iter_mut().filter(|rule| goes("rules.md", &rule.text));
+            rules.for_each(|rule| rule.auto = None);
+            let skills = a.policy.skills.iter_mut().flatten();
+            skills.filter(|skill| goes(&path(skill), &skill.name)).for_each(|s| s.auto = None);
+            let now = texts(a, true);
+            let new = now.iter().filter(|(path, text)| before.get(*path) != Some(*text));
+            if let Some(key) = keys_in(new, &known).into_iter().next() {
+                return Err(fault!("filesKey", file = key.file, line = key.line));
+            }
+            Ok(())
+        })?;
+        Ok(())
+    }
+    /// Puts the rule for the source controls back when somebody has deleted it. Nobody would notice
+    /// before the files are shared.
+    pub fn keep_out(&self, world: &World, id: &str) -> Res<()> {
+        if self.choice_of(id)? != Choice::Ignored {
+            return Ok(());
+        }
+        let Some(root) = self.root_of(id)? else { return Ok(()) };
+        if files::glance(&self.place_of(id)?).missing {
+            return Ok(());
+        }
+        match control::verify(world, &root, files::FOLDER) {
+            Ok(()) => Ok(()),
+            Err(_) => self.leave_out_again(world, id, &root),
+        }
+    }
     #[cfg(test)]
     pub(super) fn stop_after(&self, step: u8) {
         STOP.set(step);
@@ -220,7 +314,7 @@ impl Store {
             there,
             keys,
             controls,
-            learned: if to == Choice::Project { learned(&a) } else { 0 },
+            learned: if to == Choice::Project { Learned::of(&a).len() } else { 0 },
             files: all.into_keys().filter(|path| own.contains_key(path)).collect(),
         })
     }
@@ -455,10 +549,6 @@ fn others(place: &Place, own: &Texts) -> Vec<String> {
     all.sort();
     all.dedup();
     all
-}
-fn learned(a: &crate::types::Agent) -> usize {
-    let rules = a.policy.rules.iter().filter(|rule| rule.auto == Some(true)).count();
-    rules + a.policy.skills().iter().filter(|skill| skill.auto == Some(true)).count()
 }
 fn time(place: &Place, path: &str) -> f64 {
     let at = place.written_at(path).and_then(|at| at.duration_since(UNIX_EPOCH).ok());

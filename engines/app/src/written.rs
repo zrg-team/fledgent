@@ -24,7 +24,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-pub use choice::{Choice, Key, Plan, Wish};
+pub use choice::{Choice, Key, Learned, Plan, Wish};
 
 /// How long a save waits for another program that writes files of the same project. That one also
 /// writes what came in the meantime, so nothing is lost by not waiting.
@@ -153,6 +153,8 @@ pub struct Shown {
     pub differences: Vec<Difference>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub both: Vec<Both>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub learned: Vec<Learned>,
 }
 fn no_hook(_: files::Step, _: &str) -> std::io::Result<()> {
     Ok(())
@@ -185,12 +187,12 @@ impl Store {
             }
         })
     }
-    /// The files whose text is not the one that the database had last, as the text and its hash. A
-    /// file that the project has no more is empty.
     /// What the files of a project have to say, wherever they are.
     fn own_texts(&self, a: &Agent) -> Res<Texts> {
         Ok(texts(a, self.choice_of(&a.id)? == Choice::Project))
     }
+    /// The files whose text is not the one that the database had last, as the text and its hash. A
+    /// file that the project has no more is empty.
     fn news(&self, a: &Agent) -> Res<BTreeMap<String, (String, String)>> {
         let sql = "SELECT path,digest FROM project_files WHERE agent=?";
         let known = self.rows(sql, [&a.id], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
@@ -211,6 +213,10 @@ impl Store {
     pub(crate) fn stage(&self, a: &Agent) -> Res<()> {
         let news = self.news(a)?;
         if news.is_empty() {
+            // What was learned is in none of these files.
+            if !self.learned(a)?.is_empty() {
+                self.staged.borrow_mut().insert(a.id.clone());
+            }
             return Ok(());
         }
         let mut add = self.sql(
@@ -275,6 +281,9 @@ impl Store {
                 return Ok(took);
             };
             let agent = self.get(id).ok();
+            if let Some(a) = &agent {
+                self.keep_learned(a, &place)?;
+            }
             // Another branch can lack the folder, and its drive can be away. What waits goes on waiting.
             if place.is_outside() && !make && files::glance(&place).missing {
                 let why = if place.is_away() { Why::Away } else { Why::Missing };
@@ -706,12 +715,22 @@ impl Store {
         self.write_files(id, when, &no_hook)
     }
     pub fn show_files(&self, world: &World, id: &str, restore: bool) -> Res<Shown> {
-        let differences = match restore {
+        let mut differences = match restore {
             true => self.restore_files(world, id)?,
             false => self.compare_files(id)?,
         };
+        if self.keep_out(world, id).is_err() {
+            let open = Problem { file: String::new(), line: 0, why: Why::Open };
+            differences.push(open.into());
+        }
         let folder = self.place_of(id)?.files().to_string_lossy().into_owned();
-        Ok(Shown { files: self.choice_of(id)?, folder, differences, both: self.clashes(id)? })
+        Ok(Shown {
+            files: self.choice_of(id)?,
+            folder,
+            differences,
+            both: self.clashes(id)?,
+            learned: self.learned(&self.get(id)?)?,
+        })
     }
     /// Gives every file that can not be used the last good text again. What it had is put aside.
     pub fn restore_files(&self, world: &World, id: &str) -> Res<Vec<Difference>> {

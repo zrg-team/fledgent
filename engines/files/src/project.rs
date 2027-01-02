@@ -71,6 +71,8 @@ pub enum Why {
     Value,
     /// It has a key, and others would see it.
     Key,
+    /// A source control does not leave it out as it should.
+    Open,
     /// What the system says.
     Other(String),
 }
@@ -103,6 +105,7 @@ impl Why {
             Why::Differs => "differs",
             Why::Value => "value",
             Why::Key => "key",
+            Why::Open => "open",
             Why::Other(_) => "other",
         }
     }
@@ -112,7 +115,7 @@ impl Why {
         let all = [
             Link, Large, NotText, Marks, Json, Head, Name, Twice, Empty, Newer, Folder, Held,
             Denied, Full, Busy, Changed, Missing, Away, Added, Both, Long, Many, Differs, Value,
-            Key,
+            Key, Open,
         ];
         all.into_iter().chain([Other(String::new())])
     }

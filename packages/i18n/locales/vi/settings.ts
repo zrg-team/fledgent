@@ -42,6 +42,7 @@ export const settings: Translated<'settings'> = {
   file_changed: 'Có nội dung khác',
   file_missing: 'Bị thiếu',
   file_away: 'Không mở được thư mục của dự án này. Không có gì bị mất',
+  file_open: 'Hệ thống quản lý phiên bản không bỏ qua các tệp này',
   file_key: 'Có mật khẩu hoặc khóa mà người khác sẽ thấy',
   file_added: 'Fledgent không biết tệp này',
   file_both: 'Được sửa cả ở đây lẫn bên ngoài. Cả hai nội dung đều được giữ',

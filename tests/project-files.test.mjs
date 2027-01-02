@@ -261,3 +261,23 @@ test('the page sees what a move would do, and a key stops it', async (t) => {
   assert.equal(said.files, 'project')
   assert.match(git(w.cwd, 'status', '--porcelain', '.fledgent'), /\.fledgent/)
 })
+
+test('others get what was learned when somebody shares it', async (t) => {
+  const w = await project(t)
+  git(w.cwd, 'init', '-q')
+  w.write('rules.md', '- Never edit `dist` by hand\n')
+  w.run('files')
+  // Learning takes several sessions, so the mark of it is set by hand.
+  const db = new DatabaseSync(path.join(w.env.FLEDGENT_HOME, 'agents.db'))
+  const body = JSON.parse(db.prepare('SELECT body FROM agents').get().body)
+  body.policy.rules[0].auto = true
+  db.prepare('UPDATE agents SET body=?').run(JSON.stringify(body))
+  db.close()
+  const shown = JSON.parse(w.run('files', 'use', 'project'))
+  assert.deepEqual(shown.learned, [{ file: 'rules.md', text: 'Never edit `dist` by hand' }])
+  const file = path.join(w.cwd, '.fledgent/rules.md')
+  assert(!fs.existsSync(file) || !read(file).includes('dist'))
+  assert.match(w.run('run', '--client', 'codex', '--task', 'Say hello'), /Never edit .dist. by hand/)
+  assert.equal(JSON.parse(w.run('files', 'share')).learned, undefined)
+  assert.equal(read(file), '- Never edit `dist` by hand\n')
+})

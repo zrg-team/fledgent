@@ -25,6 +25,7 @@ export const fileReasons = [
   'full',
   'busy',
   'key',
+  'open',
   'other',
 ] as const
 export type FileReason = (typeof fileReasons)[number]
@@ -66,6 +67,8 @@ export type WrittenFiles = {
   folder: string
   differences: FileDifference[]
   both?: FileClash[]
+  /** What Fledgent has learned and only this computer has: a rule, or the name of a skill. */
+  learned?: { file: string; text: string }[]
 }
 /**
  * `restore` gives a broken file the last good text, and puts the other one aside. `decide` leaves one
@@ -75,6 +78,8 @@ export type WrittenAsk = { op: 'written'; id: string } & (
   | { act?: 'restore' | 'folder' }
   | { act: 'decide'; keep: 'newer' | 'file' | 'app'; files?: string[] }
   | { act: 'plan'; to: FilePlace }
+  /** Gives others what was learned: everything, or these files, rules and skills. */
+  | { act: 'share'; files?: string[] }
   | {
       act: 'move'
       to: FilePlace

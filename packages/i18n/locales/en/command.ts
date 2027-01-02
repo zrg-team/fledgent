@@ -25,6 +25,7 @@ export const command = {
   help_guide: 'Print what a session of this project is told',
   help_rollback: 'Bring back the previous instructions',
   help_files: 'Show what is wrong with the files of this project, or repair them',
+  help_filesShare: 'Give others the rules and skills that Fledgent has learned in this project',
   help_filesUse:
     'Choose where these files are: in the project for everybody, in the project without source control, or with Fledgent. --plan only shows what would happen',
   help_filesKeep: 'Decide which text stays where you and Fledgent have changed the same one',

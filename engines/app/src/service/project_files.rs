@@ -65,12 +65,16 @@ enum Act {
     Decide,
     Plan,
     Move,
+    Share,
 }
 impl Service {
     /// Takes over what somebody has changed in the files of a project, and tells its clients. True when
     /// the project is another one now.
     pub fn look_at_files(&self, id: &str, when: When) -> Res<bool> {
-        let took = self.pool.get()?.look_at_files(id, when)?;
+        let store = self.pool.get()?;
+        // Without the rule, the next person to share the project would share these files too.
+        let _ = store.keep_out(&self.world, id);
+        let took = store.look_at_files(id, when)?;
         if took {
             self.tell_clients(id)?;
         }
@@ -115,6 +119,9 @@ impl Service {
         }
         if act == Some(Act::Move) {
             self.move_files(&a.id, &ask.wish)?;
+        }
+        if act == Some(Act::Share) {
+            self.pool.get()?.share_files(&a.id, ask.files.as_deref())?;
         }
         if act == Some(Act::Decide) {
             let keep = ask.keep.ok_or_else(|| fault!("invalidInput"))?;
