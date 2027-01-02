@@ -1,15 +1,19 @@
 import {
   ArrowUpRight,
+  CornerLeftUp,
   FileDiff,
   ListTree,
   MessageCircleQuestion,
   MessagesSquare,
+  SquareTerminal,
   TriangleAlert,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Choices } from '../../../components/Choices'
 import { CopyLine } from '../../../components/CopyLine'
 import { Facts } from '../../../components/details/Facts'
 import { More } from '../../../components/More'
+import { Terminal } from '../../../components/Terminal'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { names } from '../../../lib/clients'
 import { resumeCommand } from '../../../lib/commands'
@@ -37,7 +41,7 @@ import { LeadRow, Part, Steps } from './parts'
 import { SessionTalk } from './SessionTalk'
 import { Used } from './Used'
 
-/** One session, in two pages: what it does and takes, and what was said in it. */
+/** Session details and the live terminal or saved conversation beside the map. */
 export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps & { s: Session }) {
   const { t } = useI18n()
   const { endSession, openSession } = useActs()
@@ -48,8 +52,17 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
   // A run search spans all its questions, including earlier ones. A normal visit follows the newest.
   const key = match && isOwnRun(s) ? s.id : s.key
   const from = run && !match ? sourceOfRun(run) : key ? { client: s.client, key } : undefined
-  const talks = !!run || !!from
   const linked = !!s.terminal || !!s.key
+  // A search hit belongs to the full log, even when it has scrolled out of the terminal.
+  const [finished, setFinished] = useState<string>()
+  const terminal = !s.ended && !isOwnRun(s) && s.terminal !== finished ? s.terminal : null
+  const showing = talk && !match && terminal
+  const { watch, refresh } = ctx.terminals
+  useEffect(() => {
+    if (!showing) return
+    watch(showing)
+    return () => watch(undefined)
+  }, [showing, watch])
   const session = {
     client: s.client,
     key: s.key ?? undefined,
@@ -91,7 +104,7 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
           </div>
           {linked && !isOwnRun(s) && <TasksButton ctx={ctx} id={ctx.a.id} run={session} />}
         </div>
-        {talks && (
+        {linked && (
           <Choices
             name="wide"
             label={title}
@@ -99,19 +112,45 @@ export function SessionPane({ talk, match, ...props }: DetailsProps & TalkProps 
             choose={(talk) => open({ pane: 'session', id: s.id, talk })}
             items={[
               { id: false, name: t('running.details'), icon: ListTree },
-              { id: true, name: t('running.talk'), icon: MessagesSquare },
+              {
+                id: true,
+                name: t('running.hit_session'),
+                icon: terminal ? SquareTerminal : MessagesSquare,
+              },
             ]}
           />
         )}
       </header>
-      {talks && talk ? (
+      {linked && talk ? (
         <>
-          <SessionTalk
-            from={from}
-            match={match}
-            works={s.state === 'working' && !s.ended ? s.since || s.started : undefined}
-            ended={!!s.ended}
-          />
+          {terminal && match && (
+            <button className="tmFrom" onClick={() => open({ pane: 'session', id: s.id, talk: true })}>
+              <CornerLeftUp />
+              <span className="cut">{t('terminals.backToTerminal')}</span>
+            </button>
+          )}
+          {showing ? (
+            <Terminal
+              key={showing}
+              id={showing}
+              client={s.client}
+              label={title}
+              active
+              ended={() => {
+                setFinished(showing)
+                void refresh()
+              }}
+            />
+          ) : !from && !run ? (
+            <p className="rnNoText">{t('questions.missing')}</p>
+          ) : (
+            <SessionTalk
+              from={from}
+              match={match}
+              works={s.state === 'working' && !s.ended ? s.since || s.started : undefined}
+              ended={!!s.ended}
+            />
+          )}
           {ask}
         </>
       ) : (

@@ -136,7 +136,7 @@ export function AnswerForm({
         {talk && (
           <button type="button" className="link" onClick={talk}>
             <MessagesSquare />
-            {t('running.askTalk')}
+            {t(terminal ? 'work.session' : 'running.askTalk')}
           </button>
         )}
         {can && many && !problem && (

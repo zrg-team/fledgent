@@ -143,11 +143,11 @@ export const SessionCard = memo(function SessionCard({
         </span>
         {!s.ended && (
           <span className="rnActs">
-            {(s.key || isOwnRun(s)) && (
+            {(s.key || s.terminal) && (
               <button
                 className="iconBtn small"
-                data-tip={t('running.talk')}
-                aria-label={t('running.talk') + ': ' + title}
+                data-tip={t('running.hit_session')}
+                aria-label={t('running.hit_session') + ': ' + title}
                 onClick={() => open({ pane: 'session', id: s.id, talk: true })}
               >
                 <MessagesSquare />
