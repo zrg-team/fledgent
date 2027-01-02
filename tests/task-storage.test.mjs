@@ -277,8 +277,12 @@ for (const [name, system] of Object.entries(systems)) {
     system.add(run)
     const agreed = system.wide && { agreed: [name] }
     const ask = (act, more) => ({ op: 'written', id: w.id, act, ...more })
-    const followed = (folder) =>
-      plain(system.add(run)).filter((file) => file.startsWith('part [1]/' + folder + '/'))
+    let n = 0
+    const followed = (folder) => {
+      // darcs calls it an error when there is nothing to add.
+      w.put(`repo/part [1]/new-${n++}`, 'text')
+      return plain(system.add(run)).filter((file) => file.startsWith('part [1]/' + folder + '/'))
+    }
     const plan = await w.ask(ask('plan', { to: 'ignored' }))
     assert.deepEqual(
       plan.controls.map((x) => [x.title, x.state]),
