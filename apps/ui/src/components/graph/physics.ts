@@ -298,6 +298,18 @@ export class Physics {
       this.tick(1 / 60, n < most / 2 ? 1 : 2)
       yield
     }
+    this.stop()
+  }
+  /** One with the same forces that finds its own places, while this one stays as it is. */
+  twin(): Physics {
+    const { x, y, vx, vy, ax, ay, pins } = this
+    return Object.assign(Object.create(Physics.prototype) as Physics, this, {
+      ...{ x: x.slice(), y: y.slice(), vx: vx.slice(), vy: vy.slice() },
+      ...{ ax: ax.slice(), ay: ay.slice(), pins: [...pins] },
+    })
+  }
+  /** Stays where it is until something wakes it. */
+  stop() {
     this.vx.fill(0)
     this.vy.fill(0)
     this.awake = false
@@ -430,11 +442,7 @@ export class Physics {
     }
     this.age += dt
     this.calm = top < still * still ? this.calm + dt : 0
-    if (this.calm > 0.12) {
-      vx.fill(0)
-      vy.fill(0)
-      this.awake = false
-    }
+    if (this.calm > 0.12) this.stop()
   }
   /** Dots sink to the ring around their hubs, and hubs keep their distance from the one in the middle. */
   private hang(flat: number, steep: number, down: number) {

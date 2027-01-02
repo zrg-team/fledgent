@@ -23,6 +23,7 @@ export function MemoryStage({
   matches,
   busy,
   used,
+  waits,
   chosen,
   open,
   pick,
@@ -48,6 +49,8 @@ export function MemoryStage({
   busy: boolean
   /** How sessions use the memories. */
   used?: Used
+  /** The map comes as soon as enough is known about that. */
+  waits?: boolean
   chosen?: string
   open: (id: string) => void
   pick: (group: Group) => void
@@ -102,7 +105,7 @@ export function MemoryStage({
         blank
       )}
       {drawn && top && <div className="memTop">{top}</div>}
-      {drawn && used && used.reading !== null && (
+      {(drawn || waits) && used && used.reading !== null && (
         <div className="memReading" role="status">
           {t('memoryUse.reading')}
           <span className="memFill">
