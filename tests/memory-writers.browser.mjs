@@ -7,7 +7,8 @@ import { test } from 'node:test'
 import { home } from './home.mjs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
-test('notes say who wrote them, and one switch shares all projects', { timeout: 60000 }, async (t) => {
+/** Two projects, of which one has a note of each writer, and the page with them. */
+async function open(t) {
   const w = await home(t, { claude: 'process.exit(0)', codex: 'process.exit(0)' })
   const projects = ['shop', 'blog'].map((name) => w.init(name))
   const folder = path.join(w.base, 'shop').replace(/[^a-zA-Z0-9]/g, '-'),
@@ -42,6 +43,11 @@ test('notes say who wrote them, and one switch shares all projects', { timeout: 
     await route.fulfill({ path: 'dist/ui' + name })
   })
   await p.goto('http://localhost/')
+  return { w, p, notes, projects }
+}
+
+test('notes say who wrote them, and one switch shares all projects', { timeout: 60000 }, async (t) => {
+  const { w, p, notes, projects } = await open(t)
   await p.getByRole('button', { name: 'Memory', exact: true }).first().click()
   const row = (title) => p.locator('.memBook .memRow', { hasText: title })
 
@@ -59,4 +65,30 @@ test('notes say who wrote them, and one switch shares all projects', { timeout: 
   await one.getByRole('switch').click()
   await one.getByText('On in 0 of 2 projects').waitFor()
   assert.equal(await shares(), 0)
+})
+
+test('a client in a project shows only what it wrote there', { timeout: 60000 }, async (t) => {
+  const { p, notes } = await open(t)
+  await p.locator('.projectOpen[aria-label*="shop"]').click()
+  await p.locator('#agentTab-memory').click()
+  await p.getByRole('switch', { name: 'One memory for all clients' }).click()
+  await p.getByRole('button', { name: /^Codex · 1$/ }).click()
+  const panel = p.locator('.memOpen')
+  await panel.getByText('All clients of this project use one memory.').waitFor()
+  await panel.getByText('1 of 3').waitFor()
+  const rows = panel.locator('.memRow')
+  assert.deepEqual(await rows.locator('b').allInnerTexts(), [notes[1][1]])
+  // Other projects, and figures of the whole computer, are for the page with all of them.
+  const text = await panel.innerText()
+  for (const other of ['blog', 'Knows', 'Size', 'Where it is']) assert.ok(!text.includes(other), other)
+  await rows.first().click()
+  await panel.getByText('Who knows it').waitFor()
+
+  await p.getByRole('button', { name: 'Memory', exact: true }).first().click()
+  await p
+    .getByRole('button', { name: /^Codex · 1$/ })
+    .first()
+    .click()
+  await panel.getByText('Where it is').waitFor()
+  await panel.getByText('Knows', { exact: true }).waitFor()
 })

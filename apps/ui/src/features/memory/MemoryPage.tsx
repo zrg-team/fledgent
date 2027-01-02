@@ -566,6 +566,7 @@ export function MemoryPage({
             opened={opened}
             open={show}
             list={shown}
+            all={page?.list ?? none}
             made={made}
             colors={drawn?.colors}
             {...{ here, shares, count, home }}

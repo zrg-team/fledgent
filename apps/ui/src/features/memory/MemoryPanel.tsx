@@ -1,4 +1,4 @@
-import type { Client, Guides, MemoryHome } from '@fledgent/contracts'
+import type { Client, Guides, Memory, MemoryHome } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
 import type { ReactNode } from 'react'
 import type { AppCtx, Ctx } from '../../app/context'
@@ -8,6 +8,7 @@ import { OwnGuide } from '../guides/OwnGuide'
 import type { PlaceItem } from './Composer'
 import { FileDetails } from './FileDetails'
 import { KeeperDetails } from './KeeperDetails'
+import { KeeperHere } from './KeeperHere'
 import { MemoryDetails } from './MemoryDetails'
 import { MemoryOpen, type Steps } from './MemoryOpen'
 import { everywhere, placeOf, type Opened } from './model'
@@ -22,6 +23,7 @@ export function MemoryPanel({
   opened,
   open,
   list,
+  all,
   made,
   colors,
   here,
@@ -38,6 +40,8 @@ export function MemoryPanel({
   open: (what?: Opened) => void
   /** What the list shows, in its order. */
   list: readonly { id: string }[]
+  /** All memories of the page, also those that the list leaves out. */
+  all: readonly Memory[]
   /** What was improved here lately. */
   made: readonly Made[]
   /** The colors of the memories on the graph. */
@@ -63,7 +67,7 @@ export function MemoryPanel({
   const found = useFull(item)
   // Who reads a file for all projects is known there.
   const { value: whole } = usePlace(
-    opened?.kind === 'file' || opened?.kind === 'keeper' ? everywhere : undefined,
+    opened?.kind === 'file' || (opened?.kind === 'keeper' && !project) ? everywhere : undefined,
   )
   const toList = { name: t('memory.back'), go: () => open(undefined) }
   const panel = (of: string, body: ReactNode, back = toList, steps?: Steps) => (
@@ -75,14 +79,23 @@ export function MemoryPanel({
   if (opened.kind === 'keeper') {
     const keeper = home?.clients.find((k) => k.client === opened.client)
     if (!home || !keeper) return null
+    const is = { ctx, keeper, here: here.includes(keeper.client), shares }
+    if (project)
+      return panel(
+        opened.client,
+        <KeeperHere
+          key={keeper.client}
+          {...is}
+          list={all}
+          colors={colors}
+          open={(id) => open({ kind: 'memory', id })}
+        />,
+      )
     return panel(
       opened.client,
       <KeeperDetails
         key={keeper.client}
-        ctx={ctx}
-        keeper={keeper}
-        here={here.includes(keeper.client)}
-        shares={shares}
+        {...is}
         wrote={count[keeper.client]}
         places={[...home.places, home.all]}
         chosen={place}

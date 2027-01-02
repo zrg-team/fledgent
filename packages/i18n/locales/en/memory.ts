@@ -88,6 +88,8 @@ export const memory = {
   keeperShares: 'Writes to the shared memory',
   keeperTogether:
     'Where all clients use one memory, {client} reads and writes the same notes as the others.',
+  keeperProject:
+    'All clients of this project use one memory. {client} reads and writes the same notes as the others.',
   keeperMissing: 'Not installed',
   keeperAbout: 'What you add here, Fledgent tells the sessions of {client} that it starts.',
   switch: 'Let {client} remember',
@@ -96,6 +98,8 @@ export const memory = {
   turnOn: 'Its memory is turned off. Type {command} in {client} to turn it on.',
   keeperPlace: 'Where it is',
   keeperWrote: 'Has written',
+  keeperPart: '{count} of {total}',
+  keeperHere: 'What it has written here',
   keeperCount: 'Knows',
   keeperSize: 'Size',
   keeperLast: 'Last change',

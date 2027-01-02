@@ -1021,7 +1021,7 @@ The graph shows all of them and how they belong together. The panel beside it ha
 
 **Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project, member or writer, or to what is **New this week**, and the graph follows.
 
-Each client remembers in its own way. Select its name at the lower left of the graph, or under **How each client remembers** below the list, to see how it stores, and how much:
+Each client remembers in its own way. Select its name at the lower left of the graph, or under **How each client remembers** below the list, to see how it stores, and how much. In a project, this shows only what the client has written there:
 
 | Client | For one project | For all projects |
 | --- | --- | --- |

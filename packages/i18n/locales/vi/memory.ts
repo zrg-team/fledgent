@@ -87,6 +87,8 @@ export const memory: Translated<'memory'> = {
   keeperShares: 'Ghi vào bộ nhớ chung',
   keeperTogether:
     'Ở dự án dùng một bộ nhớ chung, {client} đọc và ghi cùng bộ ghi chú với các client khác.',
+  keeperProject:
+    'Mọi client của dự án này dùng một bộ nhớ chung. {client} đọc và ghi cùng bộ ghi chú với các client khác.',
   keeperMissing: 'Chưa cài',
   keeperAbout: 'Điều bạn thêm ở đây được Fledgent nhắc trong các phiên {client} mà nó mở.',
   switch: 'Cho {client} ghi nhớ',
@@ -95,6 +97,8 @@ export const memory: Translated<'memory'> = {
   turnOn: 'Bộ nhớ đang tắt. Gõ {command} trong {client} để bật.',
   keeperPlace: 'Nằm ở',
   keeperWrote: 'Đã viết',
+  keeperPart: '{count} trong {total}',
+  keeperHere: 'Những gì nó đã viết ở đây',
   keeperCount: 'Biết',
   keeperSize: 'Dung lượng',
   keeperLast: 'Thay đổi gần nhất',

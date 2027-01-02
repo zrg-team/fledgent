@@ -5,7 +5,6 @@ import {
   type MemoryKeeper,
   type MemoryPlace,
 } from '@fledgent/contracts'
-import { toText, translateText, type Text } from '@fledgent/i18n'
 import { ExternalLink, FileText, Globe } from 'lucide-react'
 import { useState } from 'react'
 import type { AppCtx } from '../../app/context'
@@ -14,20 +13,19 @@ import { DetailsTitle } from '../../components/details/DetailsTitle'
 import { Facts } from '../../components/details/Facts'
 import { Logo } from '../../components/Logo'
 import { Meter } from '../../components/Meter'
-import { Notice } from '../../components/Notice'
-import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names, ownText } from '../../lib/clients'
 import { lastPart } from '../../lib/paths'
 import { sizeOf } from '../storage/model'
 import { keeperState } from './Keepers'
+import { KeeperSwitch } from './KeeperSwitch'
 import { PlaceMark } from './MemoryGraph'
 import { isEverywhere, placeName } from './model'
 
 /** So many projects are shown at first. */
 const first = 8
 
-/** How one client remembers: in a few words, for which projects, and where. */
+/** How one client remembers on this computer: in a few words, for which projects, and where. */
 export function KeeperDetails({
   ctx,
   keeper: k,
@@ -58,19 +56,9 @@ export function KeeperDetails({
   openFile: (id: string) => void
 }) {
   const { t, fmt } = useI18n()
-  const [busy, setBusy] = useState(false),
-    [problem, setProblem] = useState<Text>(''),
-    [all, showAll] = useState(false)
+  const [all, showAll] = useState(false)
   const { memory } = clientFacts[k.client],
     name = { client: names[k.client] }
-  async function flip() {
-    setBusy(true)
-    setProblem('')
-    await ctx
-      .remember({ op: 'memorySwitch', client: k.client, on: !k.on })
-      .catch((e) => setProblem(toText(e)))
-    setBusy(false)
-  }
   const own = places
     .flatMap((p) => (p.clients[k.client] ? [{ p, count: p.clients[k.client]! }] : []))
     // What counts everywhere stands below the projects.
@@ -91,19 +79,7 @@ export function KeeperDetails({
       </DetailsTitle>
       <p>{ownText(t, k.client, 'memory') ?? t('memory.keeperAbout', name)}</p>
       {shares && here && <p>{t('memory.keeperTogether', name)}</p>}
-      {memory.command && here && !k.on && (
-        <Notice kind="warn">{t('memory.turnOn', { command: memory.command, ...name })}</Notice>
-      )}
-      {memory.switches && here && (
-        <label className="keepLine" data-client={k.client}>
-          <span>
-            <b>{t('memory.switch', name)}</b>
-            <small>{t('memory.switchAbout', name)}</small>
-          </span>
-          <Toggle on={k.on} disabled={busy} label={t('memory.switch', name)} flip={() => void flip()} />
-        </label>
-      )}
-      {problem && <Notice kind="warn">{translateText(problem, t)}</Notice>}
+      {here && <KeeperSwitch ctx={ctx} keeper={k} />}
       <section>
         <h3>{t('memory.keeperPlace')}</h3>
         <CopyLine text={k.dir} copy={ctx.copy} />
