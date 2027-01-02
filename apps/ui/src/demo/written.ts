@@ -1,8 +1,8 @@
-import type { WrittenAsk, WrittenFiles } from '@fledgent/contracts'
+import type { WrittenFiles } from '@fledgent/contracts'
 
 const restored = new Set<string>()
 /** The first project shows what an edit outside looks like, and the others that all is well. */
-export function sampleWritten(id: string, act?: WrittenAsk['act']): WrittenFiles {
+export function sampleWritten(id: string, act?: 'restore' | 'folder'): WrittenFiles {
   if (act === 'restore') restored.add(id)
   const folder = `C:\\Users\\you\\.fledgent\\projects\\${id}\\files`
   if (!id.endsWith('1') || restored.has(id)) return { folder, differences: [] }

@@ -55,6 +55,7 @@ const kinds: Record<string, About> = {
   approve: profile,
   revoke: profile,
   rollback: profile,
+  files: profile,
   learn: profile,
   growRules: profile,
   documents,

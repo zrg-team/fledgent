@@ -1,4 +1,4 @@
-import type { WrittenAsk, WrittenFiles } from '@fledgent/contracts'
+import type { WrittenFiles } from '@fledgent/contracts'
 import { FolderOpen, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -20,7 +20,7 @@ export function Written({ id, version, fail }: Props) {
     )
     return () => void (stopped = true)
   }, [id, version])
-  async function act(what: WrittenAsk['act']) {
+  async function act(what: 'restore' | 'folder') {
     work(true)
     try {
       set(await written(id, what))

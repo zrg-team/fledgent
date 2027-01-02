@@ -1,5 +1,5 @@
-// Instructions, rules and skills are also files, beside the database. The database still counts, so
-// nothing that happens to these files may change a project.
+// Instructions, rules and skills are files that the app writes for each project, and nothing is lost
+// there. What people change in them is in `project-files.test.mjs`.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -56,18 +56,17 @@ test('every project gets its files, and none of them is in the folder of the pro
   assert.deepEqual(tree(path.join(w.base, 'project-0')), [], 'the repository got nothing')
 })
 
-test('the database counts: an edit in a file is shown, and can be taken back', async (t) => {
+test('a broken file gets the last good text again, and what it had is put aside', async (t) => {
   const w = await open(t)
-  const file = w.files('instructions.md')
+  const file = w.files('project.json')
   await until(() => fs.existsSync(file))
   await w.look()
-  fs.writeFileSync(file, 'Use tabs.\n\n# Style\nAnything goes.\n')
+  fs.writeFileSync(file, '{\n  "name": "Anything goes."\n}\n')
   const { differences } = await w.look()
-  assert.deepEqual(differences, [{ file: 'instructions.md', line: 4, why: 'changed' }])
-  assert.match((await w.project()).policy.instructions, /No `any`/)
-  // The next change of the app keeps what somebody wrote there.
-  await w.say('Use spaces.')
-  assert.equal(fs.readFileSync(file, 'utf8'), 'Use spaces.\n')
+  assert.deepEqual(differences, [{ file: 'project.json', line: 2, why: 'value' }])
+  assert.equal((await w.project()).name, 'project-0')
+  await w.look('restore')
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).name, 'project-0')
   const kept = tree(path.join(w.env.FLEDGENT_HOME, 'projects')).filter((f) =>
     f.parentPath.includes('kept'),
   )
@@ -76,7 +75,7 @@ test('the database counts: an edit in a file is shown, and can be taken back', a
     .map((f) => fs.readFileSync(path.join(f.parentPath, f.name), 'utf8'))
   assert(
     texts.some((text) => text.includes('Anything goes.')),
-    'the edit is still there',
+    'what somebody wrote is still there',
   )
   assert.deepEqual((await w.look()).differences, [])
 })
@@ -129,11 +128,11 @@ test('the command line names the files and what is different', async (t) => {
     return JSON.parse(stdout)
   }
   assert.deepEqual(run(), { folder: w.files(), differences: [] })
-  fs.appendFileSync(w.files('skills/skill-1/SKILL.md'), 'One more line.\n')
-  assert.equal(run().differences[0].file, 'skills/skill-1/SKILL.md')
+  fs.writeFileSync(w.files('skills/skill-1/SKILL.md'), '---\nname: skill-1\n')
+  assert.deepEqual(run().differences, [{ file: 'skills/skill-1/SKILL.md', line: 1, why: 'head' }])
   assert.equal(run('all').length, 1)
   assert.deepEqual(run('restore').differences, [])
-  assert.doesNotMatch(fs.readFileSync(w.files('skills/skill-1/SKILL.md'), 'utf8'), /One more line/)
+  assert.match(fs.readFileSync(w.files('skills/skill-1/SKILL.md'), 'utf8'), /Helps with 1/)
   // All projects can be asked for from any folder.
   cwd = w.base
   assert.equal(run('all').length, 1)

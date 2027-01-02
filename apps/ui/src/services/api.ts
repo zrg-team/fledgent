@@ -80,7 +80,6 @@ import type {
   TerminalSize,
   Usage,
   SyncLook,
-  WrittenAsk,
   WrittenFiles,
 } from '@fledgent/contracts'
 import { AppError, MessageError, fromCode } from '@fledgent/i18n'
@@ -300,8 +299,8 @@ export const guides = async (id: string, project?: boolean): Promise<Guides> =>
       }
     : ask<Guides>({ op: 'guides', id, project })
 
-/** The files of a project beside the database, and where they say something else. */
-export const written = async (id: string, act?: WrittenAsk['act']): Promise<WrittenFiles> =>
+/** The files of a project, and what somebody has to look at. */
+export const written = async (id: string, act?: 'restore' | 'folder'): Promise<WrittenFiles> =>
   demo ? sample.sampleWritten(id, act) : ask<WrittenFiles>({ op: 'written', id, act })
 
 /** What the clients on this computer do not have in common in a project. */
@@ -436,7 +435,8 @@ const sent = {
   place: (id: string, side: Side) => ask<MessagePlace>({ op: 'messagePlace', id, side }),
   allow: (id: string) => ask<null>({ op: 'messageAllow', id }),
   drop: (id: string) => ask<null>({ op: 'messageDrop', id }),
-  again: (id: string, restart?: string) => ask<{ terminal: string }>({ op: 'messageAgain', id, restart }),
+  again: (id: string, restart?: string) =>
+    ask<{ terminal: string }>({ op: 'messageAgain', id, restart }),
 }
 export let letters: typeof sent = sent
 

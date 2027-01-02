@@ -21,7 +21,8 @@ export const command: Translated<'command'> = {
   help_show: 'Xem dự án này',
   help_guide: 'In những gì một phiên của dự án này được dặn',
   help_rollback: 'Khôi phục chỉ dẫn trước đó',
-  help_files: 'So sánh các tệp của dự án này với Fledgent, hoặc ghi lại chúng',
+  help_files: 'Xem tệp nào của dự án có vấn đề, hoặc sửa lại chúng',
+  help_filesKeep: 'Chọn nội dung được giữ khi bạn và Fledgent cùng sửa một chỗ',
   help_migrate: 'Chuyển sang từ dự án của bản cũ 0.4',
   help_run: 'Mở một client với mọi thứ dự án này có',
   help_resume:

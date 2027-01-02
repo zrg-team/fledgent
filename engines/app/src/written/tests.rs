@@ -7,6 +7,7 @@ use crate::{
 };
 use fledgent_files::Step;
 use std::{
+    collections::BTreeSet,
     fs,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -710,4 +711,29 @@ fn every_reason_has_a_text() {
         assert!(list.contains(&format!("  '{code}',")), "{code}");
         assert!(texts.iter().all(|text| text.contains(&format!("  file_{code}:"))), "{code}");
     }
+}
+
+/// A new field of the icon would be lost on the way to another computer.
+#[test]
+fn a_file_has_every_field_of_an_icon() {
+    let all: Value = serde_json::from_str(include_str!("../../contracts.json")).unwrap();
+    fn find(v: &Value, found: &mut Vec<BTreeSet<String>>) {
+        match v {
+            Value::Array(all) => all.iter().for_each(|v| find(v, found)),
+            Value::Object(all) => {
+                let names = |f: &Vec<Value>| {
+                    f.iter().filter_map(|f| f[0].as_str().map(str::to_owned)).collect()
+                };
+                found.extend(all.get("fields").and_then(Value::as_array).map(names));
+                all.values().for_each(|v| find(v, found));
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    find(&all["schemas"], &mut found);
+    found.retain(|names| names.contains("shape") && names.contains("motion"));
+    assert!(!found.is_empty());
+    let wanted: BTreeSet<_> = files::ICON.iter().map(|name| name.to_string()).collect();
+    assert!(found.iter().all(|names| *names == wanted), "{found:?}");
 }

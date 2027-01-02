@@ -624,8 +624,8 @@ impl Service {
                 };
             }
             "written" => {
-                let act = Option::deserialize(&raw["act"]).map_err(|_| fault!("invalidInput"))?;
-                return told(&self.project_files(&id, act)?);
+                let ask = Deserialize::deserialize(&raw).map_err(|_| fault!("invalidInput"))?;
+                return told(&self.project_files(&id, ask)?);
             }
             "setupFound" => return told(&self.setup_found()?),
             "setupTaskExclusion" => {

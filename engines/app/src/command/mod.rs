@@ -38,7 +38,7 @@ use crate::{
     skills::Named,
     store::skill_version,
     types::{Agent, Client, OnDemand, Origin},
-    written::When,
+    written::{Keep, When},
 };
 use fledgent_js as js;
 use options::{client, usage, Options};
@@ -291,6 +291,7 @@ fn command(mut world: World, line: Vec<String>) -> Res<i32> {
     }
     of_project(world, d, &o, session)
 }
+const FILES: &str = "files [all] | files restore | files keep newer|file|fledgent [FILE...]";
 /// The code that says so. What a server says never comes with it, see `engines/tools/src/demand.rs`.
 const KEPT: i32 = 4;
 /// A client or a session starts one of the servers of a project.
@@ -580,7 +581,18 @@ fn of_project(world: &World, d: Desk, o: &Options, session: Option<Client>) -> R
                     }
                     print(world, all.into())
                 }
-                _ => Err(usage("files [all] | files restore")),
+                "keep" => {
+                    let keep = match o.word(2) {
+                        "newer" => Keep::Newer,
+                        "file" => Keep::File,
+                        "fledgent" => Keep::App,
+                        _ => return Err(usage(FILES)),
+                    };
+                    let only = o.words.get(3..).filter(|only| !only.is_empty());
+                    d.app.decide_files(&a.id, only, keep)?;
+                    print(world, serde_json::to_value(store.show_files(&a.id, false)?)?)
+                }
+                _ => Err(usage(FILES)),
             };
         }
         "sync" => {

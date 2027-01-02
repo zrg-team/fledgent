@@ -14,6 +14,7 @@ const GROUPS: &[&[Line]] = &[
         ("guide", "guide"),
         ("rollback", "rollback"),
         ("files [all] | files restore", "files"),
+        ("files keep newer|file|fledgent [FILE...]", "filesKeep"),
         ("migrate", "migrate"),
     ],
     &[

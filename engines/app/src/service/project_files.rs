@@ -3,8 +3,9 @@
 use super::Service;
 use crate::{
     clients::profile::refresh,
+    fault,
     fault::Res,
-    written::{place, Shown, When, QUIET},
+    written::{place, Keep, Shown, When, QUIET},
 };
 use fledgent_files::glance;
 use parking_lot::Mutex;
@@ -37,11 +38,21 @@ impl Screen {
         *open = Some(Open { id: id.to_owned(), heard: Instant::now(), mark });
     }
 }
+/// See `packages/contracts/written.ts`.
+#[derive(Deserialize)]
+pub(super) struct Ask {
+    act: Option<Act>,
+    /// Which text stays, for `decide`.
+    keep: Option<Keep>,
+    /// Only in these files.
+    files: Option<Vec<String>>,
+}
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Act {
+enum Act {
     Restore,
     Folder,
+    Decide,
 }
 impl Service {
     /// Takes over what somebody has changed in the files of a project, and tells its clients. True when
@@ -52,6 +63,11 @@ impl Service {
             self.tell_clients(id)?;
         }
         Ok(took)
+    }
+    /// Decides which text stays where both have changed one.
+    pub fn decide_files(&self, id: &str, only: Option<&[String]>, keep: Keep) -> Res<()> {
+        self.pool.get()?.decide_files(id, only, keep)?;
+        self.tell_clients(id)
     }
     fn tell_clients(&self, id: &str) -> Res<()> {
         let mut a = self.agent(id)?;
@@ -66,9 +82,13 @@ impl Service {
         }
         Ok(())
     }
-    pub(super) fn project_files(&self, id: &str, act: Option<Act>) -> Res<Shown> {
-        let a = self.agent(id)?;
+    pub(super) fn project_files(&self, id: &str, ask: Ask) -> Res<Shown> {
+        let (a, act) = (self.agent(id)?, ask.act);
         self.look_at_files(&a.id, When::Now)?;
+        if act == Some(Act::Decide) {
+            let keep = ask.keep.ok_or_else(|| fault!("invalidInput"))?;
+            self.decide_files(&a.id, ask.files.as_deref(), keep)?;
+        }
         let shown = self.pool.get()?.show_files(&a.id, act == Some(Act::Restore))?;
         if act == Some(Act::Folder) {
             crate::programs::show_folder(&shown.folder, false)?;

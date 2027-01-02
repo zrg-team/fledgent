@@ -68,7 +68,7 @@ function setup(t) {
 
 test(
   'Node ends while an agent has nothing to do, and comes back for news',
-  { timeout: 90000 },
+  { timeout: 150000 },
   async (t) => {
     const { root, env, ok } = setup(t)
     const page = path.join(root, 'docs', 'page.md')
@@ -109,6 +109,16 @@ test(
       await until('a changed document is not read', () => agent().documents.at > at)
       fs.writeFileSync(path.join(root, 'docs', 'more.md'), '# More\nThe sea is green.\n')
       await until('a new document is not read', () => Object.keys(agent().documents.files).length === 2)
+
+      // The same with the files of the project. Only what belongs to it is news.
+      const files = path.join(env.FLEDGENT_HOME, 'projects', agent().id, 'files')
+      const { version } = agent()
+      fs.writeFileSync(path.join(files, 'notes.txt'), 'x')
+      await sleep(3500)
+      assert.equal(agent().version, version)
+      fs.writeFileSync(path.join(files, 'rules.md'), '- Always use tabs\n')
+      await until('an edit in a file is not read', () => agent().policy.rules.length === 1)
+      assert.equal(agent().policy.rules[0].text, 'Always use tabs')
     } finally {
       ok('grow', 'documents', 'off')
       const { pulse } = worker()
