@@ -140,7 +140,7 @@ test('the banner has the number and a Bit for each kind of change', () => {
   )
 })
 
-test('the command begins a version, and says what is missing', (t) => {
+test('the notes command uses the root version, completes a draft and is repeatable', (t) => {
   fs.mkdirSync('trial', { recursive: true })
   const cwd = fs.mkdtempSync(path.resolve('trial/notes-'))
   t.after(() => remove(cwd))
@@ -149,25 +149,25 @@ test('the command begins a version, and says what is missing', (t) => {
     const script = path.resolve('scripts/notes-look.mjs')
     const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], {
       cwd,
+      env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(cwd) },
       encoding: 'utf8',
     })
     return { status, said: stdout + stderr }
   }
-  fs.writeFileSync(book, '# What is new\n\nHow to.\n\n## 1.0.0\n\n- First\n')
-  assert.equal(call('next').status, 1)
-  const { status, said } = call('1.1.0')
-  assert.equal(status, 0, said)
-  assert.match(
-    said,
-    /Added "## 1\.1\.0"[\s\S]*Still missing:\n- Opening: [\s\S]*name\.webp is not there/,
+  fs.writeFileSync(path.join(cwd, 'package.json'), '{"version":"1.1.0"}')
+  fs.writeFileSync(
+    book,
+    '# What is new\n\n## 1.1.0\n\n### Also new\n\n- **Open tasks.** See your board.\n\n## 1.0.0\n\n- First\n',
   )
+  assert.equal(call('next').status, 1)
+  const { status, said } = call()
+  assert.equal(status, 0, said)
+  assert.match(said, /Wrote CHANGELOG.md[\s\S]*The notes are ready/)
   assert.ok(fs.existsSync(path.join(cwd, folder('1.1.0'), 'cover.svg')))
   const begun = fs.readFileSync(book, 'utf8')
-  assert.match(
-    begun,
-    /How to\.\n\n## 1\.1\.0\n\n### ✨ Name[\s\S]*### Also new\n\n### Fixed\n\n## 1\.0\.0\n\n- First\n$/,
-  )
-  // Without a number it is the newest one, and nothing is written twice.
+  assert.match(begun, /### ✅ Open tasks[\s\S]*highlight-1\.svg[\s\S]*## 1\.0\.0\n\n- First\n$/)
+  assert.doesNotMatch(begun, /Name of the best|What is on the picture/)
+  // Nothing is written twice.
   assert.doesNotMatch(call().said, /Added|Wrote/)
   assert.equal(fs.readFileSync(book, 'utf8'), begun)
   const html = fs.readFileSync(path.join(cwd, 'trial/release-notes.html'), 'utf8')

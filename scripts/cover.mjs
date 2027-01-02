@@ -93,3 +93,26 @@ export function cover(version, bits) {
   }
   return here('cover.svg').replace(/\{(\w+)\}/g, (_, name) => text[name])
 }
+
+/** An illustration for changes without a demo screen, or machines without a browser. */
+export function illustration(version, bit, title) {
+  const escape = (line) => line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const lines = ['']
+  for (const word of title.split(/\s+/)) {
+    if (lines.at(-1) && lines.at(-1).length + word.length > 32) lines.push('')
+    lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim()
+  }
+  const height = Math.max(280, 144 + 46 * lines.length)
+  const words = lines.map(
+    (line, i) =>
+      `<text x="280" y="${height / 2 + 38 + (i - (lines.length - 1) / 2) * 46}" font-size="36">${escape(line)}</text>`,
+  )
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 ${height}" fill="#f4f7ff" font-family="system-ui, sans-serif" font-weight="bold">
+  <title>${escape(title)}</title>
+  <rect width="100%" height="100%" rx="24" fill="#101b33"/>
+  <circle cx="142" cy="${height / 2}" r="106" fill="#223458"/>
+  ${stand(bit, { ...places[0], x: 42, y: height / 2 + 64, scale: 1.55 })}
+  <text x="280" y="${height / 2 - 20 - (lines.length - 1) * 23}" font-size="22" fill="#d5ff67">FLEDGENT  ${version}</text>
+  ${words.join('\n  ')}
+</svg>\n`
+}

@@ -162,13 +162,14 @@ test('a change is compared with the last state that passed, not with the last pu
   t.after(() => server.close())
   const event = path.join(base, 'event.json')
   writeFileSync(event, JSON.stringify({ repository: { default_branch: 'main' } }))
-  const ask = async (name) => {
+  const ask = async (name, full = false) => {
     const child = spawn(process.execPath, ['scripts/checks.mjs', 'plan'], {
       cwd: dir,
       env: {
         ...process.env,
         GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`,
         GITHUB_EVENT_NAME: name,
+        FULL_CHECK: String(full),
         GITHUB_EVENT_PATH: event,
         GITHUB_REF_NAME: 'main',
         GITHUB_REPOSITORY: 'a/b',
@@ -189,6 +190,7 @@ test('a change is compared with the last state that passed, not with the last pu
   assert.equal(await ask('push'), `systems=${JSON.stringify(all)}\ncrates=live\n`)
   runs[1].head_sha = git(origin, 'rev-parse', 'HEAD~1')
   assert.equal(await ask('push'), `systems=${JSON.stringify(linux)}\ncrates=\n`)
+  assert.equal(await ask('push', true), everything)
   assert.equal(await ask('workflow_dispatch'), everything)
   runs = []
   assert.equal(await ask('push'), everything)

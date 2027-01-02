@@ -67,16 +67,18 @@ export async function buildUi(out = 'dist') {
   const style = '<link rel="stylesheet" href="app.css">'
   const start = '<script type="module" src="app.js"></script>'
   writeFileSync(`${ui}/index.html`, page('no', links.join('') + style + start, ''))
+  writeFileSync(`${out}/preview.html`, await buildPreview(ui))
+  return made
+}
+
+/** A fresh, self-contained demo for screenshots. It can be built entirely in memory. */
+export async function buildPreview(ui = 'dist/ui') {
   const whole = await build({ ...common, format: 'iife', write: false, outdir: ui })
   const code = whole.outputFiles.find((f) => f.path.endsWith('.js')).text
-  const css = readFileSync(`${ui}/app.css`, 'utf8')
-  writeFileSync(
-    `${out}/preview.html`,
-    page(
-      'yes',
-      `<style>${css}</style>`,
-      `<script>${code.replace(/<\/script/gi, '<\\/script')}</script>`,
-    ),
+  const css = whole.outputFiles.find((f) => f.path.endsWith('.css')).text
+  return page(
+    'yes',
+    `<style>${css}</style>`,
+    `<script>${code.replace(/<\/script/gi, '<\\/script')}</script>`,
   )
-  return made
 }

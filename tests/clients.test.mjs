@@ -42,6 +42,7 @@ const allowed = [
   ['engines/skills/src/topic.rs', /\bagents?\b.*\bmcp\b|^claude$/, 'words that a skill is about'],
   ['engines/app/src/service/learn.rs', /unwrap_or\(Client::Claude\)/, 'from before there was a choice'],
   ['scripts/landing-film/scenes.js', /^Codex$/, 'a film in which a project changes its client'],
+  ['scripts/prepare-notes.mjs', /CLAUDE\\\.md\|AGENTS\\\.md/, 'words that a part of the notes is about'],
   ['engines/freehand/__main__.py', /^claude$/, 'sessions from before an update'],
   ...['*', 'src/*', 'src/runtime/*', 'test/*'].map((file) => [
     'apps/web/' + file,

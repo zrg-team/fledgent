@@ -1,7 +1,7 @@
 {
   "name": "fledgent",
   "private": true,
-  "version": "0.21.0",
+  "version": "0.25.0",
   "description": "Work on your project, not on your agents. Fledgent keeps everything about your project in one place, lets it learn from the work, and works with the coding agents that you already have. No API key.",
   "keywords": [
     "agent-memory",

@@ -1,8 +1,13 @@
 name: Check Fledgent
 on:
-  # What goes out with a tag was checked on its branch.
+  # main calls this workflow from release.yml, including when only release assets changed.
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        required: true
   push:
-    branches: ['**']
+    branches: ['**', '!main']
     # What no check reads starts none. `scripts/checks.mjs` reads this list too, the last line that
     # fits counts.
     paths:
@@ -54,6 +59,7 @@ jobs:
         run: node scripts/checks.mjs plan >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          FULL_CHECK: ${{ inputs.full }}
   app:
     name: App (${{ matrix.os }})
     needs: plan
@@ -134,6 +140,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v7
+      - run: node scripts/version.mjs
       - id: caches
         run: node scripts/checks.mjs caches tests-${{ matrix.os }} >> "$GITHUB_OUTPUT"
         shell: bash

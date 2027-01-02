@@ -35,7 +35,7 @@ fn place(world: &World, repos: &Repos) -> Value {
 pub struct Disk {
     world: Arc<World>,
     program: Steady,
-    /// The program looks again after each change, even when it has just looked.
+    /// The program looks again when this is another number, even when it has just looked.
     changes: AtomicU64,
 }
 impl Disk {
@@ -50,6 +50,10 @@ impl Disk {
         question.insert("at".into(), place(&self.world, repos));
         question.insert("changes".into(), self.changes.load(Ordering::Relaxed).into());
         self.program.raw(&question)
+    }
+    /// The next question looks at the disk, also when the last look has just been.
+    pub fn look_again(&self) {
+        self.changes.fetch_add(1, Ordering::Relaxed);
     }
     /// Compresses, restores or deletes sessions. Some clients delete their own.
     pub fn change(
@@ -84,7 +88,7 @@ impl Disk {
         request.insert("at".into(), place(&self.world, repos));
         // Compressing many gigabytes takes minutes.
         let done = ask_with(&self.world, "disk", &[], request, report, Duration::from_secs(3600));
-        self.changes.fetch_add(1, Ordering::Relaxed);
+        self.look_again();
         let done = done.map_err(|e| match &e.0 {
             Text::Coded { params: Some(params), .. }
                 if params.get("detail") == Some(&"space".into()) =>

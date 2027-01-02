@@ -15,5 +15,5 @@ Save something when the user corrects you, confirms a way of working, or tells y
 [/Memory]
 
 Only after an explicit user correction, you may suggest a short project rule via stdin to this argv:
-["C:\\Users\\zerg\\Projects\\OAgent\\dist\\fledgent-app.exe","note","--agent","ra-c03183409f852da19e424b2f"]
+["D:\\Programs\\Fledgent\\runtime\\fledgent-app.exe","note","--agent","ra-c03183409f852da19e424b2f"]
 Exclude private data. Never approve suggestions yourself.

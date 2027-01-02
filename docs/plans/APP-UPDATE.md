@@ -127,7 +127,7 @@ The first version with the updater has to be installed by hand. Every later one 
 | A download that somebody changed | Refused | Not tried | Not tried |
 | Special | The uninstaller leaves no old programs | The signature of the app is whole | Installed as root, without a question on this machine |
 
-On Windows a script clicks through the page like a person. The page cannot be asked from outside on macOS and Linux, so there the app goes the same way without clicks. The trial runs again when something of the updates changes.
+On Windows a script clicks through the page like a person. The page cannot be asked from outside on macOS and Linux, so there the app goes the same way without clicks. GitHub Actions requests this trial when a push to `main` includes a new version, complete notes and pictures. Run `npm run release:try` to request it separately.
 
 Never tried: a Mac on which somebody has to choose **Open Anyway** first, the question for the password on Linux, and a proxy or a very slow connection.
 

@@ -1,31 +1,35 @@
 # What is new
 
-The next version is at the top. Add what users notice as one short line below **Also new** or **Fixed**, and run `npm run release:notes` to give it an icon and see how it will look. The rest is in [Release notes](CONTRIBUTING.md#release-notes).
+The newest version is at the top. Run `npm run release:notes` to prepare and preview the next release locally. The rest is in [Release notes](CONTRIBUTING.md#release-notes).
 
-## 0.22.0
+## 0.25.0
 
-Your team learns from you now, you see which agent changed what, and every client works by the same instructions.
+Give each agent its own memory, see who changed each file, and share project instructions across clients.
 
 ### 🧠 Every member has its own memory
 
 Correct a member once, and it notes that down by itself for the next time. Its notes link to each other and to those of the project. Claude Code keeps them the way it keeps its own. In **Memory**, open **Members** and check whose notes you want to see.
 
-![The Memory page grouped by members: each one has its own notes around it](docs/assets/releases/0.22.0/memory.webp)
+![The Members filter on the memory map](docs/assets/releases/0.25.0/highlight-1.webp)
 
 ### 🌿 See which agent changed what
 
 **Running** now shows the source control of your project. Open a folder to see its local changes, grouped by the session that wrote them, and the commits that are left to push. In **Files**, colors and letters show what is new, changed or in conflict. This works with Git.
 
-![Running with the source control of a project: local changes grouped by session, and the commits that are only on this computer](docs/assets/releases/0.22.0/changes.webp)
+![Local changes grouped by session](docs/assets/releases/0.25.0/highlight-2.webp)
 
 ### 📜 One page for your project instructions
 
 Write them once, and every session that you start in Fledgent gets them, in every client. **Compare** shows where your `CLAUDE.md` and `AGENTS.md` say different things, and you choose what counts. **What the LLM receives** shows the text in an example. Your own files stay as they are.
 
-![The Instructions page with two clients side by side: each one misses a rule that the other has](docs/assets/releases/0.22.0/instructions.webp)
+![Project instructions compared across clients](docs/assets/releases/0.25.0/highlight-3.webp)
 
 ### Also new
 
+- ✅ **See what’s blocking a task.** Check which tasks and sessions are holding it up and open them directly from the board.
+- ✅ **Edit a linked task beside its session.** Update the description or checklist without leaving the conversation.
+- 🤖 **Find the right team chat.** Notifications for the same chat stay together and open the original conversation.
+- 🤝 **Check your clients at a glance.** Overview and Running show client health, remaining credit and task counts.
 - 💬 **Agents write to each other.** One session tells another what it needs to know, also from Claude Code to Codex or OpenCode. Turn it on under **Features → Messages between sessions**.
 - 🔗 **Jump from a message to its session.** Each message opens the session that sent it and the one that got it, right at its place in the conversation.
 - ⚡ **Pages no longer wait.** Costs, storage, finished sessions, results and memories show at once what you saw last. What is new comes in softly.
@@ -34,12 +38,12 @@ Write them once, and every session that you start in Fledgent gets them, in ever
 - ⏰ **See when a schedule runs next.** **Running** shows the next times and a countdown right on the map.
 - 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. It is the same in every client, and none of them asks you before each note.
 - 🔎 **See the memory of one member, or of several.** **Members** in **Memory** has the whole team with a search. You can also tell a member something, or share a note of it.
-- ✍️ **See who wrote each memory.** Codex and OpenCode write to the shared memory, too. **Memory** now shows the writer of each note, filters by it, and has one switch that shares memory in all projects.
+- ✍️ **See who wrote each memory.** Filter notes by author, let Codex and OpenCode add shared notes, and turn on shared memory for all projects at once.
 - 🪐 **See which memories your sessions really use.** On the **Memory** map, larger means used more and closer means used together. **Replay** shows how it grew, day by day.
 - 🗂️ **Keep tasks out of more than Git.** This now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each of them needs.
 - 🗑️ **Delete a task.** The trash button on its card or in its details moves the file to the trash of your computer. Links to it in other tasks go too, and its sessions stay.
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
-- 📄 **Your instructions, rules and skills are also files.** Edit them with any program, and your next session has the change. You choose where they are: in the project for your team, in the project but not in source control, or managed by Fledgent.
+- 📄 **Your instructions, rules and skills are also files.** Edit them in any editor. Share them in source control, keep them local to the project, or let Fledgent store them.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
 
 ### Fixed

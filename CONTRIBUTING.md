@@ -27,15 +27,15 @@ $env:NODE_NO_WARNINGS = "1"
 
 | What changed | What is checked |
 | --- | --- |
-| The landing page, notes, most of `docs`, tests that are started by hand | Nothing, no run starts |
+| The landing page, notes, most of `docs`, tests that are started by hand | No code checks for these paths alone. Every push to `main` still checks release readiness. |
 | The page, texts, tests, lists that the build makes of them | Linux, because they come out the same everywhere |
 | A Rust program | All three systems, with the Rust tests of this program and of those that use it |
 | Python, Bash, how the app is built, packages | All three systems, mostly without Rust tests |
 | The checks themselves, every version number, or something that no rule knows | Everything |
 
 - **To check everything,** start it by hand: `gh workflow run check.yml --ref BRANCH`. Do this after a repair that only changes a test for Windows or macOS, because such a push is checked on Linux alone.
-- **A release is checked completely.** A new version number is in the files of every program, so that push checks everything.
-- **The window of the app** is built by **Try an update**, on each system, whenever it changes. So the check does not build it again.
+- **GitHub evaluates every push to `main`.** Until a newer version has complete release notes and images, only normal code checks run.
+- **Try an update** builds the desktop window on each system when GitHub finds a release ready to test. You can also start a trial by hand.
 - **What is kept between runs:** the finished programs, which are small and change often, the compiled libraries, which are large and change only with a `Cargo.lock`, and Python and Bash. GitHub deletes what was not used for the longest time once it is more than 10 GB, so keep large things out of what changes often.
 - **Every source control system** is installed for the tests on Linux (`scripts/source-control.sh`), because only the real program knows whether a rule works. A missing one fails the check. On your computer, a test without its program is skipped.
 - **The programs in the check** are compiled faster than those that go out, without the slowest optimizations. **Try an update** and the release build the real ones.
@@ -55,24 +55,30 @@ With an Apple certificate, set `APPLE_SIGNING_IDENTITY` to your Developer ID. Ta
 
 ### Publishing a version
 
-1. Set the version in the root `package.json`. It is the only place to change by hand: every build and every release writes it into the packages, the desktop app and the Rust programs (`scripts/version.mjs`).
-2. Write what is new in `CHANGELOG.md`, see [Release notes](#release-notes). `npm run release:notes` says when it is ready.
-3. Commit the changes of the app on `main`, and run `npm run release`. It needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+**GitHub Actions handles the release.** Every push to `main`, including one that changes only a picture or the changelog, runs [Main checks and release](https://github.com/zrg-team/fledgent/actions/workflows/release.yml). It checks the pushed commit for all three conditions.
+
+- The version in the root `package.json` is higher than the latest published GitHub release. Drafts and prereleases are excluded.
+- `CHANGELOG.md` has a complete [release notes](#release-notes) section for that exact version, including at least one illustrated highlight.
+- The banner and all referenced pictures exist under `docs/assets/releases/<version>/`.
+
+If anything is missing, the workflow summary explains why it skipped the release. Push the missing files when ready. When all conditions hold, GitHub runs the full checks and update trials, builds and signs the installers, then creates the tag on the tested commit. It uploads the installers, release notes and `latest.json` to [GitHub Releases](https://github.com/zrg-team/fledgent/releases). The manifest uses `0.25.0` and the tag uses `v0.25.0`.
+
+**The optional shortcut is `npm run release`.** Start from a clean `main` synced with GitHub. Commit and push any intended work first. Choose `patch`, `minor`, `major`, or enter a higher version with or without a leading `v`. Leave the answer blank to cancel. The command generates notes and pictures, synchronizes all version files, commits those changes and pushes `main`. It exits after the push. Follow the build on GitHub.
 
 | Command | What it does |
 | --- | --- |
-| `npm run release` | Commits the version and its notes, pushes `main`, and waits for **Check Fledgent** and **Try an update**. It starts the one that did not start by itself. Then it sets the tag, and GitHub builds and signs the installers for Windows, macOS (Apple silicon and Intel) and Linux and publishes them with `latest.json`. It ends when the version is online. |
-| `npm run release -- --look` | Shows what would go out, also what is not committed and stays behind. It changes nothing. |
-| `npm run release:notes` | Gives every change an icon, draws the banner, shows how the notes will look, and says what is missing. With a number, such as `npm run release:notes -- 0.23.0`, it begins the notes of that version. |
-| `npm run release:picture -- running` | Takes a picture of a tab of the demo for the notes. |
-| `npm run release:try` | Builds and tests updating the Windows, Linux, and both Mac installers from GitHub's `main` branch. |
+| `npm run release -- --look` | Asks for a version and shows the proposed notes and files without writing or pushing anything. |
+| `npm run release -- v0.25.0` | Uses an explicit version and pushes the prepared commit. |
+| `npm run release:notes` | Prepares notes and images for the root version and writes a preview to `trial/release-notes.html`. You can commit and push them with the new root version yourself. |
+| `npm run release:picture -- running` | Takes a custom screenshot of the demo for a draft. |
+| `npm run release:try` | Starts a separate update trial on GitHub’s `main` without publishing. |
 
-**Run the same command again** when it has stopped, wherever that was. It goes on from there, and failed jobs get another try. A job for which GitHub found no machine starts again by itself. Work on `main` can go on in the meantime, because exactly the commit that was checked goes out. But do not push before the checks are over, because a newer push stops them. When a version has its tag and a mistake in the app keeps it from being built, take the next number.
+If the local push fails, review and push the pending commit. For a failed GitHub job, rerun the failed jobs in Actions. The workflow checks the latest release again before publishing.
 
 Installed apps find the new version the next time they are opened. A mistake in it is repaired with the next number, because an app never goes back to an older one.
 
 - **The key.** An app installs only what has our signature. The public key is in `tauri.conf.json`. The private one is the secret `TAURI_SIGNING_PRIVATE_KEY` on GitHub. The owner of the project has a copy of it in `~/.tauri/fledgent-update.key`, where `desktop:release` finds it. **When it is lost, installed apps can never be updated again.** It never belongs in this repository.
-- **The trial.** `.github/workflows/try-update.yml` installs one version and updates it to the next, on Windows, macOS and Linux, while sessions are running. It starts by itself when something about updates changes. `scripts/try-update.mjs` installs and removes the app, so it runs only on the machines of GitHub.
+- **The trial.** `.github/workflows/try-update.yml` installs one version and updates it to the next, on Windows, macOS and Linux, while sessions are running. It runs for a ready release or a manually requested trial. `scripts/try-update.mjs` installs and removes the app, so it runs only on the machines of GitHub.
 - **Programs that keep running.** `fledgent-term`, `fledgent-wait` and `fledgent-tray` go on after the window has closed, and Windows does not overwrite a running program. So `installer.nsh` gives them another name first. A new program of this kind needs nothing more, as long as it is in `runtime`.
 
 How it works and why is in [APP-UPDATE.md](docs/plans/APP-UPDATE.md).
@@ -101,12 +107,12 @@ A question opens right on the map, and you answer it there.
 - **OpenCode shows that it works.** It was shown as resting while a command ran.
 ```
 
-- **With each change of the app**, add one line below **Also new** or **Fixed**. Start with what people can do now, in bold. How it works belongs in the guide.
-- **Before a release**, write the sentence, and turn the one to three best changes into highlights. Put changes that belong together into one.
+- **Notes are optional before running the command.** Without a draft, Fledgent uses the subjects of committed changes under `apps`, `engines` and `packages` since the last release. Use clear commit titles. A single unpublished draft between the last release and the root version moves to the root version.
+- **To choose the wording**, edit the draft in `CHANGELOG.md`. Add a short line under **Also new** or **Fixed**. Start with what people can do, in bold. You can also write the opening sentence and up to three highlights. The command fills in missing parts.
 - **Icons and the banner come by themselves** with `npm run release:notes` and with the release. An icon follows from the words, and the Bits on the banner from the first changes. To choose an icon yourself, write it in front. Only ✨ is looked up again, because it means that nothing fitted. The list is `areas` in `scripts/notes.mjs`.
-- **Pictures** are in `docs/assets/releases/<version>` and show sample data only. `npm run release:picture -- team "Small app" --as members` opens the **Team** tab of the demo, clicks on **Small app** and saves `members.webp`. It needs a build and Playwright. The release commits them, and they stay as they are, because the page of a version shows them from there.
+- **Pictures** go in `docs/assets/releases/<version>`. The command builds the demo in memory and uses Playwright with Chromium, Chrome or Edge to photograph the relevant tabs with sample data. When a screen or browser is unavailable it draws a Bit illustration. Existing pictures linked in the draft for this version stay in place. For a custom picture, run `npm run release:picture -- team "Small app" --as members` and add the link it prints.
 
-A release does not start while the sentence or a picture is missing, or when a text is too long.
+The command validates the result before committing. If there are no product changes to describe, add a line in the draft. The limits are 140 characters for the opening, 320 for each highlight and 180 for each list entry.
 
 ### Python and Bash
 

@@ -8,7 +8,17 @@ import { pathToFileURL } from 'node:url'
 const desktop = 'apps/desktop/src-tauri'
 
 export const currentVersion = () => JSON.parse(readFileSync('package.json', 'utf8')).version
-export const isReleaseVersion = (version) => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)
+export const isReleaseVersion = (version) =>
+  typeof version === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)
+
+/** Compare release numbers by component, including 0.10.0 after 0.9.9. */
+export function isNewer(version, previous) {
+  if (!isReleaseVersion(version) || !isReleaseVersion(previous)) return false
+  const before = previous.split('.').map(BigInt)
+  for (const [index, n] of version.split('.').map(BigInt).entries())
+    if (n !== before[index]) return n > before[index]
+  return false
+}
 
 /** All files that have it. */
 export function versionFiles() {

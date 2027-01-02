@@ -208,7 +208,7 @@ impl Moves {
             return Ok(None);
         }
         self.0.lock().waiting.remove(&name);
-        let old = app.storage.named(app, &[name], 1)?.into_iter().next();
+        let old = app.storage.one(app, client, key)?;
         let known = |name| old.as_ref().and_then(|old| word(old, name)).map(str::to_owned);
         let folder = live.as_ref().and_then(|s| s.dir.clone()).or_else(|| known("dir"));
         let folder = folder.ok_or_else(|| fault!("moveMissing"))?;

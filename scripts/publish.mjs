@@ -1,24 +1,18 @@
 // Everything around a new version, see "Publishing a version" in CONTRIBUTING.md.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { fillNotes, folder, notesChanges, notesOf, problemsOf } from './notes.mjs'
-import {
-  currentVersion,
-  isReleaseVersion,
-  syncVersions,
-  versionChanges,
-  versionFiles,
-  withVersion,
-} from './version.mjs'
+import { saveNotes } from './notes.mjs'
+import { lastTag, prepareNotes } from './prepare-notes.mjs'
+import { currentVersion, isNewer, isReleaseVersion, syncVersions, versionChanges } from './version.mjs'
 
 const repo = 'zrg-team/fledgent'
 const [what, ...options] = process.argv.slice(2)
 const look = options.includes('--look') || process.env.npm_config_look === 'true'
-const version = currentVersion()
-const tag = 'v' + version
+const current = currentVersion()
 
 function ask(program, args) {
   const { status, stdout, stderr, error } = spawnSync(program, args, { encoding: 'utf8' })
@@ -41,19 +35,6 @@ const npm = (args, env) => show(process.execPath, [process.env.npm_execpath, ...
 
 const runs = (more) =>
   github('run', 'list', ...more, '--json', 'databaseId,workflowName,status,headBranch,url')
-/** The version that people have. One that is not finished is only a draft. */
-const newest = () => {
-  const more = ['--exclude-drafts', '--limit', '1', '--json', 'tagName,publishedAt']
-  const [last] = github('release', 'list', ...more)
-  return last
-}
-const numbers = (version) => version.replace(/^v/, '').split('.').map(Number)
-const isNewer = (a, b) => {
-  const [x, y] = [numbers(a), numbers(b)],
-    at = x.findIndex((n, i) => n !== y[i])
-  return at >= 0 && x[at] > y[at]
-}
-
 /** Where the key is. It never belongs in this repository. */
 function key() {
   const { TAURI_SIGNING_PRIVATE_KEY: given } = process.env
@@ -88,12 +69,10 @@ function desktopRelease() {
   show(process.execPath, ['scripts/mac-window.mjs'])
 }
 
-/** What a release waits for. */
-const workflows = { 'Try an update': 'try-update.yml', 'Check Fledgent': 'check.yml' }
-
-function dispatch(name) {
-  const url = must('gh', ['workflow', 'run', workflows[name], '--ref', 'main', '--repo', repo])
-  console.log(url || name + ' was queued on main.')
+/** Only the separate release:try command needs the GitHub CLI. */
+function dispatch() {
+  const url = must('gh', ['workflow', 'run', 'try-update.yml', '--ref', 'main', '--repo', repo])
+  console.log(url || 'Try an update was queued on main.')
   return url
 }
 
@@ -125,7 +104,7 @@ function passed(run) {
   run.attempt = attempt
   if (status !== 'completed') return false
   if (conclusion === 'success') return true
-  // What had failed before this command began gets another try, because somebody has started it again.
+  // A trial that already failed before the first poll gets one more attempt.
   run.tries ??= 0
   if (first || (noMachine(jobs) && run.tries < 3)) {
     run.tries++
@@ -135,10 +114,8 @@ function passed(run) {
     if (!ask('gh', [...again, '--failed']).ok) must('gh', again)
     return false
   }
-  const why =
-    conclusion === 'cancelled' ? 'A newer push to main stops the checks of the last one.\n' : ''
   throw Error(
-    `"${run.workflowName}" ended with ${conclusion}: ${run.url}\n${why}Run the same command to try again.`,
+    `"${run.workflowName}" ended with ${conclusion}: ${run.url}\nRun the same command to try again.`,
   )
 }
 /** Waits until all of these have passed. */
@@ -163,7 +140,7 @@ async function tryUpdate() {
   const trials = () =>
     runs(['--workflow', 'try-update.yml', '--branch', 'main', '--event', 'workflow_dispatch'])
   const previous = new Set(trials().map((run) => run.databaseId))
-  const url = dispatch('Try an update')
+  const url = dispatch()
   await finish(
     await appears(() =>
       trials().find((run) => (url ? url.includes(run.url) : !previous.has(run.databaseId))),
@@ -171,40 +148,26 @@ async function tryUpdate() {
   )
 }
 
-// Both start by themselves when a push changes something that they look at, and otherwise here.
-async function waitForChecks(commit) {
-  const names = Object.keys(workflows)
-  let missing = names
-  console.log('Waiting for GitHub to check ' + commit + '.')
-  for (let i = 0; i < 40; i++) {
-    const checks = runs(['--commit', commit, '--branch', 'main'])
-    const expected = names.map((name) => checks.find((run) => run.workflowName === name))
-    missing = names.filter((_, index) => !expected[index])
-    if (!missing.length) return finish(...expected)
-    if (i === 3) {
-      if (remoteMain() !== commit) throw Error('main changed before all checks could start.')
-      missing.forEach(dispatch)
-    }
-    await sleep(3000)
-  }
-  throw Error('Waiting for ' + missing.join(' and ') + '. Run npm run release again later.')
-}
-
 const remote = (ref) => git('ls-remote', 'origin', ref).split('\t')[0]
 const remoteMain = () => remote('refs/heads/main')
 
-/** Files with a version that somebody has also changed in another way. That is not for a release to commit. */
-function otherChanges() {
-  const changed = lines(git('diff', '--name-only', 'HEAD', '--', ...versionFiles()))
-  const plain = (file, text) => withVersion(file, text, version).trimEnd()
-  return changed.filter(
-    (file) => plain(file, git('show', 'HEAD:' + file)) !== plain(file, readFileSync(file, 'utf8')),
+/** A release never merges, cleans, or publishes pending work. Run this before even looking up a release. */
+function cleanMain() {
+  if (git('branch', '--show-current') !== 'main') throw Error('Run this from main.')
+  const dirty = lines(
+    git('status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none'),
   )
+  if (dirty.length)
+    throw Error(
+      'Local changes found. Review them, commit and push the intended changes first. Start from a clean main.\n' +
+        dirty.slice(0, 12).join('\n') +
+        (dirty.length > 12 ? '\n…' : ''),
+    )
+  return git('rev-parse', 'HEAD')
 }
 
-/** Commits the version and its notes, and pushes main. Returns the commit, or nothing with `--look`. */
-function prepare() {
-  if (git('branch', '--show-current') !== 'main') throw Error('Run this from main.')
+function readyMain() {
+  const head = cleanMain()
   const url = git('remote', 'get-url', '--push', 'origin')
   if (
     !/^(https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])zrg-team\/fledgent(?:\.git)?$/i.test(
@@ -212,92 +175,83 @@ function prepare() {
     )
   )
     throw Error(`origin must push to ${repo}.`)
-  if (look) {
-    if (
-      git('rev-parse', 'origin/main') !== remoteMain() ||
-      git('rev-list', '--count', 'HEAD..origin/main') !== '0'
-    )
-      throw Error('Update main with git pull --ff-only before previewing the release.')
-  } else {
-    git('fetch', '--quiet', 'origin')
-    git('merge', '--ff-only', '--no-autostash', 'origin/main')
+  const base = remoteMain()
+  if (head !== base) {
+    if (base && ask('git', ['merge-base', '--is-ancestor', base, head]).ok)
+      throw Error('Local main has unpushed commits. Push them first with git push origin main.')
+    throw Error('Local main differs from origin/main. Sync main and push any local commits first.')
   }
-  if (currentVersion() !== version) throw Error('The version changed on main. Run the command again.')
-  const missing = problemsOf(version)
-  if (missing.length)
-    throw Error(
-      `The notes are not ready. Look at them with npm run release:notes.\n- ${missing.join('\n- ')}`,
-    )
-  const others = otherChanges()
-  if (others.length)
-    throw Error(
-      `These files have more changes than the version. Commit them first:\n${others.join('\n')}`,
-    )
+  if (currentVersion() !== current) throw Error('The version changed. Run npm run release again.')
+  return head
+}
 
-  console.log(`Release ${tag} from main:\n${notesOf(version)}\n`)
-  const pictures = folder(version),
-    own = ['CHANGELOG.md', pictures, ...versionFiles()]
-  const ahead = git('log', '--oneline', 'origin/main..HEAD')
-  if (ahead) console.log(`Commits that go out with it:\n${ahead}\n`)
-  const left = lines(git('status', '--short', '--', '.', ...own.map((file) => `:(exclude)${file}`)))
-  if (left.length)
-    console.log(
-      ['Not part of it, because it is not committed:', ...left.slice(0, 10)].join('\n') +
-        (left.length > 10 ? `\nand ${left.length - 10} more` : '') +
-        '\n',
+async function nextVersion(given) {
+  if (!isReleaseVersion(current)) throw Error('Use a numeric version in the root package.json.')
+  const [major, minor, patch] = current.split('.').map(BigInt)
+  const bumps = new Map([
+    ['patch', `${major}.${minor}.${patch + 1n}`],
+    ['minor', `${major}.${minor + 1n}.0`],
+    ['major', `${major + 1n}.0.0`],
+  ])
+  if (given === undefined) {
+    console.log(`Current version: v${current}`)
+    console.log([...bumps].map(([name, value]) => `${name} → v${value}`).join('   '))
+    const input = createInterface({ input: process.stdin, output: process.stdout })
+    process.stdout.write('Next version (patch, minor, major or a version number, blank cancels): ')
+    for await (const line of input) {
+      given = line.trim()
+      break
+    }
+    if (!given) return
+  }
+  const version = bumps.get(given) ?? given.replace(/^v/, '')
+  if (!isNewer(version, current)) throw Error(`Choose a version higher than v${current}.`)
+  return version
+}
+
+/** The shortcut ends at the main push. GitHub decides whether that commit is ready to release. */
+async function release() {
+  const args = options.filter((arg) => arg !== '--look')
+  if (args.length > 1 || args[0]?.startsWith('-'))
+    throw Error('Usage: npm run release -- [patch|minor|major|VERSION] [--look]')
+  const head = readyMain()
+  const version = await nextVersion(args[0])
+  if (!version) return console.log('Cancelled. Nothing was changed or pushed.')
+  const tag = 'v' + version
+  // The preceding release tag may have been created by GitHub since the last local push.
+  if (
+    !look &&
+    !ask('git', ['show-ref', '--verify', '--quiet', 'refs/tags/v' + current]).ok &&
+    remote('refs/tags/v' + current)
+  )
+    git('fetch', '--quiet', 'origin', 'tag', 'v' + current)
+  const previous = lastTag()
+  if (previous && !isNewer(version, previous)) throw Error(`Choose a version higher than v${previous}.`)
+  const { files, problems, notes } = await prepareNotes(version, previous)
+  if (problems.length)
+    throw Error(
+      `The notes are not ready. Look at them with npm run release:notes.\n- ${problems.join('\n- ')}`,
     )
-  const changed = () => lines(git('diff', '--name-only', 'HEAD', '--', ...own))
+  console.log(`Release ${tag} from main:\n${notes}\n`)
+  const paths = [...files.keys(), ...versionChanges(version).keys()]
   if (look) {
-    const files = new Set([
-      ...changed(),
-      ...lines(git('ls-files', '--others', '--exclude-standard', '--', pictures)),
-      ...notesChanges(version).keys(),
-      ...versionChanges(version).keys(),
-    ])
-    if (files.size) console.log(`Files to commit:\n${[...files].join('\n')}\n`)
-    console.log('Then push main, wait for both checks, and publish. Nothing was changed or pushed.')
+    if (paths.length) console.log(`Files to commit:\n${paths.join('\n')}\n`)
+    console.log('GitHub Actions will evaluate the push. Nothing was changed or pushed.')
     return
   }
+  if (readyMain() !== head) throw Error('main changed during preparation. Run npm run release again.')
+  saveNotes(files)
   syncVersions(version)
-  fillNotes(version)
-  // The page of the release takes its pictures from the commit.
-  git('add', '--', pictures)
-  const files = changed()
-  if (files.length) git('commit', '--only', '-m', `Release Fledgent ${version}`, '--', ...files)
-  const commit = git('rev-parse', 'HEAD')
+  git('add', '--', ...paths)
+  git('commit', '--only', '-m', `Release Fledgent ${tag}`, '--', ...paths)
+  const commit = cleanMain()
+  if (git('rev-parse', commit + '^') !== head || remoteMain() !== head)
+    throw Error('main changed. Review and push the release commit first.')
   console.log(`Pushing ${commit} to main.`)
-  git('push', 'origin', `${commit}:refs/heads/main`)
-  return commit
-}
-
-/** The whole way of a version, or the rest of it when an earlier call has stopped somewhere. */
-async function release() {
-  if (!isReleaseVersion(version)) throw Error('Set a version such as 0.22.0 in package.json.')
-  if (options.some((arg) => arg !== '--look')) throw Error('Usage: npm run release -- [--look]')
-  const last = newest()
-  if (last && !isNewer(version, last.tagName))
-    throw Error(
-      `${last.tagName} is online, and package.json says ${version}. Set the next version there, and write what is new in CHANGELOG.md.`,
-    )
-  if (!remote(`refs/tags/${tag}`)) {
-    const commit = prepare()
-    if (!commit) return
-    await waitForChecks(commit)
-    // Exactly what was checked goes out. Later commits on main wait for the next version.
-    git('push', 'origin', `${commit}:refs/tags/${tag}`)
-    git('tag', '--force', tag, commit)
-  } else if (look) return console.log(`${tag} is on its way, and not online yet.`)
-  console.log(`${tag} is on its way. GitHub builds it for each system, which takes a while.`)
-  await finish(await appears(() => runs(['--workflow', 'release.yml', '--branch', tag])[0]))
-  status()
-}
-
-function status() {
-  const last = newest()
-  if (last?.tagName !== tag) throw Error(`The build has passed, but ${tag} is not online.`)
-  console.log(`\nOnline: https://github.com/${repo}/releases/tag/${tag}`)
-  for (const { name, size } of github('release', 'view', tag, '--json', 'assets').assets)
-    console.log(`  ${name}, ${(size / 1e6).toFixed(1)} MB`)
+  git('push', '--no-follow-tags', 'origin', `${commit}:refs/heads/main`)
+  console.log(
+    `Pushed ${tag} to main. Follow GitHub Actions at https://github.com/${repo}/actions/workflows/release.yml`,
+  )
 }
 
 const work = { desktop: desktopRelease, release, try: tryUpdate }[what]

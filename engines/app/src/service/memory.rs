@@ -2,7 +2,7 @@
 mod team;
 use super::{
     asks::{OneOrMany, Request},
-    storage::{key_of, with},
+    storage::with,
     tidy::Tidy,
     Service,
 };
@@ -108,8 +108,8 @@ impl Memory {
             }
             _ => {
                 let client = q["client"].as_str().and_then(Client::of).ok_or(js::Wrong)?;
-                let keys = [key_of(client, q["key"].as_str().unwrap_or_default())];
-                let found = app.storage.named(app, &keys, 1)?.into_iter().next();
+                let key = q["key"].as_str().unwrap_or_default();
+                let found = app.storage.one(app, client, key)?;
                 return Ok(to_raw_value(&found)?);
             }
         };

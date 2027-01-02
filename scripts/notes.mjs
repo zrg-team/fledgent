@@ -42,7 +42,7 @@ export const areas = [
   [/./, '✨', 'done'],
 ]
 /** The title says it best. The rest only counts when nothing in the title is known. */
-const areaOf = (title, text = '') => {
+export const areaOf = (title, text = '') => {
   const general = areas.at(-1)
   const find = (words) => areas.find(([about]) => about.test(words)) ?? general
   const own = find(title)
@@ -130,11 +130,11 @@ export function withIcons(version, text) {
     .join('')
 }
 /** The files that the notes still need, with their text. Nobody has to write these. */
-export function notesChanges(version) {
+export function notesChanges(version, draft) {
   const changes = new Map(),
     now = (file) => existsSync(file) && readFileSync(file, 'utf8')
   const text = now(book),
-    next = withIcons(version, text),
+    next = withIcons(version, draft ?? text),
     { highlights, more, fixed } = read(notesOf(version, next))
   const bits = [...highlights, ...more, ...fixed].map(({ title, text }) => areaOf(title, text)[2])
   const banner = cover(version, [...new Set([...bits, 'done', 'launch', 'working'])])
@@ -142,8 +142,7 @@ export function notesChanges(version) {
   if (now(coverOf(version)) !== banner) changes.set(coverOf(version), banner)
   return changes
 }
-export function fillNotes(version) {
-  const changes = notesChanges(version)
+export function saveNotes(changes) {
   for (const [file, text] of changes) {
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, text)
@@ -158,8 +157,8 @@ const most = {
   entry: 180,
   picture: 5e6,
 }
-/** What only a person can write, and is missing or too long. No version goes out with one of these. */
-export function problemsOf(version, notes = notesOf(version)) {
+/** Validate the proposed text and images before changing anything. */
+export function problemsOf(version, notes = notesOf(version), files = new Map()) {
   if (!notes) return [`Write what is new under "## ${version}" in ${book}.`]
   const { opening, highlights, more, fixed } = read(notes),
     problems = []
@@ -186,16 +185,15 @@ export function problemsOf(version, notes = notesOf(version)) {
     check(title, long(text, most.text))
     check(title, !pictures.length && 'It needs a picture. Take one with npm run release:picture.')
     for (const { alt, file } of pictures) {
-      const own = file.startsWith(folder(version) + '/')
+      const own =
+        file.startsWith(folder(version) + '/') &&
+        path.posix.normalize(file) === file &&
+        !/[\\?*\[\]]/.test(file)
+      const disk = own && statSync(file, { throwIfNoEntry: false })
+      const size = files.get(file)?.length ?? (disk && disk.isFile() && disk.size)
       check(title, !own && `${file} has to be in ${folder(version)}.`)
-      check(title, own && !existsSync(file) && `${file} is not there.`)
-      check(
-        title,
-        own &&
-          existsSync(file) &&
-          statSync(file).size > most.picture &&
-          `${file} is larger than 5 MB, and GitHub does not show it.`,
-      )
+      check(title, own && !size && `${file} is not there.`)
+      check(title, size > most.picture && `${file} is larger than 5 MB, and GitHub does not show it.`)
       check(title, !alt.trim() && `Say in the brackets what is on ${file}.`)
     }
   }

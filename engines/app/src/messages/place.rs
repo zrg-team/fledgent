@@ -4,11 +4,7 @@
 use super::{End, Message};
 use crate::{
     fault::Res,
-    service::{
-        asks::Find,
-        storage::{key_of, Stored},
-        Service,
-    },
+    service::{asks::Find, storage::Stored, Service},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -80,7 +76,7 @@ pub fn place(app: &Service, m: &Message, side: Side) -> Res<Place> {
             found
         }
     };
-    let session = app.storage.named(app, &[key_of(end.client, &key)], 1)?.into_iter().next();
+    let session = app.storage.one(app, end.client, &key)?;
     Ok(Place { session, hit })
 }
 

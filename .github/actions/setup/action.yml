@@ -21,6 +21,9 @@ runs:
       with:
         node-version: '24'
         cache: npm
+    # A manually prepared push only needs the root version. Sync workspaces before installing.
+    - run: node scripts/version.mjs
+      shell: bash
     - run: npm ci --prefer-offline --no-audit --no-fund
       shell: bash
     - id: caches

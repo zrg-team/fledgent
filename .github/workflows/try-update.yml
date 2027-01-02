@@ -2,35 +2,15 @@ name: Try an update
 # Installs one version of the app and updates it to the next, on a real computer of each kind. A
 # mistake here could leave people with an app that never updates again, so it runs before one goes out.
 on:
+  workflow_call:
   workflow_dispatch:
-  push:
-    branches: ['**']
-    paths:
-      - 'apps/desktop/**'
-      # Only the .dmg has it, and the trial needs none.
-      - '!apps/desktop/mac/**'
-      - 'apps/ui/src/features/tray/**'
-      - 'apps/ui/src/features/update/**'
-      - 'engines/tray/**'
-      - 'scripts/dress.mjs'
-      - 'scripts/release.mjs'
-      - 'scripts/try-icon.mjs'
-      - 'tests/session.mjs'
-      - 'scripts/try-update.mjs'
-      - '.github/actions/**'
-      - '.github/workflows/try-update.yml'
-  # "Check Fledgent" does not build the window. A branch of this repository had its trial when it was
-  # pushed, so this is for the others.
-  pull_request:
-    paths: ['apps/desktop/src-tauri/**']
 concurrency:
   group: try-update-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   try:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:

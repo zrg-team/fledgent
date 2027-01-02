@@ -106,6 +106,17 @@ test('a message leads to its place in both conversations', { timeout: 240000 }, 
   const m = await w.message('Nobody saw me send it', 'delivered')
   const { session, hit } = await place(m, 'from')
   assert.deepEqual([session.key, hit], [m.from.key, undefined])
+  // One that has just begun its conversation is found, also right after somebody looked at the sessions.
+  const fresh = await w.open('claude')
+  await w.send(fresh, all.codex, 'I have not begun yet')
+  const early = await w.message('I have not begun yet', 'delivered')
+  const logs = path.join(w.base, 'claude/projects')
+  const begun = () =>
+    fs.readdirSync(logs).some((dir) => fs.existsSync(path.join(logs, dir, early.from.key + '.jsonl')))
+  assert.equal((await place(early, 'from')).session, undefined)
+  await w.ask({ op: 'terminalWrite', id: fresh, text: 'Begin\r' })
+  await until(begun, 'the conversation to begin')
+  assert.equal((await place(early, 'from')).session?.key, early.from.key)
 })
 
 test('two sessions of one client in one folder are told apart', { timeout: 180000 }, async (t) => {

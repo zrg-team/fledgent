@@ -40,9 +40,13 @@ async function project(t) {
   return { ...w, id, cwd, files, run, write, show, now, change }
 }
 const read = (file) => fs.readFileSync(file, 'utf8')
-const git = (cwd, ...args) => {
+/** Runs Git with a name of its own, because a computer that only checks has none. */
+const tryGit = (cwd, ...args) => {
   const own = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false']
-  const r = spawnSync('git', [...own, ...args], { cwd, encoding: 'utf8' })
+  return spawnSync('git', [...own, ...args], { cwd, encoding: 'utf8' })
+}
+const git = (cwd, ...args) => {
+  const r = tryGit(cwd, ...args)
   assert.equal(r.status, 0, r.stderr)
   return r.stdout
 }
@@ -347,7 +351,7 @@ test('a conflict of Git keeps what both branches have', async (t) => {
   await approve('art/a.svg', 1)
   await approve('art/m.svg')
   commit('Mine')
-  const said = spawnSync('git', ['merge', 'main'], { cwd: w.cwd, encoding: 'utf8' }).stdout
+  const said = tryGit(w.cwd, 'merge', 'main').stdout
   assert.match(said, /CONFLICT.*rules\.md/)
   assert.match(said, /CONFLICT.*project\.json/)
   const joined = async () => (await open()) && !/<<<|>>>/.test(read(rules) + read(about))

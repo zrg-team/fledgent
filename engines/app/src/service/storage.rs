@@ -183,6 +183,17 @@ impl Storage {
     pub fn named(&self, app: &Service, keys: &[String], count: usize) -> Res<Vec<Stored>> {
         Ok(self.sessions(app, json!({ "keys": keys, "count": count }))?.list)
     }
+    /// What is on the disk about one session. The list in memory can be a moment old, and then it does
+    /// not have one that has just begun.
+    pub fn one(&self, app: &Service, client: Client, key: &str) -> Res<Option<Stored>> {
+        let keys = [key_of(client, key)];
+        let found = self.named(app, &keys, 1)?.pop();
+        if found.is_some() {
+            return Ok(found);
+        }
+        self.disk.look_again();
+        Ok(self.named(app, &keys, 1)?.pop())
+    }
 }
 
 /// The newest sessions of a member, and how many there are.

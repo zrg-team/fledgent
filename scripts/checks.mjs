@@ -30,7 +30,7 @@ const same = RegExp(
   [
     '^(apps|packages|tests|evals|docs)/',
     '^engines/(app/contracts|tools/tools)\\.json$',
-    '^scripts/(contracts|cover|notes|notes-look|notices|picture|publish|release|tools|ui|version|try-\\w+)\\.mjs$',
+    '^scripts/(contracts|cover|notes|notes-look|notices|picture|prepare-notes|publish|release|release-check|tools|ui|version|try-\\w+)\\.mjs$',
     '^scripts/source-control\\.sh$',
     '^tsconfig\\.json$',
   ].join('|'),
@@ -56,7 +56,8 @@ export function plan(files) {
 /** The newest commit of a branch that passed. */
 async function passed(branch) {
   const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN } = process.env
-  const list = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/check.yml/runs`
+  const workflow = branch === 'main' ? 'release.yml' : 'check.yml'
+  const list = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs`
   const answer = await fetch(`${list}?status=success&per_page=50&branch=${encodeURIComponent(branch)}`, {
     headers: { authorization: `Bearer ${GITHUB_TOKEN}` },
   })
@@ -71,6 +72,7 @@ async function passed(branch) {
  */
 async function changes() {
   const { GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_REF_NAME } = process.env
+  if (process.env.FULL_CHECK === 'true') return { why: 'Checking the release on all systems.' }
   if (GITHUB_EVENT_NAME === 'workflow_dispatch') return { why: 'Somebody asked for everything.' }
   try {
     const { pull_request: pull, repository } = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'))

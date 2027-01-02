@@ -1,35 +1,15 @@
-// Shows how the notes of the next version will look, and says what is missing. It writes what nobody
-// has to do by hand: the icons and the banner. Usage: npm run release:notes -- [0.22.0]
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import Markdown from 'markdown-it'
-import { book, fillNotes, folder, notesOf, pageOf, problemsOf, shortOf, versionsIn } from './notes.mjs'
+import { book, saveNotes, notesOf, pageOf, shortOf, versionsIn } from './notes.mjs'
+import { lastTag, prepareNotes } from './prepare-notes.mjs'
+import { currentVersion, isNewer, isReleaseVersion } from './version.mjs'
 import { downloadsOf, sampleFiles } from './release.mjs'
 
 const look = 'trial/release-notes.html'
 
-const skeleton = (version) => `## ${version}
-
-### Name of the best new thing
-
-Two sentences: what is better now, and for whom.
-
-![What is on the picture](${folder(version)}/name.webp)
-
-### Also new
-
-### Fixed
-
-`
-/** The notes of a version that has none yet, above the others. */
-function begin(version) {
-  const text = readFileSync(book, 'utf8')
-  if (versionsIn(text).includes(version)) return
-  writeFileSync(book, text.replace(/^(?=## )/m, skeleton(version)))
-  console.log(`Added "## ${version}" to ${book}.`)
-}
 /** The page on GitHub, and beside it what an installed app shows. */
 function draw(version) {
   const markdown = new Markdown({ html: true })
@@ -63,18 +43,23 @@ function changesBefore(version) {
     )
 }
 
-const version = process.argv[2] ?? versionsIn(readFileSync(book, 'utf8'))[0]
-if (/^\d+\.\d+\.\d+$/.test(version)) {
-  begin(version)
-  for (const file of fillNotes(version).keys()) console.log(`Wrote ${file}`)
+try {
+  const version = process.argv[2] ?? currentVersion()
+  if (!isReleaseVersion(version)) throw Error('Usage: npm run release:notes -- [0.25.0]')
+  const previous = lastTag()
+  if (!previous || isNewer(version, previous)) {
+    const { files, problems, original } = await prepareNotes(version, previous)
+    if (readFileSync(book, 'utf8') !== original)
+      throw Error('The notes changed. Run npm run release:notes again.')
+    for (const file of saveNotes(files).keys()) console.log(`Wrote ${file}`)
+    changesBefore(version)
+    console.log(
+      problems.length ? `\nStill missing:\n- ${problems.join('\n- ')}` : '\nThe notes are ready.',
+    )
+  } else if (!notesOf(version)) throw Error(`No notes for ${version}.`)
   draw(version)
-  changesBefore(version)
-  const problems = problemsOf(version)
-  console.log(
-    problems.length ? `\nStill missing:\n- ${problems.join('\n- ')}` : '\nThe notes are ready.',
-  )
   console.log(`\nHow it will look: ${pathToFileURL(path.resolve(look)).href}`)
-} else {
-  console.error('Usage: npm run release:notes -- [0.22.0]')
+} catch (error) {
+  console.error(error.message)
   process.exitCode = 1
 }

@@ -1,14 +1,38 @@
-name: Release
-# A tag such as v0.15.0 builds the installers, signs them and publishes them as one release. Installed
-# apps find it with `latest.json`. By hand it only builds, so that the installers can be tried.
+name: Main checks and release
 on:
   push:
-    tags: ['v*']
-  workflow_dispatch:
+    branches: [main]
+# A later push must see the release made by the preceding run.
+concurrency:
+  group: main-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      ready: ${{ steps.plan.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        run: node scripts/release-check.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+  checks:
+    needs: version
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/check.yml
+    with:
+      full: ${{ needs.version.outputs.ready == 'true' }}
+  trial:
+    needs: version
+    if: needs.version.outputs.ready == 'true'
+    uses: ./.github/workflows/try-update.yml
   build:
+    needs: [checks, trial]
     strategy:
       fail-fast: false
       matrix:
@@ -18,9 +42,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       # What "Try an update" has compiled for this version on main. Nothing is kept here, because the
       # next tag could not use it.
       - id: setup
@@ -45,7 +66,6 @@ jobs:
           path: release
           if-no-files-found: error
   publish:
-    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -58,16 +78,23 @@ jobs:
           node-version: '24'
       - uses: actions/download-artifact@v8
         with:
+          pattern: 'release-*'
           path: release
           merge-multiple: true
       - run: node scripts/release.mjs list
-      # Nobody sees a draft. So the installed apps find either the old version or all of the new one.
-      - run: |
-          # What is left when this has failed before. It is only a draft, so nobody has it.
-          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
-            gh release delete "$GITHUB_REF_NAME" --yes
-          fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Fledgent ${GITHUB_REF_NAME#v}" --notes-file release-notes.md release/*
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+      # Re-check on retries. Only the publishing job can create the tag and upload installers.
+      - id: plan
+        run: node scripts/release-check.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: steps.plan.outputs.ready == 'true'
+        run: |
+          git push origin "$GITHUB_SHA:refs/tags/$TAG"
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" != true ]; then
+            gh release create "$TAG" --verify-tag --draft --title "Fledgent $TAG" --notes-file release-notes.md
+          fi
+          gh release upload "$TAG" release/* --clobber
+          gh release edit "$TAG" --title "Fledgent $TAG" --notes-file release-notes.md --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
