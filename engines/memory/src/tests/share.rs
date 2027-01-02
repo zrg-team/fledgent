@@ -43,11 +43,19 @@ fn a_note_of_one_client_is_known_to_all() {
     assert!(d.get(dir.join("MEMORY.md")).contains("- [Deploy](deploy.md) — Deploys go through"));
     let n = d.index.noted("shop", "deploy").unwrap();
     assert_eq!((n.by, n.session.as_deref()), (Some(Client::Codex), Some("s-9")));
+    // Everybody knows both, and the page still says who wrote which, also without a signature.
+    let from = |d: &Desk, title: &str| {
+        d.index.cards.iter().find(|c| c.title.starts_with(title)).unwrap().from
+    };
+    assert_eq!(from(&d, "Deploy"), Some(Client::Codex));
+    assert_eq!(from(&d, "Package manager"), Some(Client::Claude));
     // The page leads to the session of the client that has it.
     let full = d.index.full(done.id.as_deref().unwrap()).unwrap();
     assert_eq!(full.session, Some((Client::Codex, "s-9".into())));
     d.restore(&done).unwrap();
     assert_eq!(all(&dir).len(), 2);
+    d.save(new("shop", "Ask before a release.", &EVERY)).unwrap();
+    assert_eq!(from(&d, "Ask before"), None);
 }
 #[test]
 fn nothing_is_shared_before_the_user_wants_it() {

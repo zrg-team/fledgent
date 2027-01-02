@@ -112,12 +112,19 @@ export const lostTip = (t: Translator, fmt: Format, of: readonly Client[] = clie
 /** Who works in later what somebody adds or corrects. */
 export const later = (of: readonly Client[]) => of.filter((c) => clientFacts[c].memory.later)
 
+/** Who wrote a memory: a client, or the user. */
+export const you = 'you'
+export type Writer = Client | typeof you
+export const writers: readonly Writer[] = [...clients, you]
+export const writerOf = (m: Pick<Memory, 'from'>): Writer => m.from ?? you
+
 /** What a list shows. An empty choice leaves all of them. */
 export type Choice = {
   sort: 'all' | 'new' | 'check'
   kind: MemoryKind | ''
   place: string
-  client: Client | ''
+  /** Who wrote them. */
+  client: Writer | ''
   /** Members of the team, and `everyone`. Empty for all of them. */
   members: readonly string[]
 }
@@ -129,7 +136,7 @@ export const sorts = { all: () => true, new: isNew, check: isLost }
 export const fits = (m: Memory, { sort, kind, place, client, members }: Choice) =>
   (!kind || m.kind === kind) &&
   (!place || m.place === place) &&
-  (!client || m.clients.includes(client)) &&
+  (!client || writerOf(m) === client) &&
   (!members.length || members.includes(ownerOf(m))) &&
   sorts[sort](m)
 
@@ -137,9 +144,9 @@ export const fits = (m: Memory, { sort, kind, place, client, members }: Choice) 
 export const reached = (ways: Ways | undefined, chosen: readonly Client[]) =>
   clients.filter((c) => chosen.includes(c) || readerOf(c, ways, chosen))
 
-/** How many each client knows. */
+/** How many each client has written. */
 export function countBy(list: readonly Memory[]) {
   const count = each(() => 0)
-  for (const m of list) for (const c of m.clients) count[c]++
+  for (const { from } of list) if (from) count[from]++
   return count
 }

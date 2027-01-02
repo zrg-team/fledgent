@@ -116,8 +116,11 @@ export type AppCtx = {
   removeProject: (a: View) => Promise<boolean>
   /** Sets up an app, which can go on after the page is left. Resolves with the problem, or ''. */
   setUp: (r: Extract<Request, { op: 'useApp' }>) => Promise<Text>
-  /** Changes what the agents remember, and offers to take it back. Throws what went wrong. */
-  remember: (r: MemoryRequest) => Promise<MemoryDone>
+  /**
+   * Changes what the agents remember, and offers to take it back. Throws what went wrong. `quiet` leaves
+   * out the message, for one of several changes.
+   */
+  remember: (r: MemoryRequest, quiet?: boolean) => Promise<MemoryDone>
   /** Has a client compare memories, which can take minutes. Resolves with the problem, or ''. */
   compare: (r: Extract<Request, { op: 'memoryLook' }>) => Promise<Text>
   /** What went wrong with the last request, or an empty text. */

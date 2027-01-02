@@ -7,8 +7,8 @@ import { namesOf } from '../../lib/clients'
 import { fromMark, within } from '../../lib/marks'
 import { MemberMemory } from './MemberMemory'
 import { kindIcons } from './kinds'
-import { KnownBy } from './KnownBy'
-import { goesOn, isLost, later, lostTip } from './model'
+import { goesOn, isLost, later, lostTip, writerOf } from './model'
+import { WrittenBy } from './Writer'
 
 /** A search also says what it has found in it, and where. */
 export type Shown = Memory & Partial<MemoryHit>
@@ -31,7 +31,7 @@ export const MemoryRow = memo(function MemoryRow({
   place?: string
   /** That of its dot on the graph. */
   color?: string
-  /** Says which agents know it. */
+  /** Says who wrote it. */
   who: boolean
   chosen: boolean
   /** The user has added it just now. */
@@ -95,7 +95,7 @@ export const MemoryRow = memo(function MemoryRow({
         {place && <span className={about ? 'isFirst' : undefined}>{place}</span>}
         <Marked text={about} marks={marks} />
       </small>
-      {who && !m.member && <KnownBy of={m.clients} />}
+      {who && <WrittenBy of={writerOf(m)} />}
     </button>
   )
 })

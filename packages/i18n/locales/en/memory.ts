@@ -14,7 +14,7 @@ export const memory = {
   kindAbout_project: 'Facts and decisions that are not in the code',
   kindAbout_reference: 'Where documents, boards and tools are',
   kindAbout_session: 'What a client wrote down about earlier sessions',
-  filter: 'Filter by kind, project or client',
+  filter: 'Filter by kind, project or writer',
   show: 'Show',
   check: 'To check',
   toCheck: '{count} to check',
@@ -72,6 +72,8 @@ export const memory = {
     'Each client knows only its own notes. Turned on, all of them read and write the same ones, and the provider of each client gets them.',
   shareAll:
     'Turned on, all clients read and write the same notes, and the provider of each client gets them.',
+  shareCount: 'On in {count} of {total} projects.',
+  shareKnown: 'What one client writes down, the others know from their next session.',
   tidyAuto:
     'Merges what is said twice and corrects what is no longer true, at most once a day with your plan.',
   apart: {
@@ -83,6 +85,9 @@ export const memory = {
   keeperOn: 'Remembers by itself',
   keeperOff: 'Off',
   keeperNone: 'Does not write by itself',
+  keeperShares: 'Writes to the shared memory',
+  keeperTogether:
+    'Where all clients use one memory, {client} reads and writes the same notes as the others.',
   keeperMissing: 'Not installed',
   keeperAbout: 'What you add here, Fledgent tells the sessions of {client} that it starts.',
   switch: 'Let {client} remember',
@@ -90,7 +95,8 @@ export const memory = {
     '{client} then writes down what it learns from your sessions. This uses a part of your plan.',
   turnOn: 'Its memory is turned off. Type {command} in {client} to turn it on.',
   keeperPlace: 'Where it is',
-  keeperCount: 'Memories',
+  keeperWrote: 'Has written',
+  keeperCount: 'Knows',
   keeperSize: 'Size',
   keeperLast: 'Last change',
   keeperGuide: 'Read more about it',
@@ -163,6 +169,8 @@ export const memory = {
   near: 'Connected with',
   unwritten: 'Not written yet: {names}',
   facts: 'Where it comes from',
+  writtenBy: 'Written by',
+  you: 'You',
   changed: 'Changed',
   forPaths: 'Only for',
   session: 'Session',

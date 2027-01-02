@@ -30,7 +30,7 @@ import { hubOf, PlaceMark, useBoard, usePicture, type By, type Group } from './M
 import { MemoryList, type Part } from './MemoryList'
 import { MemoryPanel } from './MemoryPanel'
 import type { Shown } from './MemoryRow'
-import { MemorySwitches } from './MemorySwitches'
+import { MemorySwitches, ShareEverywhere } from './MemorySwitches'
 import { MemoryStage } from './MemoryStage'
 import {
   countBy,
@@ -45,6 +45,8 @@ import {
   ownerOf,
   placeName,
   together,
+  writerOf,
+  you,
   type Choice,
   type Opened,
 } from './model'
@@ -133,8 +135,9 @@ export function MemoryPage({
   )
   const narrowed = !!(found || kind || client || members.length || place) || sort !== 'all',
     lost = shown.filter(isLost).length,
-    // Where one agent knows all of them, its logo on every row says nothing.
-    mixed = useMemo(() => new Set(page?.list.map((m) => String(m.clients))).size > 1, [page])
+    // Where all are from the same one, its logo on every row says nothing.
+    mixed = useMemo(() => new Set(page?.list.map(writerOf)).size > 1, [page]),
+    shares = (own ? [own] : db.agents).some((a) => a.sync?.share)
   const matches = useMemo(() => {
     if (!narrowed) return
     // A member without a note is still there on the map.
@@ -198,12 +201,15 @@ export function MemoryPage({
   /* What is open */
 
   // The rows and the map keep what they call, so that they are not drawn again for it.
-  const now = useRef({ ctx, opened, place })
-  now.current = { ctx, opened, place }
+  const count = useMemo(() => countBy(page?.list ?? none), [page])
+  const now = useRef({ ctx, opened, place, count })
+  now.current = { ctx, opened, place, count }
   const show = useCallback((what?: Opened) => {
-    const { opened } = now.current
+    const { opened, count } = now.current
     setOpened(what)
-    if (what?.kind === 'keeper') setPicked((p) => ({ ...p, client: what.client }))
+    // One that has written nothing leaves the picture as it is.
+    if (what?.kind === 'keeper')
+      setPicked((p) => ({ ...p, client: count[what.client] ? what.client : '' }))
     // Closing an agent takes back what opening it has chosen.
     else if (!what && opened?.kind === 'keeper')
       setPicked((p) => (p.client === opened.client ? { ...p, client: '' } : p))
@@ -296,7 +302,6 @@ export function MemoryPage({
   const chosenColors = db.agents.flatMap((a) => (a.icon ? [[a.id, a.icon.color]] : [])),
     figures = useMemo(() => new Map(chosenColors as [string, string][]), [JSON.stringify(chosenColors)])
   const drawn = usePicture(of, page, grouped, places, own?.name ?? t('memory.whole'), figures, owners),
-    count = useMemo(() => countBy(page?.list ?? none), [page]),
     keepers = keepersOf(here, count)
   const counts = useMemo(() => {
     const all = new Map<string, number>()
@@ -306,14 +311,14 @@ export function MemoryPage({
   }, [page, owners])
 
   /** Something new comes to the top of the list, and flies to its place on the graph. */
-  function saved({ id, place: at, kind: k, clients: who, from, member = everyone }: Saved) {
+  function saved({ id, place: at, kind: k, from, member = everyone }: Saved) {
     if (own && at !== own.id) return
     write('')
     change({
       ...(place && place !== at && { place: '' }),
       ...(sort === 'check' && { sort: 'all' }),
       ...(kind && kind !== k && { kind: '' }),
-      ...(client && !who.includes(client) && { client: '' }),
+      ...(client && client !== you && { client: '' }),
       ...(whose.length && !whose.includes(member) && { members: [] }),
     })
     setAdded(id)
@@ -414,7 +419,7 @@ export function MemoryPage({
         )}
       </PageBar>
       <MemoryStage
-        {...{ board, chosen, pick, by: grouped, count, keepers, keeper, openKeeper }}
+        {...{ board, chosen, pick, by: grouped, count, keepers, shares, keeper, openKeeper }}
         drawn={asGraph ? map : undefined}
         blank={asGraph && blank}
         under={!one}
@@ -542,10 +547,12 @@ export function MemoryPage({
                 home && (
                   <>
                     {only && starts(only)}
+                    <ShareEverywhere ctx={ctx} />
                     <Keepers
                       list={home.clients.filter((k) => keepers.includes(k.client))}
                       count={count}
                       here={here}
+                      shares={shares}
                       chosen={keeper}
                       open={openKeeper}
                       shown={!some}
@@ -561,8 +568,7 @@ export function MemoryPage({
             list={shown}
             made={made}
             colors={drawn?.colors}
-            here={here}
-            home={home}
+            {...{ here, shares, count, home }}
             places={targets}
             place={own?.id ?? (place || undefined)}
             project={project}

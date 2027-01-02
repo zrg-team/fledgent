@@ -1,15 +1,14 @@
-import { clients, type Memory } from '@fledgent/contracts'
+import type { Memory } from '@fledgent/contracts'
 import { CalendarDays, Globe, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Filtered, FilterMenu, type FilterGroup } from '../../components/FilterMenu'
-import { Logo } from '../../components/Logo'
 import { SearchBox } from '../../components/shelf/SearchBox'
 import { ToolRow } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
 import { allKinds, kindIcons } from './kinds'
 import { PlaceMark } from './MemoryGraph'
-import { type Choice, everywhere, fits } from './model'
+import { type Choice, everywhere, fits, writerOf, writers } from './model'
+import { useWriterName, WriterMark } from './Writer'
 
 /**
  * One line above the list: a search, all that can narrow it behind one button, and what can be done
@@ -36,7 +35,8 @@ export function MemoryFilters({
   /** What can be done with the memories. */
   children?: ReactNode
 }) {
-  const { t, fmt } = useI18n()
+  const { t, fmt } = useI18n(),
+    writerName = useWriterName()
   /** What the other choices leave. */
   const left = (free: Partial<Choice>) => list.filter((m) => fits(m, { ...choice, ...free }))
   /** One choice for each value that some memory has, with how many it would show. */
@@ -97,10 +97,10 @@ export function MemoryFilters({
       : []),
     group(
       'client',
-      t('memory.by_client'),
-      clients,
-      (m) => m.clients,
-      (id) => ({ name: names[id], mark: <Logo index={clients.indexOf(id)} /> }),
+      t('memory.writtenBy'),
+      writers,
+      (m) => [writerOf(m)],
+      (id) => ({ name: writerName(id), mark: <WriterMark of={id} /> }),
     ),
     // Where all are the same, there is nothing to choose.
   ].filter((g) => g.items.length > (g.id === 'sort' ? 0 : 1) || g.chosen)

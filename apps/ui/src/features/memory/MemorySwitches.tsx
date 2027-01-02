@@ -1,7 +1,7 @@
 import type { Memory } from '@fledgent/contracts'
 import { Share2, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
-import type { Ctx } from '../../app/context'
+import { useState, type ReactNode } from 'react'
+import type { AppCtx, Ctx } from '../../app/context'
 import { Toggle } from '../../components/Toggle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { connected } from '../../lib/agent'
@@ -60,6 +60,37 @@ export function MemorySwitches({
         flip={() => void tidy.set(!tidy.on)}
       >
         {tidy.on ? <TidyState id={ctx.a.id} open={showTidy} /> : <small>{t('memory.tidyAuto')}</small>}
+      </Switch>
+    </section>
+  )
+}
+
+/**
+ * One memory for all clients, for all projects at once. It is on when each of them has it, so it never
+ * says something else than their own switches.
+ */
+export function ShareEverywhere({ ctx }: { ctx: AppCtx }) {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const { agents } = ctx.db,
+    count = agents.filter((a) => a.sync?.share).length,
+    all = count === agents.length
+  if (!agents.length) return null
+  async function flip() {
+    setBusy(true)
+    // One that fails keeps none of the others from it.
+    for (const { id, version, sync } of agents)
+      if (!!sync?.share === all)
+        await ctx.remember({ op: 'syncShare', id, version, on: !all }, true).catch(ctx.fail)
+    setBusy(false)
+  }
+  return (
+    <section className="memAuto" aria-label={t('memory.share')}>
+      <Switch icon={Share2} name={t('memory.share')} on={all} busy={busy} flip={() => void flip()}>
+        <small>
+          {t('memory.shareCount', { count, total: agents.length })}{' '}
+          {t(all ? 'memory.shareKnown' : 'memory.shareAll')}
+        </small>
       </Switch>
     </section>
   )

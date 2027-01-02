@@ -5,9 +5,10 @@ import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names, ownText } from '../../lib/clients'
 
-/** Whether a client writes down by itself what it learns. */
-export function keeperState(k: MemoryKeeper, here: boolean) {
+/** Whether a client writes down by itself what it learns. `shares`: a project has one memory for all. */
+export function keeperState(k: MemoryKeeper, here: boolean, shares: boolean) {
   if (!here) return 'memory.keeperMissing'
+  if (shares) return 'memory.keeperShares'
   if (!clientFacts[k.client].memory.writes) return 'memory.keeperNone'
   return k.on ? 'memory.keeperOn' : 'memory.keeperOff'
 }
@@ -84,15 +85,18 @@ export function Keepers({
   list,
   count,
   here,
+  shares,
   chosen,
   open,
   shown,
 }: {
   list: MemoryKeeper[]
-  /** How many of the memories on this page each one knows. */
+  /** How many of the memories on this page each one has written. */
   count: Record<Client, number>
   /** The clients on this computer. */
   here: readonly Client[]
+  /** Here or in a project, all clients write to one memory. */
+  shares: boolean
   chosen?: Client
   open: (client: Client) => void
   shown: boolean
@@ -107,9 +111,11 @@ export function Keepers({
           mark={<Logo index={clients.indexOf(k.client)} />}
           name={names[k.client]}
           about={
-            here.includes(k.client)
-              ? (ownText(t, k.client, 'remembers') ?? t('memory.keeper'))
-              : t('memory.keeperMissing')
+            !here.includes(k.client)
+              ? t('memory.keeperMissing')
+              : shares
+                ? t('memory.keeperShares')
+                : (ownText(t, k.client, 'remembers') ?? t('memory.keeper'))
           }
           chosen={k.client === chosen}
           open={() => open(k.client)}

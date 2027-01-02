@@ -32,6 +32,8 @@ export function KeeperDetails({
   ctx,
   keeper: k,
   here,
+  shares,
+  wrote,
   places,
   chosen,
   pick,
@@ -42,6 +44,10 @@ export function KeeperDetails({
   keeper: MemoryKeeper
   /** Its program is on this computer. */
   here: boolean
+  /** All clients write to one memory. */
+  shares: boolean
+  /** So many of the memories on the page are from it. */
+  wrote: number
   places: MemoryPlace[]
   /** The place whose memories are shown. */
   chosen?: string
@@ -79,11 +85,12 @@ export function KeeperDetails({
             <Logo index={clients.indexOf(k.client)} />
           </span>
         }
-        kind={t(keeperState(k, here))}
+        kind={t(keeperState(k, here, shares))}
       >
         {name.client}
       </DetailsTitle>
       <p>{ownText(t, k.client, 'memory') ?? t('memory.keeperAbout', name)}</p>
+      {shares && here && <p>{t('memory.keeperTogether', name)}</p>}
       {memory.command && here && !k.on && (
         <Notice kind="warn">{t('memory.turnOn', { command: memory.command, ...name })}</Notice>
       )}
@@ -139,6 +146,7 @@ export function KeeperDetails({
       )}
       <Facts
         rows={[
+          [t('memory.keeperWrote'), fmt.number(wrote)],
           [t('memory.keeperCount'), fmt.number(k.count)],
           [t('memory.waits', name), k.waits > 0 && fmt.number(k.waits)],
           [t('memory.keeperSize'), sizeOf(fmt, k.bytes)],

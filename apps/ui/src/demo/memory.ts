@@ -42,6 +42,8 @@ export type Note = {
   /** Other words that it is found by. */
   search?: string
   clients: Client[]
+  /** The client that wrote it, when it is not the first of those. */
+  from?: Client
   at: number
   /** Codex has written it by itself. */
   own?: MemoryHow
@@ -66,6 +68,7 @@ export function shareMemory(id: string, on: boolean) {
   if (on) shared.add(id)
   else shared.delete(id)
 }
+const writerOf = (n: Note) => n.from ?? n.clients[0]!
 /** Who knows it. What a client keeps for itself is not shared. */
 const knownTo = (n: Note) =>
   n.member || (shared.has(n.place) && !n.own && !n.by) ? everybody : n.clients
@@ -85,11 +88,11 @@ let notes: Note[] = [
   note('demo-0', 'scroll', 'project', 0.6),
   note('demo-0', 'tests', 'feedback', 5, { clients: everybody }),
   note('demo-0', 'cursor', 'project', 7),
-  note('demo-0', 'status', 'project', 21, { clients: ['claude', 'codex'] }),
+  note('demo-0', 'status', 'project', 21, { clients: ['claude', 'codex'], from: 'codex' }),
   note('demo-0', 'flags', 'project', 31, { text: '{{memoryText.flags}} {{tidyText.flagsSays}}' }),
   note('demo-0', 'phone', 'project', 52),
-  note('demo-0', 'migrations', 'project', 77, { clients: ['claude', 'codex'] }),
-  note('demo-0', 'designs', 'reference', 98, { clients: everybody }),
+  note('demo-0', 'migrations', 'project', 77, { clients: ['claude', 'codex'], from: 'codex' }),
+  note('demo-0', 'designs', 'reference', 98, { clients: everybody, from: 'opencode' }),
   note('demo-0', 'small', 'feedback', 120, { text: '{{memoryText.small}} {{tidyText.smallSays}}' }),
   note('demo-0', 'checks', 'feedback', 150, { text: '{{memoryText.checks}} {{tidyText.links}}' }),
   note('demo-0', 'contract', 'project', 170, { clients: ['claude', 'codex'] }),
@@ -239,6 +242,7 @@ function card(n: Note): Memory {
     text: plain(n).slice(0, 260),
     hows: [...new Set(knownTo(n).map((c) => howOf(n, c)))],
     edits: !n.own,
+    ...(!n.mine && { from: writerOf(n) }),
     ...(knownTo(n).includes('claude') && n.place !== all && { reach: n.reach ?? 'start' }),
     ...{ by: n.by, mine: n.mine || undefined, waits: n.waits || undefined, member: n.member },
   }
@@ -399,7 +403,7 @@ export const sampleMemory = {
       links: [...new Set(links(n))].map(near),
       back: notes.filter((x) => links(x).includes(n)).map(near),
       missing: [...said(n.text).matchAll(named)].flatMap(([, x]) => (beside(n, x!) ? [] : [x!])),
-      session: n.mine ? null : [n.clients[0]!, n.id],
+      session: n.mine ? null : [writerOf(n), n.id],
     }
   },
   async session(client: Client, key?: string): Promise<StoredSession | null> {

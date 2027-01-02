@@ -484,6 +484,7 @@ impl Index {
                     text: item.gist.part.clone(),
                     at: item.at,
                     clients: item.clients.clone(),
+                    from: None,
                     hows: vec![item.how],
                     edits: item.edits(),
                     reach: None,
@@ -508,6 +509,7 @@ impl Index {
             cards[c].mark = mark.into();
         }
         for c in &mut cards {
+            c.from = self.items[c.items[0]].author().filter(|_| !c.mine);
             c.clients.sort_unstable();
             c.clients.dedup();
             c.hows.sort_unstable();

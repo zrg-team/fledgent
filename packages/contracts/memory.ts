@@ -126,7 +126,10 @@ export type Memory = {
   /** What it is about, or the start of its text. */
   text: string
   at: number
+  /** Who knows it. */
   clients: Client[]
+  /** The client that wrote it. Missing when the user did. */
+  from?: Client
   hows: MemoryHow[]
   /** Its client writes some of them again by itself, so they cannot be changed. */
   edits: boolean

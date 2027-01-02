@@ -1,11 +1,4 @@
-import {
-  clients,
-  type Client,
-  type Memory,
-  type MemoryKind,
-  type MemoryPage,
-  type View,
-} from '@fledgent/contracts'
+import type { Client, Memory, MemoryKind, MemoryPage, View } from '@fledgent/contracts'
 import { Folder } from 'lucide-react'
 import { useCallback, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bit } from '../../components/Bit'
@@ -13,16 +6,15 @@ import { GraphBoard, type Dot, type Frame, type Hub, type Picture } from '../../
 import { Graph } from '../../components/graph/Graph'
 import { ink, inksOf } from '../../components/graph/inks'
 import { degrees } from '../../components/graph/physics'
-import { Logo } from '../../components/Logo'
 import { useI18n } from '../../i18n/I18nProvider'
-import { names } from '../../lib/clients'
 import { useTheme } from '../../theme/store'
 import { AgentAvatar, useIsAgent } from '../agents/AgentAvatars'
 import { accentHue, clientHue, kindHues, placeHues } from './hues'
 import { allKinds, kindIcons } from './kinds'
 import { OwnerMark } from './MemberMemory'
-import { everyone, everywhere, isNew, ownerOf } from './model'
+import { everyone, everywhere, isNew, ownerOf, writerOf, writers, you, type Writer } from './model'
 import type { Owners } from './useOwners'
+import { useWriterName, WriterMark } from './Writer'
 
 /** What the memories are grouped by on the map. */
 export type By = 'place' | 'client' | 'kind' | 'member'
@@ -91,7 +83,8 @@ export function usePicture(
   figures: ReadonlyMap<string, string>,
   owners: Owners,
 ): MemoryPicture | undefined {
-  const { t, fmt } = useI18n()
+  const { t, fmt } = useI18n(),
+    writerName = useWriterName()
   const theme = useTheme()
   return useMemo(() => {
     if (!page) return
@@ -100,7 +93,7 @@ export function usePicture(
       by === 'place'
         ? [m.place]
         : by === 'client'
-          ? m.clients
+          ? [writerOf(m)]
           : by === 'member'
             ? [ownerOf(m)]
             : [m.kind]
@@ -108,7 +101,7 @@ export function usePicture(
     for (const m of page.list) for (const id of groupsOf(m)) count.set(id, (count.get(id) ?? 0) + 1)
     const order: readonly string[] =
       by === 'client'
-        ? clients
+        ? writers
         : by === 'kind'
           ? allKinds
           : by === 'member'
@@ -116,7 +109,7 @@ export function usePicture(
             : [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1))
     const nameOf = (id: string) =>
       by === 'client'
-        ? names[id as Client]
+        ? writerName(id as Writer)
         : by === 'kind'
           ? t(`memory.kind_${id as MemoryKind}`)
           : ((by === 'member' ? owners.names : places).get(id) ?? '')
@@ -133,7 +126,7 @@ export function usePicture(
       dyed = ids.filter((id) => id !== root),
       hues = chosen && placeHues(new Map(dyed.map((id) => [id, count.get(id) ?? 0])), chosen)
     const hueOf = (id: string) =>
-      id === root
+      id === root || id === you
         ? accentHue()
         : by === 'client'
           ? clientHue(id as Client)
@@ -203,7 +196,7 @@ export function MemoryGraph({
     if (by === 'client')
       return (
         <i data-client={of}>
-          <Logo index={clients.indexOf(of as Client)} />
+          <WriterMark of={of as Writer} />
         </i>
       )
     if (by === 'member') return <OwnerMark id={of} project={project} size={36} />

@@ -24,9 +24,21 @@ import { MemberActs } from './MemberActs'
 import { MemberMemory } from './MemberMemory'
 import { MemoryEditor, type Draft } from './MemoryEditor'
 import { MemoryText } from './MemoryText'
-import { able, below, inOrder, isCut, isLost, isStart, later, placeName, readerOf } from './model'
+import {
+  able,
+  below,
+  inOrder,
+  isCut,
+  isLost,
+  isStart,
+  later,
+  placeName,
+  readerOf,
+  writerOf,
+} from './model'
 import type { Made } from './tidy/model'
 import { Versions } from './tidy/Versions'
+import { useWriterName } from './Writer'
 
 /** What somebody has begun to write stays until it is saved or given up, also when the panel closes. */
 const drafts = new Map<string, Draft>()
@@ -67,7 +79,8 @@ export function MemoryDetails({
   next?: string
   close: () => void
 }) {
-  const { t, fmt } = useI18n()
+  const { t, fmt } = useI18n(),
+    writerName = useWriterName()
   const card = full.card!,
     place = full.place!,
     { ways, whole } = full
@@ -314,6 +327,7 @@ export function MemoryDetails({
         <h3>{t('memory.facts')}</h3>
         <Facts
           rows={[
+            [t('memory.writtenBy'), writerName(writerOf(card))],
             [t('memory.changed'), fmt.time(card.at)],
             [t('memory.searchField'), full.search],
             [t('memory.forPaths'), card.paths?.join(', ')],

@@ -11,7 +11,7 @@ import { MemoryGraph, type By, type Group, type MemoryPicture } from './MemoryGr
 /** With less room than this, the legend and the tools stand above the field and not beside it. */
 const roomy = 800
 
-/** The graph of the memories, and what floats on it: who knows them, a field and its tools. */
+/** The graph of the memories, and what floats on it: who wrote them, a field and its tools. */
 export function MemoryStage({
   board,
   drawn,
@@ -27,6 +27,7 @@ export function MemoryStage({
   top,
   count,
   keepers,
+  shares,
   keeper,
   openKeeper,
   children,
@@ -49,10 +50,12 @@ export function MemoryStage({
   under: boolean
   /** What stands at its top where that row has a place of its own. */
   top?: ReactNode
-  /** How many of the memories each agent knows. */
+  /** How many of the memories each agent has written. */
   count: Record<Client, number>
   /** Those that are on this computer or have left something here. */
   keepers: readonly Client[]
+  /** All of them write to one memory. */
+  shares: boolean
   /** The agent whose way to remember is open. */
   keeper?: Client
   openKeeper: (client: Client) => void
@@ -98,7 +101,9 @@ export function MemoryStage({
               <button
                 key={c}
                 data-client={c}
-                data-tip={ownText(t, c, 'remembers') ?? t('memory.keeper')}
+                data-tip={
+                  shares ? t('memory.keeperShares') : (ownText(t, c, 'remembers') ?? t('memory.keeper'))
+                }
                 aria-label={`${names[c]} · ${fmt.number(count[c])}`}
                 aria-current={c === keeper || undefined}
                 onClick={() => openKeeper(c)}

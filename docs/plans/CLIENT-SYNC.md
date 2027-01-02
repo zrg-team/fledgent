@@ -53,7 +53,7 @@ Each step can be used alone, and lands as soon as its tests pass.
 | **1** | **Shared memory** | | |
 | 1.1 | `share` for a project, the base folder, notes belong to all clients | `engines/memory` | Built |
 | 1.2 | Sessions start with the list of notes | `engines/memory`, `clients/profile.rs` | Built |
-| 1.3 | `freehand memory` to read, search and write | `command/memory.rs` | Built. [Not tried with a real Codex or OpenCode](#10-not-known-yet) |
+| 1.3 | `freehand memory` to read, search and write | `command/memory.rs` | Built. Real sessions of Codex and OpenCode have read and saved notes ([t-044](../../.tasks/t-044.md), 2 January 2027) |
 | 1.4 | The switch, in the contracts and on the page | `packages/contracts`, `apps/ui` | Built, in the **Memory** tab, on the **Overview** and under **Auto learn** |
 | 1.5 | What Fledgent told so far becomes notes | `engines/memory` | Built |
 | 1.6 | Memories for all projects leave the instruction files | `engines/memory` | Open. Follows [decision 3](#3-decisions) |
@@ -526,7 +526,7 @@ pub fn share(store: &Store, homes: &Homes, agent: &Agent, name: &str, from: &str
 
 | Question | If the answer is no |
 | --- | --- |
-| Do Codex and OpenCode read a note when a title fits, and save something on their own, but not too much? | Change the text in [What a session gets](#what-a-session-gets) |
+| Do Codex and OpenCode save enough on their own, but not too much? Both do save: 18 of 43 Codex sessions, and OpenCode in one trial (2 January 2027) | Change the text in [What a session gets](#what-a-session-gets) |
 | Can a Codex session without Freehand write a note? Its commands run in a sandbox | It only reads, and the page says so |
 | Does Claude Code read `@AGENTS.md` in a `CLAUDE.md` without asking? | **One file** says that it will ask once |
 | Which of two skills with the same name does OpenCode take? | The page says that it is not certain |

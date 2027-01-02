@@ -1,5 +1,5 @@
 //! What is asked and what is answered.
-use crate::text::hash;
+use crate::{clients::own, text::hash};
 use fledgent_clients::Client;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -239,8 +239,15 @@ impl Item {
     }
     /// The client that wrote it. None is the user, or nobody knows it.
     pub fn writer(&self) -> Option<Client> {
-        let own = || self.clients.first().copied().filter(|_| self.how != How::Note);
-        self.from.or_else(own).filter(|_| !self.mine)
+        let first = || self.clients.first().copied().filter(|_| self.how != How::Note);
+        self.from.or_else(first).filter(|_| !self.mine)
+    }
+    /// The same for the page. A note that nobody has signed is from a client that writes these files
+    /// itself, and a rule for all projects is from the user.
+    pub fn author(&self) -> Option<Client> {
+        let unsigned = || self.clients.iter().copied().find(|c| own(*c).notes());
+        let found = self.writer().or_else(unsigned);
+        found.filter(|_| !self.mine && self.how != How::Rule)
     }
     /// It stands in the list of notes itself.
     pub fn in_list(&self) -> bool {
@@ -308,6 +315,9 @@ pub struct Card {
     pub text: Str,
     pub at: i64,
     pub clients: Vec<Client>,
+    /// The client that wrote it. None is the user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<Client>,
     pub hows: Vec<How>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,

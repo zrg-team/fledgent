@@ -397,7 +397,7 @@ section + section > .memPart {
 .memRow:is(:hover, [data-lit], [aria-current]) > .tile {
   background: color-mix(in oklab, var(--k, var(--muted)) 24%, transparent);
 }
-/* What it says has the whole width, unless who knows it stands beside it. */
+/* What it says has the whole width, unless who wrote it stands beside it. */
 .memRow > small:last-child {
   grid-column: 2 / 4;
 }
@@ -486,7 +486,7 @@ section + section > .memPart {
   width: 15px;
   height: 15px;
 }
-.memKnown .clientLogo svg {
+.memKnown :is(.clientLogo svg, i > svg) {
   width: 14px;
   height: 14px;
   color: var(--muted);

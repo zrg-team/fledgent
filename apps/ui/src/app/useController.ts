@@ -529,7 +529,7 @@ export function useController() {
       return data.agents.find((x) => !known.has(x.id))!
     },
     // It has an answer of its own and changes no project, so nothing else has to wait for it.
-    async remember(r) {
+    async remember(r, quiet) {
       const { memory, ...data } = await ask(r)
       update(data)
       reread()
@@ -538,7 +538,7 @@ export function useController() {
         token = done.tokens ?? done.token
       const back = (r: MemoryRequest) => () => void ctx.remember(r).catch(ctx.fail)
       // What was running tells about its end itself.
-      if (r.op !== 'memoryStop')
+      if (r.op !== 'memoryStop' && !quiet)
         notices.add({
           op: r.op,
           topic: 'memory',

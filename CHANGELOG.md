@@ -34,6 +34,7 @@ Write them once, and every session that you start in Fledgent gets them, in ever
 - 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. It is the same in every client, and none of them asks you before each note.
 - 🔎 **See the memory of one member, or of several.** **Members** in **Memory** has the whole team with a search. You can also tell a member something, or share a note of it.
 - 🗂️ **Keep tasks out of more than Git.** This now also works with Jujutsu, Mercurial, SVN, Fossil, Breezy, Perforce and darcs. The menu says what each of them needs.
+- ✍️ **See who wrote each memory.** Codex and OpenCode write to the shared memory, too. **Memory** now shows the writer of each note, filters by it, and has one switch that shares memory in all projects.
 - 🌱 **Grown shows up to 64 project skills.** Fledgent warns you before skill 13. With more than 12 skills in one project, 0.21.0 cannot list any projects.
 - 📄 **Your instructions, rules and skills are also files.** Open their folder in **Project settings** to read or copy them. Keep editing in Fledgent: changes in the files do not count yet.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.

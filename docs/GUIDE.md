@@ -1018,7 +1018,7 @@ Open **Memory** in the main menu to see what your clients remember, in all proje
 
 The graph shows all of them and how they belong together. The panel beside it has the same memories as a list, the newest first, and what you open takes the place of the list until you go **Back to the list**. Pull the edge between both to make the list wider. In a narrow window, **List** and **Graph** switch between them.
 
-**Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project, member or client, or to what is **New this week**, and the graph follows.
+**Search memories** looks through the whole text and shows the best match first. A part of a word is enough, and accents do not matter. When only a few memories have all of your words, those with some of them are below, under **Close matches**. The button beside the field narrows the list down to one kind, project, member or writer, or to what is **New this week**, and the graph follows.
 
 Each client remembers in its own way. Select its name at the lower left of the graph, or under **How each client remembers** below the list, to see how it stores, and how much:
 
@@ -1029,6 +1029,7 @@ Each client remembers in its own way. Select its name at the lower left of the g
 | OpenCode | No memory of its own. Fledgent tells its sessions what you add | `~/.config/opencode/AGENTS.md`. Without this file it reads the `CLAUDE.md` of Claude Code |
 
 - **Add something.** Write a sentence into the field below the graph and press Enter. Fledgent guesses what it is about and shows how each client gets it. You can change both, and who should know it. Sessions know it from their next start, and Codex works it into its notebook later.
+- **See who wrote it.** The logo at the end of a row is the client that wrote the memory, or you. **Clients** groups the graph by writer. Who knows a memory is in the open memory, under **Who knows it**.
 - **Change, move or delete it.** Select a memory to open it. The arrow keys go on to the next one. **Who knows it** brings the same memory to another client. What Codex has written itself cannot be changed, so **Correct it** leaves a note for it. **Undo** takes back the last change, and what you delete stays under **Recently deleted** for 30 days.
 - **Search words** are other names for a memory, such as *mute, audio, âm thanh* for *The app never plays a sound*. A search finds it by these, too. Your clients write some for each new memory, **Optimize** [adds them to older ones](#optimize-memories), and you can change them where you change its text.
 - **To check**, in orange above the list, has the notes that Claude Code does not find, because neither its list nor another note leads to them. They are marked **Sessions don’t find it**. Select one, and then **Put it on the list**.
@@ -1040,7 +1041,7 @@ Fledgent never changes the `CLAUDE.md` or `AGENTS.md` of a repo for this.
 
 ### One memory for all clients
 
-At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, under your project on the **Map**, and under **Auto learn** at the top. While it is off and a client misses a memory, the tab and the **Map** say how many. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
+At first, each client only knows what it has kept itself. **One memory for all clients** changes that for a project: all of them then read and write the same notes. The switch is in the **Memory** tab of the project, under your project on the **Map**, and under **Auto learn** at the top. **Memory** in the main menu has one switch for all your projects at once. While it is off and a client misses a memory, the tab and the **Map** say how many. While you [add a project](#adding-a-project) it is part of **Stay in sync**. For a project from before, it is off until you turn it on.
 
 - **Which notes:** those that Claude Code keeps for this project. When it keeps none, because it is not installed or its memory is off, the project gets a folder in `~/.fledgent/memory/projects`.
 - **What a session gets:** a list of the most useful notes that its client does not know yet. It can read them, search in all of them, and write new ones. Each note says which client wrote it.

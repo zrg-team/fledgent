@@ -25,6 +25,8 @@ export function MemoryPanel({
   made,
   colors,
   here,
+  shares,
+  count,
   home,
   places,
   place,
@@ -42,6 +44,10 @@ export function MemoryPanel({
   colors?: ReadonlyMap<string, string>
   /** The clients on this computer. */
   here: readonly Client[]
+  /** All clients write to one memory. */
+  shares: boolean
+  /** How many of the memories each one has written. */
+  count: Record<Client, number>
   home?: MemoryHome
   /** Where a memory can count. */
   places: PlaceItem[]
@@ -76,6 +82,8 @@ export function MemoryPanel({
         ctx={ctx}
         keeper={keeper}
         here={here.includes(keeper.client)}
+        shares={shares}
+        wrote={count[keeper.client]}
         places={[...home.places, home.all]}
         chosen={place}
         pick={pickPlace}
