@@ -403,6 +403,10 @@ fn both_have_changed_a_file() {
     let clash = |outside: &str, here: &str| {
         let text = h.text(&a, "rules.md").replace("Second rule", outside);
         h.put(&a, "rules.md", &text);
+        // File and app timestamps have millisecond precision. Both writes can share a tick.
+        let file = fs::File::options().write(true).open(h.at(&a, "files/rules.md")).unwrap();
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(1_700_000_000)).unwrap();
+        drop(file);
         h.change(&a, |x| {
             let rule = x.policy.rules.iter_mut().find(|rule| rule.text == "Second rule").unwrap();
             *rule = note(here);
@@ -410,17 +414,24 @@ fn both_have_changed_a_file() {
         assert_eq!(said(&h.store.differences(&a.id).unwrap()), [("rules.md", 0, "both")]);
         let both = h.store.clashes(&a.id).unwrap().remove(0);
         assert_eq!((&*both.parts[0].theirs, &*both.parts[0].ours), (outside, here));
-        assert!(both.ours_at >= both.theirs_at && both.theirs_at > 0.0);
+        assert_eq!(both.theirs_at, 1_700_000_000_000.0);
+        assert!(both.ours_at > both.theirs_at);
         let now = h.texts_of(&a);
         assert!(now.contains(&outside.to_owned()) && now.contains(&here.to_owned()), "{now:?}");
     };
     let back = || h.store.commit(&a.id, |x| h.store.rollback(x)).unwrap();
-    for (keep, stays, goes) in [
-        (Keep::File, "Second by hand", "Second by the app"),
-        (Keep::App, "Second by the app", "Second by hand"),
-        (Keep::Newer, "Second by the app", "Second by hand"),
+    for (keep, tied, stays, goes) in [
+        (Keep::File, false, "Second by hand", "Second by the app"),
+        (Keep::App, false, "Second by the app", "Second by hand"),
+        (Keep::Newer, false, "Second by the app", "Second by hand"),
+        (Keep::Newer, true, "Second by hand", "Second by the app"),
     ] {
         clash("Second by hand", "Second by the app");
+        if tied {
+            let mut both = h.store.clashes(&a.id).unwrap().remove(0);
+            both.theirs_at = both.ours_at;
+            h.store.write_clashes(&a.id, &both).unwrap();
+        }
         h.store.decide_files(&a.id, None, keep).unwrap();
         let (now, text) = (h.texts_of(&a), h.text(&a, "rules.md"));
         assert!(now.contains(&stays.to_owned()) && !now.contains(&goes.to_owned()), "{now:?}");
