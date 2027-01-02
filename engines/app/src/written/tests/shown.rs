@@ -50,6 +50,19 @@ fn a_change_from_outside_is_shown_and_can_be_taken_back() {
     h.store.undo_edit(&a.id, "skills/cake/SKILL.md").unwrap();
     assert!(fs::metadata(h.at(&a, "files/skills/cake")).is_err());
 
+    // The text from before is only there for a day, also when nobody edits anything after that.
+    h.put(&a, "rules.md", "- Only this rule\n");
+    h.look(&a);
+    let count = || -> i64 {
+        let sql = "SELECT count(*) FROM project_edits";
+        h.store.sql(sql).unwrap().query_row([], |r| r.get(0)).unwrap()
+    };
+    h.store.settle_files().unwrap();
+    assert_eq!(count(), 1);
+    h.store.sql("UPDATE project_edits SET at=at-90000000").unwrap().execute([]).unwrap();
+    h.store.settle_files().unwrap();
+    assert_eq!(count(), 0);
+
     // Somebody puts the old text back by hand, so nothing has changed.
     h.put(&a, "instructions.md", "Something else.\n");
     h.look(&a);

@@ -144,7 +144,7 @@ impl Store {
         before: Option<&str>,
         after: Option<&str>,
     ) -> Res<()> {
-        self.sql("DELETE FROM project_edits WHERE at<?")?.execute([now() - RECENT])?;
+        self.forget_old_edits()?;
         let sql = "SELECT before FROM project_edits WHERE agent=? AND file=? AND now IS ?";
         let first = self
             .sql(sql)?
@@ -163,6 +163,11 @@ impl Store {
             first,
             after
         ])?;
+        Ok(())
+    }
+    /// The texts from before are only there for Undo.
+    pub(super) fn forget_old_edits(&self) -> Res<()> {
+        self.sql("DELETE FROM project_edits WHERE at<?")?.execute([now() - RECENT])?;
         Ok(())
     }
     /// Files that come with their project are no change that anybody has to hear about.

@@ -125,7 +125,7 @@ Select **Save** to keep your choices for this project. **Reset** followed by **S
    - **From documents.** Select **Add** in the **Documents** card and choose what was found in your project, or other files and folders. See [Learning from documents](#learning-from-documents).
    - **Test** lets a client you are signed in to solve short tasks with and without the skill. If the answers get better, your project gets it. The test usually takes 5 to 15 calls and has no limit unless you set one. You can open other pages meanwhile, or stop it at any time.
    - **Publish** is the button for a rule. It is one sentence that every session starts with, so it has no test. Open its row to see where it is from, or to dismiss it.
-3. Select **Run agent**, choose a client and select **Start session**. The session opens in the app, on the **Sessions** tab of the project. The first start also saves the profile of the project in the repo.
+3. Select **Run agent**, choose a client and select **Start session**. The session opens in the app, on the **Sessions** tab of the project.
 
 To let all of this happen without asking, see [Learning automatically](#learning-automatically).
 
@@ -168,7 +168,10 @@ Each client knows something else about your project. So Fledgent compares them f
    | **Message each other** | [Messages between sessions](#messages-between-sessions): an agent tells another session what it needs to know | Off |
 
    **Name, icon and client** changes how the project looks and which client is suggested first.
-6. **Finish setup** saves all of it at once. None of your files changes. Fledgent adds one small file for each client to the folder, its [profile](#files-added-to-your-repo). The last page shows what each client is told, and **Show me around** leads through the project.
+6. **Choose where its files go.** Instructions, rules and skills become files that you can edit with any program. They are in the project and shared with it, in the project but not in source control, or managed by Fledgent, so that your folder gets no new file. In a folder with source control, the second answer is chosen at first. Tick **Tasks** to put the [tasks](#tasks-and-runs) in the same place. **Show them** lists every file before it is written. See [Instructions, rules and skills as files](#instructions-rules-and-skills-as-files).
+
+   If somebody has shared such files with the project already, Fledgent asks whether to use them, and shows their text before.
+7. **Finish setup** saves all of it at once. None of your own files changes. The last page shows what each client is told, and **Show me around** leads through the project.
 
 **Finish later** saves only the project. A button on its **Overview** brings you back to where you were.
 
@@ -464,14 +467,14 @@ To see only the sessions of one team member, you can also open **Team**. The car
 
 ### Tasks and runs
 
-Turn on **Tasks** when you create a project or open a folder. For an existing project, click the dimmed **Tasks** icon in the header, choose the **Task folder** and select **Turn on Tasks**. The board opens at once. The same switch and folder are in **Project settings**, where a change saves immediately.
+Tick **Tasks** in the last step of [adding a project](#adding-a-project), and they go where its other files are. For an existing project, click the dimmed **Tasks** icon in the header, choose the **Task folder** and select **Turn on Tasks**. The board opens at once. The same switch and folder are in **Project settings**, where a change saves immediately.
 
 - **In this project** puts each task in a Markdown file such as `.tasks/t-001.md`. You decide what to commit. Review the file first, since it can include linked session titles and IDs.
-- **Excluded from source control** keeps tasks, board settings and images in the same `.tasks/` folder. Agents can still edit the files. Open the menu to see whether Fledgent can verify the exclusion.
-- **Fledgent’s private folder** keeps files outside the project in Fledgent’s data folder under `tasks/<project-key>/`.
+- **In this project, not in source control** keeps tasks, board settings and images in the same `.tasks/` folder. Agents can still edit the files. Open the menu to see whether Fledgent can verify the exclusion.
+- **Managed by Fledgent** keeps files outside the project in Fledgent’s data folder under `tasks/<project-key>/`.
 - **Choose another folder** opens the desktop folder picker. Choose a separate folder for each project.
 
-**Excluded from source control** works with the system that your project is in. Fledgent adds a rule, and the system itself has to confirm it before the choice is saved. If your project is in two systems, both get a rule.
+**In this project, not in source control** works with the system that your project is in. Fledgent adds a rule, and the system itself has to confirm it before the choice is saved. If your project is in two systems, both get a rule.
 
 | Your project is in | The rule is in | What you need |
 | --- | --- | --- |
@@ -482,9 +485,9 @@ Turn on **Tasks** when you create a project or open a folder. For an existing pr
 | SVN, Breezy | Your own settings. It counts for all your projects with this system, so Fledgent asks first | Its command line program |
 | TFVC, Unity Version Control | `.tasks/.tfignore`, `ignore.conf`. The second can be shared, so Fledgent asks first | Its command line program. These two were never tried with a real project |
 
-The menu says what each system needs. Another system, or files in `.tasks/` that are followed already, make the option unavailable. Choose **Fledgent’s private folder** then.
+The menu says what each system needs. Another system, or files in `.tasks/` that are followed already, make the option unavailable. Choose **Managed by Fledgent** then.
 
-This is the default when you enable Tasks while creating a Git project. Turning Tasks off or choosing a different folder keeps the rule while there are tasks in `.tasks/`. Selecting **In this project** again removes only what Fledgent added.
+A project that has a place for its other files suggests the same one for its tasks. Turning Tasks off or choosing a different folder keeps the rule while there are tasks in `.tasks/`. Selecting **In this project** again removes only what Fledgent added.
 
 Fledgent checks again before writing tasks or adding images. Changing folders leaves existing files in place.
 
@@ -689,8 +692,8 @@ Sessions that you started elsewhere, such as in your own terminal or in VS Code,
 
 Open the **…** menu on the card of a project under **Projects** and choose **Delete project**. Fledgent asks first and tells you what goes:
 
-- **Goes:** what Fledgent keeps about the project, which is its rules, skills, settings and history, and the profile files it wrote into the folder, unless you edited them. Its sessions and its website that run in Fledgent end.
-- **Stays:** the folder with all your files, and the conversations that your clients saved. If you add the folder again, the project can learn from them again.
+- **Goes:** what Fledgent keeps about the project, which is its settings, its history and what it has learned without sharing it, and the profile files it wrote into the folder, unless you edited them or they are shared. The instructions, rules and skills that Fledgent managed stay in `~/.fledgent/removed/` for 30 days. Its sessions and its website that run in Fledgent end.
+- **Stays:** the folder with all your files, also its `.fledgent/`, and the conversations that your clients saved. If you add the folder again, the project can learn from them again.
 
 While Fledgent works on a project, for example while it tests a skill, stop that first.
 
@@ -839,7 +842,9 @@ A project that you added before version 0.17.0 keeps what it had until you chang
 
 ## Files added to your repo
 
-For a project named `shop`:
+Fledgent writes into a project only what you choose: its [instructions, rules and skills](#instructions-rules-and-skills-as-files), its [tasks](#tasks-and-runs), and skills and apps that you install there.
+
+When you choose **In this project**, each client also gets a small profile, so that it knows the project without Fledgent. For a project named `shop`:
 
 | Client | File |
 | --- | --- |
@@ -847,23 +852,25 @@ For a project named `shop`:
 | Codex | `.agents/skills/shop/SKILL.md` |
 | OpenCode | `.opencode/agents/shop.md` |
 
+Such a profile is made from the files of the project and follows them. It names no session, no ID and no full path. With another choice there is none, and sessions that you start in Fledgent get everything as before. A profile that an older version has written stays until you choose a place.
+
 **Profile out of date** in **Your clients** means the instructions Fledgent would write have changed since it saved that file. This can happen after a Fledgent update. Select **Update** to refresh one profile. The client program stays the same.
 
 To refresh all outdated profiles for this project, open **Auto learn** and turn on **Auto-update client profiles** under **New sessions**. It checks now, when Fledgent opens and during automatic session scans. It skips files you edited or removed. The switch starts off. Turning it off leaves the usual updates in place when you change project instructions or start a session.
 
-When you enable Tasks and choose either project option, task files also appear under `.tasks/`. See [Tasks and runs](#tasks-and-runs).
-
-Fledgent never commits for you. Review the diff first, because a profile can contain private conventions and local paths.
+Fledgent never commits for you. Review the diff first, because these files can contain private conventions.
 
 ### Instructions, rules and skills as files
 
-Fledgent keeps the instructions, rules and skills of each project as files. **Project settings** opens their folder, and `fledgent files` names it. You choose where they are:
+Fledgent keeps the instructions, rules and skills of each project as files. **Project settings → Project files** shows them and opens their folder, and `fledgent files` names it. You choose where they are when you add the project, and can change it there at any time:
 
 | | Where | Who has them |
 | --- | --- | --- |
-| **Managed by Fledgent** | `~/.fledgent/projects/<id>/files/` | Only you, on this computer. Every project starts like this |
+| **Managed by Fledgent** | `~/.fledgent/projects/<id>/files/` | Only you, on this computer. A project from before this choice starts like this |
 | **In this project** | `.fledgent/` in the project folder | Everybody who gets the project from source control, and your other computers |
 | **In this project, not in source control** | `.fledgent/` in the project folder | Only you. Fledgent adds the rule that leaves the folder out, and takes it back when you choose something else |
+
+Before anything moves, the page lists the files, who can read them afterwards, and every line that looks like a key. In a terminal:
 
 ```bash
 fledgent files use project --plan   # shows the files and what is in the way, and changes nothing
@@ -871,18 +878,18 @@ fledgent files use project
 fledgent init --files project       # for a new project
 ```
 
-- **On a second computer,** get the project from source control and add its folder with `--files project`. It has the same instructions, rules and skills.
+- **On a second computer,** get the project from source control and add its folder. The setup shows what is in the files and asks whether to use them. In a terminal, `--files project` is the yes. It has the same instructions, rules and skills.
 - **Nothing is committed for you.** Files that were shared once stay in the history of your source control, also when you choose another place later.
-- **Keys stay here.** Before others can see a file, Fledgent looks for passwords and keys and names the line. Take the key out, or say with `--no-key` and the ID from `--plan` that it is none. The search knows common forms and can miss one, so read the files before you share them.
-- **What Fledgent learns by itself** is used at once. In a project that others share, it stays on this computer until you give it to them with `fledgent files share`.
-- **Another branch, or a drive that is not connected?** Everything stays in use without the folder, and nothing is deleted. `fledgent files restore` writes the files again.
+- **Keys stay here.** Before others can see a file, Fledgent looks for passwords and keys and names the line. Take the key out, or select **It is not a key**. In a terminal that is `--no-key` with the ID from `--plan`. The search knows common forms and can miss one, so read the files before you share them.
+- **What Fledgent learns by itself** is used at once. In a project that others share, it stays on this computer until you select **Share** in **Project files** or run `fledgent files share`.
+- **Another branch, or a drive that is not connected?** Everything stays in use without the folder, and nothing is deleted. **Restore** or `fledgent files restore` writes the files again.
 
 They work the same in all three places:
 
 - **Read and copy them without Fledgent.** They are Markdown and JSON.
-- **Edit them with any program.** Your next session has the change. It is in **History**, and you can undo it like every other step.
-- **A mistake stops nothing.** When a file can not be read, its last good text stays in use. **Project settings** shows the file and the line, and **Write again** repairs it. What was in it is kept in `kept/` beside the files.
-- **Changed here and there?** Different lines are joined. When you and Fledgent have changed the same text, both stay in the file until you delete one, or run `fledgent files keep newer`.
+- **Edit them with any program.** Your next session has the change. For a day, **Project files** shows what has changed, with **Undo**. Later it is in **History** like every other step.
+- **A mistake stops nothing.** When a file can not be read, its last good text stays in use. **Project files** shows the file and the line, and **Restore** repairs it. What was in it is kept in `kept/` beside the files.
+- **Changed here and there?** Different lines are joined. When you and Fledgent have changed the same text, both are kept and **Compare** shows them. Use one of them, or settle all at once with one rule, such as the newer one. `fledgent files keep newer` does the same.
 - **Deleting means deleting.** An empty `rules.md` is a project without rules, and a skill goes with its file. Without the whole folder nothing is lost. Fledgent writes its own folder again by itself, and one in your project when you ask for it.
 
 When Fledgent starts to use your files, it first copies its database to `~/.fledgent/backup/`. After you delete a project, the files that Fledgent managed are in `~/.fledgent/removed/`. Both stay for 30 days. A `.fledgent/` folder in a project stays there.

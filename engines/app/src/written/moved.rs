@@ -93,6 +93,8 @@ impl Store {
     }
     /// Deletes what has been kept for 30 days, and copies that nobody has finished.
     pub(super) fn clear_old(&self) {
+        // The next start tries again.
+        let _ = self.forget_old_edits();
         let old = |name: &str| day(name).is_some_and(|day| today() - day > KEPT);
         for (folder, whole) in [("backup", true), ("removed", false)] {
             let Ok(all) = fs::read_dir(Path::new(&self.dir).join(folder)) else { continue };
