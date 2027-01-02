@@ -1,6 +1,7 @@
 import { appOf } from '@fledgent/contracts'
 import { useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../../app/context'
+import { projectHost } from '../../services/host'
 import { AppPage } from './AppPage'
 import { Gallery, type Search } from './Gallery'
 
@@ -21,7 +22,9 @@ export function Apps({ ctx, open }: { ctx: Ctx; open: (id: string) => void }) {
       search={search}
       change={change}
       last={last.current}
-      open={(id) => ctx.go('apps', id)}
+      open={(id) =>
+        projectHost?.clientSetup?.installed ? ctx.installClient({ app: id }) : ctx.go('apps', id)
+      }
     />
   )
 }

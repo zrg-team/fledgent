@@ -1369,7 +1369,7 @@ test('a deleted task leaves no link behind, and a changed one asks again', { tim
   const dir = 'atlas-demo/.tasks/'
   const seed = (n, title, extra = '') =>
     w.put(dir + 't-00' + n + '.md', '---\ntype: task\ntitle: ' + title + '\n' + extra + '---\n')
-  const file = seed(1, 'Team feature', 'x-fledgent-related: [t-004.md]\n')
+  let file = seed(1, 'Team feature', 'x-fledgent-related: [t-004.md]\n')
   const child = seed(2, 'Draw the icons', 'x-fledgent-parent: t-001.md\n')
   const next = seed(3, 'Announce the team', 'x-fledgent-needs: [t-001.md]\n')
   seed(4, 'Release plan')
@@ -1428,6 +1428,25 @@ test('a deleted task leaves no link behind, and a changed one asks again', { tim
   await b('Refresh files').click()
   assert.equal(await l('[data-card]').count(), 3)
   await b('Run', '[data-card="t-003.md"]').waitFor()
+
+  // Right from a card, on the board and in the list. The task that is open beside it stays.
+  for (const [view, n, title] of [['Board', 3, 'Announce the team'], ['List', 2, 'Draw the icons']]) {
+    await b(view, '.ftToolbar').click()
+    file = { 2: child, 3: next }[n]
+    const card = l('[data-card="t-00' + n + '.md"]')
+    const quick = card.getByRole('button', { name: 'Delete task · ' + title })
+    await p.mouse.move(0, 0)
+    assert.equal(await quick.evaluate((x) => getComputedStyle(x).opacity), '0')
+    await card.hover()
+    assert.equal(await quick.evaluate((x) => getComputedStyle(x).opacity), '1')
+    await quick.click()
+    const sure = l('dialog[aria-label="Delete “' + title + '”?"]')
+    await sure.getByRole('button', { name: 'Delete task' }).click()
+    await card.waitFor({ state: 'detached' })
+    await sure.waitFor({ state: 'detached' })
+    assert(!fs.existsSync(file))
+    await l('.ftPanel h1').getByText('Release plan').waitFor()
+  }
   assert.deepEqual(errors, [])
 })
 

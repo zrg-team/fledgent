@@ -1,3 +1,4 @@
+import { attachRelay } from './relay.mjs'
 import { createServer } from 'node:http'
 import { createReadStream, statSync } from 'node:fs'
 import path from 'node:path'
@@ -48,5 +49,5 @@ export function server(dir = 'trial/web/site') {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 4173)
-  server().listen(port, '127.0.0.1', () => console.log('http://127.0.0.1:' + port))
+  attachRelay(server()).listen(port, '127.0.0.1', () => console.log('http://127.0.0.1:' + port))
 }

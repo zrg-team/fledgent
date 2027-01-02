@@ -379,20 +379,23 @@ export function useTaskEditor(w: Work, options: Options) {
               : tr('tasks.newRun')}
         </button>
       </footer>
-      {deleting === current.name && (
-        <DeleteTask
-          w={w}
-          task={current}
-          done={() => {
-            // Back to the task that led here, as the link above would do.
-            const left = history.filter((name) => tasks.get(name))
-            pick(left.at(-1) ?? '')
-            trail(left.slice(0, -1))
-          }}
-          close={() => askDelete('')}
-        />
-      )}
     </aside>
+  )
+  const leaving = tasks.get(deleting)
+  const confirm = leaving && (
+    <DeleteTask
+      w={w}
+      task={leaving}
+      done={() => {
+        const left = history.filter((name) => tasks.get(name))
+        // From a card, another task can be open beside the board. That one stays.
+        if (selected !== leaving.name) return trail(left)
+        // Back to the task that led here, as the link above would do.
+        pick(left.at(-1) ?? '')
+        trail(left.slice(0, -1))
+      }}
+      close={() => askDelete('')}
+    />
   )
   return {
     current,
@@ -412,6 +415,8 @@ export function useTaskEditor(w: Work, options: Options) {
     manager,
     launch,
     panel,
+    askDelete,
+    confirm,
   }
 }
 
@@ -420,7 +425,7 @@ type SessionPanel = { ctx: Ctx; name: string; run: Run; close: () => void }
 /** Follow links between tasks without leaving the session. */
 export function SessionTaskPanel({ ctx, name, run, close }: SessionPanel) {
   const w = useWork(ctx, ctx.a.id)
-  const { panel, current } = useTaskEditor(w, {
+  const { panel, confirm, current } = useTaskEditor(w, {
     beside: { name, run, close },
     manage: (task, session) => ctx.openTasks(w.id, 'manage/' + task.name + '/' + (session?.id ?? '')),
     map: (task) => ctx.openTasks(w.id, 'map/' + task.name),
@@ -442,5 +447,10 @@ export function SessionTaskPanel({ ctx, name, run, close }: SessionPanel) {
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [close])
-  return panel
+  return (
+    <>
+      {panel}
+      {confirm}
+    </>
+  )
 }

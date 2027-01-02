@@ -6,6 +6,7 @@ import { ToolButton } from '../../components/shelf/ToolRow'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useMachine } from '../../lib/useMachine'
 import { tokensOf } from './model'
+import { useAppClient } from './useAppClient'
 import { UsedApp } from './UsedApp'
 
 /** The apps of one agent: ask for a result, see whether everything is in place, change them. */
@@ -13,6 +14,7 @@ export function AgentApps({ ctx }: { ctx: Ctx }) {
   const { t } = useI18n()
   const { machine, looking, look } = useMachine()
   const [opened, open] = useState<string>()
+  const login = useAppClient(ctx, { agent: ctx.a.id })
   const uses = ctx.a.policy.apps ?? []
   const tokens = uses.reduce((n, use) => n + tokensOf(use.brief), 0)
   return (
@@ -29,11 +31,13 @@ export function AgentApps({ ctx }: { ctx: Ctx }) {
           <ToolButton icon={Plus} name={t('apps.addApp')} onClick={() => ctx.go('apps')} />
         </PageBar>
       )}
+      {!!uses.length && login}
       {uses.map((use) => (
         <UsedApp
           key={use.id}
           ctx={ctx}
           use={use}
+          canRequest={!login}
           machine={machine}
           looking={looking}
           look={look}

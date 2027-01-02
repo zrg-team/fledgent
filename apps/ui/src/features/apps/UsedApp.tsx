@@ -15,6 +15,7 @@ import { Request } from './Request'
 export function UsedApp({
   ctx,
   use,
+  canRequest,
   machine,
   looking,
   look,
@@ -23,6 +24,7 @@ export function UsedApp({
 }: {
   ctx: Ctx
   use: AppUse
+  canRequest: boolean
   machine?: Machine
   looking: boolean
   look: () => void
@@ -72,7 +74,7 @@ export function UsedApp({
         </button>
       </header>
       <div className="usedBody">
-        <Request ctx={ctx} a={a} app={app?.id} task={task} write={write} />
+        {canRequest && <Request ctx={ctx} a={a} app={app?.id} task={task} write={write} />}
         <div className="usedParts">
           {problems.length > 0 && (
             <>

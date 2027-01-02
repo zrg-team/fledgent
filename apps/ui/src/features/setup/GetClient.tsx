@@ -9,6 +9,7 @@ import { Terminal } from '../../components/Terminal'
 import { useI18n } from '../../i18n/I18nProvider'
 import { names, ownText } from '../../lib/clients'
 import { useSteady } from '../../lib/useSteady'
+import { projectHost, type AppSetup } from '../../services/host'
 import { isSignedIn, machineInfo, signInLine, terminal } from '../../services/api'
 
 /** What can be set up: each client with the accounts that work with it. */
@@ -17,12 +18,15 @@ const offered = every.flatMap((client) => {
   return get ? get.services.map((x) => ({ ...x, client, get, key: client + ':' + x.id })) : []
 })
 type Account = (typeof offered)[number]
-export const installers = [...new Set(offered.map((x) => x.client))]
+const available = [...new Set(offered.map((x) => x.client))]
+export function installers() {
+  return projectHost ? [projectHost.setupClient] : available
+}
 /**
  * What goes on: the installer runs, the user signs in with a terminal of their own or with one on this
  * page, or the client is asked whether they are.
  */
-type Step = 'install' | 'own' | 'signIn' | 'check'
+type Step = 'connect' | 'install' | 'own' | 'signIn' | 'check'
 /** Each time the program of the client starts, so it is not asked all the time. */
 const again = 4000
 
@@ -48,32 +52,47 @@ const Out = ({ to, children }: { to: string; children: string }) => (
  */
 export function GetClient({
   only,
+  returnTo,
+  connected,
+  offline,
   windows,
   copy,
   done,
   skip,
 }: {
   only?: Client
+  returnTo?: AppSetup
+  connected?: boolean
+  offline?: () => void
   windows: boolean
   copy: (text: string) => void
   /** It is installed, and somebody is signed in unless they want to do that later. */
   done: (client: Client) => void
   skip: () => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const managed = projectHost?.clientSetup
+  const supported = projectHost?.setupClient
+  const Connection = managed?.Connection
   // On a project, returning from the browser must not pick up another installed client.
   const accounts = only ? offered.filter((x) => x.client === only) : offered
-  const first = accounts.find((x) => x.get.first) ?? accounts[0]!
+  const first =
+    accounts.find((x) => x.client === supported) ?? accounts.find((x) => x.get.first) ?? accounts[0]!
   const [chosen, choose] = useState<Account>(first),
-    [step, go] = useState<Step>(),
+    [step, go] = useState<Step | undefined>(
+      managed?.installed ? (connected ? 'connect' : 'install') : undefined,
+    ),
     [shown, show] = useState<string>(),
     [line, write] = useState<string>(),
     [failed, fail] = useState<'install' | 'signIn'>(),
     [problem, say] = useState<Text>('')
   /** The terminal that runs now. Nobody would see it after this page, so it ends with it. */
   const open = useRef<string>(undefined),
+    pending = useRef<AbortController>(undefined),
     alive = useRef(true)
   const drop = () => {
+    pending.current?.abort()
+    pending.current = undefined
     const id = open.current
     open.current = undefined
     if (id) void terminal.close(id).catch(() => {})
@@ -93,13 +112,17 @@ export function GetClient({
     say('')
     go(next)
     drop()
+    show(undefined)
+    const attempt = new AbortController()
+    pending.current = attempt
     try {
       const id = await terminal.get({ client, ...(next === 'signIn' && { service }) })
       // The page was left in the meantime.
-      if (!alive.current) return void terminal.close(id).catch(() => {})
+      if (attempt.signal.aborted) return void terminal.close(id).catch(() => {})
       open.current = id
       show(id)
     } catch (e) {
+      if (attempt.signal.aborted) return
       say(toText(e))
       fail(next)
     }
@@ -129,6 +152,7 @@ export function GetClient({
   }
   const now = useSteady({
     take,
+    signIn: () => run('signIn', chosen),
     async find() {
       const { clients } = await machineInfo()
       return [chosen, ...accounts].find((x) => clients[x.client])
@@ -136,8 +160,27 @@ export function GetClient({
     signed: () => isSignedIn(chosen.client),
     done: () => done(chosen.client),
   })
+  // Only the selection that restarted this workspace has already been confirmed.
+  // A new setup always shows the connection step, even with a saved account.
   useEffect(() => {
-    if (step && step !== 'own') return
+    if (!managed || step !== 'connect') return
+    let current = true
+    const saved = !managed.usesAccount
+      ? Promise.resolve(true)
+      : returnTo && 'settings' in returnTo
+        ? Promise.resolve(false)
+        : now.signed().catch(() => false)
+    void saved.then((signed) => {
+      if (!current) return
+      if (signed) now.done()
+      else void now.signIn()
+    })
+    return () => {
+      current = false
+    }
+  }, [step, managed, now, returnTo])
+  useEffect(() => {
+    if (managed || (step && step !== 'own')) return
     let gone = false,
       asks = false,
       missed = false,
@@ -181,6 +224,7 @@ export function GetClient({
       if (was === 'install' && !(await machineInfo()).clients[client]) return fail('install')
       go('check')
       const signed = await isSignedIn(client)
+      if (signed && managed) await managed.sync()
       if (!alive.current || id !== open.current) return
       if (signed) return done(client)
       // Right after installing, this is simply what comes next.
@@ -188,7 +232,7 @@ export function GetClient({
       go('signIn')
       fail('signIn')
     } catch (e) {
-      if (!alive.current) return
+      if (!alive.current || id !== open.current) return
       say(toText(e))
       go(was)
       fail(was === 'install' ? 'install' : 'signIn')
@@ -213,7 +257,11 @@ export function GetClient({
         <div className="obTools" role="group" aria-label={t('setup.getTitle')}>
           {accounts.map((x) => (
             <div key={x.key} data-client={x.client}>
-              <button aria-pressed={chosen.key === x.key} onClick={() => choose(x)}>
+              <button
+                disabled={!!managed && x.client !== supported}
+                aria-pressed={chosen.key === x.key}
+                onClick={() => choose(x)}
+              >
                 <i>
                   <Mark paths={x.get.mark} />
                 </i>
@@ -224,25 +272,34 @@ export function GetClient({
                   ))}
                   {x.name ? t('setup.getPlan', { service: x.name }) : t('setup.getMany')}
                 </span>
-                <small>{ownText(t, x.client, `get_${x.id}`)}</small>
+                <small>
+                  {managed && x.client !== supported
+                    ? managed.desktopOnly(locale)
+                    : ownText(t, x.client, `get_${x.id}`)}
+                </small>
               </button>
               <Out to={x.get.page}>{new URL(x.get.page).host}</Out>
             </div>
           ))}
         </div>
-        <div className="obRuns" key={chosen.key}>
-          <p>
-            {t('setup.getRuns', { client: names[chosen.client] })}{' '}
-            {t(windows && chosen.get.bash ? 'setup.getRunsBash' : 'setup.getRunsSelf')}
-            <Out to={chosen.get.site}>{t('setup.getDocs')}</Out>
-          </p>
-          <CopyLine text={chosen.get.install[windows ? 'windows' : 'unix']} copy={copy} />
-        </div>
+        {!managed && (
+          <div className="obRuns" key={chosen.key}>
+            <p>
+              {t('setup.getRuns', { client: names[chosen.client] })}{' '}
+              {t(windows && chosen.get.bash ? 'setup.getRunsBash' : 'setup.getRunsSelf')}
+              <Out to={chosen.get.site}>{t('setup.getDocs')}</Out>
+            </p>
+            <CopyLine text={chosen.get.install[windows ? 'windows' : 'unix']} copy={copy} />
+          </div>
+        )}
         <div className="obActs">
           <button className="btn ghost obLarge" onClick={skip}>
-            {t(only ? 'common.cancel' : 'setup.getSkip')}
+            {t(only || managed ? 'common.cancel' : 'setup.getSkip')}
           </button>
-          <button className="btn primary obLarge" onClick={() => void run('install', chosen)}>
+          <button
+            className="btn primary obLarge"
+            onClick={() => (managed ? go('install') : void run('install', chosen))}
+          >
             {t('setup.getSetUp', { client: names[chosen.client] })}
             <ArrowRight />
           </button>
@@ -265,7 +322,7 @@ export function GetClient({
       <header className="obHead">
         <h1>
           {t(
-            failed === 'install'
+            failed === 'install' || (managed && installs)
               ? 'setup.getInstall'
               : installs
                 ? 'setup.getInstalling'
@@ -273,7 +330,7 @@ export function GetClient({
             { client: names[client] },
           )}
         </h1>
-        {failed !== 'install' && (
+        {failed !== 'install' && !(managed && installs) && (
           <p>
             {installs
               ? t('setup.getInstallingSub')
@@ -290,11 +347,25 @@ export function GetClient({
             data-s={x.done ? 'done' : x.now ? 'now' : undefined}
             aria-current={x.now ? 'step' : undefined}
           >
-            {x.done ? <Check /> : x.now && !failed ? <LoaderCircle className="spin" /> : <i />}
+            {x.done ? (
+              <Check />
+            ) : x.now && !failed && !(managed && installs) ? (
+              <LoaderCircle className="spin" />
+            ) : (
+              <i />
+            )}
             {x.text}
           </li>
         ))}
       </ol>
+      {Connection && installs && (
+        <Connection
+          returnTo={returnTo}
+          connected={() => go('connect')}
+          offline={offline}
+          change={() => go(undefined)}
+        />
+      )}
       {own && line && (
         <div className="obRuns">
           <p>
@@ -314,55 +385,61 @@ export function GetClient({
           ended={() => void ended(shown, chosen)}
         />
       )}
-      <div className="obGetEnd" role="status">
-        {failed || problem ? (
-          <Notice kind="warn">
-            {problem
-              ? translateText(problem, t)
-              : t(failed === 'install' ? 'setup.getNotInstalled' : 'setup.getNotSignedIn', {
-                  client: names[client],
-                })}
-          </Notice>
-        ) : (
-          (own || step === 'check') && <p>{t(own ? 'setup.getWaiting' : 'setup.getChecking')}</p>
-        )}
-      </div>
-      <div className="obActs">
-        {(failed || installs) && (
-          <button
-            className="btn ghost obLarge"
-            onClick={() => {
-              drop()
-              show(undefined)
-              say('')
-              go(undefined)
-              fail(undefined)
-            }}
-          >
-            {t('setup.getChange')}
-          </button>
-        )}
-        {!installs && (
-          <button className="btn ghost obLarge" onClick={() => done(client)}>
-            {t('setup.getLater')}
-          </button>
-        )}
-        {own && (
-          <button className="btn obLarge" onClick={() => void run('signIn', chosen)}>
-            {t('setup.getHere')}
-          </button>
-        )}
-        {step === 'signIn' && (
-          <button className="btn ghost obLarge" onClick={() => void outside(chosen)}>
-            {t('setup.getOwn')}
-          </button>
-        )}
-        {failed && (
-          <button className="btn primary obLarge" onClick={() => void run(failed, chosen)}>
-            {t('setup.getAgain')}
-          </button>
-        )}
-      </div>
+      {!(Connection && installs) && (
+        <div className="obGetEnd" role="status">
+          {failed || problem ? (
+            <Notice kind="warn">
+              {problem
+                ? translateText(problem, t)
+                : t(failed === 'install' ? 'setup.getNotInstalled' : 'setup.getNotSignedIn', {
+                    client: names[client],
+                  })}
+            </Notice>
+          ) : (
+            (own || step === 'check' || step === 'connect') && (
+              <p>{t(own ? 'setup.getWaiting' : 'setup.getChecking')}</p>
+            )
+          )}
+        </div>
+      )}
+      {!(Connection && installs) && (
+        <div className="obActs">
+          {(failed || installs || (managed && step === 'signIn')) && (
+            <button
+              className="btn ghost obLarge"
+              onClick={() => {
+                drop()
+                show(undefined)
+                say('')
+                go(managed ? 'install' : undefined)
+                fail(undefined)
+              }}
+            >
+              {t('setup.getChange')}
+            </button>
+          )}
+          {!managed && !installs && (
+            <button className="btn ghost obLarge" onClick={() => done(client)}>
+              {t('setup.getLater')}
+            </button>
+          )}
+          {own && (
+            <button className="btn obLarge" onClick={() => void run('signIn', chosen)}>
+              {t('setup.getHere')}
+            </button>
+          )}
+          {!managed && step === 'signIn' && (
+            <button className="btn ghost obLarge" onClick={() => void outside(chosen)}>
+              {t('setup.getOwn')}
+            </button>
+          )}
+          {failed && (
+            <button className="btn primary obLarge" onClick={() => void run(failed, chosen)}>
+              {t('setup.getAgain')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

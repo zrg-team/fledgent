@@ -1,3 +1,4 @@
+import { projectHost, type AppSetup } from '../../services/host'
 import { clients as every, type Client, type TaskLocation } from '@fledgent/contracts'
 import { languages } from '@fledgent/i18n'
 import { ArrowLeft, X } from 'lucide-react'
@@ -40,12 +41,18 @@ import { World, type Show } from './World'
 export function Setup({
   ctx,
   back,
+  returnTo,
+  connected,
+  clientReady,
   error,
   close,
 }: {
   ctx: AppCtx
   /** A project whose setup is not finished. */
   back?: string
+  returnTo?: AppSetup
+  connected?: boolean
+  clientReady: () => void
   error: ReactNode
   close: () => void
 }) {
@@ -65,10 +72,10 @@ export function Setup({
     [show, setShow] = useState<Show>({ away: true }),
     [busy, wait] = useState(false),
     /** A client is installed first. Unknown until the computer was looked at. */
-    [getting, get] = useState<boolean>(),
+    [getting, get] = useState<boolean | undefined>(projectHost?.clientSetup ? true : undefined),
     [got, have] = useState<Client>()
   useEffect(() => {
-    if (machine && !old) get((first) => first ?? !machine.client)
+    if (machine && !old) get((first) => first ?? !(machine.client || projectHost?.setupClient))
   }, [machine, old])
   const rest = useRest(),
     lone = useLone(plan?.from ?? empty)
@@ -76,9 +83,10 @@ export function Setup({
     here = clientsHere({ available: machine?.clients }),
     known = plan?.from.clients.length ? plan.from.clients : here,
     // Whoever has none yet installs one later.
-    clients: readonly Client[] = known.length ? known : every
+    clients: readonly Client[] = projectHost ? [projectHost.setupClient] : known.length ? known : every
   // Who has worked there most is signed in for sure.
-  const client = plan?.client ?? plan?.from.known[0] ?? machine?.client ?? clients[0]!
+  const client =
+    plan?.client ?? projectHost?.setupClient ?? plan?.from.known[0] ?? machine?.client ?? clients[0]!
   const place = agents.findIndex((a) => a.id === made),
     index = place < 0 ? agents.length : place
 
@@ -340,14 +348,18 @@ export function Setup({
           <div className="obMain">
             {step === 'folder' && !back && getting && (
               <GetClient
+                returnTo={returnTo}
+                connected={connected}
+                offline={!returnTo && !projectHost?.clientSetup?.installed ? () => get(false) : undefined}
                 windows={machine?.platform === 'windows'}
                 copy={ctx.copy}
                 done={(client) => {
+                  if (returnTo) return clientReady()
                   have(client)
                   get(false)
                   lookAround()
                 }}
-                skip={() => get(false)}
+                skip={projectHost ? close : () => get(false)}
               />
             )}
             {step === 'folder' && !back && !getting && (

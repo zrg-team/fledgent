@@ -9,6 +9,7 @@ import type {
   StoredSession,
   View,
 } from '@fledgent/contracts'
+import type { AppSetup } from '../services/host'
 import type { Text } from '@fledgent/i18n'
 import type { Notices } from '../features/notices/useNotices'
 import type { Outside } from '../features/terminals/useOutside'
@@ -115,6 +116,9 @@ export type AppCtx = {
   /** `tab` opens one part of a page that has several. */
   go: (page: Page, tab?: string) => void
   tab: string
+  /** The app example selected before reconnecting. Cleared on navigation. */
+  appExample?: string
+  appClientReady?: boolean
   /** Sends a request of any kind. The answer says whether it worked. */
   submit: (r: Request) => Promise<boolean>
   /** Makes a project and stays on the page. Throws what went wrong. */
@@ -156,11 +160,11 @@ export type AppCtx = {
   /** Shows a session that has ended: in its project, or else on the page for all. */
   openStored: (session: StoredSession, agent: string | null) => void
   editIcon: (id: string) => void
-  /** Opens a project, without a page on the one that its type begins with. */
-  openProject: (agent: string, page?: AgentPage) => void
+  /** Opens a project on the page that its type begins with. */
+  openProject: (agent: string) => void
   openTasks: (agent: string, tab: string) => void
   /** Leads to where the first client of this computer is installed. */
-  installClient: () => void
+  installClient: (returnTo?: AppSetup) => void
   /** Goes on with the setup of a project that was left for later. */
   finishSetup: (agent: string) => void
   /** Shows what an agent has made. */

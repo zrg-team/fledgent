@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Search,
   SquareTerminal,
+  Trash2,
 } from 'lucide-react'
 import type { LiveSession } from '@fledgent/contracts'
 import type { Ctx } from '../../app/context'
@@ -94,6 +95,7 @@ function TaskCard({
   pick,
   change,
   addChild,
+  remove,
   review,
   pending,
   selected,
@@ -104,6 +106,8 @@ function TaskCard({
   pick: () => void
   change: Change
   addChild: () => void
+  /** Asks first. */
+  remove: () => void
   review?: () => void
   pending: Pending[]
   selected: boolean
@@ -213,6 +217,14 @@ function TaskCard({
             </span>
           </>
         )}
+      </button>
+      <button
+        className="ftQuickDelete"
+        aria-label={tr('tasks.deleteTask') + ' · ' + t.title}
+        data-tip={tr('tasks.deleteTask')}
+        onClick={remove}
+      >
+        <Trash2 />
       </button>
       {!list && !!pending.length && <TaskQuestions ctx={w.ctx} pending={pending} />}
       <div className="ftCardFoot">
@@ -628,6 +640,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
                           pick={() => pick(t.name)}
                           change={(patch) => update(t, patch)}
                           addChild={() => pick(t.name, { addChild: true })}
+                          remove={() => editor.askDelete(t.name)}
                         />
                       )
                     })}
@@ -683,6 +696,7 @@ export function Tasks({ ctx, sessions }: { ctx: Ctx; sessions?: LiveSession[] })
         ) : (
           editor.panel
         ))}
+      {editor.confirm}
       {newTask && (
         <NewTask
           w={w}

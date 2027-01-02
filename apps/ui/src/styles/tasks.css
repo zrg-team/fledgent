@@ -409,6 +409,7 @@
   box-shadow: 0 2px 3px rgb(0 0 0 / calc(7% * var(--depth)));
 }
 .ftCard {
+  position: relative;
   margin-bottom: 10px;
 }
 .ftCard:hover,
@@ -1930,20 +1931,36 @@ input.ftAdd:focus {
   flex: none;
   margin-left: 4px;
 }
-.ftCardFoot .ftQuickChild {
+.ftCardFoot .ftQuickChild,
+.ftQuickDelete {
   flex: none;
-  margin-left: auto;
   border-radius: 6px;
   color: var(--muted);
   padding: 4px;
   margin-block: -4px;
 }
+.ftCardFoot .ftQuickChild {
+  margin-left: auto;
+}
 .ftCardFoot .ftQuickChild:hover {
   color: var(--accent);
   background: var(--hover);
 }
+.ftQuickDelete {
+  display: inline-flex;
+}
+/* In the free space beside the priority, so that nothing on the card has to make room. */
+.ftCard > .ftQuickDelete {
+  position: absolute;
+  top: 13px;
+  right: 34px;
+}
+.ftQuickDelete:hover {
+  color: var(--danger);
+  background: var(--hover);
+}
 @media (hover: hover) {
-  :is(.ftCard, .ftEntry):not(:hover, :focus-within) .ftQuickChild {
+  :is(.ftCard, .ftEntry):not(:hover, :focus-within) :is(.ftQuickChild, .ftQuickDelete) {
     opacity: 0;
   }
 }

@@ -38,11 +38,10 @@ export function Projects({
           </button>
           <button className="btn primary" onClick={add}>
             <Plus />
-            {t(projectHost ? 'projects.importCopy' : 'app.addAgent')}
+            {t('app.addAgent')}
           </button>
         </div>
       </Heading>
-      {projectHost && <projectHost.Status />}
       <div className="projectGrid">
         {ready
           ? agents.map((a) => (
@@ -65,7 +64,7 @@ export function Projects({
           <i>
             <FolderPlus />
           </i>
-          <b>{t(projectHost ? 'projects.importCopy' : 'app.addAgent')}</b>
+          <b>{t('app.addAgent')}</b>
           <small>{t('projects.addHint')}</small>
         </button>
       </div>

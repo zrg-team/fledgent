@@ -1,3 +1,4 @@
+import { projectHost } from '../../services/host'
 import { ExternalLink } from 'lucide-react'
 import type { Ctx } from '../../app/context'
 import { Heading } from '../../components/Heading'
@@ -28,6 +29,7 @@ export function AppSettings({ ctx }: { ctx: Ctx }) {
           </Setting>
         )}
       </section>
+      {projectHost && <projectHost.Settings signIn={() => ctx.installClient({ settings: true })} />}
       <section className="card pad">
         <UpdateSettings />
         <Setting title={t('settings.aboutMe')} body={t('settings.creator', { author })}>

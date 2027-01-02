@@ -35,7 +35,7 @@ export function ClientMenu({ ctx, at, close }: Props & { at: RefObject<HTMLButto
           {a.scan.totals[c] > 0 && <small>{t('common.sessions', { count: a.scan.totals[c] })}</small>}
         </button>
       ))}
-      {installers
+      {installers()
         .filter((c) => !isHere(a, c))
         .map((c) => (
           <button key={c} role="menuitem" disabled={ctx.working} onClick={() => choose(c)}>

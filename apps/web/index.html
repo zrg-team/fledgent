@@ -4,16 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Fledgent</title>
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
     <link rel="stylesheet" href="./app.css" />
   </head>
   <body>
     <div id="root"></div>
-    <div id="webBoot" role="status">
-      <strong>Fledgent</strong>
-      <p></p>
-      <progress max="100"></progress>
-      <button hidden class="btn primary"></button>
-      <button hidden class="btn"></button>
+    <div id="webBoot">
+      <div class="bootContent">
+        <div class="bootArt" aria-hidden="true">
+          <img src="./bit.svg" width="96" height="96" alt="" />
+          <i></i><i></i><i></i>
+        </div>
+        <strong>Fledgent</strong>
+        <div class="bootStatus">
+          <p id="bootLabel" role="status"></p>
+          <span aria-hidden="true"></span>
+        </div>
+        <progress max="100" aria-labelledby="bootLabel"></progress>
+        <small></small>
+        <div class="bootActions">
+          <button hidden class="btn primary"></button>
+          <button hidden class="btn"></button>
+          <a hidden class="btn" href="?storage=idb"></a>
+        </div>
+      </div>
     </div>
     <script type="module" src="./app.js"></script>
   </body>
