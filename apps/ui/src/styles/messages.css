@@ -147,9 +147,27 @@ b.msPeek {
   color: var(--muted);
   font-weight: 500;
 }
+/* The name and the icon after it are one button, which leads to the session. */
 button.msEnd:hover .cut {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.msGo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.msGo svg {
+  width: 15px;
+  height: 15px;
+}
+button.msEnd:hover .msGo {
+  background: var(--hov);
+  color: var(--accent);
 }
 :is(.msEnd, .msHead) > svg {
   flex: none;
@@ -312,10 +330,6 @@ button.msEnd:hover .cut {
 }
 .msSaid .msHead :is(b, .msTitle) {
   font-size: 12.5px;
-}
-.msHead > .msTitle:not(.msAgent ~ *) {
-  color: var(--ink);
-  font-weight: 600;
 }
 .msNone {
   display: grid;

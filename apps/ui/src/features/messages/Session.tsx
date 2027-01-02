@@ -1,7 +1,12 @@
-import { clients, type MessageEnd } from '@fledgent/contracts'
+import { clients, type MessageEnd, type SessionMessage } from '@fledgent/contracts'
+import { LoaderCircle, SquareTerminal } from 'lucide-react'
+import { useState } from 'react'
 import type { AppCtx } from '../../app/context'
 import { Logo } from '../../components/Logo'
+import { useI18n } from '../../i18n/I18nProvider'
 import { names } from '../../lib/clients'
+import { letters, memory } from '../../services/api'
+import { openSession } from '../search/open'
 import { MemberIcon } from '../team/MemberIcon'
 import { useTeam } from '../team/store'
 import { nameOf } from '../terminals/model'
@@ -47,18 +52,50 @@ export function Who({ ctx, of, agent }: Props) {
   )
 }
 
-/** The name of a session, which leads to it. */
-export function SessionLink({ ctx, of, agent }: Props) {
-  const session = sessionOf(ctx, of),
-    inside = <Who {...{ ctx, of, agent }} />
-  const about = sayOf(ctx, of) + ' · ' + names[of.client]
-  return session ? (
-    <button className="msEnd" title={about} onClick={() => ctx.openTerminal(session.id)}>
+/**
+ * The name of a session, which leads to it: to the end of its conversation, or to the place of the
+ * message `m` there.
+ */
+export function SessionLink({ ctx, of, agent, m }: Props & { m?: SessionMessage }) {
+  const { t } = useI18n()
+  const [asking, ask] = useState(false)
+  const session = sessionOf(ctx, of)
+  async function show() {
+    if (!m && session) return ctx.openTerminal(session.id)
+    ask(true)
+    try {
+      const { session: kept, hit } = m
+        ? await letters.place(m.id, of === m.from ? 'from' : 'to')
+        : { session: await memory.session(of.client, of.key!), hit: undefined }
+      if (kept) openSession({ ctx }, kept, '', hit)
+      else if (session) ctx.openTerminal(session.id)
+      else return ctx.flash({ say: (t) => t('messages.noSession') })
+      if (m && !hit) ctx.flash({ say: (t) => t('messages.noPlace') })
+    } catch (e) {
+      ctx.fail(e)
+    } finally {
+      ask(false)
+    }
+  }
+  const inside = <Who {...{ ctx, of, agent }} />,
+    about = sayOf(ctx, of) + ' · ' + names[of.client]
+  // One that has never begun a conversation has nothing to show once its terminal is gone.
+  if (!session && !of.key)
+    return (
+      <span className="msEnd" title={about}>
+        {inside}
+      </span>
+    )
+  return (
+    <button
+      className="msEnd"
+      title={t(m ? 'messages.openPlace' : 'messages.openSession') + '\n' + about}
+      aria-busy={asking || undefined}
+      disabled={asking}
+      onClick={() => void show()}
+    >
       {inside}
+      <span className="msGo">{asking ? <LoaderCircle className="turning" /> : <SquareTerminal />}</span>
     </button>
-  ) : (
-    <span className="msEnd" title={about}>
-      {inside}
-    </span>
   )
 }

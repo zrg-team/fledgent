@@ -1,5 +1,8 @@
 //! What the page asks about messages, and what the user decides there.
-use super::{rouse, End, State, Why};
+use super::{
+    place::{place, Side},
+    rouse, End, State, Why,
+};
 use crate::{
     fault,
     fault::Res,
@@ -29,6 +32,11 @@ pub enum MessageAsk {
     MessageText {
         id: String,
     },
+    /// Where it is in the conversation of the session that sent or got it.
+    MessagePlace {
+        id: String,
+        side: Side,
+    },
     /// Its sender may send as many again.
     MessageAllow {
         id: String,
@@ -53,6 +61,9 @@ impl Service {
                 return Ok(serde_json::to_value(look)?);
             }
             MessageAsk::MessageText { id } => return Ok(found(&id)?.text.into()),
+            MessageAsk::MessagePlace { id, side } => {
+                return Ok(serde_json::to_value(place(self, &found(&id)?, side)?)?);
+            }
             MessageAsk::MessageAllow { id } => {
                 let m = found(&id)?;
                 store.allow_more(&m.agent, &m.from.terminal)?;

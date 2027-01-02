@@ -67,6 +67,47 @@ test('sessions of all clients write to each other and answer', { timeout: 240000
   assert.deepEqual(await w.ask({ op: 'messageList', seen: mark }), { mark })
 })
 
+test('a message leads to its place in both conversations', { timeout: 240000 }, async (t) => {
+  const w = await project(t)
+  const all = {}
+  for (const client of Object.keys(clients)) all[client] = await w.open(client, 'I am ' + client)
+  const place = (m, side) => w.ask({ op: 'messagePlace', id: m.id, side })
+  /** The rows of a conversation around a place, as the page asks for them to scroll there. */
+  const shown = async ({ client, key }, { place, id, kind }) => {
+    const at = { place, side: 'near' }
+    const { rows } = await w.ask({ op: 'terminalView', client, key, from: 0, at })
+    return rows.find((row) => row.id === id && row.kind === kind)
+  }
+  const names = Object.keys(all)
+  for (const [i, from] of names.entries()) {
+    const to = names[(i + 1) % names.length]
+    const text = `Lỗi of ${from}: it's the field\n"status" & more`
+    await w.sendAsAgent(all[from], all[to], text)
+    // The same words again a little later, and a command that only speaks of sending.
+    await w.sendAsAgent(all[from], all[to], text + ' again')
+    await w.sendAsAgent(all[from], all[to], 'From a file', `cat note.txt | xargs freehand send ${to}`)
+    for (const [n, said] of [text, text + ' again', 'From a file'].entries()) {
+      const m = await w.message(said, 'delivered')
+      const sent = await place(m, 'from'),
+        got = await place(m, 'to')
+      assert.deepEqual([sent.session.client, sent.session.key], [from, m.from.key])
+      assert.deepEqual([got.session.client, got.session.key], [to, m.to.key])
+      const command = await shown(sent.session, sent.hit)
+      const whole = command.label + (command.detail ?? '')
+      assert.match(whole, n === 2 ? /cat note\.txt/ : /send .*Lỗi of/s, whole)
+      assert.equal(whole.includes('again'), n === 1, whole)
+      const row = await shown(got.session, got.hit)
+      assert.deepEqual([row.message, row.text], [m.id, said])
+    }
+  }
+  // Without the command in its log, the session is all that can be shown.
+  const quiet = await w.open('claude', 'I am quiet')
+  await w.send(quiet, all.codex, 'Nobody saw me send it')
+  const m = await w.message('Nobody saw me send it', 'delivered')
+  const { session, hit } = await place(m, 'from')
+  assert.deepEqual([session.key, hit], [m.from.key, undefined])
+})
+
 test('two sessions of one client in one folder are told apart', { timeout: 180000 }, async (t) => {
   const w = await project(t)
   const from = await w.open('claude', 'I am first')

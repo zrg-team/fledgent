@@ -188,6 +188,32 @@ export const tables = {
 }
 
 export const clients = { claude: withInbox, codex: withQueue, opencode: withKeys }
+/** How each of them writes down a command that its agent runs. The stand-ins run none by themselves. */
+const ran = {
+  claude(file, key, command, at) {
+    const dir = file('claude/projects')
+    const log = fs.readdirSync(dir).map((name) => path.join(dir, name, key + '.jsonl'))
+    const content = [{ type: 'tool_use', id: 'run-' + at, name: 'Bash', input: { command } }]
+    const row = { type: 'assistant', timestamp: new Date(at).toISOString(), message: { content } }
+    fs.appendFileSync(log.find(fs.existsSync), JSON.stringify(row) + '\n')
+  },
+  codex(file, key, command, at) {
+    const input = `const r = await tools.exec_command({cmd:${JSON.stringify(command)}});\ntext(r.output)`
+    const payload = { type: 'custom_tool_call', name: 'exec', call_id: 'run-' + at, input }
+    const row = { timestamp: new Date(at).toISOString(), type: 'response_item', payload }
+    fs.appendFileSync(file(`codex/sessions/rollout-${key}.jsonl`), JSON.stringify(row) + '\n')
+  },
+  opencode(file, key, command, at) {
+    const db = new DatabaseSync(file('opencode.db'))
+    db.exec('PRAGMA busy_timeout=5000')
+    const state = { status: 'completed', input: { command }, output: 'Delivered' }
+    const data = JSON.stringify({ content: [{ type: 'tool', tool: 'bash', state }] })
+    db.prepare('INSERT INTO session_message VALUES(?,?,?,?,?,?,?)').run(
+      ...['run-' + at, key, 'assistant', at, at, at, data],
+    )
+    db.close()
+  },
+}
 /** A project with the real app around these clients. The user has turned messages on, or not. */
 export async function project(t, on = true) {
   const w = await home(t, clients, files)
@@ -234,6 +260,16 @@ export async function project(t, on = true) {
     does,
     turns,
     send: (from, to, text) => does(from, 'send', to.slice(0, 8), text),
+    /** The same, and the client of the sender has the command in its log, like a real one. */
+    async sendAsAgent(from, to, text, command = `freehand send ${to.slice(0, 8)} '${text}'`) {
+      const look = async () => (await w.ask({ op: 'terminalList' })).find((x) => x.id === from)
+      const { client, resume } = await until(async () => {
+        const x = await look()
+        return x?.resume && x
+      }, 'the session to have an ID')
+      ran[client](file, resume, command, Date.now())
+      return does(from, 'send', to.slice(0, 8), text)
+    },
     /** Opens a session and waits until it is free. */
     async open(client, task, member) {
       const terminal = await w.ask({ op: 'terminalStart', agent: id, client, task, member })

@@ -73,7 +73,12 @@ export function MessageStrip({ ctx, x }: Props) {
               <li key={m.id}>
                 <div className="msHead">
                   <Way className="msWay" aria-label={t(sent ? 'messages.to' : 'messages.from')} />
-                  <SessionLink ctx={ctx} of={sent ? m.to : m.from} agent={x.agent} />
+                  <SessionLink
+                    {...{ ctx, agent: x.agent }}
+                    of={sent ? m.to : m.from}
+                    // It is not there before it has arrived.
+                    m={!sent || m.state === 'delivered' ? m : undefined}
+                  />
                   <Ago since={m.at} />
                 </div>
                 <MessageText m={m} />

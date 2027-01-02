@@ -77,6 +77,10 @@ impl Search {
         let none = || Matches { hits: RawValue::from_string("[]".into()).unwrap(), count: 0.0 };
         Ok(found.map_or_else(none, |x| Matches { hits: x.hits, count: x.count }))
     }
+    /// The same rows, for somebody who chooses among them. The newest is the first.
+    pub fn hits(&self, app: &Service, q: &Find) -> Res<Vec<Value>> {
+        Ok(serde_json::from_str(self.one(app, q)?.hits.get())?)
+    }
     pub fn all(
         &self,
         app: &Arc<Service>,

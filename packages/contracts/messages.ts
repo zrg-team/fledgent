@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { Client } from './clients'
+import type { StoredSession } from './storage'
+import type { Hit } from './terminal'
 
 /** A session cannot be allowed fewer, and with more nobody would notice the limit. */
 export const mostMessages = 1000
@@ -20,6 +22,8 @@ export const MessageAsk = z.discriminatedUnion('op', [
     .strict(),
   /** The whole text of one that was cut. */
   z.object({ op: z.literal('messageText'), id }).strict(),
+  /** Where it is in the conversation of the session that sent it (`from`) or got it (`to`). */
+  z.object({ op: z.literal('messagePlace'), id, side: z.enum(['from', 'to']) }).strict(),
   /** Its sender may send as many again as the limit says. */
   z.object({ op: z.literal('messageAllow'), id }).strict(),
   /** Takes one away that has not gone in. */
@@ -70,4 +74,6 @@ export type SessionMessage = {
 }
 /** Newest first. Without `messages` nothing has changed. */
 export type MessageLook = { mark: number; messages?: SessionMessage[]; more?: boolean }
-export type MessageReply = MessageLook | string | { terminal: string } | null
+/** No session: it is no longer on the disk. No hit: the conversation does not have the message. */
+export type MessagePlace = { session?: StoredSession; hit?: Hit }
+export type MessageReply = MessageLook | MessagePlace | string | { terminal: string } | null

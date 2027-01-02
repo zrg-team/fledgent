@@ -3,6 +3,7 @@
 //! as that one is free, see `post.rs`. It never counts as the word of the user. Only sessions in
 //! terminals of the app take part, and only while the user has turned this on for the project.
 pub mod ask;
+mod place;
 mod post;
 mod rows;
 #[cfg(test)]

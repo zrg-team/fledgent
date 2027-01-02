@@ -239,9 +239,13 @@ impl Found {
             if question.is_some_and(|id| !is_of(&row, id)) {
                 continue;
             }
+            // The ID of a message leads to it, and nobody reads that in its text.
+            let named = matches!(&row.part, Part::Message { message, .. } if *message == q.text);
             let Some((kind, text)) = said(row.part, q) else { continue };
             let marked = matches!(kind, "ask" | "say");
-            let Some((text, marks)) = words.hit(&text, marked) else { continue };
+            let hit =
+                if named { Words::new("").hit(&text, marked) } else { words.hit(&text, marked) };
+            let Some((text, marks)) = hit else { continue };
             self.count += 1;
             self.hits.push(Hit { id: row.id, place: row.place, at: row.at, kind, text, marks });
         }
@@ -499,6 +503,23 @@ mod tests {
                 many[hit.place as usize..].starts_with("{\"message")
                     || many[hit.place as usize..].starts_with("{\"type")
             );
+        }
+        // A message of another session is found by what it says, and by its ID.
+        let message = concat!(
+            "[Message from another session, m-00000000a1]\nFrom: \"Page\" (Codex), session 3f9a\n",
+            "Which fields does it need?\n[End of message m-00000000a1]\nTo write back: answer"
+        );
+        let line = serde_json::json!({ "type": "user", "message": { "content": message } });
+        fs::write(
+            home.join("projects/-x/b.jsonl"),
+            say("About m-00000000a1") + &line.to_string() + "\n",
+        )
+        .unwrap();
+        for text in ["m-00000000a1", "which FIELDS"] {
+            let found = &find(&ask(&home, text, false, 9))[0];
+            let hit = found.hits.iter().find(|hit| hit.kind == "message").unwrap();
+            assert_eq!(hit.text, "Which fields does it need?");
+            assert_eq!(hit.marks.is_empty(), text.starts_with("m-"));
         }
         assert!(find(&ask(&home, "  ", true, 9)).is_empty());
         fs::remove_dir_all(home).unwrap();

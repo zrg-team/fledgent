@@ -171,7 +171,7 @@ function Said({ ctx, talk }: { ctx: Ctx; talk: Talk }) {
         return (
           <li key={m.id} data-side={begun ? 'left' : 'right'} data-ask={asks(m) || undefined}>
             <div className="msHead">
-              <Who ctx={ctx} of={m.from} agent={m.agent} />
+              <SessionLink ctx={ctx} of={m.from} agent={m.agent} m={m} />
               <Ago since={m.at} />
             </div>
             <MessageText m={m} />

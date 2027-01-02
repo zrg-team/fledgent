@@ -21,7 +21,7 @@ mod search;
 mod sessions;
 pub mod setup;
 mod source;
-mod storage;
+pub(crate) mod storage;
 pub mod sync;
 #[cfg(test)]
 mod tests;
@@ -205,7 +205,7 @@ pub struct Service {
     sessions: Sessions,
     pub(crate) storage: Storage,
     pub memory: memory::Memory,
-    search: Search,
+    pub search: Search,
     finds: find::Finds,
     moves: Moves,
     previews: Previews,

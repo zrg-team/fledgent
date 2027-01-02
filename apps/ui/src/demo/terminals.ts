@@ -22,6 +22,7 @@ import { AppError, createTranslator, matchLocale } from '@fledgent/i18n'
 import { sampleGet } from './get'
 import { sampleLive, stopSample } from './live'
 import { localizeSample } from './localize'
+import { messageRows, opening } from './messages'
 import { sampleKinds, sampleShells } from './shells'
 import { dropRun, dropRuns, listedRuns, pageOfRun, stopRun } from './runs'
 import { sampleStorage, storedSession } from './storage'
@@ -184,14 +185,14 @@ const rowsOf = (n: number): ViewRow[] =>
 /** The leading session of the sample has started over once, after its first search. */
 const compactAt = 4
 /** It is as long as this at the moment. */
-const long = () => Math.min(61, 7 + Math.floor((Date.now() - born) / pace))
+const long = () => Math.min(61, opening + Math.floor((Date.now() - born) / pace))
 /** Every session has its own conversation. It grows while the session works, or when somebody writes. */
 const said = new Map<string, { rows: ViewRow[][]; next: number }>()
 function talkOf(key: string, first?: string, state?: string, last?: string) {
   const all = said.get(key) ?? { rows: [], next: 0 }
   said.set(key, all)
   const grows = !state || state === 'working'
-  const until = grows ? long() : 7
+  const until = grows ? long() : opening
   while (all.next < until) {
     const place = all.rows.length
     const rows = rowsOf(all.next).map((r) => ({ ...r, place, id: r.id + '-' + place }))
@@ -207,10 +208,11 @@ function talkOf(key: string, first?: string, state?: string, last?: string) {
         summary: '{{demo.talkCompact}}',
       })
     all.rows.push(rows)
-    all.next++
+    if (++all.next === opening) all.rows.push(...messageRows(key, all.rows.length))
   }
-  if (last && all.rows.length === 7)
-    all.rows.push([{ id: 'last', place: 7, at: Date.now(), kind: 'say', text: last }])
+  const place = all.rows.length
+  if (last && place === opening + messageRows(key, opening).length)
+    all.rows.push([{ id: 'last', place, at: Date.now(), kind: 'say', text: last }])
   return all
 }
 function sayIn(key: string, text: string) {

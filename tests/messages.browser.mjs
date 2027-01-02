@@ -143,6 +143,71 @@ test('the user sees, allows and deletes messages where they work', { timeout: 18
   assert.deepEqual(errors, [])
 })
 
+test('every message leads to its place in the session', { timeout: 180000 }, async (t) => {
+  const w = await project(t)
+  const from = await w.open('claude', 'Load the list faster'),
+    to = await w.open('codex', 'Build the page')
+  await w.sendAsAgent(from, to, 'The field is called `status`.')
+  await w.message('The field is called `status`.', 'delivered')
+  for (const text of ['It comes with every row.', 'It is never empty.']) {
+    await w.sendAsAgent(from, to, text)
+    await w.message(text, 'delivered')
+  }
+  const { page, errors } = await app(t, w)
+  const show = async () => {
+    await page.locator('#agentTab-features').click()
+    await page.getByRole('region', { name }).getByRole('button', { name: 'Show messages' }).click()
+    await said.first().waitFor()
+  }
+  const said = page.locator('.msSaid > li'),
+    head = page.locator('.msTalk > header'),
+    pane = page.locator('.tmPane'),
+    /** The row that a click has led to. */
+    hit = pane.locator('[data-hit]')
+  await show()
+  // Both sessions can be opened from the line above, each with an icon that says so.
+  assert.equal(await head.locator('button .msGo svg').count(), 2)
+  assert.equal(await said.locator('button .msGo svg').count(), 3)
+  await shot(page, 'icons')
+  await head.getByRole('button', { name: /^Build the page/ }).click()
+  await pane.and(page.getByLabel('Build the page')).first().waitFor()
+  assert.equal(await hit.count(), 0)
+
+  // A message opens the session that wrote it, at the command that sent it.
+  await show()
+  await said
+    .nth(1)
+    .getByRole('button', { name: /^Load the list faster/ })
+    .click()
+  await hit.getByText('It comes with every row.').waitFor()
+  assert.equal(await hit.count(), 1)
+  await shot(page, 'place')
+  await page.getByRole('button', { name: /Back to the terminal/ }).click()
+  await hit.waitFor({ state: 'detached' })
+
+  // Above the terminal it names the other session, and leads to where it arrived there.
+  await page.locator('.msStrip').getByRole('button', { name: '3 messages' }).click()
+  const row = page.locator('.msList > li').filter({ hasText: 'The field is called' })
+  await row.getByRole('button', { name: /^Build the page/ }).click()
+  await hit.getByText('The field is called').waitFor()
+  await hit.getByText('Message from').waitFor()
+  await shot(page, 'arrived')
+
+  // It works as well after the terminal is gone.
+  await w.ask({ op: 'terminalClose', id: from })
+  await show()
+  await said
+    .nth(2)
+    .getByRole('button', { name: /^Load the list faster/ })
+    .click()
+  await hit.getByText('It is never empty.').waitFor()
+  await page.getByRole('button', { name: 'Continue session' }).waitFor()
+  await show()
+  await head.getByRole('button', { name: /^Load the list faster/ }).click()
+  await page.getByRole('button', { name: 'Continue session' }).waitFor()
+  assert.deepEqual(errors, [])
+})
+
 test('an agent of the team is shown with its picture and its name', { timeout: 120000 }, async (t) => {
   const w = await project(t)
   const lens = {

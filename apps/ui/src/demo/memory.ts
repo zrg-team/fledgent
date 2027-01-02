@@ -26,6 +26,7 @@ import {
 import { AppError, createTranslator, matchLocale, type Messages } from '@fledgent/i18n'
 import { degrees } from '../components/graph/physics'
 import { localizeSample } from './localize'
+import { messageSession } from './messages'
 import { sampleStorage } from './storage'
 
 type Name = Exclude<keyof Messages['memoryText'], `${string}_`>
@@ -401,8 +402,12 @@ export const sampleMemory = {
       session: n.mine ? null : [n.clients[0]!, n.id],
     }
   },
-  async session(client: Client): Promise<StoredSession | null> {
-    return (await sampleStorage.sessions({ client, sort: 'new', count: 1 })).list[0] ?? null
+  async session(client: Client, key?: string): Promise<StoredSession | null> {
+    return (
+      messageSession(client, key) ??
+      (await sampleStorage.sessions({ client, sort: 'new', count: 1 })).list[0] ??
+      null
+    )
   },
 }
 

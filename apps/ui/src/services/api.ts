@@ -39,7 +39,9 @@ import type {
   MemoryHome,
   MemoryPage,
   MemoryTidy,
+  MessageAsk,
   MessageLook,
+  MessagePlace,
   Nearby,
   Progress,
   Reply,
@@ -416,11 +418,14 @@ const memories = {
 }
 export let memory: typeof memories = memories
 
+type Side = Extract<MessageAsk, { op: 'messagePlace' }>['side']
 /** What sessions write to each other. Without `messages` in the answer nothing is new. */
 const sent = {
   list: (q: { agent?: string; seen?: number; before?: number }) =>
     ask<MessageLook>({ op: 'messageList', ...q }),
   text: (id: string) => ask<string>({ op: 'messageText', id }),
+  /** Where it is in the conversation of the session that sent it, or of the one that got it. */
+  place: (id: string, side: Side) => ask<MessagePlace>({ op: 'messagePlace', id, side }),
   allow: (id: string) => ask<null>({ op: 'messageAllow', id }),
   drop: (id: string) => ask<null>({ op: 'messageDrop', id }),
   again: (id: string, restart?: string) => ask<{ terminal: string }>({ op: 'messageAgain', id, restart }),
