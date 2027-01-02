@@ -22,6 +22,23 @@ async function visit(t, size, locale = 'en-US') {
 const shot = async (page, part) =>
   process.env.SHOT && page.screenshot({ path: process.env.SHOT.replace('.png', `-${part}.png`) })
 
+/** The page with the real app behind it, in the project. */
+async function app(t, w) {
+  const { page, errors } = await visit(t, { width: 1280, height: 860 })
+  await page.route('**/*', async (route) => {
+    const request = route.request(),
+      { host, pathname } = new URL(request.url())
+    if (host !== 'localhost') return route.abort()
+    if (pathname === '/rpc') return route.fulfill({ json: await w.reply(request.postDataJSON()) })
+    const file = pathname === '/' ? '/index.html' : pathname
+    if (!/^\/(parts\/)?[\w.-]+\.(js|html|css)$/.test(file)) return route.abort()
+    return route.fulfill({ path: join(resolve('dist/ui'), file) })
+  })
+  await page.goto('http://localhost/')
+  await page.locator('.projectOpen').first().click()
+  return { page, errors }
+}
+
 test('the page of a project shows who writes to whom', async (t) => {
   const { page, errors } = await visit(t, { width: 1280, height: 860 })
   await page.goto(preview, { waitUntil: 'commit' })
@@ -68,18 +85,7 @@ test('the page of a project shows who writes to whom', async (t) => {
 
 test('the user sees, allows and deletes messages where they work', { timeout: 180000 }, async (t) => {
   const w = await project(t, false)
-  const { page, errors } = await visit(t, { width: 1280, height: 860 })
-  await page.route('**/*', async (route) => {
-    const request = route.request(),
-      { host, pathname } = new URL(request.url())
-    if (host !== 'localhost') return route.abort()
-    if (pathname === '/rpc') return route.fulfill({ json: await w.reply(request.postDataJSON()) })
-    const file = pathname === '/' ? '/index.html' : pathname
-    if (!/^\/(parts\/)?[\w.-]+\.(js|html|css)$/.test(file)) return route.abort()
-    return route.fulfill({ path: join(resolve('dist/ui'), file) })
-  })
-  await page.goto('http://localhost/')
-  await page.locator('.projectOpen').first().click()
+  const { page, errors } = await app(t, w)
 
   // Off at first: the card is there, and the page says what it is and turns it on.
   await page.locator('#agentTab-features').click()
@@ -133,5 +139,48 @@ test('the user sees, allows and deletes messages where they work', { timeout: 18
   await shot(page, 'ended')
   await strip.getByRole('button', { name: 'Continue that session' }).click()
   await w.message('Too late', 'delivered')
+  assert.deepEqual(errors, [])
+})
+
+test('an agent of the team is shown with its picture and its name', { timeout: 120000 }, async (t) => {
+  const w = await project(t)
+  const lens = {
+    ...{ id: 'm-lens', name: 'Lens', title: 'Reviewer', role: 'reviewer', defaults: 'reviewer@1' },
+    ...{ look: { hat: 'hat', main: '#d8a03c' }, memory: { mode: 'reads' }, prompt: 'Role', always: [] },
+    skills: { project: false, own: [], off: [], texts: {} },
+    servers: { project: false, own: [], off: [], right: 'ask', rights: {}, tools: {} },
+  }
+  const { revision } = await w.ask({ op: 'teamSave', id: w.id, revision: 0, members: [lens] })
+  const from = await w.open('codex', 'Review the page', lens.id),
+    to = await w.open('claude', 'Build the page')
+  await w.send(from, to, 'The button has no name.')
+  await w.message('The button has no name.', 'delivered')
+  // The other agent reads it as well.
+  assert.match(w.got(to)[0].text, /From: .*Lens, /)
+
+  const { page, errors } = await app(t, w)
+  await page.locator('#agentTab-features').click()
+  await page.getByRole('region', { name }).getByRole('button', { name: 'Show messages' }).click()
+  for (const part of ['.msTalks', '.msTalk > header', '.msSaid']) {
+    const agent = page.locator(part).locator('.msAgent')
+    await agent.locator('svg.member').waitFor()
+    assert.equal(await agent.count(), 1, 'the other session has no agent')
+    assert.equal((await agent.innerText()).trim(), 'Lens')
+  }
+  await shot(page, 'agent')
+  // The same above the terminal of the session that got it.
+  await page.locator('#agentTab-agentTerminals').click()
+  await page.locator('.slRow').filter({ hasText: 'Build the page' }).first().click()
+  await page.locator('.msStrip .msAgent svg.member').waitFor()
+  await shot(page, 'agent-strip')
+  // One that has left the team keeps its name.
+  await w.ask({ op: 'teamSave', id: w.id, revision, members: [] })
+  await page.reload()
+  await page.locator('.msStrip .msAgent, .projectOpen').first().waitFor()
+  if (await page.locator('.projectOpen').count()) await page.locator('.projectOpen').first().click()
+  await page.locator('#agentTab-features').click()
+  await page.getByRole('region', { name }).getByRole('button', { name: 'Show messages' }).click()
+  await page.locator('.msSaid .msAgent').getByText('Lens').waitFor()
+  assert.equal(await page.locator('.msSaid .msAgent svg').count(), 0)
   assert.deepEqual(errors, [])
 })

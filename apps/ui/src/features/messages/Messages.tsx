@@ -9,7 +9,7 @@ import { letters } from '../../services/api'
 import { useFeatures } from '../features/useFeatures'
 import { Ago } from '../terminals/SessionRow'
 import { MessageState, MessageText } from './MessageState'
-import { ClientMark, SessionLink, titleOf } from './Session'
+import { sayOf, SessionLink, Who } from './Session'
 import { asks, talksOf, useMessages, waits, type Talk } from './store'
 
 const limits = [5, 10, 20, 50]
@@ -40,7 +40,7 @@ export function Messages({ ctx }: { ctx: Ctx }) {
       ctx.fail(e)
     }
   }
-  const name = (x: Talk) => x.ends.map((end) => titleOf(ctx, end)).join(' – ')
+  const name = (x: Talk) => x.ends.map((end) => sayOf(ctx, end)).join(' – ')
   return (
     <div className="msPage">
       <PageBar
@@ -85,8 +85,7 @@ export function Messages({ ctx }: { ctx: Ctx }) {
               <button key={x.id} aria-current={x === talk || undefined} onClick={() => choose(x.id)}>
                 {x.ends.map((end, i) => (
                   <span key={i} className="msEnd">
-                    <ClientMark of={end} />
-                    <span className="cut">{titleOf(ctx, end)}</span>
+                    <Who ctx={ctx} of={end} agent={a.id} />
                   </span>
                 ))}
                 <span className="msTalkFacts">
@@ -125,9 +124,9 @@ export function Messages({ ctx }: { ctx: Ctx }) {
               ))}
             </select>
             <header>
-              <SessionLink ctx={ctx} of={talk.ends[0]} />
+              <SessionLink ctx={ctx} of={talk.ends[0]} agent={a.id} />
               <ArrowLeftRight className="msWay" aria-hidden />
-              <SessionLink ctx={ctx} of={talk.ends[1]} />
+              <SessionLink ctx={ctx} of={talk.ends[1]} agent={a.id} />
             </header>
             <Said key={talk.id} ctx={ctx} talk={talk} />
           </section>
@@ -172,8 +171,7 @@ function Said({ ctx, talk }: { ctx: Ctx; talk: Talk }) {
         return (
           <li key={m.id} data-side={begun ? 'left' : 'right'} data-ask={asks(m) || undefined}>
             <div className="msHead">
-              <ClientMark of={m.from} />
-              <b className="cut">{titleOf(ctx, m.from)}</b>
+              <Who ctx={ctx} of={m.from} agent={m.agent} />
               <Ago since={m.at} />
             </div>
             <MessageText m={m} />

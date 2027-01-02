@@ -38,7 +38,7 @@ export function MessageStrip({ ctx, x }: Props) {
         ) : (
           <>
             <Way className="msWay" aria-label={t(sent ? 'messages.to' : 'messages.from')} />
-            <SessionLink ctx={ctx} of={sent ? m.to : m.from} />
+            <SessionLink ctx={ctx} of={sent ? m.to : m.from} agent={x.agent} />
             <span className="msPeek cut">{m.text.replaceAll('`', '')}</span>
             {m.why && (
               <em>
@@ -73,7 +73,7 @@ export function MessageStrip({ ctx, x }: Props) {
               <li key={m.id}>
                 <div className="msHead">
                   <Way className="msWay" aria-label={t(sent ? 'messages.to' : 'messages.from')} />
-                  <SessionLink ctx={ctx} of={sent ? m.to : m.from} />
+                  <SessionLink ctx={ctx} of={sent ? m.to : m.from} agent={x.agent} />
                   <Ago since={m.at} />
                 </div>
                 <MessageText m={m} />

@@ -1,5 +1,6 @@
 import type { Client, MessageEnd, MessageLook, MessageWhy, SessionMessage } from '@fledgent/contracts'
 import { createTranslator, matchLocale } from '@fledgent/i18n'
+import { teamOf } from '../features/team/store'
 import { localizeSample } from './localize'
 
 const minute = 60000,
@@ -43,6 +44,15 @@ let all = [
   say(list, docs, 5, 'messageLate', 'ended'),
   say(list, status, 2, 'messageName', 'question'),
 ].reverse()
+/** As soon as there is a team, two of the sessions belong to its first agents. */
+function withAgents(m: SessionMessage): SessionMessage {
+  const [first, second] = teamOf(m.agent).members
+  const who = (x: MessageEnd) => {
+    const member = x === page ? first : x === docs ? second : undefined
+    return member ? { ...x, member: member.name } : x
+  }
+  return { ...m, from: who(m.from), to: who(m.to) }
+}
 let mark = 1
 function change(next: SessionMessage[]) {
   all = next
@@ -54,14 +64,13 @@ const arrives = (id: string) =>
 
 export const sampleMessages = {
   async list({ agent, seen }: { agent?: string; seen?: number; before?: number }): Promise<MessageLook> {
-    if (seen === mark) return { mark }
+    // Another team changes the names in them, too.
+    const now = mark + teamOf('demo-0').revision
+    if (seen === now) return { mark: now }
     const t = createTranslator(matchLocale([document.documentElement.lang]))
     return {
-      mark,
-      messages: localizeSample(
-        all.filter((m) => !agent || m.agent === agent),
-        t,
-      ),
+      mark: now,
+      messages: localizeSample(all.filter((m) => !agent || m.agent === agent).map(withAgents), t),
     }
   },
   text: async (id: string) => all.find((m) => m.id === id)?.text ?? '',

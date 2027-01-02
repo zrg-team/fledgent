@@ -235,8 +235,8 @@ export async function project(t, on = true) {
     turns,
     send: (from, to, text) => does(from, 'send', to.slice(0, 8), text),
     /** Opens a session and waits until it is free. */
-    async open(client, task) {
-      const terminal = await w.ask({ op: 'terminalStart', agent: id, client, task })
+    async open(client, task, member) {
+      const terminal = await w.ask({ op: 'terminalStart', agent: id, client, task, member })
       await until(() => fs.existsSync(file(`agents/${terminal}.json`)), client + ' to open')
       const free = async () =>
         new RegExp(`^${terminal.slice(0, 4)}.* is free`, 'm').test((await does(null, 'sessions')).out)

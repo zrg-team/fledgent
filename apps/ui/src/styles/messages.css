@@ -125,6 +125,28 @@ b.msPeek {
   color: var(--ink);
   font-weight: 600;
 }
+/* The agent stands first, and its session after it is quieter. */
+.msAgent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 50%;
+  color: var(--ink);
+  font-weight: 600;
+}
+/* A line with a picture is as high as one without. */
+.msAgent svg {
+  flex: none;
+  margin: -3px 0;
+}
+.msAgent ~ svg {
+  color: var(--muted);
+}
+.msAgent ~ .msTitle {
+  color: var(--muted);
+  font-weight: 500;
+}
 button.msEnd:hover .cut {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -288,9 +310,11 @@ button.msEnd:hover .cut {
 .msSaid > li[data-ask] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--caution) 45%, transparent);
 }
-.msSaid .msHead b {
-  color: var(--ink);
+.msSaid .msHead :is(b, .msTitle) {
   font-size: 12.5px;
+}
+.msHead > .msTitle:not(.msAgent ~ *) {
+  color: var(--ink);
   font-weight: 600;
 }
 .msNone {
