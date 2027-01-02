@@ -181,7 +181,7 @@ A client that keeps notes itself only gets those that its own list does not have
 | Risk | What happens |
 | --- | --- |
 | Another provider gets the notes | The switch says so before it is turned on, and [PRIVACY.md](../PRIVACY.md) too |
-| A note has a password or key | `tidy/secret.rs` takes it out of the list, of a note and of search results. `add` refuses a text with one |
+| A note has a password or key | `engines/secret` takes it out of the list, of a note and of search results. `add` refuses a text with one |
 | A note tries to give orders | The text above says that a note is information. That is no full protection: a session can write down what it has read on a web page. So each note names its session, and the page shows the new ones of the week |
 | Two sessions write at once | Each note is a file of its own. The list is read again right before it is written |
 | A note was changed meanwhile | `change` and `remove` start from the version that is there, and the old one is kept |

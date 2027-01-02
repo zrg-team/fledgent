@@ -139,7 +139,7 @@ For people who want to get further with their project, and not to become experts
 - **No API key.** Fledgent uses the subscription that you already have.
 - **No favorite harness.** Fledgent and its pages are built around your project. They work the same with every harness, and a new one can join the others.
 - **Looking changes nothing.** Conversations, requests and memories are read where they are, on your computer. Looking at them sends nothing and calls no model.
-- **Fledgent leaves your files alone.** In your project folder it adds only its own profile and the skills that you install. It never changes the `CLAUDE.md` or `AGENTS.md` of a project, never overwrites a profile that you edited, and never commits for you.
+- **Your files stay yours.** What you write or approve here is a file that you can read, edit and take with you, and you choose where it is. In your project folder Fledgent adds only its own profile, the skills that you install and the files that you want to have there. It never changes the `CLAUDE.md` or `AGENTS.md` of a project, never overwrites a profile that you edited, and never commits for you.
 - **You can go back.** What your project has learned shows its source and can be taken back. What cannot be undone asks first.
 - **No claim without a measurement.** The effect on your time, on token use and on the quality of the work has not been measured, so we promise no number.
 

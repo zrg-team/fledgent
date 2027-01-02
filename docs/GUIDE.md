@@ -853,17 +853,37 @@ When you enable Tasks and choose either project option, task files also appear u
 
 Fledgent never commits for you. Review the diff first, because a profile can contain private conventions and local paths.
 
-### Files outside your repo
+### Instructions, rules and skills as files
 
-Fledgent also keeps the instructions, rules and skills of each project as files in `~/.fledgent/projects/<id>/files/`. **Project settings** opens the folder, and `fledgent files` names it.
+Fledgent keeps the instructions, rules and skills of each project as files. **Project settings** opens their folder, and `fledgent files` names it. You choose where they are:
+
+| | Where | Who has them |
+| --- | --- | --- |
+| **Managed by Fledgent** | `~/.fledgent/projects/<id>/files/` | Only you, on this computer. Every project starts like this |
+| **In this project** | `.fledgent/` in the project folder | Everybody who gets the project from source control, and your other computers |
+| **In this project, not in source control** | `.fledgent/` in the project folder | Only you. Fledgent adds the rule that leaves the folder out, and takes it back when you choose something else |
+
+```bash
+fledgent files use project --plan   # shows the files and what is in the way, and changes nothing
+fledgent files use project
+fledgent init --files project       # for a new project
+```
+
+- **On a second computer,** get the project from source control and add its folder with `--files project`. It has the same instructions, rules and skills.
+- **Nothing is committed for you.** Files that were shared once stay in the history of your source control, also when you choose another place later.
+- **Keys stay here.** Before others can see a file, Fledgent looks for passwords and keys and names the line. Take the key out, or say with `--no-key` and the ID from `--plan` that it is none. The search knows common forms and can miss one, so read the files before you share them.
+- **What Fledgent learns by itself** is used at once. In a project that others share, it stays on this computer until you give it to them with `fledgent files share`.
+- **Another branch, or a drive that is not connected?** Everything stays in use without the folder, and nothing is deleted. `fledgent files restore` writes the files again.
+
+They work the same in all three places:
 
 - **Read and copy them without Fledgent.** They are Markdown and JSON.
 - **Edit them with any program.** Your next session has the change. It is in **History**, and you can undo it like every other step.
 - **A mistake stops nothing.** When a file can not be read, its last good text stays in use. **Project settings** shows the file and the line, and **Write again** repairs it. What was in it is kept in `kept/` beside the files.
 - **Changed here and there?** Different lines are joined. When you and Fledgent have changed the same text, both stay in the file until you delete one, or run `fledgent files keep newer`.
-- **Deleting means deleting.** An empty `rules.md` is a project without rules, and a skill goes with its file. Without the whole folder nothing is lost, and Fledgent writes it again.
+- **Deleting means deleting.** An empty `rules.md` is a project without rules, and a skill goes with its file. Without the whole folder nothing is lost. Fledgent writes its own folder again by itself, and one in your project when you ask for it.
 
-When Fledgent starts to use your files, it first copies its database to `~/.fledgent/backup/`. After you delete a project, its files are in `~/.fledgent/removed/`. Both stay for 30 days.
+When Fledgent starts to use your files, it first copies its database to `~/.fledgent/backup/`. After you delete a project, the files that Fledgent managed are in `~/.fledgent/removed/`. Both stay for 30 days. A `.fledgent/` folder in a project stays there.
 
 ## How client sessions work
 

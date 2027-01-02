@@ -38,3 +38,4 @@ A page shows at once what is known, and marks the rest as loading.
 
 - Slow work runs in a program of its own and holds up no other question.
 - A question that is asked again and again gets only what has changed. A file is read again only when its time or its size is different.
+- No list and no save waits for the folder of a project, because its drive can be away. Only a session does, and only for its own project.

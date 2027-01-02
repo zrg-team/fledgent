@@ -26,7 +26,7 @@ A command that finds that Fledgent has just saved something else reads the proje
 
 | Command | Purpose |
 | --- | --- |
-| `init [DIR] [--name NAME] [--client NAME]` | Add a folder as a project. Without `--client`, it gets the installed client that most of your projects use. If none is installed, the command stops and says so |
+| `init [DIR] [--name NAME] [--client NAME] [--files project\|ignored\|managed]` | Add a folder as a project. `--files` says where its instructions, rules and skills are, see `files use`. Without it, Fledgent keeps them. Without `--client`, it gets the installed client that most of your projects use. If none is installed, the command stops and says so |
 | `list`, `show`, `guide` | List your projects, show one, print its current instructions |
 | `learn [--source codex]` | Scan history, optionally from one client |
 | `adopt ID`, `dismiss ID` | Accept or reject a proposal |
@@ -65,6 +65,8 @@ A command that finds that Fledgent has just saved something else reads the proje
 | `files`, `files all` | Show where the instructions, rules and skills of this project, or of all projects, are kept as files, and what is wrong there |
 | `files restore` | Give every file that can not be used its last good text again. What is in it now goes into `kept/` first |
 | `files keep newer\|file\|fledgent [FILE...]` | Decide which text stays where you and Fledgent have changed the same one: the newer one, the one from the file or the one from Fledgent. Without a file it counts for all of them |
+| `files use project\|ignored\|managed` | Keep these files in the project for everybody, in the project but not in source control, or with Fledgent. `--plan` only shows what would happen. `--join` also uses files that are in the new place already, `--agree SYSTEM` lets Fledgent add a rule that counts for more than this project, and `--no-key ID` says that a text is no password. Several names have commas between them |
+| `files share [NAME...]` | Give others the rules and skills that Fledgent has learned here: all of them, or those with this text, name or file |
 | `memory [NAME]` | List the notes of this memory, or read one |
 | `memory find WORDS` | Search them. The best match comes first, and not every word has to be in it |
 | `memory add KIND "TITLE" "TEXT" [--search "WORDS"]` | Write a note. `KIND` is `user`, `feedback`, `project` or `reference`. `WORDS` are other names that a search finds it by, with commas between them |
