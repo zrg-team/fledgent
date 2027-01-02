@@ -603,7 +603,7 @@ New members start with **Private, reads project**. No other member reads the not
 
 - **It is a graph.** Each note of its own holds one fact and links to others that belong to it, also to notes of the project. You see it in its **Memory**, with the member in the middle. A dot or a line in the list opens the note, and everything in it can be changed there. What a session writes meanwhile appears by itself.
 - **It grows in the way of Claude Code.** Claude Code keeps the memory of a member as it keeps its own: it writes a note, links it, puts it on the list and corrects it later. It gets a folder for this member, and only for this session, so your settings stay as they are. If you have turned off its memory, Fledgent keeps the notes instead. Codex and OpenCode have a small tool of Fledgent for that. The notes are the same for all of them.
-- **See all of them.** Use the button at the top right of the graph, or the [Memory](#memory) tab of the project. There, the filter and **Grouped by** have **Members** as soon as one of them has noted something. What nobody owns is under **Everyone**.
+- **See it in Memory.** **Show in Memory** in the panel of a member opens the [Memory](#memory) tab of the project with only its notes. There, you can also choose a member in the filter, or **Members** under **Grouped by** and then its figure on the graph. The line above the list says how this member remembers and leads back to its panel. If it has no notes of its own yet, it says so, and how many notes of the project it reads. With **Project**, you see those of the project at once. What nobody owns is under **Everyone**.
 - **Share it.** Only you can give a note of one member to all of them, with **Share with the project**.
 
 ### Create a member with AI

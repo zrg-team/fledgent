@@ -29,6 +29,9 @@ export type By = 'place' | 'client' | 'kind' | 'member'
 /** What a hub stands for. The one in the middle stands for all of them. */
 export type Group = { by: By; id: string }
 
+/** The name of a hub on the map. */
+export const hubOf = (id: string) => 'group ' + id
+
 /** With more than this nobody can see anything any more. The best connected ones stay. */
 const mostOnMap = 600
 /** So much of its edges belongs to what floats there. With little room, that is in two rows below. */
@@ -125,7 +128,9 @@ export function usePicture(
     // on the project, or on all of them.
     const all = { place: everywhere, member: everyone, kind: '', client: undefined }[by],
       root = middle ?? all
-    const own = order.filter((id) => count.has(id) && id !== root)
+    // The whole team is there, also those who have no note yet.
+    const team = by === 'member' && middle === undefined
+    const own = order.filter((id) => (team || count.has(id)) && id !== root)
     const ids = root === undefined ? own : [root, ...own],
       index = new Map(ids.map((id, i) => [id, i]))
     /* The colors: a hue for each group, and what is linked with each other has almost the same one. */
@@ -144,7 +149,7 @@ export function usePicture(
     const hubs = ids.map((id, i): Hub => {
       const n = count.get(id)
       return {
-        ...{ id: 'group ' + id, name: id ? nameOf(id) : whole, root: id === root },
+        ...{ id: hubOf(id), name: id ? nameOf(id) : whole, root: id === root },
         ...{ count: n ? fmt.number(n) : undefined, color: inks.hubs[i]! },
       }
     })
@@ -158,7 +163,7 @@ export function usePicture(
       largest = [...own].sort((a, b) => count.get(b)! - count.get(a)!)[0] ?? ids[0] ?? ''
     return {
       picture: { key: `memory.${of}.${by}`, hubs, dots, wires, inks: inks.lines },
-      groups: new Map(ids.map((id) => ['group ' + id, { by, id }])),
+      groups: new Map(ids.map((id) => [hubOf(id), { by, id }])),
       byId,
       colors: new Map([
         ...page.list.map((m) => [m.id, ink(hueOf(groupsOf(m)[0]!), scheme, 0, 0)] as const),

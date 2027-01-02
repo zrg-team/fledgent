@@ -34,7 +34,7 @@ export function MemberMemory({
       {mark}
     </span>
   ) : (
-    <span className="row">
+    <span className="memWho">
       {mark}
       <span>{label}</span>
     </span>

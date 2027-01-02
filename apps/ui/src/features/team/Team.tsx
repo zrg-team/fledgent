@@ -21,6 +21,7 @@ import { DraftChat } from './DraftChat'
 import { Assign, Give } from './Assign'
 import { Wardrobe } from './Wardrobe'
 import { copyProfile, dropped } from './kitItem'
+import { useAskedMember } from './open'
 import { available, randomLook } from './model'
 
 export type Tasks = ReturnType<typeof useTeamTasks>
@@ -55,8 +56,9 @@ export function Team({ ctx }: { ctx: Ctx }) {
     book = useTeam(a.id, true),
     tasks = useTeamTasks(a.id)
   const { members, questions } = book
-  const [selected, select] = useState<string>(),
-    [history, setHistory] = useState(() => openChats.has(a.id)),
+  const asked = useAskedMember(a.id)
+  const [selected, select] = useState(asked),
+    [history, setHistory] = useState(() => !asked && openChats.has(a.id)),
     [question, choose] = useState<string | undefined>(() => openChats.get(a.id))
   useEffect(() => {
     if (history && question) openChats.set(a.id, question)
@@ -245,7 +247,7 @@ export function Team({ ctx }: { ctx: Ctx }) {
   now.current = ctx
   const openOne = useCallback<OpenSession>((...which) => openMemberSession(now.current, ...which), [])
   const free = tasks.ready ? tasks.open.filter((t) => !t.owners.length) : []
-  const [designer, design] = useState(() => openSetups.get(a.id))
+  const [designer, design] = useState(() => (asked ? undefined : openSetups.get(a.id)))
   const [starter, prefill] = useState<string | { member: string; returnTo?: string }>('')
   const quick = typeof starter === 'string' ? undefined : members.find((m) => m.id === starter.member)
   const initialPrompt = typeof starter === 'string' ? starter : quick && '@' + quick.name + ' '

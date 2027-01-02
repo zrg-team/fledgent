@@ -15,7 +15,7 @@ const member = (id, name, main) => ({
 })
 const shots = process.env.MEMORY_SHOTS
 
-async function project(t, { locale = 'en-US', alone = false } = {}) {
+async function project(t, { locale = 'en-US', alone = false, modes = [], team = true } = {}) {
   const w = await home(t, { claude: 'process.exit(0)' })
   const id = w.init('atlas-demo')
   w.start()
@@ -24,6 +24,8 @@ async function project(t, { locale = 'en-US', alone = false } = {}) {
     member('m-rivet', 'Rivet', '#4c9fe0'),
     member('m-gone', 'Ghost', '#8a5cd8'),
   ]
+  for (const [at, mode] of modes.entries()) members[at].memory = { mode }
+  if (!team) members.length = 0
   const book = await w.ask({ op: 'teamSave', id, revision: 0, members })
   const note = (who, title, text) =>
     w.ask({ op: 'teamMemory', id, member: who, request: { op: 'add', title, text } })
@@ -91,7 +93,10 @@ test('the notes of one member are a choice, and a group on the graph', { timeout
   await who.getByRole('button', { name: 'Lens' }).click()
   await p.keyboard.press('Escape')
   assert.deepEqual(await titles(), ['Order of a review', 'Short reviews'])
-  await p.locator('.filtered').getByRole('button', { name: /Lens/ }).click()
+  // It has a line of its own, which says how it remembers and leads back to everyone.
+  const line = p.locator('.memPlace')
+  assert.match(await line.innerText(), /Lens\s+Private, reads project\s+Open in Team/)
+  await line.getByRole('button', { name: 'Show the notes of everyone' }).click()
   assert.equal((await titles()).length, 6)
 
   const groups = p.getByRole('group', { name: 'Grouped by' })
@@ -107,16 +112,70 @@ test('the notes of one member are a choice, and a group on the graph', { timeout
   await shot('picked')
 })
 
-test('a project whose members have no notes has nothing to choose there', async (t) => {
-  const { p } = await project(t, { alone: true, locale: 'vi-VN' })
+test('a project without a team has no members to choose', async (t) => {
+  const { p } = await project(t, { alone: true, team: false, locale: 'vi-VN' })
   const groups = p.getByRole('group', { name: 'Nhóm theo' })
   assert.deepEqual(await groups.getByRole('button').allInnerTexts(), ['Loại', 'Client'])
+})
+
+test('members can be chosen before they have a note', { timeout: 60000 }, async (t) => {
+  const { w, id, p, shot, titles } = await project(t, { alone: true, modes: ['reads', 'project'] })
+  const team = p
+    .locator('#agentTab-team')
+    .or(p.getByRole('tab', { name: 'Team' }))
+    .first()
+  const side = p.locator('.memberSide'),
+    line = p.locator('.memPlace'),
+    blank = p.locator('.memBook .blank')
+  const open = async (name) => {
+    await team.click()
+    await p.locator('.person .open', { hasText: name }).first().click()
+  }
+  const { version } = (await w.ask({ op: 'list' })).agents[0]
+  await w.ask({ op: 'syncShare', id, version, on: true })
+  await p.reload()
+  await p.locator('.projectOpen[aria-label*="atlas-demo"]').click()
+  await open('Lens')
+  await p.waitForTimeout(shots ? 1200 : 0)
+  await shot('panel-none')
+  await side.getByRole('button', { name: 'Show in Memory' }).click()
+
+  // It says why there is nothing, and what the member knows all the same.
+  await blank.getByText('Lens has no notes of its own yet').waitFor()
+  assert.match(await line.innerText(), /Lens\s+Private, reads project/)
+  const groups = p.getByRole('group', { name: 'Grouped by' })
+  assert.equal(
+    await groups.getByRole('button', { name: 'Members' }).getAttribute('aria-pressed'),
+    'true',
+  )
+  const hubs = (await p.locator('.graphHubs .graphName').allInnerTexts()).map((x) => x.trim())
+  assert.deepEqual(hubs, ['Everyone 2', 'Lens', 'Rivet'])
+  await p.waitForTimeout(shots ? 2500 : 0)
+  await shot('none')
+  await blank.getByRole('button', { name: 'Also reads 2 notes of the project' }).click()
+  assert.equal((await titles()).length, 2)
+
+  // One that works with the memory of the project has that one.
   await p
     .locator('.memBook')
-    .getByRole('button', { name: /^Lọc theo/ })
+    .getByRole('button', { name: /^Filter by/ })
     .first()
     .click()
-  assert.equal(await p.getByRole('group', { name: 'Thành viên' }).count(), 0)
+  const who = p.getByRole('group', { name: 'Members' }).last()
+  assert.deepEqual(
+    (await who.getByRole('button').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()),
+    ['Everyone 2', 'Lens 0', 'Rivet 2'],
+  )
+  await shot('none-filter')
+  await who.getByRole('button', { name: 'Rivet' }).click()
+  await p.keyboard.press('Escape')
+  assert.match(await line.innerText(), /Rivet\s+Project/)
+  assert.equal((await titles()).length, 2)
+  await shot('none-project')
+
+  // And back to the member.
+  await line.getByRole('button', { name: 'Open in Team' }).click()
+  await p.getByRole('complementary', { name: 'Rivet' }).waitFor()
 })
 
 test('the panel of a member shows its memory as the same graph', { timeout: 60000 }, async (t) => {
@@ -153,7 +212,7 @@ test('the panel of a member shows its memory as the same graph', { timeout: 6000
   await rows.filter({ hasText: 'Third' }).waitFor({ timeout: 20000 })
   assert.deepEqual(await hubs(), ['Lens 3', 'Everyone 1'])
 
-  await map.getByRole('button', { name: 'Show in Memory' }).click()
+  await side.getByRole('button', { name: 'Show in Memory' }).click()
   await p.locator('.memBook .memRow').first().waitFor()
   assert.deepEqual(await titles(), ['Order of a review', 'Short reviews', 'Third'])
   await p.waitForTimeout(shots ? 2500 : 0)

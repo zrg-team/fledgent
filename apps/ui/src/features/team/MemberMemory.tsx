@@ -1,6 +1,6 @@
 import type { TeamNote } from '@fledgent/contracts'
 import { translateText } from '@fledgent/i18n'
-import { Brain, ChevronRight, ListPlus, Lock, Plus, Share2, Tag, Trash2 } from 'lucide-react'
+import { ArrowRight, Brain, ChevronRight, ListPlus, Lock, Plus, Share2, Tag, Trash2 } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { EditText } from '../../components/EditText'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -89,8 +89,21 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
   ) : (
     t('team.load')
   )
+  const onPage = (
+    <button
+      type="button"
+      className="link"
+      onClick={() => {
+        askFor({ member: m.id })
+        ctx.go('memory')
+      }}
+    >
+      {t('team.openMemory')}
+      <ArrowRight />
+    </button>
+  )
   return (
-    <Part id="memory" name={t('team.memory')} icon={Brain} about={about}>
+    <Part id="memory" name={t('team.memory')} icon={Brain} about={about} aside={onPage}>
       {problem && (
         <small className="kitWord" role="alert" data-tone="ask">
           {translateText(problem, t)}
@@ -98,17 +111,7 @@ export function MemberMemory({ m, update, ctx, notes }: SectionProps & { notes: 
       )}
       <MemoryChoice {...{ ctx, m, update }} />
       {!!own.length && (
-        <MemberMap
-          member={m.id}
-          project={ctx.a}
-          chosen={chosen}
-          open={point}
-          enlarge={() => {
-            askFor({ member: m.id })
-            ctx.go('memory')
-          }}
-          changed={notes.look}
-        />
+        <MemberMap member={m.id} project={ctx.a} chosen={chosen} open={point} changed={notes.look} />
       )}
       {own.length > longList && <Find value={query} set={search} />}
       <div className="memberNotes" ref={list}>

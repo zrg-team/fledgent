@@ -20,6 +20,7 @@ Correct a member once, and it notes that down by itself for the next time. Its n
 - 📄 **Your instructions, rules and skills are also files.** Open their folder in **Project settings** to read or copy them. Keep editing in Fledgent: changes in the files do not count yet.
 - 📜 **Written rules can include backticks, links and braces.** Rules learned from sessions keep the stricter privacy checks.
 - 🧠 **Choose what each member remembers.** Its own notes, those of the project, both, or nothing. One that only reads the project never changes its notes. This is the same in Claude Code, Codex and OpenCode, and none of them asks you before each note.
+- 🔎 **See the memory of one member.** **Show in Memory** in its panel leads there, and the filter in **Memory** has the whole team, also those who have noted nothing yet.
 
 ### Fixed
 

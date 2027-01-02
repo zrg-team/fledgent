@@ -216,7 +216,7 @@
   align-items: center;
   gap: 9px;
   height: 40px;
-  margin: 0 12px 6px;
+  margin: 8px 12px 6px;
   padding: 0 6px 0 12px;
   border-radius: 10px;
   background: var(--rest);
@@ -456,10 +456,26 @@ section + section > .memPart {
   display: block;
   font-weight: 520;
 }
+.memWho {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* What a member knows besides its own notes. */
+.memMore {
+  align-self: start;
+  margin: 10px 12px;
+}
 .memList .blank .bit {
   width: 84px;
   height: 84px;
   margin-bottom: 8px;
+}
+/* With little room, what is said counts more than the figure. */
+@media (max-height: 720px) {
+  .memList .blank .bit {
+    display: none;
+  }
 }
 /* It is only seen when the answer takes a while. */
 .memLooking {

@@ -427,10 +427,10 @@ export class GraphBoard {
     const { ids, hubs, picture, matching } = this
     this.wanted = wanted
     const next = Uint8Array.from(ids, (id, i) => (i < hubs || !wanted || wanted(id) ? 1 : 0))
-    // A hub counts as long as one of its dots does.
-    picture.hubs.forEach((_, h) => {
+    // A hub counts as long as one of its dots does. One without any can be wanted itself.
+    picture.hubs.forEach(({ id, root }, h) => {
       const own = picture.dots.flatMap((d, i) => (d.on.includes(h) ? [next[i + hubs]!] : []))
-      if (own.length && !own.includes(1)) next[h] = 0
+      if (own.length ? !own.includes(1) : wanted && !root && !wanted(id)) next[h] = 0
     })
     this.matching = next
     this.looked = 0
